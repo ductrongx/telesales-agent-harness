@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conversations.schema.json",
+  "title": "ConversationJourney",
+  "description": "Schema cho transcript hội thoại do nhóm sinh. Khuyến nghị lưu conversations.jsonl, mỗi dòng = 1 customer journey. Conversation chỉ lưu nội dung hội thoại và khóa liên kết; audio/ASR, tool trace và ground truth được lưu ở schema/file riêng.",
+  "type": "object",
+  "required": [
+    "customer_id",
+    "journey_id",
+    "sessions"
+  ],
+  "properties": {
+    "customer_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID khách hàng, liên kết tới CRM/customer seed."
+    },
+    "journey_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID customer journey dùng để nhóm các session đa phiên của cùng một kịch bản."
+    },
+    "persona_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Persona dùng để sinh hội thoại nếu dataset có bảng/persona riêng."
+    },
+    "scenario_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ID scenario nếu journey được ánh xạ vào kịch bản test/internal evaluation."
+    },
+    "sessions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "session_no",
+          "channel",
+          "turns"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ID duy nhất của phiên; dùng để join SESSION, ASR, ground truth và trace."
+          },
+          "session_no": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Thứ tự phiên trong customer journey."
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "hotline",
+              "chat_fanpage",
+              "zalo_oa",
+              "web_chat",
+              "other"
+            ],
+            "description": "Kênh tương tác, dùng cùng naming với HandoffBrief/BTC."
+          },
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Thời điểm bắt đầu session nếu cần timeline; thông tin chuẩn vẫn có thể lấy từ SESSION."
+          },
+          "turns": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "turn_id",
+                "speaker",
+                "text"
+              ],
+              "properties": {
+                "turn_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Thứ tự lượt thoại trong session."
+                },
+                "speaker": {
+                  "type": "string",
+                  "enum": [
+                    "customer",
+                    "agent"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Nội dung canonical/reference của lượt thoại. Với hotline đây là transcript chuẩn, không phải output ASR."
+                },
+                "utterance_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Khóa tùy chọn để liên kết sang ASR/audio schema. Không lưu audio_path, duration, WER/CER tại đây."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
