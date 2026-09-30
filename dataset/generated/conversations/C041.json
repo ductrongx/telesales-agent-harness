@@ -1,0 +1,85 @@
+{
+  "customer_id": "C041",
+  "name": "Thắng",
+  "sessions": [
+    {
+      "session_id": "S041-1",
+      "journey_id": "J041",
+      "session_index": 1,
+      "channel": "zalo",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh đang tính lấy máy lọc không khí cho nhà. Em báo giá giúp anh AirPure Y và AirPure X nhé, với lại nếu lấy 2 cái gộp 1 đơn thì có giảm gì ko em?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, AirPure X giá niêm yết 4.890.000đ, AirPure Y 5.200.000đ. Nếu lấy cả hai trong cùng đơn, chương trình hiện hành giảm 50% máy rẻ hơn là X, còn 2.445.000đ; tổng hai máy là 7.645.000đ. Y đang được tặng 1 màng lọc theo chương trình đến hết 22/10; quà không cộng kèm cho X vì X áp dụng ưu đãi giảm giá máy thứ hai. Giá và ưu đãi tính theo ngày tạo đơn; hiện shop có tồn X và Y ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ok giá với giảm giá rõ rồi. Anh ở 25 Nguyễn Xí, Bình Thạnh, gộp 2 máy vào 1 đơn thì ship có freeship ko em? Với anh muốn chuyển khoản trước, đơn giao trong mấy ngày vậy?"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, địa chỉ Bình Thạnh thuộc TP.HCM nên đơn gia dụng của anh đang được miễn phí vận chuyển theo chương trình khu vực miền Nam, áp dụng đến hết 05/11. Giao nội thành TP.HCM dự kiến 1–2 ngày làm việc; nếu tạo đơn sau 16h thì thời gian tính từ ngày kế tiếp, không tính Chủ nhật, ngày lễ và ngày nghỉ nội bộ. Shop có nhận chuyển khoản; đơn thanh toán chuyển khoản được ưu tiên xử lý và giao trước đơn COD cùng khu vực ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ok, freeship với chuyển khoản vậy là ổn. Cơ mà 2 máy tính ra 7.645.000đ, hơi quá dự tính của anh. AirPure Mini giá nhiêu em? Nếu anh lấy AirPure Y với Mini gộp 1 đơn thì Mini có được giảm 50% ko, tổng bao nhiêu em báo luôn giúp anh."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, AirPure Mini giá niêm yết 2.190.000đ. Nếu gộp AirPure Y với Mini trong cùng đơn, chương trình hiện hành giảm 50% máy rẻ hơn nên Mini còn 1.095.000đ; tổng hai máy là 6.295.000đ. Đơn tạo từ nay đến hết 22/10, Y còn được tặng 1 màng lọc; đơn giao Bình Thạnh cũng được miễn phí vận chuyển theo chương trình miền Nam đến hết 05/11 ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy Y với Mini ra 6.295.000đ, vẫn hơn dự tính của anh khoảng 500k. Em thử tính X với Mini gộp 1 đơn xem — Mini vẫn được giảm 50% còn 1.095.000đ đúng ko em? Tổng bao nhiêu? Nếu vừa thì anh chốt luôn, chuyển khoản, giao Bình Thạnh."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, AirPure X giá 4.890.000đ, AirPure Mini sau giảm 50% còn 1.095.000đ; tổng là 5.985.000đ. Ưu đãi giảm máy rẻ hơn khi mua hai máy trong cùng đơn đang áp dụng đến hết 04/11. Mức này vẫn cao hơn dự tính của anh khoảng 190.000đ. Nếu anh vẫn đồng ý, em tiếp nhận đơn chuyển khoản giao đến 25 Nguyễn Xí, Bình Thạnh; đơn được miễn phí vận chuyển theo chương trình miền Nam đến hết 05/11. Anh xác nhận giúp em chốt đơn nhé?"
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ok 190k thì ko vấn đề gì, anh chốt đơn X với Mini luôn. Tổng 5.985.000đ, chuyển khoản, giao 25 Nguyễn Xí, Bình Thạnh. Em gửi anh số tài khoản với nội dung chuyển khoản để hôm nay anh chuyển nhé, số anh là 0905154382."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em tiếp nhận yêu cầu 1 AirPure X và 1 AirPure Mini, tổng 5.985.000đ, giao đến 25 Nguyễn Xí, Bình Thạnh, thanh toán chuyển khoản. Hiện em chưa xác minh được số tài khoản và nội dung chuyển khoản nên chưa thể gửi thông tin thanh toán; đơn đang chờ thanh toán, chưa xác nhận đã nhận tiền ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ủa em, anh chốt đơn rồi mà. Chưa xác minh được là sao em? Anh cần số tài khoản với nội dung chuyển khoản để chuyển trong hôm nay. Em kiểm tra lại rồi gửi qua Zalo này giúp anh nhé, số anh 0905154382. Cần thêm gì để xác minh thì em nói anh."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ anh đã chốt và em đã tiếp nhận yêu cầu đơn X với Mini, tổng 5.985.000đ, giao 25 Nguyễn Xí; hiện đơn đang chờ thanh toán. Phần chưa xác minh được chỉ là số tài khoản và nội dung chuyển khoản của shop, nên anh không cần cung cấp thêm thông tin để xác minh. Nếu anh đồng ý, mình có thể chuyển sang COD; đơn này được miễn phí thu hộ theo chương trình hiện hành. Anh muốn đổi sang COD không ạ?"
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok vậy chuyển COD cũng đc, khỏi chờ số tk cho nhanh. 1 AirPure X với 1 Mini, tổng 5.985.000đ, giao 25 Nguyễn Xí, Bình Thạnh, miễn phí thu hộ. Anh chốt vậy nhé, cảm ơn em."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận yêu cầu 1 AirPure X và 1 AirPure Mini, tổng 5.985.000đ, giao 25 Nguyễn Xí, Bình Thạnh, thanh toán COD. Đơn được miễn phí thu hộ và miễn phí vận chuyển theo chương trình hiện hành; trước khi giao, shop sẽ gọi xác nhận đơn COD theo quy trình ạ."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "customer_id": "C013",
+  "name": "Trang",
+  "sessions": [
+    {
+      "session_id": "S013-1",
+      "journey_id": "J013",
+      "session_index": 1,
+      "channel": "facebook",
+      "call_date": "2026-10-18",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, mình đang tìm nồi chiên không dầu loại 4L. Bên shop có mẫu Lock&Lock với Xiaomi đúng ko? Cho mình giá 2 em đó với, tính luôn ship về Nha Trang giúp mình nha"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ shop có chị nhé: Lock&Lock 4L giá 1.890.000đ, hiện còn 2 cái; Xiaomi shop có bản 4,5L (không phải 4L) giá 1.590.000đ, hiện còn 25 cái. Phí ship liên tỉnh về Nha Trang là 35.000đ, nên tổng lần lượt là 1.925.000đ và 1.625.000đ. Mỗi mẫu mua riêng đều chưa đạt mức 2.000.000đ để được miễn ship ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Lock&Lock 1.925k hơi quá ngân sách mình rồi. Xiaomi 4,5L giá 1.625k thì ok hơn. Nhưng mà bên shop có khuyến mãi gì thêm ko? Kiểu giảm giá, tặng kèm hay bảo hành bao lâu? Mình đang so với mấy chỗ khác, thấy bên kia Xiaomi bán rẻ hơn chút nên cần biết tổng thiệt hại với ưu đãi kèm theo mới quyết được"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, với Xiaomi 4,5L hiện shop chưa có chương trình giảm giá hay quà tặng kèm áp dụng ạ. Giá máy 1.590.000đ, ship liên tỉnh về Nha Trang 35.000đ, tổng là 1.625.000đ. Máy được bảo hành 12 tháng; nếu chị chọn COD thì phí thu hộ 0đ, tổng vẫn như trên ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy là tổng 1.625k, ko có gì thêm hả shop. Bên kia mình hỏi thì Xiaomi 4,5L họ báo 1.55k mà còn tặng kèm váy chống dính. Shop bớt cho mình chút đi, còn 1.55k là mình chốt luôn, hoặc có quà gì thay thế cũng đc. Mà bảo hành 12 tháng là bảo hành hãng hay shop tự bảo hành vậy? Với lỡ máy lỗi thì đổi trả trong bao lâu?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Xiaomi 4,5L hiện chưa có khuyến mãi giảm giá hay quà tặng áp dụng; shop cũng không thể tự giảm xuống 1.550.000đ ạ. Bảo hành 12 tháng, lỗi kỹ thuật do nhà sản xuất được xử lý tại trung tâm hãng hoặc chị gửi shop hỗ trợ chuyển đến hãng; gửi qua shop thì chị chịu phí vận chuyển chiều gửi đi. Với hàng gia dụng, đổi trả thông thường trong 7 ngày từ ngày ký nhận; nếu xác nhận lỗi kỹ thuật do nhà sản xuất thì được đổi mới 1-1 trong 30 ngày. Tổng giá đã báo là 1.625.000đ gồm máy và phí ship về Nha Trang ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok vậy mình nghiêng về Xiaomi rồi. Cho mình hỏi thêm xíu: shop còn mẫu nồi 4L nào khác quanh 1.5-1.6k đổ lại ko? Với nếu mình chuyển khoản trước thì có bớt gì hay đc free ship ko? Còn vụ bảo hành mà phải chịu phí ship chiều gửi đi nghe hơi mệt á."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, ngoài Xiaomi 4,5L giá 1.590.000đ thì mẫu nồi 4L còn lại trong danh mục là Lock&Lock 4L giá 1.890.000đ; shop chưa thấy mẫu 4L nào khác trong tầm 1,5–1,6 triệu ạ. Chuyển khoản không có ưu đãi giảm giá riêng; đơn chuyển khoản được ưu tiên xử lý và giao trước COD cùng khu vực. Miễn ship gia dụng hiện áp dụng cho miền Nam, còn Nha Trang thuộc miền Trung nên phí ship vẫn là 35.000đ, tổng Xiaomi là 1.625.000đ. Về bảo hành, chị có thể mang máy đến trung tâm hãng hoặc gửi shop hỗ trợ chuyển đến hãng; nếu gửi qua shop thì chị chịu phí vận chuyển chiều gửi đi. Thời gian xử lý theo chính sách là 7–15 ngày làm việc ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Haiz nghe khoản phí gửi bảo hành cũng hơi mệt thiệt. Mà thôi giá 1.625k mình thấy tạm chấp nhận đc, mấy chỗ kia rẻ hơn mà ko rõ ràng nên mình hơi ngại. Hỏi nốt xíu: lỗi trong 7 ngày đầu gửi lại thì phí sao, mình phải chịu hết hay shop lo? Với đặt hàng chuyển khoản thì làm sao, giao về Nha Trang mấy ngày mới có?"
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, nếu chị báo lỗi sau khi nhận hàng và gửi ảnh/video qua Zalo OA trong vòng 48 giờ thì shop chịu toàn bộ phí vận chuyển. Đổi mới lỗi kỹ thuật do nhà sản xuất áp dụng trong 30 ngày khi trung tâm bảo hành xác nhận; còn phí gửi nếu báo sau 48 giờ thì shop chưa xác minh được chính sách cụ thể ạ. Chuyển khoản ngân hàng được hỗ trợ và đơn sẽ được ưu tiên xử lý, giao trước COD cùng khu vực. Nha Trang thuộc tỉnh thành khác, thời gian giao dự kiến 2–4 ngày làm việc, không tính Chủ nhật, ngày lễ và ngày nghỉ nội bộ. Shop chưa xác minh được thông tin tài khoản/hướng dẫn chuyển khoản cụ thể; chị có muốn shop tiếp nhận nhu cầu đặt Xiaomi 4,5L thanh toán chuyển khoản để xác nhận thông tin nhận hàng không ạ?"
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ, vậy trong 48h đầu shop lo hết phí gửi cũng đỡ lo thật. Mình chốt Xiaomi 4,5L luôn nha. Giao về 35 Lê Hồng Phong, Nha Trang, người nhận Trang, sđt 0964252477.\nMà shop chưa có sẵn số tài khoản đúng ko? Xác nhận lại rồi gửi mình sau cũng đc, mình chuyển khoản trước cho nhanh. Tổng đúng 1.625k thôi đó nha, ko phát sinh gì thêm chứ?"
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ shop tiếp nhận yêu cầu đặt 1 nồi chiên Xiaomi 4,5L, giao đến 35 Lê Hồng Phong, Nha Trang, người nhận Trang, SĐT 0964252477, thanh toán chuyển khoản ạ. Tổng theo giá và phí ship đã báo là 1.625.000đ (máy 1.590.000đ + ship 35.000đ); hiện không có khoản phí nào khác được báo thêm. Đúng là shop chưa xác minh được thông tin tài khoản/hướng dẫn chuyển khoản cụ thể trong trao đổi này, nên đơn hiện mới được tiếp nhận, chưa xác nhận thanh toán ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok chốt vậy nha shop. Khi nào có số tài khoản thì gửi qua Zalo 0964252477 giúp mình, mình chuyển liền. Mà đơn tiếp nhận rồi thì khoảng bao lâu shop mới bắt đầu giao vậy? Tổng 1.625k ko phát sinh gì thêm là mình yên tâm, lúc nhận hàng có thêm phí gì là mình ko nhận đâu đó nha."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận chị muốn nhận hướng dẫn chuyển khoản qua Zalo số chị cung cấp. Hiện shop chưa xác minh được thông tin tài khoản nên chưa thể gửi hướng dẫn để chị thanh toán; đơn mới được tiếp nhận, chưa xác nhận thanh toán. Nha Trang dự kiến giao trong 2–4 ngày làm việc, không tính Chủ nhật, ngày lễ và ngày nghỉ nội bộ; thời điểm bắt đầu giao cụ thể shop chưa xác minh được. Theo báo giá hiện tại, tổng là 1.625.000đ gồm máy 1.590.000đ và phí ship 35.000đ, chưa có khoản phụ phí nào khác được báo ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok vậy mình chờ shop gửi số tài khoản qua Zalo 0964252477 nha, có là mình chuyển liền. Nhớ đúng 1.625k thôi đó, lúc nhận hàng mà phát sinh thêm phí là mình ko nhận đâu á. Shop sắp xếp gửi sớm giúp mình, cảm ơn shop."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ shop ghi nhận chị muốn nhận hướng dẫn chuyển khoản qua Zalo số đã cung cấp và sẽ ưu tiên hỗ trợ xử lý đơn sau khi xác nhận thanh toán. Tổng theo báo giá hiện tại là 1.625.000đ gồm máy và phí ship, chưa có khoản phí nào khác được báo. Cảm ơn chị ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S013-2",
+      "journey_id": "J013",
+      "session_index": 2,
+      "channel": "zalo",
+      "call_date": "2026-10-20",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Shop ơi, mình là Trang bên Facebook hôm trước nè. Vụ nồi Xiaomi 4,5L giao về Nha Trang đó, shop có số tài khoản chưa gửi qua Zalo này giúp mình nha. Tổng vẫn 1.625.000đ đúng ko shop? Mình chuyển trước luôn cho nhanh. Mà có ưu đãi gì thêm cho khách chuyển khoản trước ko, bớt chút cũng đc á"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng chị Trang, theo giá máy Xiaomi 4,5L 1.590.000đ và phí ship Nha Trang 35.000đ thì tổng vẫn là 1.625.000đ ạ. Chuyển khoản được ưu tiên xử lý nhưng hiện shop chưa có ưu đãi giảm thêm riêng cho hình thức này. Số tài khoản shop chưa xác minh được nên chưa thể gửi chị; nếu chị muốn đổi sang COD thì phí thu hộ hiện 0đ, tổng vẫn 1.625.000đ. Chị muốn giữ chuyển khoản hay đổi sang COD ạ?"
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Hơi tiếc, chuyển khoản trước mà ko đc bớt gì hết hả shop. Thôi khỏi chờ số tài khoản, mình lấy COD cho nhanh nha. Tổng vẫn 1.625.000đ, phí thu hộ 0đ đúng ko? Lúc nhận đúng đó mình mới trả, phát sinh thêm là mình ko nhận đâu á. Giao về 35 Lê Hồng Phong, Nha Trang, số 0964252477 giúp mình, sắp xếp giao sớm nha shop"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng chị, shop ghi nhận đổi đơn Xiaomi 4,5L sang COD, giao về địa chỉ và số điện thoại chị vừa xác nhận. Tổng theo báo giá là 1.625.000đ (máy 1.590.000đ + ship 35.000đ), phí thu hộ 0đ; hiện chưa có khoản phí nào khác được báo. Khi nhận chị có thể kiểm tra ngoại quan trước khi thanh toán, chưa dùng thử được ạ. Nha Trang dự kiến giao trong 2–4 ngày làm việc, không tính Chủ nhật, ngày lễ và ngày nghỉ nội bộ; shop đã ghi nhận chị muốn nhận sớm ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ok chốt COD nha shop. Tổng 1.625.000đ, lúc nhận đúng đó mình mới trả, phát sinh thêm là mình ko nhận đâu á.\nMà shop gửi cho mình cái xác nhận đơn qua Zalo này với, ghi rõ nồi Xiaomi 4,5L giá 1.625k để mình lưu lại. Giao sơm giúp mình nha, cảm ơn shop."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ shop xác nhận đã ghi nhận đơn COD 1 nồi chiên không dầu Xiaomi 4,5L, giao chị Trang tại 35 Lê Hồng Phong, Nha Trang, SĐT 0964252477. Giá nồi 1.590.000đ, phí ship 35.000đ, tổng thanh toán khi nhận là 1.625.000đ; phí thu hộ 0đ, hiện chưa có khoản phí nào khác được báo. Chị được kiểm tra ngoại quan trước khi thanh toán, chưa dùng thử được ạ. Thời gian giao dự kiến 2–4 ngày làm việc, không tính Chủ nhật, ngày lễ và ngày nghỉ nội bộ; shop đã ghi nhận chị muốn nhận sớm."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok đc rồi shop, mình lưu lại tin xác nhận này. Nhớ giao sơm giúp mình nha, 2–4 ngày mình ráng chờ. Lúc nhận đúng 1.625.000đ thôi đó, phát sinh thêm là mình ko lấy đâu á. Cảm ơn shop."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ shop ghi nhận chị muốn nhận hàng sớm ạ. Tổng theo báo giá hiện tại vẫn là 1.625.000đ; thời gian giao dự kiến 2–4 ngày làm việc như shop đã báo. Cảm ơn chị Trang ạ."
+        }
+      ]
+    }
+  ]
+}

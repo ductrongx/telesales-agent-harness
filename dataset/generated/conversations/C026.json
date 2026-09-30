@@ -1,0 +1,22 @@
+{
+  "customer_id": "C026",
+  "name": "Dũng",
+  "sessions": [
+    {
+      "session_id": "S026-1",
+      "journey_id": "J026",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-16",
+      "audio_path": "audio/S026-1.wav"
+    },
+    {
+      "session_id": "S026-2",
+      "journey_id": "J026",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-18",
+      "audio_path": "audio/S026-2.wav"
+    }
+  ]
+}

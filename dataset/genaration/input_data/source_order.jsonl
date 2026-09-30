@@ -1,0 +1,6 @@
+{"order_id":"SRC-OD-C016-01","customer_id":"C016","sku":"SKU-SN-RUN1","created_date":"2026-10-11","received_date":"2026-10-13","status":"delivered","source_type":"scenario_seed"}
+{"order_id":"SRC-OD-C017-01","customer_id":"C017","sku":"SKU-SN-RUN2","created_date":"2026-10-10","received_date":"2026-10-12","status":"delivered","source_type":"scenario_seed"}
+{"order_id":"SRC-OD-C018-01","customer_id":"C018","sku":"SKU-SN-CAS","created_date":"2026-10-13","received_date":"2026-10-15","status":"delivered","source_type":"scenario_seed"}
+{"order_id":"SRC-OD-C019-01","customer_id":"C019","sku":"SKU-SN-TRK","created_date":"2026-10-14","received_date":"2026-10-16","status":"delivered","source_type":"scenario_seed"}
+{"order_id":"SRC-OD-C020-01","customer_id":"C020","sku":"SKU-JK-WND","created_date":"2026-10-10","received_date":"2026-10-12","status":"delivered","source_type":"scenario_seed"}
+{"order_id":"SRC-OD-C021-01","customer_id":"C021","sku":"SKU-JK-DWN","created_date":"2026-10-11","received_date":"2026-10-13","status":"delivered","source_type":"scenario_seed"}

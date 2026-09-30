@@ -1,0 +1,81 @@
+{
+  "customer_id": "C017",
+  "name": "Hạnh",
+  "sessions": [
+    {
+      "session_id": "S017-1",
+      "journey_id": "J017",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-15",
+      "audio_path": "audio/S017-1.wav"
+    },
+    {
+      "session_id": "S017-2",
+      "journey_id": "J017",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-17",
+      "audio_path": "audio/S017-2.wav"
+    },
+    {
+      "session_id": "S017-3",
+      "journey_id": "J017",
+      "session_index": 3,
+      "channel": "zalo",
+      "call_date": "2026-10-24",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị Hạnh đây. Vụ đổi đôi RunLite 2 Pro hôm 15 tới giờ sao rồi em? Chị chờ cả tuần rồi mà chưa thấy ai qua lấy đôi cũ hết. Em coi giúp chị bên vận chuyển đã qua lấy chưa, với đã có mã đơn mới chưa nha. Chị ở 71 Cộng Hòa, Tân Bình, số liên hệ vẫn số cũ đó em."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị, em chưa xác minh được bên vận chuyển đã lấy đôi cũ hay mã vận đơn đôi mới đã có chưa. Khung lấy hàng 1–2 ngày làm việc đã qua; yêu cầu đặt lại lịch lấy đôi cũ đã được ghi nhận từ hôm 17/10. Mã vận đơn mới chỉ có sau khi đôi mới được bàn giao cho bên vận chuyển ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ủa gần 10 ngày rồi mà vẫn chưa ai qua lấy hả em? Chị ở nhà chờ hoài luôn á. Giờ em cho chị cái hẹn cụ thể đi, mai hay thứ Hai bên vận chuyển qua lấy? Nếu shop sắp không được thì chị tự mang đôi giày ra bưu cục gửi cũng được, em gửi chị địa chỉ với mã đổi để chị gửi. Chứ đặt lại lịch rồi im luôn thì chị biết chờ tới bao giờ em."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị vì phải chờ lâu. Em chưa xác minh được bên vận chuyển đã lấy đôi cũ hay mã vận đơn mới, nên chưa thể hẹn chính xác ngày họ qua. Chủ nhật shop không xử lý đổi trả, thứ Hai 26/10 shop nghỉ nội bộ; ngày làm việc kế tiếp là thứ Ba 27/10. Em cũng chưa có căn cứ cung cấp địa chỉ bưu cục hay mã đổi để chị tự gửi. Chị đồng ý để em tiếp nhận lại yêu cầu ưu tiên sắp xếp lấy giày tại nhà từ thứ Ba 27/10 không ạ?"
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Thứ Ba 27/10 thì chị chờ được, nhưng em nói rõ giúp chị: thứ Ba đó có chắc bên vận chuyển qua lấy không, hay lại đăt lịch rồi để chị chờ tiếp? Từ 15 tới giờ gần 10 ngày rồi, đôi giày còn nằm nguyên ở nhà chị. Nếu thứ Ba vẫn ko ai tới thì em cho chị tự mang ra bưu cục gửi, chị ko chờ thêm nữa đâu. À em coi giúp chị size 42 màu đen còn hàng ko nha, đừng để lấy đôi cũ xong mới báo hết size là mệt lắm."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ em hiểu chị không muốn phải chờ thêm mà chưa rõ lịch. Em chưa thể xác nhận chắc chắn bên vận chuyển sẽ qua lấy đúng thứ Ba 27/10; em có thể tiếp nhận ưu tiên sắp xếp lấy tại nhà từ ngày đó theo yêu cầu của chị, nhưng chưa có căn cứ hẹn chính xác ngày lấy. Hiện size 42 màu đen đang còn 2 đôi theo tồn kho shop ghi nhận, nhưng em chưa xác nhận được có thể giữ riêng đôi cho yêu cầu đổi. Em cũng chưa xác minh được địa chỉ bưu cục hay mã gửi đổi để chị tự mang ra gửi. Chị đồng ý để em tiếp tục ưu tiên sắp xếp lấy tại nhà từ thứ Ba, với các thông tin trên, không ạ?"
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ừ được, chị đồng ý cho em ưu tiên sắp xếp lấy giày tại nhà từ thứ Ba 27/10. Nhưng chị nói trước luôn: thứ Ba mà vẫn ko ai qua lấy thì em cho chị tự mang ra bưu cục gửi, gửi chị địa chỉ với mã đổi để chị gửi, chị ko chờ thêm nữa đâu. Còn size 42 màu đen em nói còn 2 đôi, em giữ giúp chị 1 đôi đc ko? Chứ lấy giày xong mới báo hêt size thì mệt lắm. Khi nào có lịch lấy cụ thể em nhắn qua Zalo này cho chị nha. Chị cảm ơn em."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận chị đồng ý ưu tiên sắp xếp lấy đôi cũ tại nhà từ thứ Ba 27/10 và muốn nhận lịch cụ thể qua Zalo này. Em chưa thể xác nhận chắc chắn bên vận chuyển sẽ đến đúng ngày đó; khi có lịch cụ thể, shop sẽ nhắn chị. Size 42 màu đen hiện shop ghi nhận còn 2 đôi, nhưng em chưa xác nhận được có thể giữ riêng 1 đôi cho chị. Nếu thứ Ba chưa lấy được, hiện em chưa xác minh được địa chỉ bưu cục hay mã gửi đổi nên chưa thể hướng dẫn chị tự gửi; em ghi nhận phương án đó để xử lý tiếp nếu phát sinh ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ chị hiểu rồi em. Chị chờ tới thứ Ba 27/10, có lịch cụ thể thì em nhắn qua Zalo này cho chị. Còn thứ Ba mà vẫn ko ai qua lấy thì em gửi chị địa chỉ bưu cục với mã đổi để chị tự mang ra gửi, chị ko chờ thêm nữa. Chôt vậy nha, cảm ơn em."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận phương án chị vừa thống nhất. Cảm ơn chị Hạnh, em chào chị ạ."
+        }
+      ]
+    }
+  ]
+}

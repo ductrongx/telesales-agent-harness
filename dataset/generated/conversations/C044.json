@@ -1,0 +1,14 @@
+{
+  "customer_id": "C044",
+  "name": "Hiền",
+  "sessions": [
+    {
+      "session_id": "S044-1",
+      "journey_id": "J044",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-24",
+      "audio_path": "audio/S044-1.wav"
+    }
+  ]
+}

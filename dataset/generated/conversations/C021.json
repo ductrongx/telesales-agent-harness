@@ -1,0 +1,111 @@
+{
+  "customer_id": "C021",
+  "name": "Yến",
+  "sessions": [
+    {
+      "session_id": "S021-1",
+      "journey_id": "J021",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-16",
+      "audio_path": "audio/S021-1.wav"
+    },
+    {
+      "session_id": "S021-2",
+      "journey_id": "J021",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-18",
+      "audio_path": "audio/S021-2.wav"
+    },
+    {
+      "session_id": "S021-3",
+      "journey_id": "J021",
+      "session_index": 3,
+      "channel": "zalo",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị chào em. Vụ đổi áo phao Warmly của chị tới đâu rồi em? Kho đã kiểm tra áo chị gửi lại chưa, với size L màu navy còn hàng không? Nếu hết thì chị lấy áo gió Windbreak như đã thống nhất nha."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị, em chưa xác minh được kho đã nhận và kiểm tra áo chị gửi lại chưa. Mốc tồn gần nhất em tra được của Warmly size L màu navy là 6 áo, ghi nhận ngày 15/9; chưa có cập nhật mới để xác nhận còn hàng hôm nay. Em vẫn ghi nhận Windbreak là phương án dự phòng nếu size đó hết. Chị cho em xin size và màu Windbreak chị muốn đổi sang để em ghi rõ lựa chọn dự phòng nhé ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chị lấy Windbreak size L màu navy luôn em, giữ màu cho khỏi rối. Mà bên vận chuyển lấy áo chị từ mấy hôm trước rồi, tới giờ kho vẫn chưa nhận đc hả em? Em check lại giúp chị coi áo đang nằm ở đâu với, chị chờ cũng hơi lâu rồi đó."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ em hiểu chị chờ lâu rồi ạ. Hiện em chưa xác minh được kiện áo đang ở đâu hoặc kho đã nhận chưa, nên em không muốn báo sai tình trạng. Em đã ghi nhận chị chốt đổi sang Windbreak size L màu navy; khi kho nhận và kiểm tra áo đạt điều kiện, phần chênh 800.000đ sẽ được hoàn về phương thức thanh toán ban đầu trong 3–5 ngày làm việc ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Chị chờ từ hôm vận chuyển lấy áo tới giờ mà kho vẫn chưa nhận hả em? Hơi lâu rồi đó. Em tra mã vận đơn xem kiện đang ở đâu giúp chị đi. Nếu chưa tra đc ngay thì em cho chị mốc cụ thể khi nào em báo lại, chứ chị không chờ miết vậy đâu nha."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị vì kiện hàng chờ lâu. Hiện em chưa tra được mã vận đơn hoặc vị trí kiện, và shop chưa có mốc cụ thể để hẹn chị khi nào có thông tin nên em không muốn báo sai. Nếu chị còn phiếu nhận hàng hoặc mã vận đơn bên vận chuyển gửi, chị gửi mã hoặc ảnh qua đây để em đối chiếu hành trình giúp chị nhé. Chị còn giữ phiếu hay mã đó không ạ?"
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Để chị lục lại coi còn phiếu bên vận chuyển đưa hôm lấy áo không, có thì chị chup gửi em ngay.\n\nMà em nói chị nghe nè, chờ từ bữa đó tới giờ lâu lắm rồi. Em cho chị mốc cụ thể đi, chừng nào em báo lại chị? Chứ em cứ nói chưa tra được hoài vậy thì chị biết đợi tới bao giờ."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị vì để chị phải chờ lâu. Hiện em chưa tra được vận đơn nên chưa có căn cứ hẹn chị một mốc báo lại cụ thể. Khi chị tìm được mã hoặc phiếu, chị gửi ảnh qua đây giúp em; em sẽ đối chiếu hành trình kiện hàng để xác định tình trạng, không để chị phải chờ một mốc chưa rõ ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Chị lục được phiếu bên vận chuyển đưa hôm lấy áo rồi em, để chị chụp gửi qua đây liền. Trên phiếu có mã đó, em đối chiếu giúp chị xem kiện đang tới đâu nha.\n\nMà nói thiệt chị hơi sốt ruột rồi đó, chờ từ bữa đó tới giờ lâu quá. Em cho chị mốc cụ thể khi nào em báo lại đc ko? Chị chốt Windbreak size L màu navy rồi, cứ vậy mà xử lý giúp chị, đừng để chị chờ miết vậy nha em."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ chị, em xin lỗi vì để chị phải chờ. Em tiếp nhận yêu cầu đổi sang Windbreak size L màu navy; phần chênh 800.000đ sẽ hoàn về phương thức thanh toán ban đầu sau khi kho nhận và kiểm tra áo đạt điều kiện, trong 3–5 ngày làm việc. Riêng vị trí kiện hàng, hiện em chưa có mã vận đơn để tra nên chưa có căn cứ hẹn chị mốc báo cụ thể. Chị gửi ảnh phiếu ngay tại đây giúp em, em sẽ đối chiếu mã để tra hành trình, không báo sai tình trạng ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Chị vừa chụp phiếu bên vận chuyển gửi qua đây rồi đó em, em coi giúp chị nha.\n\nMà chị nói thẳng, chị hơi sốt ruôt rồi. Em cứ nói chưa tra được hoài thì chị đợi tới bao giờ. Em tra mã trên phiếu đó rồi cho chị mốc cụ thể trong hôm nay đi, chậm nhất là mai em báo lại chị được ko?\n\nCòn trường hợp xấu là kiện thất lạc thì bên em xử lý sao? Chị chốt Windbreak size L màu navy rồi, hay em gửi áo mới trước cho chị, khi nào kho nhận áo cũ thì tính sau. Chị ở nhà cả ngày, nhận hàng lúc nào cũng được."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ em hiểu chị đang sốt ruột và xin lỗi vì chưa có thông tin rõ về kiện hàng. Ảnh phiếu/mã vận đơn chưa hiển thị để em đọc và tra cứu; chị gửi lại ảnh rõ mã hoặc gõ mã vào đây giúp em nhé. Hiện em chưa có căn cứ hẹn chắc trong hôm nay hay chậm nhất ngày mai, cũng chưa xác minh được quy trình xử lý riêng nếu kiện thất lạc nên không muốn hứa sai. Em đã tiếp nhận yêu cầu đổi sang Windbreak size L màu navy; chưa thể chốt gửi áo mới trước khi xác định kiện cũ và kho kiểm tra áo đạt điều kiện. Phần chênh 800.000đ vẫn hoàn theo phương thức thanh toán ban đầu trong 3–5 ngày làm việc sau khi kho nhận và kiểm tra đạt điều kiện ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Chị gõ mã trên phiếu đây em: SPX 2108 4612 73. Ảnh chị chụp rõ lắm, chắc Zalo nén nên em coi không ra thôi. Em lấy mã đó tra liền giúp chị nha.\n\nMà nói thiệt, chờ từ hôm 17 tới giờ là gần tuần rồi đó em. Chị không cần lời hứa chung chung nữa. Chị cần một mốc cụ thể: hôm nay em tra được hay chưa thì cũng nhắn chị một câu, muộn nhất sáng mai. Có mốc vậy chị mới yên tâm.\n\nCòn lỡ kiện thất lạc thiệt thì bên em phải có hướng xử lý cho chị chứ, không lẽ chị ôm cục tiếc vậy. Chị chốt Windbreak size L màu navy rồi, em xử lý gọn giúp chị nghen."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ em đã ghi nhận mã SPX 2108 4612 73 để đối chiếu hành trình kiện và giữ phương án đổi Windbreak size L màu navy cho chị. Hiện em chưa xác minh được kiện đang ở đâu, cũng chưa có căn cứ để hẹn kết quả trong hôm nay hay sáng mai; quy trình xử lý riêng khi thất lạc và việc gửi áo mới trước khi nhận, kiểm tra áo cũ cũng chưa được xác minh nên em không thể khẳng định trước với chị. Khi kho nhận và kiểm tra áo cũ đạt điều kiện, khoản chênh 800.000đ được hoàn về phương thức thanh toán ban đầu trong 3–5 ngày làm việc ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ừ chị để mã SPX 2108 4612 73 ở đây rồi đó, em tra đc gì thì nhắn chị liền nghen.\n\nChị chốt Windbreak size L màu navy, chênh 800k hoàn vô tài khoản chị. Còn kiện áo thì em ráng tra sớm giùm, đừng để lâu quá.\n\nNói thiệt em không cho chị mốc nào thì chị cũng hơi khó chiu. Thôi chị chờ, nhưng lâu quá mà im ru là chị gọi lên hỏi tiếp à."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ chị, em ghi nhận mã vận đơn và phương án Windbreak size L màu navy. Hiện shop chưa xác minh được hành trình kiện hay có căn cứ hẹn mốc báo lại nên em không muốn hứa sai. Khoản chênh 800.000đ sẽ hoàn về phương thức thanh toán ban đầu trong 3–5 ngày làm việc sau khi kho nhận và kiểm tra áo đạt điều kiện ạ."
+        }
+      ]
+    }
+  ]
+}

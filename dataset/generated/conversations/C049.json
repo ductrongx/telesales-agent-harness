@@ -1,0 +1,95 @@
+{
+  "customer_id": "C049",
+  "name": "Trung",
+  "sessions": [
+    {
+      "session_id": "S049-1",
+      "journey_id": "J049",
+      "session_index": 1,
+      "channel": "facebook",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Shop ơi, quạt tháp Xiaomi Tower Fan còn hàng ko vậy? Mình thấy bên Zalo có báo giảm 20% gì đó, còn áp dụng ko? Mình ở Biên Hòa, Đồng Nai nha"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, Xiaomi Tower Fan hiện shop ghi nhận đã hết hàng, giá niêm yết là 1.790.000đ. Em chưa xác minh được ưu đãi 20% anh thấy trên Zalo; các chương trình shop đang áp dụng không có mức giảm đó cho mẫu quạt này nên em chưa thể xác nhận còn áp dụng. Nếu anh muốn, em có thể gợi ý mẫu quạt khác đang còn hàng ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ủa hết hàng rồi hả shop? Mà 1.790.000 là giá gốc hay giá sau giảm vậy? Trên Zalo mình nhớ rõ ghi giảm 20% mà ta, shop coi lại giúp mình với. Thôi thì shop gợi ý mẫu khác đi, quạt đứng cũng đc, miễn còn hàng. Tầm 2 triệu đổ lại, giao về Biên Hòa được là mình chốt. Giá với ngày giao nói luôn cho mình biết nha, đừng hẹn chung chung."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, 1.790.000đ là giá niêm yết của Xiaomi Tower Fan, không phải giá sau giảm; mẫu này hiện hết hàng và em chưa xác minh được tin giảm 20% trên Zalo. Trong các chương trình shop đang áp dụng không có ưu đãi đó cho mẫu quạt này ạ.\n\nQuạt đứng Senko TS16 còn hàng, giá niêm yết 590.000đ. Giao về Đồng Nai đang được miễn phí vận chuyển; nếu chốt hôm nay 21/10, thời gian theo chính sách 2–3 ngày làm việc, dự kiến 23–24/10. Anh xác nhận chốt 1 chiếc Senko TS16 để em tiếp nhận đơn nhé?"
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Senko 590k hả, nghe rẻ quá vậy. Bên shop còn mẫu quạt đứng nào tầm gần 2 triệu ko? Mình nhớ có con Panasonic F-409 gì đó, giá nhiêu với còn hàng ko shop? Còn vụ giảm 20% trên Zalo shop coi lại giúp mình nha, mình nhớ rõ là có thấy. Với giao 23-24/10 là chắc hay chỉ dự kiến thôi?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Panasonic F-409 hiện còn hàng, giá niêm yết 2.450.000đ; em chưa thấy ưu đãi nào đang áp dụng cho mẫu này. Em không xác minh được nội dung tin Zalo anh đã xem, nhưng trong các khuyến mãi hiện hành không có mức giảm 20% cho Xiaomi Tower Fan. Nếu chốt hôm nay, giao về Biên Hòa theo chính sách là khoảng 2–3 ngày làm việc, dự kiến 23–24/10, không đảm bảo chắc chắn đúng ngày ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "F-409 2tr450 hả shop, vậy là hơn ngân sách 2 triệu của mình rồi. Shop bớt cho mình chút đc ko, xuống tầm 2tr đổ lại thì mình chốt luôn. Còn ko bớt được thì có mẫu quạt đứng nào khác tầm đó ko?\n\nVụ Zalo 20% chắc mình nhớ nhầm thật, thôi khỏi tính nữa. Mà 23-24/10 là dự kiến thôi đúng ko, chứ ko phải chăc chắn giao đúng ngày đó hả?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh, mốc 23–24/10 chỉ là dự kiến theo thời gian giao 2–3 ngày làm việc về Biên Hòa, không đảm bảo chắc chắn giao đúng ngày đó ạ. Panasonic F-409 giá niêm yết 2.450.000đ, shop không có chương trình giảm cho mẫu này nên em không thể hạ xuống dưới 2 triệu. Trong các mẫu quạt đứng còn hàng, Senko TS16 giá 590.000đ là mẫu duy nhất em thấy trong ngân sách; anh muốn chốt 1 chiếc Senko không ạ?"
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Senko 590k là mẫu duy nhất trong tầm 2 triệu hả shop? Mình tính quạt tầm 1tr5-2tr cho chắc, chứ 590k thì hơi mỏng, sợ ko đủ mạnh. Shop xem lại giúp mình còn mẫu quạt đứng nào tầm 1-2 triệu ko, kể cả khác hãng cũng đc, miễn còn hàng và giao về Biên Hòa được.\n\nCòn nếu thật sự chỉ có Senko thì cho mình hỏi bảo hành bao lâu, với 23-24/10 là dự kiến thôi đúng ko shop?"
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ em rà soát lại các mẫu quạt đứng còn hàng thì ngoài Senko TS16 giá 590.000đ, hiện chưa thấy mẫu nào trong khoảng 1–2 triệu; Panasonic F-409 là 2.450.000đ nên vượt ngân sách anh đưa ra. Senko TS16 được bảo hành 12 tháng. Giao về Biên Hòa theo chính sách mất khoảng 2–3 ngày làm việc, nên mốc 23–24/10 chỉ là dự kiến, không đảm bảo đúng ngày ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok thôi, vậy chốt Senko TS16 1 chiếc 590k đi shop. Bảo hành 12 tháng, giao về Biên Hòa, mình chuyển khoản.\n\nShop gửi mình số tk với tổng tiền phải trả nha, với cần xác nhận địa chỉ gì thêm ko? Mình ở 19 Phạm Văn Thuận, giao tới đó là đc."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ em ghi nhận anh chọn 1 chiếc Senko TS16, giao đến 19 Phạm Văn Thuận, Biên Hòa, Đồng Nai. Đơn này được miễn phí vận chuyển theo chương trình gia dụng miền Nam đang áp dụng, nên tổng tiền là 590.000đ. Em chưa xác minh được số tài khoản nhận chuyển khoản nên chưa thể gửi anh thông tin tài khoản. Shop có hỗ trợ COD, phí thu hộ 0đ; anh có muốn chuyển sang thanh toán khi nhận hàng không ạ?"
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ủa sao lại ko có số tk ta... thôi đc, vậy mình qua COD luôn cũng đc, phí thu hộ 0đ đúng ko shop? Tổng vẫn 590k, giao 19 Phạm Văn Thuận, Biên Hòa. Số mình là 0928144976, shop gọi trước khi giao nha.\n\nShop xác nhận đơn giúp mình cái, chốt luôn đi."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, shop xác nhận tiếp nhận đơn 1 quạt đứng Senko TS16, tổng thanh toán COD 590.000đ, đã gồm miễn phí vận chuyển và phí thu hộ 0đ. Giao đến 19 Phạm Văn Thuận, Biên Hòa, Đồng Nai; shop ghi nhận số 0928144976 và nhờ đơn vị giao hàng gọi trước khi giao ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok chốt vậy đi shop. Cảm ơn nha, có hàng giao thì gọi trước cho mình theo số đó. Mình chờ hàng."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận nhờ gọi anh trước khi giao hàng ạ. Cảm ơn anh đã chốt đơn, shop xin phép kết thúc hỗ trợ tại đây nhé."
+        }
+      ]
+    }
+  ]
+}

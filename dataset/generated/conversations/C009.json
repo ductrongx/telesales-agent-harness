@@ -1,0 +1,101 @@
+{
+  "customer_id": "C009",
+  "name": "Ngọc",
+  "sessions": [
+    {
+      "session_id": "S009-1",
+      "journey_id": "J009",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-19",
+      "audio_path": "audio/S009-1.wav"
+    },
+    {
+      "session_id": "S009-2",
+      "journey_id": "J009",
+      "session_index": 2,
+      "channel": "zalo",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị Ngọc đây em. Hôm trước nhờ em kiểm vụ máy UF Sunhouse uống liền được ko, với tiền thay lõi nhiêu một lần. Có chưa em? Tiện cho chị xin tổng tiền mấy mẫu RO luôn, gồm ship với khuyến mãi, chị còn so bên khác nữa."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị, hai thông tin riêng của UF Sunhouse là uống trực tiếp không cần đun và giá thay lõi của đúng mẫu này thì shop vẫn chưa xác minh được ạ. Bộ lõi RO 1–3 giá 390.000đ không áp dụng cho UF.\n\nEm xin đính chính phí ship em báo hôm trước: theo chính sách hiện tại, đơn gia dụng từ 2 triệu được miễn ship; địa chỉ Sơn Trà nội thành nên các máy lọc nước này không tính thêm phí giao. Giá trọn gói hiện tại là:\n• RO Karofi 9 lõi: 5.990.000đ.\n• RO Kangaroo: 6.890.000đ; thông số hiện có ghi 10 lõi.\n\nHiện không có khuyến mãi áp dụng cho hai mẫu RO này; ưu đãi miễn ship miền Nam cũng không áp dụng cho Đà Nẵng. UF Sunhouse giá trọn gói là 3.290.000đ, nhưng shop chưa xác nhận được khả năng uống trực tiếp và chi phí thay lõi riêng ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy là được miễn ship hả em, đỡ được 25k. Mà Karofi vẫn 5.990.000đ, vẫn hơn mức chị tính 5,6 triệu rồi. Bên kia người ta báo rẻ hơn còn tặng thêm quà nữa. Bên em thật sự ko bơt được đồng nào, hay có km gì cho chị chốt luôn ko? Còn UF thì em chưa xác minh được vụ uống liền với tiền thay lõi đúng ko, vậy chị chưa dám quyết. Em kiểm lại giúp chị đi."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị, hiện shop chưa xác minh được UF Sunhouse có uống trực tiếp không cần đun và chi phí thay lõi riêng, nên em chưa thể báo chắc hai khoản này. Em ghi nhận chị nhờ kiểm tra lại ạ.\n\nCòn Karofi và Kangaroo hiện không có khuyến mãi áp dụng; shop cũng không tự giảm ngoài chương trình. Hai máy đều trên 2 triệu nên được miễn phí giao theo chính sách hiện tại: Karofi 5.990.000đ, Kangaroo 6.890.000đ. UF Sunhouse là 3.290.000đ, cũng miễn phí giao; giá này chưa gồm chi phí thay lõi chưa xác minh được ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Miễn ship thì đỡ 25k, ok. Nhưng Karofi 5.990.000đ vẫn hơn 5,6 triệu chị tính rồi. Bên kia báo rẻ hơn mà còn tặng quà. Bên em thật sự ko bớt đồng nào hả em?\n\nVậy còn bảo hành với đổi trả sao? Mua máy có tặng kèm lõi lọc hay quà gì ko? Chị phải tính tổng cho lợi mới chốt đc.\n\nCòn con Kangaroo đó 10 lõi thật ko em, thông số chưa thống nhất là sao? Chị ko muốn trả 6.890.000đ mà lõi ko đúng như quảng cáo."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Karofi và Kangaroo hiện không có khuyến mãi áp dụng, shop cũng không tự giảm thêm ngoài chương trình ạ. Cả hai máy lọc nước RO được bảo hành 36 tháng cho thân máy; lõi lọc không thuộc phạm vi bảo hành. Theo chính sách hiện tại, hàng gia dụng được đổi/trả trong 7 ngày từ ngày ký nhận nếu còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn. Nếu có lỗi kỹ thuật từ nhà sản xuất, thời hạn đổi mới là 30 ngày và cần trung tâm bảo hành xác nhận lỗi.\n\nShop chưa có căn cứ xác nhận trong hộp máy có kèm những lõi nào; hiện cũng không có quà tặng áp dụng cho hai mẫu này. Riêng Kangaroo, tên mẫu và bảng thông số ghi 10 lõi, nhưng trường thông số trong catalog chưa khớp, nên em chưa thể xác nhận chắc số lõi thực tế của máy. Chị cân nhắc chưa chốt mẫu này cho đến khi thông số được xác nhận rõ ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ừ, miễn ship coi như đỡ đc 25k. Mà Karofi 5.990.000đ cộng tiền lõi năm đầu nữa là cũng 6,4 - 6,8 triệu, vẫn hơn mức 5,6 triệu chị tính. Bên kia báo rẻ hơn còn tặng quà, nên tính tổng ra bên em vẫn cao hơn.\n\nBảo hành 36 tháng với đổi trả 7 ngày thì ok. Nhưng chị vẫn cần cái gì cho đáng chênh lệch chứ. Lõi năm đầu bên em có tặng hay giảm gì ko? Có combo máy + lõi rẻ hơn ko em? Chứ ko bơt đc đồng nào mà quà cũng ko có thì chị phải so thêm.\n\nKangaroo 10 lõi chưa xác nhận đc thì chị bỏ qua, ko dám trả 6.890.000đ mà lõi ko đúng như quảng cáo.\n\nUF 3.290.000đ thì vừa tầm tiền chị, mà chưa biết uống liền đc ko với tiền thay lõi bao nhiêu thì chị chưa chốt. Em kiểm lại giúp chị hai cái đó, có rồi báo chị nghe."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, hiện shop vẫn chưa xác minh được UF Sunhouse có uống trực tiếp không cần đun và giá thay lõi riêng của đúng mẫu này, nên em chưa thể báo chắc hai khoản đó ạ.\n\nVới Karofi, hiện không có ưu đãi tặng/giảm lõi thay thế hay combo máy kèm lõi được công bố. Bộ lõi 1–3 giá 390.000đ, thay mỗi 6–9 tháng; các lõi khác có chu kỳ 12–18 tháng nhưng shop chưa có giá thay riêng để tính đủ tổng chi phí năm đầu. Vì vậy mức 6,4–6,8 triệu chị nhắc chỉ tính máy, ship miễn phí và 1–2 lần thay lõi 1–3, chưa gồm các lõi khác. Em ghi nhận chị cần kiểm tra lại thông tin UF; hiện chưa có căn cứ để hẹn thời điểm có kết quả ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ vậy là quà với lõi tặng đều ko có hả em. Karofi 5.990.000đ, tính luôn lõi 1-3 năm đầu là hơn mức 5,6 triệu chị tính rồi, so bên kia vẫn cao hơn.\n\nChị hỏi thêm cái này: nếu chị chuyển khoản trước cả đơn thì có được ưu đãi gì ko em? Giảm thêm chút hay tặng bộ lõi 1-3 cũng đc. Chứ giá giữ nguyên mà ko có gì kèm thì chị khó chốt với em lắm.\n\nCòn tổng năm đầu, em nói mấy lõi khác chưa có giá thay riêng. Em thử kiểm lại xem, có con số tổng chị mới so đc. UF thì chị vẫn chờ em xác minh vụ uống liền với tiền lõi."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, hiện shop không có ưu đãi giảm giá hay tặng bộ lõi khi chuyển khoản trước; giá Karofi vẫn 5.990.000đ, giao Sơn Trà miễn phí. Nếu chuyển khoản, đơn được ưu tiên xử lý và giao trước đơn COD cùng khu vực, nhưng không có ưu đãi giá riêng ạ.\n\nEm chưa thể chốt tổng chi phí năm đầu: bộ lõi 1–3 giá 390.000đ/lần, thay mỗi 6–9 tháng; giá thay các lõi khác chưa có thông tin. Vì vậy mức khoảng 6,38–6,77 triệu chỉ tính máy và 1–2 lần thay lõi 1–3, chưa gồm các lõi khác. Riêng UF Sunhouse, shop hiện vẫn chưa xác minh được khả năng uống trực tiếp và giá thay lõi của đúng mẫu này nên em chưa có thông tin mới để báo chắc chị ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vậy là chuyển khoản trước cũng ko thêm đc gì hả em. Karofi 5.990.000đ ko bớt, ko quà, cộng lõi năm đầu nữa thì chị thấy vẫn cao hơn bên kia, thành ra chị chưa chốt đc con đó.\n\nCòn UF 3.290.000đ thì vừa tầm tiền chị, mà em vẫn chưa xác minh đc vụ uống liền với tiền thay lõi, nên chị cũng chưa dám quyết. Em ráng kiểm giúp chị hai cái đó, có gì báo qua Zalo này nghe. Chị còn so thêm chỗ khác rồi mới tính, chứ để lâu quá chị cũng phải chọn nơi khác."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ chị, em vẫn chưa xác minh được UF Sunhouse có uống trực tiếp không cần đun và chi phí thay lõi riêng, nên hiện chưa có thông tin mới để báo chị; em cũng chưa thể hẹn thời điểm có kết quả. Giá máy là 3.290.000đ, dùng với nước máy đạt chuẩn, nhưng nếu hai khoản chưa rõ này ảnh hưởng đến quyết định thì chị khoan chốt mẫu UF ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ừ thôi chị hiểu rồi em. Karofi 5.990.000đ ko bơt, ko quà gì, tính thêm lõi nữa thì chị thấy vẫn cao hơn bên kia, nên chị chưa chốt đc con đó. Còn UF 3.290.000đ thì vừa tầm tiền, mà vụ uống liền với tiền thay lõi em chưa xác minh đc thì chị cũng chưa dám quyết.\n\nĐể chị so thêm vài chỗ nữa, có gì chị nhắn lại sau. Cảm ơn em nha."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ em hiểu rồi chị. Cảm ơn chị đã trao đổi, khi nào cần tư vấn thêm chị nhắn shop nhé. Em chào chị ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S009-3",
+      "journey_id": "J009",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-24",
+      "audio_path": "audio/S009-3.wav"
+    }
+  ]
+}

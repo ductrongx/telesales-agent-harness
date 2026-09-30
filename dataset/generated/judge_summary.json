@@ -1,0 +1,17 @@
+{
+  "min_score": 4,
+  "total_sessions": 120,
+  "reviewed_sessions": 120,
+  "passed_sessions": 114,
+  "failed_sessions": [
+    "S021-3",
+    "S023-1",
+    "S026-1",
+    "S027-1",
+    "S034-3",
+    "S039-2"
+  ],
+  "unreviewed_sessions": [],
+  "average_score": 4.29,
+  "all_passed": false
+}

@@ -1,0 +1,111 @@
+{
+  "customer_id": "C011",
+  "name": "Mai",
+  "sessions": [
+    {
+      "session_id": "S011-1",
+      "journey_id": "J011",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-16",
+      "audio_path": "audio/S011-1.wav"
+    },
+    {
+      "session_id": "S011-2",
+      "journey_id": "J011",
+      "session_index": 2,
+      "channel": "zalo",
+      "call_date": "2026-10-18",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị chào em. Chị là Mai, hôm 16 có gọi hotline hỏi quạt Panasonic F-409 với Senko TS16 đó. Nay chị nhắn qua Zalo để so lại cho kỹ trước khi chốt.\n\nEm coi giùm chị mấy điểm nha: hiện bên em có khuyến mãi gì chưa, mua quạt Panasonic thì có quà hay ưu đãi gì kèm không? Bên chỗ khac chị hỏi giá mềm hơn chút nên chị đang phân vân. Với lại độ ồn con Senko em hỏi hãng được chưa, có số chưa em?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Mai, hiện Panasonic F-409 vẫn giá 2.450.000đ; shop chưa có khuyến mãi hay quà tặng kèm áp dụng cho mẫu quạt này ạ. Với Senko TS16, thông tin shop có là công suất 45W, nhưng chưa có số độ ồn tính bằng dB để xác nhận máy chạy êm hay không. Em chưa thể cung cấp con số độ ồn cho chị ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chỗ kia chị hỏi báo thấp hơn chút, mà họ tính thêm phí giao với thu hộ nữa, cộng lại cũng ngang ngang. Nên chị muốn em xác nhận dứt lại giùm: nếu chị lấy riêng 1 chiếc Panasonic, giao Bình Thạnh, thì tổng chị trả đúng 2.450.000đ thôi đúng không, ship với COD miễn phí hết, không phát sinh gì thêm hả em?\n\nCòn nếu chị lấy cả Panasonic với Senko thì có đươc gộp ưu đãi gì không, kiểu bớt chút hay tặng kèm gì? Chị hỏi thẳng để cân, chứ bên kia rẻ hơn mà ko có bảo hành 12 tháng với đổi trả như bên em thì chị cũng ko ham. Với lại chuyển khoản trước bên em có ưu đãi gì hơn trả COD ko?"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng chị: lấy 1 Panasonic F-409 giao Bình Thạnh thì tiền hàng là 2.450.000đ; đơn từ 2 triệu được miễn phí vận chuyển, và hiện phí COD cũng 0đ theo chương trình đang áp dụng đến hết 14/12. Vậy tổng chị trả là 2.450.000đ, không thêm phí giao hay thu hộ ạ.\n\nNếu lấy cả Panasonic và Senko thì tiền hàng là 3.040.000đ; hai mẫu quạt hiện không có ưu đãi mua kèm hay quà tặng, nên không giảm thêm. Chương trình giảm 50% máy thứ hai chỉ áp dụng cho máy lọc không khí, không áp dụng cho quạt.\n\nChuyển khoản trước hiện không có ưu đãi giảm giá riêng; đơn chuyển khoản được ưu tiên xử lý và giao trước đơn COD cùng khu vực. Panasonic F-409 bảo hành 12 tháng; đổi trả thông thường trong 7 ngày nếu còn nguyên tem, hộp và chưa qua sử dụng. Lỗi kỹ thuật gia dụng được đổi mới trong 30 ngày khi trung tâm bảo hành xác nhận lỗi ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ chị nắm rồi: 1 chiếc Panasonic giao Bình Thạnh tổng đúng 2.450.000đ, ship với COD 0đ, ko phát sinh gì thêm. Rõ vậy là chị yên tâm.\n\nCòn mấy điểm chị hỏi nốt trước khi chốt:\n- Con Senko ko có số dB thì chị gạch ra, nhưng nếu chị vẫn lấy thêm thì máy kêu to có đc đổi trả như Panasonic ko em?\n- Nếu máy lỗi trong 30 ngày, đổi mới thì phí gửi hàng hai chiều bên em chịu hay chị chịu? Cái này quan trọng với chị. Bên kia báo rẻ hơn chút mà bảo hành lằn nhằn thì chị ko ham.\n- Giá 2.450.000 này giữ cho chị tới khi nào? Chị tính cuối tuần chốt, sợ tới đó lên giá.\n\nVới lại em nói đơn chuyển khoản giao trước COD, vậy chuyển khoản thì tầm mấy ngày có hàng? Chị ở Bình Thạnh, giao trong giờ hành chính đc ko em?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Senko TS16 shop chưa có số dB xác nhận; riêng việc máy kêu to chưa đủ căn cứ xác định lỗi để đổi. Máy lỗi kỹ thuật được đổi mới 1-1 trong 30 ngày khi trung tâm bảo hành xác nhận. Nếu chị phát hiện lỗi sau khi nhận và gửi ảnh/video qua Zalo OA trong 48 giờ, shop chịu phí vận chuyển hai chiều; ngoài trường hợp đó, chính sách chưa xác nhận shop chịu cả hai chiều, còn gửi máy về shop bảo hành thì phí chiều gửi đi do khách chịu ạ.\n\nGiá Panasonic F-409 hiện là 2.450.000đ, nhưng shop chưa có chính sách giữ giá đến cuối tuần; giá áp dụng sẽ theo lúc tạo đơn. Nếu chuyển khoản, đơn được ưu tiên xử lý và giao trước đơn COD cùng khu vực, không có ưu đãi giảm giá riêng. Tuyến nội thành TP.HCM dự kiến 1–2 ngày làm việc; nếu đặt sau 16h thì thời gian tính từ ngày kế tiếp. Shop chưa xác minh được khung giờ giao cụ thể trong giờ hành chính ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok, chị nắm phần đó rồi. Nhưng chỗ phí gửi máy chị còn lấn cấn, em nói rõ thêm giùm chị: nếu sau 48 tiếng chị mới phát hiện lỗi, mà trung tâm bảo hành xác nhân là lỗi kỹ thuật thì phí gửi hai chiều bên em chịu hay chị chịu? Chị hỏi cho rõ chứ ko phải làm khó, tại bên kia rẻ hơn chút mà bảo hành lằn nhằn nên chị mới phân vân.\n\nCòn giá em nói ko giữ tới cuối tuần, tính theo lúc tạo đơn. Vậy giờ chị muốn giữ 2.450.000 thì phải tạo đơn luôn hay đặt cọc gì trước hả em? Nếu đặt luôn mà chưa chuyển khoản, để COD cũng đc thì chị tính trong hôm nay.\n\nMột cái nữa: em chưa xác minh đc khung giờ giao trong giờ hành chính. Chị đi làm cả ngày, em coi giùm giao ngoài giờ hành chính hoặc cuối tuần đc ko, hay shop chỉ giao trong giờ đó thôi?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, nếu sau 48 giờ mới phát hiện lỗi thì shop chưa xác nhận được sẽ chịu phí vận chuyển cả hai chiều. Nếu gửi máy về shop theo hướng bảo hành, chính sách hiện ghi phí chiều gửi đến shop do khách chịu; phí chiều còn lại chưa có thông tin xác nhận. Việc đổi mới trong 30 ngày vẫn cần trung tâm bảo hành xác nhận lỗi kỹ thuật ạ.\n\nMuốn áp dụng giá 2.450.000đ hiện tại thì cần tạo đơn khi giá này còn hiệu lực; shop chưa có thông tin về chính sách giữ giá bằng đặt cọc. COD được chấp nhận cho đơn này, phí COD hiện 0đ đến hết 14/12. Giao ngoài giờ hành chính hoặc chọn khung giờ cụ thể shop chưa xác minh được; thứ Bảy được tính là ngày làm việc, còn Chủ nhật không tính vào thời gian giao dự kiến.\n\nChị muốn em tiếp nhận đơn 1 Panasonic F-409, thanh toán COD giao về Bình Thạnh không ạ?"
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Chị đọc kỹ rồi. Điểm chị lấn cấn nhất vẫn là phí gửi máy: trong 48h thì shop chịu 2 chiều, qua 48h thì chiều gửi đi chị chịu, còn chiều kia chưa rõ. Vậy hiểu cho gọn là chị chỉ cần test kỹ trong 2 ngày đầu là đươc bảo vệ đúng ko em?\n\nMà cái 48h đó tính từ lúc chị ký nhận hay lúc shop giao tới? Chị hỏi cho rõ chứ ko phải làm khó.\n\nVới giá 2.450.000 em nói ko giữ tới cuối tuần, tính theo lúc tạo đơn. Vậy chị muốn giữ giá thì phải chốt đơn ngay hôm nay hả em? Nếu chị để COD, chưa chuyển khoản, thì giá vẫn tính lúc tạo đơn chứ ko phải lúc giao đúng ko?\n\nThêm cái nữa chị cần biết trước khi quyết: 2.450.000 là đã gồm VAT chưa, shop có xuất hóa đơn cho chị đươc ko? Tại bên kia rẻ hơn chút mà cộng phí giao với thu hộ vô cũng ngang ngang, lại ko có bảo hành 12 tháng với đổi trả như em nên chị mới phân vân tới giờ."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, mốc 48 giờ tính từ lúc chị nhận hàng; thông tin shop hiện có chưa xác định mốc này tính theo giờ giao hay giờ ký nhận cụ thể. Nếu chị báo lỗi qua Zalo OA trong 48 giờ, shop chịu phí vận chuyển hai chiều. Qua 48 giờ, dù trung tâm xác nhận lỗi kỹ thuật trong thời hạn đổi mới 30 ngày, chính sách bảo hành ghi chị chịu phí gửi máy đến shop; phí chiều gửi lại cho chị shop chưa xác minh được. Vì vậy, test trong 2 ngày đầu không đồng nghĩa chắc chắn được đổi—vẫn cần xác nhận đó là lỗi kỹ thuật ạ.\n\nGiá 2.450.000đ áp dụng theo giá tại thời điểm tạo đơn; COD được chấp nhận, chị thanh toán khi nhận hàng, không cần chuyển khoản trước. Shop chưa có thông tin xác nhận giá đã gồm VAT chưa hoặc có xuất hóa đơn VAT không, nên em chưa thể khẳng định phần này. Chị muốn em tiếp nhận đơn COD 1 chiếc Panasonic F-409 để áp dụng giá hiện tại không ạ?"
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok, chị nắm phần bảo hành rồi. Hiểu gọn là trong 48h đầu kể từ lúc nhận, chị báo lỗi qua Zalo thì bên em chịu phí 2 chiều; qua mốc đó thì chiều gửi đi chị chịu, chiều kia em chưa xác nhân đc. Chị ghi nhận, mà nói thiệt chỗ đó vẫn làm chị lấn cấn nên chưa dám chốt liền.\n\nCái chị cần rõ trước khi quyết là VAT với hóa đơn. Em nói chưa xác minh đc giá đã gồm VAT chưa với có xuất hóa đơn ko, vậy em hỏi lại shop hoặc kế toán giùm chị. Khi nào có em nhắn qua Zalo này, chị đợi đc, chứ chị ko muốn nhận máy rồi mới biết ko xuất đc hóa đơn.\n\nThêm cái nữa, 2.450.000 là nhích hơn mức chị tính rồi. Chị hỏi từ hôm 16 tới giờ mà chưa chôt chỗ nào, em coi giùm có ưu đãi gì cho khách cũ quay lại ko, hay mã giảm giá nào đang chạy cho quạt đứng. Có thì chị tính lại liền, ko có thì chị cân tiếp rồi cuối tuần báo em sau nghen."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ chị, em chưa xác minh được giá đã gồm VAT chưa hoặc shop có xuất hóa đơn VAT không nên chưa thể xác nhận hai điểm này. Với quạt Panasonic F-409, hiện shop chưa có ưu đãi khách cũ hay mã giảm giá nào được công bố; các chương trình đang áp dụng không có chương trình dành cho quạt ạ. Chị cứ cân nhắc thêm, khi cần chị nhắn lại em nhé."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok em. Vậy chị gút lại 1 việc thôi: em hỏi giùm shop hoặc kế toán vụ VAT với hóa đơn, rồi nhắn lại qua Zalo này cho chị biết. Có xuất hóa đơn đầy đủ thì chị nghiêng về chiếc Panasonic, còn ko xuất đc thì chị phải cân lại, tại 2.450.000 vốn đã nhích hơn mức chị tính rồi.\n\nChị ko hỏi thêm gì nữa đâu, để em đi check cho chị là đc. Khi nào có tin thì nhắn, tới cuối tuần chị quyết, chứ giờ chưa dám chốt liền nghen em."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận chị cần xác minh giá Panasonic F-409 đã gồm VAT chưa và shop có xuất hóa đơn VAT không. Hiện em chưa có thông tin xác nhận, cũng chưa có căn cứ hẹn thời điểm phản hồi qua Zalo nên chưa thể khẳng định sẽ nhắn lại trước cuối tuần ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok em, chị hiểu rồi. Vụ VAT với hóa đơn quan trọng với chị nên em ráng check giùm, có gì nhắn qua Zalo này. Còn nếu chưa kịp thì cuối tuần chị tự nhắn lại hỏi, chị ko ép em hẹn trước đâu.\n\nNói thiệt là 2.450.000 vốn đã nhích hơn mức chị tính, lại thêm khoản hóa đơn chưa rõ nên chị chưa chốt liền đươc. Chị đang cân thêm bên kia, bên đó báo rẻ hơn chút mà bảo hành với đổi trả ko bằng bên em. Có xuất hóa đơn đầy đủ thì chị nghiêng về chiếc Panasonic, còn ko thì chị phải tính lại.\n\nThôi chị ko hỏi gì thêm đâu, để em đi check. Cuối tuần chị quyết rồi báo em sau nghen. Cảm ơn em."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ vâng chị, cảm ơn chị Mai. Em chào chị ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S011-3",
+      "journey_id": "J011",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-21",
+      "audio_path": "audio/S011-3.wav"
+    }
+  ]
+}

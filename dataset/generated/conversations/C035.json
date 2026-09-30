@@ -1,0 +1,101 @@
+{
+  "customer_id": "C035",
+  "name": "Dung",
+  "sessions": [
+    {
+      "session_id": "S035-1",
+      "journey_id": "J035",
+      "session_index": 1,
+      "channel": "zalo",
+      "call_date": "2026-10-23",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, mình là Dung ở Cần Thơ. Nói trước cho shop khỏi nhầm nha, số này mẹ với mình dùng chung, hôm trước mẹ mình có gọi hỏi về máy lọc nươc rồi á, giờ mình lấy số này nhắn tiếp.\n\nMình đang xài cái máy lọc AirPure, giờ muốn thay màng lọc mới mà ko rõ loại nào tương thích. Shop coi giúp mình cần màng lọc nào, giá bao nhiêu và giao về Ninh Kiều, Cần Thơ thì mất mấy ngày vậy?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Dung, AirPure X và Y dùng chung màng lọc giá 690.000đ; AirPure Pro dùng loại khác, giá 990.000đ. Chị xem giúp em tên model trên tem máy hoặc gửi ảnh tem để em xác nhận đúng loại nha. Giao về Ninh Kiều dự kiến 2–3 ngày làm việc; hiện Cần Thơ được miễn phí vận chuyển đơn gia dụng theo chương trình đến hết 05/11."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "À để mình coi cái tem trên máy coi nó ghi model gì, mình ko rành mấy cái này lắm. Hôm trước mẹ mình gọi hỏi chắc cũng nói tên máy rồi mà mình quên mất, để mình hỏi lại mẹ xem.\n\nMà shop cho mình hỏi chút: AirPure Pro với X/Y nhìn ngoài khác nhau sao để mình biết mình đang xài loại nào? Nếu đúng là Pro thì 990.000đ còn X/Y là 690.000đ phải ko shop?\n\nMình chụp ảnh tem máy gửi shop rồi shop coi giúp mình nha. Còn miễn phí vận chuyển tới 05/11 là áp dụng cho đơn của mình luôn đúng ko?"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng chị, màng AirPure Pro là 990.000đ; AirPure X/Y dùng chung màng 690.000đ. Shop chưa có thông tin đáng tin cậy về điểm khác nhau bên ngoài giữa các mẫu để chị nhận diện bằng mắt, nên mình dựa vào model trên tem máy sẽ chắc nhất ạ. Chị gửi ảnh tem qua đây, em xem giúp chị nhé.\n\nĐơn màng lọc giao Ninh Kiều được miễn phí vận chuyển ạ: đây là phụ kiện gia dụng, địa chỉ Cần Thơ thuộc khu vực miền Nam và chương trình áp dụng đến hết 05/11/2026."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ vậy đơn màng lọc của mình cũng đc miễn phí ship tới 05/11 luôn hả shop, mình ghi nhớ rồi.\n\nMình mới chup cái tem trên máy mà nó nằm sát tường, hình mờ quá ko đọc đc chữ nào hết. Để tối nay mình hỏi lại mẹ coi hôm trước mẹ nói model gì, chứ mẹ mình cũng hổng rành mấy cái này.\n\nShop cho mình hỏi thêm xíu: nếu mình tháo cái màng lọc cũ trong máy ra nhìn thì có phân biêt đc Pro với X/Y ko, hay bắt buộc phải đúng tem máy ạ? Với nếu đúng là Pro 990.000đ thì tổng cộng mình phải trả bao nhiêu, có thêm phí gì ko shop? Mình tính chuyển khoản á."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, shop chưa có thông tin đáng tin cậy để phân biệt AirPure Pro với X/Y chỉ bằng hình dáng màng lọc cũ, nên chị đừng dựa vào đó để chọn loại; model trên tem máy vẫn là căn cứ chắc nhất ạ. Nếu đúng là Pro thì màng lọc giá 990.000đ. Giao phụ kiện gia dụng về Cần Thơ đang được miễn phí theo chương trình áp dụng đến hết 05/11/2026, nên tổng dự kiến là 990.000đ; shop chưa xác minh được có phụ phí nào khác cho chuyển khoản không. Shop có nhận chuyển khoản ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ mình ghi nhớ rồi, đơn màng lọc giao Ninh Kiều đc miễn phí ship tới 05/11, với nếu là Pro thì tổng 990.000đ, mình chuyển khoản đc.\n\nTối nay mình hoi lại mẹ xem hôm trước mẹ đọc model gì, nếu mẹ cũng hổng nhớ thì mình canh sáng chụp lại cái tem cho rõ rồi gửi shop. Tại cái tem nó nằm sát tường, chup ra mờ quá.\n\nMà shop ơi cho mình hỏi thêm, lỡ mình đặt nhầm loại thì có đổi lại đc ko shop? Mình hỏi trước cho chắc chứ ko phải tính đổi gì đâu. Với khi nào mình xác nhận đc model thì đặt luôn, tiền mình chuyển khoản một lần hết 990.000đ phải ko shop?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, nếu đúng máy chị là AirPure Pro thì màng lọc giá 990.000đ; giao về Ninh Kiều hiện được miễn phí vận chuyển theo chương trình đến hết 05/11/2026, nên tổng tiền hàng và phí giao shop là 990.000đ. Em chưa xác minh được phí phát sinh từ phía ngân hàng khi chị chuyển khoản ạ.\n\nNếu đặt nhầm loại, chị có thể yêu cầu đổi trong vòng 7 ngày kể từ ngày ký nhận, với điều kiện màng còn nguyên seal, chưa sử dụng, còn tem nhãn và hộp, có hóa đơn hoặc mã đơn. Màng đã bóc seal thì shop không nhận đổi trả. Mình xác nhận đúng model rồi hãy đặt để tránh trường hợp này chị nha."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ mình nắm rồi nha: đổi trong 7 ngày mà màng còn nguyên seal, bóc ra là ko đổi đc nữa. Còn chuyển khoản thì tổng 990.000đ, ship về Ninh Kiều miễn phí tới 05/11/2026, mình ghi hết rồi.\n\nTối nay mình hoi lại mẹ, nếu mẹ cũng hổng nhớ model thì sáng mai mình canh chụp lại cái tem cho rõ rồi gửi shop. Shop coi ảnh xác nhận đúng model dùm mình rồi mình mới chuyển khoản nha, chứ mình sợ nhầm rồi bóc seal ra là mất quyền đổi.\n\nMà lúc mình gửi ảnh thì shop trả lời trong ngày đc ko? Mình cũng hơi gấp, muốn thay sớm cho máy chạy đỡ mùi."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ thời gian phản hồi ảnh trong ngày thì em chưa xác minh được nên chưa dám hứa với chị ạ. Khi chị gửi ảnh tem rõ chữ, shop sẽ kiểm tra model để tư vấn đúng màng lọc trước khi chị chuyển khoản nha."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Dạ vậy thôi mình cũng hiểu, shop cố coi sớm giúp mình là đc rồi. Tối nay mình hỏi mẹ, nếu mẹ nhớ model thì mình nhắn trước, còn ko thì sáng mai mình chụp tem gửi shop.\n\nMà nếu mai mình gửi ảnh sớm tầm 8h thì trong ngày shop coi đc thì tốt quá, tại mình muốn thay sớm cho máy bớt mùi. Còn nếu chậm hơn thì mình cũng ráng chờ, miễn đúng loại là đc, chứ bóc seal ra rồi đổi mệt lắm.\n\nShop nhớ dùm là số này mẹ với mình xài chung nha, để mình hỏi mẹ xong nhắn lại shop khỏi bị lộn người."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ em ghi nhận số này chị và mẹ dùng chung ạ. Chị cứ nhắn lại model mẹ nhớ được hoặc gửi ảnh tem rõ chữ, shop sẽ kiểm tra loại màng tương thích trước khi chị chốt. Thời gian xem ảnh trong ngày em chưa xác minh được nên chưa dám hứa trước ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Dạ vậy mình thông nhât vậy nha shop. Tối nay mình hỏi lại mẹ, nếu mẹ nhớ model thì mình nhắn liền, còn hổng nhớ thì sáng mai tầm 8h mình canh chụp lại cái tem cho rõ rồi gui qua đây.\n\nShop coi giúp mình sớm đc thì tốt, chậm hơn chút mình cũng ráng chờ, miễn đúng loại là đc. Khi shop xác nhận đúng màng lọc thì mình chuyển khoản 990.000đ luôn, ship về Ninh Kiều miễn phí tới 05/11 mình ghi rồi.\n\nCảm ơn shop nhiều nha, mình cũng nhớ số này mẹ với mình xài chung, để mình hỏi mẹ xong nhắn lại khỏi lộn người."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ vâng chị, khi hỏi được model hoặc chụp tem rõ hơn chị nhắn lại, shop sẽ kiểm tra loại màng tương thích trước khi chị chốt ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S035-2",
+      "journey_id": "J035",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-25",
+      "audio_path": "audio/S035-2.wav"
+    },
+    {
+      "session_id": "S035-3",
+      "journey_id": "J035",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-27",
+      "audio_path": "audio/S035-3.wav"
+    }
+  ]
+}

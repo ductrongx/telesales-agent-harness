@@ -1,0 +1,91 @@
+{
+  "customer_id": "C019",
+  "name": "Linh",
+  "sessions": [
+    {
+      "session_id": "S019-1",
+      "journey_id": "J019",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-19",
+      "audio_path": "audio/S019-1.wav"
+    },
+    {
+      "session_id": "S019-2",
+      "journey_id": "J019",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-21",
+      "audio_path": "audio/S019-2.wav"
+    },
+    {
+      "session_id": "S019-3",
+      "journey_id": "J019",
+      "session_index": 3,
+      "channel": "facebook",
+      "call_date": "2026-10-24",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, chị Linh ở Đà Nẵng đây. Chị đã gọi hotline hai lần rồi, lần gần nhất ngày 21 shop bảo đã tiếp nhận đổi đôi HikePro size 41 lên 42 màu xám và sẽ cho người qua lấy giày, mà tới giờ là ngày 24 rồi vẩn chưa thấy ai liên hệ gì hết. Shop coi giúp chị yêu cầu đổi tới đâu rồi, đôi size 42 màu xám có còn giữ cho chị ko, và khi nào thì shipper qua lấy. Chị vẫn ở 12 Ngô Quyền, Sơn Trà, giày với hộp tem nhãn chị để sẵn nguyên từ bữa giờ."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị, khung lấy hàng 1–2 ngày làm việc tính từ lúc shop tiếp nhận ngày 19/10 là từ 20 đến 21/10, nay đã quá khung mà chị vẫn chưa được liên hệ. Em chưa xác minh được trạng thái thực tế hay thời điểm shipper sẽ qua. Tồn ghi nhận gần nhất của HikePro size 42 màu xám là 5 đôi, nhưng shop chưa xác nhận đã giữ riêng đôi nào cho chị. Yêu cầu đổi đã được tiếp nhận ngày 19/10, trong hạn 7 ngày tính từ ngày chị nhận hàng 16/10; việc lấy hàng trễ không làm thay đổi thời điểm chị đã gửi yêu cầu. Em tiếp nhận lại yêu cầu kiểm tra tiến độ lấy hàng và ưu tiên giữ size 42 màu xám cho chị, nhưng hiện chưa thể xác nhận lịch shipper hoặc việc giữ riêng đã hoàn tất ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chị gọi tới lần thứ ba rồi mà vẫn nghe 'chưa xác minh được' hoài, vậy chị hỏi thẳng cho gọn: hôm nay shop có cử người qua lấy giày đc ko, có hay ko thôi, đừng nói khung ngày nữa. Nếu ko sắp được thì em nói rõ giúp chị, chị tự mang giày ra shop ở Đà Nẵng, em cho chị địa chỉ với giờ làm việc của shop. Còn đôi 42 màu xám thì em khóa lại giùm chị, tới lúc chị mang giày qua mà báo hết hàng thì chị ko chịu đâu. Với lại cho chị xin đầu mối bộ phận đổi trả, chị muốn hỏi trực tiếp cho nhanh, chứ ba lần rồi vẫn vậy thì chị hơi mệt."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ em hiểu chị đã phải hỏi nhiều lần. Hiện em chưa có xác nhận để nói hôm nay shipper có qua hay không, nên không thể hẹn chị là sẽ có người đến. Tồn ghi nhận của HikePro size 42 màu xám là 5 đôi, nhưng chưa xác nhận đôi nào đã được khóa riêng cho chị. Em cũng chưa xác minh được shop có nhận giày đổi trực tiếp, địa chỉ và giờ nhận hàng, hay đầu mối riêng của bộ phận đổi trả; vì vậy em không muốn hướng chị tự mang đến khi chưa chắc shop tiếp nhận được. Em ghi nhận lại trên yêu cầu đổi đã tiếp nhận: cần xác nhận lịch lấy hàng trong hôm nay và ưu tiên giữ riêng size 42 màu xám, nhưng hiện chưa thể xác nhận hai việc đó đã hoàn tất ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Chị hiểu em chỉ nói đc tới mức em kiểm tra. Nhưng ba lần rồi, lần nào cũng 'chưa xác minh đc' thì chị ko biết bám vao đâu nữa.\n\nGiờ chị cần em chốt rõ mấy việc, gọn thôi:\n- Cho chị xin mã yêu cầu đổi để lần sau khỏi kể lại từ đầu.\n- Khóa giùm chị đôi HikePro size 42 màu xám, chị đã dặn từ 19 tới giờ.\n- Hôm nay có ai qua lấy giày hay ko, em nói thẳng có/không. Nếu ko sắp đc thì cho chị đầu mối bộ phận đổi trả để chị gọi trực tiếp cho nhanh.\n\nChị vẩn ở 12 Ngô Quyền, Sơn Trà, giày với hộp tem nhãn để sẵn nguyên từ bữa giờ. Yêu cầu chị gửi từ 19 nên còn trong hạn 7 ngày, phần đó chị nắm rồi, giờ chỉ cần chốt 3 việc trên thôi."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em xin lỗi chị vì phải hỏi nhiều lần. Mã đơn gốc để đối chiếu là SRC-OD-C019-01; em chưa xác minh được mã yêu cầu đổi riêng. Hiện em không thể xác nhận có shipper qua lấy hôm nay — lịch lấy hàng chưa được xác nhận. Size 42 màu xám đang ghi nhận còn 5 đôi, nhưng chưa xác nhận đôi nào đã được khóa riêng cho chị. Em đã ghi nhận yêu cầu ưu tiên xác nhận việc lấy hàng và giữ size; chị có thể dùng mã đơn trên để đối chiếu, không cần kể lại từ đầu ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ừ chị ghi mã đơn rồi. Nhưng thứ chị cần nhất thì vẫn chưa có: đầu mối bộ phận đổi trả. Em cho chị số hoặc kênh liên hệ trực tiếp của bộ phận đó đi, để chị hỏi thẳng chứ ko qua em nửa.\n\nCòn đôi 42 màu xám: chị gửi yêu cầu từ 19, vẫn trong hạn 7 ngày, vậy giờ em khẳng định giúp chị shop giử hay ko giử đôi đó. Có thì nói có, ko thì nói ko, chứ 'chưa xác minh đc' hoài thì chị ko biết đường nào mà lần.\n\nCuối cùng: hôm nay có ai qua lấy giày hay ko. Nếu ko thì cho chị địa chỉ với giờ làm việc của shop ở Đà Nẵng, chị tự mang qua cho xong. Chị vẫn ở 12 Ngô Quyền, Sơn Trà, giày hộp tem nhãn để sẵn nguyên rồi."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em trả lời rõ tình trạng hiện tại: shop chưa xác nhận lịch lấy hàng, nên em không thể nói hôm nay shipper sẽ qua; chị đừng chờ theo một lịch chưa được xác nhận. Size 42 màu xám ghi nhận còn 5 đôi, nhưng chưa có xác nhận đã khóa riêng cho chị. Em chưa xác minh được số liên hệ trực tiếp của bộ phận đổi trả, cũng như địa chỉ và giờ nhận giày tại shop Đà Nẵng nên không thể hướng chị tự mang tới. Quy trình đổi trả có nhận yêu cầu qua Zalo OA; chị có thể gửi mã đơn SRC-OD-C019-01 tại đó để hỏi tiếp mà không cần kể lại từ đầu. Chị có muốn em ghi nhận bổ sung việc chị cần xác nhận lịch lấy và giữ size vào yêu cầu đổi hiện có không ạ?"
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ thôi thì chị theo cách đó. Em ghi nhận bổ sung giùm chị vào yêu cầu đổi: ưu tiên giử đôi HikePro size 42 màu xám, đừng để bán cho khách khác, và đẩy bên lấy hàng sớm liên hệ với chị. Chị sẽ gửi mã đơn SRC-OD-C019-01 qua Zalo OA để hỏi tiếp cho khỏi kể lại từ đầu.\n\nGiày với hộp tem nhãn chị vẩn để sẵn nguyên ở 12 Ngô Quyền, Sơn Trà. Có gì shop nhắn lại cho chị qua Zalo hay số này nhé, chị chờ tin."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em đã bổ sung vào yêu cầu đổi hiện có việc ưu tiên giữ HikePro size 42 màu xám và nhờ bên lấy hàng sớm liên hệ chị. Em cũng ghi nhận chị muốn shop nhắn qua Zalo hoặc số này. Việc giữ riêng đôi giày và lịch lấy hàng hiện vẫn chưa được xác nhận ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ, chị nắm hết rồi em. Vậy chị ko hỏi gì thêm nữa, chôt lại vậy là đc.\n\nChị sẽ gửi mã đơn SRC-OD-C019-01 qua Zalo OA để hỏi tiến độ, khỏi kể lại từ đầu. Giày với hộp, tem nhãn chị vẩn để sẵn nguyên ở 12 Ngô Quyền, Sơn Trà. Nhờ em đẩy bên lấy hàng sớm liên hệ giùm chị, với giử đôi HikePro size 42 màu xám lại, chứ tới lúc qua mà báo hết hàng thì chị ko chịu đâu. Có tin gì shop nhắn qua Zalo hay số này giúp chị. Cảm ơn em, chị chờ tin shop."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận chị cần bên lấy hàng liên hệ sớm và ưu tiên giữ đôi HikePro size 42 màu xám. Cảm ơn chị, em chào chị ạ."
+        }
+      ]
+    }
+  ]
+}

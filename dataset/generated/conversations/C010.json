@@ -1,0 +1,91 @@
+{
+  "customer_id": "C010",
+  "name": "Đức",
+  "sessions": [
+    {
+      "session_id": "S010-1",
+      "journey_id": "J010",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-15",
+      "audio_path": "audio/S010-1.wav"
+    },
+    {
+      "session_id": "S010-2",
+      "journey_id": "J010",
+      "session_index": 2,
+      "channel": "facebook",
+      "call_date": "2026-10-17",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh Đức đây. Con UF Sunhouse hôm bữa hỏi đó.\nTính tổng về Ninh Kiều giùm: máy 3.290.000, ship với COD còn gì nữa không?\nChỗ khác báo rẻ hơn. Bên em có bớt hay kèm gì không, nói một lần cho gọn."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, máy UF Sunhouse giá 3.290.000đ. Giao về Ninh Kiều được miễn phí ship theo chương trình gia dụng miền Nam đến hết 05/11; nếu đúng địa chỉ nội thành như anh nói thì không phụ thu hàng cồng kềnh. Phí thu hộ COD là 0đ, nên tổng là 3.290.000đ. Mẫu này hiện không có giảm giá hay quà tặng kèm ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Tổng 3.290.000 hả. Vẫn hơn dự tính tui.\nChỗ khác báo 3.1 kèm lõi lọc. Bên em không bớt giá thì có tặng gì không, kiểu lõi thay hay công lắp?\nHỏi luôn: lõi lọc bao lâu thay, một lần thay tốn nhiêu? Tính cho tui xem tổng về lâu dài có đáng không."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, UF Sunhouse hiện không có ưu đãi tặng lõi; thông tin shop cũng chưa xác minh được máy có kèm công lắp hay không. Em chưa có chu kỳ thay và giá lõi thay riêng cho mẫu UF này nên chưa tính chính xác được chi phí dùng lâu dài. Mức 390.000đ là bộ lõi RO số 1–3, không có thông tin xác nhận dùng được cho máy UF Sunhouse nên em không áp mức đó vào máy của anh ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy chốt là 3.290.000, không bớt, không quà, lõi thay cũng chưa có giá luôn hả.\nChỗ kia 3.1 mà kèm lõi, tính ra hơn nhau cả khúc.\nBên em coi thử có combo mua máy kèm lõi dự phòng không, giá nhiêu? Không có gì thêm thì tui dễ qua bên kia lắm."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em kiểm tra thông tin hiện có thì chưa có combo máy UF Sunhouse kèm lõi dự phòng để báo giá. Bộ lõi 390.000đ là lõi RO số 1–3; shop chưa xác minh được bộ này có dùng cho máy UF Sunhouse không nên em không cộng vào tổng hay tư vấn mua kèm ạ. Máy UF hiện cũng không có giảm thêm hoặc quà tặng kèm."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Chưa xác minh được là sao. Vậy em hỏi lại shop giùm: có combo máy UF kèm lõi dự phòng không, giá nhiêu. Có thì báo tui qua số 0993186032.\nBên kia 3.1 mà kèm lõi, tui chờ bên em tới mai thôi. Không có gì thêm thì tui lấy bên kia cho gọn."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, hiện em chưa xác minh được có combo máy UF Sunhouse kèm lõi dự phòng hay giá combo, nên cũng chưa thể hẹn chắc sẽ gọi báo anh trước ngày mai. Thông tin em xác nhận được lúc này là máy 3.290.000đ, chưa có giảm giá hay quà tặng kèm ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vậy tui nói thẳng cho gọn: bên kia 3.1 mà có kèm lõi.\nBên em để 3.1 là tui chốt liền, khỏi chờ tới mai.\nKhông bớt được thì tui qua bên kia. Làm được không?"
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, mức 3.100.000đ em không thể áp dụng vì UF Sunhouse không có khuyến mãi giảm giá, và shop chưa xác nhận có combo kèm lõi dự phòng. Giá máy hiện là 3.290.000đ; giao về Ninh Kiều miễn phí ship theo chương trình đang áp dụng, COD không mất phí thu hộ. Nếu anh đồng ý mức này, em hỗ trợ tiếp nhận chốt máy ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vậy thôi khỏi chờ tới mai.\n3.1 mà không làm được thì tui qua bên kia lấy, bên đó có kèm lõi.\nCảm ơn em."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ em hiểu anh. Cảm ơn anh đã cân nhắc bên em, chúc anh chọn được nơi phù hợp ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S010-3",
+      "journey_id": "J010",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-20",
+      "audio_path": "audio/S010-3.wav"
+    }
+  ]
+}

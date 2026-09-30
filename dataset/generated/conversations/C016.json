@@ -1,0 +1,91 @@
+{
+  "customer_id": "C016",
+  "name": "Phúc",
+  "sessions": [
+    {
+      "session_id": "S016-1",
+      "journey_id": "J016",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-16",
+      "audio_path": "audio/S016-1.wav"
+    },
+    {
+      "session_id": "S016-2",
+      "journey_id": "J016",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-18",
+      "audio_path": "audio/S016-2.wav"
+    },
+    {
+      "session_id": "S016-3",
+      "journey_id": "J016",
+      "session_index": 3,
+      "channel": "facebook",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh Phúc đây. Anh hỏi chút về đơn đổi size đôi RunLite 1. Bên em đã có lịch lấy giày chưa em? Từ hôm 18 tới giờ anh vẫn chưa thấy ai gọi hay nhắn gì. Size 42 màu đen còn hàng ko em? Nếu còn thì chốt giúp anh lịch lấy, anh ở 18 Thái Hà, trong giờ hành chính."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, yêu cầu đổi tại 18 Thái Hà trong giờ hành chính đã được tiếp nhận rồi ạ. Theo quy trình, mốc lấy hàng 1–2 ngày làm việc tính từ ngày 16/10 là 17–19/10, nay đã qua; hiện em chưa xác minh được lịch cụ thể hay xác nhận hôm nay đơn vị vận chuyển có đến, nên chưa thể chốt giờ cho anh. Size 42 màu đen shop đang ghi nhận còn 2 đôi. Em tiếp tục ghi nhận yêu cầu lấy hàng đã tiếp nhận của anh ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh nắm rồi. Nhưng em ạ, tới hôm nay 21 rồi mà vẫn chưa có lịch lấy, quá mốc 19 mất hai ngày. Anh cần hướng xử lý cụ thể, ko thể chờ mãi vậy. Hai việc: một là chốt cho anh ngày lấy hàng, hai là giữ giúp anh 1 đôi size 42 màu đen. Nếu bên vận chuyển chậm thì anh tự mang giày ra shop đổi trực tiếp đc ko em? Em co lịch hay phương án nào thì báo anh trong hôm nay nhé."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh nói đúng, mốc lấy dự kiến 17–19/10 tính từ lúc shop tiếp nhận ngày 16/10 đã qua. Yêu cầu đổi của anh đã được tiếp nhận trong thời hạn đổi; em ghi nhận cần kiểm tra lại lịch lấy, nhưng hiện chưa xác minh được ngày/giờ mới nên không thể chốt lịch hôm nay. Tồn size 42 màu đen shop ghi nhận còn 2 đôi, nhưng em chưa có căn cứ xác nhận giữ riêng; thông tin đổi trực tiếp tại shop cũng chưa xác minh được ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy thôi anh tự mang giày ra shop đổi trực tiếp cho nhanh, khỏi chờ vận chuyển nữa. Em cho anh địa chỉ shop và giờ mơ cửa, với lại anh cần mang theo gì để đổi size 42 màu đen. Đây vẫn là lần đổi đầu của đơn nên miễn phí đúng ko em? Anh ở Hà Nội, qua được trong tuần này."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ anh, lần đổi đầu tiên được miễn phí và shop chịu phí vận chuyển hai chiều theo quy trình đổi size. Tuy nhiên, em chưa xác minh được địa chỉ, giờ mở cửa và việc shop có nhận đổi trực tiếp hay áp dụng miễn phí khi anh tự mang giày tới không, nên chưa thể hướng dẫn anh qua cửa hàng để đổi ngay. Khi đổi cần có giày còn hộp, tem nhãn và mã đơn hoặc hóa đơn; giày sẽ được kiểm tra tình trạng đế. Yêu cầu lấy giày tại nhà của anh đã được tiếp nhận trước đó. Anh muốn shop tiếp tục xử lý theo yêu cầu lấy tại nhà này chứ ạ?"
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok em, vậy anh giữ nguyên yêu cầu lấy giày tại nhà. Anh cần 2 việc: em ưu tiên check lịch lấy trong hôm nay, và giữ giúp anh 1 đôi size 42 màu đen. Có kết quả thì nhắn qua số này cho anh, đừng để anh chờ vô thời hạn. Mà yêu cầu anh gửi hôm 16 vẫn còn hiệu lực chứ em? Tới hôm nay là quá 7 ngày rồi, anh ko muốn bị từ chối đổi vì bên vận chuyển chậm."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ anh, yêu cầu đổi đã được shop tiếp nhận ngày 16/10, khi còn trong hạn 7 ngày tính từ ngày nhận hàng 13/10. Việc lấy hàng chậm sau khi tiếp nhận không làm yêu cầu của anh thành gửi quá hạn ạ. Em giữ nguyên yêu cầu lấy tại nhà, đồng thời ghi nhận đề nghị ưu tiên kiểm tra lịch và giữ 1 đôi size 42 màu đen. Shop đang ghi nhận còn 2 đôi, nhưng hiện em chưa xác nhận được lịch lấy mới hay giữ riêng được hàng, nên chưa thể chốt lịch hoặc hứa có kết quả trong hôm nay. Lần đổi đầu được miễn phí, shop chịu phí vận chuyển hai chiều; giày vẫn cần qua kiểm tra đủ điều kiện đổi ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vậy anh yên tâm vụ hạn đổi rồi, cảm ơn em đã xác nhận. Còn 2 việc anh nhờ em ghi rõ vào yêu cầu: check lịch lấy hàng sớm, và giữ 1 đôi size 42 màu đen.\n\nNhưng em cho anh mốc cụ thể đi, muộn nhất là khi nào anh có phản hồi? Anh ko muốn cứ chờ mà ko biết tới bao giờ. Nếu để lâu quá thì có kênh nào anh hỏi trực tiếp đc ko em?"
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ anh, em chưa xác minh được mốc muộn nhất shop sẽ phản hồi nên không muốn hẹn một thời điểm chưa có căn cứ. Em đã ghi nhận yêu cầu ưu tiên kiểm tra lịch lấy và đề nghị giữ 1 đôi size 42 màu đen, nhưng chưa thể xác nhận giữ hàng. Nếu cần hỏi trực tiếp, anh có thể nhắn Zalo OA và cung cấp mã đơn để hỏi tiếp tình trạng yêu cầu đã tiếp nhận; quy trình hiện không có thời hạn phản hồi cụ thể ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok em, anh nắm rồi. Anh sẽ nhắn Zalo OA kèm mã đơn SRC-OD-C016-01 để hỏi tình trạng yêu cầu đổi.\n\nHai việc anh nhờ em ghi rõ vào yêu cầu: ưu tiên check lịch lấy hàng sớm, và giữ giúp anh 1 đôi size 42 màu đen. Nhà anh chờ từ 18 tới giờ cũng hơi sốt ruột, mong em theo sát giup.\n\nKhi có lịch lấy hoặc kết quả thì nhắn qua Facebook này hay số 0920525898 cho anh. Anh cảm ơn em, chào em."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ anh Phúc, em ghi nhận rồi ạ. Em chào anh."
+        }
+      ]
+    }
+  ]
+}

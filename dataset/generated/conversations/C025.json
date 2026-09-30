@@ -1,0 +1,184 @@
+{
+  "customer_id": "C025",
+  "name": "Nhung",
+  "sessions": [
+    {
+      "session_id": "S025-1",
+      "journey_id": "J025",
+      "session_index": 1,
+      "channel": "facebook",
+      "call_date": "2026-10-15",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, mình đang tìm hiểu máy hút sữa với xe đẩy cho bé. Máy hút sữa Spectra S1 với Medela Swing Maxi khác nhau sao vậy? Cái nào bền với dễ dùng hơn hả shop?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, cả hai đều hút đôi và được bảo hành 12 tháng. Spectra S1 có pin sạc dùng khoảng 3 giờ, 2 chế độ massage/hút và shop có thông tin máy chạy êm; Medela Swing Maxi nhẹ hơn (0,4 kg so với 1,2 kg), nhỏ gọn, dùng pin AA hoặc adapter và có công nghệ 2-Phase. Nếu chị ưu tiên hút ở nơi không tiện cắm điện thì Spectra tiện hơn; nếu cần máy nhẹ để mang theo thì Medela hợp hơn. Về độ bền thực tế, shop chưa có thông tin so sánh hai máy; giá hiện tại lần lượt là 4.290.000đ và 5.990.000đ. Chị ưu tiên pin sạc hay gọn nhẹ để em tư vấn sát hơn ạ?"
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ok, vậy chắc mình nghiêng về Spectra hơn. Cho mình hỏi thêm xe đẩy Combi Sugocal giá bao nhiêu vậy? Với cả bên shop đổi trả thế nào nếu máy về dùng không hợp? Mình ở Nam Từ Liêm thì ship mất mấy ngày?"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, xe đẩy 2 chiều Combi Sugocal giá 6.790.000đ, hiện shop còn 6 chiếc theo tồn kho ngày 15/10. Đơn Mẹ & bé trên 500.000đ đang được miễn phí vận chuyển đến hết 29/11. Nam Từ Liêm thuộc nội thành Hà Nội nên thời gian giao dự kiến 1–2 ngày làm việc; nếu đặt sau 16h thì tính từ ngày kế tiếp ạ.\n\nNếu máy hút sữa dùng không hợp, chị có thể yêu cầu đổi/trả trong vòng 7 ngày kể từ ngày ký nhận, với điều kiện máy còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn. Nếu có lỗi kỹ thuật từ nhà sản xuất thì ngành Mẹ & bé áp dụng đổi mới trong 30 ngày khi trung tâm bảo hành xác nhận lỗi ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Xe đẩy 6.790k hơi cao nhỉ, bên shop có bớt chút nào không hay giá cố định vậy? Với lại đổi trả 7 ngày đó áp dụng cho cả xe đẩy hay chỉ máy hút sữa thôi?\n\nMình hỏi thêm cái Spectra S1 khi mua thì có sẵn phụ kiện gì không, có phải mua thêm bình hay gì nữa không shop?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Combi Sugocal hiện shop chưa có chương trình giảm giá riêng nên giá đang là 6.790.000đ ạ. Chính sách đổi trả 7 ngày áp dụng cho cả xe đẩy và máy hút sữa, tính từ ngày ký nhận; sản phẩm cần còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn. Riêng lỗi kỹ thuật từ nhà sản xuất, ngành Mẹ & bé được đổi mới trong 30 ngày nếu trung tâm bảo hành xác nhận lỗi.\n\nVới Spectra S1, thông tin shop có là máy đi kèm/phù hợp phễu cỡ 24 và 28 mm, nhưng shop chưa xác minh được trong hộp có những phụ kiện nào và có sẵn bình hay không. Máy không có thông tin tương thích với bình Pigeon PPSU do khác ren, nên chị đừng mua bình đó khi chưa kiểm tra khớp nối. Quà tặng túi trữ sữa của Spectra đã hết hạn ngày 13/10 ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Xe đẩy ko giảm gì luôn hả shop, hơi chát thật. Tính cả 2 món là hơn 11 triệu, vượt ngân sách mình rồi.\n\nShop check lại giúp mình trong hộp Spectra S1 có sẵn gì với, chứ mua về mà thiếu phễu hay bình thì phiền lắm. Với bảo hành thì mang tới đâu ở Hà Nội vậy shop?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em chưa xác minh được Spectra S1 có sẵn phễu hay bình nào trong hộp. Thông tin hiện có chỉ xác nhận máy dùng phễu cỡ 24 và 28 mm, chưa đủ để khẳng định phụ kiện nào được đóng kèm ạ. Máy được bảo hành 12 tháng theo thông tin catalog. Ở Hà Nội, chị có thể mang máy tới trung tâm bảo hành hãng hoặc gửi về shop để shop hỗ trợ chuyển hãng; nếu gửi về shop thì phí vận chuyển chiều gửi đi do khách chịu. Địa chỉ trung tâm hãng cụ thể hiện em chưa xác minh được. Nếu chị muốn tìm xe đẩy phù hợp hơn với ngân sách tổng, chị cho em biết mức ngân sách dự kiến nhé."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ngân sách mình chỉ tầm 7-8 triệu thôi, mua cả 2 chắc ko nổi. Xe đẩy Combi đó có bản nào rẻ hơn hay mã nào khác cùng tầm giá ko shop?\n\nVới bảo hành máy hút sữa, shop cho mình xin địa chỉ trung tâm hãng ở Hà Nội đi, chứ gửi qua shop mà mình phải chịu phí ship thì cũng hơi phiền."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, trong tầm thấp hơn Combi có xe đẩy Joie Pact giá 3.490.000đ; tồn kho gần nhất ngày 15/10 là 2 chiếc. Xe nặng 6kg, gấp gọn một tay, tải tối đa 22kg, dùng từ sơ sinh đến khoảng 4 tuổi. Ghép với Spectra S1 giá 4.290.000đ thì tổng là 7.780.000đ, nằm trong ngân sách chị dự kiến; riêng phụ kiện có sẵn trong hộp Spectra em vẫn chưa xác minh được nên có thể phát sinh nếu cần mua thêm.\n\nĐịa chỉ trung tâm bảo hành hãng ở Hà Nội em chưa xác minh được nên chưa thể gửi chị địa chỉ chính xác. Shop có thể hỗ trợ chuyển máy đến hãng nếu chị gửi về shop, phí vận chuyển chiều gửi đi do khách chịu. Chị muốn em tư vấn kỹ hơn về Joie Pact để cân nhắc cùng Spectra không ạ?"
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Joie Pact 3tr490 nghe dễ thở hơn đó. Nhưng xe đó có đẩy được 2 chiều ko shop? Mình cần loại vừa gấp gọn bỏ cốp vừa đẩy 2 chiều cho bé nằm ngửa.\n\nVới Joie thì bảo hành bao lâu, có đổi trả 7 ngày như bên máy hút sữa ko?\n\nCòn vụ phễu với bình trong hộp Spectra S1 thì shop hỏi hãng rồi nhắn lại mình sau nha, giờ chưa rõ thì mình cũng chưa dám chốt gì."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, thông tin shop xác nhận về Joie Pact là gấp gọn một tay, nhưng chưa có thông tin xác nhận xe đẩy có đổi chiều hay không. Combi Sugocal thì shop xác nhận đẩy được 2 chiều, giá 6.790.000đ nên riêng xe đã gần hết ngân sách 7–8 triệu của chị. Joie Pact bảo hành 12 tháng theo catalog. Chính sách đổi trả 7 ngày áp dụng cho xe đẩy và máy hút sữa, tính từ ngày ký nhận; sản phẩm cần còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn.\n\nVề phụ kiện Spectra S1, hiện shop chưa xác minh được trong hộp có gì; em cũng chưa có căn cứ về thời gian hãng phản hồi nên chưa thể hẹn lúc nhắn lại chị. Em ghi nhận chị cần xác nhận phần này trước khi quyết định mua ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Vậy Joie Pact ko xác nhận đc 2 chiều thì coi như ko dùng được cho mình rồi, mà Combi thì 6tr790 gần hết ngân sách. Shop còn mẫu xe đẩy nào đảo chiều tầm 3-4 triệu ko? Bé mình còn nhỏ nên cần vừa nằm ngửa vừa đẩy 2 chiều.\n\nNếu ko có mã nào thì shop để ý giúp, Combi lúc nào có giảm giá thì nhắn mình với.\n\nCòn Spectra S1 thì shop hỏi hãng xong nhắn lại sau nha, tại phễu với bình mà phải mua thêm thì tổng lại vượt ngân sách. Giờ mình chưa chốt gì đâu."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, hiện shop chưa xác nhận được mẫu xe đảo chiều trong tầm 3–4 triệu: Joie Pact chưa có thông tin xác nhận đảo chiều, còn Combi Sugocal có 2 chiều giá 6.790.000đ và hiện không có khuyến mãi riêng. Em đã ghi nhận chị cần xác nhận phụ kiện Spectra S1, nhưng chưa có thời gian hãng phản hồi nên chưa thể hẹn ngày nhắn lại hoặc cam kết chủ động báo khi Combi giảm. Khi chị nhắn lại để kiểm tra, em sẽ cập nhật thông tin shop xác minh được lúc đó ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok vậy thôi, giờ mình chưa chốt gì đâu. Để mình cân nhăc lại, khi nào cần thì mình nhắn shop sau nha. Cảm ơn shop tư vấn nhiệt tình."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn chị đã tìm hiểu cùng shop ạ. Khi nào cần tư vấn thêm, chị cứ nhắn shop nhé."
+        }
+      ]
+    },
+    {
+      "session_id": "S025-2",
+      "journey_id": "J025",
+      "session_index": 2,
+      "channel": "zalo",
+      "call_date": "2026-10-17",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Shop ơi, mình hỏi tiếp chút. Vụ Spectra S1 shop đã check với hãng xem trong hộp có sẵn phễu với bình chưa vậy? Với cả xe Combi Sugocal dạo này có giảm giá gì ko shop? Mình vãn đang cân nhắc, chưa chốt gì đâu."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, hiện em vẫn chưa xác minh được với hãng Spectra S1 có sẵn phễu và bình trong hộp hay không, nên chưa thể khẳng định với chị ạ. Còn Combi Sugocal hiện chưa có chương trình giảm giá riêng; giá shop đang có là 6.790.000đ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vẫn chưa check đc với hãng hả shop, lâu vậy ta.\nThôi Combi 6tr790 ko giảm thì mình vẫn thấy căng quá. Shop còn mẫu xe đẩy nào đảo chiều khác tầm 4-5 triệu đổ lại ko? Bé mình còn nhỏ nên phải vừa nằm ngửa vừa đẩy 2 chiều mới dùng đc.\nCòn Spectra S1 thì phễu với bình mình hỏi mấy lần rồi, nếu về phải mua thêm thì tổng lại vượt ngân sách, shop xem giúp có bộ nào kèm sẵn phụ kiện ko nha."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, chị hỏi nhiều lần rồi mà em vẫn chưa xác minh được với hãng Spectra S1 có sẵn phễu và bình trong hộp hay không, nên em chưa dám khẳng định phần đó ạ. Shop có combo 4.790.000đ gồm Spectra S1, máy hâm sữa Fatz và 50 túi trữ sữa; thông tin combo không xác nhận có kèm phễu hay bình.\n\nVề xe đẩy, hiện shop chỉ xác nhận Combi Sugocal đẩy được 2 chiều, giá 6.790.000đ. Joie Pact giá 3.490.000đ nhưng chưa có thông tin xác nhận đảo chiều, nên em chưa thể nói là phù hợp với yêu cầu của chị. Shop chưa có mẫu nào khác trong tầm 4–5 triệu mà xác nhận được vừa đảo chiều vừa cho bé nằm ngửa ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ủa có combo Spectra S1 kèm máy hâm sữa với 50 túi trữ sữa giá 4tr790 hả shop, sao mình ko thấy nói trước giờ ta. Máy hâm sữa Fatz là loại gì vậy, bé mới sinh có cần xài luôn ko? Với 50 túi trữ sữa đó là túi dùng 1 lần hay xài lại đc?\n\nCombo đó có đc đổi trả 7 ngày như mua lẻ ko shop, bảo hành máy hút sữa trong combo vẫn 12 tháng chứ?\n\nCòn xe đẩy chắc mình để tính sau vậy, Combi 6tr790 thì căng quá, mà tầm 4-5 triệu lại ko có cái nào 2 chiều. Thôi để mình coi lại đã."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, máy hâm sữa trong combo là Fatz 4 chức năng: hâm sữa, hâm thức ăn, tiệt trùng 1 bình và rã đông. Shop chưa có thông tin để khẳng định bé mới sinh có cần dùng ngay hay không ạ. Loại túi trữ sữa có dùng lại được không thì shop cũng chưa xác minh được.\n\nCombo áp dụng đổi trả trong 7 ngày kể từ ngày ký nhận, nếu còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn; không tách combo để đổi trả riêng từng món. Máy hút sữa Spectra S1 trong combo được bảo hành 12 tháng theo catalog; thời hạn bảo hành máy Fatz shop chưa xác minh được ạ. Chị cứ cân nhắc thêm nhé, khi cần chị nhắn shop sau ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ủa ko tách combo để đổi trả riêng đc hả shop? Vậy lỡ mình ko dùng tới máy hâm sữa thì cũng phải giữ nguyên cả bộ à, hơi khó đó.\n\nMà thôi cho mình hỏi nốt: đăt combo qua Zalo này luôn đc ko, mình chuyển khoản trước. Đơn 4tr790 có đc miễn phí ship về Nam Từ Liêm như mấy đơn trên 500k ko shop?\n\nXe đẩy chắc mình để sau vậy, tầm 4-5 triệu mà ko có cái nào 2 chiều thì hơi khó cho bé. Giờ mình chưa chốt gì đâu, hỏi cho rõ trước đã."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ đúng ạ, combo không tách để đổi trả riêng từng món; nếu yêu cầu đổi/trả thì cần áp dụng cho cả bộ và đáp ứng điều kiện trong 7 ngày kể từ ngày ký nhận. Khi chị quyết định, shop có thể tiếp nhận đặt combo ngay trên Zalo và hỗ trợ thanh toán chuyển khoản. Đơn 4.790.000đ giao về Nam Từ Liêm được miễn phí vận chuyển theo chương trình Mẹ & bé áp dụng đến hết 29/11/2026. Em chưa tạo đơn hay ghi nhận thanh toán gì lúc này ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ủa vậy còn bảo hành máy hâm sữa Fatz trong combo bao lâu shop chưa nói. Với lỡ máy hút sữa bị lỗi kỹ thuật thì đc đổi riêng máy đó ko, hay vẫn phải trả nguyên bộ vậy?\n\nVụ ko tách combo mình thấy hơi rủi ro, tại nhà mình cũng có sẵn đồ hâm rồi. Để mình coi lại đã, giờ chưa chốt gì đâu nha."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em kiểm tra được máy hâm sữa Fatz trong combo bảo hành 12 tháng theo catalog ạ. Nếu riêng máy hút sữa Spectra bị lỗi kỹ thuật do nhà sản xuất, trong 30 ngày kể từ ngày nhận hàng và có trung tâm bảo hành xác nhận lỗi thì áp dụng đổi mới 1-1 cho máy hút sữa; không cần trả lại cả combo vì lỗi ở riêng máy. Còn trường hợp đổi/trả vì chị không dùng đến máy hâm thì combo vẫn phải đổi/trả nguyên bộ, không tách riêng từng món ạ. Chị cứ cân nhắc thêm nhé."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok vậy lỗi máy hút sữa thì đc đổi riêng, cũng đỡ lo. Nhưng combo ko tách đc mà nhà mình có máy hâm rồi, mua nguyên bộ phí quá.\n\nVậy nếu mình mua lẻ Spectra S1 thôi, giá 4tr290 đúng ko shop? Đơn đó có đc miễn phí ship về Nam Từ Liêm như mấy đơn trên 500k ko?\n\nVới phễu với bình trong hộp, shop có thể kiểm tra giúp mình trước khi gửi ko, chứ mình vẫn chưa dám chốt."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ đúng ạ, Spectra S1 mua lẻ giá 4.290.000đ. Đơn Mẹ & bé từ 500.000đ được miễn phí vận chuyển toàn quốc theo chương trình đang áp dụng đến hết 29/11/2026, nên đơn này ship về Nam Từ Liêm được miễn phí ạ. Phễu cỡ 24/28 mm là thông tin phụ kiện phù hợp của máy; còn hộp có kèm phễu và bình hay không thì shop vẫn chưa xác minh được, nên hiện em chưa thể xác nhận shop kiểm tra được các món đó trước khi gửi chị ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Vẫn chưa xác minh đc trong hộp có gì hả shop, lâu quá vậy. Vậy phễu 24/28 đó là máy dùng sẵn hay mình phải mua riêng? Nếu phải mua thêm thì phễu với bình hết khoảng bao nhiêu, shop báo giúp mình để mình cộng vô xem có vượt ngân sách ko.\n\nLẻ 4tr290 mà cộng thêm phễu bình nữa thì cũng căng. Giờ mình vẫn chưa chốt đâu, hỏi cho rõ trước đã."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, cỡ 24/28 mm là thông tin về phễu phù hợp với Spectra S1, nhưng shop chưa xác minh được phễu có sẵn trong hộp hay phải mua riêng. Giá phễu tương thích và bình dùng được với máy cũng chưa xác minh được nên em chưa thể cộng chính xác tổng chi phí ạ. Bình Pigeon PPSU shop có thông tin là khác ren, nên chưa nên mua khi chưa kiểm tra khớp nối chị nhé."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ừ thôi, hỏi mấy lần rồi mà phễu với bình trong hộp vẫn chưa rõ thì mình cũng chưa dám chốt. Lẻ 4tr290 mà lỡ phải mua thêm phụ kiện nữa thì cũng căng so với ngân sách. Để mình cân nhăc lại đã, khi nào cần mình nhắn shop sau nha. Cảm ơn shop tư vấn."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ em hiểu ạ. Cảm ơn chị đã cân nhắc và trao đổi với shop, khi nào cần chị nhắn shop lại nhé."
+        }
+      ]
+    }
+  ]
+}

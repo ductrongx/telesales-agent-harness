@@ -1,0 +1,91 @@
+{
+  "customer_id": "C007",
+  "name": "Thảo",
+  "sessions": [
+    {
+      "session_id": "S007-1",
+      "journey_id": "J007",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-17",
+      "audio_path": "audio/S007-1.wav"
+    },
+    {
+      "session_id": "S007-2",
+      "journey_id": "J007",
+      "session_index": 2,
+      "channel": "facebook",
+      "call_date": "2026-10-19",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị chào em. Chị có nói qua với chồng chị rồi, ổng kêu để ổng coi lại giá rồi quyết, chị thấy chắc cũng ok thôi. Em cho chị hỏi lại xíu nha: máy Samsung AX40 bên em còn hàng ko? Giá vẫn 6.490.000 đúng hong em? Đợt này mua có tặng thêm gì hong, với giao về Tân Bình có mất phí gì ko em?\n\nChị ở Tân Bình, phòng khách 35m2 như lần trước chị nói rồi đó, em khỏi hỏi lại nha. Chị tính trong tuần này chốt, mà còn phải coi với ổng nữa nên chưa dám hứa.\n\nÀ cái AirPure X giá nhiêu vậy em, chị coi thử cho biết. Nếu ok hết chắc chị cũng chốt đươc."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ Samsung AX40 bên em hiện còn hàng, giá niêm yết vẫn 6.490.000đ chị nhé. Với một máy thì hiện chưa có khuyến mãi riêng cho AX40; giao về Tân Bình được miễn phí vận chuyển theo ưu đãi gia dụng miền Nam, áp dụng đến hết 05/11/2026.\n\nAirPure X giá 4.890.000đ, hiện còn hàng và được tặng 1 màng lọc nếu tạo đơn đến hết 22/10/2026. Tuy nhiên máy chỉ phù hợp phòng tối đa 25m² nên không hợp với phòng khách 35m² của chị; AX40 phù hợp hơn, phủ đến 40m² ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy hả em. Cái AirPure X rẻ hơn mà phòng khách nhà chị 35m2 nên chắc hong hợp rồi ha.\n\nMà AX40 hong có khuyến mai gì hết hả em, trong khi cái X thì đc tặng màng lọc. Bên em còn máy nào tầm giá thấp hơn xíu mà phủ đc 35m2 hong? Chị coi thử để nói lại với ổng, tại ổng đang kêu coi lại giá.\n\nVới cái vụ miễn phí giao hàng tới 05/11 là chắc chắn còn đúng hong em? Chị chưa hứa đc, còn phải chờ ổng coi nữa. Trong tuần chị trả lơi em."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng chị, ưu đãi miễn phí vận chuyển gia dụng khu vực miền Nam vẫn áp dụng cho địa chỉ Tân Bình, với đơn tạo đến hết ngày 05/11/2026. AX40 mua 1 máy hiện chưa có khuyến mãi riêng ạ.\n\nMáy rẻ hơn mà vẫn phù hợp phòng 35m² là Xiaomi Smart 4 Lite: 2.990.000đ, diện tích phù hợp tối đa 43m²; hiện catalog ghi còn hàng. Chị cân nhắc thêm mẫu này rồi trao đổi với anh, khi nào chốt trong tuần chị nhắn em nhé."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ em, cái Xiaomi rẻ hơn nhiều ha, mà thương hiêu đó chị hong rành lắm. Em cho chị hỏi xíu nha: máy đó có lọc đc bụi mịn với khử mùi ko em, màng lọc thay có mắc hong, bảo hành bao lâu vậy?\n\nChị thì vẫn nghiêng về Samsung AX40 hơn tại nhà có người lớn tuổi, mà ổng đang kêu coi lại giá. Ổng thấy cái X đc tặng màng lọc còn AX40 hong có gì nên ổng hơi lăn tăn. Chị nói lại 2 máy này cho ổng coi rồi tính.\n\nVụ miễn phí giao hàng tới 05/11 chị nắm rồi nha. Để chị hỏi ổng xong chị nhắn lại em trong tuần nghen."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, Xiaomi Smart 4 Lite dùng màng HEPA, lọc được bụi mịn; thông tin shop hiện có chưa xác nhận máy có chức năng khử mùi. Màng lọc thay thế giá 590.000đ, bảo hành 24 tháng chị nhé. Máy phủ tối đa 43m² nên dùng được cho phòng 35m², giá 2.990.000đ; tuy nhiên mẫu này không có khóa trẻ em. Samsung AX40 có lọc khử mùi và khóa trẻ em, giá 6.490.000đ, hiện không có khuyến mãi riêng khi mua một máy. AirPure X đang tặng màng lọc đến hết 22/10 nếu tạo đơn trong thời hạn, nhưng chỉ phù hợp phòng tối đa 25m² nên không hợp phòng khách nhà mình. Dạ chị cứ trao đổi với anh, khi nào quyết định thì nhắn shop trong tuần nhé."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vâng em. Xiaomi rẻ thiệt mà chị ngại vụ khử mùi với khóa trẻ em, ổng cũng đang kêu coi lại nên chắc chị hong đi máy đó.\n\nChị hỏi thêm xíu về AX40 nha: màn lọc thay của nó bao nhiêu tiền với bao lâu thay 1 lần vậy em? Tại ổng so giá máy với cái X đc tặng màng lọc, ổng nói tính luôn tiền lọc vài năm chắc cũng ngang nhau.\n\nVới nếu chị chuyển khỏan thì có bớt gì hong em hay đúng 6.490.000? Chị chưa chốt liền đc, còn chờ ổng coi lại. Trong tuần chị nhắn em nghen."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ màng lọc Samsung AX40 theo thông số có tuổi thọ khoảng 12 tháng chị nhé. Shop hiện chưa kinh doanh màng lọc thay chính hãng Samsung nên em chưa xác minh được giá bán. Chuyển khoản cũng không có ưu đãi giảm thêm cho AX40; giá máy vẫn là 6.490.000đ ạ. Chị cứ trao đổi với anh rồi nhắn shop trong tuần nhé."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vậy hả em, màng lọc thay chưa có giá nên chị cũng khó so với ổng. Thôi để chị nói lại, chắc chị vẫn nghiêng về AX40 tại phòng khách rộng với nhà có người lớn tuổi.\n\nMà em cho chị hỏi xíu nữa thôi: nếu chị quyết trong tuần này thì bên em giữ hàng cho chị đc hong, hay phải ck đặt trước mới giữ vậy? Tại ổng còn coi lại giá, chị chưa dám chốt liền, chị hỏi cho biết thôi chứ chắc phải chờ ổng gật đã.\n\nVụ giao hàng miễn phí tới 05/11 chị nhớ rồi nha, khỏi nhắc lại."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, hiện em chưa xác minh được shop có giữ AX40 khi chị chưa chốt hay có cần chuyển khoản trước để giữ hàng không. Khi chị và anh thống nhất, chị nhắn em để shop kiểm tra tồn lúc đó và hỗ trợ lên đơn nhé."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ em, vậy chị nắm rồi. Thôi để chị nói lại hết với ổng, chắc trong tuần này là có kết quả à. Chị vẫn nghiêng về AX40 tại phòng khách rộng với nhà có người lớn tuổi, chỉ còn cái giá là ổng chưa chịu thôi. Khi nào hai vợ chồng thống nhât rồi chị nhắn em kiểm tra tồn với lên đơn nghen. Cám ơn em tư vấn kỹ nha."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ vâng chị, em cảm ơn chị. Khi hai vợ chồng thống nhất, chị nhắn shop, em kiểm tra tồn AX40 và hỗ trợ lên đơn ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S007-3",
+      "journey_id": "J007",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-22",
+      "audio_path": "audio/S007-3.wav"
+    }
+  ]
+}

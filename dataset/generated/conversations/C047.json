@@ -1,0 +1,85 @@
+{
+  "customer_id": "C047",
+  "name": "Đạt",
+  "sessions": [
+    {
+      "session_id": "S047-1",
+      "journey_id": "J047",
+      "session_index": 1,
+      "channel": "zalo",
+      "call_date": "2026-10-27",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, mình đang tìm hiểu ghế ngồi ô tô cho bé hiệu Chicco. Shop cho mình hỏi vài thông tin cụ thể với:\n\n- Ghế này sản xuất ở nước nào vậy?\n- Có đạt tiêu chuẩn an toàn nào ko, kiểu ECE R44/04 hay i-Size gì đó?\n- Với xe sedan thì lắp được ở ghế sau bên nào, có cần dùng ISOFIX ko?\n\nMình cần số liệu rõ ràng chứ ko muốn nghe chung chung. Bé nhà mình 14 tháng, ~10kg."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Ghế Chicco shop đang bán thuộc nhóm 0+/1, dùng cho bé 0–18 kg (khoảng 0–4 tuổi); bé nhà anh 14 tháng, khoảng 10 kg nằm trong giới hạn này. Ghế lắp được bằng ISOFIX hoặc dây an toàn 3 điểm, nên không bắt buộc phải dùng ISOFIX. Shop chưa xác minh được nước sản xuất và tiêu chuẩn an toàn cụ thể như ECE R44/04 hay i-Size. Tài liệu hiện có cũng không xác nhận tương thích với từng dòng sedan hay vị trí lắp bên trái/bên phải, nên shop chưa thể khẳng định ghế lắp được ở bên nào trên xe của anh."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ok, ít nhất shop dám nói là chưa có thông tin, chứ nhiều chỗ hỏi là họ đoán bừa luôn. Nhưng mình còn mấy điểm nữa muốn rõ:\n\n- Ghế này shop nhập trực tiếp hay qua đơn vị phân phối? Trên tem/nhãn dán ở ghế có ghi nước sản xuât với tiêu chuẩn ko, hay shop chỉ có tài liệu bán hàng?\n- Bảo hành bao lâu, vải đệm với mấy phần vệ sinh đc có tháo giặt đc ko?\n- Shop có hỏi lại nhà cung cấp để lấy số liệu chính xác về tiêu chuẩn an toàn và tương thích xe ko? Nếu có thì khoảng bao lâu mới có, và shop báo lại cho mình qua zalo này hay phải gọi?\n\nMình ở Cầu Giấy, Hà Nội, bé 14 tháng ~10kg nên mình cần chăc chắn khoản an toàn trước đã. Với cho mình hỏi giá niêm yêt của ghế là bao nhiêu luôn nhé, mình chưa quyết mua vội."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, giá niêm yết ghế Chicco là **4.990.000đ**; catalog ghi bảo hành **12 tháng**. Shop chưa xác minh được ghế nhập trực tiếp hay qua nhà phân phối, trên tem/nhãn có ghi xuất xứ và tiêu chuẩn nào, hoặc đệm có tháo giặt được không.\n\nShop có thể ghi nhận yêu cầu hỏi nhà cung cấp về tiêu chuẩn an toàn và tương thích xe. Hiện shop chưa có căn cứ để xác định thời gian phản hồi, cũng chưa xác minh được quy trình báo lại qua Zalo hay gọi điện. Anh đồng ý để shop ghi nhận yêu cầu xác minh này chứ ạ?"
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ok mình đồng ý, shop ghi nhận yêu cầu xác minh giúp mình. Nhưng cho mình rõ thêm mấy điểm:\n\n- Khi nào có kết quả thì shop báo qua zalo này hay gọi số 0963279264? Mình hay họp nên zalo tiện hơn, có gì nhắn trước.\n- Shop có sẵn ghế trưng bày ở cửa hàng ko? Nếu có mình qua tận nơi xem tem/nhãn dán trên ghế, đọc xem có ghi xuất xứ với ký hiệu tiêu chuẩn ko, đỡ phải chờ.\n- Giá 4.990.000đ đó là giá cuối hay còn phụ phí gì khi giao ở Cầu Giấy?\n\nMình chưa chốt mua đâu, cần chăc khoản an toàn trước đã. Bé nhà mình 14 tháng ~10kg."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận yêu cầu xác minh và ưu tiên nhận phản hồi qua Zalo. Hiện shop chưa xác minh được thời gian có kết quả hoặc kênh báo lại nên chưa thể hẹn chắc sẽ nhắn Zalo hay gọi. Tồn kho catalog có 18 ghế, nhưng shop chưa xác minh được cửa hàng có ghế trưng bày để anh xem tem/nhãn không. Giá niêm yết là 4.990.000đ; nếu giao đến Cầu Giấy, đơn mẹ & bé này đủ điều kiện miễn phí vận chuyển theo chương trình đang áp dụng đến hết 29/11, nên phí giao hàng là 0đ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok vậy shop ghi nhận giúp mình 4 điểm nhé: tiêu chuẩn an toàn (ECE hay i-Size), nước sản xuât, tương thích với xe sedan và vị trí lắp, thêm 1 điểm nưa là cửa hàng có ghế trưng bày ko — nếu có thì nhắn mình qua xem tem cho nhanh.\n\nCòn chuyện báo lại thì mình nghĩ cái đó shop tự quyết đc mà, đâu cần chờ nhà cung cấp. Shop xác nhận lại giúp mình: khi nào có kết quả sẽ nhắn zalo này trước, lâu quá thì gọi 0963279264. Chứ 'chưa xác minh đc kênh báo lại' nghe hơi lạ.\n\nVụ freeship: chương trình tới hết 29/11. Nếu mình chờ kết quả xác minh mà qua mốc đó thì giao Cầu Giấy phí bao nhiêu? Với 4.990.000đ là giá cuối luôn chưa, còn thuế hay phí lắp đặt gì ko?\n\nMình vẫn chưa chốt đâu, cần chăc khoản an toàn trước đã."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Shop đã ghi nhận ưu tiên phản hồi qua Zalo cho các mục xác minh an toàn, xuất xứ, tương thích xe/vị trí lắp và ghế trưng bày. Tuy nhiên, shop chưa xác minh được thời gian có kết quả hay quy trình tự nhắn Zalo trước rồi gọi nếu lâu, nên chưa thể hẹn chắc cách báo lại. Con số 18 là tồn kho catalog, không xác nhận cửa hàng có ghế trưng bày.\n\nGiá niêm yết hiện tại là 4.990.000đ. Ghế thuộc ngành mẹ & bé, đơn từ 500.000đ được miễn phí vận chuyển theo MOM-FREESHIP đến hết 29/11/2026; chương trình áp dụng theo ngày tạo đơn. Sau ngày đó, shop chưa có căn cứ xác nhận phí giao ghế mẹ & bé đến Cầu Giấy là bao nhiêu. Catalog chưa xác nhận giá đã gồm thuế hay có phí lắp đặt không, nên shop chưa thể khẳng định 4.990.000đ là tổng chi phí cuối cùng."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Rồi, mình hiểu. Mấy cái nằm ngoài tài liệu thì shop nói chưa có là đc rồi, mình ko ép. Nhưng riêng kênh báo lại thì rõ ràng là việc của shop, đâu phụ thuộc nhà cung cấp. Shop chốt giúp mình 1 câu: có kết qủa thì nhắn zalo này trước, quá lâu thì gọi 0963279264 — cái đó shop tự quyết đc chứ?\n\nThêm 2 thứ nữa, cái nào có trong tài liệu thì nói, ko có thì bảo thẳng là ko có luôn:\n- Bảo hành 12 tháng gồm những gì, lỗi nào đc đổi mới, và có đc đổi trả trong mấy ngày đầu ko?\n- Ghế có mấy màu, trọng lượng với kích thước ghế là bao nhiêu?\n\nVụ freeship: shop nói áp theo ngày tạo đơn, vậy nếu mình chốt sau 29/11 thì giao Cầu Giấy phí nhiêu, có con số nào trong tài liệu ko?\n\nMình vẫn chưa chốt mua đâu, cứ để đó chờ xác minh khoản an toàn trước đã."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận ưu tiên báo qua Zalo, nhưng chưa có căn cứ xác nhận quy trình sẽ nhắn Zalo trước rồi gọi nếu chậm, cũng chưa xác định được thời gian có kết quả.\n\nBảo hành ghế là 12 tháng. Chính sách nêu phạm vi bảo hành là lỗi kỹ thuật do nhà sản xuất, nhưng shop chưa có thông tin cụ thể lỗi nào của riêng ghế Chicco được đổi mới. Với hàng mẹ & bé, lỗi kỹ thuật từ nhà sản xuất được đổi mới trong 30 ngày nếu trung tâm bảo hành xác nhận lỗi; đổi/trả thông thường trong 7 ngày kể từ ngày ký nhận, kèm điều kiện sản phẩm còn nguyên tem, nhãn, hộp, chưa qua sử dụng và có hóa đơn hoặc mã đơn. Thông tin màu sắc, trọng lượng và kích thước ghế hiện shop chưa có.\n\nMOM-FREESHIP áp dụng theo ngày tạo đơn đến hết 29/11/2026. Sau mốc đó, tài liệu chưa có mức phí cụ thể cho ghế mẹ & bé giao đến Cầu Giấy, nên shop chưa thể báo con số chính xác. Hiện yêu cầu xác minh an toàn, xuất xứ, tương thích xe/vị trí lắp và ghế trưng bày vẫn được ghi nhận; anh chưa cần chốt mua khi chưa rõ các thông tin này ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Thôi đc rồi, vụ kênh báo lại mình ko ép nữa. Shop cứ linh động: có kết qủa thì nhắn zalo này trước, còn gấp quá thì gọi 0963279264, mình nghe máy khi rảnh. Coi như thống nhất vậy, khỏi lặp lại nữa.\n\nBảo hành với đổi trả thì rõ rồi, mình ghi nhận: 12 tháng, lỗi NSX đc đổi mới trong 30 ngày nếu trung tâm bảo hành xác nhận, còn đổi/trả thường trong 7 ngày đầu, giữ nguyên tem nhãn hộp. Màu sắc, kích thước, trọng lượng chưa có thì mình chịu, đành chờ.\n\nGiờ mình chốt hướng thế này: để lại 4 điểm xác minh — tiêu chuẩn an toàn, nước sản xuất, tương thích xe sedan với vị trí lắp, và cửa hàng có ghế trưng bày ko. Khi nào có kết qủa shop báo, mình chưa đặt hàng cũng chưa cọc gì trong lúc chờ. Nếu mọi thứ ổn, khoản an toàn với tương thích xe rõ ràng thì mình tính chuyện đặt sau.\n\nCòn 1 điểm cho chăc: sau 29/11 mà mình mới chôt đơn thì phí giao Cầu Giấy shop cũng chưa có con số, đúng ko? Vậy tới lúc đó shop báo luôn tổng phí cho mình biết, mình ko thích mập mờ khoảng phát sinh."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ đúng ạ, hiện shop chưa có con số phí giao cụ thể cho ghế đến Cầu Giấy sau ngày 29/11. MOM-FREESHIP áp dụng cho đơn tạo đến hết 29/11/2026; nếu anh quyết định đặt sau mốc đó, shop sẽ kiểm tra và báo tổng phí giao trước khi anh xác nhận đơn. Shop vẫn ghi nhận 4 mục cần xác minh như mình đã thống nhất ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok chốt vậy đi. 4 điểm xác minh shop giữ nguyên, bao gồm cả vụ cửa hàng có ghế trưng bày ko nhé — có thì nhắn zalo mình qua xem tem cho nhanh.\n\nMình chưa cọc gì, chờ shop báo kết qủa. Nếu an toàn với tương thích xe ok thì mình tính đặt sau, còn sau 29/11 thì shop báo luôn tổng phí giao Cầu Giấy trước khi mình xác nhận.\n\nCảm ơn shop, làm ăn nói thẳng là chưa có thông tin thay vì đoán bừa, mình đánh giá đc cái đó."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận đủ như mình thống nhất ạ. Cảm ơn anh, chúc anh và bé một ngày vui vẻ."
+        }
+      ]
+    }
+  ]
+}

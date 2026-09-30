@@ -1,0 +1,111 @@
+{
+  "customer_id": "C004",
+  "name": "Minh",
+  "sessions": [
+    {
+      "session_id": "S004-1",
+      "journey_id": "J004",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-18",
+      "audio_path": "audio/S004-1.wav"
+    },
+    {
+      "session_id": "S004-2",
+      "journey_id": "J004",
+      "session_index": 2,
+      "channel": "facebook",
+      "call_date": "2026-10-19",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em. Hôm trước tôi có hỏi bên em về máy lọc không khí cho phòng khách khoảng 30m2, nhà ở Hải Phòng. Giờ tôi đang nghiêng về mẫu Samsung AX40. Em kiểm tra giúp tôi giá và tồn kho hiện tại của mẫu này còn ko? Ưu đãi tặng màng lọc hôm trước còn áp dụng đc ko em?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, Samsung AX40 hiện niêm yết 6.490.000đ; tồn kho theo thông tin shop đang có là 40 máy. Mẫu này phù hợp phòng đến 40m² nên dùng cho phòng khách 30m² của anh được ạ. Ưu đãi tặng màng lọc vẫn áp dụng đến hết 22/10 khi tạo đơn AirPure X hoặc Y, không áp dụng cho Samsung AX40 anh nhé."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Giá 6.490.000đ và còn 40 máy thì anh nắm rồi. AX40 ko đc tặng màng lọc cũng hơi tiếc, vậy mẫu này có ưu đãi nào khác ko em? Anh vẫn phải trao đổi lại với vợ trước khi chốt."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, nếu mua riêng một máy Samsung AX40 thì hiện shop chưa có khuyến mãi giảm giá hay tặng quà riêng cho mẫu này ạ. Nếu mua từ 2 máy lọc không khí trong cùng đơn, máy có giá thấp hơn được giảm 50%, áp dụng đến hết 04/11. Đơn AX40 của anh cũng được miễn phí vận chuyển vì giá trên 2 triệu; nếu chọn COD thì hiện phí thu hộ là 0đ ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy à em. Anh đang tính phòng khách dùng AX40, phòng ngủ nhỏ thì thêm 1 máy nữa. Nếu lấy combo 2 máy thì máy rẻ hơn đc giảm 50%, em tính giúp anh ví dụ AX40 kèm 1 máy nhỏ hơn thì tổng hết bao nhiêu? Anh cần con số cụ thể để trao đổi với vợ, chứ chưa chốt luôn đâu em."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, ví dụ ghép Samsung AX40 giá 6.490.000đ với AirPure Mini giá 2.190.000đ thì Mini là máy giá thấp hơn, được giảm 50% còn 1.095.000đ. Tổng hai máy là **7.585.000đ**. Ưu đãi áp dụng đến hết 04/11 khi mua cùng đơn; đơn này cũng đủ điều kiện miễn phí vận chuyển. AirPure Mini phù hợp phòng tối đa 12m², anh cho em xin diện tích phòng ngủ để em xác nhận mẫu này có hợp không ạ?"
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ vâng, combo 7.585.000đ anh ghi nhận rồi. Phòng ngủ nhà anh chắc tầm 10m² đổ lại thôi, vậy AirPure Mini là hợp. Combo giảm 50% áp dụng đến 04/11, nghĩa là anh trao đổi với vợ xong trước mốc đó thì vẫn giữ giá này đúng không em? Anh chưa chốt luôn đâu, vài ngày nữa anh nhắn lại nhé."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, ưu đãi áp dụng nếu đơn có cả hai máy được tạo đến hết ngày 04/11; chỉ trao đổi với chị nhà trước mốc đó thì chưa giữ giá combo 7.585.000đ anh nhé. Vài ngày nữa anh nhắn lại, em sẽ kiểm tra ưu đãi còn áp dụng tại thời điểm tạo đơn ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ vâng, anh nắm rồi. Vậy ưu đãi chỉ giữ khi tạo đơn trước 04/11, anh sẽ trao đổi với vợ sớm trong vài ngày rồi nhắn lại em. Tiện em kiểm tra giúp anh AirPure Mini còn hàng ko, vì combo cần đủ cả 2 máy. Anh chưa chôt luôn đâu nhé."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, AirPure Mini hiện shop còn 8 máy theo thông tin tồn kho gần nhất ạ. Tồn kho có thể thay đổi trước khi anh tạo đơn nhé."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok em, anh nắm rồi. Anh sẽ trao đổi vơi vợ sớm rồi nhắn lại để tạo đơn trước 04/11. À em cho anh hỏi thêm: hai máy trong combo bảo hành bao lâu, và có đc đổi trả nếu máy lỗi ko em? Anh cần nắm rõ để nói lại với vợ."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, cả Samsung AX40 và AirPure Mini đều được bảo hành 24 tháng. Nếu máy có lỗi kỹ thuật do nhà sản xuất, shop hỗ trợ đổi mới 1-1 trong 30 ngày kể từ khi nhận hàng khi có xác nhận lỗi từ trung tâm bảo hành. Nếu phát hiện lỗi sau khi nhận, anh gửi ảnh/video qua Zalo OA trong vòng 48 giờ để shop hỗ trợ theo quy trình ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok em, bảo hành 24 tháng với đổi mới 1-1 trong 30 ngày anh nắm rồi. Anh sẽ trao đổi vơi vợ trong vài ngày, khả năng chốt combo AX40 + AirPure Mini. Tiện em lưu trước địa chỉ nhận hàng của anh: 63 Tô Hiệu, Lê Chân, Hải Phòng, sđt 0952059972, giao COD. Khi anh nhắn lại chốt đơn thì em cần thêm gì nữa ko em?"
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận địa chỉ nhận hàng và số điện thoại anh vừa gửi, hình thức COD. Khi chốt, anh chỉ cần xác nhận lấy 1 Samsung AX40 và 1 AirPure Mini, thông tin nhận hàng vẫn đúng và cho em khung giờ thuận tiện nhận hàng. Em chưa tạo đơn lúc này; đơn COD sẽ cần nhân viên gọi xác nhận trước khi giao ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Dạ vâng em, anh nắm hết rồi. Anh sẽ trao đổi với vợ trong vài ngày tới, khả năng chốt combo AX40 với AirPure Mini trước 04/11. Khi nhắn lại anh sẽ xác nhận mẫu và khung giờ nhận hàng. Cảm ơn em nhé."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ vâng anh, cảm ơn anh nhé. Chúc anh một ngày tốt lành ạ."
+        }
+      ]
+    },
+    {
+      "session_id": "S004-3",
+      "journey_id": "J004",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-21",
+      "audio_path": "audio/S004-3.wav"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "customer_id": "C046",
+  "name": "Xuân",
+  "sessions": [
+    {
+      "session_id": "S046-1",
+      "journey_id": "J046",
+      "session_index": 1,
+      "channel": "facebook",
+      "call_date": "2026-10-27",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Cho mình hỏi con AirPure X chút.\nMàng lọc của máy sản xuất ở nước nào vậy?\nVới lại nó lọc được formaldehyde nồng độ cao không? Mình cần số liệu cụ thể chứ không phải nói chung chung."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Chị ơi, hiện shop chưa có thông tin về nước sản xuất của màng lọc AirPure X. Về formaldehyde, tài liệu shop có không đề cập khả năng lọc hay số liệu hiệu suất ở nồng độ cao, nên em chưa thể xác nhận hoặc cung cấp số liệu cụ thể ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ok, vậy là em không có sẵn.\nMình hỏi thêm chút: có cách nào check với hãng rồi phản hồi lại mình không?\nChứ mình cần số liệu thật để so với con AirPure Y."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Em chưa xác minh được shop có kênh liên hệ hãng để kiểm tra rồi phản hồi lại chị không, nên chưa thể hứa sẽ có số liệu gửi chị. Tài liệu hiện có cũng chưa ghi số liệu formaldehyde cụ thể để so sánh AirPure X với Y ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy 2 câu đó em ghi lại giúp mình được không? Khi nào có thì nhắn lại qua đây.\nCòn con AirPure Y thì tài liệu có gì? Cho mình xin thông số lọc bụi mịn với diện tích phòng dùng được."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận chị muốn shop xác minh xuất xứ màng lọc AirPure X và số liệu lọc formaldehyde, rồi phản hồi qua đây. Hiện em chưa xác minh được shop có kênh kiểm tra với hãng và gửi lại kết quả hay không nên chưa thể hứa thời điểm phản hồi ạ.\n\nRiêng AirPure Y, tài liệu ghi máy dùng màng HEPA H13 để lọc bụi mịn PM2.5; CADR là 300 m³/giờ và diện tích phù hợp tối đa 30 m² chị nhé."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok, 2 câu đó em ghi nhận lại giúp chị. Có thì nhắn qua đây.\n\nAirPure Y: CADR 300 là đo ở tốc độ nào vậy? Có số dB độ ồn không?\nVới giá con Y bao nhiêu, con X thì sao?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận lại hai nội dung chị nhờ xác minh về AirPure X. Với AirPure Y, tài liệu ghi CADR 300 m³/giờ nhưng không nêu tốc độ máy tại thời điểm đo; độ ồn là 23–50 dB. Giá niêm yết hiện tại: AirPure Y 5.200.000đ, AirPure X 4.890.000đ ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ok, vậy CADR 300 của Y không ghi đo ở tốc độ nào.\n\nCòn con X thì tài liệu có gì? CADR, độ ồn, diện tích phòng dùng được.\nX rẻ hơn Y 4.890 so với 5.200 mà không có số lọc thì khó so quá."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, tài liệu ghi AirPure X có CADR 250 m³/giờ, độ ồn 24–52 dB và phù hợp phòng tối đa 25 m². Máy dùng HEPA H13 để lọc bụi mịn PM2.5; Y cũng dùng HEPA H13, CADR 300 m³/giờ, phòng tối đa 30 m². Y có thêm màng than hoạt tính để khử mùi và VOC nhẹ. Riêng hiệu suất lọc formaldehyde, nhất là ở nồng độ cao, tài liệu chưa có số liệu cho cả hai máy nên em chưa thể so sánh chính xác phần đó ạ. Giá niêm yết X là 4.890.000đ, Y là 5.200.000đ, chênh 310.000đ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok, thông số 2 con rõ rồi.\n\nVậy còn bảo hành với màng lọc thì sao? Bao lâu phải thay 1 lần, giá thay bao nhiêu?\n\nMình ở Bình Thạnh, đặt COD giao trong ngày đc không?"
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Cả AirPure X và Y bảo hành 24 tháng. Màng lọc dùng chung; khuyến nghị thay sau 6–12 tháng tùy môi trường, riêng tài liệu kỹ thuật ghi tuổi thọ 8–12 tháng. Màng thay thế hiện niêm yết 690.000đ ạ.\n\nBình Thạnh thuộc nội thành TP.HCM: thời gian giao theo chính sách là 1–2 ngày làm việc nên em chưa thể xác nhận giao trong ngày. Shop nhận COD cho đơn dưới 10 triệu; phí thu hộ hiện là 0đ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Màng thay 690k là dùng chung cho cả X và Y hả em?\nVới lại phí giao hàng ở Bình Thạnh bao nhiêu?"
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị, màng lọc thay thế AirPure X/Y giá niêm yết 690.000đ, dùng chung cho cả AirPure X và AirPure Y ạ. Địa chỉ Bình Thạnh thuộc khu vực miền Nam; nếu tạo đơn trong thời gian chương trình đến hết 05/11/2026 thì đơn gia dụng được miễn phí vận chuyển chị nhé."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok, chốt con Y.\n\nY có thêm than hoạt tính, CADR 300, phòng tới 30m², giá 5.200.000 vẫn nằm trong ngân sách mình tính.\n\nĐặt COD giúp mình: 25 Nguyễn Xí, Bình Thạnh. Còn trong chương trình miễn phí ship tới 05/11 thì lên đơn luôn cho kịp.\n\nCòn 2 câu về AirPure X em cứ ghi lại, có gì nhắn qua đây sau cũng đc."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, em tiếp nhận đơn 1 máy AirPure Y giá 5.200.000đ, COD, giao đến 25 Nguyễn Xí, Bình Thạnh. Đơn tạo hôm nay thuộc chương trình miễn phí vận chuyển miền Nam đến hết 05/11/2026; phí thu hộ COD là 0đ. Vì đơn trên 2.000.000đ, shop sẽ gọi chị xác nhận trong vòng 4 giờ làm việc trước khi giao ạ. Hai nội dung về AirPure X em vẫn ghi nhận; hiện em chưa thể hẹn phản hồi vì chưa xác minh được kênh kiểm tra với hãng."
+        }
+      ]
+    }
+  ]
+}

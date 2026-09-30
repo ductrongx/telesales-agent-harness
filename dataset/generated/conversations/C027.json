@@ -1,0 +1,81 @@
+{
+  "customer_id": "C027",
+  "name": "Chi",
+  "sessions": [
+    {
+      "session_id": "S027-1",
+      "journey_id": "J027",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-17",
+      "audio_path": "audio/S027-1.wav"
+    },
+    {
+      "session_id": "S027-2",
+      "journey_id": "J027",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-19",
+      "audio_path": "audio/S027-2.wav"
+    },
+    {
+      "session_id": "S027-3",
+      "journey_id": "J027",
+      "session_index": 3,
+      "channel": "zalo",
+      "call_date": "2026-10-22",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị chào em. Chị nhắn qua Zalo vì gọi điện 2 lần rồi mà vẫn chưa xong. Cái máy tiệt trùng sấy khô Moaz Bebe 1.890.000đ đó, chị hỏi từ hôm 17 rồi: có hóa đơn với tem chống hàng giả ko, và trong shop có ai đứng ra kiểm tra nguồn hàn ko. Tới giờ vẫn chưa có câu trả lơi dứt khoát. Em trả lời thẳng giúp chị 1 câu thôi, có hay ko? Chị ko muốn kể lại từ đầu lần nữa đâu, mệt lắm rồi."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Chị, em trả lời thẳng: hiện em chưa xác minh được có hóa đơn, tem chống hàng giả hay người trong shop đứng ra kiểm tra nguồn hàng hay không, nên không thể khẳng định là có hoặc không. Hai nội dung chị cần xác minh đã được ghi nhận, chị không cần nhắc lại ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, cái đó chị ghi nhận, cảm ơn em đã nhớ. Nhưng mà 3 lần rồi, câu trả lơi vẫn y vậy. Chị hỏi thật 1 câu: em là người chốt cuối của shop hay còn ai ở trên nữa? Em ko quyết được thì chuyển giúp chị lên quản lý, hoặc cho chị xin số bộ phận bán hàng để chị gọi trực tiếp. Chị cần dứt khoát, chứ chị biêt chờ tới bao giờ nữa."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Chị, em chưa xác minh được em có phải người chốt cuối hay trong shop có quản lý/bộ phận bán hàng phụ trách việc này. Vì vậy em không thể khẳng định có người để chuyển yêu cầu, cũng chưa có số liên hệ nào để cung cấp. Yêu cầu mua của chị vẫn tạm dừng, chưa cần chuyển khoản ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Thôi được, em nói vậy chị cũng hiểu phần nào. Nhưng chị nói thẳng: đây là lần thứ ba chị liên hệ rồi, từ hôm 17 tới giờ em vẫn ko xác nhận được có hóa đơn, tem hay ai đứng ra kiểm nguồn hàng. Vậy chị hỏi câu cuối: em có cách nào chuyển giúp chị lên người phụ trách ko, kiểu để lại số chị cho quản lý gọi lại? Nếu ko được thì em cho chị xin địa chỉ cửa hàng, chị tự qua xem tận mắt hóa đơn với tem cho chắc. Chứ ngồi chờ mãi thế này chị mệt lắm rồi. Em trả lời dứt khoát 1 lần giúp chị."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Chị, em chưa xác minh được cách chuyển yêu cầu lên người phụ trách hoặc để lại số nhờ quản lý gọi lại; em cũng chưa có địa chỉ cửa hàng đã xác nhận để gửi chị. Vì vậy em không thể nhận chuyển yêu cầu hay chỉ chị đến cửa hàng. Em ghi nhận chị tạm dừng mua và tìm nơi có giấy tờ đầy đủ ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Thôi đc, em nói vậy chị cũng hiểu. Nhưng chị nói thẳng: 3 lần rồi, chị chỉ hỏi đúng 2 điểm là hóa đơn với tem chông hàng giả, với ai đứng ra kiểm nguồn hàng. Lần nào em cũng bảo chưa xác minh đc. Chị ko trách em, nhưng nếu em ko phải người chốt và cũng ko có ai ở trên trả lời thì chị biết kêu ai bây giờ?\n\nGiờ chị cần 1 trong 2 việc thôi: một là em chuyển hẳn đoạn chat này lên người phụ trách hoặc quản lý, hai là cho chị số tổng đài hay kênh khiếu nại chính thức của shop để chị gọi trực tiếp. Cái nào cũng đc, miễn có người thật trả lời chị. Em xem giúp chị trong hôm nay đc ko?\n\nCòn nếu tới cái đó cũng ko có thì em nhắn chị 1 câu cho gọn, chị dừng luôn, chị đi chỗ khác có giấy tờ đầy đủ, chứ chị ko nhắn qua lại thế này nữa đâu. Chị nói rồi, chị mệt lắm rồi."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Chị, em chưa xác minh được cách chuyển đoạn chat lên người phụ trách hay kênh khiếu nại chính thức để cung cấp, nên hôm nay em không thể thực hiện một trong hai việc đó. Em xin lỗi vì chưa hỗ trợ chị được; em ghi nhận chị dừng trao đổi tại đây ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ, vậy là cái đó cũng ko có luôn. Chị nói thẳng cho em hiểu: chị gọi ngày 17, gọi lại ngày 19, hôm nay nhắn Zalo là lần thứ ba. Chị chỉ hỏi đúng 2 điểm là hóa đơn với tem chông hàng giả, với ai đứng ra kiểm nguồn hàng, mà lần nào cũng nhận câu chưa xác minh đc. Vậy thì chị dừng thật, ko chờ nữa. Chị sẽ ra ngoài tìm chỗ có hóa đơn với tem đầy đủ cho yên tâm. Cái máy 1.890.000đ ko to nhưng chị cần an toàn cho bé, ko dám liều.\n\nEm ghi lại giúp chị 1 câu cho gọn: khách đã liên hệ 3 lần, yêu cầu xác minh nguồn hàng ko đc giải quyết, khách dừng mua. Sau này có ai kiểm tra đc thì nhắn qua số cũ 0992566636 cho chị, còn ko thì thôi. Chị cảm ơn em đã trả lơi, chị dừng ở đây."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ chị, em ghi nhận đúng như chị yêu cầu: chị đã liên hệ 3 lần, yêu cầu xác minh nguồn hàng chưa được giải quyết và chị dừng mua. Em xin lỗi vì chưa hỗ trợ được, em chào chị ạ."
+        }
+      ]
+    }
+  ]
+}

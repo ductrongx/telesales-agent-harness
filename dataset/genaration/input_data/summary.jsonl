@@ -1,0 +1,12 @@
+{"M1 Requirement":"Số hội thoại (transcript)","Required":120.0,"Actual":120.0,"Status":"PASS"}
+{"M1 Requirement":"Cuộc có audio","Required":40.0,"Actual":81.0,"Status":"PASS"}
+{"M1 Requirement":"Tổng thời lượng audio (phút)","Required":60.0,"Actual":89.1,"Status":"PASS"}
+{"M1 Requirement":"Khách hàng đa phiên (≥2 session)","Required":30.0,"Actual":40.0,"Status":"PASS"}
+{"M1 Requirement":"Khách đa kênh (gọi + chat)","Required":10.0,"Actual":21.0,"Status":"PASS"}
+{"M1 Requirement":"SKU","Required":30.0,"Actual":40.0,"Status":"PASS"}
+{"M1 Requirement":"Giọng vùng miền","Required":2.0,"Actual":3.0,"Status":"PASS"}
+{"M1 Requirement":"Persona","Required":3.0,"Actual":12.0,"Status":"PASS"}
+{"M1 Requirement":"Kịch bản đa phiên eval (test + private)","Required":20.0,"Actual":25.0,"Status":"PASS"}
+{"M1 Requirement":"Session hotline","Required":40.0,"Actual":81.0,"Status":"PASS"}
+{"M1 Requirement":"Session Facebook","Required":10.0,"Actual":18.0,"Status":"PASS"}
+{"M1 Requirement":"Session Zalo","Required":10.0,"Actual":21.0,"Status":"PASS"}

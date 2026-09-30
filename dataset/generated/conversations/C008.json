@@ -1,0 +1,30 @@
+{
+  "customer_id": "C008",
+  "name": "Long",
+  "sessions": [
+    {
+      "session_id": "S008-1",
+      "journey_id": "J008",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-18",
+      "audio_path": "audio/S008-1.wav"
+    },
+    {
+      "session_id": "S008-2",
+      "journey_id": "J008",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-20",
+      "audio_path": "audio/S008-2.wav"
+    },
+    {
+      "session_id": "S008-3",
+      "journey_id": "J008",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-23",
+      "audio_path": "audio/S008-3.wav"
+    }
+  ]
+}

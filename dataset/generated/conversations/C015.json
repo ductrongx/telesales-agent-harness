@@ -1,0 +1,71 @@
+{
+  "customer_id": "C015",
+  "name": "Vy",
+  "sessions": [
+    {
+      "session_id": "S015-1",
+      "journey_id": "J015",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-15",
+      "audio_path": "audio/S015-1.wav"
+    },
+    {
+      "session_id": "S015-2",
+      "journey_id": "J015",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-17",
+      "audio_path": "audio/S015-2.wav"
+    },
+    {
+      "session_id": "S015-3",
+      "journey_id": "J015",
+      "session_index": 3,
+      "channel": "zalo",
+      "call_date": "2026-10-20",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị Vy đây. Tính ra cái này là lần thứ 3 chị liên hệ rồi đó em, 2 lần trước gọi hotline, chắc em còn lưu. Tiêu chí chị vẫn y như cũ: nồi chiên không dầu 5-6 lít, giá dưới 1.780.000, giao về Cần Thơ, Ninh Kiều. Em kểm tra thẳng giúp chị, đừng bắt chị kể lại từ đầu nha. Đợt này có hàng đúng loại chưa, hay có giảm giá gì không? Chị chỉ cho tới cuối tuần này thôi, không có là chị kiếm chỗ khác đó."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị, em đối chiếu theo tiêu chí đã lưu: hiện chưa có mẫu nào vừa 5–6 lít vừa dưới 1.780.000đ. Mẫu Philips 6.2L đang niêm yết 3.990.000đ, vượt ngân sách và dung tích chị yêu cầu; ngày 20/10 shop không có khuyến mãi áp dụng cho nồi chiên. Em chưa xác minh được tồn từng chi nhánh hay lịch hàng về, nên chưa thể xác nhận có hàng đúng loại trước cuối tuần ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Thôi em, em trả lời y chang 2 lần trước, mà cũng ko có một câu xin lỗi nào hết. Chị nói thiệt, chị ko cần nghe 'chưa xác minh được' thêm lần nào nữa. Em kêt nối thẳng qua bộ phận kho hoặc bộ phận đăt hàng giúp chị đi, chứ đứng ở chỗ em hoài thì chị biết hỏi ai. Nếu em ko có quyền, em chuyển giúp chị lên quản lí, chị cần biết chính xác bao giờ có lô nồi 5-6 lít trong tầm 1.780.000, và có giữ hàng cho chị được ko. Chị cho tới cuối tuần này thôi, trong hôm nay hoặc mai chị cần câu trả lời rõ ràng, ko thì chị chốt mua chỗ khác cho xong, chị mệt cái kiểu hứa chung chung lắm rồi."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Em xin lỗi chị vì đã trả lời lặp lại, làm chị mất thời gian. Em không thể nối trực tiếp chị với kho hay quản lý từ cuộc trò chuyện này, và hiện cũng chưa có thông tin để xác nhận ngày về hàng hoặc giữ hàng cho chị; em không muốn hứa sẽ có câu trả lời hôm nay hay ngày mai khi chưa có căn cứ. Đến hôm nay shop vẫn chưa có nồi đúng tiêu chí của chị hoặc khuyến mãi áp dụng để đưa giá xuống dưới 1.780.000đ. Lời nhắn gọi chị khi có mẫu phù hợp đã được ghi nhận từ trước, em tiếp tục giữ đúng lời nhắn đó ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, chị nghe em xin lỗi rồi, cái đó chị ghi nhận. Nhưng xin lỗi ko giải quyết được việc chị đang cần. Em nói em ko nối đc qua kho hay quản lí, vậy chị hỏi thiệt: em có cách nào đẩy cái yêu cầu này lên trên ko, kiểu lập phiếu hay để lại lời nhắn cho quản lí gọi lại chị? Chị cần biêt chính xác bao giờ có lô nồi 5-6 lít trong tầm 1.780.000 và có giữ hàng cho chị đc ko. Còn nếu em thật sự ko làm đc gì thêm thì em nói thẳng một lần cho chị biết, để chị khỏi ngồi trông chờ. Chị ko muốn gọi lần thứ tư rồi nghe lại y chang vậy đâu."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Nói thẳng với chị: trong cuộc trò chuyện này em không có quy trình để lập phiếu chuyển kho hoặc quản lý gọi lại, nên không thể đẩy yêu cầu lên theo cách đó. Em cũng chưa có căn cứ xác nhận ngày hàng về hay giữ hàng. Tiêu chí gọi chị khi có mẫu phù hợp đã được ghi nhận; em không thể bảo đảm có câu trả lời trước cuối tuần, nên chị không cần chờ shop rồi mới tìm nơi khác ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Được rồi, em nói thẳng vậy thì chị cũng biêt là ngồi chờ bên em cũng ko giải quyết đc gì. Nhưng chị hỏi cho rõ một lần cuối: cái tiêu chí chị dặn từ 2 lần trước — nồi 5-6 lít, dưới 1.780.000, giao Cần Thơ Ninh Kiều — bên em có ghi vô hệ thống đàng hoàng hay chỉ là giấy nhớ của từng bạn trực? Vì lần nào chị cũng phải tự nhắc lại, mà nghe hoài câu 'chưa xác minh đc' thì chị mệt lắm rồi.\n\nChị nói thiệt luôn: cuối tuần này chị ra ngoài coi, chỗ nào có nồi 5-6 lít trong tầm 1.780.000 là chị lấy liền, chứ chị ko chờ vô thời hạn. Còn phía em, khi nào hàng đúng mẫu về thì nhớ gọi cho chị theo số 0913301756, đừng để chị gọi lần thứ 4 rồi lại nghe y chang vậy nữa nghen."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ chị, em xin nói rõ: trong ghi nhận trao đổi trước của shop có tiêu chí nồi 5–6 lít dưới 1.780.000đ và lời nhắn gọi chị khi có mẫu phù hợp. Tuy nhiên, em không có căn cứ để khẳng định ghi nhận đó nằm trên hệ thống tập trung hay chỉ là ghi chú nội bộ, nên không muốn trả lời chắc phần này. Em xin lỗi vì chị đã phải nhắc lại nhiều lần; shop sẽ giữ lời nhắn gọi chị khi có mẫu đúng tiêu chí ạ."
+        }
+      ]
+    }
+  ]
+}

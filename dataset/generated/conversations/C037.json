@@ -1,0 +1,184 @@
+{
+  "customer_id": "C037",
+  "name": "Toàn",
+  "sessions": [
+    {
+      "session_id": "S037-1",
+      "journey_id": "J037",
+      "session_index": 1,
+      "channel": "facebook",
+      "call_date": "2026-10-21",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào shop, mình đang tìm máy hút sữa cho vợ. Bên mình có Spectra S1 với Medela Swing Maxi đúng ko?\nMà cho mình hỏi thêm, vợ mình đang uống kháng sinh, dùng máy hút sữa vậy có ảnh hưởng gì tới sữa cho bé ko? Mình hơi lo khoản này."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng anh, shop có cả Spectra S1 giá 4.290.000đ (hiện còn 6 máy) và Medela Swing Maxi giá 5.990.000đ (hiện còn 18 máy); cả hai bảo hành 12 tháng. Riêng việc vợ anh đang uống kháng sinh có ảnh hưởng đến sữa cho bé hay không thì shop chưa có thông tin y tế để xác nhận, em xin chuyển câu hỏi này tới nhân viên/dược sĩ phụ trách ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ok, vậy nhờ shop chuyển giúp mình qua dược sĩ bên mình nha, tại khoản kháng sinh này mình ko dám đoán bừa.\nMà lúc dược sĩ liên hệ lại thì mình phải kể lại từ đầu hay shop đã ghi lại nội dung rồi? Mình chỉ cần nắm chắc là dùng máy hút sữa vậy có ảnh hưởng gì tới sữa cho bé ko thôi.\nCòn 2 máy Spectra S1 với Medela Swing Maxi thì mình vẫn đang phân vân, để có kết quả bên dược sĩ rồi tính tiếp."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận câu hỏi của anh về việc kháng sinh có ảnh hưởng đến sữa mẹ không và chuyển dược sĩ phụ trách. Anh không cần kể lại từ đầu; nếu cần làm rõ thêm, dược sĩ sẽ hỏi anh. Mình chờ thông tin từ dược sĩ rồi hãy cân nhắc hai máy nhé anh."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ok vậy là mình ko phải kể lại từ đầu, cũng đỡ lo. Mà cho mình hỏi dược sĩ sẽ liên hệ qua đâu vậy shop? Số mình 0911265844, Zalo cũng đc. Khoảng bao lâu thì có kết quả, với lại có cần vợ mình nói trực tiếp ko, hay mình hỏi thay đc?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em ghi bổ sung ưu tiên liên hệ anh qua số 0911265844 hoặc Zalo ạ. Hiện em chưa xác minh được dược sĩ sẽ liên hệ qua kênh nào và trong bao lâu. Anh có thể hỏi thay để chuyển câu hỏi; còn dược sĩ có cần trao đổi trực tiếp với vợ anh hay không thì em chưa xác nhận được, có thể tùy thông tin cần làm rõ về thuốc. Câu hỏi của anh đã được ghi nhận và chuyển dược sĩ phụ trách rồi ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ok, mình nắm rồi. Để mình hỏi vợ đang uống kháng sinh gì với liều bao nhiêu, lúc dược sĩ gọi là mình cung cấp liền cho lẹ.\nCòn chuyện nói trực tiếp thì mình để vợ nghe máy, vậy chắc rõ hơn, chứ mình nói thay cũng đc nhưng sợ thiếu chi tiết.\nMà trong lúc chờ kết quả, 2 máy Spectra S1 với Medela Swing Maxi shop có giữ giá với hàng cho mình ko, hay để tới lúc đó tính?"
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, hiện giá niêm yết là Spectra S1 4.290.000đ và Medela Swing Maxi 5.990.000đ; tồn kho đang có lần lượt 6 và 18 máy. Shop chưa xác minh được chính sách giữ giá hoặc giữ hàng khi anh chưa chốt đơn, nên chưa thể cam kết giữ mức giá hay số lượng này. Khi anh quyết định, shop sẽ kiểm tra lại giá và tồn kho tại thời điểm tạo đơn ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ok, mình chờ dược sĩ bên shop vậy.\nCó kết quả thì nhắn Zalo cho mình trước nha, số 0911265844, tại mình đi làm ca nhìu lúc ko tiện nghe máy. Nếu gọi mà mình ko bắt thì để lại tin nhắn giúp mình.\nKhi nào có kết quả mình sẽ chốt máy sau, chắc lúc đó nhờ shop so sánh kỹ hơn giữa Spectra S1 với Medela Swing Maxi."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận bổ sung ưu tiên nhắn Zalo cho anh trước; nếu gọi mà anh không nghe được thì nhắn lại giúp anh. Em chưa xác minh được dược sĩ có thể liên hệ đúng kênh và cách này nên chưa thể cam kết ạ. Khi có kết quả, anh cứ nhắn shop, em sẽ hỗ trợ so sánh Spectra S1 với Medela Swing Maxi."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Zalo mình là zalo_toàn15 nha, ghi thêm giúp mình cái đó, tại mình ít coi số lắm.\nMà hỏi trước luôn, lỡ dược sĩ xác nhận an toàn thì mình muốn chốt sớm. Nhà mình ở 71 Cộng Hòa, Tân Bình thì shop giao trong ngày đc ko? Mình tính chuyển khoản trước, vậy sau khi chuyển thì bao lâu có máy?"
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận Zalo của anh là zalo_toàn15 để bổ sung thông tin liên hệ. Với địa chỉ Tân Bình, chính sách giao nội thành TP.HCM là 1–2 ngày làm việc nên em chưa thể đảm bảo giao trong ngày. Đơn chuyển khoản được ưu tiên xử lý và giao trước đơn COD cùng khu vực, nhưng shop chưa có mốc thời gian cụ thể tính từ lúc chuyển khoản. Khi dược sĩ phản hồi và anh chọn máy, shop sẽ hỗ trợ kiểm tra lại hàng và chốt đơn ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ok 1-2 ngày làm việc thì mình chờ đc, ko gấp tới mức đó.\nMà cho mình hỏi phí giao hàng bên shop tính sao vậy? Với lại nếu mình chuyển khoản trước thì chuyển hết luôn hay cọc trước, nhận hàng trả phần còn lại?"
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, máy hút sữa thuộc ngành Mẹ & bé nên đơn từ 500.000đ được miễn phí vận chuyển toàn quốc; ưu đãi này hiện áp dụng đến hết 29/11. Nếu chọn COD, đơn dưới 10 triệu được thanh toán khi nhận hàng và hiện phí thu hộ là 0đ, áp dụng đến hết 14/12. Còn chính sách đặt cọc rồi thanh toán phần còn lại khi nhận hàng, em chưa xác minh được; shop có nhận chuyển khoản nhưng chưa có thông tin xác nhận hình thức cọc ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ok, vậy mình nắm rồi. Mình chờ dược sĩ bên shop, có kết quả thì nhắn Zalo zalo_toàn15 trước giúp mình nha, lỡ gọi mà mình ko bắt thì để lại tin nhắn. Khi nào có kết quả an toàn mình sẽ chốt máy sau, nhờ shop so sánh kỹ Spectra S1 với Medela Swing Maxi. Cảm ơn shop."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, cảm ơn anh đã tin tưởng shop ạ. Chúc anh và gia đình một ngày tốt lành!"
+        }
+      ]
+    },
+    {
+      "session_id": "S037-2",
+      "journey_id": "J037",
+      "session_index": 2,
+      "channel": "zalo",
+      "call_date": "2026-10-23",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Shop ơi, vụ vợ mình uống kháng sinh rồi dùng máy hút sữa có ảnh hưởng tới sữa cho bé ko, dược sĩ bên shop có kết quả gì chưa vậy? Mình vẫn chưa dám chốt máy, chờ cái này trước cho chắc. Có kết quả thì nhắn Zalo này giúp mình nha, lỡ gọi mà mình ko bắt thì để lại tin nhắn."
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, hiện shop chưa xác minh được phản hồi từ dược sĩ nên chưa thể kết luận việc dùng máy hút sữa khi đang uống kháng sinh có ảnh hưởng đến sữa cho bé hay không ạ. Câu hỏi của anh đã được ghi nhận và chuyển dược sĩ phụ trách; em ghi nhận thêm ưu tiên nhắn qua Zalo này, nếu gọi anh không nghe được thì để lại tin nhắn. Shop chưa thể xác nhận dược sĩ sẽ liên hệ đúng kênh đó ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy là chưa có kết quả hả shop. Hơi lâu mà mình cũng ko dám đoán bừa, chờ dược sĩ cho chắc.\nMà câu hỏi của mình tới tay dược sĩ chưa vậy? Khoảng bao lâu nữa mới có phản hổi vậy shop? Mình muốn nắm chắc cái này trước khi chốt máy.\nNhắn Zalo zalo_toàn15 trước giúp mình nha, lỡ gọi mà mình ko bắt thì để lại tin nhắn."
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, shop đã ghi nhận và chuyển câu hỏi của anh tới dược sĩ phụ trách như đã báo trước đó. Hiện em chưa xác minh được dược sĩ đã tiếp nhận đến đâu, cũng chưa có mốc phản hồi cụ thể nên chưa thể báo anh còn khoảng bao lâu ạ. Em đã ghi nhận ưu tiên nhắn Zalo zalo_toàn15; nếu gọi anh không nghe được thì nhắn lại giúp anh."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy là vẫn chưa có gì hả shop. Mình hơi lo, tại cái này liên quan tới bé nên mình ko dám tự đoán bừa.\nMà câu hỏi của mình chuyễn qua dược sĩ rồi thì có ai theo dõi để nhắc ko, hay cứ để đó chờ tới lượt vậy? Shop cho mình biết ai đang phụ trách đc ko, lúc cần mình hỏi trực tiếp cho lẹ, chứ chờ hoài cũng sốt ruột.\nGiờ mà mua xong lỡ có gì thì mình càng mệt hơn."
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ em hiểu anh sốt ruột vì câu hỏi liên quan đến bé. Shop đã ghi nhận và chuyển câu hỏi tới dược sĩ phụ trách, nhưng hiện em chưa xác minh được ai đang theo dõi, dược sĩ đã tiếp nhận đến đâu hay có thể liên hệ trực tiếp với anh; em cũng chưa có mốc phản hồi để báo anh. Em có thể ghi nhận thêm rằng anh mong được ưu tiên phản hồi và nhắn Zalo trước, nhưng chưa thể cam kết thời gian. Anh đồng ý để em bổ sung yêu cầu này không ạ?"
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Ừ ghi nhận giúp mình cái đó đi, tại mình cũng sốt ruột thật. Nhưng mình muốn chắc là có người theo dỏi chứ đừng để đó chờ tới lượt, cái này liên quan tới bé nên mình ko dám tự đoán bừa.\nKhi nào dược sĩ có kết quả thì nhắn Zalo zalo_toàn15 cho mình trước nha, lỡ gọi mà mình ko bắt thì để lại tin nhắn giúp mình.\nCòn Spectra S1 với Medela Swing Maxi thì mình chờ kết quả rồi mới tính tiếp."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận bổ sung mong muốn được ưu tiên phản hồi và nhắn Zalo trước cho anh. Câu hỏi đã được chuyển tới dược sĩ phụ trách như em đã báo, nhưng hiện em chưa xác minh được ai đang theo dõi cụ thể hay tình trạng tiếp nhận, nên chưa thể đảm bảo câu hỏi không phải chờ tới lượt hoặc cung cấp tên người phụ trách ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vậy shop cho mình xin cách liên hệ trực tiếp với dược sĩ đc ko? Số hotline hay kênh nào cũng đc, mình tự gọi hỏi cho lẹ. Ngồi chờ mà ko biết ai đang theo dõi thì sốt ruột lắm.\nMình ko gấp mua đâu, chỉ là cái này liên quan tới bé nên muốn chắc thôi. Spectra S1 với Medela Swing Maxi mình vẫn để đó chờ kết quả.\nNếu ko cho số đc thì ít nhất xác nhận giúp mình câu hỏi đã nằm trong danh sách chờ xử lý thật, đừng để trôi nha."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em xác nhận shop đã ghi nhận và chuyển câu hỏi của anh tới dược sĩ phụ trách, đồng thời đã bổ sung mong muốn được ưu tiên phản hồi và nhắn Zalo trước. Tuy nhiên, em chưa xác minh được câu hỏi đang ở vị trí nào trong danh sách chờ hay ai đang theo dõi cụ thể; hiện em cũng chưa có số hoặc kênh liên hệ trực tiếp của dược sĩ để gửi anh ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ok vậy chắc mình đành chờ thêm. Nhưng shop cho mình hỏi thiệt, câu hỏi này có ai theo dõi để nhắc dược sĩ ko, hay cứ nằm đó chờ tới lượt? Mình hỏi mấy lần rồi mà vẫn chưa biết ai phụ trách.\nThôi mình nói vầy cho rõ: shop ghi giúp mình cần kết quả trong tuần này. Qua tuần mà vẫn im thì mình phải tìm chỗ khác tư vấn cho chắc, tại cái này liên quan tới bé, mình ko dám tự đoán bừa.\nSpectra S1 với Medela Swing Maxi mình vẫn để đó chờ kết quả. Có gì nhắn Zalo zalo_toàn15 cho mình nha, lỡ gọi mà mình ko bắt thì để lại tin nhắn."
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, em đã bổ sung yêu cầu cần có phản hồi trong tuần này và ưu tiên nhắn Zalo zalo_toàn15; nếu gọi anh không nghe được thì nhắn lại giúp anh. Câu hỏi đã được chuyển tới dược sĩ, nhưng shop chưa xác minh được ai đang theo dõi để nhắc hay cam kết sẽ có kết quả trong tuần này ạ. Em hiểu anh sẽ tìm tư vấn nơi khác nếu chưa nhận được phản hồi; hai máy mình cứ để đó, chưa cần chốt vội."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Nghe shop nói \"chưa xác minh được\" hoài mình cũng rối. Giờ mình xin nói rõ một cái: shop chuyển hẳn hồ sơ này qua bộ phận dược sĩ hoặc quản lý CSKH cấp trên giúp mình, rồi xác nhận lại là đã có người thật nhận, chứ đừng để nằm chờ mà mình ko biết ai theo dỏi.\n\nCái này liên quan tới bé nên mình cần chắc, ko dám đoán bừa. Nếu shop ko chuyển đc thì nói thẳng để mình tự tìm chỗ khác tư vấn; còn chuyển đc thì mình chờ tới cuối tuần này.\n\nSpectra S1 với Medela Swing Maxi mình vẫn để đó, chưa chốt. Có gì nhắn Zalo mình nha."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ em nói rõ với anh: shop đã ghi nhận và chuyển câu hỏi tới dược sĩ phụ trách như đã báo, nhưng hiện em không thể xác nhận đã có người cụ thể tiếp nhận. Em cũng chưa xác minh được shop có thể chuyển hồ sơ lên quản lý CSKH hoặc xác nhận người thật đã nhận, nên không thể cam kết việc đó hay bảo đảm sẽ có kết quả trong tuần này. Em xin lỗi vì chưa giúp anh xác nhận được điều anh cần; nếu anh cần tư vấn chắc chắn cho bé, anh nên hỏi trực tiếp dược sĩ hoặc cơ sở y tế khác ạ."
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Vậy thui shop nói vậy mình hiểu rồi, mình ko trách shop. Nhưng cái này liên quan tới bé nên mình phải tự hỏi dược sĩ hay chỗ khác cho chắc, chứ ko dám đoán bừa.\n\nMáy thì mình tạm gác lại, chưa chốt Spectra S1 với Medela Swing Maxi. Khi nào có kết quả an toàn thì mình tính tiếp sau.\n\nCảm ơn shop đã ghi nhận giúp mình nha."
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ em hiểu ạ. Mong anh sớm nhận được tư vấn phù hợp cho gia đình; cảm ơn anh đã trao đổi với shop."
+        }
+      ]
+    }
+  ]
+}

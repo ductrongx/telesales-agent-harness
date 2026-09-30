@@ -1,0 +1,101 @@
+{
+  "customer_id": "C001",
+  "name": "Hoa",
+  "sessions": [
+    {
+      "session_id": "S001-1",
+      "journey_id": "J001",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-16",
+      "audio_path": "audio/S001-1.wav"
+    },
+    {
+      "session_id": "S001-2",
+      "journey_id": "J001",
+      "session_index": 2,
+      "channel": "facebook",
+      "call_date": "2026-10-18",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị chào em, chị nhắn lại vụ máy lọc không khí hôm trước em tư vấn cho chị nhé. Chị có hỏi anh nhà rồi, ảnh bảo sao cũng đc nhưng chị vẫn chưa quyết đc nên muốn hỏi lại em chút. Bên em còn khuyến mãi tặng màng lọc đến 22/10 đúng ko em? Với cả hai mẫu AirPure X với Y giờ còn hàng ko?"
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị, ưu đãi tặng 1 màng lọc vẫn áp dụng nếu mình tạo đơn chậm nhất ngày 22/10, tính cả ngày 22/10. Theo tồn kho hiện có, AirPure X còn 40 máy và AirPure Y còn 15 máy ạ."
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vâng vậy là vẫn kịp hả em. Anh nhà chị thì bảo sao cũng đc, thành ra chị lại càng phân vân ấy. Em xem giúp chị với, phòng khách nhà chị 22m2 mà dùng luân phiên thì X hay Y ổn hơn? Chênh nhau 310 nghìn mà hơn được 5m2 thì có đáng ko em, hay thôi lấy X cho tiết kiệm?"
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Với phòng khách 22m² và phòng ngủ khoảng 15m², lại dùng luân phiên thì AirPure X đã đủ cho cả hai phòng; em nghiêng về X để tiết kiệm 310.000đ. Y hơn 5m² công suất phù hợp và có thêm than hoạt tính, app điều khiển, khóa trẻ em, nên đáng cân nhắc nếu chị cần các tính năng đó hoặc muốn dư công suất. Còn riêng nhu cầu chị vừa mô tả thì chưa cần lên Y ạ."
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vâng, em nói vậy chị cũng thấy X hợp lý hơn thật, tiết kiệm được 310 nghìn mà vẫn đủ dùng cho cả 2 phòng. Có điều nhà chị có trẻ nhỏ nên chị lại hơi tiếc cái khóa trẻ em với app của Y, thành ra vẫn phân vân ấy. Để chị bàn lại với anh nhà lần nữa rồi nhắn em chốt, chắc trong tuần này thôi. Mà nếu chốt X thì bên em giao trong mấy ngày hả em?"
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, nếu giao ở Đống Đa thì theo chính sách nội thành Hà Nội, AirPure X dự kiến giao trong 1–2 ngày làm việc kể từ khi đặt hàng; đơn đặt sau 16h sẽ tính từ ngày kế tiếp, không tính Chủ nhật và ngày nghỉ. Chị cứ bàn thêm với anh nhà, khi quyết định thì nhắn em chốt X nhé ạ."
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ vâng, 1-2 ngày là cũng nhanh rồi em. Mà chị tính chuyển khoản, bên em có nhận chuyển khoản ko em? Với cả cái màng lọc tặng kèm mình nhận cùng lúc với máy hay sao hả em? Chị hỏi nốt vậy thôi, để chị bàn với anh nhà lần cuối rồi nhắn em chốt, chắc trong tuần này."
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ bên em có nhận chuyển khoản ngân hàng chị nhé. Màng lọc là quà tặng khi tạo đơn AirPure X/Y chậm nhất ngày 22/10, tính cả ngày đó; còn quà được giao cùng máy hay riêng thì em chưa xác minh được. Khi chị nhắn chốt, em sẽ ghi nhận quà tặng và kiểm tra cách giao kèm đơn ạ."
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ vâng, vậy là chuyển khoản đc, chị yên tâm rồi em. Cho chị hỏi nốt chút nữa: AirPure X có khóa trẻ em hay app điều khiển gì ko em? Nhà chị có bé nhỏ nên chị vẫn lăn tăn khoản đó. Nếu X mà cũng có thì chị nghiêng hẳn về X, còn ko thì để chị bàn lại với anh nhà xem có cố lên Y ko."
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ AirPure X không có khóa trẻ em và cũng không có app điều khiển chị nhé. Hai tính năng đó có trên AirPure Y; nếu khóa trẻ em là ưu tiên vì nhà mình có bé nhỏ thì Y sẽ hợp hơn, còn X vẫn đủ diện tích hai phòng nhà chị khi dùng luân phiên ạ."
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vậy là X ko có khóa trẻ em với app hả em. Haiz, thành ra chị lại phải cân nhắc Y rồi, mà 5 triệu 2 thì vẫn trong khoảng chị định. Để chị hỏi lại anh nhà lần cuối xem có cố lên Y ko, chắc mai chị nhắn em chôt. Mà nếu lấy Y thì cũng giao 1-2 ngày như X đúng ko em?"
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ đúng chị, AirPure Y cũng dự kiến giao nội thành Đống Đa trong 1–2 ngày làm việc kể từ khi đặt hàng. Nếu đặt sau 16h thì tính từ ngày kế tiếp; Chủ nhật, ngày lễ và ngày nghỉ nội bộ không tính chị nhé. Chị cứ bàn thêm với anh nhà, mai nhắn em khi mình quyết định ạ."
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Vâng, 2 mẫu giao giống nhau thì cũng đỡ phải cân thêm khoản đó em. Thôi để chị hỏi anh nhà lần cuối xem có cố lên Y ko, mai chị nhắn em chốt nhé. Cảm ơn em tư vấn kỹ cho chị nha."
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn chị ạ. Chị cứ trao đổi thêm với anh nhà nhé."
+        }
+      ]
+    },
+    {
+      "session_id": "S001-3",
+      "journey_id": "J001",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-21",
+      "audio_path": "audio/S001-3.wav"
+    }
+  ]
+}

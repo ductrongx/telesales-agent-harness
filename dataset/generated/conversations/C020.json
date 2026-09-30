@@ -1,0 +1,30 @@
+{
+  "customer_id": "C020",
+  "name": "Sơn",
+  "sessions": [
+    {
+      "session_id": "S020-1",
+      "journey_id": "J020",
+      "session_index": 1,
+      "channel": "hotline",
+      "call_date": "2026-10-15",
+      "audio_path": "audio/S020-1.wav"
+    },
+    {
+      "session_id": "S020-2",
+      "journey_id": "J020",
+      "session_index": 2,
+      "channel": "hotline",
+      "call_date": "2026-10-17",
+      "audio_path": "audio/S020-2.wav"
+    },
+    {
+      "session_id": "S020-3",
+      "journey_id": "J020",
+      "session_index": 3,
+      "channel": "hotline",
+      "call_date": "2026-10-20",
+      "audio_path": "audio/S020-3.wav"
+    }
+  ]
+}
