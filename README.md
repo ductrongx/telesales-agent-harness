@@ -1,66 +1,77 @@
-# SUDO Call-Center AI
+# E-commerce Call Center Agent
 
-Repository Python 3.12 cho agent chăm sóc khách hàng thương mại điện tử và quá trình đánh giá theo bộ dữ liệu BTC. Luồng sinh dataset đọc seed đã chuẩn bị, dùng customer/sales LLM tạo hội thoại và LLM judge nhận xét để chỉnh prompt dần. Agent và eval harness của team vẫn ở giai đoạn dựng cấu trúc.
+Harness Agent tư vấn bán hàng thương mại điện tử bằng tiếng Việt, duy trì ngữ cảnh khách hàng xuyên phiên và đa kênh. Hệ thống hướng tới chat text và xử lý file ghi âm offline, kết hợp bộ nhớ khách hàng, tool nghiệp vụ, RAG, guardrails và đánh giá so với baseline không có bộ nhớ.
 
-## Cấu trúc hiện tại
+**Hiện trạng:** đã có pipeline sinh dataset và bộ chấm tham chiếu BTC. Agent, API, MCP servers và UI mới được dựng cấu trúc, chưa có runtime hoàn chỉnh.
 
-| Đường dẫn | Vai trò |
-| --- | --- |
-| `src/` | Code agent: điều phối hội thoại, memory, tools, RAG, guardrails, prompts và config. Các package hiện mới có `__init__.py`. |
-| `run_eval.py` | Entrypoint eval harness của team; hiện là placeholder. |
-| `scripts/generate_dataset.py` | Sinh hội thoại bằng hai LLM đóng vai, gán nhãn hotline và kiểm tra bằng LLM judge. Xem [hướng dẫn](dataset/genaration/README.md). |
-| `scripts/validate_dataset.py` | Kiểm tra cấu trúc JSON và liên kết transcript hotline, không ghi dữ liệu. |
-| `dataset/btc/` | Gói dữ liệu BTC gốc: catalog, policy, schemas, simulator, ASR và test set mẫu. Giữ nguyên nội dung gói này. |
-| `dataset/generated/` | Nơi dành cho dataset do team sinh. |
-| `evals/` | Khu vực code đánh giá: nơi phát triển eval harness của team, cùng script chấm tham chiếu, mock tools và trace mẫu của BTC. Hiện mới có phần tham chiếu BTC; bản gốc vẫn ở `dataset/btc/eval/`. |
-| `evals/runs/` | Trace mẫu và báo cáo chạy thử. |
-| `tests/` | Test offline cho context, sinh hội thoại, lưu output và judge; không gọi API thật. |
-| `docs/` | Tài liệu kiến trúc, dữ liệu và tool contract. |
-| `outputs/` | Kết quả chạy cục bộ; thư mục này được Git bỏ qua. |
+## Công nghệ
 
-## Cài đặt
+Stack được chọn; không đồng nghĩa tất cả đã được cài đặt hoặc triển khai:
 
-Yêu cầu Python 3.12 và `uv` (phiên bản Python được khai báo trong `.python-version` và `pyproject.toml`). Từ thư mục gốc repository:
+- **Python 3.12**, **uv** — ngôn ngữ và quản lý môi trường.
+- **LangGraph** — graph điều phối agent, working state và checkpoint.
+- **LiteLLM** — gọi LLM từ nhiều provider.
+- **Pydantic** — schema và validation.
+- **MCP / FastMCP** — cung cấp memory và business tools.
+- **SQLite** — profile, episodic memory và checkpoint.
+- **Chroma**, **multilingual-e5-small** — truy hồi ngữ nghĩa.
+- **faster-whisper / Whisper small** — ASR local.
+- **edge-tts** — sinh audio cho dataset.
+- **FastAPI** — backend.
+- **Streamlit** — giao diện chat, Call Brief và memory timeline.
+- **Harness đánh giá của team và bộ chấm BTC** — baseline, trace và metrics.
 
-```powershell
-uv sync
+Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**, đọc cấu hình từ `.env`; chưa chuyển sang LiteLLM hoặc `configs/model.yaml`.
+
+## Cấu trúc dự án
+
+```text
+.
+├── src/
+│   └── ecommerce_callcenter_agent/
+│       ├── api/                 # FastAPI entrypoint
+│       ├── agent/               # Harness và các node trong graph
+│       │   ├── __init__.py
+│       │   ├── harness.py        # Điểm vào chung cho API và eval
+│       │   └── nodes/           # Các bước xử lý trong graph
+│       │       └── __init__.py
+│       ├── llm/                 # Lớp gọi model
+│       ├── perception/          # ASR, chuẩn hóa, trích intent/entity
+│       ├── identity/            # Resolve danh tính khách hàng
+│       ├── memory/              # Profile, episode, policy và Call Brief
+│       ├── rag/                 # Index và truy hồi tài liệu
+│       ├── tools/               # MCP client và xử lý tool call
+│       ├── mcp_servers/         # Memory và commerce MCP entrypoints
+│       ├── guardrails/          # Kiểm soát hành động, claim và PII
+│       ├── improvement/         # Feedback và knowledge gaps
+│       └── prompts/             # Prompt của hệ thống
+├── apps/
+│   └── streamlit_app.py          # UI entrypoint
+├── configs/
+│   ├── model.yaml               # Cấu hình model, hiện chưa có giá trị
+│   └── mcp.json                 # Cấu hình MCP, hiện chưa có server
+├── dataset/
+│   ├── btc/                     # Dữ liệu và contract BTC, giữ nguyên
+│   ├── genaration/              # Pipeline sinh dataset hiện tại
+│   └── generated/               # Dataset tự sinh
+├── evals/                       # Code đánh giá, tool tham chiếu và reports
+├── scripts/                     # Entrypoint sinh/validate dataset
+├── tests/                       # Test offline
+├── docs/                        # Tài liệu dự án
+├── run_eval.py                  # Entrypoint eval, chưa triển khai
+├── CONTRIBUTING.md              # Quy tắc branch, commit và PR
+├── pyproject.toml
+├── uv.lock
+└── .env.example                 # Mẫu cấu hình generation, không chứa secret
 ```
 
-## Chuẩn bị seed và sinh dataset
+Các mô tả package thể hiện trách nhiệm dự kiến; hiện phần lớn package mới có `__init__.py` và entrypoint rỗng. Chưa tạo module handoff riêng.
 
-Chạy từ thư mục gốc repository:
+## Tài liệu
 
-```powershell
-uv run python dataset/genaration/convert_excel_to_jsonl.py
-uv run python scripts/generate_dataset.py --dry-run --sample 8
-uv run python scripts/generate_dataset.py --sample 3 --output-dir dataset/generated_v2 --tag v2
-uv run python scripts/generate_dataset.py --sample-sessions 20 --shuffle-seed 42 --workers 4 --output-dir dataset/generated_v5 --tag v5-random20
-uv run python scripts/generate_dataset.py --full --workers 8 --output-dir dataset/generated_full --tag full-v1
-uv run python scripts/validate_dataset.py --output-dir dataset/generated_v2
-```
-
-Converter đọc `dataset/genaration/input_data/dataset_seed.xlsx`, xuất mỗi sheet thành JSONL và kiểm tra tên file không trùng. Các sheet đầu vào gồm `CRM`, `Inventory`, `Products`, `Promotions`, `Policy`, `Personal`, `source_order`, `customer_journey`, `session`. Generation chỉ đọc JSONL; chỉ chạy converter khi Excel thay đổi. `--workers` chạy nhiều khách đồng thời (mặc định 8), có thanh tiến độ; các phiên của từng khách vẫn đúng thứ tự. `--sample-sessions` chọn theo số hội thoại, giữ trọn hành trình khách. Xem [hướng dẫn generation](dataset/genaration/README.md) về chọn seed, đọc judge và chỉnh prompt.
-
-Khi cần cấu hình môi trường, sao chép `.env.example` thành `.env` và điền giá trị phù hợp. File `.env` không được commit.
-
-## Chạy thử bộ chấm tham chiếu
-
-Các lệnh sau dùng **trace ví dụ có sẵn**, không chạy agent của team. Chạy trong PowerShell từ thư mục gốc repository:
-
-```powershell
-$env:PYTHONIOENCODING = "utf-8"
-uv run python evals/mock_tools.py --selftest
-uv run python evals/reference_eval.py `
-  --scenarios dataset/btc/test_set/public_sample `
-  --trace evals/runs/full.jsonl `
-  --baseline evals/runs/baseline.jsonl `
-  --out evals/runs/report.json
-```
-
-`--out` ghi đúng đường dẫn được truyền vào, tính từ thư mục chạy lệnh. Báo cáo ví dụ ở `evals/runs/report.json` không phải kết quả của agent thật.
-
-## Giao diện BTC cần hoàn thiện
-
-Theo `dataset/btc/README.md`, BTC sẽ gọi `python run_eval.py --scenarios <dir> --config full|baseline_no_memory --out trace.jsonl` với test set cùng định dạng `dataset/btc/test_set/public_sample/`. Harness của team phải xuất trace JSONL theo `dataset/btc/schemas/trace_log.schema.json` để `evals/reference_eval.py` chấm. `run_eval.py` hiện chưa hỗ trợ lệnh này.
-
-Dataset tự sinh phục vụ phát triển là một luồng riêng trong `scripts/generate_dataset.py`; bộ chấm tham chiếu BTC không thay thế eval harness của team.
+- [Kiến trúc hệ thống](docs/architecture.md)
+- [Quyết định công nghệ](docs/technology_decisions.md)
+- [Sinh dataset và các lệnh chạy](docs/dataset_generation.md)
+- [Contract và quy trình chấm BTC](dataset/btc/README.md)
+- [Cách đo latency](evals/huong-dan-do-latency.md)
+- [Hướng dẫn đóng góp](CONTRIBUTING.md)
