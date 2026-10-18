@@ -71,6 +71,7 @@ Các mô tả package thể hiện trách nhiệm dự kiến; hiện phần l�
 
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
+- [Workflow agent: planning và gọi tool](docs/workflow_agent.md)
 - [Quyết định công nghệ](docs/technology_decisions.md)
 - [Sinh dataset và các lệnh chạy](docs/dataset_generation.md)
 - [Contract và quy trình chấm BTC](dataset/btc/README.md)
