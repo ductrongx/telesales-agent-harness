@@ -1,173 +1,79 @@
 # Quyết định công nghệ
 
-## 1. Mục tiêu và phạm vi
+> **Thiết kế mục tiêu, chưa phải hiện trạng triển khai.** Ưu tiên M1 đầy đủ: tiếp nối xuyên phiên/đa kênh, tool đúng nghiệp vụ, ASR local, đánh giá có baseline và cải tiến có người duyệt. Xem [kiến trúc](architecture.md) và [workflow agent](workflow_agent.md).
 
-Tài liệu xác định stack mục tiêu cho Harness Agent tư vấn bán hàng thương mại điện tử, theo đề SUDO CODE 2026 và các điều chỉnh của BTC. Ưu tiên hoàn thiện M1: chat tiếng Việt, xử lý file ghi âm offline, bộ nhớ xuyên phiên/đa kênh, tool nghiệp vụ, đánh giá có baseline và vòng cải tiến có kiểm soát.
+## 1. Cơ sở quyết định
 
-Đây là quyết định thiết kế, không phải danh sách thành phần đã triển khai. Hiện `pyproject.toml` khai báo `openai`, `pydantic`, `python-dotenv` và `tqdm`; các công nghệ khác dưới đây chưa được tài liệu này thêm vào dependencies. Model và cấu hình khởi đầu phải được đo trên dữ liệu dự án, không được coi là đã đạt chỉ tiêu chất lượng hay độ trễ.
+- **Nguồn chuẩn:** đề BTC + điều chỉnh + schema/tool tham chiếu. `business_process_spec.md` mô tả nghiệp vụ chi tiết; `stage_map.md` dùng để đối chiếu S1–S6/H1, không dùng các TBD cũ để thay thế chính sách đã có.
+- **Một agent điều phối, hai MCP server.** Không cần multi-agent/A2A để giải bài toán này; giảm lượt gọi LLM, chi phí và lỗi đồng bộ ngữ cảnh.
+- **LLM hiểu lời khách và đề xuất hành động; code quyết định quyền thực thi, giá, trạng thái và ghi nhớ.** Prompt không phải hàng rào an toàn duy nhất.
+- **Demo một máy, một phiên hoạt động theo M1.** Đa kênh là hợp nhất định danh/lịch sử, không bắt buộc tích hợp tổng đài, Facebook hay Zalo thật; UI mô phỏng kênh phải đi qua cùng API/harness.
 
 ## 2. Stack được chọn
 
-| Thành phần | Công nghệ | Quyết định và lý do |
-| --- | --- | --- |
-| Ngôn ngữ | Python 3.12 | Dùng chung cho agent, ASR, MCP, backend và evaluation; theo phiên bản mục tiêu trong README. |
-| Quản lý môi trường | uv | Dùng `pyproject.toml` và `uv.lock` để quản lý dependencies và lệnh chạy tái lập. |
-| Schema và validation | Pydantic | Kiểm tra input, kết quả trích xuất, memory candidate, brief và dữ liệu tool; tái sử dụng công nghệ đang có. |
-| LLM | LiteLLM | Lớp gọi model đa provider cho agent runtime. Chọn model hỗ trợ tool calling, structured output và streaming; cấu hình provider/model ngoài business logic. Model cụ thể được chốt sau khi so sánh trên cùng bộ kịch bản. |
-| Điều phối agent | LangGraph | Một graph điều phối chính, state có cấu trúc, routing có điều kiện và checkpoint. Các node không mặc nhiên là các agent độc lập. |
-| Checkpoint và bộ nhớ có cấu trúc | SQLite | Persist state theo phiên; lưu profile, episode và nguồn gốc fact bằng schema riêng. Checkpoint và long-term memory có trách nhiệm riêng, dù có thể dùng cùng công nghệ lưu trữ. |
-| Giao thức tool | MCP với FastMCP | Chọn hướng MCP thay vì A2A; triển khai ít nhất hai server, trong đó có `mcp-memory`. |
-| Truy hồi ngữ nghĩa | Chroma | Index chính sách và nội dung episode khi cần tìm kiếm ngữ nghĩa. Không dùng làm nguồn sự thật cho danh tính, profile, giá hoặc tồn kho. |
-| Embedding | multilingual-e5-small | Cấu hình khởi đầu cho retrieval đa ngôn ngữ. Đo Recall@3/@5 trước khi cân nhắc model lớn hơn. |
-| ASR local | faster-whisper, Whisper small | Cấu hình khởi đầu cho file ghi âm offline, đáp ứng ràng buộc ASR local. Đo WER, CER và exact match số tiền/SĐT trên audio BTC và audio của team. |
-| TTS sinh dữ liệu | edge-tts | Sinh audio từ transcript để hoàn thiện dataset. Không đồng nghĩa triển khai voicebot realtime. |
-| Backend | FastAPI | Nhận message và metadata, quản lý phiên và gọi harness dùng chung. |
-| Giao diện | Streamlit | Hiển thị chat, Call Brief và timeline bộ nhớ; tập trung vào bề mặt M1. |
-| Evaluation | Harness của team + script tham chiếu BTC | `run_eval.py` chạy cùng harness với ứng dụng, xuất trace chuẩn; dùng bộ chấm BTC để tính chỉ số. |
-| Cải tiến | Knowledge Gap Loop có người duyệt | Ghi câu hỏi chưa trả lời được, đề xuất bổ sung tri thức, duyệt thay đổi cần kiểm soát và đo lại trên bộ test cố định. Không fine-tune model. |
+| Lớp | Công nghệ | Lý do và giới hạn sử dụng |
+|---|---|---|
+| Nền tảng | **Python 3.12 + uv** | Một môi trường cho agent, ASR, MCP và eval; khóa dependencies bằng `uv.lock`. |
+| Contract | **Pydantic 2**, JSON Schema BTC | Validate input, plan, tool result, memory, Call Brief và Handoff Brief; giữ tên tool/tham số bắt buộc của BTC. |
+| LLM | **API qua LiteLLM**, gọi thư viện trực tiếp | Một đường gọi hỗ trợ đổi provider bằng cấu hình; không dựng Proxy. Model phải hỗ trợ tool calling và structured output; chốt model/version sau phép đo ở mục 5. |
+| Agent harness | **LangGraph** | Một graph với state, routing và checkpoint; node không phải agent tự chủ. Không chồng thêm CrewAI, AutoGen hoặc Pydantic AI. |
+| Tool | **FastMCP**, hai server `mcp-memory` / `mcp-commerce` | Đáp ứng C.3; kết nối local bằng stdio, tái sử dụng client/session thay vì khởi động server mỗi lượt. Tool nghiệp vụ có thể mock nhưng phải chạy logic thật, có schema và trạng thái. |
+| State và memory | **SQLite + checkpointer SQLite của LangGraph** | Đọc chính xác theo ID; transaction cho đổi ý/supersede. Tách database checkpoint, memory và commerce theo chủ sở hữu ghi; không dùng vector DB làm hồ sơ khách. |
+| RAG chính sách | **Chroma persistent + multilingual-e5-small** | Index local có thể dựng lại; tìm chính sách/FAQ theo ngữ nghĩa. Dùng `query:` / `passage:` theo model; giữ `chunk_id` BTC và lọc quyền/ngày hiệu lực trước khi lấy top-k. |
+| ASR local | **faster-whisper / Whisper small** | Cấu hình đầu: CPU `int8`, tiếng Việt; có GPU mới thử cấu hình nhanh hơn. Chuẩn hóa tiền/SĐT/size/ngày bằng quy tắc và từ điển SKU. Không khẳng định đạt chất lượng trước khi đo. |
+| Sinh dataset | **OpenAI SDK + edge-tts** | Giữ pipeline generation đang có; sinh hội thoại đa phiên dựa trên catalog/chính sách BTC. TTS chỉ sinh dữ liệu, không đưa vào đường phản hồi M1. |
+| API | **FastAPI** | Nhận text/audio + metadata kênh, quản lý phiên/quyền trả lời; gọi harness dùng chung với eval. ASR offline tách khỏi đường chat. |
+| UI | **Streamlit** | Hai màn khách/nhân viên: chat, upload audio, Call Brief, timeline, hàng chờ và nhận bàn giao. Không dùng session state của UI làm nguồn lưu trữ chính. |
+| Đánh giá | **Runner của team + bộ chấm BTC**, `jiwer`, JSONL | Xuất trace đúng schema; tính RQR/CCR/TSR/HR, WER/CER và exact match tiền/SĐT. Không thay bộ chấm BTC bằng framework eval khác. |
+| Cải tiến | **Knowledge Gap Loop**, phiên bản KB/prompt + bảng duyệt SQLite | Thu outcome và điểm eval; gom câu thiếu tri thức, đề xuất có nguồn, người duyệt, regression rồi phát hành/hoàn tác. Không fine-tune. |
 
-### Lớp gọi LLM
+Hiện `pyproject.toml` mới khai báo `openai`, `pydantic`, `python-dotenv`, `tqdm`; tài liệu này **không cài thêm dependencies hoặc triển khai runtime**.
 
-- LangGraph điều phối state và agent loop; các node gọi model qua thư viện LiteLLM trực tiếp. Chưa dựng LiteLLM Proxy server.
-- Đổi provider/model bằng cấu hình đối với các model đã được kiểm tra tương thích với contract của agent; không viết adapter riêng cho từng provider khi chưa có nhu cầu đặc thù.
-- Giao diện chung không bảo đảm mọi model có cùng năng lực. Kiểm tra tool calling, structured output và streaming cho model được chọn; dùng Pydantic để validate dữ liệu có cấu trúc nhận về.
-- Cố định model/version và tham số cho mỗi lần đánh giá; không tự động fallback sang model/provider khác giữa phép đo full và baseline.
-- OpenAI SDK hiện có tiếp tục phục vụ pipeline sinh dataset; quyết định này không chuyển đổi pipeline đó. LiteLLM là stack mục tiêu cho agent runtime, chưa được thêm vào dependencies bởi tài liệu này.
+## 3. Quyết định kỹ thuật quan trọng
 
-## 3. Luồng xử lý và vai trò công nghệ
+| Bài toán | Quyết định |
+|---|---|
+| Nhận diện đa kênh | CRM đối chiếu SĐT/Zalo ID/FB ID, liên kết có bằng chứng khách cung cấp; không tìm danh tính bằng embedding. Số dùng chung/ngữ cảnh lệch → hỏi xác minh, chưa nạp lịch sử riêng và chưa ghi vào hồ sơ nào. |
+| Bộ nhớ ba tầng | Working trong graph/checkpoint; profile/fact và episodic trong `mcp-memory`. Đọc profile + các phiên/hành trình liên quan bằng SQL trước; chưa vector hóa toàn bộ lịch sử khách. |
+| Đổi ý, TTL, provenance | Một giá trị active cho mỗi `(customer, scope, key)`; transaction vô hiệu giá trị cũ rồi ghi mới. TTL theo §6.2 nghiệp vụ: đặc điểm 12 tháng, giao nhận 6 tháng, nhu cầu 3 tháng, rào cản 30 ngày. Giá đã báo luôn là lịch sử có ngày, không phải giá hiện hành. |
+| Giá và chính sách | `pricing.get_quote` được dùng ngay từ đầu; tính tiền bằng số nguyên VND, không bằng LLM/RAG. Giá/KM/tồn kho xét `on=call_date`; chính sách hậu mãi chọn phiên bản theo ngày tạo đơn, rồi kiểm điều kiện theo ngày yêu cầu/ngày nhận hàng. |
+| Giỏ nhiều món | State giữ toàn bộ dòng hàng và tổng giỏ. Commerce kiểm biến thể, điều kiện KM, món rẻ hơn, COD và phần vượt ngân sách; giữ args từng dòng theo BTC, bổ sung `basket_skus`/ID nhóm khi cần. Không tự coi các lệnh tạo đơn rời rạc là một giao dịch nguyên tử. |
+| Tạo đơn không trùng | Commerce lưu operation ID + hash giỏ đã xác nhận + kết quả; chống phát lại cùng thao tác. Timeout ghi **unknown** và tra cứu trước; idempotency ở adapter không chứng minh hệ thống ngoài chưa tạo đơn. Không xác minh được → bàn giao, không tạo lại mù. |
+| Call Brief nhanh | Tính sẵn episode cuối phiên; khi nhận diện vẫn phải kiểm KM/tồn kho và tương tác kênh khác. Ghép brief từ dữ liệu có cấu trúc, không thêm một lượt LLM bắt buộc chỉ để viết lại tóm tắt. |
+| Tối ưu lượt LLM | Chỉ truy hồi đầu phiên/khi context thay đổi; plan theo hành động kế tiếp, không sinh kế hoạch dài. Song song các tool **đọc độc lập**; tool ghi tuần tự. Trích entity/memory candidate cùng kết quả có cấu trúc khi phù hợp, không mặc định gọi thêm agent QA mỗi lượt. |
+| Guardrail và streaming | Chỉ phát nội dung đã kiểm giá/nguồn/quyền/PII; không stream raw token rồi mới kiểm. Bản đầu kiểm toàn bộ draft trước khi phát; chấp nhận TTFT chịu chi phí này và đo thực tế, không dùng câu chờ để làm đẹp chỉ số. |
+| PII | Tách dữ liệu nội bộ khỏi context model: token hóa tên/SĐT/địa chỉ, tool adapter khôi phục chỉ khi được phép. Loại CCCD/STK và nội dung y tế khỏi memory dài hạn; log/trace/checkpoint phải được lọc. Chi tiết y tế cần bàn giao chỉ qua kênh nhân viên được phép, không index RAG. |
+| Một người trả lời | API giữ `owner`, kênh trả lời và phiên bản state của hành trình. Nhân viên bấm nhận mới đổi owner; chặn output AI đang chạy nếu owner/version đã đổi. |
 
-Một request API có thể chứa cả `message`, `session_id` và metadata kênh như SĐT, Zalo ID hoặc Facebook ID. Không yêu cầu gửi định danh bằng một request riêng trước khi gửi message.
+### Phạm vi tool
 
-```text
-API: message + metadata
-          |
-Load / Init graph state
-          |
-Perceive input mới
-          |
-Identity gate
-  - Đã resolved, không có tín hiệu đổi người: dùng customer_id trong state
-  - Chưa resolved hoặc có tín hiệu đổi người: resolve identity
-          |
-Memory bootstrap gate
-  - Resolved và chưa nạp context cần thiết: gọi memory tools
-  - Ambiguous/unresolved: bỏ qua memory riêng của khách
-          |
-Plan -> Guardrail -> Act -> Observe -> Plan
-          |
-Kiểm tra response -> Output
-          |
-Extract memory candidates -> Memory policy -> Persist
-```
+- **`mcp-memory`:** `memory.read`, `memory.write`; mở rộng supersede/expire/delete theo schema của team. Server tự kiểm scope, nguồn và quyền ghi, không để LLM sửa SQL tùy ý.
+- **`mcp-commerce`:** `crm.get_customer`, `catalog.search`, `inventory.check`, `pricing.get_quote`, `order.create`, `order.status`, `order.update`, `schedule.callback`, `handoff.transfer`; thêm truy hồi chính sách và tra operation khi cần.
+- Dùng sớm `order.status` để xử lý đơn unknown/hậu mãi, dù đề xếp chức năng này vào M2. `order.update` cho đổi size và `schedule.callback` đã nằm trong contract M1 cập nhật.
+- Tool tham chiếu là nền đối chiếu, **không phải backend hoàn chỉnh**: cần lớp lưu bền, quyền truy cập, kiểm điều kiện hậu mãi và kết quả thực thi. `pickup_scheduled` chỉ là đã lên yêu cầu lấy hàng, không phải đã đổi/hoàn tiền xong.
 
-Khi identity chỉ phụ thuộc metadata, nhánh identity/retrieval có thể chạy song song với perceive. Nếu cần dữ kiện từ lời khách thì resolve sau khi có kết quả perceive.
+## 4. Phạm vi triển khai và điểm cần chốt
 
-### Perceive
+| Làm trong thiết kế lõi | Để sau khi M1 ổn |
+|---|---|
+| Chat + audio offline; memory xuyên phiên/đa kênh; giá/KM theo ngày; đổi ý; bàn giao; hẹn; hậu mãi; TTL/provenance để qua ca khó | Voice realtime, barge-in, diarization tự động, voiceprint, copilot/cảnh báo cho nhân viên |
+| Hai MCP server; RAG chính sách có phiên bản/quyền; full/baseline; Knowledge Gap Loop qua hai vòng | Exemplar Bank là cơ chế thứ hai; simulator và LLM-judge đối chiếu ≥20 mẫu; ≥3 vòng và phân tích cải tiến gây hại |
 
-- Chạy cho mỗi input mới: ASR nếu là audio, chuẩn hóa text/số và trích xuất intent/entity khi cần.
-- Kết quả là dữ liệu có cấu trúc, không phải quyết định nghiệp vụ cuối cùng hay response gửi khách.
-- ASR dùng model local; việc trích xuất có thể dùng LLM theo schema kết hợp quy tắc bằng code.
+**Chưa cần:** PostgreSQL/Redis/Celery, vector service riêng, Mem0/Zep, Langfuse, LLM local. Chỉ xem xét khi tải ghi đồng thời, job nền hoặc nhu cầu quan sát vượt mô hình một máy; tránh thêm hạ tầng trước khi có số đo.
 
-### Identity và retrieval
+**Quy tắc chưa được duyệt:** timeout chat 30 phút, phân nhiều hành trình, kênh mới nhất trả lời và một số thẩm quyền ở §6.4 vẫn ghi “Đề xuất”. Đưa vào cấu hình nghiệp vụ, không gọi là quyết định BTC. FL11 nói giữ ưu đãi khi tách đơn cùng ngày trong khi KM-05 BTC yêu cầu hai máy cùng đơn: không tự mở rộng ưu đãi; cần chốt quy tắc với nguồn chính sách có thẩm quyền. Không cam kết giảm thêm hoặc hạn báo lại khi chưa được duyệt.
 
-- Identity dùng metadata, dữ kiện khách cung cấp và đối chiếu CRM; không để LLM tự đoán customer_id.
-- Nếu ambiguous, cập nhật state rồi đi tới Plan để hỏi làm rõ. Không nạp memory riêng của các candidate vào context tư vấn.
-- Khi khách trả lời ở lượt sau, perceive trích thông tin mới, identity đối chiếu lại; chỉ retrieval theo khách khi đã resolve.
-- Với cùng phiên đã resolved, không lookup danh tính hay nạp toàn bộ profile/episode lại mỗi lượt.
-- Phiên mới cần nạp context mới. Nếu đổi người trong phiên, loại context riêng của người cũ trước khi tiếp tục.
+## 5. Điều kiện chấp nhận thiết kế
 
-Retrieval đầu phiên là gọi tool chủ động bằng code để lấy ngữ cảnh chắc chắn cần, tránh một vòng LLM lựa chọn tool. Retrieval trong agent loop là cùng capability được Plan gọi khi cần thêm memory hoặc chính sách. Hai đường dùng chung tool/service và kiểm soát truy cập; nếu tool được đóng gói MCP thì harness có thể gọi qua MCP client ở cả hai đường.
+- **Chọn model bằng đo lường:** so sánh ứng viên trên cùng tập phát triển theo tool-call/schema accuracy, TSR, HR, p95 và chi phí/cuộc; ưu tiên model nhỏ nhất đạt yêu cầu. Cố định provider/model/version, tham số và KB cho từng run; không tự fallback model giữa full/baseline.
+- **Một harness, hai cấu hình:** `full` dùng memory xuyên phiên; `baseline_no_memory` xóa working state khi sang cuộc mới, không nạp profile/episode/brief/lịch sử qua CRM hoặc RAG. Vẫn cho phép tra dữ liệu nghiệp vụ cần thiết khi khách yêu cầu; không tắt tool để làm baseline yếu giả tạo.
+- **Cô lập phép đo:** cùng scenario, model, tham số, ngày, seed dữ liệu và phần cứng; database/commerce state riêng cho từng run, giữ chuỗi phiên trong từng scenario. Không đưa `must_not_ask`, `must_carry_over`, `success_if` hoặc đáp án chấm vào agent; brief phải tự suy ra từ memory.
+- **Bằng chứng bắt buộc:** ≥20 kịch bản đa phiên + ≥5 ca khó; RQR giảm tương đối ≥40%, TSR ≥70%, HR giá/KM ≤5%; báo TSR ca khó và vi phạm an toàn. Chấm claim/câu hỏi từ lời thoại thực tế, không lấy nhãn do agent tự khai làm kết quả cuối cùng.
+- **Hiệu năng là mục tiêu, chưa phải kết quả:** Call Brief ≤5 giây; TTFT p95 ≤3 giây, total p95 ≤8 giây trên ≥100 lượt, bỏ 3 warm-up. Đo ASR riêng; WER/CER/entity accuracy trên audio BTC + ≥20 file của team. RAG đo Recall@3/@5, abstain/false-abstain trên tập BTC.
+- **Cải tiến không làm sai phép so sánh:** vòng 0 và 1 dùng golden set giữ nguyên; câu mới được sinh thành regression candidate, bổ sung cho phiên bản bộ test tiếp theo. Thay đổi chỉ phát hành khi được duyệt, không tăng HR/vi phạm và không làm giảm KPI đã chốt; giữ phiên bản để hoàn tác.
 
-### State và persistence
+## 6. Tài liệu căn cứ
 
-- Graph state là working memory, chứa hội thoại hiện tại, entity, task, tool results và bản profile/episode đã retrieval.
-- Checkpointer persist graph state; long-term store lưu profile/episode phục vụ các phiên sau.
-- State cập nhật qua các node. Sau mỗi response, extractor đề xuất fact; memory policy quyết định ghi, supersede hoặc bỏ qua.
-- Fact được chấp nhận cần cập nhật cả long-term memory và bản tương ứng trong state, không phải retrieval lại để biết điều vừa ghi.
-- Episode biểu diễn một phiên: cập nhật episode đang mở khi cần và chốt cuối phiên, không tạo một episode cuộc gọi mới cho mỗi response.
-- Handoff brief lấy từ state mới nhất, không đợi extraction cuối response.
-- Lượt chỉ được coi là xử lý hoàn tất sau khi persistence cần thiết thành công; tránh lượt/phiên tiếp theo đọc memory cũ khi nhánh ghi còn đang chạy.
-
-## 4. Thiết kế lưu trữ và nguồn sự thật
-
-### SQLite
-
-Profile được đọc chính xác theo customer_id, không tìm khách bằng vector similarity. Fact cần có scope, giá trị, nguồn session/turn, thời gian và trạng thái hiệu lực để xử lý khách đổi ý mà không giữ hai giá trị active mâu thuẫn.
-
-Giá từng báo là lịch sử quote; không phải giá hiện hành. Tồn kho và khuyến mãi phải lấy từ tool nghiệp vụ ở thời điểm cần kiểm tra.
-
-### Chroma và chính sách
-
-Chroma chỉ là index có thể dựng lại từ dữ liệu nguồn. Chunk chính sách cần metadata `chunk_id`, thời gian hiệu lực, quyền truy cập và nguồn tài liệu. Truy hồi xét ngày áp dụng của nghiệp vụ: bản chính sách cũ có thể vẫn đúng với đơn cũ. Không đưa tài liệu nội bộ vào context trả lời khách.
-
-### Thời gian và PII
-
-- `call_date` của phiên được đưa vào state và truyền thành `on` cho tool; dùng cùng mốc thời gian cho TTL, khuyến mãi, chính sách và thời gian tương đối. Không thay bằng ngày máy tính khi chạy scenario.
-- Định danh thật được xử lý trong lớp nội bộ; bảo vệ PII trước khi gửi model ngoài và lưu log/trace. Không để checkpoint trở thành đường lưu PII không được kiểm soát.
-- Adapter lọc trường nội bộ khỏi kết quả đưa vào model/response, đặc biệt `_internal_price_floor_vnd` trong tool tham chiếu.
-
-## 5. MCP thay vì multi-agent
-
-### mcp-memory
-
-Đọc/ghi profile và episode, truy hồi episode liên quan, supersede/invalidate fact và hỗ trợ xóa dữ liệu khách. Schema do team thiết kế phải thể hiện được nguồn gốc thay đổi trong trace.
-
-### mcp-commerce
-
-Bọc CRM, catalog, inventory, pricing, order, callback, handoff và có thể phục vụ truy hồi chính sách. Giữ tên tool và tham số theo schema BTC; tái sử dụng logic tham chiếu hoặc đảm bảo kết quả tương đương trên cùng đầu vào.
-
-Tool cần xét không chỉ ba ví dụ trong PDF: bao gồm `order.update` cho đổi size, `schedule.callback`, `handoff.transfer`; chọn `pricing.get_quote` từ đầu để có một đường tính giá rõ ràng.
-
-Một orchestrator cùng các node có trách nhiệm rõ là đủ. Chưa chọn CrewAI, AutoGen hay A2A vì chưa có yêu cầu cần nhiều agent tự chủ phối hợp để đạt M1.
-
-## 6. Human-in-the-loop và việc chờ khách
-
-Không dùng LangGraph `interrupt()` trong luồng tư vấn hiện tại vì đề không bắt buộc cơ chế này.
-
-- **Đợi khách trả lời:** gửi response, persist state và kết thúc lượt. Message/audio tiếp theo tiếp tục xử lý với state đã lưu; không giữ request HTTP mở để chờ khách, không bắt khách điền form.
-- **Chuyển cho người thật:** gọi `handoff.transfer` với brief từ state và chuyển trách nhiệm xử lý; không đồng nghĩa interrupt/resume graph.
-- **Human-in-the-loop của vòng cải tiến:** xác định thay đổi nào cần người duyệt trước khi áp dụng, theo C.5 và định nghĩa ở Phụ lục C của đề. Workflow duyệt cập nhật KB/prompt/kịch bản tách khỏi cuộc tư vấn đang diễn ra.
-
-Barge-in của voice M2 là xử lý khách nói chen khi bot phát audio, khác với interrupt chờ người duyệt.
-
-## 7. Evaluation và chọn model
-
-Ứng dụng và `run_eval.py` gọi cùng harness. Hai cấu hình dùng cùng model, tham số, tool, dữ liệu và thời gian scenario:
-
-- `full`: nạp memory xuyên phiên.
-- `baseline_no_memory`: không nạp memory phiên trước, nhưng vẫn giữ working memory trong cuộc gọi hiện tại.
-
-Xuất trace theo `dataset/btc/schemas/trace_log.schema.json`, bao gồm câu hỏi, claim, tool call, fact được sử dụng, memory write và latency. Extractor phải phản ánh lời thoại thực tế; không dùng đáp án scenario làm đầu vào agent.
-
-Đo RQR, CCR, TSR, hallucination theo claim, WER/CER và exact match tiền/SĐT. Đo thêm Call Brief latency, TTFT/total p95 và chi phí để kiểm tra thiết kế. Với RAG, đo Recall@3/@5 cùng các ca chính sách cũ, restricted và unanswerable.
-
-Chưa chốt một model API là tốt nhất khi chưa có phép so sánh. Chọn model bằng chất lượng tool calling, TSR, hallucination, latency và chi phí trên cùng bộ kịch bản; ghi lại model/version và cấu hình của mỗi lần chạy.
-
-## 8. Các lựa chọn chưa dùng
-
-| Lựa chọn | Lý do chưa chọn / điều kiện xem xét lại |
-| --- | --- |
-| Python thuần cho orchestration | Đề cho phép, nhưng chọn LangGraph để dùng graph state/checkpoint có sẵn. Không xây thêm framework điều phối song song. |
-| Pydantic AI | Là phương án orchestration thay thế; không cần chồng thêm lên LangGraph. Pydantic vẫn dùng cho schema. |
-| Mem0 / Zep | Chưa dùng làm lõi memory để team tự kiểm soát quy tắc ghi, supersede, TTL và provenance. |
-| Qdrant | Chưa cần một vector service riêng cho demo M1. |
-| PostgreSQL + pgvector | Xem xét khi cần deployment dùng chung và nhiều phiên ghi đồng thời; chưa cần cho demo một phiên. |
-| bge-m3 / embedding lớn hơn | Xem xét nếu chất lượng retrieval của cấu hình khởi đầu không đáp ứng kết quả đo. |
-| PhoWhisper / ASR khác | So sánh nếu faster-whisper không đạt chất lượng cần thiết trên audio tiếng Việt của dự án. |
-| pyannote.audio | Để M2 diarization. Silero VAD phát hiện tiếng nói, không thay thế diarization phân biệt người nói. |
-| viXTTS / F5-TTS-Vietnamese | Chưa cần cho luồng sinh audio khởi đầu; đánh giá lại nếu dữ liệu TTS hiện tại không đáp ứng nhu cầu. |
-| Next.js / React | Chưa chọn vì UI M1 có thể triển khai bằng Streamlit; cân nhắc nếu cần copilot/UI phức tạp. |
-| Ollama / vLLM cho LLM local | Điểm thưởng hoặc lựa chọn triển khai sau khi M1 ổn, không phải điều kiện bắt buộc. |
-| RAGAS / DeepEval / promptfoo | Không thay thế contract trace và bộ chấm BTC; chỉ bổ sung khi có nhu cầu đánh giá chưa được harness đáp ứng. |
-| Langfuse | Chưa bắt buộc; trace chuẩn là nền tảng trước, bổ sung observability khi có nhu cầu. |
-| Voice realtime | Là M2; chưa ưu tiên trước memory, baseline và vòng cải tiến M1. |
-
-## 9. Nguồn yêu cầu và contract
-
-- [Đề bài SUDO CODE 2026](../SUDO%20CODE%202026%20-%20%C4%90%E1%BB%81%20B%C3%A0i%20D%E1%BB%B1%20%C3%81n%20Cu%E1%BB%91i%20K%C3%AC.pdf): C.1–C.6, ràng buộc D, gợi ý công nghệ E và các phụ lục.
-- [Điều chỉnh đề của BTC](../dataset/btc/DIEU-CHINH-DE.md).
-- [Giải đáp mentor](../dataset/btc/GIAI-DAP-MENTOR.md).
-- [Schema tool BTC](../dataset/btc/schemas/tools.schema.json).
-- [Schema Call Brief](../dataset/btc/schemas/call_brief.schema.json).
-- [Schema trace](../dataset/btc/schemas/trace_log.schema.json).
-- [Kiến trúc hiện tại](architecture.md).
+- [Đề BTC](SUDO%20CODE%202026%20-%20%C4%90%E1%BB%81%20B%C3%A0i%20D%E1%BB%B1%20%C3%81n%20Cu%E1%BB%91i%20K%C3%AC.pdf) — C.1–C.6, D, F và phụ lục A–C.
+- [Điều chỉnh BTC](../dataset/btc/DIEU-CHINH-DE.md), [giải đáp mentor](../dataset/btc/GIAI-DAP-MENTOR.md), [tool schema](../dataset/btc/schemas/tools.schema.json), [tool tham chiếu](../dataset/btc/eval/mock_tools.py).
+- [Nghiệp vụ chi tiết](business_process_spec.md), [stage map](stage_map.md), [quy tắc KM](../dataset/btc/policy/dieu-khoan-khuyen-mai.md), [đo latency](../evals/huong-dan-do-latency.md).
