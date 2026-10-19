@@ -2,7 +2,7 @@
 
 Harness Agent tư vấn bán hàng thương mại điện tử bằng tiếng Việt, duy trì ngữ cảnh khách hàng xuyên phiên và đa kênh. Hệ thống hướng tới chat text và xử lý file ghi âm offline, kết hợp bộ nhớ khách hàng, tool nghiệp vụ, RAG, guardrails và đánh giá so với baseline không có bộ nhớ.
 
-**Hiện trạng:** đã có pipeline sinh dataset và bộ chấm tham chiếu BTC. Agent, API, MCP servers và UI mới được dựng cấu trúc, chưa có runtime hoàn chỉnh.
+**Hiện trạng:** đã có pipeline sinh dataset, bộ chấm tham chiếu BTC, schema giao tiếp Pydantic và định nghĩa `AgentState` cho LangGraph. Harness, các node nghiệp vụ, API, MCP servers và UI chưa có runtime hoàn chỉnh.
 
 ## Công nghệ
 
@@ -72,6 +72,7 @@ Các mô tả package thể hiện trách nhiệm dự kiến; hiện phần l�
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Workflow agent: planning và gọi tool](docs/workflow_agent.md)
+- [Contract giao tiếp giữa các thành phần](docs/communication_contract.md)
 - [Quyết định công nghệ](docs/technology_decisions.md)
 - [Sinh dataset và các lệnh chạy](docs/dataset_generation.md)
 - [Contract và quy trình chấm BTC](dataset/btc/README.md)

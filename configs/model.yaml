@@ -1,1 +1,32 @@
-models: {}
+# Project runtime aliases only. Dataset generation keeps its separate settings.
+# Replace model IDs/endpoints as needed; never put API keys in this file.
+# model and api_base support ${ENV_VAR} expansion.
+timeout_seconds: 30
+
+models:
+  fast:
+    primary: &fast
+      model: openai/gpt-4.1-mini
+      api_key_env: OPENAI_API_KEY
+      structured_output: json_schema
+      supports_tools: true
+    fallbacks:
+      - &backup
+        model: deepseek/deepseek-chat
+        api_key_env: DEEPSEEK_API_KEY
+        structured_output: json_object
+        supports_tools: true
+
+  summary:
+    primary: *fast
+    fallbacks:
+      - *backup
+
+  reasoning:
+    primary:
+      model: openai/gpt-4.1
+      api_key_env: OPENAI_API_KEY
+      structured_output: json_schema
+      supports_tools: true
+    fallbacks:
+      - *backup
