@@ -1,0 +1,199 @@
+"""Session-history behavior of the minimal text chat graph."""
+import asyncio
+import sys
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from litellm import ModelResponse
+
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+
+
+class ScriptedClient:
+    def __init__(self, *results):
+        self.results = iter(results)
+        self.histories = []
+
+    async def acompletion(self, *, messages, **kwargs):
+        self.histories.append(deepcopy(messages))
+        result = next(self.results)
+        if isinstance(result, Exception):
+            raise result
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": result}}])
+
+
+class BlockingClient(ScriptedClient):
+    """Hold the first call so concurrent runtime submissions are deterministic."""
+
+    def __init__(self, *results):
+        super().__init__(*results)
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.calls_started = 0
+
+    async def acompletion(self, **kwargs):
+        self.calls_started += 1
+        if self.calls_started == 1:
+            self.started.set()
+            await self.release.wait()
+        return await super().acompletion(**kwargs)
+
+
+def request(message, session_id="default", turn_id="turn-1"):
+    return AgentRequest(
+        session_id=session_id, turn_id=turn_id, message=message,
+        channel="web_chat", call_date="2026-10-20", identifiers={},
+    )
+
+
+class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_history_survives_turns_without_crossing_sessions(self):
+        client = ScriptedClient("first reply", "second reply", "other reply", "continued")
+        runtime = AgentRuntime(client)
+        await runtime.run(request("first message", session_id="a"))
+        await runtime.run(request("second message", session_id="a", turn_id="turn-2"))
+        await runtime.run(request("other message", session_id="b"))
+        response = await runtime.run(request("continue", session_id="a", turn_id="turn-3"))
+        self.assertEqual(response.reply, "continued")
+        self.assertEqual(response.status, "completed")
+        second_history = [(m["role"], m["content"]) for m in client.histories[1] if m["role"] != "system"]
+        self.assertEqual(second_history, [
+            ("user", "first message"), ("assistant", "first reply"), ("user", "second message"),
+        ])
+        other_history = [m["content"] for m in client.histories[2] if m["role"] != "system"]
+        self.assertEqual(other_history, ["other message"])
+        self.assertNotIn("other message", [m["content"] for m in client.histories[3]])
+
+    async def test_failed_turn_does_not_leave_unanswered_input_in_history(self):
+        client = ScriptedClient("first reply", RuntimeError("private provider token"), "recovered")
+        runtime = AgentRuntime(client)
+        await runtime.run(request("first message"))
+        response = await runtime.run(request("failed message", turn_id="turn-2"))
+        self.assertEqual(response.status, "failed")
+        self.assertIsNone(response.reply)
+        self.assertEqual(response.stop_reason, "error")
+        self.assertNotIn("private provider token", response.model_dump_json())
+        duplicate = await runtime.run(request("failed message", turn_id="turn-2"))
+        self.assertEqual(duplicate, response)
+        await runtime.run(request("retry message", turn_id="turn-3"))
+        history = [m["content"] for m in client.histories[-1] if m["role"] != "system"]
+        self.assertEqual(history, ["first message", "first reply", "retry message"])
+        duplicate = await runtime.run(request("failed message", turn_id="turn-2"))
+        self.assertEqual(duplicate, response)
+        self.assertEqual(len(client.histories), 3)
+
+    async def test_duplicate_replays_original_response_after_a_later_turn(self):
+        client = ScriptedClient("first reply", "later reply")
+        runtime = AgentRuntime(client)
+        original = request("first message")
+        response = await runtime.run(original)
+        duplicate = await runtime.run(original)
+        await runtime.run(request("later message", turn_id="turn-2"))
+        replay = await runtime.run(original)
+        self.assertEqual(duplicate, response)
+        self.assertEqual(replay, response)
+        self.assertEqual(len(client.histories), 2)
+
+    async def test_reused_turn_id_rejects_changed_payload_without_replacing_result(self):
+        client = ScriptedClient("first reply")
+        runtime = AgentRuntime(client)
+        original = request("first message")
+        response = await runtime.run(original)
+        for change in (
+            {"message": "different message"},
+            {"channel": "zalo_oa"},
+            {"call_date": "2026-10-21"},
+            {"identifiers": {"fb_id": "test-user"}},
+        ):
+            with self.subTest(change=change):
+                conflict = await runtime.run(original.model_copy(update=change))
+                self.assertEqual(conflict.status, "failed")
+                self.assertIsNone(conflict.reply)
+                self.assertEqual(conflict.error.code, "turn_conflict")
+                self.assertEqual(conflict.tool_calls, [])
+        self.assertEqual(await runtime.run(original), response)
+        self.assertEqual(len(client.histories), 1)
+
+    async def test_identifier_key_order_does_not_make_an_identical_turn_conflict(self):
+        client = ScriptedClient("first reply")
+        runtime = AgentRuntime(client)
+        original = request("public message").model_copy(update={
+            "identifiers": {"fb_id": "test-fb", "zalo_id": "test-zalo"},
+        })
+        reordered = original.model_copy(update={
+            "identifiers": {"zalo_id": "test-zalo", "fb_id": "test-fb"},
+        })
+        response = await runtime.run(original)
+        self.assertEqual(await runtime.run(reordered), response)
+        self.assertEqual(len(client.histories), 1)
+
+    async def test_concurrent_duplicate_waits_and_does_not_call_model_twice(self):
+        client = BlockingClient("first reply")
+        runtime = AgentRuntime(client)
+        original = request("first message")
+        first = asyncio.create_task(runtime.run(original))
+        await asyncio.wait_for(client.started.wait(), timeout=2)
+        submitted = asyncio.Event()
+
+        async def submit_duplicate():
+            submitted.set()
+            return await runtime.run(original)
+
+        duplicate = asyncio.create_task(submit_duplicate())
+        await asyncio.wait_for(submitted.wait(), timeout=2)
+        calls_before_release = client.calls_started
+        client.release.set()
+        responses = await asyncio.wait_for(asyncio.gather(first, duplicate), timeout=2)
+        self.assertEqual(calls_before_release, 1)
+        self.assertEqual(responses[0].status, "completed")
+        self.assertEqual(responses[0], responses[1])
+        self.assertEqual(client.calls_started, 1)
+
+    async def test_failed_turn_finishes_rollback_before_next_turn_in_same_session(self):
+        client = BlockingClient(RuntimeError("provider failed"), "successful reply")
+        runtime = AgentRuntime(client)
+        failed_request = request("failing message")
+        failing = asyncio.create_task(runtime.run(failed_request))
+        await asyncio.wait_for(client.started.wait(), timeout=2)
+        submitted = asyncio.Event()
+
+        async def submit_next():
+            submitted.set()
+            return await runtime.run(request("successful message", turn_id="turn-2"))
+
+        succeeding = asyncio.create_task(submit_next())
+        await asyncio.wait_for(submitted.wait(), timeout=2)
+        calls_before_release = client.calls_started
+        client.release.set()
+        failure, success = await asyncio.wait_for(asyncio.gather(failing, succeeding), timeout=2)
+        self.assertEqual(calls_before_release, 1)
+        self.assertEqual(failure.status, "failed")
+        self.assertEqual(success.reply, "successful reply")
+        snapshot = await runtime.graph.aget_state({"configurable": {"thread_id": "default"}})
+        self.assertEqual([m.content for m in snapshot.values["messages"]],
+                         ["successful message", "successful reply"])
+        self.assertEqual(await runtime.run(failed_request), failure)
+        self.assertEqual(client.calls_started, 2)
+
+    async def test_another_session_can_finish_while_first_session_is_blocked(self):
+        client = BlockingClient("other reply", "first reply")
+        runtime = AgentRuntime(client)
+        first = asyncio.create_task(runtime.run(request("first message", session_id="a")))
+        await asyncio.wait_for(client.started.wait(), timeout=2)
+        try:
+            other = await asyncio.wait_for(
+                runtime.run(request("other message", session_id="b")), timeout=2,
+            )
+        finally:
+            client.release.set()
+        first_response = await asyncio.wait_for(first, timeout=2)
+        self.assertEqual(other.reply, "other reply")
+        self.assertEqual(first_response.reply, "first reply")
+
+
+if __name__ == "__main__":
+    unittest.main()

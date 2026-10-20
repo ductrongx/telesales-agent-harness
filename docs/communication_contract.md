@@ -112,6 +112,9 @@ Quy tắc phối hợp:
 - Giá trị `confirmed_slots` phải có `source_turn_id`; kết quả trích xuất hoặc memory không tự trở thành xác nhận của khách.
 - Đổi người: vô hiệu ref/quyền cũ, gỡ private context và slot/evidence riêng liên quan, giữ nhu cầu công khai chỉ khi còn phù hợp. Không tái dùng context cá nhân từ checkpoint trước khi identity gate cho phép.
 - Dữ liệu checkpoint phải được lọc theo ranh giới PII; không lưu raw token map như một field graph tùy ý.
+- `turn_results` là metadata runtime tùy chọn trong checkpoint: map `turn_id` tới fingerprint SHA-256 của toàn bộ request đã chuẩn hóa và `AgentResponse` JSON đã chốt. Không lưu raw request/identifiers trong map này; không đưa nó vào context model.
+- Runtime hiện serialize theo session bằng `asyncio.Lock` trong một instance/process/event loop, bao gồm bước đọc checkpoint và chốt kết quả/rollback. Request trùng đang chạy chờ; khi đã chốt thì trả response cũ (kể cả failed). Khác payload cùng ID trả `turn_conflict`. Lượt thử lại sau lỗi đã chốt dùng ID mới.
+- Cài đặt hiện dùng `InMemorySaver`, không phải SQLite bền vững. Lock không bảo vệ nhiều process; không có bảo đảm exactly-once sau crash hay cho tool ghi.
 
 ### Schema Python dùng chung
 

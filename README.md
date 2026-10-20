@@ -2,7 +2,7 @@
 
 Harness Agent tư vấn bán hàng thương mại điện tử bằng tiếng Việt, duy trì ngữ cảnh khách hàng xuyên phiên và đa kênh. Hệ thống hướng tới chat text và xử lý file ghi âm offline, kết hợp bộ nhớ khách hàng, tool nghiệp vụ, RAG, guardrails và đánh giá so với baseline không có bộ nhớ.
 
-**Hiện trạng:** đã có pipeline sinh dataset, bộ chấm tham chiếu BTC, schema giao tiếp Pydantic và định nghĩa `AgentState` cho LangGraph. Harness, các node nghiệp vụ, API, MCP servers và UI chưa có runtime hoàn chỉnh.
+**Hiện trạng:** đã có LLMClient và luồng chat text `message → plan → response`, chạy bằng LangGraph và CLI Rich. Node plan tạm thời chỉ gọi model để trả lời. LangGraph giữ AgentState qua InMemorySaver theo session. Perception/identity, commerce MCP và các node nghiệp vụ chưa được nối vào graph.
 
 ## Công nghệ
 
@@ -186,6 +186,56 @@ Kiểm tra gateway bằng HTTP server OpenAI-compatible chạy local, không dù
 ```bash
 uv run python -m unittest tests.test_llm -v
 ```
+
+### CLI harness
+
+Chạy CLI từ thư mục gốc dự án:
+
+```bash
+uv run --directory src python -m ecommerce_callcenter_agent.agent.cli
+```
+
+#### Thành phần và giới hạn hiện tại
+
+- `agent/harness.py`: chỉ build graph `START → plan → END`, dùng `AgentState` từ `agent/state.py`.
+- `agent/nodes/plan.py`: tạm thời gọi `LLMClient`, đưa câu trả lời vào messages.
+- `prompts/chat.py`: system prompt cho node plan.
+- `agent/runtime.py`: `await runtime.run(request: AgentRequest) -> AgentResponse`;
+  lấy metadata từ request và dùng `thread_id=session_id` để nạp/lưu state qua checkpointer.
+- `agent/cli.py`: công cụ test Rich, tạo `AgentRequest` và hiển thị `AgentResponse`.
+
+`build_graph(checkpointer)` trả `CompiledStateGraph`, dùng schema `AgentState` và context `LLMContext`.
+Node plan nhận `AgentState` và `Runtime[LLMContext]`, trả partial update
+`dict[str, list[AIMessage]]`; node này chỉ hỗ trợ phản hồi text không streaming.
+
+Runtime tạo `InMemorySaver` rồi truyền vào `build_graph`; harness không tự tạo checkpointer.
+Đây là nơi giữ state duy nhất, không có dict session riêng. Mỗi lượt chỉ thêm message mới; reducer `add_messages` ghép với lịch sử
+trong checkpoint. Checkpoint hiện nằm trong RAM và mất khi tiến trình kết thúc.
+
+Runtime khóa theo `session_id` từ lúc đọc checkpoint đến khi chốt response/rollback;
+các session khác vẫn chạy song song. Dict trong runtime chỉ giữ lock, không giữ state.
+`AgentState.turn_results` lưu fingerprint SHA-256 của toàn bộ request đã chuẩn hóa
+và response đã chốt theo `turn_id`; không lưu thêm nguyên request hay đưa metadata này vào prompt.
+Cùng ID/cùng payload trả lại response cũ, kể cả lỗi; cùng ID/khác payload trả
+`turn_conflict` mà không gọi model. Request trùng đang chạy chờ lock rồi nhận kết quả đã lưu.
+Muốn thử lại một lượt đã chốt lỗi, caller phải tạo `turn_id` mới.
+
+Bảo vệ này dành cho **một runtime dùng chung, một process/event loop**. Lock không phân tán;
+`InMemorySaver` mất cả state và kết quả lượt khi restart. Chưa có bảo đảm exactly-once
+qua crash hoặc cho tool ghi; không áp dụng cơ chế rollback này cho side effect nghiệp vụ.
+
+Các node khác chưa được triển khai và không tham gia graph. Khi có implementation,
+thêm import, `add_node` và edge trực tiếp trong `harness.py`; không có cơ chế load động.
+Chưa gọi MCP, xác minh identity hoặc thực hiện nghiệp vụ; kiến trúc đích hai MCP server
+không thay đổi. Lịch sử mất khi thoát chương trình. Chỉ nhập **nội dung công khai**:
+luồng này chưa có bộ lọc PII. Mỗi lượt chat gọi API thật và có thể phát sinh chi phí.
+
+Runtime không tự sinh ID lượt hoặc ngày nghiệp vụ. Lượt thành công trả
+`status="completed"`, `reply` và `stop_reason="final"`; lỗi thực thi trả
+`status="failed"`, `reply=null`, `stop_reason="error"` cùng `Error` an toàn.
+Hiện chưa có identity/tool node nên identity vẫn `unverified`, trace tool rỗng.
+Metadata `identifiers` không được đưa vào messages gửi model; điều này không
+thay thế việc lọc PII trong nội dung text.
 
 ## Tài liệu
 

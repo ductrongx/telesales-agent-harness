@@ -48,6 +48,11 @@ class QuoteSnapshot(TypedDict):
     source_tool_call_ids: list[str]
 
 
+class TurnResult(TypedDict):
+    fingerprint: str
+    response: dict[str, JsonValue]
+
+
 class AgentState(TypedDict):
     session_id: str
     turn_id: str
@@ -70,3 +75,5 @@ class AgentState(TypedDict):
     quote_snapshot: QuoteSnapshot | None
     handoff_requested: bool
     tool_calls: list[ToolCall]
+    # Finalized turns, including failures; runtime metadata, never model context.
+    turn_results: NotRequired[dict[str, TurnResult]]

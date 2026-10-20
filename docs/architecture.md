@@ -87,8 +87,14 @@ AgentState
 ├── cart: list[{line_id, sku, qty}]
 ├── quote_snapshot: {cart_snapshot, quotes, quoted_on, source_tool_call_ids} | null
 ├── handoff_requested: bool
-└── tool_calls: list[{name: str, args: object, result?: JSON value}]
+├── tool_calls: list[{name: str, args: object, result?: JSON value}]
+└── turn_results?: dict[turn_id, {fingerprint: str, response: AgentResponse JSON}]
 ```
+
+`turn_results` là metadata điều phối, chỉ runtime ghi sau khi chốt lượt; không đưa
+vào context LLM. Cùng request trả lại response đã chốt, payload khác cùng turn ID bị từ chối.
+Runtime hiện khóa theo session trong một instance/process/event loop và dùng `InMemorySaver`;
+không bảo đảm điều phối nhiều worker hoặc exactly-once qua crash.
 
 #### Nguồn ghi và quy tắc cập nhật
 
