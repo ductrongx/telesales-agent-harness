@@ -1,5 +1,6 @@
 """Session-history behavior of the minimal text chat graph."""
 import asyncio
+import json
 import sys
 import unittest
 from copy import deepcopy
@@ -17,8 +18,14 @@ class ScriptedClient:
     def __init__(self, *results):
         self.results = iter(results)
         self.histories = []
+        self.extractions = []
 
     async def acompletion(self, *, messages, **kwargs):
+        if kwargs.get("response_format"):
+            self.extractions.append(deepcopy(messages))
+            return ModelResponse(choices=[{"message": {"role": "assistant", "content": json.dumps({
+                "intent": "general_inquiry", "entities": [], "uncertainties": [],
+            })}}])
         self.histories.append(deepcopy(messages))
         result = next(self.results)
         if isinstance(result, Exception):
@@ -36,6 +43,8 @@ class BlockingClient(ScriptedClient):
         self.calls_started = 0
 
     async def acompletion(self, **kwargs):
+        if kwargs.get("response_format"):
+            return await super().acompletion(**kwargs)
         self.calls_started += 1
         if self.calls_started == 1:
             self.started.set()
