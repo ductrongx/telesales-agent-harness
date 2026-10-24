@@ -3,6 +3,7 @@
 __pycache__/
 *-cache/
 *.py[cod]
+*.egg-info/
 outputs/
 logs/
 checkpoints/
