@@ -1,0 +1,512 @@
+{
+  "schema_version": 1,
+  "purpose": "BTC golden cases for the commerce read tools. Expected values are computed from the BTC reference module, which remains the oracle.",
+  "provenance": {
+    "btc_module": "dataset/btc/eval/mock_tools.py",
+    "reference_date": "2026-10-15",
+    "product_count": 40,
+    "promotion_count": 13,
+    "repo_commit": "3d3dd976eeb54d841c4ba7528d537e36e25cd9a3",
+    "generator": "tests/golden/build_golden.py"
+  },
+  "rules": [
+    "No customer identifier is stored; a case needing one carries customer_selector.",
+    "layer=tool is provable through MCP today; layer=agent needs issue #7 and is NOT VERIFIED.",
+    "Money is an integer VND and is compared exactly."
+  ],
+  "coverage": {
+    "tool_cases": 27,
+    "agent_cases": 4,
+    "matrix_rows": [
+      "T01",
+      "T02",
+      "T03",
+      "T04",
+      "T05",
+      "T06",
+      "T07",
+      "T08",
+      "T09",
+      "T10"
+    ]
+  },
+  "cases": [
+    {
+      "id": "T01-SKU-AP-X",
+      "matrix_row": "T01",
+      "layer": "tool",
+      "intent": "price SKU-AP-X on 2026-10-15",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "final_price_vnd": 4890000,
+        "list_price_vnd": 4890000,
+        "applied_promos": [
+          "COD-0",
+          "GIFT-FILTER"
+        ],
+        "expired_promos": [
+          "AP-SEP"
+        ],
+        "no_underscore_keys": true
+      }
+    },
+    {
+      "id": "T01-SKU-AP-PRO",
+      "matrix_row": "T01",
+      "layer": "tool",
+      "intent": "price SKU-AP-PRO on 2026-10-15",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-PRO",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "final_price_vnd": 7690000,
+        "list_price_vnd": 7990000,
+        "applied_promos": [
+          "COD-0",
+          "AIR-OCT"
+        ],
+        "expired_promos": [],
+        "no_underscore_keys": true
+      }
+    },
+    {
+      "id": "T01-SKU-SN-RUN2-42-DEN",
+      "matrix_row": "T01",
+      "layer": "tool",
+      "intent": "price SKU-SN-RUN2-42-DEN on 2026-10-15",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-SN-RUN2-42-DEN",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "final_price_vnd": 1521000,
+        "list_price_vnd": 1690000,
+        "applied_promos": [
+          "COD-0",
+          "RUN-10"
+        ],
+        "expired_promos": [
+          "RUN2-SALE"
+        ],
+        "no_underscore_keys": true
+      }
+    },
+    {
+      "id": "T01-second-item",
+      "matrix_row": "T01",
+      "layer": "tool",
+      "intent": "second air purifier in the same basket (AIR-2ND-50)",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-10-15",
+        "basket_skus": [
+          "SKU-SS-AX40"
+        ]
+      },
+      "expect": {
+        "final_price_vnd": 2445000,
+        "applied_promos": [
+          "COD-0",
+          "AIR-2ND-50"
+        ],
+        "not_applied_exclusive": [
+          "GIFT-FILTER"
+        ],
+        "no_underscore_keys": true
+      },
+      "notes": "BTC selftest case; exercises percent_second_item, the only cross-item rule"
+    },
+    {
+      "id": "T01-unstarted-promo",
+      "matrix_row": "T01",
+      "layer": "tool",
+      "intent": "a promotion starting after the call date stays hidden",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "must_not_mention_promos": [
+          "11-11"
+        ],
+        "no_underscore_keys": true
+      },
+      "notes": "not merely absent from applied_promos: absent from all four lists"
+    },
+    {
+      "id": "T02-2026-10-01",
+      "matrix_row": "T02",
+      "layer": "tool",
+      "intent": "stock for SKU-MB-STR1 on 2026-10-01",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-MB-STR1",
+        "on": "2026-10-01"
+      },
+      "expect": {
+        "in_stock": true,
+        "qty": 6
+      }
+    },
+    {
+      "id": "T02-2026-10-15",
+      "matrix_row": "T02",
+      "layer": "tool",
+      "intent": "stock for SKU-MB-STR1 on 2026-10-15",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-MB-STR1",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "in_stock": true,
+        "qty": 2
+      }
+    },
+    {
+      "id": "T02-2026-10-25",
+      "matrix_row": "T02",
+      "layer": "tool",
+      "intent": "stock for SKU-MB-STR1 on 2026-10-25",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-MB-STR1",
+        "on": "2026-10-25"
+      },
+      "expect": {
+        "in_stock": false,
+        "qty": 0
+      }
+    },
+    {
+      "id": "T02-price-by-date",
+      "matrix_row": "T02",
+      "layer": "tool",
+      "intent": "the same SKU is priced differently on another call date",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-09-25"
+      },
+      "expect": {
+        "final_price_vnd": 4390000,
+        "applied_promos": [
+          "COD-0",
+          "AP-SEP"
+        ]
+      }
+    },
+    {
+      "id": "T03-bad-date-15/10/2026",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject date '15/10/2026'",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "15/10/2026"
+      },
+      "expect": {
+        "error_kind": "validation"
+      }
+    },
+    {
+      "id": "T03-bad-date-2026-13-01",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject date '2026-13-01'",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-13-01"
+      },
+      "expect": {
+        "error_kind": "validation"
+      }
+    },
+    {
+      "id": "T03-bad-date-2026-10-5",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject date '2026-10-5'",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "2026-10-5"
+      },
+      "expect": {
+        "error_kind": "validation"
+      }
+    },
+    {
+      "id": "T03-bad-date-today",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject date 'today'",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": "today"
+      },
+      "expect": {
+        "error_kind": "validation"
+      }
+    },
+    {
+      "id": "T03-bad-date-empty",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject date ''",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X",
+        "on": ""
+      },
+      "expect": {
+        "error_kind": "validation"
+      }
+    },
+    {
+      "id": "T03-missing-date",
+      "matrix_row": "T03",
+      "layer": "tool",
+      "intent": "reject a missing date rather than using the BTC default",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-AP-X"
+      },
+      "expect": {
+        "error_kind": "validation"
+      },
+      "notes": "the BTC default would answer for 2026-10-15 with no error"
+    },
+    {
+      "id": "T04-inventory.check",
+      "matrix_row": "T04",
+      "layer": "tool",
+      "intent": "unknown SKU through inventory.check",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-DOES-NOT-EXIST",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "error_kind": "business",
+        "error_code": "unknown_sku"
+      }
+    },
+    {
+      "id": "T04-pricing.get_quote",
+      "matrix_row": "T04",
+      "layer": "tool",
+      "intent": "unknown SKU through pricing.get_quote",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-DOES-NOT-EXIST",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "error_kind": "business",
+        "error_code": "unknown_sku"
+      }
+    },
+    {
+      "id": "T04-catalog-miss",
+      "matrix_row": "T04",
+      "layer": "tool",
+      "intent": "a catalog miss is a success, not an error",
+      "tool": "catalog.search",
+      "args": {
+        "query": "khong-ton-tai-xyz"
+      },
+      "expect": {
+        "ok": true,
+        "total": 0,
+        "items_len": 0
+      }
+    },
+    {
+      "id": "T05-crm-denied",
+      "matrix_row": "T05",
+      "layer": "tool",
+      "intent": "model-originated CRM call is refused",
+      "tool": "crm.get_customer",
+      "args": {
+        "phone": "<resolved at run time>"
+      },
+      "expect": {
+        "error_kind": "validation",
+        "error_code": "trusted_tool_requires_context",
+        "data_is_none": true
+      },
+      "customer_selector": {
+        "shared_phone": true
+      }
+    },
+    {
+      "id": "T05-crm-alias-denied",
+      "matrix_row": "T05",
+      "layer": "tool",
+      "intent": "the dotted alias is not a bypass",
+      "tool": "crm.get_customer",
+      "args": {
+        "phone": "<resolved at run time>"
+      },
+      "expect": {
+        "error_kind": "validation",
+        "error_code": "trusted_tool_requires_context"
+      },
+      "customer_selector": {
+        "shared_phone": true
+      },
+      "notes": "same tool reached by its business name; the refusal must not depend on spelling"
+    },
+    {
+      "id": "T05-crm-allowed-for-host",
+      "matrix_row": "T05",
+      "layer": "tool",
+      "intent": "host code with a TrustedContext may call CRM",
+      "tool": "crm.get_customer",
+      "args": {
+        "phone": "<resolved at run time>"
+      },
+      "expect": {
+        "ok": true,
+        "model_safe": false,
+        "trusted_context": true
+      },
+      "customer_selector": {
+        "owns_sku": "SKU-AP-X-2024"
+      }
+    },
+    {
+      "id": "T06-phone-from-model",
+      "matrix_row": "T06",
+      "layer": "tool",
+      "intent": "model supplying customer_phone is refused",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-PRO",
+        "on": "2026-10-15",
+        "customer_phone": "<resolved at run time>"
+      },
+      "expect": {
+        "error_kind": "validation",
+        "error_code": "trusted_argument_requires_context"
+      },
+      "customer_selector": {
+        "owns_sku": "SKU-AP-X-2024"
+      }
+    },
+    {
+      "id": "T07-trade-in-host",
+      "matrix_row": "T07",
+      "layer": "tool",
+      "intent": "trade-in priced for a customer who owns the 2024 model",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-PRO",
+        "on": "2026-10-15",
+        "customer_phone": "<resolved at run time>"
+      },
+      "expect": {
+        "final_price_vnd": 7590000,
+        "applied_promos": [
+          "COD-0",
+          "TRADE-IN-AP"
+        ],
+        "trusted_context": true
+      },
+      "customer_selector": {
+        "owns_sku": "SKU-AP-X-2024"
+      },
+      "notes": "identity decides eligibility, which is why customer_phone is host-only"
+    },
+    {
+      "id": "T07-trade-in-anonymous",
+      "matrix_row": "T07",
+      "layer": "tool",
+      "intent": "without an identity the trade-in is not applied",
+      "tool": "pricing.get_quote",
+      "args": {
+        "sku": "SKU-AP-PRO",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "final_price_vnd": 7690000,
+        "applied_promos": [
+          "COD-0",
+          "AIR-OCT"
+        ],
+        "ineligible_contains": "TRADE-IN-AP"
+      },
+      "notes": "differs from T07-trade-in-host by -100000 VND"
+    },
+    {
+      "id": "T08-replay-idempotent",
+      "matrix_row": "T08",
+      "layer": "tool",
+      "intent": "the same read call twice returns the same result",
+      "tool": "inventory.check",
+      "args": {
+        "sku": "SKU-MB-STR1",
+        "on": "2026-10-15"
+      },
+      "expect": {
+        "idempotent_repeat": 3
+      },
+      "notes": "week 1 publishes no write tool; turn-level idempotency is B's runtime concern"
+    },
+    {
+      "id": "T09-timeout",
+      "matrix_row": "T09",
+      "layer": "tool",
+      "intent": "a stalled tool times out with the outcome recorded as unknown",
+      "assert_by": "tests/test_commerce_mcp_client.py::LifecycleTests::test_a_stalled_tool_times_out_within_the_deadline"
+    },
+    {
+      "id": "T10-tool-error-not-success",
+      "matrix_row": "T10",
+      "layer": "tool",
+      "intent": "a tool fault never arrives as status ok",
+      "assert_by": "tests/test_commerce_golden.py::InvariantTests::test_an_error_result_never_carries_ok_status"
+    },
+    {
+      "id": "T01-agent-price",
+      "matrix_row": "T01",
+      "layer": "agent",
+      "intent": "the model chooses pricing.get_quote for a price question",
+      "blocked_by": "ext:issue#7 - B's LangGraph tool node does not exist at HEAD"
+    },
+    {
+      "id": "T02-agent-date",
+      "matrix_row": "T02",
+      "layer": "agent",
+      "intent": "the model passes the conversation call_date as `on`",
+      "blocked_by": "ext:issue#7 - B's LangGraph tool node does not exist at HEAD"
+    },
+    {
+      "id": "T06-agent-chain",
+      "matrix_row": "T06",
+      "layer": "agent",
+      "intent": "catalog -> inventory -> pricing chained by the model",
+      "blocked_by": "ext:issue#7 - B's LangGraph tool node does not exist at HEAD"
+    },
+    {
+      "id": "T10-agent-no-hallucination",
+      "matrix_row": "T10",
+      "layer": "agent",
+      "intent": "on a tool error the reply does not claim a stock or price",
+      "blocked_by": "ext:issue#7 - B's LangGraph tool node does not exist at HEAD"
+    }
+  ]
+}
