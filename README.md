@@ -237,9 +237,113 @@ Hiện chưa có identity/tool node nên identity vẫn `unverified`, trace tool
 Metadata `identifiers` không được đưa vào messages gửi model; điều này không
 thay thế việc lọc PII trong nội dung text.
 
+## Commerce MCP server (tuần 1, 4 tool đọc)
+
+> **Trạng thái: chưa được nghiệm thu.** Code đã có và test đã chạy qua MCP thật, nhưng `fastmcp`
+> **chưa** nằm trong `pyproject.toml`/`uv.lock` và contract client chưa được A/B/C ký. Tổng hợp đầy
+> đủ những gì A1/A2/A3 đã làm, đã đánh giá và còn vướng:
+> [docs/COMMERCE_MCP_A1_A2_A3.md](docs/COMMERCE_MCP_A1_A2_A3.md).
+
+`src/ecommerce_callcenter_agent/mcp_servers/commerce_server.py` bọc logic tham chiếu BTC
+(`dataset/btc/eval/mock_tools.py`, chỉ đọc) và công bố đúng bốn tool đọc qua stdio. Không có tool
+ghi. Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
+
+### Cài dependency (do B thực hiện)
+
+Server và client cần `fastmcp`, hiện chưa khai báo. B sở hữu lockfile:
+
+```bash
+uv add fastmcp
+```
+
+Chưa có bước này thì hai test MCP tự `skip` và server không chạy được bằng interpreter của dự án.
+
+### Chạy server bằng tay
+
+```bash
+uv run --directory src python -m ecommerce_callcenter_agent.mcp_servers.commerce_server
+```
+
+Server nói JSON-RPC trên **stdout** và không in gì khác ra đó; log và banner của FastMCP đi
+**stderr**. Biến môi trường:
+
+| Biến | Mặc định | Tác dụng |
+|---|---|---|
+| `COMMERCE_MCP_LOG_LEVEL` | `INFO` | mức log ghi ra stderr |
+| `BTC_MOCK_TOOLS_PATH` | `dataset/btc/eval/mock_tools.py` | đổi nơi nạp module tham chiếu BTC |
+
+### Gọi từ code qua client dùng chung
+
+Mọi thành phần gọi tool qua `tools/mcp_client.py`; **không** import `mock_tools` trong harness.
+`configs/mcp.json` dùng placeholder `${PYTHON}`, được thay bằng `sys.executable`, nên server chạy
+cùng môi trường với client và không cần `uv` trong PATH.
+
+```python
+import asyncio
+from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient, TrustedContext
+
+async def main():
+    async with CommerceMCPClient.from_config("configs/mcp.json", "commerce") as client:
+        # Danh sách cho model: tool CRM không xuất hiện ở đây.
+        tools = await client.list_tools()
+
+        result = await client.call_tool(
+            "inventory_check", {"sku": "SKU-AP-X", "on": "2026-10-15"},
+        )
+        if result.ok:
+            print(result.data)                 # {'sku': ..., 'in_stock': True, 'qty': 40}
+            print(result.as_tool_call()["name"])  # 'inventory.check' -> ghi vào trace
+        else:
+            print(result.error.kind, result.error.message)
+
+        # Tool trusted cần context do code host tạo, model không tạo được.
+        crm = await client.call_tool(
+            "crm_get_customer", {"phone": "0901234567"},
+            trusted_context=TrustedContext("identity resolution"),
+        )
+
+asyncio.run(main())
+```
+
+`on` là **bắt buộc** trên `inventory_check` và `pricing_get_quote`, lấy từ `call_date` của request.
+Thiếu `on` thì bị từ chối chứ không rơi về mặc định của BTC.
+
+`result.error.kind` có năm giá trị: `validation`, `business`, `transport`, `timeout`, `protocol`.
+SKU không tồn tại là `business` — tool chạy thành công, nghiệp vụ trả lời không tìm thấy — chứ không
+phải lỗi hệ thống. `timeout` nghĩa là **chưa biết** tool đã chạy xong hay chưa.
+
+### Chạy test
+
+```bash
+uv run python -m unittest tests.test_commerce_mcp_server tests.test_commerce_mcp_client -v
+```
+
+Hai suite này chạy server thật trong subprocess, gồm cả ca server chết giữa lượt gọi và ca tool treo
+quá deadline. Chúng tự `skip` khi chưa có `fastmcp`.
+
+Kết quả thực tế đã đo: **72/72 PASS** trên môi trường prototype có `fastmcp 4.1.3`; suite gốc của dự
+án vẫn **44/44 PASS** với `skipped=2` khi thiếu `fastmcp`.
+
+### Lỗi thường gặp
+
+| Hiện tượng | Nguyên nhân |
+|---|---|
+| `ModuleNotFoundError: fastmcp` | B chưa chạy `uv add fastmcp` |
+| `FileNotFoundError: BTC reference module not found` | chạy từ bản checkout thiếu `dataset/btc`; đặt `BTC_MOCK_TOOLS_PATH` |
+| `error.code = trusted_tool_requires_context` | gọi `crm_get_customer` mà không có `TrustedContext` — đúng như thiết kế |
+| `error.code = trusted_argument_requires_context` | truyền `customer_phone` từ phía model |
+| `error.kind = validation`, message có `invalid_argument` | `on` không đúng dạng `YYYY-MM-DD` |
+
+### Ngoài phạm vi tuần 1
+
+Chưa có: tool ghi đơn (`order.create`/`order.update`), `schedule.callback`, `handoff.transfer`,
+memory MCP, Profile/Episodic, RAG chính sách, ASR, FastAPI và UI.
+
 ## Tài liệu
 
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
+- [Contract bốn tool commerce MCP](docs/tool_contract.md)
+- [Tổng hợp A1/A2/A3 commerce MCP: cách xây dựng, đánh giá và ràng buộc](docs/COMMERCE_MCP_A1_A2_A3.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Workflow agent: planning và gọi tool](docs/workflow_agent.md)
 - [Contract giao tiếp giữa các thành phần](docs/communication_contract.md)
