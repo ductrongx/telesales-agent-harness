@@ -1,3 +1,40 @@
 {
-  "mcpServers": {}
+  "mcpServers": {
+    "commerce": {
+      "transport": "stdio",
+      "command": "${PYTHON}",
+      "args": [
+        "-m",
+        "ecommerce_callcenter_agent.mcp_servers.commerce_server"
+      ],
+      "cwd": "src",
+      "env": {},
+      "description": "Commerce read tools wrapping the BTC reference logic. Four read tools, no writes.",
+      "notes": [
+        "${PYTHON} is replaced by the interpreter running the client (sys.executable), so the server runs in the same environment and needs no uv on PATH.",
+        "cwd is relative to the repository root. The project is not installed as a package, so the package is importable only with src as the working directory, matching the README commands.",
+        "Equivalent manual command from the repository root: uv run --directory src python -m ecommerce_callcenter_agent.mcp_servers.commerce_server",
+        "stdout carries JSON-RPC only; set COMMERCE_MCP_LOG_LEVEL to change stderr log level.",
+        "Override the BTC reference module location with BTC_MOCK_TOOLS_PATH if the dataset moves."
+      ],
+      "tools": {
+        "crm_get_customer": {
+          "business_name": "crm.get_customer",
+          "visibility": "trusted"
+        },
+        "catalog_search": {
+          "business_name": "catalog.search",
+          "visibility": "model_safe"
+        },
+        "inventory_check": {
+          "business_name": "inventory.check",
+          "visibility": "model_safe"
+        },
+        "pricing_get_quote": {
+          "business_name": "pricing.get_quote",
+          "visibility": "model_safe"
+        }
+      }
+    }
+  }
 }
