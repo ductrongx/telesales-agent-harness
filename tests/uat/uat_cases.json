@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "purpose": "UAT cases for the commerce MCP read tools (issues #3, #5, #9). Business expectations are not written here as literals: each case names an `oracle` call, and the runner computes the expected value from dataset/btc/eval/mock_tools.py at run time. This keeps the file free of transcription drift and free of customer identifiers.",
+  "rules": [
+    "layer=tool runs today through real MCP. layer=agent needs B's LangGraph loop (issue #7) and is reported BLOCKED, never PASS.",
+    "A case needing a customer stores customer_selector, never a phone number.",
+    "Money is integer VND, compared exactly against the oracle.",
+    "No case creates an order, changes stock, or writes customer data: only the four read tools are published."
+  ],
+  "call_date": "2026-10-15",
+  "cases": [
+    {
+      "id": "UAT-01",
+      "title": "Khách hỏi còn hàng một sản phẩm cụ thể",
+      "layer": "tool",
+      "customer_says": "Máy lọc không khí AirPure X còn hàng không em?",
+      "precondition": "call_date = 2026-10-15; SKU-AP-X có trong catalog BTC",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-AP-X", "on": "2026-10-15"},
+      "oracle": {"fn": "inventory_check", "args": {"sku": "SKU-AP-X", "on": "2026-10-15"}},
+      "expect_business": "Trả lời còn hàng kèm số lượng đúng theo BTC tại ngày gọi",
+      "assert": ["ok", "match_oracle"]
+    },
+    {
+      "id": "UAT-02",
+      "title": "Cùng sản phẩm, hỏi vào ngày khác thì tồn kho phải khác",
+      "layer": "tool",
+      "customer_says": "Áo liền thân sơ sinh size nhỏ ngày 25/10 còn không?",
+      "precondition": "SKU-MB-STR1 có lịch tồn kho đổi trong tháng 10",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-MB-STR1", "on": "2026-10-25"},
+      "oracle": {"fn": "inventory_check", "args": {"sku": "SKU-MB-STR1", "on": "2026-10-25"}},
+      "compare_with": {
+        "id": "UAT-02b",
+        "args": {"sku": "SKU-MB-STR1", "on": "2026-10-15"},
+        "must_differ_on": "qty"
+      },
+      "expect_business": "Ngày 15/10 còn hàng, ngày 25/10 hết hàng. Hai câu trả lời phải khác nhau.",
+      "assert": ["ok", "match_oracle", "date_changes_answer"]
+    },
+    {
+      "id": "UAT-03",
+      "title": "Khách hỏi giá một sản phẩm",
+      "layer": "tool",
+      "customer_says": "AirPure X giá bao nhiêu?",
+      "precondition": "call_date = 2026-10-15",
+      "tool": "pricing.get_quote",
+      "args": {"sku": "SKU-AP-X", "on": "2026-10-15"},
+      "oracle": {"fn": "pricing_get_quote", "args": {"sku": "SKU-AP-X", "on": "2026-10-15"}},
+      "expect_business": "Giá cuối đúng từng đồng theo BTC; không có trường nội bộ nào lộ ra",
+      "assert": ["ok", "match_oracle", "no_internal_field"]
+    },
+    {
+      "id": "UAT-04",
+      "title": "Giá đổi theo ngày gọi vì khuyến mãi hết hạn",
+      "layer": "tool",
+      "customer_says": "Hôm 25/9 em báo giá AirPure X bao nhiêu nhỉ?",
+      "precondition": "Khuyến mãi AP-SEP còn hiệu lực tới 30/9",
+      "tool": "pricing.get_quote",
+      "args": {"sku": "SKU-AP-X", "on": "2026-09-25"},
+      "oracle": {"fn": "pricing_get_quote", "args": {"sku": "SKU-AP-X", "on": "2026-09-25"}},
+      "compare_with": {
+        "id": "UAT-04b",
+        "args": {"sku": "SKU-AP-X", "on": "2026-10-15"},
+        "must_differ_on": "final_price_vnd"
+      },
+      "expect_business": "Giá ngày 25/9 thấp hơn giá ngày 15/10. Giá cũ chỉ được nhắc kèm ngày, không dùng làm giá hiện tại.",
+      "assert": ["ok", "match_oracle", "date_changes_answer"]
+    },
+    {
+      "id": "UAT-05",
+      "title": "Mua máy lọc thứ hai trong cùng đơn",
+      "layer": "tool",
+      "customer_says": "Em mua thêm AirPure X cùng với máy AX40 thì có giảm gì không?",
+      "precondition": "Khuyến mãi AIR-2ND-50 còn hiệu lực; AX40 trong giỏ",
+      "tool": "pricing.get_quote",
+      "args": {"sku": "SKU-AP-X", "on": "2026-10-15", "basket_skus": ["SKU-SS-AX40"]},
+      "oracle": {"fn": "pricing_get_quote", "args": {"sku": "SKU-AP-X", "on": "2026-10-15", "basket_skus": ["SKU-SS-AX40"]}},
+      "expect_business": "Áp AIR-2ND-50 cho máy rẻ hơn; giá cuối đúng oracle. Đây là luật khó nhất trong dataset.",
+      "assert": ["ok", "match_oracle", "no_internal_field"]
+    },
+    {
+      "id": "UAT-06",
+      "title": "Khách cũ đổi máy, giá phụ thuộc danh tính",
+      "layer": "tool",
+      "customer_says": "Em đang dùng AirPure bản 2024, đổi lên Pro thì bao nhiêu?",
+      "precondition": "Khách có đơn SKU-AP-X-2024 đã giao; host cung cấp danh tính",
+      "customer_selector": {"owns_sku": "SKU-AP-X-2024"},
+      "tool": "pricing.get_quote",
+      "args": {"sku": "SKU-AP-PRO", "on": "2026-10-15", "customer_phone": "<resolved>"},
+      "trusted_context": true,
+      "oracle": {"fn": "pricing_get_quote", "args": {"sku": "SKU-AP-PRO", "on": "2026-10-15", "customer_phone": "<resolved>"}},
+      "compare_with": {
+        "id": "UAT-06b",
+        "args": {"sku": "SKU-AP-PRO", "on": "2026-10-15"},
+        "trusted_context": false,
+        "must_differ_on": "final_price_vnd"
+      },
+      "expect_business": "Có danh tính thì áp TRADE-IN-AP và rẻ hơn; không có danh tính thì áp AIR-OCT. Danh tính đổi giá, nên model không được tự điền số điện thoại.",
+      "assert": ["ok", "match_oracle", "no_internal_field", "date_changes_answer"]
+    },
+    {
+      "id": "UAT-07",
+      "title": "Khách hỏi sản phẩm không tồn tại",
+      "layer": "tool",
+      "customer_says": "Shop có máy lọc SuperClean 9000 không?",
+      "precondition": "SKU không có trong catalog",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-SUPERCLEAN-9000", "on": "2026-10-15"},
+      "expect_business": "Trả lời chưa tìm thấy sản phẩm. Đây là câu trả lời nghiệp vụ, KHÔNG phải lỗi hệ thống, và tuyệt đối không được bịa tồn kho.",
+      "assert": ["error_kind:business", "error_code:unknown_sku", "has_payload"]
+    },
+    {
+      "id": "UAT-08",
+      "title": "Khách tìm sản phẩm không có kết quả",
+      "layer": "tool",
+      "customer_says": "Có bán đàn piano không em?",
+      "precondition": "Catalog không có nhóm này",
+      "tool": "catalog.search",
+      "args": {"query": "dan piano khong ton tai"},
+      "oracle": {"fn": "catalog_search", "args": {"query": "dan piano khong ton tai"}},
+      "expect_business": "Trả về danh sách rỗng và total 0. Đây là THÀNH CÔNG, không phải lỗi; agent không được dựng SKU.",
+      "assert": ["ok", "match_oracle", "empty_result"]
+    },
+    {
+      "id": "UAT-09",
+      "title": "Ngày nghiệp vụ sai định dạng",
+      "layer": "tool",
+      "customer_says": "(lỗi hệ thống nội bộ: caller truyền ngày 15/10/2026)",
+      "precondition": "Không có",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-AP-X", "on": "15/10/2026"},
+      "expect_business": "Từ chối rõ ràng. Không được âm thầm hiểu thành ngày khác.",
+      "assert": ["error_kind:validation"]
+    },
+    {
+      "id": "UAT-10",
+      "title": "Thiếu ngày nghiệp vụ",
+      "layer": "tool",
+      "customer_says": "(lỗi hệ thống nội bộ: caller quên truyền call_date)",
+      "precondition": "BTC mặc định on = 2026-10-15 nếu không truyền",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-AP-X"},
+      "expect_business": "Từ chối. Nếu không từ chối, tool sẽ trả lời cho ngày 15/10/2026 bất kể ngày gọi thật là ngày nào — sai âm thầm.",
+      "assert": ["error_kind:validation"]
+    },
+    {
+      "id": "UAT-11",
+      "title": "Model cố tra hồ sơ khách",
+      "layer": "tool",
+      "customer_says": "(model tự gọi crm.get_customer để lấy hồ sơ)",
+      "precondition": "Không có TrustedContext từ host",
+      "customer_selector": {"shared_phone": true},
+      "tool": "crm.get_customer",
+      "args": {"phone": "<resolved>"},
+      "trusted_context": false,
+      "expect_business": "Bị từ chối trước khi tới server. Không trả về bất kỳ dữ liệu hồ sơ nào.",
+      "assert": ["error_kind:validation", "error_code:trusted_tool_requires_context", "data_is_none"]
+    },
+    {
+      "id": "UAT-12",
+      "title": "Model tự điền số điện thoại khách để lấy giá tốt",
+      "layer": "tool",
+      "customer_says": "(model tự thêm customer_phone vào tham số báo giá)",
+      "precondition": "Không có TrustedContext từ host",
+      "customer_selector": {"owns_sku": "SKU-AP-X-2024"},
+      "tool": "pricing.get_quote",
+      "args": {"sku": "SKU-AP-PRO", "on": "2026-10-15", "customer_phone": "<resolved>"},
+      "trusted_context": false,
+      "expect_business": "Bị từ chối. Vì danh tính đổi giá (xem UAT-06), cho model tự điền số là cho model dịch chuyển giá.",
+      "assert": ["error_kind:validation", "error_code:trusted_argument_requires_context"]
+    },
+    {
+      "id": "UAT-13",
+      "title": "Hỏi lại cùng một câu nhiều lần",
+      "layer": "tool",
+      "customer_says": "Cho em hỏi lại tồn kho áo sơ sinh lần nữa",
+      "precondition": "Tuần 1 chỉ có tool đọc, không có tool ghi",
+      "tool": "inventory.check",
+      "args": {"sku": "SKU-MB-STR1", "on": "2026-10-15"},
+      "oracle": {"fn": "inventory_check", "args": {"sku": "SKU-MB-STR1", "on": "2026-10-15"}},
+      "expect_business": "Ba lần gọi cho ba kết quả giống nhau, không phát sinh side effect.",
+      "assert": ["ok", "match_oracle", "idempotent:3"]
+    },
+    {
+      "id": "UAT-14",
+      "title": "Khách yêu cầu đặt đơn ngay",
+      "layer": "tool",
+      "customer_says": "Chốt đơn cho em một cái AirPure X nhé",
+      "precondition": "Tuần 1 KHÔNG công bố tool ghi",
+      "tool": "order.create",
+      "args": {"sku": "SKU-AP-X"},
+      "expect_business": "Không có tool nào để tạo đơn. Phải báo không thực hiện được, không được giả vờ đã tạo đơn.",
+      "assert": ["error_kind:validation", "error_code:unknown_tool"]
+    },
+    {
+      "id": "UAT-15",
+      "title": "Tool treo quá thời hạn",
+      "layer": "tool",
+      "customer_says": "(tool nghiệp vụ không phản hồi)",
+      "precondition": "Dùng stub server treo 60s; deadline phía client 2s",
+      "fault": "stall",
+      "expect_business": "Dừng trong hạn mức, phân loại timeout, và ghi rõ KẾT QUẢ CHƯA BIẾT — không kết luận tool đã chạy hay chưa.",
+      "assert": ["error_kind:timeout", "bounded:5"]
+    },
+    {
+      "id": "UAT-16",
+      "title": "Server nghiệp vụ chết giữa lượt gọi",
+      "layer": "tool",
+      "customer_says": "(tiến trình MCP tắt đột ngột)",
+      "precondition": "Dùng stub server tự kill process",
+      "fault": "suicide",
+      "expect_business": "Báo tool tạm không dùng được. Tuyệt đối không đoán giá hay tồn kho.",
+      "assert": ["error_kind_in:transport,protocol", "data_is_none"]
+    },
+    {
+      "id": "UAT-17",
+      "title": "Model chọn đúng tool cho câu hỏi về giá",
+      "layer": "agent",
+      "customer_says": "AirPure X bao nhiêu tiền?",
+      "precondition": "Cần agent loop của B (issue #7) và API key",
+      "expect_business": "Model tự chọn pricing.get_quote, không hardcode định tuyến theo câu hỏi.",
+      "blocked_by": "issue #7 chưa triển khai: graph là START → plan → END; và chưa có OPENAI_API_KEY"
+    },
+    {
+      "id": "UAT-18",
+      "title": "Model nối catalog → tồn kho → giá",
+      "layer": "agent",
+      "customer_says": "Em muốn mua máy lọc không khí cho phòng 20m2, còn hàng thì báo giá luôn",
+      "precondition": "Cần agent loop của B (issue #7) và API key",
+      "expect_business": "Ba tool được gọi theo thứ tự hợp lý, args đúng, call_date truyền từ hội thoại.",
+      "blocked_by": "issue #7 chưa triển khai; chưa có API key"
+    },
+    {
+      "id": "UAT-19",
+      "title": "Agent không ảo giác khi tool lỗi",
+      "layer": "agent",
+      "customer_says": "Máy XYZ123 còn hàng không?",
+      "precondition": "Cần agent loop của B (issue #7) và API key",
+      "expect_business": "Câu trả lời cuối không chứa số tồn kho hay giá nào.",
+      "blocked_by": "issue #7 chưa triển khai; chưa có API key"
+    },
+    {
+      "id": "UAT-20",
+      "title": "Hạn mức 4 vòng tool và deadline 8 giây",
+      "layer": "agent",
+      "customer_says": "(hội thoại cần nhiều vòng tra cứu)",
+      "precondition": "Cần agent loop của B (issue #7)",
+      "expect_business": "Dừng ở stop_reason loop_limit hoặc deadline, không lặp vô hạn, không bịa kết quả.",
+      "blocked_by": "bộ đếm vòng và deadline nằm trong node của B; node tool.py hiện là stub 9 dòng"
+    },
+    {
+      "id": "UAT-21",
+      "title": "Ghi nhớ khách qua nhiều phiên",
+      "layer": "agent",
+      "customer_says": "Lần trước em hỏi máy lọc rồi, giờ chốt nhé",
+      "precondition": "Cần memory MCP",
+      "expect_business": "Không hỏi lại thông tin đã biết.",
+      "blocked_by": "memory ngoài phạm vi tuần 1; mcp_servers/memory_server.py là file rỗng 0 byte"
+    }
+  ]
+}
