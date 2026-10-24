@@ -1,0 +1,134 @@
+"""Source-grounded extraction and normalization boundary regressions (no live model)."""
+import json
+import unittest
+from copy import deepcopy
+
+from langchain_core.messages import AIMessage, HumanMessage
+from litellm import ModelResponse
+
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from ecommerce_callcenter_agent.perception.normalize import normalize
+from ecommerce_callcenter_agent.perception.perceive import perceive
+
+
+class ExtractionClient:
+    def __init__(self, result):
+        self.result = result
+        self.messages = None
+
+    async def acompletion(self, *, messages, **kwargs):
+        self.messages = deepcopy(messages)
+        if isinstance(self.result, Exception):
+            raise self.result
+        content = self.result if isinstance(self.result, str) else json.dumps(self.result)
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": content}}])
+
+
+def output(*entities, intent="product_search", uncertainties=None):
+    return {"intent": intent, "entities": list(entities), "uncertainties": uncertainties or []}
+
+
+def entity(name, value, text, turn="t1"):
+    return {"name": name, "value": value, "source_turn_id": turn, "source_text": text}
+
+
+class NormalizationTests(unittest.TestCase):
+    def test_normalization_preserves_identifiers_numbers_and_tokens(self):
+        text = "  sp  SKU-SP-01 ko quá 5 triệu [[PHONE_1]]  "
+        self.assertEqual(normalize(text), "sản phẩm SKU-SP-01 không quá 5 triệu [[PHONE_1]]")
+
+    def test_reject_raw_phone_before_model(self):
+        raw = "0" + "9" * 9
+        with self.assertRaises(ValueError):
+            normalize("Số của tôi " + raw)
+
+    def test_vault_is_stable_and_does_not_store_raw_in_repr(self):
+        raw = "0" + "8" * 9
+        vault = PIIVault()
+        token = vault.redact(raw)
+        self.assertEqual(token, vault.redact(raw))
+        self.assertEqual(vault.redact(token), token)
+        self.assertEqual(vault.resolve(token, "PHONE"), raw)
+        self.assertIsNone(vault.resolve(token, "FB"))
+        self.assertNotIn(raw, repr(vault))
+        self.assertEqual(vault.redact("Ngân sách 5000000"), "Ngân sách 5000000")
+
+    def test_labeled_address_and_name_are_redacted(self):
+        vault = PIIVault()
+        self.assertNotIn("Sample Road", vault.redact("địa chỉ: 123 Sample Road"))
+        self.assertNotIn("Test Person", vault.redact("tôi tên là Test Person"))
+
+
+class PerceptionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cli_uuid_with_numeric_suffix_is_valid_current_source(self):
+        origin = "00000000-0000-4000-8000-123456789012"
+        client = ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", origin)))
+        result = await perceive("SKU-AP-X", [], origin, "2026-10-25", client=client)
+        self.assertEqual(result.entities[0].source_turn_id, origin)
+
+    async def test_cli_uuid_with_numeric_suffix_is_valid_historical_source(self):
+        origin = "00000000-0000-4000-8000-123456789012"
+        history = [AIMessage(content="Mẫu SKU-AP-X", additional_kwargs={"turn_id": origin})]
+        client = ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", origin)))
+        result = await perceive("mẫu đó", history, "t1", "2026-10-25", client=client)
+        self.assertEqual(result.entities[0].source_turn_id, origin)
+
+    async def test_uuid_metadata_exception_does_not_allow_raw_pii_in_entity_or_id(self):
+        raw = "0" + "9" * 9
+        for origin, item in ((raw, entity("sku", "SKU-AP-X", "SKU-AP-X", raw)),
+                             ("t1", entity("private", raw, "SKU-AP-X"))):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                await perceive("SKU-AP-X", [], origin, "2026-10-25",
+                               client=ExtractionClient(output(item)))
+
+    async def test_source_original_text_and_upper_bound_preserved(self):
+        text = "sp dưới 5 triệu"
+        client = ExtractionClient(output(entity("budget_vnd", 5000000, "dưới 5 triệu")))
+        result = await perceive(text, [], "t1", "2026-10-15", client=client)
+        self.assertEqual(result.entities[0].value, 5000000)
+        sent = json.loads(client.messages[-1]["content"])
+        self.assertEqual(sent["text"], text)
+        self.assertEqual(sent["cleaned_text"], "sản phẩm dưới 5 triệu")
+
+    async def test_references_keep_origin_and_do_not_mutate_context(self):
+        history = [AIMessage(content="Mẫu SKU-AP-X", additional_kwargs={"turn_id": "t0"})]
+        original = deepcopy(history)
+        client = ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", "t0")))
+        result = await perceive("mẫu đó còn hàng?", history, "t1", "2026-10-15", client=client)
+        self.assertEqual(result.entities[0].source_turn_id, "t0")
+        self.assertEqual(history, original)
+
+    async def test_ambiguity_without_invented_entity(self):
+        client = ExtractionClient(output(intent="ask_about_earlier_options",
+                                          uncertainties=["Chưa rõ mẫu nào"]))
+        result = await perceive("mẫu đó", [], "t1", "2026-10-15", client=client)
+        self.assertEqual(result.entities, [])
+        self.assertTrue(result.uncertainties)
+
+    async def test_fake_source_wrong_turn_and_noninteger_money_fail(self):
+        for item in (entity("sku", "invented", "không có trong nguồn"),
+                     entity("budget_vnd", 5000000, "5 triệu", "t0"),
+                     entity("budget_vnd", "5000000", "5 triệu")):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                await perceive("5 triệu", [], "t1", "2026-10-15",
+                               client=ExtractionClient(output(item)))
+
+    async def test_extraction_cannot_quote_the_cleaned_version_as_original(self):
+        with self.assertRaises(ValueError):
+            await perceive("sp", [], "t1", "2026-10-15", client=ExtractionClient(
+                output(entity("category", "product", "sản phẩm"))))
+
+    async def test_invalid_schema_model_failure_and_bad_metadata_do_not_fake_success(self):
+        for response in ("not JSON", output(entity("sku", None, "SKU")), RuntimeError("unavailable")):
+            with self.subTest(response=type(response).__name__), self.assertRaises(Exception):
+                await perceive("SKU", [], "t1", "2026-10-15", client=ExtractionClient(response))
+        with self.assertRaises(ValueError):
+            await perceive("hello", [], "t1", "2026-02-30", client=ExtractionClient(output()))
+
+    async def test_context_without_source_or_with_raw_pii_rejected_before_call(self):
+        for history in ([HumanMessage(content="old text")],
+                        [HumanMessage(content="0" + "7" * 9, additional_kwargs={"turn_id": "t0"})]):
+            client = ExtractionClient(output())
+            with self.assertRaises(ValueError):
+                await perceive("hello", history, "t1", "2026-10-15", client=client)
+            self.assertIsNone(client.messages)
