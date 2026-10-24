@@ -2,7 +2,7 @@
 
 Harness Agent tư vấn bán hàng thương mại điện tử bằng tiếng Việt, duy trì ngữ cảnh khách hàng xuyên phiên và đa kênh. Hệ thống hướng tới chat text và xử lý file ghi âm offline, kết hợp bộ nhớ khách hàng, tool nghiệp vụ, RAG, guardrails và đánh giá so với baseline không có bộ nhớ.
 
-**Hiện trạng:** đã có LLMClient và luồng chat text `message → plan → response`, chạy bằng LangGraph và CLI Rich. Node plan tạm thời chỉ gọi model để trả lời. LangGraph giữ AgentState qua InMemorySaver theo session. Perception/identity, commerce MCP và các node nghiệp vụ chưa được nối vào graph.
+**Hiện trạng:** đã nối `owner gate → perceive → identity → plan → response` bằng LangGraph, CLI Rich và CRM MCP thật. Có chuẩn hóa/trích xuất chat, kiểm nguồn entity, nhận diện và gỡ context khi đổi người. Planner vẫn trả lời text, chưa có tool loop bán hàng #7. State dùng InMemorySaver theo session; chưa có memory dài hạn hoặc xác minh production.
 
 ## Công nghệ
 
@@ -187,55 +187,83 @@ Kiểm tra gateway bằng HTTP server OpenAI-compatible chạy local, không dù
 uv run python -m unittest tests.test_llm -v
 ```
 
-### CLI harness
+### CLI harness — Perception và Identity
 
-Chạy CLI từ thư mục gốc dự án:
+Chạy từ thư mục gốc sau khi cấu hình các key trong `.env`:
 
-```bash
-uv run --directory src python -m ecommerce_callcenter_agent.agent.cli
+```powershell
+uv sync --locked
+uv run python -X utf8 -m ecommerce_callcenter_agent.agent.cli
 ```
 
-#### Thành phần và giới hạn hiện tại
+CLI chờ tối đa **45 giây/lượt** để chạy thử hai lời gọi model liên tiếp. Có thể
+đổi bằng `--turn-timeout 60`. Đây là cấu hình thử tương tác, không chứng nhận đạt
+latency M1; `AgentRuntime` vẫn mặc định 8 giây nếu caller không truyền cấu hình.
+Khi hết hạn, CLI hiện mã `turn_timeout` thay vì gộp vào lỗi thực thi chung.
+`/quit` và `/back` cũng hoạt động tại ô nhập tên phiên.
 
-- `agent/harness.py`: chỉ build graph `START → plan → END`, dùng `AgentState` từ `agent/state.py`.
-- `agent/nodes/plan.py`: tạm thời gọi `LLMClient`, đưa câu trả lời vào messages.
-- `prompts/chat.py`: system prompt cho node plan.
-- `agent/runtime.py`: `await runtime.run(request: AgentRequest) -> AgentResponse`;
-  lấy metadata từ request và dùng `thread_id=session_id` để nạp/lưu state qua checkpointer.
-- `agent/cli.py`: công cụ test Rich, tạo `AgentRequest` và hiển thị `AgentResponse`.
+Graph hiện chạy **owner gate → perceive → identity → plan → phản hồi**.
+CLI mở commerce MCP dùng chung cho CRM; planner hiện vẫn trả lời text, chưa có
+tool loop bán hàng của #7. Không coi câu trả lời model là giá/tồn kho đã kiểm chứng.
 
-`build_graph(checkpointer)` trả `CompiledStateGraph`, dùng schema `AgentState` và context `LLMContext`.
-Node plan nhận `AgentState` và `Runtime[LLMContext]`, trả partial update
-`dict[str, list[AIMessage]]`; node này chỉ hỗ trợ phản hồi text không streaming.
+- `perception/perceive.py`: clean chat → structured extraction → validate
+  PerceptionResult và kiểm `source_text/source_turn_id` theo nguồn gốc.
+  Intent là chuỗi mở; các slot phổ biến dùng tên theo contract.
+- Hai node `perceive_node(state)`, `identity_node(state)` nhận dịch vụ qua
+  LangGraph Runtime context và trả partial update, không append trùng message.
+- `identity/resolver.py`: gọi CRM qua `CommerceMCPClient` + `TrustedContext`;
+  không tìm thấy, nhiều ứng viên và lỗi lookup được phân biệt. Một ứng viên
+  hoặc định danh tự khai chưa đủ xác minh.
+- `IdentityEvidence` do host/adapter tin cậy cung cấp ngoài AgentRequest,
+  có session, subject, nguồn và hạn dùng. Demo dùng nguồn `internal_demo`,
+  không phải OTP hay xác thực production. Không có evidence thì unverified.
+- Runtime token hóa PII bằng quy tắc trước model/checkpoint, giữ vault, định danh,
+  evidence và cache lookup trong vùng tin cậy riêng theo session. Bộ lọc che
+  SĐT/CCCD/email và tên/địa chỉ có nhãn; chưa nhận diện mọi loại PII tự do.
+- Message có `turn_id` nguồn. Khi đổi người/thu hồi xác minh, gỡ private context,
+  summary, slot, quote và message liên quan trước planner. Fact công khai được
+  host đánh dấu `public:` hoặc message visibility `public` có thể giữ lại.
+  Phân loại công khai/riêng là quyết định host, không lấy từ metadata tự khai của khách.
+- `await runtime.set_owner(session_id, staff_id)` là đường takeover nội bộ.
+  Nếu nhân viên đang phụ trách, lưu lượt cho nhân viên và không chạy model/node.
+  Takeover giữa lượt chặn phản hồi AI cũ; không phải giao diện handoff hoàn chỉnh.
 
-Runtime tạo `InMemorySaver` rồi truyền vào `build_graph`; harness không tự tạo checkpointer.
-Đây là nơi giữ state duy nhất, không có dict session riêng. Mỗi lượt chỉ thêm message mới; reducer `add_messages` ghép với lịch sử
-trong checkpoint. Checkpoint hiện nằm trong RAM và mất khi tiến trình kết thúc.
+`AgentRuntime(client, model="fast", crm_client=crm, turn_timeout=8.0)` dùng
+InMemorySaver theo `session_id`; checkpoint và metadata tin cậy mất khi restart.
+Lock và owner gate chỉ bảo vệ một runtime/process, không hỗ trợ nhiều worker
+hoặc exactly-once side effect. Deadline mặc định 8 giây là giới hạn thực thi,
+chưa phải bằng chứng đạt latency p95.
 
-Runtime khóa theo `session_id` từ lúc đọc checkpoint đến khi chốt response/rollback;
-các session khác vẫn chạy song song. Dict trong runtime chỉ giữ lock, không giữ state.
-`AgentState.turn_results` lưu fingerprint SHA-256 của toàn bộ request đã chuẩn hóa
-và response đã chốt theo `turn_id`; không lưu thêm nguyên request hay đưa metadata này vào prompt.
-Cùng ID/cùng payload trả lại response cũ, kể cả lỗi; cùng ID/khác payload trả
-`turn_conflict` mà không gọi model. Request trùng đang chạy chờ lock rồi nhận kết quả đã lưu.
-Muốn thử lại một lượt đã chốt lỗi, caller phải tạo `turn_id` mới.
+`run(request, trusted_evidence=...)` chỉ nhận evidence từ host; không mở field
+verified/evidence trên public request. Mỗi lượt chỉ thêm message mới. Request
+cùng turn ID/cùng payload trả kết quả đã chốt, kể cả lỗi; khác payload trả
+`turn_conflict`. Owner/identity gate được kiểm trước khi replay phản hồi cũ.
+Thay danh tính có thể vô hiệu cache phản hồi của người cũ. Lượt thử lại sau lỗi
+đã chốt cần turn ID mới. Không tự phát lại tool ghi theo cơ chế này.
 
-Bảo vệ này dành cho **một runtime dùng chung, một process/event loop**. Lock không phân tán;
-`InMemorySaver` mất cả state và kết quả lượt khi restart. Chưa có bảo đảm exactly-once
-qua crash hoặc cho tool ghi; không áp dụng cơ chế rollback này cho side effect nghiệp vụ.
+Smoke check CRM MCP thật và demo model thật (lệnh sau có gọi API tính phí):
 
-Các node khác chưa được triển khai và không tham gia graph. Khi có implementation,
-thêm import, `add_node` và edge trực tiếp trong `harness.py`; không có cơ chế load động.
-Chưa gọi MCP, xác minh identity hoặc thực hiện nghiệp vụ; kiến trúc đích hai MCP server
-không thay đổi. Lịch sử mất khi thoát chương trình. Chỉ nhập **nội dung công khai**:
-luồng này chưa có bộ lọc PII. Mỗi lượt chat gọi API thật và có thể phát sinh chi phí.
+```powershell
+uv run python -X utf8 scripts/smoke_thao.py
+uv run python -X utf8 scripts/smoke_thao.py --live-model
+uv run python -m unittest tests.test_perception tests.test_identity tests.test_identity_integration -v
+```
 
-Runtime không tự sinh ID lượt hoặc ngày nghiệp vụ. Lượt thành công trả
-`status="completed"`, `reply` và `stop_reason="final"`; lỗi thực thi trả
-`status="failed"`, `reply=null`, `stop_reason="error"` cùng `Error` an toàn.
-Hiện chưa có identity/tool node nên identity vẫn `unverified`, trace tool rỗng.
-Metadata `identifiers` không được đưa vào messages gửi model; điều này không
-thay thế việc lọc PII trong nội dung text.
+Smoke check chỉ in tên kiểm tra, trạng thái và số entity; định danh CRM lấy từ
+fixture lúc chạy, không in ra. Live demo kiểm ngân sách, SKU/giá/tồn kho ở bước
+hiểu câu hỏi, chào hỏi, nguồn của “mẫu đó”, và graph đổi người. Không chứng nhận
+model đã gọi tool bán hàng; integration đó còn thuộc #7/#10.
+
+Regression CLI: `uv run python -m unittest tests.test_cli tests.test_perception -v`.
+Bao gồm UUID có đuôi toàn số không bị nhầm là CCCD trong metadata nguồn; dữ liệu
+PII trong nội dung/entity vẫn bị kiểm. Giữ đúng nguồn của entity, không bỏ kiểm tra
+nguồn để cho model output sai đi qua.
+
+Kiểm chứng local ngày 25/10/2026: `python -m unittest discover -s tests -v`
+chạy **178 test, 1 skip, không có lỗi** (đã gồm regression sửa CLI). Skip là nhóm commerce agent-layer chưa có
+tool loop #7. `scripts/smoke_thao.py --live-model` đã qua model thật và CRM MCP
+thật, bao gồm graph đổi người với evidence `internal_demo`. Đây là kiểm chức năng,
+không phải chứng nhận hiệu năng, xác thực production hoặc toàn bộ M1.
 
 ## Commerce MCP server (tuần 1, 4 tool đọc)
 
@@ -341,6 +369,7 @@ memory MCP, Profile/Episodic, RAG chính sách, ASR, FastAPI và UI.
 
 ## Tài liệu
 
+- [C1, C2, C3 — Perception, Identity và tích hợp (#4, #6, #8)](docs/C1_C2_C3.md)
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
 - [Contract bốn tool commerce MCP](docs/tool_contract.md)
 - [Tổng hợp A1/A2/A3 commerce MCP: cách xây dựng, đánh giá và ràng buộc](docs/COMMERCE_MCP_A1_A2_A3.md)
