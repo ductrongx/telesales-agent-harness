@@ -1,0 +1,32 @@
+# Agent graph — wiring hiện tại và giới hạn
+
+```mermaid
+flowchart TD
+    START([START]) --> PERCEIVE["Perceive"]
+    PERCEIVE --> ORCH["Orchestrator<br/>Code routing + một LLM"]
+    ORCH -->|"Capability route"| IDENTITY["Identity"]
+    IDENTITY --> ORCH
+    ORCH -->|"Capability route"| RETRIEVAL["Retrieval"]
+    RETRIEVAL --> ORCH
+    ORCH -->|"Capability route"| HANDOFF["Handoff"]
+    HANDOFF -->|"not_configured"| ORCH
+    ORCH -->|"Commerce tools"| TOOL["Tool executor"]
+    TOOL --> OBSERVE["Observe"]
+    OBSERVE --> ORCH
+    ORCH -->|"next_action = respond"| RESP["Respond<br/>Chốt final_response, không gọi LLM"]
+    RESP --> END([END])
+```
+Guards are runtime/harness boundary wrappers, not graph nodes and not new LLM calls. Responsibility and exact integration points are centralized in the [architecture guard table](architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán): Input at request admission (request/schema/dedup/PII); Action at every common node entry plus tool/control dispatch (owner/deadline and existing validations); Result after node return before checkpoint and at tool-boundary trace handling; Output at final runtime response (owner/epoch/version and final-text PII). Result sanitation does not impose strict patch schema or field ownership. MCP client remains responsible for backend tool-result schema validation. Existing identity lookup and tool visibility/trusted-argument rules remain; no universal claim verifier, moderation, prompt-injection classifier, or new business writing guard. Retrieval/handoff remain `not_configured`.
+
+| Component | Vai trò hiện tại |
+|---|---|
+| **Runtime boundary** | Request validation, owner gate, dedup, PII masking, `InMemorySaver` checkpoint. Checkpoint in-memory, not durable across restart. |
+| **Perceive** | Extracts intent/entities from current message; Perception extraction may use a separate model call, not a second reasoning orchestrator. |
+| **Orchestrator** | Single reasoning LLM with native `route_identity`, `route_retrieval`, `route_handoff` control schemas and commerce tools. Code routes mandatory identity/retrieval attempts before model call. |
+| **Identity** | CRM seed lookup only; ambiguous results remain for clarification. No authentication, OTP or evidence verification. New identifier/unattempted lookup revision can trigger lookup; attempted marker prevents a same-turn loop. |
+| **Retrieval** | Chưa cấu hình: trả `not_configured`, giữ nguyên policy/profile/episodic và ghi attempt metadata để không lặp mandatory trong turn. Không backend/LLM. |
+| **Handoff** | Chưa cấu hình: trả `not_configured`, không tạo ticket, submit/poll hoặc đổi owner. |
+| **Dispatch / observe** | A single control call may route a capability; a mixed control+commerce batch is rejected. Control result is paired with ToolMessage and observed, but is not commerce execution. Commerce calls remain executor → observe → orchestrator. |
+| **Respond** | Chốt nội dung AIMessage cuối vào `final_response`, không thêm message hoặc gọi LLM. Đi thẳng END; runtime kiểm Output Guard rồi trả AgentResponse. |
+| **Turn limits** | Four total control/tool rounds, one schema repair, 8-second default total runtime deadline. Values are execution limits, not latency claims. |
+| **Not implemented** | Durable memory backend/write tools, production retrieval/handoff service, and production identity verification. |

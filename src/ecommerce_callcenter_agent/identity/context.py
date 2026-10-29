@@ -1,6 +1,8 @@
 """Fail-closed removal of private working context using LangGraph reducers."""
 from langchain_core.messages import RemoveMessage
 
+from ecommerce_callcenter_agent.agent.state import initial_identity, initial_retrieval_context
+
 
 def invalidate_private_context(state: dict, turn_id: str) -> dict:
     retained = [m for m in state.get("messages", [])
@@ -12,14 +14,22 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         retained_turns = {m.additional_kwargs.get("turn_id") for m in retained}
         perception["entities"] = [e for e in perception.get("entities", [])
                                   if e["source_turn_id"] in retained_turns]
+    retrieval = initial_retrieval_context()
+    retrieval["policy"] = state["retrieval_context"]["policy"]
     update = {
-        "customer_ref": None, "identity_status": "unverified",
-        "memory_context": {"query": "", "items": []},
+        "identity": {
+            **initial_identity(state["identity"]["input_revision"]),
+            "identifiers": state["identity"]["identifiers"],
+        },
+        "retrieval_context": retrieval,
+        "profile_update": None,
+        "final_response": None,
         "confirmed_slots": {k: v for k, v in state.get("confirmed_slots", {}).items()
                             if k.startswith("public:")},
         "pending_items": [p for p in state.get("pending_items", [])
                           if p["subject_ref"].startswith("public:")],
         "conversation_summary": "", "quote_snapshot": None, "cart": [],
+        "handoff": {"status": "none", "reason": None, "ticket_ref": None},
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
                      if m.id and m.id not in keep_ids],

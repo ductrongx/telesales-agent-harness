@@ -1,7 +1,7 @@
 """Validated internal payloads; see docs/communication_contract.md.
 
-Validation establishes structure, not identity evidence, PII safety or tool permission.
-Those checks remain the responsibility of the trusted runtime and guards.
+Validation establishes structure, not PII safety or permission to execute tools.
+Those checks remain the responsibility of the runtime and guards.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from typing_extensions import NotRequired, TypedDict
 
 NonBlankString = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 Channel = Literal["hotline", "chat_fanpage", "zalo_oa", "web_chat", "other"]
-IdentityStatus = Literal["unverified", "ambiguous", "verified"]
+IdentityStatus = Literal["unresolved", "not_found", "ambiguous", "resolved", "error"]
 Stage = Literal["S1", "S2", "S3", "S4", "S5", "S6", "H1"]
 
 
@@ -40,7 +40,7 @@ class ContractModel(BaseModel):
 
 
 class Identifiers(TypedDict, total=False):
-    """Lookup hints only; these values do not prove customer identity."""
+    """Identifiers used to look up CRM records, not authentication credentials."""
 
     __pydantic_config__ = ConfigDict(extra="forbid", strict=True)
     phone: NonBlankString
@@ -82,23 +82,39 @@ class IdentityResult(ContractModel):
     identity_status: IdentityStatus
     customer_ref: NonBlankString | None
     reason: Literal[
-        "no_identifier", "not_found", "multiple_candidates", "verification_required",
-        "verified", "identity_changed", "lookup_failed",
+        "no_identifier", "not_found", "multiple_candidates", "resolved",
+        "conflicting_identifiers", "lookup_failed",
     ]
-    pending_checks: list[NonBlankString]
+    identifiers: dict[str, NonBlankString]
+    matches: list[dict[str, JsonValue]]
     identity_changed: bool
 
     @model_validator(mode="after")
     def validate_resolution(self) -> Self:
-        if self.identity_status == "verified":
-            if self.customer_ref is None or self.reason != "verified":
-                raise ValueError("Verified identity requires a customer_ref and verified reason")
-        elif self.customer_ref is not None or self.reason == "verified":
-            raise ValueError("Unverified or ambiguous identity cannot expose a customer_ref")
-        if (self.identity_status == "ambiguous") != (self.reason == "multiple_candidates"):
-            raise ValueError("Ambiguous identity requires the multiple_candidates reason")
-        if self.reason == "identity_changed" and not self.identity_changed:
-            raise ValueError("identity_changed reason requires invalidation of prior identity")
+        reasons = {
+            "unresolved": {"no_identifier"},
+            "not_found": {"not_found", "conflicting_identifiers"},
+            "ambiguous": {"multiple_candidates"},
+            "resolved": {"resolved"},
+            "error": {"lookup_failed"},
+        }
+        if self.reason not in reasons[self.identity_status]:
+            raise ValueError("Identity status and lookup reason disagree")
+        refs = [item.get("customer_id") for item in self.matches]
+        if any(not isinstance(ref, str) or not ref.strip() for ref in refs):
+            raise ValueError("Every CRM match requires a customer_id")
+        if len(set(refs)) != len(refs):
+            raise ValueError("CRM matches must have distinct customer IDs")
+        if self.identity_status == "resolved":
+            if len(refs) != 1 or self.customer_ref != refs[0]:
+                raise ValueError("Resolved identity requires its sole matching customer")
+        elif self.customer_ref is not None:
+            raise ValueError("Only resolved identity can select a customer")
+        if self.identity_status == "ambiguous":
+            if len(refs) < 2:
+                raise ValueError("Ambiguous identity requires multiple CRM matches")
+        elif self.identity_status != "resolved" and self.matches:
+            raise ValueError("Unresolved, missing or failed lookups cannot expose matches")
         return self
 
 

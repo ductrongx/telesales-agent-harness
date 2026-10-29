@@ -1,9 +1,31 @@
-"""Observation node — task #7, owner: ductrongx.
+"""Publish paired observations and BTC-shaped traces from actual executions."""
+from langchain_core.messages import ToolMessage
+from langgraph.runtime import Runtime
 
-Match real tool outcomes to runtime call IDs, filter internal/PII fields, and
-produce valid ToolMessages paired with the assistant calls. Update per-turn
-BTC-shaped tool_calls from the same executions: omit result when absent, preserve
-an actual JSON null, and never add runtime status/IDs to trace items. Return
-control to planning within the common loop/deadline budget. Coordinate the
-executor handoff with tool.py. This module does not yet implement a node.
-"""
+from ecommerce_callcenter_agent.agent.context import LLMContext
+from ecommerce_callcenter_agent.agent.state import AgentState
+
+
+
+
+async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
+    import json
+
+    orchestration = dict(state["orchestration"])
+    outcomes = orchestration["tool_outcomes"]
+    visibility = "private" if state["identity"]["status"] == "resolved" else "conversation"
+    messages = [ToolMessage(content=json.dumps(outcome["payload"], ensure_ascii=False),
+                tool_call_id=outcome["id"], name=outcome["name"],
+                status="success" if outcome["payload"]["ok"] else "error",
+                additional_kwargs={"turn_id": state["turn_id"], "visibility": visibility})
+                for outcome in outcomes]
+    repairs = orchestration["tool_repairs"] + int(any(
+        outcome["payload"].get("error", {}).get("kind") == "validation" for outcome in outcomes))
+    orchestration.update(step_count=orchestration["step_count"] + 1,
+                         next_action=None, tool_outcomes=[],
+                         tool_rounds=orchestration["tool_rounds"] + 1,
+                         tool_repairs=repairs,
+                         stop_reason="tool_error" if repairs > 1 else "final")
+    return {"messages": messages,
+            "tool_calls": [*state["tool_calls"], *[o["trace"] for o in outcomes if "trace" in o]],
+            "orchestration": orchestration}

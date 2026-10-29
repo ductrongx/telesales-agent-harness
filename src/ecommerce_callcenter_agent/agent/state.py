@@ -1,12 +1,7 @@
-"""LangGraph working state, matching docs/architecture.md §2.1.
-
-TypedDict describes graph channels; it does not validate input or create defaults.
-The harness initializes a session and nodes return partial updates. Validate payloads
-with contracts.py before storing their model_dump(mode="json") dictionaries here.
-"""
+"""Shared graph state; nodes replace groups with validated partial updates."""
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
@@ -16,9 +11,87 @@ from typing_extensions import NotRequired, TypedDict
 from .contracts import BusinessDate, Channel, IdentityStatus, Stage, ToolCall
 
 
-class MemoryContext(TypedDict):
-    query: str
+class IdentityIdentifiers(TypedDict, total=False):
+    phone_ref: str
+    fb_id_ref: str
+    zalo_id_ref: str
+
+
+class IdentityMatch(TypedDict):
+    customer_ref: str
+    identifiers: IdentityIdentifiers
+    customer_data: dict[str, JsonValue]
+
+
+class IdentityState(TypedDict):
+    status: IdentityStatus
+    customer_ref: str | None
+    identifiers: IdentityIdentifiers
+    matches: list[IdentityMatch]
+    reason: str
+    input_revision: int
+    checked_revision: int | None
+
+
+class PolicyContext(TypedDict):
     items: list[dict[str, JsonValue]]
+    sources: list[JsonValue]
+    refreshed_for_turn_id: str | None
+
+
+class EpisodicScope(TypedDict):
+    session_id: str
+    customer_ref: str
+
+
+class EpisodicContext(TypedDict):
+    items: list[dict[str, JsonValue]]
+    sources: list[JsonValue]
+    snapshot_scope: EpisodicScope | None
+
+
+class ProfileContext(TypedDict):
+    data: dict[str, JsonValue]
+    customer_ref: str | None
+    version: int | None
+
+
+class RetrievalContext(TypedDict):
+    policy: PolicyContext
+    episodic: EpisodicContext
+    profile: ProfileContext
+    status: RetrievalStatus
+
+
+class RetrievalStatus(TypedDict):
+    policy_turn_id: str | None
+    episodic_scope: EpisodicScope | None
+    profile_turn_id: str | None
+    errors: list[str]
+
+
+class OrchestrationState(TypedDict):
+    next_action: Literal["identity", "retrieval", "tools", "handoff", "respond"] | None
+    task: dict[str, JsonValue] | None
+    last_result: dict[str, JsonValue] | None
+    step_count: int
+    tool_outcomes: list[dict[str, JsonValue]]
+    tool_rounds: int
+    tool_repairs: int
+    stop_reason: str
+    identity_attempted_for_turn_id: str | None
+
+
+class ProfileUpdate(TypedDict):
+    patch: dict[str, JsonValue]
+    source_turn_id: str
+    status: Literal["pending", "failed"]
+
+
+class HandoffState(TypedDict):
+    status: Literal["none", "requested", "queued", "accepted", "failed", "cancelled"]
+    reason: str | None
+    ticket_ref: str | None
 
 
 class ConfirmedSlot(TypedDict):
@@ -44,7 +117,7 @@ class CartLine(TypedDict):
 class QuoteSnapshot(TypedDict):
     cart_snapshot: list[CartLine]
     quotes: list[dict[str, JsonValue]]
-    quoted_on: BusinessDate
+    quoted_on: str
     source_tool_call_ids: list[str]
 
 
@@ -56,8 +129,6 @@ class TurnResult(TypedDict):
 class AgentState(TypedDict):
     session_id: str
     turn_id: str
-    customer_ref: str | None
-    identity_status: IdentityStatus
     channel: Channel
     call_date: BusinessDate
     owner: str
@@ -65,15 +136,44 @@ class AgentState(TypedDict):
     stage: Stage
     messages: Annotated[list[BaseMessage], add_messages]
     conversation_summary: str
-    # Absent until Perceive succeeds; do not invent a greeting/other result at bootstrap.
-    # Dictionary representation of validated PerceptionResult, not a second schema.
+    final_response: str | None
+    # Absent until Perceive succeeds; do not invent an extraction at bootstrap.
     perception: NotRequired[dict[str, JsonValue]]
-    memory_context: MemoryContext
+    identity: IdentityState
+    retrieval_context: RetrievalContext
+    orchestration: OrchestrationState
     confirmed_slots: dict[str, ConfirmedSlot]
     pending_items: list[PendingItem]
+    profile_update: ProfileUpdate | None
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
-    handoff_requested: bool
+    handoff: HandoffState
     tool_calls: list[ToolCall]
-    # Finalized turns, including failures; runtime metadata, never model context.
-    turn_results: NotRequired[dict[str, TurnResult]]
+    # Runtime coordination metadata, never included in model context.
+    turn_results: dict[str, TurnResult]
+
+
+def initial_identity(input_revision: int = 0) -> IdentityState:
+    return {
+        "status": "unresolved", "customer_ref": None, "identifiers": {},
+        "matches": [], "reason": "no_identifier",
+        "input_revision": input_revision, "checked_revision": None,
+    }
+
+
+def initial_retrieval_context() -> RetrievalContext:
+    return {
+        "policy": {"items": [], "sources": [], "refreshed_for_turn_id": None},
+        "episodic": {"items": [], "sources": [], "snapshot_scope": None},
+        "profile": {"data": {}, "customer_ref": None, "version": None},
+        "status": {"policy_turn_id": None, "episodic_scope": None,
+                   "profile_turn_id": None, "errors": []},
+    }
+
+
+def initial_orchestration() -> OrchestrationState:
+    return {
+        "next_action": None, "task": None, "last_result": None, "step_count": 0,
+        "tool_outcomes": [], "tool_rounds": 0, "tool_repairs": 0, "stop_reason": "final",
+        "identity_attempted_for_turn_id": None,
+    }

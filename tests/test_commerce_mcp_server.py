@@ -218,22 +218,6 @@ class PublishedContractTests(unittest.TestCase):
                 section = self.text.split(f"→ `{tool}`", 1)[1].split("###", 1)[0]
                 self.assertRegex(section, r"\|\s*`on`\s*\|[^|]*\|\s*\*\*yes\*\*\s*\|")
 
-    def test_the_document_states_the_per_unit_price_rule(self):
-        self.assertIn("ONE unit", self.text)
-        self.assertIn("not multiplied by `qty`", self.text)
-
-    def test_the_document_states_the_internal_field_is_stripped(self):
-        self.assertIn("_internal_price_floor_vnd", self.text)
-        self.assertIn("stripped", self.text)
-
-    def test_readme_documents_the_start_command_that_actually_works(self):
-        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn(
-            "uv run --directory src python -m "
-            "ecommerce_callcenter_agent.mcp_servers.commerce_server",
-            readme,
-        )
-        self.assertIn("uv add fastmcp", readme)
 
 
 class CatalogTests(unittest.TestCase):

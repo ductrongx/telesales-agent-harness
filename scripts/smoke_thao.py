@@ -5,7 +5,6 @@ import json
 import os
 import sys
 from collections import Counter
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,9 +14,8 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest, PerceptionResult
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
-from ecommerce_callcenter_agent.identity.evidence import IdentityEvidence
 from ecommerce_callcenter_agent.identity.resolver import resolve_identity
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.perception.perceive import perceive
@@ -29,14 +27,13 @@ async def smoke(args) -> None:
     counts = Counter(c["phone"] for c in customers)
     unique = next(c for c in customers if counts[c["phone"]] == 1)
     shared = next(c for c in customers if counts[c["phone"]] > 1)
-    perception = PerceptionResult(intent="product_inquiry", entities=[], uncertainties=[])
     async with CommerceMCPClient.from_config(ROOT / "configs/mcp.json") as crm:
         for name, hints, expected in (
-            ("not_found", {"fb_id": "smoke-fixture-unknown"}, "unverified"),
+            ("not_found", {"fb_id": "smoke-fixture-unknown"}, "not_found"),
             ("shared", {"phone": shared["phone"]}, "ambiguous"),
-            ("candidate_without_evidence", {"phone": unique["phone"]}, "unverified"),
+            ("unique", {"phone": unique["phone"]}, "resolved"),
         ):
-            result = await resolve_identity(hints, perception, None, (), crm)
+            result = await resolve_identity(hints, None, crm)
             assert result.identity_status == expected, name
             print(json.dumps({"check": name, "status": result.identity_status}))
         if not args.live_model:
@@ -79,23 +76,21 @@ async def smoke(args) -> None:
         runtime = AgentRuntime(audited, args.model, crm_client=crm, turn_timeout=45)
         def req(turn, text, identifiers=None):
             return AgentRequest(session_id="live-smoke", turn_id=turn, message=text,
-                                channel="web_chat", call_date="2026-10-15", identifiers=identifiers or {})
-        evidence = IdentityEvidence("live-smoke", unique["customer_id"], "internal_demo",
-                                    datetime.now(timezone.utc) + timedelta(minutes=5))
-        first = await runtime.run(req("one", "Tôi muốn xem sản phẩm", {"phone": unique["phone"]}),
-                                  trusted_evidence=(evidence,))
-        assert first.status == "completed" and first.identity_status == "verified", "graph first turn failed"
+                                channel="web_chat", call_date="2026-10-15",
+                                identifiers=identifiers or {})
+        first = await runtime.run(req("one", "Tôi muốn xem sản phẩm", {"phone": unique["phone"]}))
+        assert first.status == "completed" and first.identity_status == "resolved", "first turn failed"
         config = {"configurable": {"thread_id": "live-smoke"}}
         await runtime.graph.aupdate_state(config, {
             "messages": [AIMessage(content="PRIVATE_DEMO_CONTEXT", id="demo-private",
                 additional_kwargs={"turn_id": "one", "visibility": "private"})],
-        }, as_node="plan")
+        }, as_node="orchestrator")
         second = await runtime.run(req("two", "Tôi là người khác, muốn hỏi sản phẩm"))
-        assert second.status == "completed" and second.identity_status == "unverified", "switch turn failed"
+        assert second.status == "completed" and second.identity_status == "unresolved", "switch turn failed"
         state = (await runtime.graph.aget_state(config)).values
         assert "PRIVATE_DEMO_CONTEXT" not in repr(state)
         print(json.dumps({"check": "live_graph_switch_person", "ok": True,
-                          "model_calls": audited.calls, "evidence_source": "internal_demo"}))
+                          "model_calls": audited.calls}))
 
 
 def main() -> int:

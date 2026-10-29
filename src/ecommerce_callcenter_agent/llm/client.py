@@ -8,7 +8,36 @@ import yaml
 from litellm import CustomStreamWrapper, ModelResponse, Router
 
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH, load_model_list
+from langsmith import traceable, get_current_run_tree
 
+
+def _record_llm_usage(response: ModelResponse) -> None:
+    """Attach actual model and token usage to LangSmith."""
+    run = get_current_run_tree()
+    if run is None:
+        return
+
+    if response.model:
+        run.metadata["ls_model_name"] = response.model
+
+    usage = response.usage
+    if usage is None:
+        return
+
+    input_tokens = usage.prompt_tokens or 0
+    output_tokens = usage.completion_tokens or 0
+
+    run.set(
+        usage_metadata={
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": (
+                usage.total_tokens
+                if usage.total_tokens is not None
+                else input_tokens + output_tokens
+            ),
+        }
+    )
 
 class LLMClient:
     """Reuse one Router for synchronous and asynchronous model requests.
@@ -25,7 +54,10 @@ class LLMClient:
             model_list=load_model_list(config_path),
             **config.get("router_settings", {}),
         )
-
+    @traceable(
+        run_type="llm",
+        name="litellm-completion",
+    )
     def completion(
         self,
         *,
@@ -37,8 +69,21 @@ class LLMClient:
         """Call a configured model alias; kwargs override its default parameters."""
         if tools is not None:
             kwargs["tools"] = tools
-        return self._router.completion(model=model, messages=messages, **kwargs)
+        response = self._router.completion(
+            model=model,
+            messages=messages,
+            **kwargs,
+        )
 
+        if isinstance(response, ModelResponse):
+            _record_llm_usage(response)
+
+        return response
+
+    @traceable(
+        run_type="llm",
+        name="litellm-acompletion",
+    )
     async def acompletion(
         self,
         *,
@@ -50,7 +95,16 @@ class LLMClient:
         """Call a configured model alias without blocking the caller's event loop."""
         if tools is not None:
             kwargs["tools"] = tools
-        return await self._router.acompletion(model=model, messages=messages, **kwargs)
+        response = await self._router.acompletion(
+            model=model,
+            messages=messages,
+            **kwargs,
+        )
+
+        if isinstance(response, ModelResponse):
+            _record_llm_usage(response)
+
+        return response
 
 
 if __name__ == "__main__":

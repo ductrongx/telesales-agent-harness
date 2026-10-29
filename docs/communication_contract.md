@@ -2,18 +2,18 @@
 
 ## 1. Phạm vi và nguồn chuẩn
 
-Đây là đặc tả interface để team triển khai, **không phải mô tả runtime đã tồn tại**. Các tên kiểu/hàm bên dưới là quy ước nội bộ được định nghĩa trong tài liệu này; không phải tên bắt buộc của BTC. Khi hiện thực, dùng Pydantic 2 cho payload và LangGraph cho state/messages; không tạo một chuẩn song song với schema BTC.
+Đây là đặc tả interface đang dùng, đối chiếu với code hiện tại. Khi có khác biệt giữa luồng đang chạy và kiến trúc đích, ghi rõ phạm vi; không mô tả evidence/verification như một phần của identity runtime.
 
-Thứ tự đối chiếu: yêu cầu và schema BTC → quy tắc nghiệp vụ → [architecture.md](architecture.md) và [workflow_agent.md](workflow_agent.md) → chi tiết interface trong tài liệu này. Nếu nguồn mâu thuẫn, ghi rõ để thống nhất trước khi code; không âm thầm thay quy tắc nghiệp vụ.
+Thứ tự đối chiếu: yêu cầu và schema BTC → quy tắc nghiệp vụ → [architecture.md](architecture.md) và [workflow_agent.md](workflow_agent.md) → chi tiết interface trong tài liệu này.
 
-Nguồn bắt buộc dùng lại:
+
 - [AgentState và nguồn ghi](architecture.md#21-working-memory--state-và-checkpoint).
 - [Workflow và plan contract](workflow_agent.md).
 - [Stack và ranh giới PII](technology_decisions.md).
 - [Tool BTC](../dataset/btc/schemas/tools.schema.json), [logic tool tham chiếu](../dataset/btc/eval/mock_tools.py).
 - [Trace BTC](../dataset/btc/schemas/trace_log.schema.json), [CallBrief](../dataset/btc/schemas/call_brief.schema.json), [HandoffBrief](../dataset/btc/schemas/handoff_brief.schema.json).
 
-**Tuần 1:** text → perception → identity → agent loop → commerce MCP stdio → kết quả → phản hồi; bốn tool đọc CRM/catalog/inventory/quote. Chưa cam kết audio, UI/API HTTP, memory MCP, RAG, tạo/sửa đơn hoặc handoff đầy đủ. Kiến trúc đích vẫn có hai MCP server. Các mục về thành phần ngoài tuần 1 xác định ranh giới, không yêu cầu triển khai sớm.
+**Mốc tuần 1 (historical):** text → perception → identity → agent loop → commerce MCP stdio → phản hồi. Runtime hiện đã chuyển sang orchestrator/native tool-calling và capability dispatch; nội dung tuần 1 bên dưới chỉ còn là mô tả contract/interface lịch sử ở nơi có ghi rõ.
 
 ## 2. Quy ước chung và quyền sở hữu
 
@@ -29,7 +29,7 @@ Nguồn bắt buộc dùng lại:
 |---|---|---|
 | B — `ductrongx` | `agent/contracts.py`, `agent/state.py`, `agent/harness.py`, `agent/cli.py`, `llm/` | Schema nội bộ, graph wiring, model adapter; dependency/config model tại root do B tích hợp |
 | A — `nttuyetlan` | `mcp_servers/commerce_server.py`, `tools/`; `configs/mcp.json` tại root | MCP server/client, tool registry và chuyển kết quả |
-| C — `PhuongThao-2005` | `perception/`, `identity/`, node tương ứng trong `agent/nodes/` | Hiểu đầu vào, xác minh và lọc context nhận diện |
+| C — `PhuongThao-2005` | `perception/`, `identity/`, node tương ứng trong `agent/nodes/` | Hiểu đầu vào, CRM lookup và lọc context nhận diện |
 
 Mỗi payload có một định nghĩa dùng chung; không sao chép schema vào từng module. Đổi field/tên tool/chữ ký phải cập nhật producer, consumer và tài liệu cùng lần tích hợp. Không duy trì alias cũ không còn người gọi.
 
@@ -37,19 +37,21 @@ Mỗi payload có một định nghĩa dùng chung; không sao chép schema vào
 
 ```mermaid
 flowchart TD
-    IN[CLI / API / eval adapter] --> TRUST[Vùng tin cậy: validate, token hóa PII, owner gate]
-    TRUST --> P[Perception từ text đã token hóa]
-    P --> ID[Identity: CRM MCP và evidence nội bộ]
-    ID --> CTX[Context được phép dùng]
-    CTX --> PLAN[LLM plan]
-    PLAN --> GUARD[Code validate / guard]
-    GUARD --> TOOL[MCP client → server]
-    TOOL --> OBS[Lọc kết quả → observation]
-    OBS --> CTX
-    GUARD --> FINAL[Kiểm draft / owner / version]
-    FINAL --> OUT[Response và trace đã lọc]
+    IN[CLI / API / eval adapter] --> INPUT[Input Guard<br/>request/admission/schema/dedup + PII]
+    INPUT --> P[Perceive]
+    P --> ORCH[Orchestrator]
+    ORCH --> ACTION[Action Guard boundary]
+    ACTION --> CAP[Identity / Retrieval / Tool / Handoff]
+    CAP --> RESULT[Result Guard trước checkpoint]
+    RESULT --> ORCH
+    RESULT --> TRACE[Sanitized tool-boundary trace]
+    ORCH --> RESP[Respond node → final_response]
+    RESP --> END[END graph]
+    END --> OUTPUT[Output Guard<br/>owner/epoch/version + final-text PII]
+    OUTPUT --> OUT[Response]
 ```
 
+Bốn guards tập trung tại integration boundaries, không phải graph nodes hay LLM calls: Input Guard ở runtime admission kiểm request/schema/dedup và PII; Action Guard common harness wrapper kiểm owner/deadline tại mọi node entry (kể cả mandatory identity/retrieval) và tool/control validation; Result Guard wrapper sanitize node-returned messages/state patch trước checkpoint, cùng tool-boundary trace sanitize phục vụ cancellation; Output Guard runtime kiểm owner/epoch/version và final-text PII trước phát. Xem [bảng trách nhiệm](architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán). Identity lookup rules và tool visibility/trusted args vẫn giữ; backend result schema validation thuộc MCP client. Không có universal patch schema/field ownership enforcement, full claim verification, moderation, prompt-injection classifier hoặc business writing guards mới. Retrieval/handoff vẫn `not_configured`.
 Raw tên/SĐT/địa chỉ chỉ nằm ở adapter/vùng nội bộ được phân quyền. Token map không nằm trong prompt, messages model, trace hoặc public response. Ví dụ token `[[PHONE_1]]` là quy ước biểu diễn opaque, không phải chuỗi để tool tra CRM trực tiếp. Resolver/executor khôi phục raw value chỉ ở biên được phép. Perception dựa trên model phải nhận text đã token hóa, không được gọi provider ngoài bằng message nguyên bản.
 
 Code không serialize toàn bộ request/state/CRM vào prompt. Kết quả tool là dữ liệu, không có quyền thay system policy. Nhân viên đã nhận phiên: không chạy perception/LLM; chuyển lượt theo owner. Kiểm lại owner/version trước tool ghi và trước khi phát phản hồi; output AI hết quyền không được gửi.
@@ -69,7 +71,7 @@ Code không serialize toàn bộ request/state/CRM vào prompt. Kết quả tool
 | `call_date` | date string | Bắt buộc; ngày nghiệp vụ của lượt |
 | `identifiers` | object | Bắt buộc, có thể `{}`; chỉ `phone`, `zalo_id`, `fb_id` là string không rỗng khi có |
 
-`identifiers` do khách cung cấp chỉ là manh mối lookup, **không phải bằng chứng đã xác thực**. Không cho caller tự khai `verified`, owner hay version trong request. Owner/version lấy từ session coordinator/state nội bộ; evidence từ kênh xác thực phải qua adapter tin cậy riêng, không đọc từ text hoặc metadata tự khai.
+`identifiers` là manh mối CRM lookup; Identity không xác thực người gọi và không nhận `trusted_evidence`. `Runtime.run(request)` lấy định danh trong vùng trusted của host; caller không tự đặt `customer_ref`, owner hay version.
 
 Ví dụ request đã token hóa tại biên graph (raw value nằm trong token map riêng):
 
@@ -92,9 +94,8 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
 |---|---|---|
 | `session_id`, `turn_id` | string | Khớp request |
 | `status` | enum | `completed`, `failed`, `staff_owned` |
-| `reply` | string hoặc null | Nội dung đã qua guard khi completed; null khi failed/staff_owned |
-| `identity_status` | enum | `unverified`, `ambiguous`, `verified`; không chứa ứng viên CRM |
-| `stop_reason` | enum | `final`, `need_input`, `tool_error`, `loop_limit`, `deadline`, `staff_owned`, `error` |
+| `identity_status` | enum | `unresolved`, `not_found`, `ambiguous`, `resolved`, `error`; public response field remains flat |
+| `stop_reason` | enum | `final`, `need_input`, `tool_error`, `loop_limit`, `deadline`, `staff_owned`, `error`; public response field remains flat |
 | `tool_calls` | array | Bản đã lọc PII, đúng shape BTC tại §10, không phải toàn bộ ToolMessage |
 | `error` | Error hoặc null | Non-null chỉ khi status failed; xem §11 |
 
@@ -102,19 +103,13 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
 
 ## 5. Harness state và checkpoint
 
-`AgentState` **giữ nguyên field và quy tắc tại architecture §2.1**, không rút thành một state khác trong tài liệu này. `messages` dùng `BaseMessage` và reducer `add_messages`, không thay bằng array JSON tùy ý. LangGraph `thread_id = session_id`; checkpoint SQLite tách khỏi memory SQLite và RAM commerce.
+`AgentState` hiện dùng grouped identity, retrieval và orchestration; khác raw `IdentityResult` (§7) và public `AgentResponse` (§4.2). `messages` dùng `BaseMessage`/`add_messages`. LangGraph `thread_id = session_id`; runtime hiện dùng `InMemorySaver`, không phải SQLite.
 
-Quy tắc phối hợp:
-- Perception/identity/node trả phần cập nhật state thuộc trách nhiệm, harness áp dụng; không cùng sửa state shared tùy ý.
-- Perception thay cả nhóm mỗi turn; `tool_calls` reset đầu turn mới sau khi xuất trace, không reset giữa các vòng observe.
-- `customer_ref`, identity, owner/version do code xác lập; LLM không được tự ghi.
-- `stage` khởi tạo S1, thuộc S1–S6/H1; không đồng nhất intent với stage. Bước S6 chuẩn bị khép phiên chưa thay sự kiện xác nhận đóng phiên.
-- Giá trị `confirmed_slots` phải có `source_turn_id`; kết quả trích xuất hoặc memory không tự trở thành xác nhận của khách.
-- Đổi người: vô hiệu ref/quyền cũ, gỡ private context và slot/evidence riêng liên quan, giữ nhu cầu công khai chỉ khi còn phù hợp. Không tái dùng context cá nhân từ checkpoint trước khi identity gate cho phép.
-- Dữ liệu checkpoint phải được lọc theo ranh giới PII; không lưu raw token map như một field graph tùy ý.
-- `turn_results` là metadata runtime tùy chọn trong checkpoint: map `turn_id` tới fingerprint SHA-256 của toàn bộ request đã chuẩn hóa và `AgentResponse` JSON đã chốt. Không lưu raw request/identifiers trong map này; không đưa nó vào context model.
-- Runtime hiện serialize theo session bằng `asyncio.Lock` trong một instance/process/event loop, bao gồm bước đọc checkpoint và chốt kết quả/rollback. Request trùng đang chạy chờ; khi đã chốt thì trả response cũ (kể cả failed). Khác payload cùng ID trả `turn_conflict`. Lượt thử lại sau lỗi đã chốt dùng ID mới.
-- Cài đặt hiện dùng `InMemorySaver`, không phải SQLite bền vững. Lock không bảo vệ nhiều process; không có bảo đảm exactly-once sau crash hay cho tool ghi.
+`final_response: str | null` là output được Respond chốt từ AIMessage cuối. Node không gọi LLM, không append message và đi thẳng END. Runtime lấy `final_response` qua Output Guard; reset field khi bắt đầu lượt mới, lỗi, đổi customer scope hoặc mất quyền.
+
+`retrieval_context.status` chứa `policy_turn_id`, `episodic_scope`, `profile_turn_id`, `errors`, theo dõi lần thử/freshness chứ không chứng minh context đã nạp thành công. `orchestration` chứa `next_action`, `task`, `last_result`, `step_count`, `tool_outcomes`, `tool_rounds`, `tool_repairs`, `stop_reason`, `identity_attempted_for_turn_id`. Field này nested, không phải top-level state.
+
+Runtime áp dụng `InMemorySaver` và lock theo session trong một instance/process/event loop; restart mất state, không có bảo đảm multi-process hay exactly-once side effect. `profile_update` không được persist bởi retrieval read; memory write tools chưa có.
 
 ### Schema Python dùng chung
 
@@ -133,9 +128,8 @@ def perception_update(payload: dict) -> dict[str, object]:
     return {"perception": result.model_dump(mode="json")}
 ```
 
-`perception` được phép vắng mặt trước khi Perceive thành công; không khởi tạo intent giả để lấp chỗ trống. Harness chịu trách nhiệm khởi tạo các field còn lại theo architecture (collection rỗng, summary rỗng, quote/ref null, handoff false, identity unverified, stage S1). Không đặt raw request/identifiers hoặc service client vào graph state. Schema chỉ kiểm cấu trúc và tính nhất quán; nó không chứng minh evidence xác minh hoặc PII đã được lọc.
-
-IdentityResult yêu cầu reason verified và customer_ref khi verified; ambiguous phải đi với multiple_candidates; mọi kết quả chưa verified có ref null. AgentResponse kiểm quan hệ status/reply/error/stop_reason. ToolCall giữ nguyên khác biệt giữa thiếu result và result null. PlanDecision không thay guard kiểm quyền/handoff; ToolOutcome và payload memory chưa được hiện thực trong hai file này.
+`perception` có thể vắng mặt trước khi Perceive thành công. `identity`, `retrieval_context`, `orchestration`, `handoff` là các nhóm state. Orchestrator bind control routes cùng commerce tools; dispatch không cho trộn control và commerce calls. Retrieval/handoff hiện chỉ báo `not_configured`, không có service hooks.
+`IdentityResult` remains the raw internal lookup contract; its flat fields are not AgentState fields. `AgentResponse.identity_status` and `AgentResponse.stop_reason` likewise remain flat public API fields.
 
 Kiểm tra regression bằng `uv run python -m unittest tests.test_agent_contracts -v` từ root repo. Khi chạy script riêng chưa cài package, thêm `src/` vào Python import path; không import theo đường `src.ecommerce_callcenter_agent`.
 
@@ -173,62 +167,49 @@ Quan hệ “dưới” nằm trong bằng chứng và phải được giữ khi
 
 ## 7. Harness ↔ identity ↔ CRM
 
-Interface logic: `resolve_identity(identifiers, perception, prior_identity, verification_evidence, crm_client) -> IdentityResult`. Chỉ chạy trong vùng tin cậy; không truyền client/evidence raw cho model.
+Interface: `resolve_identity(identifiers, prior_identity, crm_client) -> IdentityResult`. Chạy trong vùng trusted; không nhận perception/evidence và không truyền CRM client/raw identifier cho model.
 
 ### `IdentityResult`
 
 | Field | Kiểu | Quy tắc |
 |---|---|---|
-| `identity_status` | enum | unverified/ambiguous/verified |
-| `customer_ref` | string hoặc null | Non-null chỉ khi verified |
-| `reason` | enum | `no_identifier`, `not_found`, `multiple_candidates`, `verification_required`, `verified`, `identity_changed`, `lookup_failed` |
-| `pending_checks` | array string | Mô tả điều cần khách bổ sung, không lộ thông tin riêng của ứng viên |
-| `identity_changed` | boolean | Yêu cầu invalidation context người cũ trước planner |
+| `identity_status` | enum | `unresolved`, `not_found`, `ambiguous`, `resolved`, `error` |
+| `customer_ref` | string hoặc null | Non-null khi một CRM customer được resolve |
+| `reason` | enum | `no_identifier`, `not_found`, `multiple_candidates`, `resolved`, `conflicting_identifiers`, `lookup_failed` |
+| `identifiers` | object | Raw lookup identifiers nội bộ |
+| `matches` | array | CRM records nội bộ |
+| `identity_changed` | boolean | Yêu cầu dọn context liên quan định danh cũ |
 
-Các field này là metadata điều khiển, không mở rộng object `state.perception`. Raw candidates/profile/orders giữ riêng trong vùng resolver; không trả như context mặc định. Private context chỉ được context builder lấy sau verified và đúng scope.
+Raw identifiers và CRM records chỉ tồn tại trong trusted context/resolver. State/model chỉ nhận identifiers/matches đã mask; ambiguous matches có thể dùng để hỏi làm rõ, không được tự chọn candidate. Identity chỉ CRM lookup, không xác thực khách, OTP, evidence hay tự cấp quyền cá nhân.
 
-Quy tắc quyết định:
-1. Không có định danh hoặc CRM không tìm thấy → unverified; vẫn tư vấn công khai.
-2. Nhiều ứng viên → ambiguous, customer_ref null; không dùng lịch sử từng ứng viên để model đoán.
-3. Một ứng viên nhưng chỉ có định danh tự khai → unverified/verification_required.
-4. Verified cần evidence đáng tin gắn đúng candidate: liên kết kênh đã được xác thực bởi adapter tin cậy hoặc quy trình xác minh được team/nghiệp vụ duyệt. Câu “đúng là tôi”, tên khớp hoặc LLM đánh dấu confirmation không tự đủ.
-5. Evidence hợp lệ cùng người trong phiên được tái dùng khi còn hiệu lực; có dấu hiệu đổi người thì vô hiệu trước khi đọc thêm dữ liệu riêng.
-6. CRM lỗi khác với not_found: trả lookup_failed, giữ unverified hoặc invalidate quyền không còn chắc; không dùng hồ sơ cache để đoán.
+Quy tắc: không identifier → `unresolved/no_identifier`; không match → `not_found/not_found`; một customer duy nhất → `resolved/resolved` ngay; nhiều candidate → `ambiguous/multiple_candidates`; identifier đầu vào cùng chỉ về các tập customer không giao nhau → `not_found/conflicting_identifiers`; CRM failure → `error/lookup_failed`. Các identifier được query riêng rồi giao kết quả theo customer ID.
 
-Thiết kế hiện chưa chốt giao thức xác minh production hoặc nhà cung cấp OTP. Tuần 1 không tuyên bố đã xác thực thật khi chỉ có CRM seed. Demo evidence tin cậy phải ghi rõ nguồn mô phỏng nội bộ và không mở cờ verified tự khai trên public request. Chưa có evidence hợp lệ thì nhánh unverified/ambiguous là kết quả đúng, không phải lỗi cần lách.
+Identity là CRM lookup, không phải authentication; không có OTP, evidence, verified/unverified hay quyền truy cập cá nhân phát sinh từ kết quả lookup.
 
 ```json
 {
   "identity_status": "ambiguous",
   "customer_ref": null,
   "reason": "multiple_candidates",
-  "pending_checks": ["Cần xác minh người đang liên hệ theo quy trình được phép"],
+  "identifiers": {"phone": "[[PHONE_1]]"},
+  "matches": [{"customer_id": "masked-customer-1"}],
   "identity_changed": false
 }
 ```
 
 ## 8. Context builder ↔ LLM ↔ guard
 
-Context builder chọn system policy, metadata không nhạy cảm, stage, messages hợp lệ, perception, identity status, việc chờ/xác nhận và evidence liên quan. Giữ cặp assistant-tool-call/ToolMessage; không gửi raw CRM, `_internal_*`, token map hoặc expected answer từ bộ chấm. Private memory chỉ dùng khi verified; giá/tồn kho cũ không thay kết quả tool hiện tại.
+Context builder chọn system policy, metadata, messages hợp lệ, perception, identity và việc chờ/xác nhận. Retrieval/handoff hiện chưa cấu hình và không có service hooks; không có persistence Profile/Episodic hoặc memory write tools.
 
 `llm/` là đường gọi LiteLLM dùng chung. Perception và planner không tạo provider client riêng. Model phải hỗ trợ structured output/tool calling; thiếu cấu hình hoặc capability thì báo lỗi rõ, không tự chuyển model khác giữa full/baseline.
 
-### `PlanDecision` — theo workflow hiện có
+### Orchestrator native tool calls
 
-| Field | Kiểu | Ý nghĩa |
-|---|---|---|
-| `action` | enum | `ask`, `respond`, `tool`, `handoff` |
-| `stage` | enum | S1–S6/H1, đề xuất để code kiểm điều kiện |
-| `missing_slots` | array string | Slot thực sự cần bổ sung |
-| `tool_calls` | array `{name, args}` | Đề xuất gọi tool; không phải kết quả thực thi |
-| `evidence_refs` | array string | Tham chiếu evidence thực tế có trong context |
-| `stop_reason` | string hoặc null | Lý do dừng ngắn gọn, không chứa suy luận nội bộ dài |
+Orchestrator bind `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Retrieval/handoff chỉ trả `not_configured`; attempt metadata không chứng minh đã load dữ liệu. Dispatch kiểm call/batch, capability result được ghép ToolMessage với `ok=false` khi chưa cấu hình. Commerce giữ loop executor → observe → orchestrator.
 
-Với ask/respond, model cung cấp thêm `draft_text: string` không rỗng; action tool có ít nhất một call và draft_text null; ask/respond không kèm call. Handoff dùng HandoffBrief đúng schema khi đã triển khai, tuần 1 không advertise action này là khả dụng. Adapter chịu trách nhiệm chuẩn hóa provider tool-calling sang quyết định nội bộ, không yêu cầu tool result do model tự tạo. ID lời gọi từ provider/runtime giữ trong messages, không thêm vào item trace BTC.
+Tối đa 4 vòng control/tool, 1 lần sửa schema và deadline toàn lượt mặc định 8 giây. Đây là giới hạn runtime, không phải cam kết latency.
 
-Guard kiểm schema/action khả dụng, tên tool, scope, input, stage và evidence. Model không được tự cập nhật metadata/quyền. Gửi draft sau kiểm claim/PII và owner/version; không stream raw token rồi mới kiểm.
-
-Loop: tối đa 4 vòng tool/observe mỗi lượt; tối đa 1 lần sửa output schema/guardrail khi còn ngân sách. Deadline khởi đầu 8 giây theo workflow, là cấu hình cần đo chứ không phải cam kết latency. Tool đọc timeout chỉ thử lại tối đa 1 lần nếu còn thời gian; tool ghi timeout phải đối soát, không phát lại mù. Hết giới hạn trả thông tin đã kiểm/hỏi phần thiếu, không giả có tool result.
+`retrieval_node(state)` và `handoff_node(state)` trả partial state update với `orchestration.last_result = {node, ok: false, status: "not_configured"}`. Retrieval giữ nguyên nội dung context và cập nhật attempt metadata; handoff ghi failed/not_configured, giữ ticket hiện có và không đổi owner. Không gọi backend/LLM, không service injection, không dữ liệu giả.
 
 ## 9. Executor ↔ MCP client ↔ commerce server
 
@@ -243,6 +224,8 @@ Loop: tối đa 4 vòng tool/observe mỗi lượt; tối đa 1 lần sửa outp
 
 Tên logical BTC và tên tham số bắt buộc phải giữ nguyên. Ưu tiên expose đúng tên nếu SDK/provider hỗ trợ. Nếu transport/provider bắt buộc tên an toàn khác, registry mapping tường minh hai chiều; trace vẫn dùng tên BTC. Không coi tên alias là contract nghiệp vụ mới.
 
+Correlation IDs do host tạo phải giữ nguyên xuyên `AIMessage.tool_calls[].id` → `orchestration.tool_outcomes[].id` → `ToolMessage.tool_call_id`; control route giữ cùng ID trong `orchestration.task.call_id`. Result Guard không mask metadata này hoặc tên tool/action, kể cả có đoạn 12 chữ số. Arguments, payload và trace args/result vẫn được lọc PII, không có bypass theo tên field `id` trong dữ liệu nghiệp vụ.
+
 ### 9.2. Bốn tool tuần 1
 
 | Tool logical | Input | Output/đặc điểm bắt buộc |
@@ -254,7 +237,7 @@ Tên logical BTC và tên tham số bắt buộc phải giữ nguyên. Ưu tiên
 
 Theo mô tả BTC, adapter chấp nhận ngày on; CRM/catalog mock không có tham số này thì wrapper xử lý metadata, không truyền kwargs không được hỗ trợ. Các tool ngày nhạy cảm bắt buộc nhận ngày đã resolve, không dùng default REF/ngày máy. Input/output chi tiết lấy từ schema và mock BTC được liên kết ở §1; không chép lại thành một schema đối nghịch.
 
-CRM không nằm trong tool registry tự do của planner; identity vẫn gọi qua cùng MCP client. Giá có điều kiện theo khách chỉ được truyền customer_phone khi đúng người/scope; chưa verified thì không dùng lịch sử ứng viên để hưởng KM cá nhân. Ref/token được khôi phục thành raw args ở trusted executor, không để token PHONE đi vào lookup thật.
+CRM không nằm trong tool registry tự do của planner; identity vẫn gọi qua cùng MCP client. CRM lookup không xác thực khách và không tự cấp quyền dùng dữ liệu cá nhân. Giá có điều kiện theo khách chỉ được truyền customer_phone khi caller có căn cứ/scope được phép. Ref/token được khôi phục thành raw args ở trusted executor, không để token PHONE đi vào lookup thật.
 
 Server bọc logic BTC và giữ cùng runtime instance, không tạo Commerce DB. Không sửa dataset/schema/mock BTC để làm demo dễ hơn. Lọc `_internal_price_floor_vnd`, các trường nội bộ, PII và nội dung không được phép trước model/customer; không chỉ bỏ một field rồi mặc định mọi field còn lại đều public. Tool stderr dùng cho log, stdout chỉ dành giao thức stdio.
 
@@ -300,41 +283,37 @@ Một Error không tự trở thành field của item trace BTC. Identity lookup
 
 | Ranh giới | Contract đã có / điều không tự chốt |
 |---|---|
-| Audio → perception | ASR local tạo text lượt khách cùng điểm chưa chắc và nguồn; không đưa lời nhân viên thành chỉ thị khách. Envelope audio/segmentation cụ thể chưa được định nghĩa tại đây; text sau ASR đi cùng đường xử lý text |
-| Harness ↔ mcp-memory | Đúng customer/scope đã xác minh, provenance, TTL/quyền theo thiết kế. Schema Profile/Episodic, tên tool ghi cụ thể, query/result và transaction vẫn chưa chốt; không mặc định bảng/key-value/JSON lưu trữ |
-| Retrieval → context | Chỉ item có nguồn, quyền, phiên bản/ngày phù hợp; cập nhật memory_context query/items theo architecture; không đưa tài liệu nội bộ vào tư vấn |
-| Bootstrap → CallBrief | Dùng call_brief.schema.json; dữ liệu tự suy ra từ memory được phép, không đọc must_not_ask/đáp án scenario. Validate bản nội bộ rồi projection PII trước model/UI |
-| Agent → handoff | HandoffBrief theo BTC, validate raw trong vùng tin cậy trước mask; queued không đồng nghĩa nhân viên đã nhận. Không thêm mã stage handoff |
-| Đóng phiên → episodic | Sự kiện đóng phiên đã được harness xác nhận mới kích hoạt ghi episode; S6 hoặc im lặng tự nó chưa đủ. Payload lưu episode còn phụ thuộc thiết kế memory |
-| Harness ↔ checkpoint | LangGraph SQLite, thread_id=session_id; không backup RAM commerce và không bảo đảm phục hồi side effect ngoài checkpoint |
+| Audio → perception | ASR local tạo text lượt khách cùng điểm chưa chắc và nguồn; envelope audio/segmentation cụ thể chưa định nghĩa tại đây. |
+| Harness ↔ retrieval | Node trả `not_configured`, chỉ cập nhật routing attempt metadata, không đọc/ghi context. |
+| Agent ↔ handoff | Node trả `not_configured`, không tạo ticket hoặc đổi owner. |
+| Identity | CRM seed lookup; ambiguous cần làm rõ. Không có authentication/evidence verification. |
+| Harness ↔ checkpoint | LangGraph `InMemorySaver`, thread_id=session_id; không bền qua restart, không backup RAM commerce hay bảo đảm khôi phục side effect. |
 
 Không triển khai consumer cho những payload chưa chốt bằng cách tự đoán schema. Chỉ cần chốt bổ sung trước khi mở slice tương ứng; không dùng các phần ngoài tuần 1 làm điều kiện chặn server/perception hiện tại.
 
-## 13. Mốc giao việc và nghiệm thu interface
+## 13. Historical milestones and interface checklist
 
 1. **B / task #2:** chuyển state đã có thành code, hiện thực request/response và schema chung; thống nhất interface perception/identity/client với A/C; merge contract trước khi chờ hoàn thiện harness. CLI gọi model thật và kiểm cách ly session để đóng task.
 2. **A / #3, C / #4:** chuẩn bị MCP server và perception song song từ thiết kế hiện có; không phải chờ harness hoàn thiện. Dùng schema chung khi nối.
 3. **A / #5:** client thật mở đường cho C #6 lookup CRM và B #7 tool loop.
 4. **C / #8, A / #9:** tích hợp node/context và đối chiếu kết quả commerce; B #10 nghiệm thu chung.
 
-Checklist khi nối module:
-- Producer/consumer dùng cùng schema và quy tắc lỗi, không gửi thêm field ngầm.
-- Chạy text → perception → identity → model → MCP thật → observation → final; không gọi mock trực tiếp từ harness để thay đường MCP.
-- Hỏi tiếp cùng phiên giữ đúng sản phẩm hoặc hỏi lại khi mơ hồ; hai phiên không lẫn dữ liệu.
-- SĐT dùng chung/đổi người không lộ lịch sử; định danh chưa xác minh vẫn tư vấn hàng công khai.
-- Giá/tồn kho theo call_date, không lộ giá sàn nội bộ; tool lỗi/hết loop không có claim thành công giả.
-- Trace đúng schema BTC; output chỉ phát khi còn owner/version hợp lệ. Kiểm chứng đường checkpoint/owner đầy đủ khi phần coordinator tương ứng được triển khai, không tuyên bố tính năng chưa có.
+Current runtime contract:
+- Producer/consumer dùng cùng schema và quy tắc lỗi, không gửi field ngầm.
+- Graph hiện chạy perceive → orchestrator, capability dispatch, commerce tool/observe; control action không trộn commerce batch.
+- Hỏi tiếp cùng phiên giữ đúng sản phẩm; ambiguous identity hỏi làm rõ, không tự chọn candidate và không xác thực qua evidence.
+- Retrieval/handoff hiện chỉ báo `not_configured`, không có backend/service hooks hoặc logic nghiệp vụ.
+- Giá/tồn kho theo call_date; tool lỗi/hết loop không có claim thành công giả. Trace đúng schema BTC; output chỉ phát khi còn owner/version hợp lệ.
 
-## 14. Implementation Perception / Identity và tích hợp #8 — 25/10/2026
-
-- Graph local đã nối `owner gate → perceive → identity → plan`; planner vẫn trả text, chưa có tool loop #7. Vì vậy chưa coi toàn bộ luồng tuần 1/#10 đã hoàn tất.
+## 14. Historical implementation milestone — Perception / Identity and integration #8
 - `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; keyword-only client/model phục vụ bind dịch vụ chung. Trong graph, node lấy client qua LangGraph Runtime; không khởi tạo provider riêng. JSON output được kiểm Pydantic và đối chiếu nguồn; không tự retry ngoài budget. Slot phổ biến dùng tên chung, intent vẫn là chuỗi mở.
 - `perceive_node(state)` và `identity_node(state)` giữ chữ ký một state và chỉ trả partial update. `HumanMessage` và `AIMessage` có `additional_kwargs.turn_id` nguồn; không coi ID message là turn ID. Perceive không đọc message được đánh dấu private.
-- `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/identifiers/evidence không vào AgentState, checkpoint hay prompt. Trusted context không lấy từ metadata/cờ verified do khách tự khai.
-- Evidence cụ thể là `identity/evidence.py::IdentityEvidence(session_id, customer_ref, source, expires_at)` do host cấp. Nguồn hiện chấp nhận `internal_demo` hoặc `trusted_adapter`; chưa hiện thực OTP/provider production. `run(request, trusted_evidence=...)` là interface host nội bộ, không phải field AgentRequest. Evidence phải đúng session, subject CRM và chưa hết hạn; dict JSON tự khai không là evidence.
-- Resolver dùng lớp thực tế `CommerceMCPClient` và `ToolResult`, không gọi hàm BTC trực tiếp. `crm.get_customer` cần TrustedContext; raw candidates chỉ dùng nội bộ resolver. Đọc kênh từ `identities` trong kết quả CRM; nhiều ứng viên hoặc các hint không khớp không được tự verified. Cache lookup giữ kết quả quyết định an toàn, invalidation khi hint/evidence/người thay đổi; lỗi lookup không cache lâu dài.
+- `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/raw identifiers không vào AgentState, checkpoint hay prompt; không chứa evidence.
+- `Runtime.run(request)` không nhận `trusted_evidence`. Identity resolver chỉ nhận identifiers, prior identity và CRM client; một customer unique resolve ngay. Mỗi supplied identifier được truy vấn riêng, giao kết quả theo customer ID.
+- Raw CRM records chỉ dùng nội bộ trusted resolver/context. Resolver trả `IdentityResult` theo contract phẳng tại §7; identity node ánh xạ sang nhóm `identity` của AgentState, gồm masked matches/identifier refs và lookup revisions. Ambiguous matches được giữ cho planner hỏi làm rõ, không đưa profile/order data.
+- CRM lỗi là `error/lookup_failed`, không phải not-found; không dùng cache cũ để phỏng đoán. Khi định danh thay đổi, xóa context liên quan trước khi planner.
 - Khi đổi người/quyền cũ mất hiệu lực, RemoveMessage gỡ lịch sử riêng; reset summary/context/quote/cart, loại slot/pending riêng và entity không còn nguồn hợp lệ. Host có thể giữ message `visibility=public` hoặc slot/subject `public:` đã phân loại; marker không do caller tự cấp. Không tự coi việc bổ sung định danh lần đầu là đổi người rồi xóa nhu cầu công khai trước đó.
 - `runtime.set_owner(session_id, owner)` là coordinator nội bộ trong một process: kiểm quyền trước Perceive, giữa các node và trước phát phản hồi. Epoch giữ ngoài nhánh checkpoint đang chạy để commit graph không đảo ngược takeover. Lượt nhân viên nhận không gọi model; AI draft hết quyền không được gửi. Không bảo đảm điều phối đa process.
 - Runtime có bộ token hóa PII theo quy tắc: SĐT/CCCD/email và tên/địa chỉ có nhãn; không nhận diện đầy đủ PII tự do. Source/turn ID model-facing cũng được kiểm. Toàn graph có deadline cấu hình mặc định 8 giây; chưa chứng minh p95 đạt yêu cầu.
 - CLI thử tương tác truyền deadline 45 giây, có thể đổi bằng `--turn-timeout`; runtime không đổi mặc định 8 giây. Hết deadline trả Error `turn_timeout`, không làm mất thông tin phân biệt với `execution_error`. UUID chuẩn chỉ được nhận dạng là ID opaque trong metadata nguồn; PII trong nội dung/entity vẫn kiểm như cũ, source ID vẫn phải khớp nguồn thực tế.
-- Nghiệm thu thực: `scripts/smoke_thao.py --live-model` chạy model được cấu hình và CRM MCP stdio thật, kể cả graph đổi người; verified trong smoke là evidence mô phỏng nội bộ được ghi rõ. Test hành vi nằm ở `tests/test_perception.py`, `tests/test_identity.py`, `tests/test_identity_integration.py`; không lấy fixture model làm bằng chứng live.
+- Nghiệm thu lịch sử: `scripts/smoke_thao.py --live-model` đã chạy model được cấu hình và CRM MCP stdio thật, kể cả graph đổi người. Đây không phải kiểm chứng authentication; test hành vi nằm ở `tests/test_perception.py`, `tests/test_identity.py`, `tests/test_identity_integration.py`.

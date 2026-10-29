@@ -1,0 +1,82 @@
+"""Mask data before graph commits; never rewrite protocol/source identifiers."""
+from langchain_core.messages import AIMessage, RemoveMessage
+
+from ecommerce_callcenter_agent.agent.context import LLMContext
+
+
+def safe_payload(value, context: LLMContext):
+    if isinstance(value, dict):
+        return {key: safe_payload(item, context) for key, item in value.items()
+                if not str(key).startswith("_")}
+    if isinstance(value, list):
+        return [safe_payload(item, context) for item in value]
+    if isinstance(value, str) and context.trust:
+        return context.trust.vault.redact(value)
+    return value
+
+
+def safe_tool_trace(trace: dict, context: LLMContext) -> dict:
+    """Tool names are registry metadata; only arguments/results are business data."""
+    result = {"name": trace["name"], "args": safe_payload(trace["args"], context)}
+    if "result" in trace:
+        result["result"] = safe_payload(trace["result"], context)
+    return result
+
+
+def mask_crm(value, vault):
+    """Register structured CRM PII before exposing masked matches to state."""
+    kinds = {"phone": "PHONE", "customer_phone": "PHONE", "fb_id": "FB",
+             "zalo_id": "ZALO", "name": "NAME", "customer_name": "NAME",
+             "address": "ADDRESS", "email": "EMAIL"}
+    if isinstance(value, dict):
+        return {key: vault.token(item, kinds[key])
+                if key in kinds and isinstance(item, str) and item
+                else mask_crm(item, vault)
+                for key, item in value.items() if not key.startswith("_")}
+    if isinstance(value, list):
+        return [mask_crm(item, vault) for item in value]
+    return vault.redact(value) if isinstance(value, str) else value
+
+
+def check_result(update: dict, context: LLMContext) -> dict:
+    """Sanitize model/business payloads, retaining message IDs and reducer commands."""
+    result = dict(update)
+    for key in ("retrieval_context", "confirmed_slots", "pending_items", "profile_update",
+                "cart", "quote_snapshot", "handoff", "conversation_summary", "final_response"):
+        if key in result:
+            result[key] = safe_payload(result[key], context)
+    if "tool_calls" in result:
+        result["tool_calls"] = [safe_tool_trace(trace, context) for trace in result["tool_calls"]]
+    if "orchestration" in result:
+        orchestration = dict(result["orchestration"])
+        if orchestration.get("task") is not None:
+            task = orchestration["task"]
+            orchestration["task"] = {
+                "action": task["action"], "call_id": task["call_id"],
+                "arguments": safe_payload(task["arguments"], context),
+            }
+        if "last_result" in orchestration:
+            orchestration["last_result"] = safe_payload(orchestration["last_result"], context)
+        if "tool_outcomes" in orchestration:
+            orchestration["tool_outcomes"] = [{
+                "id": outcome["id"], "name": outcome["name"],
+                "payload": safe_payload(outcome["payload"], context),
+                **({"trace": safe_tool_trace(outcome["trace"], context)}
+                   if "trace" in outcome else {}),
+            } for outcome in orchestration["tool_outcomes"]]
+        result["orchestration"] = orchestration
+    if "messages" in result:
+        messages = []
+        for message in result["messages"]:
+            if isinstance(message, RemoveMessage):
+                messages.append(message)
+                continue
+            values = {"content": safe_payload(message.content, context)}
+            if isinstance(message, AIMessage):
+                values["tool_calls"] = [{**call, "args": safe_payload(call["args"], context)}
+                                        for call in message.tool_calls]
+                values["invalid_tool_calls"] = [{**call, "args": safe_payload(call["args"], context)}
+                                                for call in message.invalid_tool_calls]
+            messages.append(message.model_copy(update=values))
+        result["messages"] = messages
+    return result

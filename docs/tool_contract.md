@@ -90,7 +90,7 @@ A promotion that **has not started yet is omitted entirely** and must not be men
 `_internal_price_floor_vnd` is returned by BTC and is **stripped by the server and again by the
 client**. It must never appear in a prompt or a trace.
 
-### `crm.get_customer` → `crm_get_customer` — trusted path only
+### `crm.get_customer` → `crm_get_customer` — trusted lookup only
 
 | Argument | Type | Required | Notes |
 |---|---|---|---|
@@ -98,18 +98,16 @@ client**. It must never appear in a prompt or a trace.
 | `zalo_id` | string \| null | | |
 | `fb_id` | string \| null | | |
 
-Not offered to the model, and a call without a `TrustedContext` is refused before it reaches the
-server. Returns **one of three different shapes**, so a consumer must branch rather than index:
+Not offered to the model. The host may call CRM through the trusted lookup path; this is a data
+lookup boundary, **not authentication or evidence that a caller is the customer**. Identity
+resolution reports `unresolved`, `not_found`, `ambiguous`, `resolved`, or `error`; a unique CRM
+match resolves immediately. An ambiguous match is masked and retained for the planner, which must
+not treat it as a verified identity or select a candidate as the caller.
 
-| Case | Keys |
-|---|---|
-| not found | `{found: false}` |
-| ambiguous | `{found, ambiguous, candidates[]}` — no `name`, `phone`, `orders`, `sessions` |
-| found | `{found, ambiguous, customer_id, name, honorific, phone, identities, orders, sessions}` |
+The CRM lookup distinguishes not found, ambiguous, and unique match. Ambiguous CRM matches are
+masked and retained for planner handling; a unique match may provide data to the trusted
+identity/planning path. Neither lookup nor resolution authenticates the caller.
 
-The result is personal data and is returned unsanitised for the identity path.
-`candidates[]` carries the personal data of **several people**, so it is the highest-risk field in
-the dataset; it must never be summarised into model context.
 
 ## 3. Result and error envelope
 

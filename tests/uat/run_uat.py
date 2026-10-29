@@ -552,7 +552,7 @@ footer {{ margin-top:22px; color:var(--muted); font-size:12px }}
 <th class="num">Latency</th><th>Ghi chú</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>
 <footer>
-  BLOCKED không phải FAIL: case đó cần agent loop (issue #7) hoặc memory, chưa tồn tại.
+  BLOCKED không phải FAIL: xem nguyên nhân từng ca; runner này chưa nghiệm thu agent end-to-end hoặc memory.
   Mọi giá trị Expected lấy từ BTC oracle lúc chạy, không gõ tay. Số điện thoại đã mask.
 </footer>
 </div>

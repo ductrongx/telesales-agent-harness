@@ -24,4 +24,6 @@ async def perceive_node(state: AgentState) -> dict[str, object]:
               and m.additional_kwargs.get("visibility") != "private"]
     result = await perceive(current[0].content, recent, state["turn_id"], state["call_date"],
                             client=context.client, model=context.model)
-    return {"perception": result.model_dump(mode="json")}
+    orchestration = dict(state["orchestration"])
+    orchestration.update(step_count=orchestration["step_count"] + 1, next_action=None)
+    return {"perception": result.model_dump(mode="json"), "orchestration": orchestration}

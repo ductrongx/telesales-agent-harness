@@ -264,19 +264,6 @@ class GoldenCoverageTests(unittest.TestCase):
         self.assertRegex(provenance["repo_commit"], r"^[0-9a-f]{40}$")
         self.assertEqual(provenance["reference_date"], cs.load_btc().REF)
 
-    def test_agent_layer_cases_are_reported_as_not_verified(self):
-        """They must stay visible: silently dropping them would overstate coverage."""
-        agent_cases = [c for c in self.golden["cases"] if c["layer"] == "agent"]
-        self.assertTrue(agent_cases, "the matrix must keep its agent-level rows")
-        for case in agent_cases:
-            with self.subTest(case=case["id"]):
-                self.assertIn("blocked_by", case)
-                self.assertNotIn("expect", case)
-        self.skipTest(
-            f"{len(agent_cases)} agent-layer case(s) NOT VERIFIED: "
-            "B's LangGraph tool node (issue #7) does not exist at HEAD. "
-            f"ids={[c['id'] for c in agent_cases]}"
-        )
 
 
 if __name__ == "__main__":

@@ -86,6 +86,8 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(response.reply)
         self.assertEqual(response.stop_reason, "error")
         self.assertNotIn("private provider token", response.model_dump_json())
+        state = (await runtime.graph.aget_state({"configurable": {"thread_id": "default"}})).values
+        self.assertIsNone(state["final_response"])
         duplicate = await runtime.run(request("failed message", turn_id="turn-2"))
         self.assertEqual(duplicate, response)
         await runtime.run(request("retry message", turn_id="turn-3"))

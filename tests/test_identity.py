@@ -2,22 +2,15 @@
 import json
 import unittest
 from collections import Counter
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from ecommerce_callcenter_agent.agent.contracts import IdentityResult, PerceptionResult
-from ecommerce_callcenter_agent.identity.evidence import IdentityEvidence
+from ecommerce_callcenter_agent.agent.contracts import IdentityResult
 from ecommerce_callcenter_agent.identity.resolver import resolve_identity
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
 ROOT = Path(__file__).resolve().parents[1]
-PERCEPTION = PerceptionResult(intent="inquiry", entities=[], uncertainties=[])
-
-
-def evidence(ref="fixture-customer", session="test-session", expired=False):
-    return IdentityEvidence(session, ref, "internal_demo", datetime.now(timezone.utc)
-                            + timedelta(minutes=-1 if expired else 5))
+ 
 
 
 class CRMFixture:
@@ -25,50 +18,62 @@ class CRMFixture:
         self.data, self.ok = data, ok
         self.calls = []
 
+    async def list_tools(self):
+        # Resolver fixture publishes no planner-visible commerce tools.
+        return []
+
     async def call_tool(self, name, arguments, **kwargs):
         self.calls.append((name, arguments, kwargs))
-        if isinstance(self.data, Exception):
-            raise self.data
-        return SimpleNamespace(ok=self.ok, data=self.data)
-
+        data = self.data.pop(0) if isinstance(self.data, list) else self.data
+        if isinstance(data, Exception):
+            raise data
+        return SimpleNamespace(ok=self.ok, data=data)
 
 class ResolverTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_unknown_ambiguous_and_tool_error(self):
-        for hints, data, ok, reason in (
-            ({}, {}, True, "no_identifier"),
-            ({"fb_id": "fixture-id"}, {"found": False}, True, "not_found"),
-            ({"fb_id": "fixture-id"}, {"found": True, "ambiguous": True}, True, "multiple_candidates"),
-            ({"fb_id": "fixture-id"}, None, False, "lookup_failed"),
-            ({"fb_id": "fixture-id"}, RuntimeError("transport"), True, "lookup_failed"),
+        for hints, data, ok, status, reason in (
+            ({}, {}, True, "unresolved", "no_identifier"),
+            ({"fb_id": "fixture-id"}, {"found": False}, True, "not_found", "not_found"),
+            ({"fb_id": "fixture-id"}, {"found": True, "ambiguous": True, "candidates": [
+                {"customer_id": "c1"}, {"customer_id": "c2"}]}, True, "ambiguous", "multiple_candidates"),
+            ({"fb_id": "fixture-id"}, None, False, "error", "lookup_failed"),
+            ({"fb_id": "fixture-id"}, RuntimeError("transport"), True, "error", "lookup_failed"),
         ):
-            with self.subTest(reason=reason):
-                result = await resolve_identity(hints, PERCEPTION, None, (), CRMFixture(data, ok))
-                self.assertEqual(result.reason, reason)
-                self.assertIsNone(result.customer_ref)
+            result = await resolve_identity(hints, None, CRMFixture(data, ok))
+            self.assertEqual((result.identity_status, result.reason), (status, reason))
+            self.assertIsNone(result.customer_ref)
 
-    async def test_one_candidate_needs_real_host_evidence(self):
-        candidate = {"found": True, "customer_id": "fixture-customer",
+        candidate = {"found": True, "ambiguous": False, "customer_id": "fixture-customer",
                      "identities": {"fb_id": "fixture-id"}, "orders": [{"private": "not public"}]}
         crm = CRMFixture(candidate)
-        for items in ((), (evidence(expired=True),), ({"verified": True},), (evidence("wrong-subject"),)):
-            with self.subTest(items=type(items[0]).__name__ if items else "none"):
-                result = await resolve_identity({"fb_id": "fixture-id"}, PERCEPTION, None, items, crm)
-                self.assertEqual(result.reason, "verification_required")
-        result = await resolve_identity({"fb_id": "fixture-id"}, PERCEPTION, None, (evidence(),), crm)
-        self.assertEqual(result.identity_status, "verified")
-        self.assertNotIn("orders", result.model_dump())
-        self.assertIsNotNone(crm.calls[-1][2]["trusted_context"])
+        result = await resolve_identity({"fb_id": "fixture-id"}, None, crm)
+        self.assertEqual(result.identity_status, "resolved")
+        self.assertEqual(result.customer_ref, "fixture-customer")
+        self.assertIn("orders", result.matches[0])
 
-    async def test_conflicting_hints_and_revocation(self):
-        prior = IdentityResult(identity_status="verified", customer_ref="fixture-customer",
-                               reason="verified", pending_checks=[], identity_changed=False)
-        crm = CRMFixture({"found": False})
-        result = await resolve_identity({"fb_id": "other-id"}, PERCEPTION, prior, (), crm)
+    async def test_identifiers_intersect_and_conflict(self):
+        crm = CRMFixture([
+            {"found": True, "ambiguous": True, "candidates": [
+                {"customer_id": "c1", "name": "One"}, {"customer_id": "c2", "name": "Two"}]},
+            {"found": True, "ambiguous": False, "customer_id": "c2", "phone": "555"},
+        ])
+        result = await resolve_identity({"phone": "555", "fb_id": "id"}, None, crm)
+        self.assertEqual(result.customer_ref, "c2")
+        self.assertEqual(result.identity_status, "resolved")
+        crm = CRMFixture([
+            {"found": True, "ambiguous": False, "customer_id": "c1"},
+            {"found": True, "ambiguous": False, "customer_id": "c2"},
+        ])
+        result = await resolve_identity({"phone": "555", "fb_id": "id"}, None, crm)
+        self.assertEqual(result.reason, "conflicting_identifiers")
+
+    async def test_changed_identifiers_clear_prior_resolution(self):
+        prior = IdentityResult(identity_status="resolved", customer_ref="fixture-customer",
+            reason="resolved", identifiers={"fb_id": "old"}, matches=[{"customer_id": "fixture-customer"}],
+            identity_changed=False)
+        result = await resolve_identity({"fb_id": "other-id"}, prior, CRMFixture({"found": False}))
         self.assertTrue(result.identity_changed)
         self.assertIsNone(result.customer_ref)
-        crm.data = {"found": True, "customer_id": "fixture-customer", "identities": {"fb_id": "other"}}
-        result = await resolve_identity({"fb_id": "fixture-id"}, PERCEPTION, prior, (evidence(),), crm)
-        self.assertEqual(result.identity_status, "unverified")
 
 
 class RealCRMTests(unittest.IsolatedAsyncioTestCase):
@@ -78,16 +83,10 @@ class RealCRMTests(unittest.IsolatedAsyncioTestCase):
         shared = next(r for r in rows if counts[r["phone"]] > 1)
         unique = next(r for r in rows if counts[r["phone"]] == 1)
         async with CommerceMCPClient.from_config(ROOT / "configs/mcp.json") as crm:
-            unknown = await resolve_identity({"fb_id": "fixture-does-not-exist"}, PERCEPTION, None, (), crm)
+            unknown = await resolve_identity({"fb_id": "fixture-does-not-exist"}, None, crm)
             self.assertEqual(unknown.reason, "not_found")
-            ambiguous = await resolve_identity({"phone": shared["phone"]}, PERCEPTION, None, (), crm)
+            ambiguous = await resolve_identity({"phone": shared["phone"]}, None, crm)
             self.assertEqual(ambiguous.identity_status, "ambiguous")
-            hints = {"phone": unique["phone"]}
-            if unique.get("fb_id"):
-                hints["fb_id"] = unique["fb_id"]
-            unverified = await resolve_identity(hints, PERCEPTION, None, (), crm)
-            self.assertEqual(unverified.reason, "verification_required")
-            verified = await resolve_identity(hints, PERCEPTION, None,
-                                               (evidence(unique["customer_id"]),), crm)
-            self.assertEqual(verified.customer_ref, unique["customer_id"])
-            self.assertEqual(verified.identity_status, "verified")
+            resolved = await resolve_identity({"phone": unique["phone"]}, None, crm)
+            self.assertEqual(resolved.customer_ref, unique["customer_id"])
+            self.assertEqual(resolved.identity_status, "resolved")

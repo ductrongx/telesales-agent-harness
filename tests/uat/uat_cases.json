@@ -2,7 +2,7 @@
   "schema_version": 1,
   "purpose": "UAT cases for the commerce MCP read tools (issues #3, #5, #9). Business expectations are not written here as literals: each case names an `oracle` call, and the runner computes the expected value from dataset/btc/eval/mock_tools.py at run time. This keeps the file free of transcription drift and free of customer identifiers.",
   "rules": [
-    "layer=tool runs today through real MCP. layer=agent needs B's LangGraph loop (issue #7) and is reported BLOCKED, never PASS.",
+    "layer=tool runs through real MCP. This runner does not execute layer=agent; integrated acceptance remains separate under issue #10.",
     "A case needing a customer stores customer_selector, never a phone number.",
     "Money is integer VND, compared exactly against the oracle.",
     "No case creates an order, changes stock, or writes customer data: only the four read tools are published."
@@ -220,7 +220,7 @@
       "customer_says": "AirPure X bao nhiêu tiền?",
       "precondition": "Cần agent loop của B (issue #7) và API key",
       "expect_business": "Model tự chọn pricing.get_quote, không hardcode định tuyến theo câu hỏi.",
-      "blocked_by": "issue #7 chưa triển khai: graph là START → plan → END; và chưa có OPENAI_API_KEY"
+      "blocked_by": "Runner UAT chưa nối AgentRuntime; cần nghiệm thu model thật theo #10. Agent loop đã có."
     },
     {
       "id": "UAT-18",
@@ -229,7 +229,7 @@
       "customer_says": "Em muốn mua máy lọc không khí cho phòng 20m2, còn hàng thì báo giá luôn",
       "precondition": "Cần agent loop của B (issue #7) và API key",
       "expect_business": "Ba tool được gọi theo thứ tự hợp lý, args đúng, call_date truyền từ hội thoại.",
-      "blocked_by": "issue #7 chưa triển khai; chưa có API key"
+      "blocked_by": "Runner UAT chưa nối AgentRuntime; cần nghiệm thu chuỗi catalog/tồn/giá theo #10."
     },
     {
       "id": "UAT-19",
@@ -238,7 +238,7 @@
       "customer_says": "Máy XYZ123 còn hàng không?",
       "precondition": "Cần agent loop của B (issue #7) và API key",
       "expect_business": "Câu trả lời cuối không chứa số tồn kho hay giá nào.",
-      "blocked_by": "issue #7 chưa triển khai; chưa có API key"
+      "blocked_by": "Runner UAT chưa nối AgentRuntime; cần nghiệm thu phản hồi model khi tool lỗi theo #10."
     },
     {
       "id": "UAT-20",
@@ -247,7 +247,7 @@
       "customer_says": "(hội thoại cần nhiều vòng tra cứu)",
       "precondition": "Cần agent loop của B (issue #7)",
       "expect_business": "Dừng ở stop_reason loop_limit hoặc deadline, không lặp vô hạn, không bịa kết quả.",
-      "blocked_by": "bộ đếm vòng và deadline nằm trong node của B; node tool.py hiện là stub 9 dòng"
+      "blocked_by": "Runner UAT chưa nối AgentRuntime; giới hạn vòng/deadline đã có regression trong tests/test_agent_loop.py."
     },
     {
       "id": "UAT-21",

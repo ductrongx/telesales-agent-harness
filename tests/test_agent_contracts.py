@@ -46,29 +46,30 @@ class ContractTests(unittest.TestCase):
             with self.subTest(intent=intent), self.assertRaises(ValidationError):
                 PerceptionResult(intent=intent, entities=[], uncertainties=[])
 
-    def test_identity_ref_cannot_escape_unverified_or_ambiguous_resolution(self):
-        identity = dict(identity_status="unverified", customer_ref=None,
-                        reason="verification_required", pending_checks=[], identity_changed=False)
-        invalid = [
-            {"customer_ref": "c1"},
-            {"identity_status": "verified", "reason": "verified"},
-            {"identity_status": "verified", "customer_ref": "c1"},
-            {"identity_status": "ambiguous"},
-            {"reason": "multiple_candidates"},
-            {"reason": "identity_changed"},
-        ]
-        for patch in invalid:
+    def test_identity_result_candidate_invariants(self):
+        base = dict(identity_status="unresolved", customer_ref=None, reason="no_identifier",
+                    identifiers={}, matches=[], identity_changed=False)
+        for patch in (
+            {"identity_status": "resolved", "reason": "resolved"},
+            {"identity_status": "resolved", "customer_ref": "c1", "reason": "resolved",
+             "matches": [{"customer_id": "c2"}]},
+            {"identity_status": "ambiguous", "reason": "multiple_candidates",
+             "matches": [{"customer_id": "c1"}]},
+            {"identity_status": "not_found", "reason": "not_found",
+             "matches": [{"customer_id": "c1"}]},
+        ):
             with self.subTest(patch=patch), self.assertRaises(ValidationError):
-                IdentityResult.model_validate(identity | patch)
-        verified = IdentityResult.model_validate(identity | {
-            "identity_status": "verified", "customer_ref": "c1", "reason": "verified",
+                IdentityResult.model_validate(base | patch)
+        resolved = IdentityResult.model_validate(base | {
+            "identity_status": "resolved", "customer_ref": "c1", "reason": "resolved",
+            "matches": [{"customer_id": "c1"}],
         })
-        self.assertEqual(verified.customer_ref, "c1")
+        self.assertEqual(resolved.customer_ref, "c1")
 
     def test_response_distinguishes_absent_result_from_actual_null(self):
         response = AgentResponse(
             session_id="s1", turn_id="t1", status="completed", reply="Chưa đủ thông tin.",
-            identity_status="unverified", stop_reason="tool_error", error=None,
+            identity_status="unresolved", stop_reason="tool_error", error=None,
             tool_calls=[{"name": "catalog.search", "args": {}},
                         {"name": "catalog.search", "args": {}, "result": None}],
         )
@@ -82,7 +83,7 @@ class ContractTests(unittest.TestCase):
             })
 
     def test_staff_owned_and_failed_turns_cannot_emit_agent_reply(self):
-        base = dict(session_id="s1", turn_id="t1", reply="AI trả lời", identity_status="unverified",
+        base = dict(session_id="s1", turn_id="t1", reply="AI trả lời", identity_status="unresolved",
                     tool_calls=[], error=None)
         for status, reason in (("staff_owned", "staff_owned"), ("failed", "error")):
             with self.subTest(status=status), self.assertRaises(ValidationError):
