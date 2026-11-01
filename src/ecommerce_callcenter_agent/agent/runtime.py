@@ -285,6 +285,43 @@ class AgentRuntime:
 
         close_session(state, self.context.memory, **kwargs)
 
+    async def erase_customer(self, customer_ref: str, reason: str):
+        """Act on a verified erasure request.
+
+        Verification is the caller's: this method does not decide whether the person asking
+        is the person whose memory it is. It clears the store's rows, drops the PII vaults of
+        that customer's sessions and resets their graph checkpoints, then returns a report
+        naming what no process here can reach.
+
+        Not reachable from a conversation. The business rule is a confirmed request, and
+        wiring it to anything a model can trigger would make an erasure something a prompt
+        could cause.
+        """
+        if self.context.memory is None:
+            return None
+        from ecommerce_callcenter_agent.agent.memory import erase_customer
+
+        result = erase_customer({}, self.context.memory, customer_ref=customer_ref,
+                                reason=reason, trust_by_session=self._trust)
+        for session in result.sessions:
+            await self._forget_session(session)
+        return result
+
+    async def _forget_session(self, session_id: str) -> None:
+        """Drop the working context of one session, keeping nothing private behind.
+
+        Reuses the same invalidation an identity boundary uses, so an erasure and a speaker
+        change clear exactly the same things; a second mechanism would drift from the first.
+        """
+        config = {"configurable": {"thread_id": session_id}}
+        snapshot = await self.graph.aget_state(config)
+        if not snapshot.values:
+            return
+        state = snapshot.values
+        update = invalidate_private_context(state, state["turn_id"])
+        update["turn_results"] = {}
+        await self.graph.aupdate_state(config, update, as_node="orchestrator")
+
     async def session_state(self, session_id: str) -> dict:
         """The current checkpoint for a session, for the host to pass to close_session."""
         snapshot = await self.graph.aget_state(

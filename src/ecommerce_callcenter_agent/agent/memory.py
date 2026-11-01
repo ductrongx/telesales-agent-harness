@@ -310,6 +310,70 @@ def _patch_from(result: TurnWriteResult, state: dict) -> dict:
     return patch
 
 
+@dataclass(frozen=True)
+class ErasureResult:
+    """What an erasure removed, and what it could not reach.
+
+    ``unreachable`` is populated, not empty. Naming the copies this process cannot touch is
+    the difference between an erasure and a claim about one, and the design is explicit that
+    the strongest claim this layer may make is that its own rows are gone.
+    """
+
+    customer_ref: str
+    sessions: tuple[str, ...]
+    before: dict[str, int]
+    after: dict[str, int]
+    unreachable: tuple[str, ...]
+
+    @property
+    def store_is_clear(self) -> bool:
+        """Whether every count this store can see reached zero.
+
+        ``operation_ledger`` is excluded: its rows are redacted rather than deleted, so a
+        replayed write finds its receipt instead of resurrecting the fact, and the count that
+        matters there is how many still name the customer — which is what the report shows.
+        """
+        return all(count == 0 for count in self.after.values())
+
+
+#: Copies of a customer's data this process cannot remove, named so an erasure report cannot
+#: be mistaken for a guarantee. Each belongs to a different owner, per the design's §10.3.
+UNREACHABLE_COPIES: tuple[str, ...] = (
+    "sqlite WAL frames not yet checkpointed",
+    "database backups",
+    "exported evaluation traces and logs",
+    "LangGraph checkpoints in other processes",
+    "the CRM seed, which can re-introduce an erased customer",
+)
+
+
+def erase_customer(state: dict, services: MemoryServices, *, customer_ref: str,
+                   reason: str, trust_by_session: dict | None = None) -> ErasureResult:
+    """Erase a customer from memory and from the working state this process holds.
+
+    Three layers, because they have three different owners and only two are provable here:
+
+    1. The store's own rows, which :meth:`erase_customer` removes in one transaction.
+    2. The per-session PII vault, which holds the raw identifiers the masking tokens resolve
+       to. The design records that these vaults are never evicted and calls it a conflict
+       with the erasure commitment; an explicit erasure is exactly the moment to drop them,
+       even though a general eviction policy is still someone else's work.
+    3. Everything else, which is listed rather than claimed.
+
+    The sessions are read before the delete, since afterwards nothing says which they were.
+    """
+    if not services.enabled:
+        return ErasureResult(customer_ref, (), {}, {}, UNREACHABLE_COPIES)
+    sessions = services.store.sessions_for(customer_ref)
+    before = services.store.erasure_report(customer_ref)
+    services.store.erase_customer(customer_ref, reason)
+    for session in sessions:
+        (trust_by_session or {}).pop(session, None)
+    return ErasureResult(customer_ref, sessions, before,
+                         services.store.erasure_report(customer_ref),
+                         UNREACHABLE_COPIES)
+
+
 def close_session(state: dict, services: MemoryServices, *,
                   summary_text: str | None = None,
                   outcome: EpisodeOutcome | None = None,

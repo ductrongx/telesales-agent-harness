@@ -214,6 +214,20 @@ class MemoryStore(Protocol):
         """
 
     # ------------------------------------------------------------------ erasure
+    def sessions_for(self, customer_ref: str) -> tuple[str, ...]:
+        """This customer's session references, read before an erasure removes them.
+
+        The caller needs them to clear what this store does not own: the session's PII vault
+        and its graph checkpoint.
+        """
+
+    def erasure_report(self, customer_ref: str) -> dict[str, int]:
+        """Rows still attributable to this customer, per table.
+
+        The proof an erasure asks for. Counts rather than rows, so verifying an erasure does
+        not reproduce the data whose absence it verifies.
+        """
+
     def erase_customer(self, customer_ref: str, reason: str) -> WriteReceipt:
         """Remove a customer's memory and record that it happened.
 

@@ -751,18 +751,84 @@ class SqliteMemoryStore:
 
     # ------------------------------------------------------------------ erasure
 
+    def _delete_evidence(self, column: str, values: list[str]) -> None:
+        """Delete evidence rows by one column. Named so the two passes read as two passes."""
+        if not values:
+            return
+        placeholders = ", ".join("?" * len(values))
+        self._conn.execute(
+            f"DELETE FROM evidence_ref WHERE {column} IN ({placeholders})", values)
+
+    def sessions_for(self, customer_ref: str) -> tuple[str, ...]:
+        """Session references belonging to this customer.
+
+        Read *before* an erasure, because afterwards there is nothing left to read them from,
+        and the caller needs them to clear what lives outside this store: the session's PII
+        vault and its graph checkpoint.
+        """
+        rows = self._conn.execute(
+            "SELECT DISTINCT business_session_ref FROM episode WHERE customer_ref = ?",
+            (customer_ref,)).fetchall()
+        return tuple(row["business_session_ref"] for row in rows)
+
+    def erasure_report(self, customer_ref: str) -> dict[str, int]:
+        """What is still attributable to this customer, per table.
+
+        The design asks for an erasure provable with a query; this is that query. It counts
+        rather than returns rows, so verifying an erasure does not reproduce the data whose
+        absence it is verifying.
+        """
+        counts: dict[str, int] = {}
+        for table in ("profile_fact", "episode", "journey", "quote_history",
+                      "commerce_reference", "episode_event"):
+            counts[table] = self._conn.execute(
+                f"SELECT count(*) AS n FROM {table} WHERE customer_ref = ?",
+                (customer_ref,)).fetchone()["n"]
+        counts["evidence_ref"] = self._conn.execute(
+            "SELECT count(*) AS n FROM evidence_ref WHERE source_session_ref IN "
+            "(SELECT business_session_ref FROM episode WHERE customer_ref = ?)",
+            (customer_ref,)).fetchone()["n"]
+        counts["operation_ledger"] = self._conn.execute(
+            "SELECT count(*) AS n FROM operation_ledger WHERE customer_ref = ?",
+            (customer_ref,)).fetchone()["n"]
+        return counts
+
     def erase_customer(self, customer_ref: str, reason: str) -> WriteReceipt:
         """Remove the rows this store owns, and record exactly that much.
 
-        ``verification_status`` is set to ``rows_removed`` rather than anything stronger. WAL
-        frames, backups, derived indexes and the CRM seed are outside this store, so claiming
-        physical erasure here would be claiming something this code cannot see.
+        Covers what the design names: facts, episodes, events, quotes, commerce references,
+        journeys, **and the evidence excerpts**, which the first version of this method left
+        behind. An evidence row holds a quote of what the customer said, so leaving one is
+        leaving the conversation.
+
+        ``operation_ledger`` is **redacted rather than deleted**, a deliberate deviation from
+        the design's wording. Deleting those rows removes the only record that an operation
+        already happened, so a replayed write would be re-created from scratch and resurrect
+        the erased fact. Redaction keeps that protection, since a replay then finds its
+        receipt and writes nothing, while removing the link to the person, which is what the
+        requirement is for.
+
+        ``verification_status`` stays ``rows_removed`` rather than anything stronger. WAL
+        frames, backups, derived indexes, exported traces and the CRM seed are outside this
+        store, so claiming physical erasure here would claim something this code cannot see.
         """
-        marker_id = f"del-{customer_ref}-{datetime.now().timestamp():.0f}"
+        # Microseconds, because two erasure requests in the same second are still two
+        # requests and each one is its own record of what was asked for and when.
+        marker_id = f"del-{customer_ref}-{datetime.now().timestamp():.6f}"
         with self._write_transaction():
             episodes = [row["episode_id"] for row in self._conn.execute(
                 "SELECT episode_id FROM episode WHERE customer_ref = ?",
                 (customer_ref,)).fetchall()]
+            sessions = [row["business_session_ref"] for row in self._conn.execute(
+                "SELECT DISTINCT business_session_ref FROM episode "
+                "WHERE customer_ref = ?", (customer_ref,)).fetchall()]
+            # Collected before the facts go: fact_evidence cascades away with them, and after
+            # that nothing links an evidence row to the customer any more.
+            evidence_ids = [row["evidence_id"] for row in self._conn.execute(
+                "SELECT DISTINCT e.evidence_id FROM evidence_ref AS e "
+                "JOIN fact_evidence AS fe ON fe.evidence_id = e.evidence_id "
+                "JOIN profile_fact AS f ON f.fact_id = fe.fact_id "
+                "WHERE f.customer_ref = ?", (customer_ref,)).fetchall()]
             self._conn.execute(
                 "UPDATE profile_fact SET supersedes_fact_id = NULL, "
                 "superseded_by_fact_id = NULL WHERE customer_ref = ?", (customer_ref,))
@@ -777,6 +843,27 @@ class SqliteMemoryStore:
                           "episode", "journey"):
                 self._conn.execute(f"DELETE FROM {table} WHERE customer_ref = ?",
                                    (customer_ref,))
+            # After the facts, so fact_evidence no longer references these rows. Both routes
+            # are needed: a quote reached through a surviving fact, and one recorded against
+            # a session whose fact was superseded away earlier.
+            self._delete_evidence("evidence_id", evidence_ids)
+            self._delete_evidence("source_session_ref", sessions)
+            # ``commit_status`` becomes ``rejected`` rather than staying ``committed``, for
+            # two reasons that happen to agree. A receipt may only claim a commit if it can
+            # name the record and revision, and both are being removed; and for the only
+            # caller that reads this row — a replay asking "did my write land?" — the honest
+            # answer after an erasure is that the write will not be honoured. The operation
+            # stays on record, so the replay still writes nothing.
+            #
+            # ``record_id`` goes too, although it is only a hash. It is derived from the
+            # customer, the key and the value, so keeping it would let someone confirm that a
+            # given person stated a given value by recomputing it.
+            self._conn.execute(
+                "UPDATE operation_ledger SET customer_ref = NULL, write_key = NULL, "
+                "record_id = NULL, revision = NULL, superseded_id = NULL, "
+                "btc_call_ref = NULL, btc_turn_ordinal = NULL, "
+                "commit_status = 'rejected', reason_code = 'erased' "
+                "WHERE customer_ref = ?", (customer_ref,))
             self._conn.execute(
                 """INSERT INTO deletion_marker (
                        marker_id, customer_ref, scope, requested_at, effective_at,

@@ -1,6 +1,6 @@
 # Phát hiện về bộ chấm — cần quyết định của mentor / BTC
 
-> Owner: Lan (@nttuyetlan) · Đối chiếu tại HEAD `8a90da2` + PR-10
+> Owner: Lan (@nttuyetlan) · Đối chiếu tại HEAD `538d213` + PR-09
 > Phát hiện trong lúc triển khai adapter đánh giá, **không** phải trong lúc thiết kế.
 > Mỗi mục dưới đây đã có test khóa lại hành vi hiện tại, nên nếu BTC trả lời khác thì
 > chỗ cần sửa đã được chỉ sẵn.
@@ -126,6 +126,85 @@ tế**. Một chỉ số tự làm đẹp khi detector yếu thì không phải 
 Chỗ cần sửa đã có địa chỉ: [CD-03](DESIGN_MEMORY.md) — `TraceProjection` typed trên
 `AgentResponse`. Owner: Runtime + Orchestrator + Evaluation. Khi nào field đó có,
 `evaluation/trace.py` chỉ cần bỏ hai dòng trong `UNMEASURED` và điền từ nguồn.
+
+---
+
+## EF-05 — `lifecycle_status = 'stale'` có trong schema nhưng không có gì ghi nó
+
+**Trạng thái: chủ ý, đã có test khóa. Nêu ra để không ai tưởng nó đang hoạt động.**
+
+Freshness được quyết **lúc đọc**, so với `call_date` của request (`ProfileFact.is_fresh_at`).
+Đó là điều kiện để một kịch bản phát lại cho ra cùng kết quả bất kể hôm nay là ngày nào — nếu
+trạng thái được ghi sẵn vào hàng thì câu trả lời của brief sẽ phụ thuộc vào việc một tiến
+trình nền đã chạy hay chưa.
+
+Hệ quả: cột `lifecycle_status` **có** giá trị `stale` trong CHECK constraint, nhưng trong toàn
+bộ hệ thống hiện tại **không có đường nào ghi nó**. Nó để dành cho pipeline B (consolidation),
+vốn **tắt trong lúc đánh giá** theo thiết kế.
+
+Một cột trông như có thẩm quyền mà không có là thứ dễ gây nhầm, nên có hai thứ khóa lại:
+
+| | Ở đâu |
+|---|---|
+| Test khẳng định không hàng nào có `lifecycle_status` khác `active` | `test_hardening.py::test_nothing_in_this_system_writes_the_stale_lifecycle` |
+| `RecallEngine.freshness_audit()` — báo hàng nào một consolidation pass **sẽ** đánh dấu, **không** đánh dấu | `memory/recall.py` |
+
+`freshness_audit` là read-only có chủ ý. Nếu nó ghi, brief sẽ trả lời khác nhau tuỳ theo audit
+đã chạy hay chưa — đúng thứ mà phân loại-lúc-đọc tồn tại để ngăn. Có test cho cả điều đó.
+
+Khi nào pipeline B được bật, chỗ cần sửa đã có địa chỉ: `freshness_audit` đổi từ "báo" sang
+"ghi", và test trên sẽ fail để nhắc rằng hành vi đã đổi.
+
+---
+
+## EF-06 — Xoá: ba mức, hai mức chứng minh được
+
+**Trạng thái: đã triển khai mức 1–2. Mức 3 vẫn là của owner Storage/Security.**
+
+`erase_customer` nay xoá đủ những gì §10.3 kể tên, gồm cả **`evidence_ref`** mà bản đầu của
+tôi bỏ sót — một hàng evidence giữ **nguyên văn trích dẫn lời khách**, nên để lại nó là để lại
+cuộc hội thoại. `AgentRuntime.erase_customer` xoá thêm hai thứ nằm ngoài store: **PII vault**
+của các phiên thuộc khách đó, và **checkpoint** của các phiên đó.
+
+### Một lệch khỏi tài liệu, có chủ ý
+
+§10.3 ghi "xoá … `operation_ledger` của `customer_ref`". Tôi **redact thay vì xoá**, vì xoá
+chính là thứ mở ra một lỗ:
+
+| | Xoá hàng ledger | Redact hàng ledger |
+|---|---|---|
+| Replay một write cũ | Không tìm thấy receipt → **ghi lại từ đầu → fact sống lại** | Tìm thấy receipt → không ghi gì |
+| Hàng còn chỉ vào người | Không | Không — `customer_ref`, `write_key`, `record_id`, `revision`, `btc_call_ref` đều `NULL` |
+
+`record_id` cũng bị bỏ dù chỉ là một hash: nó dẫn xuất từ `(customer, key, value,
+confirmation, turn)`, nên giữ lại sẽ cho phép xác nhận "người X có nói giá trị V" bằng cách
+tính lại hash.
+
+`commit_status` chuyển thành `rejected` + `reason_code='erased'`. Hai lý do trùng nhau: một
+receipt chỉ được phép khai `committed` nếu nêu được record và revision, mà cả hai đang bị bỏ;
+và với người đọc duy nhất của hàng đó — một replay hỏi "write của tôi có vào chưa?" — câu trả
+lời trung thực sau khi xoá là **sẽ không được thực hiện**.
+
+### Vẫn không tuyên bố gì hơn mức 2
+
+`ErasureResult.unreachable` **được điền**, không để rỗng:
+
+- WAL frame chưa checkpoint
+- backup của database
+- trace/log đánh giá đã xuất
+- LangGraph checkpoint ở tiến trình khác
+- **CRM seed, vốn có thể nạp lại người đã xoá**
+
+`verification_status` của `deletion_marker` giữ `rows_removed`, không bao giờ là
+`externally_verified`. Và `architecture.md §3` cấm sửa seed BTC, nên mục cuối trong danh sách
+trên **không có đường giải quyết trong phạm vi này** — cần owner riêng, đúng như §10.3 đã ghi.
+
+### Chưa làm: evict vault theo thời gian
+
+§10.3 ghi `AgentRuntime._trust` không bao giờ bị evict → vault giữ raw PII sống suốt tiến
+trình. Một **yêu cầu xoá tường minh** nay có dọn vault của khách đó. Nhưng **chính sách evict
+chung** (theo TTL, theo phiên kết thúc) vẫn chưa có và vẫn thuộc Runtime/Security — một khách
+không yêu cầu xoá thì vault của họ vẫn sống tới khi tiến trình chết.
 
 ---
 

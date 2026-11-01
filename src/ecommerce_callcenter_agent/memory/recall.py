@@ -173,6 +173,38 @@ class RecallEngine:
                       limit: int = BRIEF_JOURNEY_LIMIT) -> tuple[Journey, ...]:
         return self._episodes.open_journeys(customer_ref, limit=limit)
 
+    def freshness_audit(self, customer_ref: str) -> tuple[dict, ...]:
+        """Rows whose stored lifecycle disagrees with what the business date implies.
+
+        Read-only, and it exists because of an honest gap: ``lifecycle_status`` can be
+        ``stale`` but nothing in this system ever sets it. Freshness is decided at read time
+        against ``call_date``, which is what makes a replayed scenario reproducible, so the
+        stored flag is redundant for reading and is reserved for the consolidation pipeline
+        that is deliberately off during evaluation.
+
+        That leaves a column that looks authoritative and is not. This method is how the gap
+        stays visible: it reports which rows a consolidation pass *would* mark, without
+        marking them. Rewriting them here would change what a brief says depending on whether
+        an audit had run, which is the one thing read-time classification prevents.
+        """
+        findings = []
+        for fact in self._store.load_profile(ProfileQuery(
+                customer_ref=customer_ref, call_date=self._clock.call_date,
+                include_lifecycle=frozenset({LifecycleStatus.ACTIVE,
+                                             LifecycleStatus.STALE}))):
+            implied = ("stale" if not fact.is_fresh_at(self._clock.call_date)
+                       else "active")
+            if str(fact.lifecycle_status) != implied:
+                findings.append({
+                    "fact_id": fact.fact_id,
+                    "canonical_key": fact.canonical_key,
+                    "stored_lifecycle": str(fact.lifecycle_status),
+                    "implied_by_call_date": implied,
+                    "valid_until": fact.valid_until.isoformat()
+                    if fact.valid_until else None,
+                })
+        return tuple(findings)
+
     def manifest_for(self, view: ProfileView,
                      slots: Iterable[str] | None = None) -> tuple[RecalledFact, ...]:
         """The facts a turn actually used, which is what ``facts_used`` is projected from.

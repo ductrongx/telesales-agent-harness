@@ -274,6 +274,71 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(brief["last_session"]["outcome"], "hen_goi_lai")
         self.assertIn("room_area_m2", brief["must_not_ask"])
 
+    # ------------------------------------------------------------------ erasure
+
+    async def test_erasure_clears_the_store_the_vault_and_the_checkpoint(self):
+        """Three layers with three owners; the first two are provable here."""
+        client = SpeakingClient("Dạ em ghi nhận ạ.",
+                                entities=[{"name": "room_area_m2", "value": 22,
+                                           "source_text": "phòng em 22 mét vuông"}])
+        runtime = self.runtime(client, crm=ResolvingCRM())
+        await runtime.run(ask("phòng em 22 mét vuông"))
+        runtime.close_session(
+            await runtime.session_state("sess-mem"),
+            summary_text="Khách hỏi điều hòa cho phòng ngủ 22m2, hẹn gọi lại sau.",
+            outcome=EpisodeOutcome.HEN_GOI_LAI)
+
+        # The vault holds the raw number the mask token resolves to.
+        self.assertIn("sess-mem", runtime._trust)
+        self.assertEqual(runtime._trust["sess-mem"].vault.resolve("[[PHONE_1]]", "PHONE"),
+                         PHONE)
+
+        result = await runtime.erase_customer(CUSTOMER, "customer request")
+        self.assertTrue(result.store_is_clear)
+        self.assertEqual(result.sessions, ("sess-mem",))
+        self.assertNotIn("sess-mem", runtime._trust)
+
+        state = await runtime.session_state("sess-mem")
+        self.assertIsNone(state["retrieval_context"]["profile"]["customer_ref"])
+        self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
+        self.assertEqual(state["turn_results"], {})
+
+    async def test_the_erased_customer_is_a_new_customer_on_the_next_call(self):
+        """§6.2: after an erasure the next contact is treated as a new customer."""
+        client = SpeakingClient("Dạ em ghi nhận ạ.", "Dạ em xin nghe ạ.",
+                                entities=[{"name": "room_area_m2", "value": 22,
+                                           "source_text": "phòng em 22 mét vuông"}])
+        runtime = self.runtime(client, crm=ResolvingCRM())
+        await runtime.run(ask("phòng em 22 mét vuông"))
+        await runtime.erase_customer(CUSTOMER, "customer request")
+
+        brief = self.services.recall_engine(CALL_DATE).call_brief(
+            customer_ref=CUSTOMER, customer_phone=PHONE)
+        self.assertFalse(brief["is_returning"])
+        self.assertEqual(brief["n_previous_sessions"], 0)
+        self.assertIsNone(brief["last_session"])
+        self.assertEqual(brief["must_not_ask"], [])
+
+    async def test_erasure_reports_what_no_process_here_can_reach(self):
+        runtime = self.runtime(SpeakingClient("ok"), crm=ResolvingCRM())
+        await runtime.run(ask("chào em"))
+        result = await runtime.erase_customer(CUSTOMER, "customer request")
+        self.assertGreaterEqual(len(result.unreachable), 4)
+
+    async def test_erasure_without_memory_configured_does_nothing_and_says_so(self):
+        runtime = self.runtime(SpeakingClient("ok"), memory=None)
+        self.assertIsNone(await runtime.erase_customer(CUSTOMER, "customer request"))
+
+    async def test_erasure_leaves_another_sessions_vault_alone(self):
+        client = SpeakingClient("Dạ em ghi nhận ạ.", "Dạ em xin nghe ạ.",
+                                entities=[{"name": "room_area_m2", "value": 22,
+                                           "source_text": "phòng em 22 mét vuông"}])
+        runtime = self.runtime(client, crm=ResolvingCRM())
+        await runtime.run(ask("phòng em 22 mét vuông", session_id="sess-a"))
+        await runtime.run(ask("chào em", session_id="sess-other", turn_id="turn-9"))
+        await runtime.erase_customer(CUSTOMER, "customer request")
+        self.assertIn("sess-other", runtime._trust)
+
     async def test_an_unidentified_session_closes_as_an_orphan(self):
         runtime = self.runtime(SpeakingClient("Dạ em chưa rõ ạ."))
         await runtime.run(ask("cho em hỏi", session_id="sess-amb", identifiers={}))
