@@ -195,6 +195,14 @@ class MemoryStore(Protocol):
     def load_commerce_refs(self, customer_ref: str) -> tuple[CommerceReference, ...]:
         ...
 
+    def load_write_projections(self, operation_ids: tuple[str, ...]) -> tuple[dict, ...]:
+        """Rows carrying what a BTC trace entry needs, for committed writes only.
+
+        The trace records what memory holds, so a conflict or a refusal must not appear in
+        it. The locator and the turn ordinal come back separate, to be joined into
+        ``"call_1#turn3"`` exactly once at projection time.
+        """
+
     def count_prior_sessions(self, customer_ref: str) -> int:
         """Distinct prior logical sessions, for ``CallBrief.n_previous_sessions``.
 

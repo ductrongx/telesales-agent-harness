@@ -697,6 +697,33 @@ class SqliteMemoryStore:
                 provenance=_provenance_from_row(row), observed_at=row["observed_at"])
             for row in rows)
 
+    def load_write_projections(self, operation_ids: tuple[str, ...]) -> tuple[dict, ...]:
+        """Everything a BTC trace entry needs, for the writes named by these operations.
+
+        Joined here rather than assembled by the caller because the pieces live in two
+        tables on purpose: the ledger holds the trace locator and the turn ordinal as
+        separate columns, and the fact holds the key and value. Storing the joined
+        ``"call_1#turn3"`` string would invite joining it a second time.
+
+        Only committed writes are returned. A conflict or a refusal has no place in
+        ``memory_writes``: the trace records what memory now holds, not what was attempted.
+        """
+        if not operation_ids:
+            return ()
+        placeholders = ", ".join("?" * len(operation_ids))
+        rows = self._conn.execute(
+            f"""SELECT l.operation_id, l.op, l.customer_ref, l.btc_call_ref,
+                       l.btc_turn_ordinal, l.record_id, l.revision,
+                       f.btc_export_key, f.canonical_key, f.value_json,
+                       f.confirmation_status
+                  FROM operation_ledger AS l
+                  LEFT JOIN profile_fact AS f ON f.fact_id = l.record_id
+                 WHERE l.operation_id IN ({placeholders})
+                   AND l.commit_status = 'committed'
+                 ORDER BY l.recorded_at, l.operation_id""",
+            operation_ids).fetchall()
+        return tuple(dict(row) for row in rows)
+
     def count_prior_sessions(self, customer_ref: str) -> int:
         """Distinct sessions, not events and not BTC call locators.
 
