@@ -158,7 +158,31 @@ class MemoryStore(Protocol):
     def load_episodes(self, query: EpisodeQuery) -> tuple[Episode, ...]:
         ...
 
+    def load_episode_by_session(self, business_session_ref: str) -> Episode | None:
+        """The episode for one session. ``None`` when identity never resolved.
+
+        One session is one episode, so this is a lookup rather than a search; a session
+        without a verified subject has no episode at all, only an orphan record.
+        """
+
     def load_events(self, episode_ids: tuple[str, ...]) -> tuple[EpisodeEvent, ...]:
+        ...
+
+    def next_event_seq(self, episode_id: str) -> int:
+        """The next ordinal for an episode's event log.
+
+        Deliberately not held under the write lock: two writers may read the same number and
+        the unique index on ``(episode_id, seq)`` refuses the second, which the caller
+        retries. Serialising every append behind one sequence costs more than the ordering is
+        worth.
+        """
+
+    def record_orphan(self, business_session_ref: str, *, channel: str, call_date: str,
+                      identity_status_final: str, candidate_count: int,
+                      turn_count: int) -> None:
+        """Record that a session ended with no identified caller, and nothing about them."""
+
+    def load_orphan(self, business_session_ref: str) -> dict | None:
         ...
 
     def load_journeys(self, customer_ref: str,

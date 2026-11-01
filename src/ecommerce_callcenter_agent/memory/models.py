@@ -244,6 +244,19 @@ class Provenance(MemoryModel):
                 and self.tool_outcome is ToolOutcome.COMMITTED)
 
 
+def turn_ordinal(source_turn_ref: str | None) -> int | None:
+    """The turn number inside a reference like ``turn3``, or ``None``.
+
+    The trace assembles ``call_1#turn3`` from this number, so a guess here points a grader at
+    the wrong turn. Returning ``None`` when the reference is not in that shape is the honest
+    answer: ``crm_historical`` has no turn at all.
+    """
+    if not source_turn_ref:
+        return None
+    digits = "".join(char for char in source_turn_ref if char.isdigit())
+    return int(digits) if digits else None
+
+
 class BusinessTime(MemoryModel):
     """Four distinct instants. ``recorded_at`` is for audit and never drives a decision.
 

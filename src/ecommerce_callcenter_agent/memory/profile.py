@@ -32,6 +32,7 @@ from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.keys import KeySpec
 from ecommerce_callcenter_agent.memory.models import (
     BusinessTime, ConfirmationStatus, LifecycleStatus, ProfileFact, Provenance, WriteOp,
+    turn_ordinal,
 )
 from ecommerce_callcenter_agent.memory.store import MemoryStore, ProfileQuery, WriteCommand
 
@@ -234,7 +235,7 @@ class ProfileService:
             operation_id=operation_id, op=WriteOp.CREATE, customer_ref=customer_ref,
             write_key=fact.write_key, profile_fact=fact, evidence=evidence,
             btc_call_ref=btc_call_ref,
-            btc_turn_ordinal=_turn_ordinal(provenance.source_turn_ref)))
+            btc_turn_ordinal=turn_ordinal(provenance.source_turn_ref)))
 
     def _revise(self, op: WriteOp, spec: KeySpec, customer_ref: str, value: Any,
                 confirmation_status: ConfirmationStatus, provenance: Provenance,
@@ -248,7 +249,7 @@ class ProfileService:
             write_key=fact.write_key, profile_fact=fact, evidence=evidence,
             expected_revision=current.revision, supersedes_fact_id=current.fact_id,
             btc_call_ref=btc_call_ref,
-            btc_turn_ordinal=_turn_ordinal(provenance.source_turn_ref)),
+            btc_turn_ordinal=turn_ordinal(provenance.source_turn_ref)),
             current=current)
 
     def _build_fact(self, spec: KeySpec, customer_ref: str, value: Any,
@@ -297,15 +298,3 @@ def _declared_type(value: Any) -> str:
     if isinstance(value, str):
         return "string"
     return type(value).__name__
-
-
-def _turn_ordinal(source_turn_ref: str | None) -> int | None:
-    """Extract the turn number from a reference like ``turn3``.
-
-    Returns ``None`` rather than guessing when the reference is not in that shape: the trace
-    assembles ``call_1#turn3`` from this number, and an invented one points at the wrong turn.
-    """
-    if not source_turn_ref:
-        return None
-    digits = "".join(char for char in source_turn_ref if char.isdigit())
-    return int(digits) if digits else None

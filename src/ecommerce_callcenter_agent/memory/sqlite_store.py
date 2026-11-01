@@ -38,7 +38,7 @@ from ecommerce_callcenter_agent.memory.store import (
 
 #: The schema version this build understands. A database ahead of it is not opened: a newer
 #: writer may have added a constraint this code does not know how to satisfy.
-SUPPORTED_SCHEMA_VERSION = 1
+SUPPORTED_SCHEMA_VERSION = 2
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
@@ -469,6 +469,50 @@ class SqliteMemoryStore:
             revision=row["revision"], superseded_id=row["superseded_id"],
             reason_code=row["reason_code"])
 
+    def next_event_seq(self, episode_id: str) -> int:
+        """The next ordinal for this episode's event log.
+
+        Read outside the write transaction, so two writers appending to one episode can
+        compute the same number. The unique index on ``(episode_id, seq)`` is what stops them
+        both landing it, and the caller re-reads and retries on that refusal; a sequence held
+        under the write lock would serialise every append behind the slowest one.
+        """
+        row = self._conn.execute(
+            "SELECT coalesce(max(seq), 0) AS top FROM episode_event WHERE episode_id = ?",
+            (episode_id,)).fetchone()
+        return row["top"] + 1
+
+    def record_orphan(self, business_session_ref: str, *, channel: str, call_date: str,
+                      identity_status_final: str, candidate_count: int,
+                      turn_count: int) -> None:
+        """Record that a session ended without an identified caller.
+
+        Carries no customer reference and no turn content: the only question it exists to
+        answer is how often identification fails and in which way. Replacing an existing row
+        for the same session rather than erroring, because a sweeper may close the same
+        abandoned session twice.
+        """
+        with self._write_transaction():
+            self._conn.execute(
+                """INSERT INTO orphan_episode (
+                       business_session_ref, channel, call_date, identity_status_final,
+                       candidate_count, turn_count, recorded_at)
+                   VALUES (?,?,?,?,?,?,?)
+                   ON CONFLICT(business_session_ref) DO UPDATE SET
+                       identity_status_final = excluded.identity_status_final,
+                       candidate_count = excluded.candidate_count,
+                       turn_count = excluded.turn_count,
+                       recorded_at = excluded.recorded_at""",
+                (business_session_ref, channel, call_date, identity_status_final,
+                 candidate_count, turn_count,
+                 datetime.now().isoformat(timespec="seconds")))
+
+    def load_orphan(self, business_session_ref: str) -> dict | None:
+        row = self._conn.execute(
+            "SELECT * FROM orphan_episode WHERE business_session_ref = ?",
+            (business_session_ref,)).fetchone()
+        return dict(row) if row is not None else None
+
     def record_admission(self, audit_id: str, candidate_id: str, decision: str,
                          reason_code: str, *, business_session_ref: str | None = None,
                          source_turn_ref: str | None = None,
@@ -562,6 +606,19 @@ class SqliteMemoryStore:
             opened_at=row["opened_at"], closed_at=row["closed_at"],
             close_mode=row["close_mode"], summary_model=row["summary_model"],
             prompt_version=row["prompt_version"])
+
+    def load_episode_by_session(self, business_session_ref: str) -> Episode | None:
+        """The episode for one session, open or closed.
+
+        Returns ``None`` for a session whose caller was never identified: such a session has
+        no episode by design, only an ``orphan_episode`` row.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM episode WHERE business_session_ref = ?",
+            (business_session_ref,)).fetchone()
+        if row is None or row["customer_ref"] is None:
+            return None
+        return self._episode_from_row(row)
 
     def load_events(self, episode_ids: tuple[str, ...]) -> tuple[EpisodeEvent, ...]:
         if not episode_ids:
