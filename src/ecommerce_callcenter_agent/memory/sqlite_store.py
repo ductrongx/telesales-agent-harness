@@ -521,10 +521,15 @@ class SqliteMemoryStore:
 
         A candidate rejected before identity is resolved has no subject, and one rejected for
         carrying forbidden data must not have its value stored in order to explain why.
+
+        Idempotent on ``audit_id``, which the caller derives from the candidate and the
+        reason. A replayed turn is refused again for the same reason, and one refusal is the
+        honest count: a row per retry would turn a retry loop into an apparent flood of
+        policy violations.
         """
         with self._write_transaction():
             self._conn.execute(
-                """INSERT INTO admission_audit (
+                """INSERT OR IGNORE INTO admission_audit (
                        audit_id, candidate_id, business_session_ref, source_turn_ref,
                        canonical_key, decision, reason_code, recorded_at)
                    VALUES (?,?,?,?,?,?,?,?)""",

@@ -187,6 +187,30 @@ BTC_CARRY_OVER_KEYS: frozenset[str] = frozenset({
 })
 
 
+def declared_type(value: object) -> str:
+    """This registry's type name for a Python value.
+
+    ``bool`` is tested before ``int`` because it subclasses it. Without that order every
+    boolean reports as an integer, ``has_children`` never matches its spec, and the mismatch
+    surfaces as a storage refusal far from the cause.
+
+    An unrecognised type returns its Python name, which will not match any spec. That is the
+    point: it fails the comparison instead of being coerced into the nearest allowed type,
+    because a quoted price coerced to an integer is a wrong claim rather than a type error.
+    """
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, date):
+        return "date"
+    return type(value).__name__
+
+
 def spec_for_canonical(canonical_key: str) -> KeySpec | None:
     return BY_CANONICAL.get(canonical_key)
 

@@ -145,7 +145,7 @@ class ProfileService:
             return ProfileDecision(WriteOp.REJECT, "inferred_value")
         if not keys.accepts_source(spec, provenance.source_kind):
             return ProfileDecision(WriteOp.REJECT, "source_kind_not_allowed")
-        if _declared_type(value) != spec.value_type:
+        if keys.declared_type(value) != spec.value_type:
             return ProfileDecision(WriteOp.REJECT, "value_type_mismatch")
 
         current = self.current_fact(customer_ref, canonical_key)
@@ -281,20 +281,3 @@ class ProfileService:
             evidence_refs=tuple(item["evidence_id"] for item in evidence),
             write_key=write_key,
             registry_version=keys.REGISTRY_VERSION)
-
-
-def _declared_type(value: Any) -> str:
-    """The registry's type name for a Python value.
-
-    ``bool`` is tested before ``int`` because it is a subclass of it; without that order every
-    boolean would be reported as an integer and ``has_children`` would never match its spec.
-    """
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, dict):
-        return "object"
-    if isinstance(value, str):
-        return "string"
-    return type(value).__name__
