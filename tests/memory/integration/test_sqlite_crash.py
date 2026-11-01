@@ -65,7 +65,12 @@ time.sleep(60)
 
 class CrashSafetyTests(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
+        # ignore_cleanup_errors because these tests kill a process that holds the database
+        # file on purpose. Windows releases the handle a moment after the process dies, so
+        # the directory removal can lose a race it has no reason to win: the assertions have
+        # already run, and a lingering handle from a process we shot is not a leak worth
+        # failing a suite over. Our own connections are still closed explicitly below.
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self._tmp.cleanup)
         self.path = Path(self._tmp.name) / "memory.sqlite3"
 

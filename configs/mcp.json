@@ -35,6 +35,60 @@
           "visibility": "model_safe"
         }
       }
+    },
+    "memory": {
+      "transport": "stdio",
+      "command": "${PYTHON}",
+      "args": [
+        "-m",
+        "ecommerce_callcenter_agent.mcp_servers.memory_server"
+      ],
+      "cwd": "src",
+      "env": {
+        "MEMORY_DB_PATH": ""
+      },
+      "description": "Long-term memory (Profile, Episodic, Journey) over stdio. Every tool is trusted-only.",
+      "notes": [
+        "ALL eight tools are visibility=trusted. Each takes a customer_ref and acts on that person's memory, so a model able to call them could read or write someone else's; none appears in a model's tool list.",
+        "CD-01B: this server does NOT authenticate its caller at M1. It believes the customer_ref it is given. Authorization lives in the harness, because admission needs session trust (the PII vault and the resolved identity) which exists only in the harness process and never crosses an MCP call. See docs/DESIGN_MEMORY.md 7.1.",
+        "MEMORY_DB_PATH must be set to the SQLite file. It has no default: a server that created its own empty database would look exactly like a customer with no history.",
+        "The harness itself does NOT use this server. It holds the store in process, which is faster and avoids having to trust a caller-supplied customer_ref. This server exists for callers outside that process.",
+        "stdout carries JSON-RPC only; set MEMORY_MCP_LOG_LEVEL to change stderr log level."
+      ],
+      "tools": {
+        "memory_read_profile": {
+          "business_name": "memory.read_profile",
+          "visibility": "trusted"
+        },
+        "memory_read_brief": {
+          "business_name": "memory.read_brief",
+          "visibility": "trusted"
+        },
+        "memory_write_fact": {
+          "business_name": "memory.write_fact",
+          "visibility": "trusted"
+        },
+        "memory_open_episode": {
+          "business_name": "memory.open_episode",
+          "visibility": "trusted"
+        },
+        "memory_append_event": {
+          "business_name": "memory.append_event",
+          "visibility": "trusted"
+        },
+        "memory_close_episode": {
+          "business_name": "memory.close_episode",
+          "visibility": "trusted"
+        },
+        "memory_receipt": {
+          "business_name": "memory.receipt",
+          "visibility": "trusted"
+        },
+        "memory_erase": {
+          "business_name": "memory.erase",
+          "visibility": "trusted"
+        }
+      }
     }
   }
 }
