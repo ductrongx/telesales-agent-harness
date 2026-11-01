@@ -164,6 +164,15 @@ class RecallEngine:
             return "stale"
         return "usable" if fact.is_fresh_at(self._clock.call_date) else "stale"
 
+    def recent_episodes(self, customer_ref: str,
+                        limit: int = BRIEF_EPISODE_LIMIT) -> tuple[Episode, ...]:
+        """The episode window the brief reads, newest first."""
+        return self._episodes.recent_episodes(customer_ref, limit=limit)
+
+    def open_journeys(self, customer_ref: str,
+                      limit: int = BRIEF_JOURNEY_LIMIT) -> tuple[Journey, ...]:
+        return self._episodes.open_journeys(customer_ref, limit=limit)
+
     def manifest_for(self, view: ProfileView,
                      slots: Iterable[str] | None = None) -> tuple[RecalledFact, ...]:
         """The facts a turn actually used, which is what ``facts_used`` is projected from.

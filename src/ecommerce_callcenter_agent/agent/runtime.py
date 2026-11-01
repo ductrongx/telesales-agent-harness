@@ -26,10 +26,13 @@ from ecommerce_callcenter_agent.guardrails.output import mask_output, owner_deci
 
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
-                 turn_timeout: float = 8.0) -> None:
+                 memory=None, turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
         self.graph = build_graph(self.checkpointer)
-        self.context = LLMContext(client=client, model=model, crm_client=crm_client)
+        # memory defaults to None: an agent with no long-term memory is the evaluation's
+        # baseline condition, so it must be the default rather than a disabled special case.
+        self.context = LLMContext(client=client, model=model, crm_client=crm_client,
+                                  memory=memory)
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._trust: dict[str, SessionTrust] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
@@ -171,10 +174,14 @@ class AgentRuntime:
             "version": state["version"] + 1,
         }
         context = LLMContext(client=self.context.client, model=self.context.model,
-                             crm_client=self.context.crm_client, trust=trust,
+                             crm_client=self.context.crm_client,
+                             memory=self.context.memory, trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                              owner_guard=lambda: self._owner_updates.get(
                                  request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch))
+        # Bound before the try: the failure path below reaches the same update, and a
+        # failed turn has nothing to remember.
+        memory_patch: dict = {}
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
@@ -199,6 +206,10 @@ class AgentRuntime:
                                      stop_reason="staff_owned", tool_calls=[], error=None)
             reply = validate_output(result["final_response"])
             reply = mask_output(trust.vault, reply)
+            # Remembering happens after the reply is validated and outside the turn budget.
+            # A slow or broken store must not turn a correct answer into a timeout, so the
+            # write records its own failure and the next session close retries it.
+            memory_patch = self._remember(result)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,
                 status="completed", reply=reply,
@@ -241,10 +252,41 @@ class AgentRuntime:
             )
         await self.graph.aupdate_state(
             config,
-            {"turn_results": {
+            {**memory_patch, "turn_results": {
                 **turn_results,
                 request.turn_id: {"fingerprint": fingerprint, "response": response.model_dump(mode="json")},
             }},
             as_node="orchestrator",
         )
         return response
+
+    def _remember(self, result: dict) -> dict:
+        """Persist the turn's facts and events, returning a state patch.
+
+        Separated from the turn's own error handling so that the two cannot be confused: this
+        never raises, and a failure here leaves the response untouched.
+        """
+        if self.context.memory is None:
+            return {}
+        from ecommerce_callcenter_agent.agent.memory import remember_turn
+
+        return remember_turn(result, self.context.memory)
+
+    def close_session(self, state: dict, **kwargs) -> None:
+        """Close a session's episode, which no request/response turn can know to do.
+
+        A hotline call ends when the line drops and a chat after thirty idle minutes; neither
+        signal reaches this API. Inferring an end from the last turn would close a session the
+        customer is still thinking about, so the host calls this.
+        """
+        if self.context.memory is None:
+            return
+        from ecommerce_callcenter_agent.agent.memory import close_session
+
+        close_session(state, self.context.memory, **kwargs)
+
+    async def session_state(self, session_id: str) -> dict:
+        """The current checkpoint for a session, for the host to pass to close_session."""
+        snapshot = await self.graph.aget_state(
+            {"configurable": {"thread_id": session_id}})
+        return snapshot.values or {}

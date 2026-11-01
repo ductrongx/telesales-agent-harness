@@ -54,6 +54,11 @@ class ProfileContext(TypedDict):
     data: dict[str, JsonValue]
     customer_ref: str | None
     version: int | None
+    # Slots the agent must not ask openly about, and ones that need re-confirming. They live
+    # here rather than beside the facts because they are derived labels, not values: a caller
+    # reading `data` for a value must not find a warning string among the facts.
+    must_not_ask: list[str]
+    stale_warnings: list[str]
 
 
 class RetrievalContext(TypedDict):
@@ -165,7 +170,8 @@ def initial_retrieval_context() -> RetrievalContext:
     return {
         "policy": {"items": [], "sources": [], "refreshed_for_turn_id": None},
         "episodic": {"items": [], "sources": [], "snapshot_scope": None},
-        "profile": {"data": {}, "customer_ref": None, "version": None},
+        "profile": {"data": {}, "customer_ref": None, "version": None,
+                    "must_not_ask": [], "stale_warnings": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
                    "profile_turn_id": None, "errors": []},
     }

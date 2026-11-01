@@ -1,0 +1,344 @@
+"""The agent's side of the memory boundary: graph state in, memory calls out.
+
+This module depends on ``memory`` and not the other way round, deliberately. The memory
+package knows nothing about ``AgentState``, LangGraph or this project's node names, so it can
+be tested without a graph and reused by the evaluation harness and the MCP adapter without
+dragging the agent in.
+
+Four things it is responsible for, and one it refuses:
+
+* **Building the subject.** ``SessionSubject`` is assembled from ``state["identity"]`` —
+  which the identity node wrote from a CRM lookup — and never from perception. A model that
+  could name the customer could name someone else's.
+* **Collecting candidates.** Perception entities from this turn, plus one event per tool that
+  actually ran. Nothing from earlier turns: those were already offered when they happened.
+* **Reading the brief** into ``retrieval_context``, where the existing private-context
+  invalidation already covers it: an identity boundary resets that group, so a brief about
+  the previous caller cannot survive a speaker change.
+* **Recording a failed write** in ``profile_update``, which exists in state for exactly this.
+  A write that did not land leaves the turn successful and the fact pending.
+
+What it refuses: it never lets a memory failure fail a turn. The reply is already correct and
+already sent; losing a remembered fact is a smaller harm than losing the answer, and the
+design makes the retry the next session close rather than this request.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from ecommerce_callcenter_agent.memory.admission import SessionSubject
+from ecommerce_callcenter_agent.memory.clock import BusinessClock
+from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
+from ecommerce_callcenter_agent.memory.extraction import (
+    candidate_from_tool_outcome, candidates_from_entities,
+)
+from ecommerce_callcenter_agent.memory.models import (
+    CloseMode, EpisodeOutcome, MemoryCandidate, ToolOutcome,
+)
+from ecommerce_callcenter_agent.memory.recall import RecallEngine
+from ecommerce_callcenter_agent.memory.sources import TurnSource
+from ecommerce_callcenter_agent.memory.store import MemoryStore
+
+#: Tool error kinds that leave the outcome genuinely undecided rather than failed. The tool
+#: contract is explicit that a timeout means "not known", and the difference decides whether
+#: the next session has to reconcile an order that may already exist.
+_UNDECIDED_KINDS = frozenset({"timeout", "transport"})
+
+
+@dataclass
+class MemoryServices:
+    """A store and the engines over it, held per process rather than per turn.
+
+    Carried on the runtime context beside ``crm_client``, not in graph state: the store owns a
+    live SQLite connection, and a checkpointer would try to serialise it.
+
+    ``enabled`` exists so the baseline condition the evaluation needs — an agent with no
+    memory at all — is a flag rather than a second code path. A disabled service answers
+    every read with nothing and drops every write, which is what "no memory" means.
+    """
+
+    store: MemoryStore
+    enabled: bool = True
+    #: Set when a write fails, so the operator sees it without reading the ledger.
+    last_error: str | None = field(default=None, repr=False)
+
+    def clock(self, call_date: date | str) -> BusinessClock:
+        """A clock for one turn's business day.
+
+        Built per turn from the request, never from ``datetime.now``: replaying a 2026-10-15
+        scenario must classify an eight-month-old address as stale whatever today is.
+        """
+        if isinstance(call_date, str):
+            return BusinessClock.from_iso(call_date)
+        return BusinessClock(call_date)
+
+    def write_engine(self, call_date: date | str) -> WriteEngine:
+        return WriteEngine(self.store, self.clock(call_date))
+
+    def recall_engine(self, call_date: date | str) -> RecallEngine:
+        return RecallEngine(self.store, self.clock(call_date))
+
+
+def subject_from_state(state: dict) -> SessionSubject:
+    """Build the verified subject from resolved identity.
+
+    ``confirmed_slots`` is translated from the agent's working state, where the keys are the
+    slot names the conversation uses, into the canonical keys the registry knows. A slot the
+    registry does not recognise is dropped rather than guessed at: confirmation is the
+    permission to act on a value, so inventing one is the expensive kind of wrong.
+    """
+    identity = state.get("identity") or {}
+    status = identity.get("status") or "unresolved"
+    if status != "resolved" or not identity.get("customer_ref"):
+        # SessionSubject refuses to carry a customer alongside an unresolved status, which is
+        # what stops a guess from becoming an attribution.
+        return SessionSubject(status=_known_status(status))
+    return SessionSubject(
+        status="resolved", customer_ref=identity["customer_ref"],
+        confirmed_slots=_confirmed_canonical_keys(state))
+
+
+def _known_status(status: str) -> str:
+    return status if status in ("unresolved", "not_found", "ambiguous", "error") \
+        else "unresolved"
+
+
+def _confirmed_canonical_keys(state: dict) -> frozenset[str]:
+    from ecommerce_callcenter_agent.memory import keys
+
+    canonical = set()
+    for slot in (state.get("confirmed_slots") or {}):
+        name = slot.split(":", 1)[-1]
+        spec = keys.spec_for_export(name) or keys.spec_for_entity(name)
+        if spec is not None:
+            canonical.add(spec.canonical_key)
+    return frozenset(canonical)
+
+
+def turn_source(state: dict, services: MemoryServices) -> TurnSource:
+    """Where this turn's observations came from.
+
+    ``btc_call_ref`` is left unset here. It is a locator into an evaluation trace, not a
+    property of a live session, and the evaluation adapter supplies it; inventing one from the
+    session id would put a fabricated locator in front of a grader.
+    """
+    return TurnSource(
+        business_session_ref=state["session_id"],
+        source_turn_ref=state["turn_id"],
+        call_date=services.clock(state["call_date"]).call_date)
+
+
+def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidate, ...]:
+    """Everything this turn proposes: perception entities and tools that ran."""
+    perception = state.get("perception") or {}
+    entities = [_EntityView(item) for item in perception.get("entities", [])]
+    proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
+        candidate = _candidate_for_outcome(outcome, source, state["turn_id"])
+        if candidate is not None:
+            proposals.append(candidate)
+    return tuple(proposals)
+
+
+def _candidate_for_outcome(outcome: dict, source: TurnSource,
+                           turn_id: str) -> MemoryCandidate | None:
+    payload = outcome.get("payload") or {}
+    error = payload.get("error") or {}
+    kind = error.get("kind")
+    if kind == "validation":
+        # The call was refused before it ran, so nothing happened to remember.
+        return None
+    if payload.get("ok"):
+        result = ToolOutcome.COMMITTED
+    elif kind in _UNDECIDED_KINDS:
+        result = ToolOutcome.UNKNOWN
+    else:
+        result = ToolOutcome.FAILED
+    trace = outcome.get("trace") or {}
+    return candidate_from_tool_outcome(
+        tool_name=trace.get("name") or outcome.get("name") or "unknown",
+        args=trace.get("args") or {}, outcome=result,
+        tool_call_ref=outcome.get("id") or turn_id, source=source, turn_id=turn_id)
+
+
+class _EntityView:
+    """Adapts a perception entity dict to the attribute access extraction expects.
+
+    A small shim rather than importing the agent's ``Entity`` model into memory: the state
+    group holds plain dicts after a checkpoint round trip, and the extraction layer should not
+    have to know which of the two it was handed.
+    """
+
+    __slots__ = ("name", "value", "source_turn_id", "source_text")
+
+    def __init__(self, item: dict) -> None:
+        self.name = item.get("name")
+        self.value = item.get("value")
+        self.source_turn_id = item.get("source_turn_id")
+        self.source_text = item.get("source_text")
+
+
+# --------------------------------------------------------------------------- read
+
+def recall_patch(state: dict, services: MemoryServices) -> dict | None:
+    """The ``retrieval_context`` groups memory can fill, or ``None`` when it cannot.
+
+    Returns ``None`` for an unresolved caller and for a disabled service, so the retrieval
+    node keeps its existing "not configured" answer rather than reporting an empty success.
+    The difference matters: an empty profile for a customer we have never met is a fact, while
+    an empty profile because nobody wired memory up is a defect.
+    """
+    if not services.enabled:
+        return None
+    identity = state.get("identity") or {}
+    if identity.get("status") != "resolved" or not identity.get("customer_ref"):
+        return None
+    customer_ref = identity["customer_ref"]
+    recall = services.recall_engine(state["call_date"])
+    view = recall.profile_view(customer_ref)
+    episodes = recall.recent_episodes(customer_ref)
+    return {
+        "profile": {
+            "data": {
+                fact.btc_export_key: {
+                    "value": fact.value, "status": fact.status,
+                    "confirmation": str(fact.confirmation_status),
+                    "source": fact.source_ref,
+                } for fact in view.facts
+            },
+            "customer_ref": customer_ref,
+            # The number of facts, not a row version: there is no single revision for a whole
+            # profile, and reporting one would invite callers to compare across customers.
+            "version": len(view.facts),
+            "must_not_ask": list(view.must_not_ask),
+            "stale_warnings": list(view.stale_warnings),
+        },
+        "episodic": {
+            "items": [{
+                "session_id": episode.business_session_ref,
+                "date": episode.call_date.isoformat(),
+                "channel": episode.channel,
+                "summary": episode.summary_text or "",
+                "summary_state": str(episode.summary_state),
+                "outcome": str(episode.outcome) if episode.outcome else None,
+            } for episode in episodes],
+            "sources": [episode.business_session_ref for episode in episodes],
+            "snapshot_scope": {"session_id": state["session_id"],
+                               "customer_ref": customer_ref},
+        },
+    }
+
+
+# --------------------------------------------------------------------------- write
+
+def remember_turn(state: dict, services: MemoryServices) -> dict:
+    """Persist what this turn produced; return the state patch, never an exception.
+
+    The reply has already been validated and is about to be returned. A memory fault here is
+    recorded in ``profile_update`` as pending and retried at session close; failing the turn
+    over it would trade a correct answer for a stored fact, which is the wrong way round.
+    """
+    if not services.enabled:
+        return {}
+    try:
+        return _remember(state, services)
+    except Exception as error:  # noqa: BLE001 - a memory fault must not fail a turn
+        services.last_error = f"{type(error).__name__}: {error}"
+        return {"profile_update": {
+            "patch": {"error": type(error).__name__},
+            "source_turn_id": state["turn_id"], "status": "failed"}}
+
+
+def _remember(state: dict, services: MemoryServices) -> dict:
+    subject = subject_from_state(state)
+    source = turn_source(state, services)
+    candidates = candidates_for_turn(state, source)
+    if not candidates:
+        return {}
+    engine = services.write_engine(state["call_date"])
+    episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
+    result = engine.write_turn(candidates=candidates, subject=subject, source=source,
+                               episode=episode)
+    return _patch_from(result, state)
+
+
+def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
+    """Open this session's episode if it is not open yet.
+
+    Keyed on ``business_session_ref``, so a second call returns the first episode rather than
+    a duplicate. Only reached for a resolved caller: an episode is where turn content
+    accumulates, and the unresolved case records counts instead.
+    """
+    existing = engine.episodes.current_episode(state["session_id"])
+    if existing is not None:
+        return existing
+    episode, _ = engine.episodes.open(
+        episode_id=f"ep-{state['session_id']}", customer_ref=subject.customer_ref,
+        business_session_ref=state["session_id"], channel=state["channel"],
+        operation_id=f"open|{state['session_id']}")
+    return episode
+
+
+def _patch_from(result: TurnWriteResult, state: dict) -> dict:
+    """Carry deferred candidates into ``pending_items`` and clear a settled update.
+
+    A deferred candidate is one the store refused to decide — an unresolved caller, or a value
+    contradicting something the customer confirmed. Both mean "ask again", and
+    ``pending_items`` is where the agent already keeps that kind of question.
+    """
+    patch: dict[str, Any] = {}
+    deferred = [{
+        "id": outcome.candidate_id,
+        "kind": "memory_deferred",
+        "subject_ref": outcome.admission.customer_ref or "unverified",
+        "question": outcome.reason_code or "cần xác nhận lại",
+        "proposed_value": None,
+        "source_turn_id": state["turn_id"],
+    } for outcome in result.deferred]
+    existing = list(state.get("pending_items") or [])
+    known = {item["id"] for item in existing}
+    additions = [item for item in deferred if item["id"] not in known]
+    if additions:
+        # Only when something is actually new. Writing the key with unchanged contents would
+        # bump the state group on every retry of a turn that defers the same candidate.
+        patch["pending_items"] = existing + additions
+    if state.get("profile_update") and result.receipts:
+        # The pending write from an earlier turn has now landed.
+        patch["profile_update"] = None
+    return patch
+
+
+def close_session(state: dict, services: MemoryServices, *,
+                  summary_text: str | None = None,
+                  outcome: EpisodeOutcome | None = None,
+                  close_mode: CloseMode = CloseMode.EXPLICIT,
+                  identity_status_final: str | None = None,
+                  candidate_count: int = 0) -> None:
+    """Close this session's episode, or record it as orphaned.
+
+    Called by the host, because nothing in this runtime knows when a session ended: a hotline
+    call ends when the line drops and a chat after thirty idle minutes, and neither signal
+    reaches a request/response API. Leaving it to an explicit call keeps that gap visible
+    instead of inferring an end from the last turn, which would close a session the customer
+    is still thinking about.
+    """
+    if not services.enabled:
+        return
+    engine = services.write_engine(state["call_date"])
+    episode = engine.episodes.current_episode(state["session_id"])
+    if episode is None:
+        engine.episodes.record_orphan(
+            business_session_ref=state["session_id"], channel=state["channel"],
+            identity_status_final=identity_status_final
+            or _known_status((state.get("identity") or {}).get("status") or "unresolved"),
+            candidate_count=candidate_count,
+            turn_count=len(state.get("messages") or []))
+        return
+    engine.episodes.close(
+        episode=episode, close_mode=close_mode,
+        operation_id=f"close|{state['session_id']}",
+        summary_text=summary_text, outcome=outcome,
+        unresolved_items=tuple(
+            item["question"] for item in (state.get("pending_items") or [])))
