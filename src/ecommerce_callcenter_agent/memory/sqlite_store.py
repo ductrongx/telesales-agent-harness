@@ -724,6 +724,19 @@ class SqliteMemoryStore:
             operation_ids).fetchall()
         return tuple(dict(row) for row in rows)
 
+    def find_operations(self, prefix: str) -> tuple[str, ...]:
+        """Committed operation ids beginning with ``prefix``, oldest first.
+
+        For a caller that derives its own operation ids and wants to know which of them
+        landed — the evaluation adapter projecting one turn's writes, where the response has
+        already been returned and cannot carry them.
+        """
+        rows = self._conn.execute(
+            "SELECT operation_id FROM operation_ledger WHERE operation_id LIKE ? "
+            "AND commit_status = 'committed' ORDER BY recorded_at, operation_id",
+            (prefix.replace("%", "") + "%",)).fetchall()
+        return tuple(row["operation_id"] for row in rows)
+
     def count_prior_sessions(self, customer_ref: str) -> int:
         """Distinct sessions, not events and not BTC call locators.
 

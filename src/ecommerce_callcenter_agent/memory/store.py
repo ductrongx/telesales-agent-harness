@@ -203,6 +203,9 @@ class MemoryStore(Protocol):
         ``"call_1#turn3"`` exactly once at projection time.
         """
 
+    def find_operations(self, prefix: str) -> tuple[str, ...]:
+        """Committed operation ids under a prefix, for a caller that derived them itself."""
+
     def count_prior_sessions(self, customer_ref: str) -> int:
         """Distinct prior logical sessions, for ``CallBrief.n_previous_sessions``.
 
