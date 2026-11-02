@@ -88,6 +88,11 @@ class KeySpec:
     #: Perception entity names that map here. Rule-based, so no model decides the mapping.
     entity_map: frozenset[str] = frozenset()
     note: str = ""
+    #: For an ``object`` value, the only fields its payload may carry; empty means no limit.
+    #: A key can be storable and still have a shape it must not exceed: ``delivery_area`` is
+    #: province and district, and a street line is a different fact under the same name. The
+    #: type check cannot see that -- both are objects -- so the limit lives with the key.
+    allowed_fields: frozenset[str] = frozenset()
 
     def valid_until(self, effective_at: date) -> date | None:
         days = TTL_DAYS[self.ttl_class]
@@ -127,8 +132,9 @@ _SPECS: tuple[KeySpec, ...] = (
             _SPEECH, True, frozenset({"payment", "payment_preference"})),
     KeySpec("logistics.delivery_area", "delivery_area", "object", "must_not_ask", 2,
             TtlClass.LOGISTICS_6M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
-            _SPEECH_OR_CRM, True, frozenset(),
-            "Province and district only; the exact address stays in CRM."),
+            _SPEECH_OR_CRM, True, frozenset({"delivery_area"}),
+            "Province and district only; the exact address stays in CRM.",
+            allowed_fields=frozenset({"province", "district"})),
     # ---- group 3: purchase intent, 3 months then cold
     KeySpec("need.budget_vnd", "budget_vnd", "integer", "must_not_ask", 3,
             TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,

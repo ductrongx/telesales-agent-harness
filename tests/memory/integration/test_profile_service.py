@@ -1,6 +1,6 @@
 """Every branch of the L4 decision table, against a real store.
 
-The table in ``docs/DESIGN_MEMORY.md`` §8.3 has six outcomes and the project has already been
+The table in ``docs/MEMORY.md`` §4 has six outcomes and the project has already been
 bitten by two of them being conflated, so each one gets its own named test rather than a loop
 over a parameter list: when one breaks, the failure should say which rule broke.
 

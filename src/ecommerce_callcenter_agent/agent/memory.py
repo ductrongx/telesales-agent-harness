@@ -101,6 +101,12 @@ def subject_from_state(state: dict) -> SessionSubject:
 
 
 def _known_status(status: str) -> str:
+    """Collapse any non-failure status to ``unresolved``.
+
+    Reached only when identity cannot be acted on; "resolved" arrives only without a customer
+    reference, which is nothing to attribute a fact to. ``close_session`` filters a genuinely
+    resolved session out first, where the collapse would be a false record, not a default.
+    """
     return status if status in ("unresolved", "not_found", "ambiguous", "error") \
         else "unresolved"
 
@@ -393,10 +399,17 @@ def close_session(state: dict, services: MemoryServices, *,
     engine = services.write_engine(state["call_date"])
     episode = engine.episodes.current_episode(state["session_id"])
     if episode is None:
+        status = identity_status_final or (
+            (state.get("identity") or {}).get("status") or "unresolved")
+        if status == "resolved":
+            # A known caller who said nothing worth storing is not an orphan: that table is
+            # for sessions whose caller was never identified, and its CHECK has no
+            # 'resolved' value, so filing one there rewrote the status into a false record.
+            # Nothing is stored instead, so the call does not reach a later brief.
+            return
         engine.episodes.record_orphan(
             business_session_ref=state["session_id"], channel=state["channel"],
-            identity_status_final=identity_status_final
-            or _known_status((state.get("identity") or {}).get("status") or "unresolved"),
+            identity_status_final=_known_status(status),
             candidate_count=candidate_count,
             turn_count=len(state.get("messages") or []))
         return

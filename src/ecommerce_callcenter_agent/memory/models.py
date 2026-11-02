@@ -114,12 +114,16 @@ class WriteOp(StrEnum):
     ``PROMOTE`` exists because a confirmation of an already-stored value changes the record
     without replacing the value, so it is neither a create nor a supersede. It projects to the
     BTC ``set`` op; ``NO_OP``, ``DEFER`` and ``REJECT`` project to no trace entry at all.
+
+    ``CLOSE`` ends an episode: not a ``SUPERSEDE``, which must name the fact it replaces, and
+    not a ``CREATE``, which left the ledger saying one call was created twice and never ended.
     """
 
     CREATE = "create"
     PROMOTE = "promote"
     SUPERSEDE = "supersede"
     DELETE = "delete"
+    CLOSE = "close"
     NO_OP = "no_op"
     DEFER = "defer"
     REJECT = "reject"

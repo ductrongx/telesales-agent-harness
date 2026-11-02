@@ -247,6 +247,43 @@ class AdmissionTests(EngineTestCase):
         plain = self.guard.admit(self.fact_candidate(), self.resolved())
         self.assertIs(plain.confirmation_status, ConfirmationStatus.STATED)
 
+    def test_a_delivery_area_may_carry_province_and_district(self):
+        result = self.guard.admit(
+            self.fact_candidate(key="logistics.delivery_area",
+                                value={"province": "Hà Nội", "district": "Cầu Giấy"},
+                                text="chị ở Cầu Giấy Hà Nội"),
+            self.resolved())
+        self.assertIs(result.decision, AdmissionDecision.ACCEPT)
+
+    def test_a_delivery_area_carrying_a_street_line_is_refused(self):
+        """The type check cannot catch this: a street address is an object too.
+
+        ``safe_text`` rejects phones, national IDs and e-mail -- not a house number. Without
+        the declared field list this key would take a full address.
+        """
+        result = self.guard.admit(
+            self.fact_candidate(key="logistics.delivery_area",
+                                value={"province": "Hà Nội", "district": "Cầu Giấy",
+                                       "street": "12 Trần Duy Hưng"},
+                                text="giao về 12 Trần Duy Hưng Cầu Giấy"),
+            self.resolved())
+        self.assertIs(result.decision, AdmissionDecision.REJECT)
+        self.assertEqual(result.reason_code, "value_field_not_allowed")
+
+    def test_the_refusal_reason_does_not_repeat_the_refused_field(self):
+        """Explaining the refusal must not store the thing that was refused."""
+        self.guard.admit(
+            self.fact_candidate(key="logistics.delivery_area",
+                                value={"province": "Hà Nội", "street": "12 Trần Duy Hưng"},
+                                text="giao về 12 Trần Duy Hưng"),
+            self.resolved())
+        rows = self.store._conn.execute(
+            "SELECT reason_code FROM admission_audit").fetchall()
+        self.assertTrue(rows, "a rejection is recorded")
+        for row in rows:
+            self.assertNotIn("street", row["reason_code"])
+            self.assertNotIn("Trần Duy Hưng", row["reason_code"])
+
     def test_a_key_outside_the_registry_is_refused(self):
         result = self.guard.admit(
             self.fact_candidate(key="trait.favourite_team", value="x"), self.resolved())

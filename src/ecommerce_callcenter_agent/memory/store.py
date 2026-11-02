@@ -233,5 +233,5 @@ class MemoryStore(Protocol):
 
         Covers the rows this store owns. It does not and cannot prove physical erasure from
         WAL, backups, derived indexes or the CRM seed; that boundary is documented in
-        ``docs/DESIGN_MEMORY_SCHEMA.md`` §8 and belongs to whoever owns those systems.
+        ``docs/MEMORY.md`` §10.1 and belongs to whoever owns those systems.
         """

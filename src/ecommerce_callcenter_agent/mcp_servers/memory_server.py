@@ -6,7 +6,7 @@ published with ``visibility: "trusted"`` and the MCP client refuses a trusted to
 ``TrustedContext`` the host supplies; nothing in this module appears in a model's tool list.
 
 **This server does not authenticate its caller — CD-01B.** It believes the ``customer_ref`` it
-is given. That is the M1 decision recorded in ``docs/DESIGN_MEMORY.md`` §7.1, and it is why
+is given. That is the M1 decision recorded in ``docs/MEMORY.md`` §7, and it is why
 the harness keeps admission (L3) on its own side of this boundary: L3 needs session trust —
 the PII vault and the resolved identity — which exists only inside the harness process and
 deliberately never crosses an MCP call. Anyone standing this server up somewhere a hostile

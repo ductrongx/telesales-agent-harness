@@ -351,6 +351,23 @@ class SessionCloseTests(MemoryServicesTestCase):
         self.assertEqual(row["candidate_count"], 2)
         self.assertNotIn("customer_ref", row)
 
+    def test_a_resolved_caller_with_nothing_stored_is_not_filed_as_unidentified(self):
+        """The orphan table is for sessions whose caller was never identified.
+
+        A known customer who stored nothing opens no episode, and filing that as an orphan
+        rewrote their status to ``unresolved`` -- the table's CHECK has no other value.
+        """
+        close_session(state(session_id="sess-quiet"), self.services)
+        self.assertIsNone(self.store.load_orphan("sess-quiet"))
+
+    def test_an_ambiguous_caller_with_nothing_stored_is_still_recorded(self):
+        """The fix must not silence the case the orphan table was built for."""
+        close_session(state(session_id="sess-amb2", resolved=False,
+                            identity_status="ambiguous"), self.services,
+                      candidate_count=3)
+        row = self.store.load_orphan("sess-amb2")
+        self.assertEqual(row["identity_status_final"], "ambiguous")
+
     def test_pending_items_become_the_episodes_unresolved_list(self):
         remember_turn(state(entities=[entity("room_area_m2", 22)]), self.services)
         close_session(state(pending_items=[{

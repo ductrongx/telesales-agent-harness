@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterator
+from uuid import uuid4
 
 from ecommerce_callcenter_agent.memory.models import (
     BusinessTime, CommerceReference, CommitStatus, Episode, EpisodeEvent, Journey,
@@ -38,7 +39,7 @@ from ecommerce_callcenter_agent.memory.store import (
 
 #: The schema version this build understands. A database ahead of it is not opened: a newer
 #: writer may have added a constraint this code does not know how to satisfy.
-SUPPORTED_SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSION = 3
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
@@ -812,9 +813,9 @@ class SqliteMemoryStore:
         frames, backups, derived indexes, exported traces and the CRM seed are outside this
         store, so claiming physical erasure here would claim something this code cannot see.
         """
-        # Microseconds, because two erasure requests in the same second are still two
-        # requests and each one is its own record of what was asked for and when.
-        marker_id = f"del-{customer_ref}-{datetime.now().timestamp():.6f}"
+        # Not from the clock: a float timestamp near 1.7e9 has ~0.2us of resolution left, so
+        # two erasures in one tick collided on the primary key. The time is in requested_at.
+        marker_id = f"del-{uuid4().hex}"
         with self._write_transaction():
             episodes = [row["episode_id"] for row in self._conn.execute(
                 "SELECT episode_id FROM episode WHERE customer_ref = ?",

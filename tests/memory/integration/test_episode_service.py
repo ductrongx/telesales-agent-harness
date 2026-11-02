@@ -81,8 +81,8 @@ class EpisodeTestCase(unittest.TestCase):
 
 
 class MigrationTests(EpisodeTestCase):
-    def test_the_orphan_table_arrived_as_a_second_migration(self):
-        self.assertEqual(self.store.schema_version(), 2)
+    def test_the_schema_is_at_the_version_this_build_expects(self):
+        self.assertEqual(self.store.schema_version(), 3)
 
     def test_a_version_one_database_migrates_forward_without_losing_rows(self):
         """A migration that discarded data would be a migration nobody dares run.
@@ -104,14 +104,23 @@ class MigrationTests(EpisodeTestCase):
 
         upgraded = SqliteMemoryStore(legacy_path)
         self.addCleanup(upgraded.close)
-        self.assertEqual(upgraded.migrate(), 2)
+        self.assertEqual(upgraded.migrate(), 3)
         self.assertIsNotNone(upgraded.load_episode_by_session("sess-old"))
         self.assertIsNone(upgraded.load_orphan("sess-old"))
+        # Migration 003 rebuilds operation_ledger; losing its rows loses the only record
+        # that those operations happened.
+        self.assertIsNotNone(upgraded.receipt_for("op-legacy"))
+        # The primary key's implicit index is asserted too: replay depends on it.
+        self.assertEqual(
+            {row[1] for row in upgraded._conn.execute(
+                "PRAGMA index_list(operation_ledger)")},
+            {"idx_ledger_write_key", "idx_ledger_customer",
+             "sqlite_autoindex_operation_ledger_1"})
 
     def test_each_migration_is_recorded_separately(self):
         applied = [row[0] for row in self.store._conn.execute(
             "SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(applied, [1, 2])
+        self.assertEqual(applied, [1, 2, 3])
 
 
 class SessionIdentityTests(EpisodeTestCase):
@@ -185,6 +194,33 @@ class ClosingTests(EpisodeTestCase):
         self.assertIs(closed.status, EpisodeStatus.CLOSED)
         self.assertIs(closed.summary_state, SummaryState.FINAL)
         self.assertEqual(closed.unresolved_items, ("chốt màu",))
+
+    def test_the_ledger_tells_an_open_apart_from_a_close(self):
+        """Otherwise an audit reads one call as opened twice and never ended.
+
+        The ledger is the only record that an operation happened, so two rows describing the
+        same episode identically cannot be told apart by the reader it exists for.
+        """
+        episode, open_receipt = self.open_episode()
+        _, close_receipt = self.service.close(
+            episode=episode, close_mode=CloseMode.EXPLICIT, operation_id=self.op(),
+            summary_text=SUMMARY, outcome=EpisodeOutcome.HEN_GOI_LAI)
+        rows = self.store._conn.execute(
+            "SELECT op, record_id FROM operation_ledger WHERE record_id = ? "
+            "ORDER BY recorded_at, operation_id", (episode.episode_id,)).fetchall()
+        self.assertEqual([row["op"] for row in rows], ["create", "close"])
+        self.assertEqual(open_receipt.op, "create")
+        self.assertEqual(close_receipt.op, "close")
+
+    def test_closing_an_episode_adds_no_entry_to_the_btc_trace(self):
+        """``memory_writes`` is about facts; an episode row carries no export key."""
+        from ecommerce_callcenter_agent.memory.projections import memory_writes_from
+
+        episode, _ = self.open_episode()
+        _, receipt = self.service.close(
+            episode=episode, close_mode=CloseMode.EXPLICIT, operation_id=self.op(),
+            summary_text=SUMMARY, outcome=EpisodeOutcome.HEN_GOI_LAI)
+        self.assertEqual(memory_writes_from(self.store, (receipt,)), [])
 
     def test_a_sweeper_timeout_produces_a_provisional_summary_not_a_final_one(self):
         """A chat that stopped mid-sentence has no finished account of itself to offer."""

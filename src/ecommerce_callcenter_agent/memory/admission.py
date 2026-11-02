@@ -117,7 +117,16 @@ class AdmissionGuard:
             return AdmissionDecision.REJECT, "value_type_mismatch"
         if spec.privacy_class is PrivacyClass.FORBIDDEN:
             return AdmissionDecision.REJECT, "privacy_forbidden"
-        return self._check_payload_safety(candidate)
+        # Identifiers first, or an object holding both a stray field and a phone number
+        # reaches the audit under the weaker of the two reasons.
+        unsafe = self._check_payload_safety(candidate)
+        if unsafe is not None:
+            return unsafe
+        if spec.allowed_fields and isinstance(candidate.value, dict):
+            if set(candidate.value) - spec.allowed_fields:
+                # The code names no field: the refused field is the thing not to record.
+                return AdmissionDecision.REJECT, "value_field_not_allowed"
+        return None
 
     def _check_event(
             self, candidate: MemoryCandidate

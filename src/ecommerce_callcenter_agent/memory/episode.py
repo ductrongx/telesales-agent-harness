@@ -166,8 +166,12 @@ class EpisodeService:
             "summary_model": summary_model,
             "prompt_version": prompt_version,
         })
+        # CLOSE, not CREATE. The store upserts either way; ``op`` is the ledger's account of
+        # what happened, and calling a close a create left one episode with two "created"
+        # lines and none saying it ended. An episode has no ``btc_export_key``, so the trace
+        # projection skips it under any op.
         receipt = self._store.apply(WriteCommand(
-            operation_id=operation_id, op=WriteOp.CREATE,
+            operation_id=operation_id, op=WriteOp.CLOSE,
             customer_ref=episode.customer_ref, episode=closed,
             btc_call_ref=episode.btc_call_ref))
         return closed, receipt

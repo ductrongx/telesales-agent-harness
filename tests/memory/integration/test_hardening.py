@@ -226,13 +226,18 @@ class ErasureCompletenessTests(HardeningTestCase):
         self.assertEqual(self.store.erasure_report("nobody"),
                          {name: 0 for name in self.store.erasure_report("nobody")})
 
-    def test_erasing_twice_is_harmless(self):
+    def test_repeated_erasure_records_every_request(self):
+        # No pause, so the ids cannot be told apart by a clock. Deriving them from the time
+        # collided on the primary key whenever two requests shared a tick.
         self.full_history()
-        self.store.erase_customer(CUSTOMER, "first")
-        self.store.erase_customer(CUSTOMER, "second")
-        markers = self.store._conn.execute(
-            "SELECT count(*) AS n FROM deletion_marker").fetchone()["n"]
-        self.assertEqual(markers, 2, "each request is its own record")
+        for attempt in range(5):
+            self.store.erase_customer(CUSTOMER, f"request {attempt}")
+        rows = self.store._conn.execute(
+            "SELECT marker_id, reason FROM deletion_marker").fetchall()
+        self.assertEqual(len(rows), 5, "each request is its own record")
+        self.assertEqual(len({row["marker_id"] for row in rows}), 5, "ids must be distinct")
+        self.assertEqual(sorted(row["reason"] for row in rows),
+                         [f"request {n}" for n in range(5)])
 
     def test_the_erasure_survives_a_restart(self):
         self.full_history()
