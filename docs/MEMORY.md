@@ -431,6 +431,42 @@ nhận**; chỉ thiếu bước 2 là ba bước kia thành vô ích.
 `facts_used` trước: `budget_vnd 3 · color 2 · product_advised 11 · room_area_m2 2`.
 Sau: thêm **`price_quoted_vnd` 8**.
 
+### 9.4. PR-12 — Journey nối các cuộc cùng một nhu cầu
+
+Journey là **thực thể của Episodic**, không phải tầng bộ nhớ thứ tư. Nó trả lời: những cuộc
+nào thuộc cùng một nhu cầu, nhu cầu đó đang ở đâu, và cuộc sau phải tiếp nối từ gì.
+
+**`need_scope` phải là SKU do tool xác thực.** Bản đầu khoá theo tên sản phẩm perception trích
+ra, và nó **chẻ một nhu cầu thành hai**: một kịch bản cho ra `product:AirPure X` và
+`product:Máy lọc không khí AirPure X` — cùng một máy, hai tên. Tên do model gõ **không phải**
+một định danh; SKU mà commerce chấp nhận thì có, và nó có mặt ở **11/11** cuộc.
+
+Trước đó còn một bản sai hơn: tôi đòi slot sản phẩm phải `confirmed`, và trên 7 kịch bản thật
+nó mở **0 journey** — khách nói *"chị muốn hỏi máy lọc không khí"*, không ai nói *"chị lấy
+SKU-AP-X"*. Tính năng xanh trong test của chính nó mà không chạm được dữ liệu thật.
+
+| Kịch bản | Journey | Episode nối |
+|---|---|---|
+| SAMPLE-02 · 03 · 05 | 1 mỗi cái | **2** mỗi cái |
+| SAMPLE-01 | **2** | 1 mỗi cái — agent tra hai SKU khác nhau ở hai cuộc, nên **tách là đúng** |
+| SAMPLE-06 | 1 | 1 |
+
+**Trạng thái chỉ đi xa bằng bằng chứng.** Không có `order.create` và `schedule.callback`:
+
+| Outcome host ghi | Journey | Vì sao không hơn |
+|---|---|---|
+| `hen_goi_lai` | `waiting_decision` | Lời hứa gọi lại **không phải** lịch hẹn hệ thống xác nhận |
+| `chot_don` | `ordering` | Hội thoại tới đó; **đơn thì chưa**. `ordered` cần `order.create` |
+| `tu_choi` | `declined` | |
+| `khac` · `chuyen_may` | **không đổi** | Một cái là catch-all, một cái nói về *ai phục vụ*, không về nhu cầu |
+
+**Đóng episode không đóng journey** — cuộc gọi hết không phải nhu cầu hết. `closed_at` vẫn
+`None`, và đó là đúng cặp journey sinh ra để giữ.
+
+CCR: **33.3 · 33.3** (7/21), so với 38.1 · 38.1 trước đó. Lệch một mục, nằm trong dải dao động
+đã đo (§9.1) — **Journey không thay đổi CCR**, đúng như dự đoán: nó nối và truy hồi lịch sử,
+không trích thêm fact. Giá trị của nó là `pending_action` và nhu cầu đang mở trong context.
+
 ### 9.2. Ba thứ chặn các chỉ số còn lại
 
 | Chặn gì | Nguyên nhân | Thuộc ai |

@@ -204,6 +204,14 @@ class RecallEngine:
                       limit: int = BRIEF_JOURNEY_LIMIT) -> tuple[Journey, ...]:
         return self._episodes.open_journeys(customer_ref, limit=limit)
 
+    def journey_is_stale(self, journey: Journey) -> bool:
+        """Has this need gone quiet long enough to need re-confirming?
+
+        Answered at read time against the business date, like every other staleness question
+        here, so a replayed scenario gives the same answer whatever today is.
+        """
+        return self._episodes.is_cold(journey)
+
     def freshness_audit(self, customer_ref: str) -> tuple[dict, ...]:
         """Rows whose stored lifecycle disagrees with what the business date implies.
 

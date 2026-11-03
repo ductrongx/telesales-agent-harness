@@ -90,7 +90,8 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                                  # Past quotes, labelled by the date they were given. Never
                                  # today's price: that comes from working.quote or a tool.
                                  "commerce": retrieval.get(
-                                     "commerce", {"quotes_history": [], "orders": []}),
+                                     "commerce", {"quotes_history": [], "orders": [],
+                                               "journeys": []}),
                                  "status": retrieval["status"]},
             # A filtered view, not the state group: no identifier-named slot, nothing
             # belonging to a product the conversation has moved off, and size-capped.

@@ -35,7 +35,8 @@ from ecommerce_callcenter_agent.memory.extraction import (
     candidate_from_tool_outcome, candidates_from_entities,
 )
 from ecommerce_callcenter_agent.memory.models import (
-    CloseMode, ConfirmationStatus, EpisodeOutcome, MemoryCandidate, ToolOutcome,
+    CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
+    ToolOutcome,
 )
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
 from ecommerce_callcenter_agent.memory.sources import TurnSource
@@ -169,6 +170,91 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             proposals.append(candidate)
             seen.add(key)
     return tuple(proposals)
+
+
+#: An episode outcome is the host's record of how a call ended, so it is evidence a journey
+#: may move on. Two statuses are deliberately unreachable from here:
+#:
+#: * ``CALLBACK_SCHEDULED`` would need ``schedule.callback`` to have confirmed an appointment.
+#:   "Em gọi lại chị sau" is a promise, and recording a promise as a booked slot is how a
+#:   customer ends up waiting for a call nothing scheduled.
+#: * ``ORDERED`` would need ``order.create``. The commerce server publishes neither tool, so
+#:   ``chot_don`` maps to ``ORDERING`` -- the conversation reached that point, the order did
+#:   not. The distinction is the one the brief cares about most.
+_OUTCOME_STATUS = {
+    "hen_goi_lai": JourneyStatus.WAITING_DECISION,
+    "tu_choi": JourneyStatus.DECLINED,
+    "chot_don": JourneyStatus.ORDERING,
+}
+
+
+def need_scope_for(state: dict) -> str | None:
+    """Which need this session is about, or ``None`` when there is no evidence yet.
+
+    The evidence is the product the conversation is *about*, which is a different question
+    from whether the customer may be acted upon. ``confirmed`` is permission to act; a need
+    scope only has to say what the call concerns, and a product the customer named -- with the
+    verbatim quote working memory stores beside it -- says that.
+
+    This was ``confirmed`` only, and over the seven public scenarios it opened **no journeys at
+    all**: real customers say "chị muốn hỏi máy lọc không khí cho phòng ngủ", not "chị lấy
+    SKU-AP-X". Requiring a decision verb beside a named SKU made the feature unreachable
+    outside its own tests.
+
+    What it still refuses is the thing rule A is about: with no product identified, the
+    episode is left unlinked rather than joined to a guess. A customer asking about a new
+    purifier while chasing an old order has two needs, and merging them on ``customer_ref``
+    alone would answer each with the other's history.
+
+    **The identifier has to come from a tool.** Keying on the product name perception emits
+    was tried and split a single need in two: across the public scenarios one scenario's two
+    calls produced ``product:AirPure X`` and ``product:Máy lọc không khí AirPure X``, which is
+    the same purifier under two names. A transcribed name is not an identifier. A sku a
+    commerce tool accepted is, and one was available in every call of every scenario.
+    """
+    skus = [sku for sku in (
+        (trace.get("args") or {}).get("sku") for trace in state.get("tool_calls") or [])
+        if isinstance(sku, str) and sku]
+    if not skus:
+        return None
+    # The last lookup of the turn: a call that compares two products converges on one, and
+    # the later lookup is the one the conversation moved to.
+    return f"product:{skus[-1]}"
+
+
+def link_journey(state: dict, engine: WriteEngine, episode) -> None:
+    """Attach this episode to the journey continuing the same need, opening one if needed.
+
+    Matched on ``need_scope`` and nothing else, so two open needs stay two journeys.
+    ``attach_episode`` returns the journey unchanged when the link already exists, which is
+    what makes a replayed turn harmless.
+
+    Opening a journey does not advance it: a new need starts at ``consulting`` whatever the
+    conversation later decides, and only an outcome the host recorded moves it.
+    """
+    scope = need_scope_for(state)
+    if scope is None:
+        return
+    existing = next((journey for journey in engine.episodes.open_journeys(
+        episode.customer_ref, limit=_JOURNEY_WINDOW) if journey.need_scope == scope), None)
+    if existing is None:
+        engine.episodes.open_journey(
+            journey_id=f"jr-{episode.customer_ref}-{_slug(scope)}",
+            customer_ref=episode.customer_ref, need_scope=scope,
+            operation_id=f"journey-open|{episode.customer_ref}|{_slug(scope)}",
+            episode_ids=(episode.episode_id,))
+        return
+    engine.episodes.attach_episode(
+        journey=existing, episode=episode,
+        operation_id=f"journey-link|{existing.journey_id}|{episode.episode_id}")
+
+
+#: Wide enough to find a second open need, matching the window the call brief is given.
+_JOURNEY_WINDOW = 8
+
+
+def _slug(scope: str) -> str:
+    return "".join(ch if ch.isalnum() else "-" for ch in scope).strip("-")
 
 
 def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
@@ -396,6 +482,18 @@ def recall_patch(state: dict, services: MemoryServices) -> dict | None:
                 "is_current_price": False,
             } for quote in services.store.load_quotes(customer_ref)],
             "orders": [],
+            # The two most recent open needs, which is the window the call brief gets. Each
+            # says whether it has gone quiet: a need nobody has touched for a quarter is
+            # history to re-confirm, not a live intention to resume.
+            "journeys": [{
+                "need_scope": journey.need_scope,
+                "status": str(journey.status),
+                "pending_action": journey.pending_action,
+                "blocker": journey.blocker,
+                "episodes": len(journey.episode_ids),
+                "last_activity_at": journey.last_activity_at.isoformat(),
+                "is_stale": recall.journey_is_stale(journey),
+            } for journey in recall.open_journeys(customer_ref)],
         },
         "episodic": {
             "items": [{
@@ -443,6 +541,9 @@ def _remember(state: dict, services: MemoryServices) -> dict:
     episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
     result = engine.write_turn(candidates=candidates, subject=subject, source=source,
                                episode=episode)
+    if episode is not None:
+        # After the writes, so a product confirmed in this very turn is already in state.
+        link_journey(state, engine, episode)
     return _patch_from(result, state)
 
 
@@ -595,3 +696,37 @@ def close_session(state: dict, services: MemoryServices, *,
         summary_text=summary_text, outcome=outcome,
         unresolved_items=tuple(
             item["question"] for item in (state.get("pending_items") or [])))
+    _advance_journey_on_outcome(state, engine, episode, outcome)
+
+
+def _advance_journey_on_outcome(state: dict, engine: WriteEngine, episode,
+                                outcome: EpisodeOutcome | None) -> None:
+    """Move this episode's journey as far as the recorded outcome actually proves.
+
+    Closing an episode never closes the journey. A call ending is not a need ending: the
+    customer who said "để chị hỏi chồng" has an open need and a finished call, and that is
+    precisely the pair the journey exists to hold across sessions.
+
+    An outcome with no mapping leaves the status alone. ``khac`` and ``chuyen_may`` say
+    nothing about the need -- one is a catch-all and the other is about who is serving it.
+    """
+    status = _OUTCOME_STATUS.get(str(outcome)) if outcome is not None else None
+    if status is None:
+        return
+    journey = next((j for j in engine.episodes.open_journeys(
+        episode.customer_ref, limit=_JOURNEY_WINDOW)
+        if episode.episode_id in j.episode_ids), None)
+    if journey is None or journey.status == status:
+        return
+    engine.episodes.advance_journey(
+        journey=journey, status=status,
+        operation_id=f"journey-outcome|{journey.journey_id}|{episode.episode_id}",
+        transition_source=f"episode_outcome:{episode.episode_id}:{outcome}",
+        pending_action=_PENDING_ACTION.get(str(outcome)))
+
+
+#: What the next call has to pick up, for the outcomes that leave something open.
+_PENDING_ACTION = {
+    "hen_goi_lai": "Khách đang cân nhắc; tiếp nối từ lần tư vấn trước.",
+    "chot_don": "Đơn chưa được xác nhận bằng công cụ; đối soát trước khi khẳng định.",
+}

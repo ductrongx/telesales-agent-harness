@@ -70,6 +70,8 @@ class CommerceContext(TypedDict):
     """
     quotes_history: list[dict[str, JsonValue]]
     orders: list[dict[str, JsonValue]]
+    #: Open needs spanning calls, each with whether it has gone quiet.
+    journeys: list[dict[str, JsonValue]]
 
 
 class RetrievalContext(TypedDict):
@@ -227,7 +229,7 @@ def initial_retrieval_context() -> RetrievalContext:
         "episodic": {"items": [], "sources": [], "snapshot_scope": None},
         "profile": {"data": {}, "customer_ref": None, "version": None,
                     "must_not_ask": [], "stale_warnings": []},
-        "commerce": {"quotes_history": [], "orders": []},
+        "commerce": {"quotes_history": [], "orders": [], "journeys": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
                    "profile_turn_id": None, "errors": []},
     }
