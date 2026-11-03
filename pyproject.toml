@@ -26,7 +26,6 @@ dependencies = [
     "rich>=13.0",
     "typing-extensions>=4.16.0",
 ]
-<<<<<<< HEAD
 [project.optional-dependencies]
 tts = [
     "f5-tts @ git+https://github.com/nguyenthienhy/F5-TTS-Vietnamese.git@e74db9d5a5e521bb930490e7cd7912438bf7ae84",
@@ -39,6 +38,17 @@ tts = [
     "pyarrow>=15,<20",
 ]
 
+rag-e5 = [
+    "numpy>=2,<3",
+    "torch>=2.6,<3",
+    "transformers>=4.45,<5",
+]
+
+[tool.uv]
+conflicts = [
+    [{ extra = "tts" }, { extra = "rag-e5" }],
+]
+
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
@@ -47,12 +57,3 @@ torchaudio = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sy
 name = "pytorch-cu124"
 url = "https://download.pytorch.org/whl/cu124"
 explicit = true
-=======
-
-[project.optional-dependencies]
-rag-e5 = [
-    "numpy>=2,<3",
-    "torch>=2.6,<3",
-    "transformers>=4.45,<5",
-]
->>>>>>> cb36cff (feat(rag): implement policy retrieval and dense benchmarks)

@@ -52,7 +52,7 @@ Public R@3 bằng audit R@3 trong cả năm run; multi-hop full@3/@5 cũng bằn
 | BGE | 25/25 | 10/12 | 6/6 | 4/4 | 5/5 | 7/8 | 1/47 |
 | BGE hybrid | 25/25 | 11/12 | 6/6 | 4/4 | 5/5 | 6/8 | 0/47 |
 
-By-type và abstain trong bảng giống nhau giữa audit/public. **Answer-level version accuracy chưa review cho các run extractive trên**; retrieval 6/6 không chứng minh câu trả lời đúng phiên bản 6/6. Lượt `selected_llm` lịch sử có review riêng với giới hạn tại [version_review_audit.md](src/ecommerce_callcenter_agent/rag/evaluation/version_review_audit.md); không gán review đó cho E5/BGE.
+By-type và abstain trong bảng giống nhau giữa audit/public. **Answer-level version accuracy chưa review cho các run extractive trên**; retrieval 6/6 không chứng minh câu trả lời đúng phiên bản 6/6. Lượt `selected_llm` lịch sử có review riêng với giới hạn tại [version_review_audit.md](../src/ecommerce_callcenter_agent/rag/evaluation/version_review_audit.md); không gán review đó cho E5/BGE.
 
 | Run/phần cứng | Pipeline p50 / p95 (ms) |
 |---|---:|
@@ -67,7 +67,7 @@ Số đo loại passage warmup, bao gồm query encoding. Không so CPU local v�
 
 **Khuyến nghị:** giữ linked cho SUDO CPU-only vì đơn giản. BGE hybrid là ứng viên thử tiếp nếu chấp nhận model/GPU lớn: khôi phục Q28/Q36 so với E5 hybrid, giữ full@5 9/12, nhưng unanswerable abstain giảm 7/8 → 6/8. BGE dense sửa Q26 và mất Q28 so với linked. Cần đo BGE CPU/review câu trả lời trước khi đổi default.
 
-Bằng chứng: [BGE review đầy đủ](experiments/kaggle_bge_m3/results/REVIEW.md), [metrics CSV](experiments/kaggle_bge_m3/results/metrics_comparison.csv), [ranking từng câu](experiments/kaggle_bge_m3/results/per_question_analysis.csv), [verification](experiments/kaggle_bge_m3/results/verification.json), [audit 7 run lịch sử](src/ecommerce_callcenter_agent/rag/evaluation/metrics_audit.md).
+Bằng chứng: [BGE review đầy đủ](../experiments/kaggle_bge_m3/results/REVIEW.md), [metrics CSV](../experiments/kaggle_bge_m3/results/metrics_comparison.csv), [ranking từng câu](../experiments/kaggle_bge_m3/results/per_question_analysis.csv), [verification](../experiments/kaggle_bge_m3/results/verification.json), [audit 7 run lịch sử](../src/ecommerce_callcenter_agent/rag/evaluation/metrics_audit.md).
 
 ## 3. Cài đặt và tạo index
 
@@ -119,7 +119,7 @@ Eval BGE dùng runner riêng: tái sử dụng baseline local đã xác minh và
 uv run --extra rag-e5 python experiments/kaggle_bge_m3/run_benchmark.py --index outputs/rag/index.json --out outputs/rag/bge-benchmark
 ```
 
-Thêm `--require-gpu` để dừng nếu không có CUDA; `--max-tokens 1024` để giảm memory khi OOM. Kaggle đã chạy thành công private [phuongthao205/sudo-bge-m3-benchmark](https://www.kaggle.com/code/phuongthao205/sudo-bge-m3-benchmark), version 2, exit code 0. [Hướng dẫn Kaggle](experiments/kaggle_bge_m3/README.md) giải thích bundle/đăng nhập/gửi lại; chỉ upload bundle allowlist, không upload cả repo.
+Thêm `--require-gpu` để dừng nếu không có CUDA; `--max-tokens 1024` để giảm memory khi OOM. Kaggle đã chạy thành công private [phuongthao205/sudo-bge-m3-benchmark](https://www.kaggle.com/code/phuongthao205/sudo-bge-m3-benchmark), version 2, exit code 0. [Hướng dẫn Kaggle](../experiments/kaggle_bge_m3/README.md) giải thích bundle/đăng nhập/gửi lại; chỉ upload bundle allowlist, không upload cả repo.
 
 LLM eval tùy chọn, có chi phí và khác các bảng no-LLM:
 
@@ -135,7 +135,7 @@ uv run python scripts/audit_rag_metrics.py
 uv run --extra rag-e5 python experiments/kaggle_bge_m3/verify_comparison.py
 ```
 
-E5 integration thật cần cache và `RAG_E5_INTEGRATION_INDEX` theo [dense_experiment.md](src/ecommerce_callcenter_agent/rag/dense_experiment.md); không bật thì skip. Vector giả trong tests chỉ kiểm plumbing; metrics BGE ở mục 2 lấy từ model thật trên T4.
+E5 integration thật cần cache và `RAG_E5_INTEGRATION_INDEX` theo [dense_experiment.md](../src/ecommerce_callcenter_agent/rag/dense_experiment.md); không bật thì skip. Vector giả trong tests chỉ kiểm plumbing; metrics BGE ở mục 2 lấy từ model thật trên T4.
 
 Kiểm tra trước commit lần này: **54 test pass, 4 integration skip**, smoke CLI linked thật pass, `uv lock --check`/`git diff --check` pass. Đã chấm lại 6 run, đếm 132 dòng metrics và 720 dòng ranking; restore thử Drive backup và kiểm hash đủ 83 artifacts thành công.
 
@@ -145,8 +145,8 @@ Kiểm tra trước commit lần này: **54 test pass, 4 integration skip**, smo
 
 **Drive private:** upload đúng hai file đã chuẩn bị:
 
-1. [sudo-rag-artifacts.zip](outputs/rag-release/sudo-rag-artifacts.zip), **2.695.954 byte, 83 artifacts**: index đã project, E5 vector cache, BGE vectors/mapping/cache/index, ZIP output gốc, logs, reports và notebook Kaggle nhúng BTC. Snapshot dùng giữ đầy đủ bằng chứng/khôi phục artifact; không bắt buộc cho lần chạy mới.
-2. [sudo-rag-artifacts.sha256](outputs/rag-release/sudo-rag-artifacts.sha256). SHA256 ZIP: `bc00f7fb79b57e8f28845450c8d23294bcb9f36498e8c1b0e75816e96c400126`.
+1. [sudo-rag-artifacts.zip](../outputs/rag-release/sudo-rag-artifacts.zip), **2.695.954 byte, 83 artifacts**: index đã project, E5 vector cache, BGE vectors/mapping/cache/index, ZIP output gốc, logs, reports và notebook Kaggle nhúng BTC. Snapshot dùng giữ đầy đủ bằng chứng/khôi phục artifact; không bắt buộc cho lần chạy mới.
+2. [sudo-rag-artifacts.sha256](../outputs/rag-release/sudo-rag-artifacts.sha256). SHA256 ZIP: `bc00f7fb79b57e8f28845450c8d23294bcb9f36498e8c1b0e75816e96c400126`.
 
 Gợi ý thư mục Drive: `SUDO/RAG/2026-11-03/`, quyền private vì notebook nhúng câu hỏi/labels BTC. Không upload `.env`, Kaggle config/token, venv, CRM/customer data, weights hoặc toàn bộ `outputs/`. Model public tải lại được. Chưa upload Drive trong lần dọn này.
 
@@ -174,7 +174,7 @@ Tôi **chưa stage, commit hoặc push**. Các thay đổi dependency/lock là e
 
 ```powershell
 git status --short
-git add -- .gitattributes .gitignore README.md README_RAG.md pyproject.toml uv.lock src/ecommerce_callcenter_agent/rag scripts/ingest_policy.py scripts/eval_rag.py scripts/compare_rag_retrieval.py scripts/audit_rag_metrics.py scripts/query_policy.py scripts/package_rag_artifacts.py tests/test_rag.py tests/test_rag_retrieval.py tests/test_rag_metrics_audit.py tests/test_kaggle_bge_m3.py tests/test_query_policy.py experiments/kaggle_bge_m3
+git add -- .gitattributes .gitignore README.md docs/rag-system-guide.md pyproject.toml uv.lock src/ecommerce_callcenter_agent/rag scripts/ingest_policy.py scripts/eval_rag.py scripts/compare_rag_retrieval.py scripts/audit_rag_metrics.py scripts/query_policy.py scripts/package_rag_artifacts.py tests/test_rag.py tests/test_rag_retrieval.py tests/test_rag_metrics_audit.py tests/test_kaggle_bge_m3.py tests/test_query_policy.py experiments/kaggle_bge_m3
 git diff --cached --check
 git diff --cached --stat
 git diff --cached --name-only

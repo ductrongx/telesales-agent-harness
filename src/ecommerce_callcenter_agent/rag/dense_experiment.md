@@ -105,7 +105,7 @@ outputs\rag\retrieval-experiment\venv\Scripts\python.exe -X utf8 scripts/compare
 - [comparison.json](evaluation/retrieval_experiment/comparison.json): kết quả máy đọc được; từng thư mục linked/e5/hybrid có report, results và diagnostics.
 - [linked_preservation.json](evaluation/retrieval_experiment/linked_preservation.json): output linked khớp **từng byte** với 60 kết quả trích dẫn cũ, gồm ID/ranking, câu trả lời và abstain.
 - Tests offline kiểm cache invalidation/reuse/corruption, raw restricted, projection theo ngày, no-result, canonical mapping, token windows và RRF xác định. Tests integration riêng dùng E5 thật, không fake encoder.
-- Đã pass **66 test IDs khác nhau**: lượt RAG/E5 có 44 tests (gồm 4 integration E5 thật), lượt baseline/contract/guard/metrics audit có 51 tests; hai lượt trùng 29 tests RAG gốc. Raw logs E5/baseline đã lưu trong [Drive backup theo README tổng hợp](../../../README_RAG.md), không giữ các bản log trùng trong source; [verification.json](evaluation/retrieval_experiment/verification.json) vẫn được giữ để review.
+- Đã pass **66 test IDs khác nhau**: lượt RAG/E5 có 44 tests (gồm 4 integration E5 thật), lượt baseline/contract/guard/metrics audit có 51 tests; hai lượt trùng 29 tests RAG gốc. Raw logs E5/baseline đã lưu trong [Drive backup theo README tổng hợp](../../../docs/rag-system-guide.md), không giữ các bản log trùng trong source; [verification.json](evaluation/retrieval_experiment/verification.json) vẫn được giữ để review.
 - Đã tính lại toàn bộ 7 report bằng scorer BTC không chỉnh sửa; các metric chính thức đều khớp. [Audit đầy đủ](evaluation/metrics_audit.md) ghi cả tử số/mẫu số và giới hạn review phiên bản.
 
 Chạy tests offline với extra đã cài:
