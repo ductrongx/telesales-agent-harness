@@ -1,0 +1,7 @@
+# Keep benchmark source hashes stable when core.autocrlf is enabled.
+/src/ecommerce_callcenter_agent/rag/*.py text eol=lf
+/experiments/kaggle_bge_m3/*.py text eol=lf
+# Match the exact input bytes used by the saved BTC runs, across OS checkouts.
+# This does not change scorer logic or label contents.
+/dataset/btc/rag/qa_labeled.json text eol=crlf
+/dataset/btc/eval/reference_eval.py text eol=crlf

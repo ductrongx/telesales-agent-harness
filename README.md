@@ -16,7 +16,7 @@ Stack được chọn; không đồng nghĩa tất cả đã được cài đặ
 - **Pydantic** — schema và validation.
 - **MCP / FastMCP** — cung cấp memory và business tools.
 - **SQLite** — profile, episodic memory và checkpoint.
-- **Chroma**, **multilingual-e5-small** — truy hồi ngữ nghĩa.
+- **RAG JSON + linked BM25** — backend policy hiện có; E5-small và BGE-M3 là các cấu hình thử nghiệm dùng NumPy, không dùng Chroma. [Tổng hợp RAG, kết quả và lệnh chạy](README_RAG.md).
 - **faster-whisper / Whisper small** — ASR local.
 - **edge-tts** — sinh audio cho dataset.
 - **FastAPI** — backend.
