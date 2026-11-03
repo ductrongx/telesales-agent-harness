@@ -35,7 +35,7 @@ from ecommerce_callcenter_agent.memory.extraction import (
     candidate_from_tool_outcome, candidates_from_entities,
 )
 from ecommerce_callcenter_agent.memory.models import (
-    CloseMode, EpisodeOutcome, MemoryCandidate, ToolOutcome,
+    CloseMode, ConfirmationStatus, EpisodeOutcome, MemoryCandidate, ToolOutcome,
 )
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
 from ecommerce_callcenter_agent.memory.sources import TurnSource
@@ -159,6 +159,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
         if candidate is not None:
             proposals.append(candidate)
             seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
+    proposals.extend(quote_candidates(state, source))
     for index, trace in enumerate(state.get("tool_calls") or []):
         candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
         if candidate is None:
@@ -168,6 +169,85 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             proposals.append(candidate)
             seen.add(key)
     return tuple(proposals)
+
+
+def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """A quote for every price this turn's reply actually told the customer.
+
+    Three things have to line up, and the middle one is the whole point:
+
+    1. A pricing lookup succeeded this turn, so there is a figure with commerce behind it.
+    2. **The reply states that figure.** Calling ``pricing.get_quote`` is not quoting. The
+       graded slot is the price the customer heard, and a lookup nobody voiced would let a
+       later call claim it told them something it never said.
+    3. The caller is resolved, so the quote has an owner. Admission enforces that.
+
+    The provenance is ``AGENT_CLAIM``, which is not a convention here: ``MemoryCandidate``
+    refuses an agent claim aimed at ``profile_fact``, so this cannot drift into the profile
+    and become a standing price. ``promo_code`` travels on the same row, because the promotion
+    is a condition of that price rather than a separate fact.
+    """
+    from ecommerce_callcenter_agent.agent.working import says_amount
+
+    reply = _reply_text(state)
+    if not reply:
+        return []
+    candidates = []
+    for index, (price, data, trace) in enumerate(_priced_lookups(state)):
+        sentence = says_amount(reply, price)
+        if sentence is None:
+            # Looked up but not said. Nothing was communicated, so nothing is recorded.
+            continue
+        sku = data.get("sku")
+        if not isinstance(sku, str) or not sku:
+            continue
+        applied = [promo.get("promo_code") for promo in (data.get("applied_promos") or [])
+                   if isinstance(promo, dict) and promo.get("promo_code")]
+        candidates.append(MemoryCandidate(
+            candidate_id=f"quote-{state['turn_id']}-{index}",
+            target="quote",
+            proposed_confirmation=ConfirmationStatus.STATED,
+            provenance=source.agent_claim(sentence),
+            times=source.times(),
+            actor_kind="agent",
+            payload={
+                "sku": sku,
+                "variant_sku": data.get("variant_sku"),
+                "price_quoted_vnd": price,
+                # Only promotions in force on the business date. The tool reports expired and
+                # ineligible ones separately so they can be explained, not applied.
+                "promo_code": applied[0] if applied else None,
+                "promo_conditions": {"applied_promos": applied},
+                "source_tool_trace": trace,
+                "delivery_evidence": {"turn_ref": state["turn_id"],
+                                      "source_text": sentence},
+            }))
+    return candidates
+
+
+def _reply_text(state: dict) -> str:
+    """What the agent said this turn, as the customer received it.
+
+    ``final_response`` rather than the last message: it is the text the output guard passed
+    and the runtime returned, so it is the only string we know the customer was given.
+    """
+    reply = state.get("final_response")
+    return reply if isinstance(reply, str) else ""
+
+
+def _priced_lookups(state: dict):
+    """Successful pricing results from this turn, as ``(price, data, trace)``.
+
+    Read from ``tool_calls``, which survives the turn; ``tool_outcomes`` is cleared by
+    ``observe`` long before remembering runs.
+    """
+    for trace in state.get("tool_calls") or []:
+        if trace.get("name") != "pricing.get_quote" or "result" not in trace:
+            continue
+        data = trace.get("result")
+        price = data.get("final_price_vnd") if isinstance(data, dict) else None
+        if isinstance(price, int) and not isinstance(price, bool) and price >= 0:
+            yield price, data, {"name": trace["name"], "args": trace.get("args") or {}}
 
 
 def _views_for_newly_confirmed(state: dict, entities: list) -> list[_EntityView]:
@@ -302,6 +382,20 @@ def recall_patch(state: dict, services: MemoryServices) -> dict | None:
             "version": len(view.facts),
             "must_not_ask": list(view.must_not_ask),
             "stale_warnings": list(view.stale_warnings),
+        },
+        "commerce": {
+            # Every entry carries the day it was quoted, and nothing here is today's price.
+            # That is what lets a returning caller be told "hôm đó bên em báo chị X" without
+            # the agent being able to repeat X as the current offer.
+            "quotes_history": [{
+                "sku": quote.sku,
+                "variant_sku": quote.variant_sku,
+                "price_quoted_vnd": quote.price_quoted_vnd,
+                "promo_code": quote.promo_code,
+                "quoted_on": quote.quoted_on.isoformat(),
+                "is_current_price": False,
+            } for quote in services.store.load_quotes(customer_ref)],
+            "orders": [],
         },
         "episodic": {
             "items": [{

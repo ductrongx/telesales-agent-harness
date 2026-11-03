@@ -215,10 +215,14 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(episodic["items"][0]["outcome"], "hen_goi_lai")
         self.assertIn("bản trắng", episodic["items"][0]["summary"])
 
-    async def test_call_b_starts_with_no_cart_and_no_price_to_state(self):
-        """The boundary that keeps a quote honest across calls. Memory hands over what the
-        customer confirmed, never a price: a promotion may have ended in between, which is
-        exactly the case the brief asks be handled rather than repeated.
+    async def test_call_b_starts_with_no_cart_and_no_current_price(self):
+        """The boundary that keeps a quote honest across calls.
+
+        The old figure is not withheld -- BTC grades ``price_quoted_vnd`` as something to
+        carry over, and "mỗi người nói một kiểu" is the failure the brief opens with. It is
+        carried as *history*, dated, and never as today's offer: a promotion may have ended
+        in between. So the figure may appear under ``commerce.quotes_history``, and must not
+        appear as a price the agent is cleared to state.
         """
         runtime_a, _ = await self._call_a()
         await self._close_a(runtime_a)
@@ -232,10 +236,19 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(working["cart"], [])
         self.assertEqual(working["quote"], {"status": "none"})
         self.assertNotIn(str(PRICE), json.dumps(working, ensure_ascii=False))
-        # And nothing in the prompt offered the old figure as a current one.
-        supplied = "".join(m["content"] for m in script.prompts[-1]
-                           if m["role"] == "system")
-        self.assertNotIn(str(PRICE), supplied)
+
+        # The figure is in the prompt exactly once, dated, and marked as not current.
+        history = state["retrieval_context"]["commerce"]["quotes_history"]
+        self.assertEqual([(q["price_quoted_vnd"], q["quoted_on"], q["is_current_price"])
+                          for q in history], [(PRICE, CALL_A, False)])
+        app_data = json.loads([m["content"] for m in script.prompts[-1]
+                               if m["role"] == "system"
+                               and "Dữ liệu do ứng dụng cung cấp" in m["content"]
+                               ][-1].split("\n", 1)[1])
+        self.assertEqual(app_data["working"]["quote"], {"status": "none"})
+        self.assertFalse(
+            app_data["retrieval_context"]["commerce"]["quotes_history"][0]
+            ["is_current_price"])
 
     async def test_call_b_still_asks_commerce_for_todays_price(self):
         runtime_a, _ = await self._call_a()

@@ -405,6 +405,32 @@ CCR đi từ 0 lên 19 % (4/21) là con số đầu tiên cho thấy bộ nhớ 
 Còn **~83 %** chưa mang qua được, và §12.3 đo rõ nó nằm ở đâu: 8/21 thuộc ba khoá chỉ tới được
 bằng đường tool, phần còn lại ở prompt perception.
 
+### 9.3. PR-11 — giá agent đã báo đi vào bộ nhớ
+
+`price_quoted_vnd`, `promo_code`, `variant_sku` là **đầu ra của ta**, không phải lời khách
+(§12.3). Chúng vào `quote_history`, **không** vào Profile — một mức giá đúng với *một thời
+điểm*, không đúng với *một con người*. `MemoryCandidate` từ chối mọi `agent_claim` nhắm vào
+`profile_fact`, nên đường này không thể trôi thành giá thường trực.
+
+**Điều kiện ghi:** `QuoteHistory.delivery_evidence` là **bắt buộc** và phải có `turn_ref` +
+`source_text`. Gọi `pricing.get_quote` **không phải** báo giá — slot được chấm là giá *khách
+đã nghe*, nên chỉ ghi khi câu trả lời cuối cùng **thật sự nêu con số đó**, và câu đó được lưu
+làm bằng chứng.
+
+| Đo | CCR |
+|---|---|
+| trước PR-11 | 14.3 · 19.0 (~17 %) |
+| lưu được quote nhưng trace không thấy | 14.3 · 19.0 (**không đổi**) |
+| sau khi recall đưa quote vào manifest | **38.1 · 38.1** (8/21) |
+
+Bước giữa là bài học đáng giữ: **lưu được không phải là được tính điểm.** 10 quote đã nằm trong
+DB mà chỉ số không nhích, vì adapter đánh giá dựng `facts_used` **chỉ từ `profile_view()`** —
+và giá không phải profile fact. Bốn bước khác nhau: **lưu → recall → agent nói ra → BTC ghi
+nhận**; chỉ thiếu bước 2 là ba bước kia thành vô ích.
+
+`facts_used` trước: `budget_vnd 3 · color 2 · product_advised 11 · room_area_m2 2`.
+Sau: thêm **`price_quoted_vnd` 8**.
+
 ### 9.2. Ba thứ chặn các chỉ số còn lại
 
 | Chặn gì | Nguyên nhân | Thuộc ai |
@@ -556,8 +582,8 @@ cùng cách.
 Trích chúng từ câu của agent sẽ gán nguồn `customer_utterance` và khẳng định khách đã nói điều
 chính ta nói. `extract.py` giờ **từ chối theo tên**, và chúng phải tới memory bằng đường tool.
 
-Đó là **8 trong 21** mục `must_carry_over` được chấm — phần việc còn lại lớn nhất, và là lý do
-CCR hiện không thể vượt khoảng 60 % dù prompt có tốt đến đâu.
+Đó là **8 trong 21** mục `must_carry_over` được chấm. **Đã xây đường tool cho chúng** (§9.3),
+và CCR đi từ ~17 % lên **38.1 %**.
 
 ---
 

@@ -205,8 +205,13 @@ class ScenarioRunner:
         """
         if services is None or self._customer_ref is None:
             return ()
-        return services.recall_engine(call.call_date).profile_view(
-            self._customer_ref).facts
+        recall = services.recall_engine(call.call_date)
+        # Quote history as well as the profile. Three graded carry-over slots are prices and
+        # promotions, which are not facts about a person and so are not in ``profile_view``;
+        # reading only that group made them unreachable by ``facts_used`` no matter how
+        # faithfully the agent repeated them.
+        return (*recall.profile_view(self._customer_ref).facts,
+                *recall.quoted_facts(self._customer_ref))
 
     def _writes_for(self, call: CallPlan, index: int,
                     services: MemoryServices) -> list[dict]:

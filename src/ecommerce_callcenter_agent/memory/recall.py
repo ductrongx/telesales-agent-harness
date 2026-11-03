@@ -164,6 +164,37 @@ class RecallEngine:
             return "stale"
         return "usable" if fact.is_fresh_at(self._clock.call_date) else "stale"
 
+    def quoted_facts(self, customer_ref: str) -> tuple[RecalledFact, ...]:
+        """What commerce told this customer before, in the shape the manifest uses.
+
+        ``price_quoted_vnd``, ``promo_code`` and ``variant_sku`` are graded carry-over slots
+        and none of them is a profile fact: a price is true of a moment, not of a person. They
+        live in ``quote_history``, so ``profile_view`` cannot see them -- and the evaluation
+        adapter read only ``profile_view``, which is why a stored quote could never reach
+        ``facts_used`` however faithfully the agent repeated it.
+
+        ``status`` is ``usable`` because the row records what was said on a date that has
+        already happened; whether the *price* still applies is a different question, answered
+        by the quote snapshot in working memory. A fact may be usable as history and wrong as
+        an offer, and conflating the two is what the separation exists to prevent.
+        """
+        facts: list[RecalledFact] = []
+        for quote in self._store.load_quotes(customer_ref):
+            for key, canonical, value in (
+                ("price_quoted_vnd", "quote.price_quoted_vnd", quote.price_quoted_vnd),
+                ("promo_code", "quote.promo_code", quote.promo_code),
+                ("variant_sku", "commerce.variant_sku", quote.variant_sku),
+            ):
+                if value in (None, ""):
+                    continue
+                facts.append(RecalledFact(
+                    fact_id=f"{quote.quote_id}:{key}",
+                    canonical_key=canonical, btc_export_key=key, value=value,
+                    status="usable", source_ref=quote.episode_id,
+                    valid_until=None,
+                    confirmation_status=ConfirmationStatus.STATED))
+        return tuple(facts)
+
     def recent_episodes(self, customer_ref: str,
                         limit: int = BRIEF_EPISODE_LIMIT) -> tuple[Episode, ...]:
         """The episode window the brief reads, newest first."""

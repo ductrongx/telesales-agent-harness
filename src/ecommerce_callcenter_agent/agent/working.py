@@ -129,6 +129,29 @@ def _is_decision(source_text: str) -> bool:
     return bool(_DIRECTIVE.search(normalise(source_text)))
 
 
+def says_amount(text: str, amount: int) -> str | None:
+    """The sentence in which this text states that amount, or ``None``.
+
+    Vietnamese writes 4890000 as "4.890.000đ", "4.890.000 đồng" and sometimes "4890k", so the
+    separators are removed from the text before matching rather than hoped to be absent. The
+    return value is the sentence, not a boolean, because the caller has to store the quote the
+    customer actually heard as evidence -- a yes/no answer would leave it with nothing to file.
+
+    ``evaluation/mentions.py`` answers a richer version of this question for grading, spoken
+    forms included. It is not imported here: the agent must not depend on the evaluation
+    harness, and a bias difference matters -- that module would rather miss a mention than
+    invent one, which is also what this needs.
+    """
+    if amount < 0:
+        return None
+    target = str(amount)
+    for sentence in re.split(r"(?<=[.!?\n])\s+", text or ""):
+        digits = re.sub(r"(?<=\d)[.,\s](?=\d)", "", sentence)
+        if re.search(rf"(?<!\d){re.escape(target)}(?!\d)", digits):
+            return sentence.strip()[:MAX_EVIDENCE_CHARS]
+    return None
+
+
 def _mentions(text: str, value: Any) -> bool:
     """Does this text carry the value's surface?
 

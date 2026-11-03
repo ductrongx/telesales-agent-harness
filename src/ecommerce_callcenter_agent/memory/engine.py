@@ -26,11 +26,11 @@ from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.episode import AppendResult, EpisodeService
 from ecommerce_callcenter_agent.memory.models import (
     AdmissionDecision, AdmissionResult, CommitStatus, Episode, EventKind, MemoryCandidate,
-    WriteOp, WriteReceipt,
+    QuoteHistory, WriteOp, WriteReceipt,
 )
 from ecommerce_callcenter_agent.memory.profile import ProfileDecision, ProfileService
 from ecommerce_callcenter_agent.memory.sources import TurnSource
-from ecommerce_callcenter_agent.memory.store import MemoryStore
+from ecommerce_callcenter_agent.memory.store import MemoryStore, WriteCommand
 
 
 @dataclass(frozen=True)
@@ -130,6 +130,9 @@ class WriteEngine:
             elif candidate.target == "episode_event":
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
                 events.append(self._append_event(candidate, episode, operation_id))
+            elif candidate.target == "quote":
+                outcomes.append(self._write_quote(candidate, admitted, episode, source,
+                                                  operation_id))
             else:
                 outcomes.append(CandidateOutcome(
                     candidate.candidate_id,
@@ -158,6 +161,52 @@ class WriteEngine:
             btc_call_ref=source.btc_call_ref)
         return CandidateOutcome(candidate.candidate_id, admitted, decision,
                                 self.profile.apply(decision))
+
+    def _write_quote(self, candidate: MemoryCandidate, admitted: AdmissionResult,
+                     episode: Episode | None, source: TurnSource,
+                     operation_id: str) -> CandidateOutcome:
+        """Persist a price the customer was actually told.
+
+        Not a profile fact, and the models refuse to let it become one: a price is true of a
+        moment, not of a person, and ``MemoryCandidate`` already rejects an agent claim
+        aimed at ``profile_fact``. It lands in ``quote_history`` instead, where ``quoted_on``
+        and ``delivery_evidence`` travel with it -- so a later call can say "hôm 22/10 bên em
+        báo chị X" without that number being available as today's price.
+
+        ``QuoteHistory`` requires ``delivery_evidence``, so a lookup the agent never voiced
+        cannot reach this table however the candidate was built. An episode is required for
+        the same reason an event needs one: the row references it, and inventing one would
+        file the quote under a call that never happened.
+        """
+        if episode is None:
+            return CandidateOutcome(candidate.candidate_id, admitted.model_copy(
+                update={"reason_code": "no_open_episode"}))
+        payload = candidate.payload
+        try:
+            quote = QuoteHistory(
+                quote_id=f"q-{source.business_session_ref}-{source.source_turn_ref}"
+                         f"-{payload['sku']}",
+                customer_ref=admitted.customer_ref,
+                episode_id=episode.episode_id,
+                sku=payload["sku"],
+                variant_sku=payload.get("variant_sku"),
+                price_quoted_vnd=payload["price_quoted_vnd"],
+                promo_code=payload.get("promo_code"),
+                promo_conditions=payload.get("promo_conditions") or {},
+                quoted_on=source.call_date,
+                source_tool_trace=payload.get("source_tool_trace") or {},
+                delivery_evidence=payload.get("delivery_evidence") or {})
+        except (KeyError, ValueError) as error:
+            # A malformed quote is a refusal with a reason, not an exception: the turn's
+            # other candidates still have to be written.
+            return CandidateOutcome(candidate.candidate_id, admitted.model_copy(
+                update={"reason_code": f"quote_rejected:{type(error).__name__}"}))
+        receipt = self._store.apply(WriteCommand(
+            operation_id=operation_id, op=WriteOp.CREATE,
+            customer_ref=admitted.customer_ref, quote=quote,
+            evidence=self._evidence_for(candidate, source),
+            btc_call_ref=source.btc_call_ref))
+        return CandidateOutcome(candidate.candidate_id, admitted, None, receipt)
 
     def _append_event(self, candidate: MemoryCandidate, episode: Episode | None,
                       operation_id: str) -> AppendResult:

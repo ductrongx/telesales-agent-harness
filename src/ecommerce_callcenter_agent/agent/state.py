@@ -61,10 +61,22 @@ class ProfileContext(TypedDict):
     stale_warnings: list[str]
 
 
+class CommerceContext(TypedDict):
+    """What commerce told this customer before, as history rather than as current state.
+
+    Separate from ``profile`` on purpose: a price is true of a moment, not of a person. Each
+    entry carries the business date it was quoted on so the agent can say "hôm 22/10 bên em
+    báo chị X" and still ask the tool what today's price is.
+    """
+    quotes_history: list[dict[str, JsonValue]]
+    orders: list[dict[str, JsonValue]]
+
+
 class RetrievalContext(TypedDict):
     policy: PolicyContext
     episodic: EpisodicContext
     profile: ProfileContext
+    commerce: CommerceContext
     status: RetrievalStatus
 
 
@@ -215,6 +227,7 @@ def initial_retrieval_context() -> RetrievalContext:
         "episodic": {"items": [], "sources": [], "snapshot_scope": None},
         "profile": {"data": {}, "customer_ref": None, "version": None,
                     "must_not_ask": [], "stale_warnings": []},
+        "commerce": {"quotes_history": [], "orders": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
                    "profile_turn_id": None, "errors": []},
     }
