@@ -11,6 +11,7 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
+from ecommerce_callcenter_agent.agent.working import working_projection
 
 
 
@@ -83,6 +84,9 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                                  "episodic": retrieval["episodic"],
                                  "profile": retrieval["profile"],
                                  "status": retrieval["status"]},
+            # A filtered view, not the state group: no identifier-named slot, nothing
+            # belonging to a product the conversation has moved off, and size-capped.
+            "working": working_projection(state),
             "pending_items": pending, "call_date": state["call_date"],
             "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"]}
     data["last_result"] = orchestration["last_result"]

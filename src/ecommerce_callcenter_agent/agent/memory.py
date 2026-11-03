@@ -116,7 +116,11 @@ def _confirmed_canonical_keys(state: dict) -> frozenset[str]:
 
     canonical = set()
     for slot in (state.get("confirmed_slots") or {}):
-        name = slot.split(":", 1)[-1]
+        # "product:SKU-AP-X/color" -> "color". The scope says which product or order the
+        # confirmation belongs to; only the trailing name can match a registry key. Without
+        # a scope separator the whole ref is the name, less any visibility prefix --
+        # ``rpartition`` would otherwise hand back the ref unchanged and match nothing.
+        name = slot.rpartition("/")[2] if "/" in slot else slot.split(":", 1)[-1]
         spec = keys.spec_for_export(name) or keys.spec_for_entity(name)
         if spec is not None:
             canonical.add(spec.canonical_key)

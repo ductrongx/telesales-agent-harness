@@ -99,6 +99,21 @@ class HandoffState(TypedDict):
     ticket_ref: str | None
 
 
+class WorkingSlot(TypedDict):
+    """One value this session has heard, and how sure we are of it.
+
+    ``status`` moves stated -> pending -> confirmed, and ``evidence`` holds the verbatim
+    fragments that moved it. Only ``confirmed`` is permission to act, and it is mirrored into
+    ``confirmed_slots`` so that group keeps meaning exactly what its name says.
+    """
+    name: str
+    scope: str
+    value: JsonValue
+    status: Literal["stated", "pending", "confirmed"]
+    evidence: list[str]
+    source_turn_id: str
+
+
 class ConfirmedSlot(TypedDict):
     value: JsonValue
     source_turn_id: str
@@ -147,6 +162,8 @@ class AgentState(TypedDict):
     identity: IdentityState
     retrieval_context: RetrievalContext
     orchestration: OrchestrationState
+    # Keyed "<scope>/<name>", e.g. "product:SKU-AP-X/color" or "session:self/room_area_m2".
+    working_slots: dict[str, WorkingSlot]
     confirmed_slots: dict[str, ConfirmedSlot]
     pending_items: list[PendingItem]
     profile_update: ProfileUpdate | None

@@ -15,6 +15,7 @@ from ecommerce_callcenter_agent.agent.nodes.perceive import perceive_node
 from ecommerce_callcenter_agent.agent.nodes.respond import respond_node
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_node
 from ecommerce_callcenter_agent.agent.nodes.tool import tool_node
+from ecommerce_callcenter_agent.agent.nodes.working import working_node
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.guardrails.action import execution_allowed, remaining_time
 from ecommerce_callcenter_agent.guardrails.result import check_result
@@ -78,10 +79,12 @@ def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
                        ("identity", identity_node), ("retrieval", retrieval_node),
                        ("handoff", handoff_node), ("dispatch", dispatch_node),
                        ("capability_result", capability_result_node),
-                       ("tool", tool_node), ("observe", observe_node), ("respond", respond_node)):
+                       ("tool", tool_node), ("observe", observe_node), ("respond", respond_node),
+                       ("working", working_node)):
         graph.add_node(name, _guarded_node(name, node))
     graph.add_conditional_edges(START, _next_node("perceive"))
-    graph.add_conditional_edges("perceive", _next_node("orchestrator"))
+    graph.add_conditional_edges("perceive", _next_node("working"))
+    graph.add_conditional_edges("working", _next_node("orchestrator"))
     graph.add_conditional_edges("orchestrator", _after_orchestrator)
     graph.add_conditional_edges("dispatch", _after_dispatch)
     for name in ("identity", "retrieval", "handoff"):

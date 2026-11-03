@@ -84,7 +84,7 @@ class AgentRuntime:
             call_date=request.call_date, identity=initial_identity(),
             owner="agent", version=0, stage="S1", messages=[], conversation_summary="",
             retrieval_context=initial_retrieval_context(), orchestration=initial_orchestration(),
-            confirmed_slots={}, pending_items=[], profile_update=None,
+            working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
             cart=[], quote_snapshot=None,
             handoff={"status": "none", "reason": None, "ticket_ref": None},
             tool_calls=[], final_response=None, turn_results={})
