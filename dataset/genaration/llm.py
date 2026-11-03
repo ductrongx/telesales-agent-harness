@@ -6,9 +6,10 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import APIError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,23 +68,83 @@ class JsonLLM:
         self.client.close()
 
     def complete_json(self, system: str, payload: dict[str, Any], schema: type[T]) -> T:
-        messages = [
-            {"role": "system", "content": system + "\nChỉ trả JSON theo output_schema."},
+        base_messages = [
+            {"role": "system", "content": system + (
+                "\nTrả đúng một JSON object đầy đủ khớp output_schema. Không Markdown, "
+                "không văn bản ngoài JSON, không trả toàn khoảng trắng. "
+                "Đóng đầy đủ chuỗi và dấu ngoặc trước khi kết thúc."
+            )},
             {"role": "user", "content": json.dumps(
                 {**payload, "output_schema": schema.model_json_schema()}, ensure_ascii=False)},
         ]
+        messages = base_messages
         for attempt in range(3):
-            response = self.client.chat.completions.create(
-                model=self.config.model, messages=messages, response_format={"type": "json_object"})
-            content = response.choices[0].message.content or ""
             try:
-                return schema.model_validate_json(content)
-            except ValidationError as error:
-                if attempt == 2:
-                    raise ValueError(f"{self.config.role}: invalid {schema.__name__} after 3 attempts") from error
-                details = json.dumps(error.errors(include_input=False, include_context=False), ensure_ascii=False)
-                messages.extend([
+                response = self.client.chat.completions.create(
+                    model=self.config.model, messages=messages, response_format={"type": "json_object"})
+            except APIError as error:
+                url = urlsplit(self.config.base_url)
+                endpoint = urlunsplit((url.scheme, url.netloc.rsplit("@", 1)[-1], url.path, "", ""))
+                detail = str(error).replace(self.config.base_url, endpoint)
+                if self.config.api_key:
+                    detail = detail.replace(self.config.api_key, "[REDACTED]")
+                raise RuntimeError(
+                    f"LLM request failed: role={self.config.role} provider={self.config.provider} "
+                    f"model={self.config.model} endpoint={endpoint} schema={schema.__name__} "
+                    f"status={getattr(error, 'status_code', None)} "
+                    f"request_id={getattr(error, 'request_id', None)}: {detail}"
+                ) from error
+            choice = response.choices[0] if response.choices else None
+            message = getattr(choice, "message", None)
+            content = getattr(message, "content", None) or ""
+            finish_reason = getattr(choice, "finish_reason", None)
+            metadata = {
+                "role": self.config.role, "provider": self.config.provider,
+                "model": self.config.model, "schema": schema.__name__,
+                "response_id": getattr(response, "id", None),
+                "request_id": getattr(response, "_request_id", None),
+                "finish_reason": finish_reason, "chars": len(content),
+                "completion_tokens": getattr(getattr(response, "usage", None), "completion_tokens", None),
+            }
+            if getattr(message, "refusal", None) or finish_reason == "content_filter":
+                raise ValueError(f"LLM response refused: {json.dumps(metadata, ensure_ascii=False)}")
+            validation_error = None
+            if not content.strip():
+                kind = "empty_response"
+                errors = [{"type": kind, "msg": "Response contains no JSON content"}]
+            elif finish_reason == "length":
+                kind = "truncated_response"
+                errors = [{"type": kind, "msg": "Output token limit reached; response is not complete"}]
+            else:
+                try:
+                    return schema.model_validate_json(content)
+                except ValidationError as error:
+                    validation_error = error
+                    errors = error.errors(include_input=False, include_context=False)
+                    kind = "invalid_json" if any(e["type"] == "json_invalid" for e in errors) else "schema_validation"
+            details = json.dumps(errors, ensure_ascii=False)
+            metadata["kind"] = kind
+            if attempt == 2:
+                raise ValueError(
+                    f"invalid {schema.__name__} after 3 attempts: "
+                    f"{json.dumps(metadata, ensure_ascii=False)}; errors={details}"
+                ) from validation_error
+            if kind == "schema_validation":
+                # A complete candidate is useful for repairing values/representation.
+                messages = base_messages + [
                     {"role": "assistant", "content": content},
-                    {"role": "user", "content": f"Sửa định dạng JSON, giữ nguyên nội dung. Lỗi: {details}"},
-                ])
+                    {"role": "user", "content": (
+                        "Sửa phản hồi trên theo output_schema, giữ nguyên dữ kiện, giá trị "
+                        f"và định danh; không bịa thông tin để vượt kiểm tra. Lỗi: {details}"
+                    )},
+                ]
+            else:
+                # Never teach the model to continue a broken or all-whitespace reply.
+                messages = base_messages + [{"role": "user", "content": (
+                    "Phản hồi trước rỗng hoặc chưa phải JSON hoàn chỉnh. "
+                    "Tạo lại TOÀN BỘ phản hồi từ yêu cầu gốc theo output_schema; "
+                    "không tiếp tục chuỗi JSON dở dang, không thêm lời giải thích hoặc "
+                    "khoảng trắng thừa, không bỏ trường/lượt bắt buộc. "
+                    f"Lỗi: {details}"
+                )}]
         raise RuntimeError("No JSON response")

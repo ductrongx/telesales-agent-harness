@@ -12,62 +12,42 @@
         {
           "idx": 1,
           "speaker": "C",
-          "text": "Chào shop, mình là Cường ở Hải Phòng. Số 0930976582 này mẹ mình với mình dùng chug á, nên chắc shop có lưu lịch sử của cả 2 người. Trước khi tra gì thì shop xác nhận giúp mình đag nói chuyện với ai đã nhé, kẻo lẫn thông tin của người kia thì mệt. Mình cần tìm phụ kiện thay thế cho máy đang dùng, shop tư vấn giúp mình với."
+          "text": "Chào shop, anh Cường đây. Số này có hai người trong nhà dùng chung nên trước khi xem lịch sử, shop xác nhận đang trao đổi với anh nhé; anh muốn tìm phụ kiện tương thích với máy đang dùng."
         },
         {
           "idx": 2,
           "speaker": "A",
-          "text": "Dạ, vì số này hai người cùng dùng nên em chưa tra lịch sử riêng. Hiện em đang trò chuyện với anh Cường hay mẹ anh ạ? Anh cho em biết thêm tên máy hoặc model đang dùng để em tìm đúng phụ kiện thay thế nhé."
+          "text": "Dạ, shop xác nhận đang trao đổi với anh Cường ạ. Anh cho shop xin tên model máy đang dùng để kiểm tra phụ kiện tương thích nhé?"
         },
         {
           "idx": 3,
           "speaker": "C",
-          "text": "Vâng mình là Cường đây, con trai bà ấy. Mẹ mình tên khác nên shop để ý đừng lẫn hồ sơ nhé. Còn cái máy thì mình ko rõ model lắm, để mình chụp nhãn dán trên máy gửi shop xem được ko? Mình đang cần lõi lọc thay thế với màng lọc cho máy đang dùng, đúng máy là đc. Shop cho mình hỏi tầm giá luôn với, mình tính khoảng hơn 400k đổ lại thôi."
+          "text": "Anh chưa nhớ mã model nên chưa muốn đoán loại phụ kiện, sợ mua nhầm. Tem ghi model thường nằm ở vị trí nào trên máy để anh tìm rồi chụp gửi shop?"
         },
         {
           "idx": 4,
           "speaker": "A",
-          "text": "Dạ anh Cường gửi ảnh nhãn máy giúp em nhé, em sẽ kiểm tra đúng loại phụ kiện tương thích. Tham khảo hiện có: bộ lõi RO 1-2-3 giá 390.000đ; màng lọc Xiaomi Smart 4 giá 590.000đ, AirPure X/Y giá 690.000đ và AirPure Pro giá 990.000đ. Nên nếu máy dùng màng lọc không khí thì các loại đang có đều vượt mức 400.000đ; em cần xem nhãn máy để xác định chính xác loại nào phù hợp ạ."
+          "text": "Dạ, vị trí tem tùy loại máy nên shop chưa xác minh được vị trí chính xác khi chưa biết model. Anh thử xem mặt sau, cạnh bên hoặc đáy máy, thường tem thông tin nằm gần dây nguồn; chụp tem gửi shop là được ạ."
         },
         {
           "idx": 5,
           "speaker": "C",
-          "text": "Ok để mình chụp nhản máy gưi shop sau nha. Nhà mình có 2 máy, một cái lọc nước RO với một cái lọc ko khí, nên chắc phải gửi 2 tấm ảnh mới rõ đc. Lõi RO 1-2-3 giá 390.000đ thì vừa túi tiền mình, còn màn lọc ko khí toàn 590.000đ đổ lên thì hơi quá, shop có loại nào rẻ hơn ko? Mình hỏi thêm phí ship về Lê Chân, Hải Phòng bao nhiêu và mình chuyển khoản đc ko ạ?"
+          "text": "Ừ, anh sẽ xem ở mấy vị trí đó rồi chụp tem gửi shop. Nếu tìm không thấy tem thì anh chụp cả máy với tên hãng trước, shop xem giúp có nhận ra loại nào không nhé."
         },
         {
           "idx": 6,
           "speaker": "A",
-          "text": "Dạ, hiện các màng lọc không khí trong danh mục shop có giá từ 590.000đ (màng Xiaomi Smart 4); màng AirPure X/Y là 690.000đ, nên shop chưa có loại nào dưới 400.000đ để giới thiệu ạ. Lõi RO 1-2-3 giá 390.000đ. Phí ship liên tỉnh về Lê Chân là 35.000đ; đơn gia dụng từ 2.000.000đ được miễn phí ship. Shop có hỗ trợ chuyển khoản ngân hàng. Anh gửi giúp em 2 ảnh nhãn máy, em kiểm tra đúng loại màng tương thích và báo tổng tiền chính xác nhé."
+          "text": "Dạ được anh, nếu không thấy tem thì anh chụp toàn bộ máy kèm tên hãng gửi shop, shop sẽ xem có nhận diện được không ạ."
         },
         {
           "idx": 7,
           "speaker": "C",
-          "text": "Vậy màng lọc ko khí chưa có loại nào dưới 400k hả shop, tiếc thật, thôi phần đó mình tính sau. Còn lõi RO 1-2-3 390.000đ cộng ship 35.000đ là 425.000đ, vẫn nằm trong khoảng mình dự tính nên chốt đơn lõi RO này đc. Mình chụp 2 tấm nhãn máy rồi gưi qua đây trong hôm nay, shop xem giúp máy lọc nước nhà mình có đúng bộ lõi đó ko nhé, còn máy lọc ko khí thì shop đọc giúp model để mình biết sau này cần mua màng loại nào. Mà mình chuyển khoản luôn bây giờ hay đợi shop xem ảnh xác nhận hàng rồi mới ck vậy? Mình hơi lơ ngơ khoản này nên hỏi cho chăc."
+          "text": "Ừ, anh kiểm tra lại mấy chỗ đó, nếu không thấy tem thì chụp cả máy với tên hãng gửi shop xem giúp nhé. Anh tìm được sẽ gửi ảnh sau."
         },
         {
           "idx": 8,
           "speaker": "A",
-          "text": "Dạ anh Cường, anh chờ gửi ảnh để shop xác nhận đúng bộ lõi cho máy RO rồi hãy thanh toán nhé; tránh chuyển khoản nhầm loại. Em ghi nhận anh muốn lấy bộ lõi RO 1-2-3 giá 390.000đ, phí ship liên tỉnh 35.000đ, tổng dự kiến 425.000đ. Khi kiểm tra ảnh xong, anh có thể chuyển khoản hoặc chọn COD; hiện COD được miễn phí thu hộ theo chương trình đang áp dụng. Anh gửi giúp em cả hai ảnh, shop sẽ xem lõi RO có tương thích và đọc model máy lọc không khí cho anh ạ."
-        },
-        {
-          "idx": 9,
-          "speaker": "C",
-          "text": "Ok vậy mình chờ shop xem ảnh rồi mới chuyển khoản cho chắc, ko cần COD đâu, mình quen ck hơn. Mình sẽ gưi 2 tấm nhãn máy trong hôm nay, shop xem giúp máy RO nhà mình có đúng bộ lõi 1-2-3 ko, với đọc luôn model máy lọc ko khí để sau này mình biết cần mua màng loại nào. Shop nhớ ghi đơn này dưới tên Cường nhé, đừng để lẫn sang tên mẹ mình, tại số này 2 người dùng chug mà. Xem ảnh xong shop nhăn lại đây giúp mình, mình ck 425.000đ luôn cho gọn."
-        },
-        {
-          "idx": 10,
-          "speaker": "A",
-          "text": "Dạ, em ghi nhận anh Cường muốn lấy bộ lõi RO 1-2-3, dự kiến 390.000đ cộng phí ship liên tỉnh 35.000đ, tổng 425.000đ. Em sẽ để yêu cầu dưới tên anh Cường, không nhầm sang hồ sơ của mẹ anh. Hiện chưa có ảnh nên em chưa xác nhận được lõi có tương thích hay chưa và chưa chốt đơn chính thức; anh gửi 2 ảnh nhãn máy tại đây, em kiểm tra bộ lõi RO và đọc model máy lọc không khí cho anh rồi mình xác nhận trước khi anh chuyển khoản nhé."
-        },
-        {
-          "idx": 11,
-          "speaker": "C",
-          "text": "Ok mình nắm rồi. Vậy mình gưi 2 tấm nhãn máy trong hôm nay, shop xem xog nhắn lại cho mình biết bộ lõi RO 1-2-3 có đúng máy nhà mình ko, với đọc luôn model máy lọc ko khí để sau này mình biết cần mua màng loại nào. Chăc chắn rồi mình mới ck 425.000đ, ghi đơn dưới tên Cường giúp mình, đừng lẫn sang hồ sơ mẹ mình nha. Cảm ơn shop."
-        },
-        {
-          "idx": 12,
-          "speaker": "A",
-          "text": "Dạ anh Cường, em ghi nhận yêu cầu dưới tên anh, không nhầm với hồ sơ mẹ. Anh gửi 2 ảnh nhãn máy tại đây nhé; shop sẽ kiểm tra bộ lõi RO có tương thích và đọc model máy lọc không khí. Sau khi xác nhận lõi phù hợp, mình chốt đơn với tổng dự kiến 425.000đ rồi anh chuyển khoản ạ."
+          "text": "Dạ được anh, khi tìm thấy tem hoặc chụp được máy kèm tên hãng thì gửi shop nhé, shop sẽ hỗ trợ kiểm tra ạ."
         }
       ]
     },
@@ -81,82 +61,32 @@
         {
           "idx": 1,
           "speaker": "C",
-          "text": "Chào shop, mình là Cường ở Hải Phòng đây. Số 0930976582 này mẹ mình với mình dùng chug á, nên shop xác nhận giúp mình đg nói chuyện với ai trước khi tra lịch sử nha, kẻo lẫn thông tin với mẹ mình thì mệt. Hôm trước mình hẹn gửi 2 tấm ảnh nhãn máy, để mình gưi luôn đây nè: 1 tấm máy lọc nước RO, 1 tấm máy lọc ko khí. Shop xem giúp máy RO nhà mình có đúng bộ lõi 1-2-3 giá 390.000đ ko, với đọc luôn model máy lọc ko khí để sau này mình biết cần mua màng loại nào. Nếu đúng thì mình ck 425.000đ gồm ship 35.000đ, shop nhớ ghi đơn dưới tên Cường, đừng để lẫn sang tên mẹ mình nhé. Shop xem xog nhắn lại giúp mình nha, cảm ơn shop."
+          "text": "Chào shop, anh Cường đây. Số này nhà anh có hai người dùng chung, nên trước khi xem hay nhắc lại lịch sử, shop xác nhận đang trao đổi với anh Cường giúp anh nhé."
         },
         {
           "idx": 2,
           "speaker": "A",
-          "text": "Dạ, em đang trao đổi với anh Cường ạ. Hiện em chưa thấy 2 ảnh nhãn máy trong tin nhắn này nên chưa xác nhận được bộ lõi RO 1-2-3 có tương thích, cũng chưa đọc được model máy lọc không khí. Anh gửi lại giúp em 2 ảnh nhé; nếu lõi phù hợp, tổng dự kiến vẫn là 425.000đ gồm lõi 390.000đ và phí liên tỉnh 35.000đ. Em ghi nhận yêu cầu dưới tên anh Cường, không lẫn hồ sơ mẹ anh; mình chờ xác nhận tương thích rồi anh hãy chuyển khoản ạ."
+          "text": "Dạ, shop xác nhận đang trao đổi với anh Cường ạ. Hôm nay anh cần shop hỗ trợ gì ạ?"
         },
         {
           "idx": 3,
           "speaker": "C",
-          "text": "Ơ lạ vậy ta, mình gửi 2 ảnh rồi mà shop ko thấy hả? Chăc lúc gửi bị lỗi rồi, để mình thử gưi lại lần nữa nha. Mà thôi mình đọc luôn cho shop dễ hình dung: cái máy lọc nước nhà mình nhãn có chữ RO với mấy con số 1-2-3 gì đó, nhưng in mờ quá mình đọc ko rõ hết. Còn cái máy lọc ko khí thì trên nhãn có chữ AirPure, đằng sau có thêm 1 chữ cái với số nữa mà mình nhìn hoài ko chăc, kiểu chữ X hay số 4 ấy. Shop xem lại giúp mình 2 ảnh vừa gửi nhé, nếu vẫn ko thấy thì nói mình gưi kiểu khác. Mình vẫn chờ shop xác nhận bộ lõi RO 1-2-3 đúng máy thì mới ck 425.000đ, ghi đơn tên Cường giúp mình nha."
+          "text": "Anh muốn tìm phụ kiện thay thế tương thích với máy đang dùng. Hôm trước anh chưa nhớ model nên chưa muốn đoán loại, anh sẽ kiểm tra tem hoặc chụp cả máy gửi shop để mình xác nhận cho đúng nhé."
         },
         {
           "idx": 4,
           "speaker": "A",
-          "text": "Dạ, em vẫn chưa thấy ảnh đính kèm trong cuộc trò chuyện này anh ạ. Chữ “RO” và “1-2-3” chưa đủ để xác nhận bộ lõi có tương thích với máy nhà mình; còn máy AirPure chưa xác định được là X hay mẫu khác nên em cũng chưa chốt được loại màng. Anh thử gửi lại ảnh chụp cận cảnh nhãn máy, hoặc ghi giúp em hãng và model đầy đủ trên từng nhãn nhé. Em đã ghi nhận yêu cầu dưới tên anh Cường; mình đợi xác nhận đúng lõi rồi anh hãy chuyển khoản ạ."
+          "text": "Dạ, anh cứ gửi ảnh tem model; nếu không thấy tem thì chụp toàn bộ máy kèm tên hãng, shop sẽ kiểm tra phụ kiện tương thích giúp anh ạ."
         },
         {
           "idx": 5,
           "speaker": "C",
-          "text": "Vâng để mình gửi lại lần nữa, chăc mạng nhà mình chập chờn nên ảnh ko lên. Lần này mình chụp cận hơn với để chế độ gửi ảnh gốc nha. Mà shop cho mình hỏi luôn, cái máy RO thì cần đọc đúng dòng số nào mới biết lõi 1-2-3 tương thich vậy? Mình soi nhãn thấy có thêm dòng chữ tiếng anh gì nữa mà đọc ko rõ hết. Còn máy AirPure thì đằng sau có dãy ký hiệu, mình nhìn hoài thấy kiểu chữ X với số, hay là Y gì đó, để mình chụp kỹ riêng phần nhãn đó gưi shop. Shop chờ mình chút nhé, gửi xong shop xem rồi báo lại, đúng thì mình ck 425.000đ luôn, đơn ghi tên Cường, đừng lẫn sang mẹ mình nha."
+          "text": "Vâng, anh sẽ kiểm tra lại máy rồi gửi ảnh cho shop. Chưa rõ model thì anh ko muốn đoán loại lõi, sợ mua nhầm."
         },
         {
           "idx": 6,
           "speaker": "A",
-          "text": "Dạ anh, để đối chiếu bộ lõi RO, shop cần thấy rõ **hãng và mã model đầy đủ của máy** trên nhãn; chữ “RO” hoặc số “1-2-3” chưa đủ xác nhận tương thích ạ. Anh chụp cận cảnh nhãn máy RO và phần có mã model của máy AirPure giúp em nhé. Khi ảnh hiển thị trong chat, em sẽ kiểm tra lại cả hai; mình khoan chuyển khoản đến khi xác nhận đúng lõi ạ."
-        },
-        {
-          "idx": 7,
-          "speaker": "C",
-          "text": "Mình vừa gửi lại 2 tấm ảnh rồi đó shop, lần này chụp cận với gửi ảnh gốc, shop coi thử đã lên chưa nha. Mà mình hỏi thêm chút cho chăc: cái bộ lõi 1-2-3 giá 390.000đ đó là loại phổ thông máy RO nào cũng xài đc, hay phải đúng hãng với đúng mã model mới lắp vừa vậy shop? Vì mình đọc nhãn máy RO thấy ngoài chữ RO với số 1-2-3 còn có thêm dòng tiếng anh với mấy ký hiệu nữa, mình nhìn ko rõ hết, sợ mua về lắp ko vừa thì mất công gưi lại. Còn máy lọc ko khí thì dãy ký hiệu đằng sau mình đọc thấy chữ X với số, ko biết đúng X hay là Y, để mình chụp kỹ riêng phần đó. Nếu shop vẫn ko thấy ảnh thì chỉ mình cách gửi khác với, hoặc mình gõ tay mã trên nhãn ra đây shop xem giúp cũng đc. Đúng lõi rồi thì mình ck 425.000đ luôn, đơn ghi tên Cường nha shop, đừng lẫn sang hồ sơ mẹ mình."
-        },
-        {
-          "idx": 8,
-          "speaker": "A",
-          "text": "Dạ, bộ lõi RO 1-2-3 không thể mặc định dùng chung cho mọi máy RO anh ạ. Anh gõ giúp em **hãng và mã model đầy đủ** trên nhãn máy RO; chữ “RO” và “1-2-3” chưa đủ để đối chiếu. Tin nhắn này em vẫn chưa thấy ảnh đính kèm, nên anh có thể gửi lại ảnh chụp rõ phần nhãn hoặc nhập nguyên dòng model vào đây. Với máy AirPure, anh cũng ghi rõ model X, Y hay Pro giúp em; màng X/Y dùng chung, còn Pro dùng loại riêng. Mình khoan chuyển khoản đến khi shop xác nhận đúng lõi nhé; yêu cầu vẫn ghi dưới tên anh Cường ạ."
-        },
-        {
-          "idx": 9,
-          "speaker": "C",
-          "text": "Dạ vâng để mình thử cách khác. Ảnh gưi hoài ko lên chăc tại mạng nhà mình yếu thật. Thôi mình ra soi kỹ cái nhãn máy RO rồi gõ nguyên dòng chữ với số ra đây cho shop đối chiếu, chứ mình cũng ko rõ hãng gì. Mà shop cho mình hỏi, nếu nhãn máy RO nhà mình ghi hãng khác thì bộ lõi 1-2-3 có lắp đc ko, hay bắt buộc đúng hãng với đúng mã mới vừa vậy? Tại mình sợ mua về lắp ko vừa lại phải gưi trả mất công. Còn máy AirPure thì để mình chụp riêng phần đuôi ký hiệu, mình đọc thấy giống chữ X hơn là Y mà chưa chăc. Shop đợi mình chút nha, soi xog mình gõ ra liền. Đúng lõi rồi mình ck 425.000đ, đơn ghi tên Cường, đừng lẫn sang mẹ mình nhé."
-        },
-        {
-          "idx": 10,
-          "speaker": "A",
-          "text": "Dạ, shop chưa xác minh được bộ lõi RO 1-2-3 có lắp vừa máy khác hãng hay không; thông tin hiện có chưa nêu danh sách model tương thích, nên em không thể khẳng định chỉ cần cùng loại RO là dùng được hay bắt buộc cùng hãng. Anh gõ nguyên hãng và mã model trên nhãn, em sẽ đối chiếu trước khi xác nhận lõi phù hợp nhé. Yêu cầu vẫn ghi dưới tên anh Cường ạ."
-        },
-        {
-          "idx": 11,
-          "speaker": "C",
-          "text": "Dạ mình soi lại kỹ rồi nè shop. Trên nhản máy RO nhà mình chữ rõ nhất là \"Karofi\", còn dòng model thì in mờ quá, mình đọc đc mấy ký tự đầu rồi tịt, ko dám gõ bừa sợ shop đối chiếu sai. Ảnh thì mình gưi hoài nó ko lên, chăc mạng nhà mình yếu thật, để tối nay mình qua nhà đứa cháu nhờ nó gửi lại giúp, chứ mình mò hoài cũng ko ra. Shop giữ nguyên yêu cầu dưới tên Cường nhé, đừng để lẫn sang hồ sơ mẹ mình. Còn máy lọc ko khí thì mình nhìn đuôi ký hiệu thấy giống chữ X hơn là Y, mà màng X/Y tới 690.000đ quá tiền nên phần đó mình để sau, khi nào cần mình hỏi lại shop. Khi nào có ảnh rõ, shop xác nhận giúp mình bộ lõi 1-2-3 có lắp vừa máy Karofi đó ko, vừa thì mình ck 425.000đ liền, ko thì shop báo mình tìm loại khác."
-        },
-        {
-          "idx": 12,
-          "speaker": "A",
-          "text": "Dạ anh Cường, chỉ biết hãng Karofi thì chưa đủ để xác nhận bộ lõi 1-2-3 có vừa máy không ạ; shop cần xem rõ mã model đầy đủ trên nhãn. Khi anh gửi được ảnh rõ, em sẽ đối chiếu rồi báo anh trước khi mình chốt và chuyển khoản. Em giữ yêu cầu dưới tên anh Cường, chưa xác nhận đơn lúc này nhé."
-        },
-        {
-          "idx": 13,
-          "speaker": "C",
-          "text": "Dạ vâng, vậy mình nắm rồi. Tối nay mình qua nhà đứa cháu nhờ nó gưi lại 2 tấm ảnh cho rõ, chụp kỹ phần model trên nhãn con Karofi đó. Trước khi có ảnh thì shop cứ giữ nguyên yêu cầu dưới tên Cường giúp mình nha, đừng gộp qua hồ sơ mẹ mình, tại số này 2 người dùng chug mà.\n\nMà mình hỏi trước cho chăc: để tới tối mình mới gưi đc ảnh, shop vẫn giữ giá bộ lõi 1-2-3 là 390.000đ với phí ship về Lê Chân 35.000đ chứ, tổng 425.000đ đúng ko shop? Với nếu ảnh vẫn mờ quá ko đọc đc model thì mình gõ mấy ký tự soi đc ra đây cho shop đối chiếu, cách đó vẫn tính là đủ để shop xác nhận giúp mình phải ko?\n\nCòn màng lọc ko khí X/Y tới 690.000đ thì mình để sau, quá túi tiền rồi, khi nào cần mình hỏi lại. Shop nhắn lại giúp mình sau khi xem ảnh nha, đúng lõi là mình ck liền."
-        },
-        {
-          "idx": 14,
-          "speaker": "A",
-          "text": "Dạ anh Cường, hiện giá bộ lõi RO 1-2-3 là 390.000đ; phí liên tỉnh về Lê Chân là 35.000đ, tổng dự kiến 425.000đ. Đây là giá hiện tại, em chưa thể cam kết giữ giá đến lúc chốt đơn. Để xác nhận có vừa máy Karofi không, shop cần mã model đầy đủ; vài ký tự đọc được chưa đủ đối chiếu. Anh gửi ảnh rõ hoặc gõ trọn mã, em sẽ kiểm tra rồi báo anh trước khi mình chốt và chuyển khoản ạ."
-        },
-        {
-          "idx": 15,
-          "speaker": "C",
-          "text": "Dạ vâng, mình hiểu rồi shop. Vậy mình khoan chuyển khoản, tối nay qua nhà đứa cháu nhờ nó gưi lại 2 tấm ảnh chụp kỹ phần model trên nhãn con Karofi. Giá shop báo là giá hiện tại thì mình ghi nhận vậy, chứ mình cũng ko đòi giữ giá đâu. Khi nào shop đối chiếu xong, đúng lõi 1-2-3 lắp vừa thì shop nhắn lại tổng tiền giúp mình rồi mình ck 425.000đ luôn, còn ko vừa thì shop báo mình tìm loại khác cho chăc.\n\nMàng lọc ko khí X/Y 690.000đ thì thôi để sau, quá túi tiền rồi, khi nào cần mình hỏi lại shop sau. Shop nhớ giữ yêu cầu dưới tên Cường giúp mình nha, đừng gộp sang hồ sơ mẹ mình, tại số này 2 người dùng chug mà. Tối nay có ảnh rõ mình nhắn lại đây liền. Cảm ơn shop nhiều."
-        },
-        {
-          "idx": 16,
-          "speaker": "A",
-          "text": "Dạ anh Cường, em ghi nhận rồi ạ. Khi có ảnh rõ, anh gửi lại tại đây nhé, shop sẽ đối chiếu mã máy trước khi xác nhận bộ lõi phù hợp. Chúc anh buổi tối vui vẻ ạ."
+          "text": "Dạ đúng rồi anh, mình chưa đoán loại lõi để tránh mua nhầm. Khi anh gửi ảnh tem hoặc ảnh máy kèm tên hãng, shop sẽ kiểm tra mẫu tương thích giúp anh nhé."
         }
       ]
     }

@@ -12,72 +12,42 @@
         {
           "idx": 1,
           "speaker": "C",
-          "text": "Chào shop. Chị là Loan, Đà Nẵng.\nSố này mẹ với chị dùng chung nha, nên có gì shop hỏi lại cho rõ.\nMẹ chị đang dùng máy lọc nước, giờ cần thay màng lọc.\nShop có mấy loại nào? Chị chưa rõ máy mã gì."
+          "text": "Cô Loan đây, số này nhà cô có hai người dùng chung nha. Cô đang tìm màng lọc thay thế cho máy lọc không khí, cần gửi shop model máy nào để kiểm tra loại phù hợp?"
         },
         {
           "idx": 2,
           "speaker": "A",
-          "text": "Dạ, shop hiện có bộ lõi lọc thay thế RO 1-2-3 giá 390.000đ. Nhưng chưa biết hãng và mã máy của mẹ chị nên shop chưa xác minh được bộ này có tương thích không. Chị gửi giúp shop ảnh tem model trên máy hoặc tên hãng, mã máy để shop kiểm tra nhé."
+          "text": "Cô gửi giúp shop tên hãng và mã model của máy nhé; thường mã nằm trên tem ở mặt sau hoặc bên hông, cô chụp tem gửi shop cũng được ạ."
         },
         {
           "idx": 3,
           "speaker": "C",
-          "text": "Vâng để chị qua chụp tem máy gửi shop.\nMáy mẹ chị để trong bếp, chị qua hỏi mẹ rồi chụp liền.\nMà ngoài loại 390k đó còn loại nào khác ko shop? Chị hỏi cho biết thôi."
+          "text": "Máy nhà cô là AirPure X, mã model cô chưa nhớ. Để cô xem tem rồi chụp gửi shop nha."
         },
         {
           "idx": 4,
           "speaker": "A",
-          "text": "Dạ, với máy lọc nước thì hiện shop có bộ lõi RO 1-2-3; shop chưa xác minh được loại lõi thay thế khác nếu chưa rõ hãng và mã máy. Các màng lọc khác shop đang có là dành cho máy lọc không khí, không dùng cho máy lọc nước ạ."
+          "text": "Dạ cô cứ gửi ảnh tem khi tìm được nhé, shop sẽ kiểm tra đúng đời máy rồi xác nhận loại màng lọc phù hợp cho cô ạ."
         },
         {
           "idx": 5,
           "speaker": "C",
-          "text": "À thì ra mấy màng kia của máy lọc không khí.\nMáy lọc không khí là của chị đó shop, chị cũng đang cần thay màng.\nLoại đó giá bao nhiêu vậy shop?\nChị chưa nhớ mã máy, để chị chụp tem cả hai máy gửi luôn."
+          "text": "Dạ, cô tìm tem rồi gửi ảnh vào đây. Máy nhà cô là AirPure X nha, shop lưu giúp cô thông tin này để cô hỏi tiếp khỏi nhầm nhé."
         },
         {
           "idx": 6,
           "speaker": "A",
-          "text": "Dạ, màng lọc AirPure X/Y giá 690.000đ, AirPure Pro 990.000đ; màng Xiaomi Smart 4 giá 590.000đ. Nếu máy lọc không khí của chị là Samsung AX40 thì shop chưa kinh doanh màng chính hãng cho mẫu đó. Chị gửi ảnh tem của cả hai máy, shop kiểm tra đúng loại tương thích rồi báo chị nhé."
+          "text": "Dạ, shop ghi nhận máy nhà cô là AirPure X trong cuộc trò chuyện này ạ. Khi cô gửi ảnh tem, shop sẽ kiểm tra đúng mã máy và xác nhận màng lọc phù hợp nhé."
         },
         {
           "idx": 7,
           "speaker": "C",
-          "text": "Ok shop.\nĐể chị qua chụp tem cả hai máy gửi liền.\nChị ghi nhận giá rồi: AirPure X/Y 690k, Pro 990k, Xiaomi 590k.\nMà máy lọc nước của mẹ chị chắc chỉ dùng bộ lõi RO 1-2-3 390k đó thôi hả?\nShop coi hình rồi báo lại giúp chị nha."
+          "text": "Dạ, cô tìm được tem sẽ gửi ảnh vào đây nha."
         },
         {
           "idx": 8,
           "speaker": "A",
-          "text": "Dạ, chưa thể khẳng định máy của mẹ chị chỉ dùng bộ lõi RO 1-2-3 giá 390.000đ khi chưa biết hãng và mã máy; shop cũng chưa xác minh được bộ lõi này có tương thích không. Chị gửi ảnh tem của cả hai máy, shop kiểm tra đúng loại màng/lõi phù hợp rồi báo chị nhé."
-        },
-        {
-          "idx": 9,
-          "speaker": "C",
-          "text": "Ok shop.\nChị qua chụp tem hai máy liền, gửi sau nha.\nKhi nào có kết quả shop nhắn lại giúp chị.\nMà ship qua Sơn Trà, Đà Nẵng phí sao shop? Chị lấy COD."
-        },
-        {
-          "idx": 10,
-          "speaker": "A",
-          "text": "Dạ, phí ship gia dụng nội thành Đà Nẵng là 25.000đ; đơn từ 2.000.000đ được miễn phí ship. COD hiện miễn phí thu hộ theo chương trình đến hết 14/12/2026 ạ. Khi chị gửi ảnh tem, shop kiểm tra đúng loại lọc rồi báo tổng tiền và phí ship theo món chị chọn nhé."
-        },
-        {
-          "idx": 11,
-          "speaker": "C",
-          "text": "Ok shop.\nVậy chị ghi rồi: ship nội thành 25k, COD miễn phí.\nMà lõi máy lọc nước của mẹ chị với màng máy lọc không khí của chị, lấy chung một đơn thì ship tính một lần hay hai lần shop?\nChị qua chụp tem hai máy gửi liền đây."
-        },
-        {
-          "idx": 12,
-          "speaker": "A",
-          "text": "Dạ, nếu lấy chung một đơn thì phí ship tính một lần thôi cô nhé: 25.000đ nếu giao nội thành Đà Nẵng; đơn từ 2.000.000đ được miễn phí ship. Cô gửi ảnh tem hai máy, shop kiểm tra đúng loại rồi chốt tổng tiền và phí ship cho cô ạ."
-        },
-        {
-          "idx": 13,
-          "speaker": "C",
-          "text": "Ok shop.\nVậy là chung một đơn ship tính 25k một lần thôi, COD miễn phí. Chị nắm rồi.\nGiờ chị qua chụp tem hai máy, gửi shop sau nha.\nCó kết quả shop nhắn lại giúp chị."
-        },
-        {
-          "idx": 14,
-          "speaker": "A",
-          "text": "Dạ vâng cô, shop ghi nhận ạ."
+          "text": "Dạ cô, khi nào tìm được tem cô gửi ảnh vào đây nhé, shop sẽ kiểm tra đúng loại màng lọc cho máy AirPure X ạ."
         }
       ]
     },

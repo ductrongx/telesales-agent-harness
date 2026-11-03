@@ -24,6 +24,25 @@ dependencies = [
     "python-dotenv>=1.2.3",
     "pyyaml>=6.0.3",
     "rich>=13.0",
-    "tqdm>=4.70.1",
     "typing-extensions>=4.16.0",
 ]
+[project.optional-dependencies]
+tts = [
+    "f5-tts @ git+https://github.com/nguyenthienhy/F5-TTS-Vietnamese.git@e74db9d5a5e521bb930490e7cd7912438bf7ae84",
+    "huggingface-hub>=0.23.0",
+    "imageio-ffmpeg>=0.5.1",
+    "torch==2.5.1",
+    "torchaudio==2.5.1",
+    "transformers>=4.40,<5",
+    "datasets>=2.19,<4",
+    "pyarrow>=15,<20",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true

@@ -28,82 +28,62 @@
         {
           "idx": 1,
           "speaker": "C",
-          "text": "Shop ơi. Anh Bảo đây, hôm bữa có hỏi 2 cái máy hút sữa.\nVụ đổi phễu lẻ em coi lại được chưa?\nTiện hỏi luôn, anh ở Tân Bình đặt COD thì mấy ngày tới?"
+          "text": "Chưa em, phí chiều về chưa rõ thì anh chưa muốn gửi qua shop. Em kiểm tra giúp anh khoản đó rồi báo lại được không?"
         },
         {
           "idx": 2,
           "speaker": "A",
-          "text": "Dạ anh, riêng quy định đổi phễu lẻ shop vẫn chưa xác minh được nên em chưa thể khẳng định có đổi được không ạ. Còn giao máy hút sữa COD tới Tân Bình dự kiến 1–2 ngày làm việc; nếu đặt sau 16h thì thời gian tính từ ngày kế tiếp. Phí thu hộ COD hiện được miễn đến hết 14/12, đơn Mẹ & bé từ 500.000đ được miễn phí vận chuyển đến hết 29/11 anh nhé."
+          "text": "Dạ em hiểu anh chưa muốn gửi khi chưa rõ phí. Hiện shop chưa xác minh được bên nào chịu phí gửi máy về sau sửa, nên em chưa thể báo lại chính xác hay hẹn cập nhật; anh có thể hỏi trực tiếp trung tâm bảo hành hãng về khoản phí này trước khi quyết định gửi qua shop ạ."
         },
         {
           "idx": 3,
           "speaker": "C",
-          "text": "Ok em.\nVụ phễu lẻ vẫn chưa có hả. Vậy khi nào có em nhắn anh được không?\nTiện cho anh hỏi, Spectra S1 giờ vẫn 4.290.000đ đúng không, có xê dịch gì không?\nĐặt COD thì tổng tiền tới Tân Bình là nhiêu em?\nAnh hỏi cho rõ chứ chưa đặt đâu."
+          "text": "Trung tâm bảo hành hãng ở TP.HCM liên hệ ở đâu vậy em? Shop có địa chỉ hoặc số điện thoại không?"
         },
         {
           "idx": 4,
           "speaker": "A",
-          "text": "Dạ anh, vụ đổi phễu lẻ shop vẫn chưa xác minh được, nên em chưa có mốc cụ thể để báo anh và cũng chưa xác nhận được shop có thể chủ động nhắn lại khi có thông tin ạ. Anh có thể nhắn shop lại để kiểm tra giúp mình.\n\nSpectra S1 hiện vẫn theo giá niêm yết 4.290.000đ. Nếu tạo đơn trong thời gian ưu đãi hiện tại, đơn Mẹ & bé từ 500.000đ được miễn phí vận chuyển đến hết 29/11, phí thu hộ COD được miễn đến hết 14/12; vậy một máy giao COD tới Tân Bình tổng là 4.290.000đ ạ."
+          "text": "Dạ, shop chưa xác minh được địa chỉ hoặc số điện thoại trung tâm bảo hành Spectra tại TP.HCM nên chưa thể cung cấp chính xác. Anh xem thông tin liên hệ chính thức trên phiếu bảo hành hoặc tài liệu đi kèm máy giúp em nhé."
         },
         {
           "idx": 5,
           "speaker": "C",
-          "text": "Ừ. Vậy là shop không chủ động nhắn được, anh phải tự nhắn lại hả.\n4.290.000đ là tổng cuối cùng tới Tân Bình, không phát sinh gì thêm đúng không em?\nCòn Medela Swing Maxi giờ nhiêu, tính COD tới Tân Bình luôn thì tổng bao nhiêu?\nAnh hỏi cho rõ chứ chưa đặt đâu."
+          "text": "Máy chưa mua nên anh chưa có phiếu bảo hành để xem. Nếu nhận COD thì anh được mở hộp kiểm tra phụ kiện trước khi thanh toán không em?"
         },
         {
           "idx": 6,
           "speaker": "A",
-          "text": "Dạ đúng anh, hiện shop chưa xác nhận được có thể chủ động nhắn lại khi có thông tin đổi phễu lẻ, nên anh cần nhắn shop lại để kiểm tra giúp mình ạ.\n\nGiá Spectra S1 hiện là 4.290.000đ; Medela Swing Maxi là 5.990.000đ. Cả hai đơn đều trên 500.000đ nên đang được miễn phí vận chuyển ngành Mẹ & bé đến hết 29/11, đồng thời miễn phí thu hộ COD đến hết 14/12. Vì vậy, nếu đặt COD giao Tân Bình trong thời gian các ưu đãi còn hiệu lực, tổng lần lượt là 4.290.000đ và 5.990.000đ, không cộng thêm phí vận chuyển hay phí thu hộ anh nhé."
+          "text": "Dạ, COD anh được kiểm tra ngoại quan hàng trước khi thanh toán, nhưng không được dùng thử. Shop chưa xác nhận được anh có thể mở hộp để kiểm tra phụ kiện trước khi trả tiền hay không ạ."
         },
         {
           "idx": 7,
           "speaker": "C",
-          "text": "Vậy shop không chủ động nhắn trước được hả, hơi mất công anh.\nMà anh hỏi thêm. Mua COD thì có hoá đơn không em? Bảo hành 12 tháng tính từ ngày nào?\nMedela Swing Maxi bảo hành cũng 12 tháng đúng không?\nAnh hỏi cho rõ chứ chưa đặt đâu."
+          "text": "Vậy nếu không được mở hộp trước khi trả tiền, nhận xong mới phát hiện thiếu phụ kiện thì shop xử lý bổ sung hay đổi thế nào em?"
         },
         {
           "idx": 8,
           "speaker": "A",
-          "text": "Dạ, em hiểu là hơi bất tiện cho anh; hiện shop chưa xác nhận được việc chủ động nhắn lại vụ đổi phễu lẻ ạ. Về hóa đơn cho đơn COD và mốc bắt đầu tính bảo hành, em chưa xác minh được thông tin cụ thể tại shop nên chưa dám khẳng định. Còn Spectra S1 và Medela Swing Maxi đều có thời hạn bảo hành 12 tháng anh nhé."
+          "text": "Dạ, shop chưa xác minh quy trình xử lý riêng khi thiếu phụ kiện, nên em chưa thể khẳng định sẽ bổ sung hay đổi máy, cũng chưa xác nhận thời hạn báo thiếu. Nếu gặp trường hợp này, anh giữ nguyên hộp, chụp ảnh hoặc quay video tình trạng bên trong và báo sớm kèm mã đơn để shop tiếp nhận nhé."
         },
         {
           "idx": 9,
           "speaker": "C",
-          "text": "Ừ, hoá đơn với mốc bảo hành shop cũng chưa nắm được hả.\nVậy anh hỏi chút nữa thôi.\nĐổi trả trong 7 ngày đó, phí gửi máy về ai chịu em?\nVới bé không chịu hút thì mình có phải chứng minh gì không, hay cứ còn tem là được?\nAnh hỏi cho rõ chứ chưa đặt đâu."
+          "text": "Vậy lúc nhận hàng anh nên quay video mở hộp liên tục để làm bằng chứng nếu thiếu phụ kiện hả em?"
         },
         {
           "idx": 10,
           "speaker": "A",
-          "text": "Dạ, với đổi/trả thông thường trong 7 ngày kể từ ngày ký nhận, chính sách shop chưa nêu rõ ai chịu phí gửi máy về nên em chưa xác minh được ạ. Trường hợp lỗi kỹ thuật do nhà sản xuất được xác nhận thì có chính sách riêng; không áp dụng mặc định cho đổi/trả vì bé không chịu hút.\n\nNếu máy còn tem, nhãn, hộp và chưa qua sử dụng thì có thể yêu cầu đổi/trả, kèm hóa đơn hoặc mã đơn. Chính sách không nêu cần chứng minh riêng việc bé không chịu hút, nên chỉ còn tem thôi thì chưa đủ điều kiện ạ."
+          "text": "Dạ, anh quay video mở kiện liên tục từ lúc còn nguyên niêm phong đến khi kiểm tra phụ kiện sẽ hữu ích để ghi nhận tình trạng; nhưng shop chưa xác minh đây là bằng chứng bắt buộc hay bảo đảm xử lý thiếu phụ kiện. Anh giữ nguyên hộp và báo sớm kèm mã đơn nếu phát hiện thiếu nhé."
         },
         {
           "idx": 11,
           "speaker": "C",
-          "text": "Ừ, vậy là phải còn nguyên hộp tem mới đổi được hả.\nMà nếu anh cần cỡ phễu khác thì có bán lẻ riêng không em? Giá nhiêu?\nAnh hỏi cho rõ chứ chưa đặt đâu."
+          "text": "Ừ, anh hiểu. Nhưng nếu video cũng không đảm bảo cách xử lý thì anh chưa yên tâm đặt máy, để anh cân nhắc thêm đã."
         },
         {
           "idx": 12,
           "speaker": "A",
-          "text": "Dạ đúng anh, đổi/trả thông thường cần máy chưa qua sử dụng, còn tem nhãn và hộp, kèm hóa đơn hoặc mã đơn; yêu cầu trong vòng 7 ngày kể từ ngày ký nhận. Chỉ còn tem thôi thì chưa đủ điều kiện ạ. Còn phễu bán lẻ riêng hay giá bao nhiêu thì shop chưa xác minh được nên em chưa dám báo anh ạ."
-        },
-        {
-          "idx": 13,
-          "speaker": "C",
-          "text": "Ok em.\nVụ phễu lẻ vậy chắc anh tự canh rồi nhắn lại.\nHỏi thêm chút nữa: giao COD anh có được mở hộp coi máy trước khi trả tiền không?\nRồi lỡ máy lỗi thì mang đi đâu, gửi shop hay ra trung tâm bảo hành?\nAnh hỏi cho rõ chứ chưa đặt đâu."
-        },
-        {
-          "idx": 14,
-          "speaker": "A",
-          "text": "Dạ, đơn COD anh được kiểm tra ngoại quan trước khi thanh toán, nhưng chưa được dùng thử. Nếu thấy lỗi ngoại quan ngay lúc nhận, anh có thể từ chối nhận và không mất phí. Nếu phát hiện lỗi sau khi nhận, anh gửi ảnh/video qua Zalo OA trong vòng 48 giờ để shop hỗ trợ đổi mới 1-1; shop chịu phí vận chuyển trường hợp này. Còn bảo hành thông thường, anh có thể mang máy đến trung tâm bảo hành hãng hoặc gửi về shop để shop chuyển đến hãng; nếu gửi qua shop thì anh chịu phí vận chuyển chiều gửi đi ạ."
-        },
-        {
-          "idx": 15,
-          "speaker": "C",
-          "text": "Ok em.\nVậy COD chỉ coi ngoài được, không chạy thử máy.\nLỗi thì chụp hình gửi trong 48 tiếng, shop lo phí.\nCòn bảo hành thì anh tự mang ra hãng, hoặc gửi shop mà anh chịu phí gửi đi.\nAnh nắm hết rồi.\nChưa đặt đâu, để anh coi lại đã. Cần thì anh nhắn lại sau nha em."
-        },
-        {
-          "idx": 16,
-          "speaker": "A",
-          "text": "Dạ vâng anh, cảm ơn anh đã trao đổi với shop ạ."
+          "text": "Dạ em hiểu, anh cứ cân nhắc thêm nhé. Khi nào cần tư vấn tiếp, anh nhắn shop ạ."
         }
       ]
     }

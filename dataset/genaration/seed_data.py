@@ -90,6 +90,14 @@ class SeedData:
         return [o for o in crm_orders + source_orders
                 if (o.get("created_date") or o.get("date") or on_date) <= on_date]
 
+    def product_identities(self) -> list[dict[str, Any]]:
+        """Resolve spoken names without exposing prices, stock or policy facts."""
+        return [
+            {"sku": product["sku"], "name": product["name"],
+             "aliases": product.get("aliases") or []}
+            for product in self.products.values()
+        ]
+
     def source_facts(self, session: dict[str, Any], history: list[dict[str, Any]],
                      turns: list[dict[str, Any]], full_catalog: bool = False) -> dict[str, Any]:
         # Seed references are anchors. Visible product mentions can expand them.

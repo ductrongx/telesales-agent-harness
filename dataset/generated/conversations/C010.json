@@ -20,62 +20,52 @@
         {
           "idx": 1,
           "speaker": "C",
-          "text": "Anh Đức đây. Con UF Sunhouse hôm bữa hỏi đó.\nTính tổng về Ninh Kiều giùm: máy 3.290.000, ship với COD còn gì nữa không?\nChỗ khác báo rẻ hơn. Bên em có bớt hay kèm gì không, nói một lần cho gọn."
+          "text": "Anh hỏi lại máy Sunhouse UF, hiện có mã giảm hay ưu đãi mới nào không? Giao về Ninh Kiều thu COD tổng vẫn 3 triệu 290 nghìn hả em?"
         },
         {
           "idx": 2,
           "speaker": "A",
-          "text": "Dạ anh, máy UF Sunhouse giá 3.290.000đ. Giao về Ninh Kiều được miễn phí ship theo chương trình gia dụng miền Nam đến hết 05/11; nếu đúng địa chỉ nội thành như anh nói thì không phụ thu hàng cồng kềnh. Phí thu hộ COD là 0đ, nên tổng là 3.290.000đ. Mẫu này hiện không có giảm giá hay quà tặng kèm ạ."
+          "text": "Dạ, Sunhouse UF hiện không có mã giảm hay ưu đãi riêng; giá máy vẫn 3.290.000đ, miễn ship miền Nam đến hết 5/11 và miễn phí COD đến hết 14/12. Máy lọc nước có thể phụ thu hàng cồng kềnh 30.000đ nếu giao ngoài nội thành, nên tổng là 3.290.000đ nếu địa chỉ anh thuộc nội thành; em chưa xác minh được khu vực giao cụ thể ở Ninh Kiều."
         },
         {
           "idx": 3,
           "speaker": "C",
-          "text": "Tổng 3.290.000 hả. Vẫn hơn dự tính tui.\nChỗ khác báo 3.1 kèm lõi lọc. Bên em không bớt giá thì có tặng gì không, kiểu lõi thay hay công lắp?\nHỏi luôn: lõi lọc bao lâu thay, một lần thay tốn nhiêu? Tính cho tui xem tổng về lâu dài có đáng không."
+          "text": "Anh ở 44 Nguyễn Văn Cừ, Ninh Kiều. Địa chỉ này tính nội thành để được miễn phụ thu không em?"
         },
         {
           "idx": 4,
           "speaker": "A",
-          "text": "Dạ, UF Sunhouse hiện không có ưu đãi tặng lõi; thông tin shop cũng chưa xác minh được máy có kèm công lắp hay không. Em chưa có chu kỳ thay và giá lõi thay riêng cho mẫu UF này nên chưa tính chính xác được chi phí dùng lâu dài. Mức 390.000đ là bộ lõi RO số 1–3, không có thông tin xác nhận dùng được cho máy UF Sunhouse nên em không áp mức đó vào máy của anh ạ."
+          "text": "Dạ, em chưa xác minh được 44 Nguyễn Văn Cừ có thuộc khu vực nội thành theo phạm vi giao hàng của bên vận chuyển không, nên chưa thể xác nhận được miễn phụ thu. Ưu đãi miễn ship miền Nam hiện vẫn áp dụng; nếu địa chỉ ngoài nội thành thì máy lọc nước có phụ thu hàng cồng kềnh 30.000đ ạ."
         },
         {
           "idx": 5,
           "speaker": "C",
-          "text": "Vậy chốt là 3.290.000, không bớt, không quà, lõi thay cũng chưa có giá luôn hả.\nChỗ kia 3.1 mà kèm lõi, tính ra hơn nhau cả khúc.\nBên em coi thử có combo mua máy kèm lõi dự phòng không, giá nhiêu? Không có gì thêm thì tui dễ qua bên kia lắm."
+          "text": "Vậy nếu tính thêm phụ thu thì tổng lên 3 triệu 320 nghìn, vượt ngân sách anh rồi. Em kiểm tra giúp địa chỉ này có bị phụ thu không nhé?"
         },
         {
           "idx": 6,
           "speaker": "A",
-          "text": "Dạ, em kiểm tra thông tin hiện có thì chưa có combo máy UF Sunhouse kèm lõi dự phòng để báo giá. Bộ lõi 390.000đ là lõi RO số 1–3; shop chưa xác minh được bộ này có dùng cho máy UF Sunhouse không nên em không cộng vào tổng hay tư vấn mua kèm ạ. Máy UF hiện cũng không có giảm thêm hoặc quà tặng kèm."
+          "text": "Em chưa xác minh được 44 Nguyễn Văn Cừ có nằm trong phạm vi nội thành của đơn vị vận chuyển không, nên chưa thể chốt có phụ thu hay không. Nếu ngoài nội thành, phụ thu máy lọc nước là 30.000đ và tổng 3.320.000đ; nếu thuộc nội thành thì tổng 3.290.000đ ạ."
         },
         {
           "idx": 7,
           "speaker": "C",
-          "text": "Chưa xác minh được là sao. Vậy em hỏi lại shop giùm: có combo máy UF kèm lõi dự phòng không, giá nhiêu. Có thì báo tui qua số 0993186032.\nBên kia 3.1 mà kèm lõi, tui chờ bên em tới mai thôi. Không có gì thêm thì tui lấy bên kia cho gọn."
+          "text": "Vậy bên em kiểm tra trước với đơn vị giao hàng được không? Anh cần biết chắc tổng là 3.290.000 hay 3.320.000đ rồi mới cân nhắc tiếp."
         },
         {
           "idx": 8,
           "speaker": "A",
-          "text": "Dạ, hiện em chưa xác minh được có combo máy UF Sunhouse kèm lõi dự phòng hay giá combo, nên cũng chưa thể hẹn chắc sẽ gọi báo anh trước ngày mai. Thông tin em xác nhận được lúc này là máy 3.290.000đ, chưa có giảm giá hay quà tặng kèm ạ."
+          "text": "Dạ, em chưa xác minh được phạm vi phụ thu của địa chỉ 44 Nguyễn Văn Cừ với đơn vị giao hàng nên chưa thể chốt tổng: nội thành là 3.290.000đ, ngoài nội thành là 3.320.000đ. Cả hai mức đều vượt ngân sách anh đã nêu, nên em chưa lên đơn máy này ạ."
         },
         {
           "idx": 9,
           "speaker": "C",
-          "text": "Vậy tui nói thẳng cho gọn: bên kia 3.1 mà có kèm lõi.\nBên em để 3.1 là tui chốt liền, khỏi chờ tới mai.\nKhông bớt được thì tui qua bên kia. Làm được không?"
+          "text": "Vậy anh tạm chưa chốt mẫu này. Khi nào xác minh được phí giao chính xác hoặc có mẫu nào trong mức 3.125.500đ thì báo anh nhé."
         },
         {
           "idx": 10,
           "speaker": "A",
-          "text": "Dạ, mức 3.100.000đ em không thể áp dụng vì UF Sunhouse không có khuyến mãi giảm giá, và shop chưa xác nhận có combo kèm lõi dự phòng. Giá máy hiện là 3.290.000đ; giao về Ninh Kiều miễn phí ship theo chương trình đang áp dụng, COD không mất phí thu hộ. Nếu anh đồng ý mức này, em hỗ trợ tiếp nhận chốt máy ạ."
-        },
-        {
-          "idx": 11,
-          "speaker": "C",
-          "text": "Vậy thôi khỏi chờ tới mai.\n3.1 mà không làm được thì tui qua bên kia lấy, bên đó có kèm lõi.\nCảm ơn em."
-        },
-        {
-          "idx": 12,
-          "speaker": "A",
-          "text": "Dạ em hiểu anh. Cảm ơn anh đã cân nhắc bên em, chúc anh chọn được nơi phù hợp ạ."
+          "text": "Dạ, hiện em chưa xác minh được phụ thu tại 44 Nguyễn Văn Cừ nên chưa thể chốt tổng, và chưa có mẫu máy lọc nước nào trong mức 3.125.500đ. Em cũng chưa thể hẹn báo lại sau khi có thông tin; mong anh thông cảm ạ."
         }
       ]
     },

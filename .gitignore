@@ -8,4 +8,6 @@ outputs/
 logs/
 checkpoints/
 data/generated/audio/
+.cache/
+dataset/generated/audio/
 

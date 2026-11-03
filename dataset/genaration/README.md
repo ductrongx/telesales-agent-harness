@@ -4,15 +4,17 @@ Luồng duy nhất: JSONL seed → customer và sales diễn hội thoại → g
 → LLM judge chấm → lưu dataset và nhận xét. Chỉ có ba cấu hình model:
 CUSTOMER, SALES, JUDGE. Judge cũng làm bước gán entity sau cuộc gọi.
 
-## Sáu file Python
+## Các file Python
 
 | File | Công dụng |
 | --- | --- |
 | generate_dataset.py | Chạy nhiều khách đồng thời, giữ thứ tự phiên của từng khách, hiển thị tiến độ, lưu output và review. |
+| generation_progress.py | Màn hình Rich live: tiến độ Generated/Saved, trạng thái từng worker và sự kiện gần nhất; log thường khi redirect. |
 | seed_data.py | Đọc seed và tạo context riêng cho customer, sales, judge. |
 | prompts.py | Prompt chung để chỉnh dần chất lượng; tình huống cụ thể nằm trong seed. |
 | llm.py | Đọc cấu hình .env, gọi API, thử sửa JSON khi sai định dạng. |
-| schemas.py | Kiểm tra hình dạng JSON và định dạng conversation/ASR; entity dùng dictionary linh hoạt. |
+| entity_contract.py | Contract kiểu dữ liệu, vocabulary canonical và gom entity theo lượt thành format BTC. |
+| schemas.py | Kiểm tra JSON, kiểu/nhãn entity, tính nhất quán transcript và aggregate; từ chối key chưa có contract. |
 | convert_excel_to_jsonl.py | Đổi Excel thành JSONL, chỉ chạy khi Excel thay đổi. |
 
 Không có observer, calculator nghiệp vụ, engine đặt hàng, sửa lời qua model phụ,
@@ -45,10 +47,21 @@ có thể tái lập; seed 42 với dữ liệu hiện tại chọn đúng 20 ph
 Các khách khác nhau chạy đồng thời, các phiên của cùng khách vẫn tuần tự và dùng
 lịch sử thực của khách đó. Dùng --workers 1 để chạy tuần tự. Chỉ luồng chính ghi
 conversation, ground_truth và judge log/summary khi một khách hoàn tất.
-Thanh tqdm tên Saved đếm phiên đã ghi đủ transcript, conversation và review,
-có phần trăm, thời gian đã chạy, ETA. Dòng từng phiên có awaiting save nghĩa là
-đã sinh/chấm nhưng chưa được lưu, chưa cộng vào bar. Trên terminal có thêm session,
-bước customer/sales/entities/judge/closing clients và số khách còn đang chờ.
+Terminal hiển thị một màn hình Rich live, tự cập nhật bốn lần mỗi giây:
+- `Generated`: phiên đã sinh đủ lời thoại, entity và judge, tăng ngay khi phiên xong.
+- `Saved`: phiên đã ghi đủ transcript, conversation và review, chỉ tăng sau khi lưu thành công.
+- Bảng riêng từng worker/khách: session, bước customer/sales/entities/judge/closing clients và thời gian ở bước đó. Đồng hồ vẫn chạy khi API đang chờ.
+- Số khách đang xếp hàng, đang xử lý, đã lưu và lỗi; các phiên vừa xong kèm số lượt và điểm judge nằm trong cùng màn hình. Lỗi được giữ trong log terminal, không bị mất khi các sự kiện mới đẩy ra khỏi danh sách gần nhất.
+Hai thanh cùng đếm số phiên mới cần sinh của lần chạy. `Generated` có thể tăng
+trong khi `Saved` còn bằng không vì vẫn lưu theo khách, không theo từng phiên.
+Redirect output hoặc terminal không hỗ trợ tương tác thì dùng log từng bước và
+tổng kết cuối, không phát mã ANSI hay spam theo mỗi nhịp đồng hồ.
+
+Đã kiểm chứng 32 test entity/generator, gồm generated tăng trước khi phiên kế tiếp
+xong nhưng saved chưa tăng, lưu đủ file trước khi báo saved, lỗi một phần và
+Ctrl+C/resume. CLI smoke với backend giả lập có delay, hai worker và output tạm
+đã quan sát cả hai thanh, đồng hồ chờ và bảng worker ở terminal rộng 80 cột.
+Không dùng API thật hoặc sửa dataset đang chạy cho kiểm tra hiển thị này.
 Khách lỗi vẫn được báo riêng và các khách khác tiếp tục; lệnh trả exit code 1
 nếu có lỗi, không tự sinh lại để nâng điểm. Nếu API lỗi ở phiên sau, các phiên đã
 hoàn tất của khách vẫn được lưu để chạy tiếp; lỗi đóng client cũng không làm mất
@@ -134,8 +147,44 @@ Summary dùng điểm mới nhất của mỗi session; --min-score mặc địn
 - judge_reviews.jsonl: lịch sử nhận xét, tag và stop_reason của các phiên mới.
 - judge_summary.json: điểm trung bình, phiên dưới ngưỡng và phiên chưa được chấm.
 
+### Contract entity và hội thoại
+
+- Entity có bằng chứng trong lời nói của từng lượt; các lượt trước chỉ giúp hiểu tham chiếu/ngữ nghĩa. Extractor nhận `product_identity` gồm SKU, tên và alias, không nhận giá, tồn kho hay chính sách để điền vào nhãn.
+- Tên nói tắt có thể resolve về SKU khi đủ rõ. Không tự tạo mã, thêm giá/tồn kho chưa nói hoặc thêm hậu tố variant từ catalog; size/màu được ghi riêng.
+- `entity_contract.py` định nghĩa tập field mở rộng có kiểu: tiền là integer VND, số lượng/ngày/tháng là integer, diện tích là số dương, trạng thái boolean, định danh/ngày là chuỗi chuẩn. Thêm field bằng cách bổ sung contract và quy tắc extract, không cho model tự sáng tạo key.
+- `blocker`, `payment`, `color`, `promo_condition` dùng vocabulary canonical. Các cách nói về hỏi chồng đều dùng `can hoi chong`; không lưu câu mô tả làm nhãn. `promo_gift` là tên quà được nói như `màng lọc`, không phải mã quà; số lượng quà dùng `promo_gift_quantity` nếu được nói.
+- `blocker` chỉ là trở ngại đang được khách nêu ở lượt C, không phải intent, chủ đề hay kết quả phiên. `doi size` không thuộc vocabulary blocker. Hỏi hạn đổi, size còn hàng hoặc phí đổi không tự tạo blocker. Không gán lại trên lời nhắc của agent hay kéo sang lượt khách sau nếu không có bằng chứng mới; không bắt buộc nằm cuối phiên. Schema chặn blocker trên lượt A, extractor yêu cầu sửa nhãn thay vì âm thầm xóa.
+- Model chỉ trả entity từng lượt. Python gom giá trị không trùng theo thứ tự nhắc: một giá trị giữ scalar, nhiều giá trị dùng list và khai báo `entities_multi`. Aggregate không phải trạng thái cuối phiên. Nhiều giá trị cùng field trong một lượt dùng list; chấm từng lượt cần dự đoán khớp toàn bộ list.
+- Hotline thường một hoặc hai câu ngắn, khoảng 15–40 từ phân cách bằng khoảng trắng cho lượt thông thường; đây là hướng dẫn mềm, không có hard word cap. Được dùng tên gọi quen/tên rút gọn rõ nghĩa, không bắt khách đọc SKU. Không đọc mọi chính sách hoặc nhắc lại toàn bộ đơn mỗi lượt. Thời lượng seed không phải chỉ tiêu phải nói cho đủ.
+- Judge chấm tính tự nhiên, đúng persona, tiến triển, entity thiếu/sai và canonical contract; không chấp nhận sai kiểu chỉ vì tương đương về nghĩa. Judge nhận quy tắc nội dung riêng, không áp format phản hồi của extractor cho aggregate do Python tạo. Điểm thấp vẫn được lưu, không tự gen lặp để nâng điểm.
+
+Kiểm tra trực tiếp mẫu BTC:
+
+    uv run python scripts/validate_dataset.py --ground-truth dataset/btc/asr/ground_truth.json
+
+Sau khi đổi contract, không resume dữ liệu cũ không tương thích. Output cũ trong `dataset/generated/` đã được xóa trong lần cutover này; seed và `dataset/btc/` giữ nguyên. Chạy pilot rồi dùng `--full --output-dir dataset/generated` để sinh tiếp các khách còn thiếu bằng cùng contract.
+
+
 Có thể kiểm tra cấu trúc JSON bằng scripts/validate_dataset.py --output-dir <dir>.
 Đây là kiểm tra hình dạng dữ liệu; chất lượng nội dung do judge và người đọc đánh giá.
+
+### Kiểm chứng cutover contract
+
+Đã chạy 30 test entity/generator và validator trên cả bốn mẫu BTC. Smoke bằng LLM
+thật xác nhận yêu cầu đổi size/hỏi phí không tạo blocker; trở ngại hỏi chồng vẫn
+được nhận diện, không lan sang agent hoặc câu hỏi tiếp theo.
+
+Đã xóa và gen lại C001/C021 bằng tag `blocker-evidence-v2`: sáu phiên (bốn hotline,
+hai chat), toàn bộ output qua validator. Summary đạt sáu trên sáu phiên ở ngưỡng
+4, trung bình 4,17/5. S021-1 không còn blocker giả ở yêu cầu đổi size; blocker
+hiện chỉ xuất hiện ở hai lượt khách tự nói cần hỏi chồng trong S001-1.
+
+Customer API từng trả nội dung chỉ gồm khoảng trắng dù finish_reason là stop,
+làm JSON repair hết lượt. Đã resume phiên thiếu bằng cùng generator, không nới
+schema, đổi model hoặc thay bằng dữ liệu giả. Đây vẫn là pilot; điểm judge không
+chứng minh mọi nhãn đều đúng hoặc ASR đạt chất lượng. Không tự sửa nhãn theo đáp
+án BTC hoặc lặp gen vì điểm thấp.
+
 
 ## Kết quả đọc generated_v2
 
