@@ -1,7 +1,7 @@
 {
   "description": "MẪU 4/12 hội thoại ground truth (D01–D04) kèm audio để team thử pipeline ASR và định dạng hypotheses.json. 8 hội thoại còn lại BTC giữ để chấm mù; audio của cả 12 sẽ phát vào ngày chấm.",
-  "hypotheses_format": "asr/hypotheses.json = {\"D01\": {\"text\": \"<transcript toàn hội thoại>\", \"entities\": {\"price_vnd\": 4890000, ...}, \"turns\": [{\"speaker\": \"A|C\", \"start\": 0.0, \"end\": 3.2, \"text\": \"...\"}]}}. turns là tùy chọn (M2 diarization).",
-  "normalization_rule": "Trước khi tính WER/CER: lowercase, NFC, bỏ dấu câu, gộp khoảng trắng. Ground truth viết số bằng chữ như lời nói; nếu ASR trả về chữ số thì nhóm phải chuẩn hóa về cùng một dạng (nêu rõ chọn dạng nào) trước khi tính WER. Entity so exact-match sau ITN.",
+  "hypotheses_format": "asr/hypotheses.json = {\"D01\": {\"text\": \"<transcript toàn hội thoại>\", \"entities\": {\"price_vnd\": 4890000, ...}, \"turns\": [{\"idx\": 1, \"speaker\": \"A|C\", \"start\": 0.0, \"end\": 3.2, \"text\": \"...\", \"entities\": {}}]}}. turns là tùy chọn; khuyến khích xuất idx và entities theo từng lượt để chấm entity_accuracy_per_turn, speaker/start/end phục vụ M2 diarization.",
+  "normalization_rule": "Trước khi tính WER/CER: lowercase, NFC, bỏ dấu câu, gộp khoảng trắng. Ground truth viết số bằng chữ như lời nói; nếu ASR trả về chữ số thì nhóm phải chuẩn hóa về cùng một dạng (nêu rõ chọn dạng nào) trước khi tính WER. Entity so exact-match sau ITN. Ở cấp hội thoại, trường có nhiều giá trị khác nhau được giữ thành danh sách giá trị không trùng theo thứ tự nhắc trong turns[].entities, tên trường được liệt kê trong entities_multi; dự đoán khớp bất kỳ giá trị nào trong danh sách là đúng. Nếu hypotheses có turns[] thì entity_accuracy_per_turn chấm entities theo từng lượt khớp idx.",
   "reference_date": "2026-10-15",
   "dialogues": [
     {
@@ -94,11 +94,12 @@
         "room_area_m2": 25,
         "has_children": true,
         "budget_vnd": 5000000,
-        "sku": "SKU-AP-X",
-        "price_vnd": 4890000,
+        "sku": ["SKU-AP-Y", "SKU-AP-X"],
+        "price_vnd": [5200000, 4890000],
         "promo_expiry": "2026-10-22",
         "blocker": "can hoi chong"
       },
+      "entities_multi": ["sku", "price_vnd"],
       "n_turns": 10
     },
     {
