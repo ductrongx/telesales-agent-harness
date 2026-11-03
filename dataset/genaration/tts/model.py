@@ -42,6 +42,10 @@ def load_model(
     """Load the Vietnamese F5 model with its downloaded checkpoint and vocab."""
     if model_type != "F5TTS_Base":
         raise ValueError("The ViVoice checkpoint requires model_type=F5TTS_Base")
+    # Notebook kernels export an inline backend unavailable in the isolated
+    # TTS environment. F5 renders only files and requires no notebook backend.
+    import os
+    os.environ["MPLBACKEND"] = "Agg"
     try:
         import shutil
         import torch

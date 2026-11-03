@@ -312,4 +312,14 @@ Mặc định `RUN_FULL = False`; chỉ bật sau khi nghe mẫu. `INPUT_FILE` v
 khởi tạo audio playback, full-run guard và ZIP. Chưa chạy clone/auth/install
 trên hạ tầng Kaggle; không tự giữ output qua phiên, cần lưu/tải kết quả.
 
+Nếu phần gen báo `ValueError: Key backend: module://matplotlib_inline.backend_inline`,
+tiến trình uv đã kế thừa backend của notebook nhưng môi trường TTS riêng không
+có backend inline đó. Loader F5 và helper chạy subprocess trong notebook đặt
+`MPLBACKEND=Agg` trước khi import Matplotlib; không cài thêm Jupyter vào môi
+trường TTS hoặc bỏ qua exception. Với notebook đang mở từ bản cũ, chạy cell
+`import os; os.environ["MPLBACKEND"] = "Agg"` trước cell gen rồi chạy lại.
+Audio playback trong kernel notebook không bị thay thế.
+Đã smoke local với giá trị backend inline kế thừa: synthesize đủ 4 turn trên
+CUDA, lưu WAV và xác nhận backend `Agg`; helper notebook cũng qua kiểm tra thật.
+
 Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn generation hiện có](../dataset/genaration/README.md).
