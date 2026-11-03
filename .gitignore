@@ -12,3 +12,6 @@ data/generated/audio/
 
 # Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
 .local/
+
+# Evaluation output: traces, per-scenario SQLite stores, graded reports.
+runs/

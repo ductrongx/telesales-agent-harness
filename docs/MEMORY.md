@@ -380,9 +380,40 @@ tại trong tiến trình harness và không bao giờ đi qua một lời gọi
 **Không vá tạm.** RQR có sai số **không đối xứng**: thiếu câu hỏi mở làm điểm trông *tốt hơn*
 thực tế. Một `questions[]` bịa ra sẽ làm hệ thống trông đạt chuẩn nó chưa đạt.
 
-**Chưa có số benchmark thật.** `python run_eval.py` cần credentials. Con số test PASS **không**
-thay được kết quả benchmark: 651 test nói code làm đúng điều nó định làm, không nói agent tư
-vấn tốt.
+### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
+
+Chạy bằng [`scripts/run_eval.py`](../scripts/run_eval.py), chấm bằng script của BTC
+(`reference_eval.py`). Hai cấu hình **cùng graph, cùng tool, cùng prompt**, khác đúng một
+thứ: `memory=None`.
+
+| Chỉ số | Baseline (không bộ nhớ) | Có bộ nhớ |
+|---|---|---|
+| **Context Carryover Rate** | **0.0 %** | **19.0 %** |
+| Repeat-Question Rate | *không đo được* | *không đo được* |
+| Task Success Rate | 0.0 % | 0.0 % |
+| Hallucination Rate | *không đo được* | *không đo được* |
+| Lượt TB / cuộc | 3 | 3 |
+| Vi phạm guardrail | 0 | 0 |
+
+Độ trễ: TTFT p50 **2 613 ms**, p95 **5 419 ms** trên 39 lượt — script cảnh báo cần ≥ 100 lượt
+để p95 có nghĩa. **Call brief p50 0 ms, p95 1 ms**: đọc ký ức không phải chỗ chậm.
+
+CCR đi từ 0 lên 19 % là con số đầu tiên cho thấy bộ nhớ có tác dụng đo được. Nó cũng cho
+thấy còn **81 %** thông tin cần mang qua phiên mà chưa mang được — khớp với §12.3.
+
+### 9.2. Ba thứ chặn các chỉ số còn lại
+
+| Chặn gì | Nguyên nhân | Thuộc ai |
+|---|---|---|
+| RQR, HR | `AgentResponse` thiếu `questions[]`/`claims[]` (CD-03) | contract agent |
+| TSR, calls-to-close | Grader tính theo `order.create` trong `tool_calls`; **commerce server không publish tool đó** (chỉ có catalog/inventory/pricing/crm). TSR = 0 là **tất yếu về cấu trúc**, không phải agent tư vấn kém | commerce |
+| 1 lượt lỗi / 39, cả hai cấu hình | Perception raise `ValueError("Entity evidence does not match its source turn")` khi model trả `source_text` không phải đoạn nguyên văn. **Một entity sai làm đổ cả lượt**, khách nhận thông báo lỗi, và lượt đó không có entity nào tới memory | perception |
+
+Lỗi thứ ba **không phải** của memory: nó xảy ra ở cả cấu hình `memory=None`. Nhưng nó giới hạn
+trực tiếp CCR — lượt đổ là lượt không nhớ được gì.
+
+**Con số test PASS không thay được benchmark:** 732 test nói code làm đúng điều nó định làm,
+không nói agent tư vấn tốt.
 
 ---
 
@@ -391,10 +422,21 @@ vấn tốt.
 ```powershell
 .\.venv\Scripts\Activate.ps1
 
-python -m unittest discover -s tests -q              # 651 test, ~2.5 phút
+python -m unittest discover -s tests -q              # 732 test, ~2.5 phút
 python -m unittest tests.memory.e2e.test_acceptance  # nghiệm thu, ~17s
+python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một kịch bản
 python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
 ```
+
+**Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
+
+```powershell
+python -X utf8 scriptsun_eval.py --label baseline-02
+```
+
+Ghi `runs/<label>/{baseline,memory}.jsonl`, gọi script chấm của BTC, lưu `report.json` và
+`run.json`. `runs/` **nằm ngoài git** — trace và store mỗi kịch bản là artifact, không phải
+nguồn.
 
 **Chat tay, hai terminal** (cần credentials):
 
