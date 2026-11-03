@@ -11,8 +11,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.memory import _confirmed_canonical_keys
 from ecommerce_callcenter_agent.agent.working import (
-    PRODUCT_SLOT, SESSION_SCOPE, is_affirmation, is_rejection, observe_slots,
-    working_projection,
+    PRODUCT_SLOT, SESSION_SCOPE, capture_quote, is_affirmation, is_rejection, observe_slots,
+    quote_status, working_projection,
 )
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 
@@ -300,6 +300,225 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(observe_slots(after), {})
 
 
+def chose(sku, turn_id="t1", qty=None):
+    """A turn in which the customer decides on a product, optionally with a quantity."""
+    entities = [entity("sku", sku, turn_id, f"lấy {sku}")]
+    if qty is not None:
+        entities.append(entity("qty", qty, turn_id, f"lấy {qty} cái"))
+    said = f"Chị lấy {sku}" + (f", {qty} cái nhé." if qty is not None else " nhé.")
+    return state(turn_id, said=said, entities=entities)
+
+
+def quoted(sku, price, on, *, call_date=None, ok=True, cart=None, error=None, call_id="c1"):
+    """A state slice as it stands between the tool node and observe."""
+    # The tool node builds {"ok", "data", "error"}: ``data`` is whatever the client returned
+    # and is present even on failure, so the ok flag is the only thing that separates a price
+    # from a figure that came back alongside an error.
+    payload = {"ok": ok, "data": {"sku": sku, "final_price_vnd": price}}
+    if error:
+        payload["ok"] = False
+        payload["error"] = error
+    return {
+        "call_date": call_date or on, "cart": list(cart or []), "quote_snapshot": None,
+        "orchestration": {"tool_outcomes": [{
+            "id": call_id, "name": "pricing_get_quote", "payload": payload,
+            "trace": {"name": "pricing.get_quote", "args": {"sku": sku, "on": on}}}]},
+    }
+
+
+class CartTests(unittest.TestCase):
+    def test_a_decision_puts_one_line_in_the_cart_with_the_stated_quantity(self):
+        patch = observe_slots(chose("SKU-AP-X", qty=2))
+        self.assertEqual(patch["cart"], [{"line_id": "line-SKU-AP-X",
+                                         "sku": "SKU-AP-X", "qty": 2}])
+
+    def test_browsing_a_product_does_not_put_it_in_the_cart(self):
+        """A mention is not a choice. Quoting a price for a product nobody committed to is
+        how an agent ends up stating a figure the customer never asked about.
+        """
+        browsing = state("t1", said="Cho chị xem máy X.",
+                         entities=[entity("sku", "SKU-AP-X", "t1", "xem máy X")])
+        patch = observe_slots(browsing)
+        self.assertNotIn("cart", patch)
+        self.assertEqual(working_projection(apply(browsing, patch))["cart"], [])
+
+    def test_a_line_with_no_stated_quantity_is_one_unit(self):
+        patch = observe_slots(chose("SKU-AP-X"))
+        self.assertEqual(patch["cart"][0]["qty"], 1)
+
+    def test_choosing_a_different_product_replaces_the_line(self):
+        first = apply(chose("SKU-AP-X"), observe_slots(chose("SKU-AP-X")))
+        second = state("t2", said="Thôi chị lấy SKU-AP-Y.",
+                       slots=first["working_slots"], confirmed=first["confirmed_slots"],
+                       entities=[entity("sku", "SKU-AP-Y", "t2", "lấy SKU-AP-Y")])
+        cart = observe_slots(second)["cart"]
+        self.assertEqual([line["sku"] for line in cart], ["SKU-AP-Y"])
+
+
+class QuoteTests(unittest.TestCase):
+    def test_a_successful_quote_records_the_price_its_source_and_the_business_date(self):
+        cart = [{"line_id": "line-SKU-AP-X", "sku": "SKU-AP-X", "qty": 1}]
+        snapshot = capture_quote(quoted("SKU-AP-X", 4890000, "2026-10-20",
+                                        cart=cart))["quote_snapshot"]
+        self.assertEqual(snapshot["quotes"],
+                         [{"sku": "SKU-AP-X", "final_price_vnd": 4890000}])
+        self.assertEqual(snapshot["quoted_on"], "2026-10-20")
+        self.assertEqual(snapshot["source_tool_call_ids"], ["c1"])
+        self.assertEqual(snapshot["cart_snapshot"], cart)
+        self.assertEqual(snapshot["revision"], 1)
+
+    def test_a_timeout_produces_no_quote_at_all(self):
+        """The contract says a timeout does not prove the call failed. It equally does not
+        produce a price, and a snapshot built from one would be a figure with no commerce
+        behind it.
+        """
+        timed_out = quoted("SKU-AP-X", 0, "2026-10-20",
+                           error={"kind": "timeout", "code": "deadline"})
+        self.assertEqual(capture_quote(timed_out), {})
+
+    def test_an_ok_answer_carrying_no_price_produces_no_quote(self):
+        unknown_sku = quoted("SKU-NOPE", 0, "2026-10-20")
+        unknown_sku["orchestration"]["tool_outcomes"][0]["payload"]["data"] = {
+            "error": "unknown_sku"}
+        self.assertEqual(capture_quote(unknown_sku), {})
+
+    def test_a_quote_with_no_business_date_in_its_arguments_is_not_recorded(self):
+        no_date = quoted("SKU-AP-X", 4890000, "2026-10-20")
+        no_date["orchestration"]["tool_outcomes"][0]["trace"]["args"] = {"sku": "SKU-AP-X"}
+        self.assertEqual(capture_quote(no_date), {})
+
+    def test_re_quoting_the_same_price_on_the_same_date_leaves_one_revision(self):
+        first = quoted("SKU-AP-X", 4890000, "2026-10-20")
+        after = {**first, **capture_quote(first)}
+        self.assertEqual(after["quote_snapshot"]["revision"], 1)
+        self.assertEqual(capture_quote(after), {})
+
+
+class QuoteValidityTests(unittest.TestCase):
+    def _priced(self, *, qty=1, call_date="2026-10-20", on="2026-10-20"):
+        cart = [{"line_id": "line-SKU-AP-X", "sku": "SKU-AP-X", "qty": qty}]
+        base = quoted("SKU-AP-X", 4890000, on, call_date=call_date, cart=cart)
+        return {**base, **capture_quote(base)}
+
+    def test_an_unchanged_cart_on_the_same_business_date_is_a_price_the_agent_may_state(self):
+        priced = self._priced()
+        self.assertEqual(quote_status(priced), ("valid", None))
+        quote = working_projection(priced)["quote"]
+        self.assertEqual(quote["status"], "valid")
+        self.assertEqual(quote["prices"], {"SKU-AP-X": 4890000})
+
+    def test_changing_the_product_leaves_the_quote_stale_and_priceless(self):
+        priced = self._priced()
+        switched = {**priced, "cart": [{"line_id": "line-SKU-AP-Y",
+                                        "sku": "SKU-AP-Y", "qty": 1}]}
+        self.assertEqual(quote_status(switched), ("stale", "cart_changed"))
+        quote = working_projection(switched)["quote"]
+        self.assertEqual(quote["status"], "stale")
+        self.assertEqual(quote["needs"], "pricing.get_quote")
+        # The number is withheld, not relabelled: a stale quote offers nothing to state.
+        self.assertNotIn("prices", quote)
+        self.assertNotIn("4890000", repr(quote))
+
+    def test_changing_the_quantity_requires_a_new_quote(self):
+        priced = self._priced(qty=1)
+        more = {**priced, "cart": [{"line_id": "line-SKU-AP-X",
+                                    "sku": "SKU-AP-X", "qty": 3}]}
+        self.assertEqual(quote_status(more), ("stale", "cart_changed"))
+        self.assertNotIn("prices", working_projection(more)["quote"])
+
+    def test_a_price_quoted_for_another_business_date_is_not_todays_price(self):
+        """The second call of a scenario is days later. A promotion that was in force then
+        may have ended, which is exactly the case the brief asks be handled gracefully.
+        """
+        later = self._priced(call_date="2026-10-24", on="2026-10-20")
+        self.assertEqual(quote_status(later),
+                         ("stale", "quoted_on_another_business_date"))
+        self.assertNotIn("prices", working_projection(later)["quote"])
+
+    def test_with_no_quote_at_all_the_agent_is_told_so_rather_than_nothing(self):
+        self.assertEqual(working_projection({"cart": []})["quote"], {"status": "none"})
+
+    def test_a_speaker_change_carries_neither_cart_nor_quote(self):
+        priced = self._priced()
+        full = {**priced, "working_slots": {}, "confirmed_slots": {},
+                "identity": {"status": "resolved", "customer_ref": "C001",
+                             "identifiers": {}, "input_revision": 1,
+                             "checked_revision": 1, "matches": [], "reason": ""},
+                "retrieval_context": {"policy": {"items": [], "sources": [],
+                                                 "refreshed_for_turn_id": None}},
+                "pending_items": [], "messages": []}
+        update = invalidate_private_context(full, "t2")
+        self.assertEqual(update["cart"], [])
+        self.assertIsNone(update["quote_snapshot"])
+        self.assertEqual(working_projection(update)["quote"], {"status": "none"})
+
+
+class EpisodicTests(unittest.TestCase):
+    """A lookup belongs in the episode as context, and its numbers belong nowhere else."""
+
+    def _candidates(self, state_slice):
+        import pathlib
+        import tempfile
+
+        from ecommerce_callcenter_agent.agent.memory import (
+            MemoryServices, candidates_for_turn, turn_source,
+        )
+        from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+
+        store = SqliteMemoryStore(pathlib.Path(tempfile.mkdtemp()) / "t.db")
+        try:
+            services = MemoryServices(store=store)
+            return candidates_for_turn(state_slice,
+                                       turn_source(state_slice, services))
+        finally:
+            store.close()
+
+    def _turn(self, **extra):
+        return {"session_id": "S1", "turn_id": "t1", "call_date": "2026-10-20",
+                "channel": "hotline", "perception": {"entities": []},
+                "orchestration": {"tool_outcomes": []}, "tool_calls": [], **extra}
+
+    def test_a_lookup_reaches_the_episode_after_observe_has_cleared_the_outcomes(self):
+        """``observe`` empties ``tool_outcomes`` before the turn ends, and remembering runs
+        after the graph. Reading only that group meant no tool event was ever proposed.
+        """
+        candidates = self._candidates(self._turn(tool_calls=[{
+            "name": "pricing.get_quote", "args": {"sku": "SKU-AP-X", "on": "2026-10-20"},
+            "result": {"sku": "SKU-AP-X", "final_price_vnd": 4890000}}]))
+        self.assertEqual([c.target for c in candidates], ["episode_event"])
+        self.assertEqual(candidates[0].payload["tool"], "pricing.get_quote")
+
+    def test_the_price_itself_is_not_copied_into_memory(self):
+        """The event records that a price was looked up for this sku on this date. Storing
+        the figure would let a later call brief answer from memory what it must ask pricing.
+        """
+        candidates = self._candidates(self._turn(tool_calls=[{
+            "name": "pricing.get_quote", "args": {"sku": "SKU-AP-X", "on": "2026-10-20"},
+            "result": {"sku": "SKU-AP-X", "final_price_vnd": 4890000}}]))
+        self.assertNotIn("4890000", repr(candidates[0].payload))
+        self.assertEqual(candidates[0].payload["checked_on"], "2026-10-20")
+
+    def test_a_call_with_no_result_is_recorded_as_undecided_not_as_failed(self):
+        from ecommerce_callcenter_agent.memory.models import ToolOutcome
+
+        candidates = self._candidates(self._turn(tool_calls=[{
+            "name": "inventory.check", "args": {"sku": "SKU-AP-X", "on": "2026-10-20"}}]))
+        provenance = candidates[0].provenance
+        self.assertEqual(provenance.tool_outcome, ToolOutcome.UNKNOWN)
+
+    def test_the_same_lookup_is_not_proposed_twice_from_both_sources(self):
+        args = {"sku": "SKU-AP-X", "on": "2026-10-20"}
+        candidates = self._candidates(self._turn(
+            orchestration={"tool_outcomes": [{
+                "id": "c1", "name": "pricing_get_quote",
+                "payload": {"ok": True, "data": {"sku": "SKU-AP-X",
+                                                 "final_price_vnd": 4890000}},
+                "trace": {"name": "pricing.get_quote", "args": args}}]},
+            tool_calls=[{"name": "pricing.get_quote", "args": args,
+                         "result": {"sku": "SKU-AP-X", "final_price_vnd": 4890000}}]))
+        self.assertEqual(len(candidates), 1)
+
+
 class PromptTests(unittest.IsolatedAsyncioTestCase):
     """The projection has to reach the model, or none of the rest of this matters."""
 
@@ -342,11 +561,84 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         # which is what it needs in order not to re-ask, and nothing it could cite as proof
         # of a confirmation it never received.
         self.assertEqual(set(working), {"current_product", "confirmed", "stated",
-                                        "pending_confirmation", "must_not_ask_open"})
+                                        "pending_confirmation", "must_not_ask_open",
+                                        "cart", "quote"})
+        # "lấy máy X" is a decision, so the product is in the cart -- but no tool has priced
+        # it, so there is no figure the agent may state.
+        self.assertEqual(working["cart"], [{"sku": "SKU-AP-X", "qty": 1}])
+        self.assertEqual(working["quote"], {"status": "none"})
         flat = repr(working)
         self.assertNotIn("product:SKU-AP-X/color", flat)
         self.assertNotIn("evidence", flat)
         self.assertNotIn("bản đen", flat)
+
+
+class QuoteGraphTests(unittest.IsolatedAsyncioTestCase):
+    """The quote node sits between tool and observe; only the graph proves it is wired."""
+
+    async def test_a_priced_turn_stores_the_snapshot_and_shows_it_as_valid(self):
+        import json
+        from pathlib import Path
+
+        from litellm import ModelResponse
+
+        from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+        from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+        from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+
+        root = Path(__file__).resolve().parents[1]
+        crm = CommerceMCPClient.from_config(root / "configs/mcp.json")
+        await crm.__aenter__()
+        self.addAsyncCleanup(crm.__aexit__, None, None, None)
+
+        steps = iter([
+            {"role": "assistant", "tool_calls": [{
+                "id": "call-quote-1", "type": "function",
+                "function": {"name": "pricing_get_quote",
+                             "arguments": json.dumps({"sku": "SKU-AP-X"})}}]},
+            "Dạ giá bên em như vậy ạ.",
+        ])
+
+        class Model:
+            def __init__(self):
+                self.histories = []
+
+            async def acompletion(self, **kwargs):
+                if kwargs.get("response_format"):
+                    return _json_response({"intent": "chot san pham", "uncertainties": [],
+                        "entities": [entity("sku", "SKU-AP-X", "turn-1", "lấy SKU-AP-X")]})
+                self.histories.append(kwargs["messages"])
+                step = next(steps)
+                # A tool-call step is the assistant message itself, not JSON content.
+                message = {"role": "assistant", "content": step} \
+                    if isinstance(step, str) else step
+                return ModelResponse(choices=[{"message": message}])
+
+        model = Model()
+        runtime = AgentRuntime(model, crm_client=crm, turn_timeout=60)
+        response = await runtime.run(AgentRequest(
+            session_id="q1", turn_id="turn-1", message="Chị lấy SKU-AP-X nhé.",
+            channel="web_chat", call_date="2026-10-15", identifiers={}))
+        self.assertEqual(response.status, "completed")
+
+        state = (await runtime.graph.aget_state(
+            {"configurable": {"thread_id": "q1"}})).values
+        snapshot = state["quote_snapshot"]
+        self.assertEqual(snapshot["quoted_on"], "2026-10-15")
+        self.assertEqual(snapshot["cart_snapshot"], state["cart"])
+        # The runtime issues its own call id, so the assertion is that the snapshot points at
+        # the lookup that actually ran rather than at the id the fixture supplied.
+        self.assertEqual(snapshot["source_tool_call_ids"],
+                         [m.tool_call_id for m in state["messages"]
+                          if getattr(m, "type", "") == "tool"])
+        self.assertEqual(snapshot["revision"], 1)
+        price = snapshot["quotes"][0]["final_price_vnd"]
+        self.assertIsInstance(price, int)
+
+        # The reply turn is the one that may state a price, and its prompt says so.
+        quote = _app_data(model.histories[-1])["working"]["quote"]
+        self.assertEqual(quote["status"], "valid")
+        self.assertEqual(quote["prices"], {"SKU-AP-X": price})
 
 
 def _app_data(messages) -> dict:

@@ -135,10 +135,21 @@ class CartLine(TypedDict):
 
 
 class QuoteSnapshot(TypedDict):
+    """Evidence of what pricing answered for one cart on one business date.
+
+    Never a standing price. ``cart_snapshot`` is the cart as it stood when the lookup ran, so
+    whether the quote is still current is computed by comparison rather than stored and kept
+    in step by hand. ``quoted_on`` is the business date the lookup used, not the day it ran.
+    """
     cart_snapshot: list[CartLine]
     quotes: list[dict[str, JsonValue]]
     quoted_on: str
+    #: Runtime call ids from the tool messages, for reconciling a turn against its lookups.
+    #: Deliberately absent from both the prompt and the BTC trace.
     source_tool_call_ids: list[str]
+    #: Bumped only when the stored evidence actually differs, so a replayed turn that
+    #: re-quotes the same price at the same date leaves one revision rather than two.
+    revision: int
 
 
 class TurnResult(TypedDict):

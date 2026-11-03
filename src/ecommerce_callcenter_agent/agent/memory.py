@@ -141,15 +141,59 @@ def turn_source(state: dict, services: MemoryServices) -> TurnSource:
 
 
 def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidate, ...]:
-    """Everything this turn proposes: perception entities and tools that ran."""
+    """Everything this turn proposes: perception entities and tools that ran.
+
+    Tools are read from two places on purpose. ``tool_outcomes`` is the better source -- it
+    carries the call id and the error kind, which is what separates a timeout from a failure
+    -- but ``observe`` clears the group once it has published the tool messages, and this
+    runs after the graph has finished. Without the ``tool_calls`` fallback no tool event ever
+    reached an episode, even though the mapping for them was in place.
+    """
     perception = state.get("perception") or {}
     entities = [_EntityView(item) for item in perception.get("entities", [])]
     proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    seen: set[tuple] = set()
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
         candidate = _candidate_for_outcome(outcome, source, state["turn_id"])
         if candidate is not None:
             proposals.append(candidate)
+            seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
+    for index, trace in enumerate(state.get("tool_calls") or []):
+        candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
+        if candidate is None:
+            continue
+        key = _call_key(candidate.payload["tool"], candidate.payload["args"])
+        if key not in seen:
+            proposals.append(candidate)
+            seen.add(key)
     return tuple(proposals)
+
+
+def _call_key(tool: str, args: dict) -> tuple:
+    """Identify one lookup, so the same call is not proposed twice from both sources."""
+    return (tool, tuple(sorted((str(key), repr(value)) for key, value in (args or {}).items())))
+
+
+def _candidate_for_trace(trace: dict, index: int, source: TurnSource,
+                         turn_id: str) -> MemoryCandidate | None:
+    """An event for a tool recorded in ``tool_calls``, where only the shape says what happened.
+
+    A trace holds ``result`` when the call succeeded and omits it otherwise, and it carries no
+    error kind, so a refused call cannot be told from a timed-out one. The absent case is
+    therefore recorded as ``UNKNOWN`` rather than ``FAILED``: the tool contract is explicit
+    that no result does not prove the operation did not happen, and claiming a failure we did
+    not observe is the error that matters. Validation failures never produce a trace at all.
+
+    The reference is positional because the trace schema forbids an id. It is stable for a
+    turn, so a replayed turn proposes the same candidate rather than a second one.
+    """
+    name = trace.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    outcome = ToolOutcome.COMMITTED if "result" in trace else ToolOutcome.UNKNOWN
+    return candidate_from_tool_outcome(
+        tool_name=name, args=trace.get("args") or {}, outcome=outcome,
+        tool_call_ref=f"{turn_id}#{index}", source=source, turn_id=turn_id)
 
 
 def _candidate_for_outcome(outcome: dict, source: TurnSource,

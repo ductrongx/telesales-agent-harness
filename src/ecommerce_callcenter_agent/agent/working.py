@@ -267,6 +267,9 @@ def observe_slots(state: dict) -> dict:
                  if "/" not in ref}
     confirmed.update({ref: {"value": slot["value"], "source_turn_id": slot["source_turn_id"]}
                       for ref, slot in slots.items() if slot["status"] == "confirmed"})
+    cart = cart_from_slots(slots)
+    if cart != (state.get("cart") or []):
+        patch["cart"] = cart
     if confirmed != (state.get("confirmed_slots") or {}):
         # Kept in step rather than derived on read: ``confirmed_slots`` is what the memory
         # bridge and the identity reset already act on, and it must mean only what its name
@@ -282,6 +285,110 @@ def _slot(name: str, scope: str, value: Any, status: str, quote: str, turn_id: s
 
 
 # --------------------------------------------------------------------------- reading
+
+# --------------------------------------------------------------------------- cart
+
+#: Quantity, when the customer has not said one. The brief's flow is one product per
+#: consultation, so a line with no stated quantity is one unit rather than none.
+DEFAULT_QTY = 1
+
+
+def cart_from_slots(slots: dict) -> list[dict]:
+    """The line the customer has actually chosen, or nothing.
+
+    A product only reaches the cart once its selection is ``confirmed``. "Cho chị xem máy X"
+    is browsing and leaves the cart empty; "chị lấy máy X" is a choice. The distinction is
+    what keeps a quote from being fetched for a product nobody committed to.
+
+    ``line_id`` is derived from the sku rather than generated, so re-running a turn produces
+    the same line instead of a second one.
+    """
+    product = slots.get(PRODUCT_SLOT)
+    if product is None or product["status"] != "confirmed" or not product.get("value"):
+        return []
+    sku = str(product["value"])
+    qty = slots.get(f"product:{sku}/qty", {}).get("value")
+    return [{"line_id": f"line-{sku}", "sku": sku,
+             "qty": int(qty) if isinstance(qty, int) and qty > 0 else DEFAULT_QTY}]
+
+
+# --------------------------------------------------------------------------- quote
+
+#: The MCP name of the pricing tool, as it appears on a tool outcome. The trace carries the
+#: business name instead, and the two are not interchangeable.
+QUOTE_TOOL = "pricing_get_quote"
+
+
+def capture_quote(state: dict) -> dict:
+    """Snapshot a price the pricing tool actually returned, or change nothing.
+
+    Read from ``tool_outcomes`` rather than from the tool messages, because only the outcome
+    still carries the arguments: the payload echoes the sku but not ``on`` or ``qty``, and
+    ``quoted_on`` has to be the business date the lookup used, not the day this ran.
+
+    A failed or timed-out call captures nothing. The tool contract is explicit that a timeout
+    does not prove the operation failed, but it equally does not produce a price, and a
+    snapshot built from one would be a quote the agent could state with no commerce behind it.
+    """
+    captured: dict[str, Any] = {}
+    ids: list[str] = []
+    quoted_on: str | None = None
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
+        if outcome.get("name") != QUOTE_TOOL:
+            continue
+        payload = outcome.get("payload") or {}
+        data = payload.get("data")
+        if not payload.get("ok") or not isinstance(data, dict):
+            continue
+        sku, price = data.get("sku"), data.get("final_price_vnd")
+        if not isinstance(sku, str) or not isinstance(price, int) or isinstance(price, bool):
+            # An "unknown_sku" answer comes back ok-shaped with an ``error`` field and no
+            # price. Nothing to quote from, and nothing to record.
+            continue
+        args = (outcome.get("trace") or {}).get("args") or {}
+        on = args.get("on")
+        if not isinstance(on, str) or not on:
+            continue
+        captured[sku] = price
+        quoted_on = on
+        if outcome.get("id"):
+            ids.append(str(outcome["id"]))
+    if not captured:
+        return {}
+    cart = list(state.get("cart") or [])
+    previous = state.get("quote_snapshot") or {}
+    snapshot = {
+        "cart_snapshot": cart,
+        "quotes": [{"sku": sku, "final_price_vnd": price}
+                   for sku, price in sorted(captured.items())],
+        "quoted_on": quoted_on,
+        "source_tool_call_ids": sorted(set(ids)),
+        # Bumped only when the evidence differs, so replaying a turn that re-quotes the same
+        # price at the same date leaves one revision rather than two.
+        "revision": previous.get("revision", 0) + 1,
+    }
+    if {key: snapshot[key] for key in snapshot if key != "revision"} == \
+            {key: previous.get(key) for key in snapshot if key != "revision"}:
+        return {}
+    return {"quote_snapshot": snapshot}
+
+
+def quote_status(state: dict) -> tuple[str, str | None]:
+    """Whether the stored quote is still a price the agent may state.
+
+    Derived on every read instead of stored, which is why it cannot fall out of step with the
+    cart. A snapshot is evidence of what pricing answered for one cart on one business date;
+    the moment either changes it stops being the current price, whatever it still says.
+    """
+    snapshot = state.get("quote_snapshot")
+    if not snapshot:
+        return "none", None
+    if snapshot.get("quoted_on") != state.get("call_date"):
+        return "stale", "quoted_on_another_business_date"
+    if (snapshot.get("cart_snapshot") or []) != (state.get("cart") or []):
+        return "stale", "cart_changed"
+    return "valid", None
+
 
 def _display(value: Any) -> Any:
     if isinstance(value, str) and len(value) > MAX_VALUE_CHARS:
@@ -323,6 +430,9 @@ def working_projection(state: dict) -> dict:
         "stated": dict(list(stated.items())[:MAX_PROJECTED]),
         "pending_confirmation": pending[:MAX_PROJECTED],
         "must_not_ask_open": sorted({*confirmed, *stated})[:MAX_PROJECTED],
+        "cart": [{"sku": line["sku"], "qty": line["qty"]}
+                 for line in (state.get("cart") or [])[:MAX_PROJECTED]],
+        "quote": _quote_projection(state),
     }
     unscoped = _unscoped_names(state, product)
     if unscoped:
@@ -330,6 +440,30 @@ def working_projection(state: dict) -> dict:
         # the conversation has not pinned down, and the agent needs to ask which one.
         projection["needs_product_before_recording"] = unscoped[:MAX_PROJECTED]
     return projection
+
+
+def _quote_projection(state: dict) -> dict:
+    """What the agent may say about price right now.
+
+    A stale snapshot carries **no number**. The whole payload is still in the tool message
+    the model was handed, so withholding it here is not secrecy -- it is the one place that
+    answers "is there a price I am allowed to state", and a stale quote answers no. The
+    promotion lists are deliberately absent too: they belong to the lookup that produced
+    them, and repeating them here would turn a past answer into a standing claim.
+    """
+    status, reason = quote_status(state)
+    if status != "valid":
+        projection = {"status": status}
+        if reason:
+            projection["reason"] = reason
+            projection["needs"] = "pricing.get_quote"
+        return projection
+    snapshot = state["quote_snapshot"]
+    return {
+        "status": "valid", "quoted_on": snapshot["quoted_on"],
+        "prices": {quote["sku"]: quote["final_price_vnd"]
+                   for quote in snapshot.get("quotes", [])[:MAX_PROJECTED]},
+    }
 
 
 def _unscoped_names(state: dict, product: str | None) -> list[str]:
