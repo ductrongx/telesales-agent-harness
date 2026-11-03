@@ -11,6 +11,40 @@ from ecommerce_callcenter_agent.guardrails.pii import safe_source_id, safe_text
 from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
 
 
+#: Slots the agent produces, not the customer. A price the agent quoted, the promo the
+#: pricing tool applied and the variant the catalog returned are tool results; extracting
+#: them from the agent's own sentence would file them under ``customer_utterance`` and claim
+#: the customer said what we said. They reach memory from the tool path instead.
+AGENT_SOURCED = frozenset({"price_quoted_vnd", "price_vnd", "promo_code", "variant_sku"})
+
+
+def _unusable(entity, sources: dict[str, list[str]]) -> str | None:
+    """Why this entity cannot be trusted, or ``None`` when it can.
+
+    Evidence first: a quote that is not a verbatim slice of the turn it claims is the one
+    failure that makes everything after it meaningless, since the value cannot be checked
+    against anything.
+    """
+    if not entity.source_text.strip() or not any(
+        entity.source_text in original
+        for original in sources.get(entity.source_turn_id, [])
+    ):
+        return "bằng chứng không khớp lượt nguồn"
+    if entity.name in AGENT_SOURCED:
+        return "do agent/công cụ sinh ra, không phải lời khách"
+    if entity.name in {"budget_vnd", "qty", "competitor_price_vnd"}:
+        if type(entity.value) is not int or entity.value < 0:
+            return "tiền và số lượng phải là số nguyên không âm"
+    if entity.name in {"phone_ref", "zalo_id_ref", "fb_id_ref"}:
+        from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+
+        if not isinstance(entity.value, str) or not TOKEN.fullmatch(entity.value):
+            return "định danh phải là token đã che"
+    if entity.name == "has_children" and not isinstance(entity.value, bool):
+        return "has_children phải là true/false"
+    return None
+
+
 async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
                   turn_id: str, call_date: str, *, client, model: str) -> PerceptionResult:
     if date.fromisoformat(call_date).isoformat() != call_date or not turn_id.strip():
@@ -45,18 +79,24 @@ async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
     if not isinstance(content, str):
         raise ValueError("Perception requires a non-streaming JSON response")
     result = PerceptionResult.model_validate_json(content)
+    kept, dropped = [], []
     for entity in result.entities:
-        if not entity.source_text.strip() or not any(
-            entity.source_text in original for original in sources.get(entity.source_turn_id, [])
-        ):
-            raise ValueError("Entity evidence does not match its source turn")
-        if entity.name in {"budget_vnd", "price_vnd", "price_quoted_vnd", "qty"}:
-            if type(entity.value) is not int or entity.value < 0:
-                raise ValueError("Money and quantities require nonnegative integers")
-        if entity.name in {"phone_ref", "zalo_id_ref", "fb_id_ref"}:
-            from ecommerce_callcenter_agent.guardrails.pii import TOKEN
-            if not isinstance(entity.value, str) or not TOKEN.fullmatch(entity.value):
-                raise ValueError("Identity entities must contain opaque tokens")
+        reason = _unusable(entity, sources)
+        if reason is None:
+            kept.append(entity)
+        else:
+            dropped.append(f"{entity.name}: {reason}")
+    if dropped:
+        # One bad entity used to raise, which failed the whole turn: the customer got an
+        # error message and nothing from that turn reached memory, over a single field the
+        # model got wrong. The turn now proceeds without it and says so in uncertainties,
+        # where the orchestrator already reads what is unclear. An unusable entity is still
+        # never kept -- the choice is between dropping the field and dropping the turn.
+        result = result.model_copy(update={
+            "entities": kept,
+            "uncertainties": [*result.uncertainties,
+                              *(f"bỏ entity không dùng được — {item}" for item in dropped)],
+        })
     # Source IDs have already been matched to allowed source messages above.
     # Do not misclassify a UUID's numeric suffix as PII in the result envelope.
     visible = result.model_dump(mode="json")

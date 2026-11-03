@@ -7,12 +7,27 @@ emit that name -- and nothing on either side fails when it does not, because the
 build their own entities with the right names already.
 
 That is how ``has_children`` went missing from a real run: the customer said "nhà chị có bé
-nhỏ", the prompt had never heard of the slot, and ``must_not_ask`` came back without it -- so
-the agent was free to ask what the customer had answered.
+nhỏ", the prompt had never heard of the slot, and ``must_not_ask`` came back without it.
 
-These tests do not require the prompt to change; ``prompts/perception.py`` is the perception
-module's. They make the gap a number that cannot drift: adding a slot name, or a registry key,
-fails the first test and names the list to update.
+**Adding the names was tried, measured, and reverted.** Over the seven public scenarios,
+three runs with seven extra slot names in the prompt scored a context carryover of 9.5%
+(2/21) every time, against 19.0 / 14.3 / 19.0 (3-4/21) for the prompt as it stands. An
+ablation isolated the cause: the extraction change kept in this branch scores the same as
+before (19.0 / 14.3), so the loss came from the prompt alone. The traces say why --
+``honorific`` was extracted eight times and is not in ``must_carry_over`` at all, while
+``product_advised`` fell from eleven uses to eight and ``budget_vnd`` from four to one. More
+instructions bought ungraded slots and diluted the graded ones.
+
+So the gap stays open on purpose, and these tests keep it a number rather than a memory.
+Closing it needs a better prompt than a longer one -- few-shot evidence for the slots that
+are actually graded, measured the same way.
+
+Three of the ten are a different problem and must never be in the prompt: a price we quoted,
+the promo the pricing tool applied and the variant the catalog returned are *our* output.
+Extracting them from the agent's own sentence would file them under ``customer_utterance``
+and claim the customer said what we said. Extraction refuses them by name, and they have to
+reach memory from the tool path instead -- which is eight of the twenty-one graded carryover
+items, and the largest single piece of work left.
 """
 import re
 import unittest
@@ -22,8 +37,8 @@ from ecommerce_callcenter_agent.memory.models import SourceKind
 from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
 
 #: Speech-only registry keys the perception prompt never names, so memory can never be
-#: handed one. Each is a graded ``must_not_ask`` or ``must_carry_over`` slot. Closing the gap
-#: means adding the names to that prompt; shrinking this list alone only hides it again.
+#: handed one. Each is a graded ``must_not_ask`` or ``must_carry_over`` slot. Shrinking this
+#: list without a measurement is how the reverted experiment would come back.
 UNREACHABLE_FROM_SPEECH = (
     "blocker",
     "competitor_price_vnd",
@@ -37,37 +52,44 @@ UNREACHABLE_FROM_SPEECH = (
     "variant_sku",
 )
 
+#: The subset of the above that is ours rather than the customer's. These stay out of the
+#: prompt whatever happens to the rest, and extraction refuses them by name.
+AGENT_SOURCED = ("price_quoted_vnd", "promo_code", "variant_sku")
 
-def unnamed_speech_keys() -> list[str]:
-    """Speech-only registry keys the prompt never names, as the code stands now."""
+
+def prompt_names(name: str) -> bool:
+    """Does the prompt name this entity, as a whole word rather than inside another?"""
+    return re.search(rf"\b{re.escape(name)}\b", PERCEPTION_PROMPT) is not None
+
+
+def speech_keys(*, named: bool) -> list[str]:
+    """Registry keys a customer may state, split by whether the prompt names one of them.
+
+    One helper for both halves, so the two tests below cannot disagree about what "named"
+    means -- an earlier version wrote the word-boundary pattern twice and one copy was
+    silently wrong, which made the reachable set look empty.
+    """
     return sorted(
         spec.btc_export_key for spec in _SPECS
         if SourceKind.CUSTOMER_UTTERANCE in spec.allowed_sources
-        and not any(re.search(rf"\b{re.escape(name)}\b", PERCEPTION_PROMPT)
-                    for name in spec.entity_map))
+        and any(prompt_names(entity) for entity in spec.entity_map) is named)
 
 
 class PerceptionVocabularyTests(unittest.TestCase):
     def test_the_set_of_unreachable_keys_is_exactly_the_one_on_record(self):
         self.assertEqual(
-            unnamed_speech_keys(), sorted(UNREACHABLE_FROM_SPEECH),
+            speech_keys(named=False), sorted(UNREACHABLE_FROM_SPEECH),
             "the gap between the perception prompt and the memory registry moved. If a slot "
-            "name was added to the prompt, remove that key from UNREACHABLE_FROM_SPEECH and "
-            "from the limitations section of docs/MEMORY.md. If a key was added to the "
-            "registry, decide whether perception can name it before relying on it.")
+            "name was added to the prompt, re-run scripts/run_eval.py and show the carryover "
+            "did not fall before removing the key from this list: adding names has already "
+            "been measured once and cost half the metric.")
 
-    def test_the_five_keys_that_do_work_are_the_ones_the_prompt_names(self):
+    def test_the_keys_that_do_work_are_the_ones_the_prompt_names(self):
         """The other half of the number: if the prompt stopped naming ``budget_vnd`` the
         test above could be made to pass by editing the list. This one fails outright.
         """
-        reachable = sorted(
-            spec.btc_export_key for spec in _SPECS
-            if SourceKind.CUSTOMER_UTTERANCE in spec.allowed_sources
-            and any(re.search(rf"\b{re.escape(name)}\b", PERCEPTION_PROMPT)
-                    for name in spec.entity_map))
-        self.assertEqual(
-            reachable,
-            ["budget_vnd", "color", "product_advised", "room_area_m2", "size"])
+        self.assertEqual(speech_keys(named=True),
+                         ["budget_vnd", "color", "product_advised", "room_area_m2", "size"])
 
     def test_a_tool_only_key_is_not_expected_in_the_prompt(self):
         """``order_id`` comes from a tool or CRM, never speech. Teaching perception to
@@ -77,7 +99,34 @@ class PerceptionVocabularyTests(unittest.TestCase):
         self.assertNotIn(SourceKind.CUSTOMER_UTTERANCE, order_id.allowed_sources)
         self.assertNotIn("order_id", UNREACHABLE_FROM_SPEECH)
         for name in order_id.entity_map:
-            self.assertNotRegex(PERCEPTION_PROMPT, rf"\b{re.escape(name)}\b")
+            self.assertFalse(prompt_names(name))
+
+    def test_the_slots_we_produce_are_refused_by_extraction_not_merely_unprompted(self):
+        """The prompt not naming them is a request a model can ignore. Extraction refusing
+        them is the rule: an entity carrying our own output must not be filed as speech.
+        """
+        from ecommerce_callcenter_agent.perception.extract import AGENT_SOURCED as refused
+
+        self.assertLessEqual(set(AGENT_SOURCED), set(refused))
+        self.assertLessEqual(set(AGENT_SOURCED), set(UNREACHABLE_FROM_SPEECH))
+
+    def test_the_agent_sourced_keys_are_a_measured_share_of_the_graded_carryover(self):
+        """Eight of twenty-one required carryover items belong to these three keys, so the
+        tool path is not a refinement -- it is the larger half of what is still missing.
+        """
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[3]
+        required, ours = 0, 0
+        for path in sorted((root / "dataset" / "btc" / "test_set" / "public_sample")
+                           .glob("*.json")):
+            scenario = json.loads(path.read_text(encoding="utf-8"))
+            for call in scenario["calls"].values():
+                for key in call.get("must_carry_over") or []:
+                    required += 1
+                    ours += key in AGENT_SOURCED
+        self.assertEqual((ours, required), (8, 21))
 
     def test_the_prompt_does_not_promise_slots_memory_silently_drops(self):
         """These are turn-local on purpose: ``sku``, ``qty``, ``category`` and the

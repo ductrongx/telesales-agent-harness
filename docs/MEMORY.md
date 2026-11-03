@@ -398,8 +398,12 @@ thứ: `memory=None`.
 Độ trễ: TTFT p50 **2 613 ms**, p95 **5 419 ms** trên 39 lượt — script cảnh báo cần ≥ 100 lượt
 để p95 có nghĩa. **Call brief p50 0 ms, p95 1 ms**: đọc ký ức không phải chỗ chậm.
 
-CCR đi từ 0 lên 19 % là con số đầu tiên cho thấy bộ nhớ có tác dụng đo được. Nó cũng cho
-thấy còn **81 %** thông tin cần mang qua phiên mà chưa mang được — khớp với §12.3.
+CCR đi từ 0 lên 19 % (4/21) là con số đầu tiên cho thấy bộ nhớ có tác dụng đo được. Mẫu nhỏ:
+**21 mục** cần mang qua, nên một mục đổi là 4.8 điểm. Ba lần chạy cùng cấu hình cho 19.0 ·
+14.3 · 19.0 — **đọc chênh lệch dưới ~5 điểm là đọc nhiễu**.
+
+Còn **~83 %** chưa mang qua được, và §12.3 đo rõ nó nằm ở đâu: 8/21 thuộc ba khoá chỉ tới được
+bằng đường tool, phần còn lại ở prompt perception.
 
 ### 9.2. Ba thứ chặn các chỉ số còn lại
 
@@ -431,7 +435,8 @@ python scripts\demo_memory.py                        # 2 cuộc gọi, không c�
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
 ```powershell
-python -X utf8 scriptsun_eval.py --label baseline-02
+python -X utf8 scripts
+un_eval.py --label baseline-02
 ```
 
 Ghi `runs/<label>/{baseline,memory}.jsonl`, gọi script chấm của BTC, lưu `report.json` và
@@ -521,11 +526,38 @@ ghi. `must_not_ask` thiếu `has_children`, nên agent được tự do hỏi l�
 
 Mọi test vẫn xanh vì **test memory tự dựng thực thể với tên đúng sẵn**, chưa bao giờ chạm prompt
 thật. [`test_perception_contract.py`](../tests/memory/integration/test_perception_contract.py)
-giờ khoá con số lại: thêm tên slot vào prompt, hoặc thêm khoá vào registry, sẽ làm test đỏ và
-nói rõ danh sách nào phải cập nhật.
+khoá con số lại: thêm tên slot vào prompt sẽ làm test đỏ kèm yêu cầu đo lại trước khi gỡ khoá.
 
-Đã thử sửa prompt và nó đủ (`must_not_ask` lên 4 khoá, `delivery_area` ghi đúng
-`{province, district}`), nhưng **đã hoàn nguyên** — `prompts/perception.py` thuộc module khác.
+#### Đã thử thêm 7 tên slot vào prompt — và nó làm CCR tệ đi
+
+Thêm `blocker`, `competitor_price_vnd`, `delivery_area`, `has_children`, `honorific`,
+`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/run_eval.py`:
+
+| Cấu hình | Các lần chạy (CCR %) | Trung bình |
+|---|---|---|
+| prompt nguyên bản | 19.0 · 14.3 · 19.0 | **~17 %** |
+| prompt nguyên bản + `extract.py` mới | 19.0 · 14.3 | **~17 %** |
+| **+ 7 tên slot** | 9.5 · 9.5 · 9.5 | **9.5 %** |
+
+Ba lần đều 9.5 % — **không phải nhiễu**. Ablation tách rõ: bản sửa `extract.py` không đổi điểm,
+nên mất mát đến **từ prompt**.
+
+Trace nói vì sao: `honorific` được trích **8 lần** và **không nằm trong `must_carry_over`** (0
+điểm), trong khi `product_advised` tụt 11 → 8 và `budget_vnd` 4 → 1. Prompt dài hơn mua được
+các slot không được chấm và làm loãng đúng những slot được chấm.
+
+**Đã hoàn nguyên prompt.** Khoảng trống vẫn mở, nhưng giờ nó mở *có số liệu*: đóng nó cần một
+prompt **tốt hơn**, không phải **dài hơn** — few-shot cho đúng các slot được chấm, và đo lại
+cùng cách.
+
+#### Ba khoá không bao giờ nên vào prompt
+
+`price_quoted_vnd`, `promo_code`, `variant_sku` là **đầu ra của ta**, không phải lời khách.
+Trích chúng từ câu của agent sẽ gán nguồn `customer_utterance` và khẳng định khách đã nói điều
+chính ta nói. `extract.py` giờ **từ chối theo tên**, và chúng phải tới memory bằng đường tool.
+
+Đó là **8 trong 21** mục `must_carry_over` được chấm — phần việc còn lại lớn nhất, và là lý do
+CCR hiện không thể vượt khoảng 60 % dù prompt có tốt đến đâu.
 
 ---
 
