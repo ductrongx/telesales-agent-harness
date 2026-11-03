@@ -83,6 +83,7 @@ class AgentRuntime:
             session_id=request.session_id, turn_id=request.turn_id, channel=request.channel,
             call_date=request.call_date, identity=initial_identity(),
             owner="agent", version=0, stage="S1", messages=[], conversation_summary="",
+            summary_meta=None,
             retrieval_context=initial_retrieval_context(), orchestration=initial_orchestration(),
             working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
             cart=[], quote_snapshot=None,

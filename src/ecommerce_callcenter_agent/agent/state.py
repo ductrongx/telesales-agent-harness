@@ -134,6 +134,20 @@ class CartLine(TypedDict):
     qty: int
 
 
+class SummaryMeta(TypedDict):
+    """Which messages ``conversation_summary`` has folded, and whether it is trustworthy.
+
+    ``covers`` is the source range, and it is the field that makes the summary usable: it
+    tells the context builder which blocks it may leave out and stops a later fold restating
+    an earlier one. ``status`` is ``failed`` when a fold was attempted and refused, which
+    leaves ``covers`` unchanged -- nothing is marked folded without a summary that passed.
+    """
+    covers: list[str]
+    updated_at_turn_id: str
+    status: Literal["current", "failed"]
+    reason: NotRequired[str]
+
+
 class QuoteSnapshot(TypedDict):
     """Evidence of what pricing answered for one cart on one business date.
 
@@ -167,6 +181,7 @@ class AgentState(TypedDict):
     stage: Stage
     messages: Annotated[list[BaseMessage], add_messages]
     conversation_summary: str
+    summary_meta: SummaryMeta | None
     final_response: str | None
     # Absent until Perceive succeeds; do not invent an extraction at bootstrap.
     perception: NotRequired[dict[str, JsonValue]]
