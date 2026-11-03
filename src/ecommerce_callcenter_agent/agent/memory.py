@@ -151,6 +151,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     """
     perception = state.get("perception") or {}
     entities = [_EntityView(item) for item in perception.get("entities", [])]
+    entities.extend(_views_for_newly_confirmed(state, entities))
     proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
     seen: set[tuple] = set()
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
@@ -167,6 +168,39 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             proposals.append(candidate)
             seen.add(key)
     return tuple(proposals)
+
+
+def _views_for_newly_confirmed(state: dict, entities: list) -> list[_EntityView]:
+    """Re-propose a value the customer confirmed in *this* turn.
+
+    A confirmation usually arrives a turn after the value does: the customer says "bản màu
+    trắng", the agent asks, and the customer answers "đúng rồi". By then perception has no
+    colour entity to offer, so without this the stored fact would stay ``stated`` for ever
+    and the confirmation would exist only in working memory.
+
+    Re-proposing it lets admission do the promotion, from the subject's confirmed slots --
+    the same single route as before, with no second way to reach ``confirmed``. The evidence
+    carried is the slot's own, which is the agent's question and the customer's answer.
+    """
+    turn_id = state.get("turn_id")
+    seen = {(view.name, repr(view.value)) for view in entities}
+    views = []
+    for slot in (state.get("working_slots") or {}).values():
+        if slot.get("status") != "confirmed" or slot.get("source_turn_id") != turn_id:
+            continue
+        key = (slot["name"], repr(slot["value"]))
+        if key in seen:
+            continue
+        evidence = [item for item in slot.get("evidence") or [] if item]
+        if not evidence:
+            # No quote, no candidate. A fact whose provenance cannot be shown is one a
+            # grader cannot check, and extraction refuses it anyway.
+            continue
+        seen.add(key)
+        views.append(_EntityView({
+            "name": slot["name"], "value": slot["value"],
+            "source_turn_id": turn_id, "source_text": evidence[-1]}))
+    return views
 
 
 def _call_key(tool: str, args: dict) -> tuple:
