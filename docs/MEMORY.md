@@ -588,6 +588,33 @@ mới, ngày muộn hơn — bài kiểm tra chính), tiếp tục phiên đang 
 
 ---
 
+## 10B. Ma trận nghiệm thu ba tầng
+
+Mười hai tình huống nghiệm thu, và test chạy được tương ứng. Không có mục nào "đã kiểm bằng
+tay" — mỗi dòng là lệnh chạy lại được.
+
+| | Tình huống | Test khoá nó |
+|---|---|---|
+| **E01** | Cuộc A nói nhu cầu → cuộc B recall đúng khách | `test_call_b_recalls_the_confirmation_and_must_not_ask_it_again` · `test_the_second_call_knows_what_the_first_one_learnt` |
+| **E02** | Quote cũ là **lịch sử có ngày**, không phải giá hiện hành | `test_the_next_call_is_told_the_old_price_as_history_not_as_current` · `test_call_b_starts_with_no_cart_and_no_current_price` |
+| **E03** | Đổi ý · nhắc lại mơ hồ không xoá giá trị cụ thể | `test_a_generic_restatement_leaves_the_specific_value_in_place` · `test_changing_a_value_leaves_one_active_value_in_that_scope` |
+| **E04** | **Restart** giữa A và B | `test_the_new_runtime_starts_with_no_conversation_state` · `test_the_erasure_survives_a_restart` |
+| **E05** | Hai hồ sơ CRM **dùng chung SĐT** | `test_an_ambiguous_caller_is_attributed_to_nobody` · `test_neither_candidates_history_reaches_the_model` |
+| **E06** | Đổi người giữa phiên | `test_a_speaker_change_leaves_no_slot_behind` · `test_a_speaker_change_leaves_the_recalled_journey_behind` |
+| **E07** | Tool timeout · giá không khớp | `test_a_timeout_produces_no_quote_at_all` · `test_a_reply_stating_a_different_price_than_the_tool_returned_is_not_a_quote` |
+| **E08** | Retry · double commit | `test_replaying_the_restating_turn_adds_no_revision` · `test_replaying_the_turn_does_not_record_a_second_quote` · `test_replaying_a_turn_does_not_link_the_episode_twice` |
+| **E09** | Stale ≠ deleted | `test_an_expired_fact_is_returned_as_stale_rather_than_hidden` · `test_the_erased_customer_is_a_new_customer_on_the_next_call` |
+| **E10** | Journey continuity | `test_two_calls_about_the_same_need_are_one_journey` · `test_two_independent_needs_are_not_merged` |
+| **E11** | Baseline không bộ nhớ | `test_the_baseline_sees_no_profile_however_full_the_store_is` · `test_with_no_memory_configured_the_runtime_behaves_as_before` |
+| **E12** | Hội thoại dài · gấp rồi cắt | `test_a_long_history_folds_the_oldest_blocks_and_keeps_the_recent_ones` · `test_no_surviving_block_is_ever_half_a_tool_pair` |
+
+Hai dòng đáng nói riêng. **E04** mạnh hơn vẻ ngoài: checkpointer là in-memory, nên runtime mới
+khởi động **không có một chút state hội thoại nào** — mọi thứ cuộc B biết đều đến từ store và
+không từ đâu khác. **E05** chạy trên **seed BTC thật qua MCP server thật**, vì câu hỏi là
+resolver *thật* làm gì với fixture *thật*, không phải một stub được dặn trả về gì.
+
+---
+
 ## 11. Lưu ý đặc biệt
 
 Những chỗ đã cắn một lần, hoặc sẽ cắn người sửa tiếp theo.
