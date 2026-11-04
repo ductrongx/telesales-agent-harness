@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -503,8 +504,33 @@ def _record_turn(path: Path, record: dict) -> None:
         console.print(f"[yellow]không ghi được trace:[/yellow] {error}")
 
 
+def _quiet_langsmith(enabled: bool) -> str:
+    """Keep the tracing uploader out of the conversation.
+
+    With tracing on and the monthly quota spent, every turn tries to upload, fails, and
+    writes the whole batch of ``trace=…,id=…`` pairs to stderr -- into the middle of the
+    reply the tester is reading. The uploader has nothing to offer once it cannot upload, and
+    this terminal exists to read the conversation, so it is off here unless asked for.
+
+    The logger is quieted either way: with tracing on, a failure should be one line, not a
+    few hundred.
+    """
+    import logging
+
+    for name in ("langsmith", "langsmith.client", "langchain_core.tracers"):
+        logging.getLogger(name).setLevel(logging.CRITICAL)
+    if enabled:
+        return os.environ.get("LANGSMITH_TRACING", "false")
+    # Set after ``load_dotenv``, which does not override, so the file's value is replaced
+    # rather than merely not read.
+    os.environ["LANGSMITH_TRACING"] = "false"
+    os.environ["LANGCHAIN_TRACING_V2"] = "false"
+    return "false"
+
+
 async def chat(args) -> int:
     load_dotenv(DEFAULT_CONFIG_PATH.parents[1] / ".env")
+    _quiet_langsmith(args.langsmith)
     db = Path(args.db).resolve()
     db.parent.mkdir(parents=True, exist_ok=True)
     if not args.no_menu:
@@ -658,6 +684,10 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                               ("      ngày nghiệp vụ  ", "dim"), (args.date, "bold"),
                               ("      SĐT  ", "dim"), (args.phone, "bold")),
                 Text.assemble(("DB      ", "dim"), (str(db), "")),
+                Text.assemble(("LangSmith", "dim"),
+                              (" bật" if args.langsmith else " tắt", "bold"),
+                              ("" if args.langsmith
+                               else "  — bật lại bằng --langsmith", "dim")),
                 Text.assemble(("Theo dõi", "dim"),
                               ("  python -X utf8 scripts/watch_memory.py", "cyan"),
                               (f" --db {db}", "cyan")),
@@ -911,6 +941,9 @@ def main() -> int:
     parser.add_argument("--summary", default=None,
                         help="bỏ trống: /close tự tóm tắt bằng model rồi hỏi ông duyệt")
     parser.add_argument("--turn-timeout", type=float, default=60.0)
+    parser.add_argument("--langsmith", action="store_true",
+                        help="bật LangSmith tracing. Mặc định TẮT: hết hạn mức tháng thì "
+                             "uploader đổ hàng trăm dòng trace id vào giữa hội thoại")
     parser.add_argument("--baseline", action="store_true",
                         help="chạy không bộ nhớ dài hạn — điều kiện đối chứng của bài đánh "
                              "giá. Dùng chính cờ của runtime, không che output")
