@@ -419,9 +419,14 @@ làm bằng chứng.
 
 | Đo | CCR |
 |---|---|
-| trước PR-11 | 14.3 · 19.0 (~17 %) |
-| lưu được quote nhưng trace không thấy | 14.3 · 19.0 (**không đổi**) |
-| sau khi recall đưa quote vào manifest | **38.1 · 38.1** (8/21) |
+| trước PR-11 | 14.3 · 19.0 — 3–4/21 |
+| lưu được quote nhưng trace không thấy | 14.3 · 19.0 — **không đổi** |
+| sau khi recall đưa quote vào manifest | 38.1 · 38.1 — 8/21 |
+
+**Đọc đúng con số này:** 38.1 là hai lần chạy đầu sau khi sửa, không phải một giá trị ổn định.
+Bảy lần chạy **cùng cấu hình** (§9.6) cho **6–8/21**, trung bình ≈ 7.4/21 (**35.4 %**). Mức tăng
+đáng tin là **từ ~3.5/21 lên ~7.4/21**, tức khoảng **gấp đôi**; mọi phát biểu chính xác hơn
+thế là đọc nhiễu.
 
 Bước giữa là bài học đáng giữ: **lưu được không phải là được tính điểm.** 10 quote đã nằm trong
 DB mà chỉ số không nhích, vì adapter đánh giá dựng `facts_used` **chỉ từ `profile_view()`** —
@@ -463,9 +468,9 @@ SKU-AP-X"*. Tính năng xanh trong test của chính nó mà không chạm đư�
 **Đóng episode không đóng journey** — cuộc gọi hết không phải nhu cầu hết. `closed_at` vẫn
 `None`, và đó là đúng cặp journey sinh ra để giữ.
 
-CCR: **33.3 · 33.3** (7/21), so với 38.1 · 38.1 trước đó. Lệch một mục, nằm trong dải dao động
-đã đo (§9.1) — **Journey không thay đổi CCR**, đúng như dự đoán: nó nối và truy hồi lịch sử,
-không trích thêm fact. Giá trị của nó là `pending_action` và nhu cầu đang mở trong context.
+CCR: **33.3 · 33.3** (7/21), so với 38.1 · 38.1 (8/21) trước đó. Lệch **một mục**, và cả hai
+nằm trong dải 6–8/21 đo được trên cùng cấu hình (§9.6) — **Journey không thay đổi CCR**, đúng
+như dự đoán: nó nối và truy hồi lịch sử, không trích thêm fact. Giá trị của nó là `pending_action` và nhu cầu đang mở trong context.
 
 ### 9.5. PR-13 — audit từng khoá: 14 mục thiếu, bốn lý do khác nhau
 
@@ -508,6 +513,27 @@ lỗi trích.
 > Lưu ý về cách đọc: trạng thái store đọc ở **cuối lần chạy**, nên một giá trị ghi ở cuộc sau
 > vẫn tính là "đã lưu" cho kỳ vọng ở cuộc trước. Sai lệch theo hướng **lạc quan** và nhỏ;
 > muốn chính xác tuyệt đối phải chụp store giữa từng cuộc.
+
+### 9.6. Dao động giữa các lần chạy — và vì sao 7/21 với 8/21 không mâu thuẫn
+
+Cùng code, cùng kịch bản, cùng model. Chỉ khác lần gọi LLM:
+
+| Sau PR-11 | CCR | used/21 |
+|---|---|---|
+| pr11-11 · pr11-12 · pr12-13 · pr12-15 | 38.1 | 8 |
+| pr12-16 · pr12-17 | 33.3 | 7 |
+| pr12-14 | 28.6 | 6 |
+
+**Trung bình ≈ 35.4 % (7.4/21), biên độ 28.6–38.1.** Nên `8/21` trong báo cáo PR-11 và `7/21`
+trong bảng audit PR-13 là **hai lần chạy khác nhau của cùng một cấu hình**, không phải hai
+scorer bất đồng. Không ép chúng bằng nhau, và **không lấy một trong hai làm "hiện trạng"**.
+
+Nguồn dao động nằm ở hai khoá: `room_area_m2` (0–3 lần được dùng) và `color` (0–2). Cả hai đều
+**đã được recall đưa vào context** — chúng dao động vì agent có nhắc hay không, không vì bộ nhớ
+có hay không. Đây cũng chính là `recalled_not_said` mà §9.5 đo được.
+
+Hệ quả cho cách báo cáo: với mẫu 21, **một mục đổi là 4.8 điểm**. Mọi so sánh dưới ~10 điểm
+cần ≥ 3 lần chạy mỗi phía mới nói được điều gì.
 
 ### 9.2. Ba thứ chặn các chỉ số còn lại
 
