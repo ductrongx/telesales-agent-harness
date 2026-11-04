@@ -10,4 +10,4 @@ checkpoints/
 data/generated/audio/
 .cache/
 dataset/generated/audio/
-
+*.zip
