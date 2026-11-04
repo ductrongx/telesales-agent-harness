@@ -341,6 +341,55 @@ flowchart TB
 | `sqlite_store.py` | 906 | Hiện thực duy nhất: migration runner, transaction, xoá |
 | `migrations/*.sql` | 412 | 3 migration. **Không có `schema.sql`** — hai nguồn sự thật sẽ trôi khỏi nhau |
 
+### Toàn bộ file của phần memory — từng file làm gì
+
+**Working memory — `src/ecommerce_callcenter_agent/agent/`**
+
+| File | Dòng | Làm gì |
+|---|---|---|
+| [`working.py`](../src/ecommerce_callcenter_agent/agent/working.py) | 336 | Slot `stated/pending/confirmed`, scope theo sản phẩm, cart, hiệu lực quote, và projection model được thấy |
+| [`budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 233 | Gom message thành block không cắt lẻ cặp tool, kế hoạch tóm tắt, validator, giữ lại giá cũ trong lịch sử |
+| [`memory.py`](../src/ecommerce_callcenter_agent/agent/memory.py) | 488 | Cầu nối agent ↔ memory: dựng subject, thu candidate, chụp quote, nối journey, đọc recall, đóng phiên |
+| [`nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 11 | Hai node: ghi slot/cart, và chụp quote giữa `tool` với `observe` |
+| [`nodes/summarise.py`](../src/ecommerce_callcenter_agent/agent/nodes/summarise.py) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
+
+**Migration SQL — `src/ecommerce_callcenter_agent/memory/migrations/`**
+
+| File | Dòng | Làm gì |
+|---|---|---|
+| `001_initial.sql` | 331 | 14 bảng STRICT, partial unique index, FK deferrable |
+| `002_orphan_episode.sql` | 30 | Bảng phiên không xác định được khách |
+| `003_ledger_close_op.sql` | 51 | Nới CHECK của ledger để nhận `op = close` |
+
+**Công cụ chạy tay — `scripts/`**
+
+| File | Dòng | Làm gì |
+|---|---|---|
+| [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
+| [`watch_memory.py`](../scripts/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
+| [`run_eval.py`](../scripts/run_eval.py) | 121 | Chạy 7 kịch bản BTC qua agent rồi gọi script chấm của BTC |
+| [`audit_memory.py`](../scripts/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
+| [`demo_memory.py`](../scripts/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
+
+**Test — 816 test, ~4 600 dòng**
+
+| File | Dòng | Khoá điều gì |
+|---|---|---|
+| [`tests/test_working_memory.py`](../tests/test_working_memory.py) | 665 | Slot, scope, cart, hiệu lực quote, projection |
+| [`tests/test_context_budget.py`](../tests/test_context_budget.py) | 499 | Gom block, tóm tắt trước khi cắt, giữ lại giá cũ |
+| [`tests/test_terminal_uat.py`](../tests/test_terminal_uat.py) | 333 | Hợp đồng lệnh, phân quyền `/memory`, restart |
+| [`tests/memory/e2e/test_acceptance.py`](../tests/memory/e2e/test_acceptance.py) | 342 | A1 restart · A2 SĐT dùng chung · A3 baseline |
+| [`tests/memory/e2e/test_runtime_wiring.py`](../tests/memory/e2e/test_runtime_wiring.py) | 352 | Nối vào runtime thật, xoá dữ liệu, phiên orphan |
+| [`tests/memory/e2e/test_evaluation_adapter.py`](../tests/memory/e2e/test_evaluation_adapter.py) | 509 | Adapter đánh giá và chiếu sang trace BTC |
+| [`tests/memory/e2e/test_runtime_memory.py`](../tests/memory/e2e/test_runtime_memory.py) | 391 | Cầu nối với state dựng tay |
+| [`tests/memory/e2e/test_three_tier_audit.py`](../tests/memory/e2e/test_three_tier_audit.py) | 289 | Ba tầng trên một kịch bản nghiệp vụ hai cuộc gọi |
+| [`tests/memory/e2e/test_source_aware_ingestion.py`](../tests/memory/e2e/test_source_aware_ingestion.py) | 334 | Chỉ ghi quote khi agent **đã nói** con số |
+| [`tests/memory/e2e/test_journey_runtime.py`](../tests/memory/e2e/test_journey_runtime.py) | 351 | Gắn cuộc cùng nhu cầu, không gộp nhu cầu khác nhau |
+| [`tests/memory/integration/test_specificity.py`](../tests/memory/integration/test_specificity.py) | 225 | Lời nhắc mơ hồ không đẩy mất giá trị cụ thể |
+| [`tests/memory/integration/test_perception_contract.py`](../tests/memory/integration/test_perception_contract.py) | 150 | Khoảng trống perception ↔ registry, khoá thành con số |
+
+Còn lại trong `tests/memory/{unit,integration}/` là test cho từng module ở bảng trên.
+
 ### Thứ tự xây
 
 Theo đúng chiều phụ thuộc, mỗi bước có test riêng trước khi sang bước sau:
