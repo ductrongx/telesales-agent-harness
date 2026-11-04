@@ -65,7 +65,7 @@ COMMANDS = (
     ("/brief", "call brief — đúng thứ cuộc gọi sau nhận được"),
     ("/db", "đường dẫn file SQLite và lệnh soi nó"),
     ("/close", "đóng cuộc gọi: chọn kết quả, duyệt tóm tắt, rồi thoát"),
-    ("/quit", "thoát, không đóng cuộc gọi"),
+    ("/quit", "thoát — cảnh báo nếu cuộc gọi còn mở"),
 )
 console = Console()
 
@@ -446,6 +446,30 @@ def facts_surfaced(services, args, customer_ref: str | None, reply: str,
     return facts_used_for(recalled, agent_text=reply or "", tool_calls=tool_calls or [])
 
 
+def _warn_if_open(services, args) -> None:
+    """Say what the next call will not inherit, while there is still time to fix it.
+
+    A call left open still counts as a prior contact, so the next call says
+    ``is_returning: true`` and then has no summary, no outcome and no blocker to continue
+    from. That half-recall reads exactly like memory failing, which is how a hand test comes
+    to the wrong conclusion -- so the terminal names it rather than letting the tester find
+    out two calls later.
+    """
+    if services is None:
+        return
+    episode = services.write_engine(args.date).episodes.current_episode(args.session)
+    if episode is None or str(episode.status) != "open":
+        return
+    console.print(Panel(
+        f"Cuộc [bold]{args.session}[/bold] vẫn đang [bold yellow]mở[/bold yellow] — "
+        "bạn chưa gõ [cyan]/close[/cyan].\n\n"
+        "Cuộc sau vẫn thấy [bold]is_returning: true[/bold], nhưng [bold]không có[/bold] "
+        "tóm tắt, kết quả cuộc gọi, hay rào cản để tiếp nối — và thiếu đúng những thứ đó "
+        "thì nó trông y như bộ nhớ không hoạt động.\n\n"
+        "[dim]Fact trong Profile và quote đã lưu thì vẫn còn.[/dim]",
+        title="Chưa khép cuộc gọi", border_style="yellow"))
+
+
 def trace_file(db: Path) -> Path:
     """Per-turn telemetry, named after the database so each ``--db`` gets its own."""
     return db.with_suffix(".turns.jsonl")
@@ -718,6 +742,7 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 # A new session id means a new checkpoint thread, so Working starts empty and
                 # identity is resolved again. The SQLite file is untouched, which is the
                 # whole point: this is the cross-call test without leaving the process.
+                _warn_if_open(services, args)
                 args.session = f"call-{uuid4().hex[:8]}"
                 args.date = next_date(args.date, args.date)
                 turn_number, last_turn = 0, None
@@ -738,6 +763,7 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                          "stale_warnings")))
                 continue
             if message == "/quit":
+                _warn_if_open(services, args)
                 break
             if message == "/db":
                 console.print(Panel(
