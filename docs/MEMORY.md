@@ -10,16 +10,141 @@
 |---|---|
 | **Working** — trong phiên: slot, cart, quote, summary | đã triển khai (§2) |
 | **Profile** — fact bền xuyên phiên: evidence, TTL, revision | đã triển khai (§4, §6) |
-| **Episodic** — phiên, sự kiện, kết quả, journey | đã triển khai, **journey chưa có đường vào** (§12.2) |
+| **Episodic** — phiên, sự kiện, kết quả, journey | đã triển khai, **journey đã nối vào runtime** (§9.4) |
 | **Promotion** — Working → dài hạn | đã triển khai (§2.4) |
 | **Recall** — dài hạn → Working của phiên mới | đã triển khai (§5) |
 
 | | |
 |---|---|
-| Code | 14 bảng, 5 tầng ghi, 8 MCP tool, 13 node graph, **732 test pass** |
-| Tích hợp | nhớ qua restart; một kịch bản nghiệp vụ hai cuộc gọi được kiểm đầu-cuối (§10) |
-| Đo lường | **chưa** — benchmark BTC với credentials thật chưa chạy (§9) |
-| Duyệt | **chưa** — mentor chưa review |
+| Code | 14 bảng, 5 tầng ghi, 8 MCP tool, 13 node graph, **816 test pass** |
+| Tích hợp | nhớ qua restart; 12/12 kịch bản nghiệm thu có test chạy được (§10.1) |
+| Đo lường | **đã chạy** — CCR **0 % → ~35 %** (7.4/21) trên 7 sample BTC (§9) |
+| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/MEMORY_TERMINAL_UAT.md`) |
+| Duyệt | **chưa** — mentor chưa review, chưa push |
+
+**Đọc §0 trước** nếu chỉ có vài phút: toàn bộ pipeline, từng khâu giải quyết được gì, và nghẽn
+còn lại nằm ở đâu cùng owner của nó.
+
+---
+
+## 0. Tổng kết pipeline — đang làm gì, xong gì, nghẽn ở đâu
+
+### 0.1. Toàn bộ đường đi của một mẩu ký ức
+
+```mermaid
+flowchart TB
+    SAY["Khách nói · Agent báo giá · Tool trả kết quả"]
+
+    subgraph IN["NGUỒN VÀO"]
+        PERC["perceive<br/>entity + source_text nguyên văn"]
+        TOOLC["tool_calls<br/>trace: name · args · result"]
+        REPLY["final_response<br/>câu agent thực sự nói"]
+    end
+
+    subgraph WK["WORKING — trong phiên, mất khi restart"]
+        SLOT["working_slots<br/>stated → pending → confirmed"]
+        CART["cart + quote_snapshot"]
+        SUM["conversation_summary + summary_meta"]
+        PROJ["working_projection<br/>cái model được thấy"]
+    end
+
+    subgraph WR["GHI — L1..L5, một engine duy nhất"]
+        L1["L1 sources<br/>provenance + bằng chứng"]
+        L2["L2 extraction<br/>entity → candidate"]
+        L3["L3 admission<br/>danh tính · quyền riêng tư · xác nhận"]
+        L4["L4 reconcile<br/>create · promote · supersede · defer"]
+        L5["L5 store<br/>STRICT · ledger · idempotent"]
+    end
+
+    subgraph LT["DÀI HẠN — SQLite"]
+        PF["profile_fact<br/>TTL · revision · evidence"]
+        EP["episode · episode_event"]
+        QH["quote_history<br/>giá ĐÃ BÁO + bằng chứng đã nói"]
+        JR["journey · journey_episode"]
+    end
+
+    RC["RecallEngine<br/>profile_view · quoted_facts<br/>episodes · journeys · call_brief"]
+
+    SAY --> PERC & TOOLC & REPLY
+    PERC --> SLOT
+    SLOT --> CART
+    SLOT --> PROJ
+    CART --> PROJ
+    PERC --> L2
+    TOOLC --> L2
+    REPLY -- "có nói ra con số?" --> L2
+    L1 --> L2 --> L3 --> L4 --> L5
+    SLOT -. "chỉ confirmed" .-> L3
+    L5 --> PF & EP & QH & JR
+    PF & EP & QH & JR --> RC
+    RC --> SLOT
+    PROJ --> LLM["prompt gửi model"]
+    SUM --> LLM
+    RC --> LLM
+```
+
+### 0.2. Từng khâu: làm gì · giải quyết được gì · còn vấn đề gì
+
+| Khâu | Đang làm gì | Giải quyết được | Còn vấn đề |
+|---|---|---|---|
+| **Nguồn vào** | Nhận entity từ perception, trace tool, và câu trả lời cuối | Một entity sai chỉ mất **một field**, không đổ cả lượt | **10 khoá** perception không gọi tên (§12.3) → không tới được memory |
+| **Working slot** | `stated → pending → confirmed`, mọi nâng cấp do **code** quyết, kèm evidence | Không nhãn nào do LLM gán; khách đổi ý không để lại hai giá trị | — |
+| **Scope** | `product:SKU/color` vs `session:self/room_area_m2` | Lựa chọn về SKU cũ **không** áp sang SKU mới | Khoá product mà chưa chốt SKU thì **không ghi** — có chủ ý |
+| **Cart + quote** | Chỉ sản phẩm `confirmed` vào giỏ; hiệu lực quote **tính lại mỗi lần đọc** | Quote cũ không bao giờ thành giá hiện hành — cả trong projection **và** trong lịch sử ToolMessage | — |
+| **Summary + budget** | Gấp block cũ **rồi mới** cắt; mọi con số trong summary phải có trong nguồn | Hội thoại dài không mất pending/confirmed, không cắt lẻ cặp tool | — |
+| **L3 admission** | Danh tính chỉ từ `SessionSubject`; `confirmed` chỉ từ `confirmed_slots` | Candidate **không có** trường `customer_ref` → không thể gán sai khách | — |
+| **L4 reconcile** | create · promote · supersede · defer · no-op | Giá trị cụ thể **không** bị lời nhắc mơ hồ đẩy mất (PR-14) | Luật chỉ áp cho **một** khoá `need.product_interest` |
+| **Promotion** | `confirmed_slots` → `SessionSubject` → admission | Xác nhận đến **muộn một lượt** vẫn lên được Profile | `agent_claim` **không bao giờ** vào Profile — chủ ý |
+| **Quote ingestion** | Chỉ ghi khi câu trả lời **thực sự nêu** con số tool trả về | CCR từ ~3.5/21 lên ~7.4/21 | `variant_sku` chờ `order.create` |
+| **Journey** | Gắn các cuộc cùng `need_scope` = SKU **tool đã xác thực** | Hai cuộc một nhu cầu → một journey; hai nhu cầu → không gộp | Không tới được `ordered` / `callback_scheduled` (thiếu tool) |
+| **Recall** | `profile_view` + `quoted_facts` + episodes + journeys + brief | Quote history vào được `facts_used` — nửa còn lại của PR-11 | — |
+| **Prompt** | Nhận projection đã lọc + `retrieval_context` | — | **`prompts/chat.py` không có một dòng nào dạy agent dùng `must_not_ask`** |
+
+### 0.3. Nghẽn thật, đã định lượng
+
+21 kỳ vọng `must_carry_over` trên 7 kịch bản công khai. **7–8 được ghi nhận**; 14 còn lại chia bốn nhóm (§9.5):
+
+| Nhóm | Số | Owner | Sửa được bằng |
+|---|---|---|---|
+| Bộ nhớ **đã đưa vào context, agent không nói ra** | **4** | Prompt/Respond | Hai câu trong `prompts/chat.py` — **~19 điểm CCR** |
+| Prompt không gọi tên slot | 3 | Perception | Few-shot cho đúng slot được chấm; thêm tên **đã đo là làm tệ hơn** |
+| Prompt có dạy mà không entity nào được phát | 3 | Perception | Thường vì **agent** mới là người nêu giá trị |
+| Giá trị của ta, cần đường tool | 3 | Memory | Mẫu PR-11, phần chưa phủ |
+| Chỉ từ tool mà **không có tool** | 1 | Commerce | `order.create` |
+
+**Nghẽn lớn nhất không nằm ở memory.** 4/21 đã sẵn trong prompt mà không được dùng, và 1 mục bị chặn vì thiếu tool.
+
+### 0.4. Ranh giới đã chạm — soát ngày 2026-11-04
+
+| | File | Dòng | |
+|---|---|---|---|
+| Memory thuần | 18 | ~4 700 | `memory/` · `scripts/` · `docs/` · test memory |
+| `agent/` — Working memory | 10 | ~1 300 | Working **là** một tầng memory nhưng sống trong `agent/` |
+| Ngoài phạm vi, **đã được duyệt** | 2 | 103 | `perception/extract.py` + test |
+| Ngoài phạm vi, **bắt buộc để đúng** | 5 | 26 | xem dưới |
+| `prompts/` | **0** | **0** | Không chạm dòng nào |
+
+Năm file nhỏ bắt buộc, và hậu quả nếu hoàn nguyên:
+
+| File | Dòng | Bỏ đi thì |
+|---|---|---|
+| `identity/context.py` | 9 | `working_slots` · `summary_meta` **sống sót qua đổi người** → rò rỉ |
+| `guardrails/result.py` | 6 | Giá trị slot vào checkpoint **chưa mask PII** |
+| `evaluation/runner.py` | 9 | Quote history **vô hình** với `facts_used` |
+| `tests/test_evidence_sanitation.py` | 8 | Chạy benchmark xong là guard PII **đỏ** |
+| `.gitignore` | 3 | Trace + SQLite benchmark **bị commit** kèm SĐT seed |
+
+Trong `agent/`, ba file thuộc task harness — `harness.py` (16), `nodes/orchestrator.py` (17), `runtime.py` (3) — tổng **36 dòng, toàn bộ là nối dây**, không đổi logic điều phối.
+
+### 0.5. Bất biến đã kiểm bằng máy
+
+| Kiểm | Kết quả |
+|---|---|
+| Toàn bộ test (`unittest discover`) | **816 PASS** |
+| `PRAGMA integrity_check` · `foreign_key_check` | ok · ok |
+| Hai hàng active cùng `(khách, khoá)` | **không có** — partial unique index |
+| 24 state group × 4 chỗ bắt buộc (state · init · mask · reset) | **không thiếu chỗ nào** |
+| Ma trận nghiệm thu E01–E12 | **12/12** có test chạy được (§10.1) |
 
 ---
 
@@ -535,7 +660,7 @@ có hay không. Đây cũng chính là `recalled_not_said` mà §9.5 đo đượ
 Hệ quả cho cách báo cáo: với mẫu 21, **một mục đổi là 4.8 điểm**. Mọi so sánh dưới ~10 điểm
 cần ≥ 3 lần chạy mỗi phía mới nói được điều gì.
 
-### 9.2. Ba thứ chặn các chỉ số còn lại
+### 9.7. Ba thứ chặn các chỉ số còn lại
 
 | Chặn gì | Nguyên nhân | Thuộc ai |
 |---|---|---|
@@ -546,7 +671,7 @@ cần ≥ 3 lần chạy mỗi phía mới nói được điều gì.
 Lỗi thứ ba **không phải** của memory: nó xảy ra ở cả cấu hình `memory=None`. Nhưng nó giới hạn
 trực tiếp CCR — lượt đổ là lượt không nhớ được gì.
 
-**Con số test PASS không thay được benchmark:** 732 test nói code làm đúng điều nó định làm,
+**Con số test PASS không thay được benchmark:** 816 test nói code làm đúng điều nó định làm,
 không nói agent tư vấn tốt.
 
 ---
@@ -556,7 +681,7 @@ không nói agent tư vấn tốt.
 ```powershell
 .\.venv\Scripts\Activate.ps1
 
-python -m unittest discover -s tests -q              # 732 test, ~2.5 phút
+python -m unittest discover -s tests -q              # 816 test, ~3 phút
 python -m unittest tests.memory.e2e.test_acceptance  # nghiệm thu, ~17s
 python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một kịch bản
 python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
@@ -565,13 +690,22 @@ python scripts\demo_memory.py                        # 2 cuộc gọi, không c�
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
 ```powershell
-python -X utf8 scripts
-un_eval.py --label baseline-02
+python -X utf8 scripts/run_eval.py --label baseline-02
+python -X utf8 scripts/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
-Ghi `runs/<label>/{baseline,memory}.jsonl`, gọi script chấm của BTC, lưu `report.json` và
-`run.json`. `runs/` **nằm ngoài git** — trace và store mỗi kịch bản là artifact, không phải
-nguồn.
+Ghi `runs/<label>/{baseline,memory}.jsonl`, gọi script chấm của BTC, lưu `report.json`,
+`run.json` và `audit.json`. `runs/` **nằm ngoài git** — trace và store mỗi kịch bản là
+artifact, không phải nguồn.
+
+**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](MEMORY_TERMINAL_UAT.md):
+
+```powershell
+python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db
+python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db --baseline
+```
+
+Trong lúc chat: `/working` · `/memory` · `/trace` · `/status` · `/newcall` · `/close`.
 
 **Chat tay, hai terminal** (cần credentials):
 
@@ -588,7 +722,7 @@ mới, ngày muộn hơn — bài kiểm tra chính), tiếp tục phiên đang 
 
 ---
 
-## 10B. Ma trận nghiệm thu ba tầng
+### 10.1. Ma trận nghiệm thu ba tầng
 
 Mười hai tình huống nghiệm thu, và test chạy được tương ứng. Không có mục nào "đã kiểm bằng
 tay" — mỗi dòng là lệnh chạy lại được.
