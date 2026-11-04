@@ -1,0 +1,26 @@
+model:
+  repo_id: hynt/F5-TTS-Vietnamese-ViVoice
+  model_type: F5TTS_Base
+  vocoder: vocos
+  device: auto
+  cache_dir: .cache/tts
+
+dataset:
+  input_file: dataset/generated/asr/ground_truth.json
+  output_dir: dataset/generated/audio
+
+reference:
+  male:
+    audio: dataset/genaration/tts/references/ref2.wav
+    text: "Hồi giáo nhấn mạnh rằng a la không cần bất kỳ ai phải đổ máu hy sinh để chuộc tội cho chính mình."
+  female:
+    audio: dataset/genaration/tts/references/ref.wav
+    text: "cả hai bên hãy cố gắng hiểu cho nhau"
+
+generation:
+  speed: 1.0
+  resume: true
+  max_samples: 0
+  nfe_step: 32
+  pause_ms: 300
+  unknown_gender: null

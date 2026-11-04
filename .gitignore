@@ -1,4 +1,7 @@
 .env
+.env.*
+!.env.example
+!.env.sample
 .venv/
 __pycache__/
 *-cache/
@@ -8,6 +11,39 @@ outputs/
 logs/
 checkpoints/
 data/generated/audio/
+.cache/
+dataset/generated/audio/
+*.zip
+
+# RAG runtime artifacts: rebuild from corpus or restore private Drive backup.
+*.npy
+*.npz
+*.safetensors
+**/pytorch_model*.bin
+*.pt
+*.pth
+*.zip
+**/e5-model/
+**/bge-model/
+**/bge-model-cache/
+kaggle_runs/
+modal_runs/
+.gx/
+.kaggle/
+kaggle.json
+access_token
+
+# Generated notebook embeds BTC questions/labels; keep the clean template in Git.
+/experiments/kaggle_bge_m3/submitted/*
+!/experiments/kaggle_bge_m3/submitted/kernel-metadata.json
+/experiments/kaggle_bge_m3/results/cache/
+# Root copies duplicate the per-method result files kept for verification.
+/experiments/kaggle_bge_m3/results/bge_dense_rag_results.json
+/experiments/kaggle_bge_m3/results/bge_hybrid_rag_results.json
+# Logs and redundant generated BGE overview are archived in the Drive ZIP.
+/experiments/kaggle_bge_m3/results/*.log
+/experiments/kaggle_bge_m3/results/README.md
+/src/ecommerce_callcenter_agent/rag/evaluation/**/*.log
 
 
 # Local scratch: hand-run memory chat DB (scripts/chat_memory.py)

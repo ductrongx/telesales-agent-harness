@@ -8,15 +8,16 @@ import sys
 from concurrent.futures import CancelledError, FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Event, Lock
+from threading import Event
 from typing import Any
 
-from tqdm import tqdm
+from generation_progress import GenerationProgress
 
 from llm import ROOT, JsonLLM, get_agent_voice_metadata, get_llm_config
+from entity_contract import ENTITY_RULES, aggregate_entities
 from prompts import CUSTOMER_SYSTEM, ENTITY_SYSTEM, HOTLINE_SPEECH_RULES, JUDGE_SYSTEM, SALES_SYSTEM
 from schemas import (CustomerConversation, CustomerReply, EntityResponse, GroundTruthDialogue, HotlineReply,
-                     GroundTruthDocument, SalesReply, SessionReview)
+                     GroundTruthDocument, SalesReply, SessionReview, Turn)
 from seed_data import (INPUT_DIR, SeedData, communication_profile, customer_payload,
                        read_jsonl, sales_payload, visible_history)
 
@@ -36,25 +37,56 @@ def write_json(path: Path, value: Any) -> None:
 def load_ground_truth(output: Path) -> dict[str, Any]:
     path = output / "asr" / "ground_truth.json"
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return {
-        "description": "Hội thoại hotline tổng hợp từ seed để tạo audio và chấm ASR.",
-        "normalization_rule": "lowercase, NFC, bỏ dấu câu, gộp khoảng trắng; entity sau ITN.",
-        "dialogues": [],
-    }
+        return GroundTruthDocument.model_validate_json(path.read_text(encoding="utf-8")).model_dump(exclude_none=True)
+    return GroundTruthDocument(
+        description="Hội thoại hotline tổng hợp từ seed để tạo audio và chấm ASR.",
+        normalization_rule=(
+            "Trước khi tính WER/CER: lowercase, NFC, bỏ dấu câu, gộp khoảng trắng; "
+            "số viết bằng chữ như lời nói. Entity chuẩn hóa sau ITN. Cấp hội thoại "
+            "gom giá trị không trùng theo thứ tự nhắc; nhiều giá trị dùng list và "
+            "khai báo trong entities_multi."
+        ),
+        hypotheses_format=(
+            'hypotheses.json = {"<dialogue_id>": {"text": "<transcript>", "entities": {}, '
+            '"turns": [{"idx": 1, "speaker": "A|C", "text": "...", "entities": {}}]}}. '
+            "turns optional; speaker/start/end support diarization."
+        ),
+        dialogues=[],
+    ).model_dump(exclude_none=True)
 
 
-def annotate_call(data, session, history, turns, judge_llm):
-    payload = {"call_date": session["call_date"], "turns": turns,
-               "products": data.source_facts(session, history, turns, full_catalog=True)["products"]}
+def annotate_call(data, session, turns, judge_llm):
+    payload = {"call_date": session["call_date"],
+               "turns": [{k: turn[k] for k in ("idx", "speaker", "text")} for turn in turns],
+               "product_identity": data.product_identities()}
+    valid_skus = {product["sku"] for product in payload["product_identity"]}
     expected = {turn["idx"] for turn in turns}
     for attempt in range(3):
         labels = judge_llm.complete_json(ENTITY_SYSTEM, payload, EntityResponse)
         by_idx = {item.idx: item.entities for item in labels.turns}
-        if set(by_idx) == expected:
-            return [{**turn, "entities": by_idx[turn["idx"]]} for turn in turns], labels.entities
-        payload["format_error"] = f"turns must contain exactly these idx values: {sorted(expected)}"
-    raise ValueError(f"{session['session_id']}: entity idx does not match transcript")
+        if set(by_idx) != expected:
+            payload["format_error"] = f"turns must contain exactly these idx values: {sorted(expected)}"
+            continue
+        unknown = {
+            sku for entities in by_idx.values()
+            for sku in (entities.get("sku") if isinstance(entities.get("sku"), list)
+                        else [entities["sku"]] if "sku" in entities else [])
+            if sku not in valid_skus
+        }
+        if unknown:
+            payload["format_error"] = f"Unknown SKU: {sorted(unknown)}; use product_identity or omit unresolved sku"
+            continue
+        try:
+            annotated = [
+                Turn.model_validate({**turn, "entities": by_idx[turn["idx"]]}).model_dump(exclude_none=True)
+                for turn in turns
+            ]
+        except ValueError as error:
+            payload["format_error"] = str(error)
+            continue
+        entities, _ = aggregate_entities(annotated)
+        return annotated, entities
+    raise ValueError(f"{session['session_id']}: entity labels do not match transcript/identity contract")
 
 
 def review_session(data, session, history, turns, judge_llm, entities=None, stop_reason=None):
@@ -71,12 +103,17 @@ def review_session(data, session, history, turns, judge_llm, entities=None, stop
         "source_facts": {**data.source_facts(session, history, turns, full_catalog=True),
                          "known_orders": data.orders_for(session["customer_id"], session["call_date"])},
         "speech_rules": HOTLINE_SPEECH_RULES if session["channel"] == "hotline" else None,
-        "entity_rules": ENTITY_SYSTEM if session["channel"] == "hotline" else None,
+        "entity_rules": ENTITY_RULES if session["channel"] == "hotline" else None,
     }, SessionReview)
 
 
 def turn_hints(session, turns, pair, max_pairs):
     hints = {"turn_number": pair, "remaining_pairs": max_pairs - pair + 1}
+    hints["turn_guidance"] = {
+        "typical_sentences": [1, 2],
+        "focus": "Một ý chính đang cần trả lời hoặc một câu hỏi tiếp theo; không đọc checklist.",
+        "duration_is_quota": False,
+    }
     if session["channel"] == "hotline":
         hints.update(hotline_speech_rules=HOTLINE_SPEECH_RULES,
                      target_audio_duration_min=session.get("audio_duration_min"))
@@ -114,7 +151,7 @@ def generate_session(data, session, history, customer_llm, sales_llm, judge_llm,
             break
     if hotline and on_stage:
         on_stage("entities")
-    annotated, entities = annotate_call(data, session, history, turns, judge_llm) if hotline else (turns, None)
+    annotated, entities = annotate_call(data, session, turns, judge_llm) if hotline else (turns, None)
     if on_stage:
         on_stage("judge")
     review = review_session(data, session, history, annotated, judge_llm, entities, stop_reason)
@@ -133,6 +170,7 @@ def generate_session(data, session, history, customer_llm, sales_llm, judge_llm,
         "scenario_ref": f"{session['journey_id']}/{session['session_id']}", "noisy": False,
         "note": "Transcript tổng hợp; audio được tạo sau từ lời thoại này.",
         "turns": annotated, "full_text": " ".join(t["text"] for t in annotated),
+        "entities_multi": aggregate_entities(annotated)[1],
         "entities": entities, "n_turns": len(annotated),
     }).model_dump(exclude_none=True)
     return {**common, "audio_path": f"audio/{session['session_id']}.wav"}, dialogue, history_item, review
@@ -337,18 +375,10 @@ def run(args) -> int:
     failures = []
     interrupted, saved_ids = False, set()
     stop_event = Event()
-    statuses = {}
-    progress_lock = Lock()
-    with tqdm(total=total, desc="Saved", unit="session", ascii=True, dynamic_ncols=True) as progress:
+    with GenerationProgress(total, workers, customer_ids) as progress:
         def report(sid, stage, turns=None, score=None):
-            with progress_lock:
-                cid = data.sessions[sid]["customer_id"] if sid in data.sessions else sid
-                statuses[cid] = f"{sid} {stage}"
-                progress.set_postfix_str(f"{sid} {stage}", refresh=False)
-                if stage == "done":
-                    tqdm.write(f"{sid}: {turns} turns, judge {score}/5 (awaiting save)")
-                elif sys.stderr.isatty():
-                    progress.refresh()
+            cid = data.sessions[sid]["customer_id"] if sid in data.sessions else sid
+            progress.report(cid, sid, stage, turns, score)
 
         with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {executor.submit(generate_customer, data, cid, args, configs, report,
@@ -357,13 +387,10 @@ def run(args) -> int:
             while futures:
                 try:
                     done, _ = wait(futures, timeout=1, return_when=FIRST_COMPLETED)
-                    if not done and sys.stderr.isatty():
-                        with progress_lock:
-                            status = next((statuses[cid] for cid in futures.values() if cid in statuses), "waiting")
-                            progress.set_postfix_str(f"pending {len(futures)}: {status}", refresh=False)
-                            progress.refresh()
                     for future in done:
                         cid = futures[future]
+                        persisted = []
+                        error_message = None
                         try:
                             result = future.result()
                             ground_truth = save_customer(data, cid, args, result, ground_truth)
@@ -372,33 +399,25 @@ def run(args) -> int:
                         except Exception as error:
                             status = "failed"
                             failures.append(cid)
-                            with progress_lock:
-                                tqdm.write(f"{cid}: failed - {error}")
+                            error_message = str(error)
                         else:
                             status = "saved"
                             if result[3]:
                                 status = "saved / failed"
                                 failures.append(cid)
-                                with progress_lock:
-                                    tqdm.write(f"{cid}: saved completed sessions; failed - {result[3]}")
-                            saved_ids.update(s["session_id"] for s in result[0]["sessions"])
+                                error_message = result[3]
+                            persisted = [s["session_id"] for s in result[0]["sessions"]]
+                            saved_ids.update(persisted)
                         del futures[future]
-                        with progress_lock:
-                            progress.set_postfix_str(f"{cid} {status}; {len(futures)} customers pending", refresh=False)
-                            progress.update(len(saved_ids) - progress.n)
-                            if sys.stderr.isatty():
-                                progress.refresh()
+                        progress.finish_customer(cid, persisted, status, error_message)
                 except KeyboardInterrupt:
                     interrupted = True
                     stop_event.set()
                     for future in list(futures):
                         if future.cancel():
+                            progress.finish_customer(futures[future], [], "stopped")
                             del futures[future]
-                    with progress_lock:
-                        progress.set_description("Stopping / Saved")
-                        tqdm.write("Interrupted: stopping new requests; waiting for in-flight requests and saving completed sessions.")
-        with progress_lock:
-            progress.update(len(saved_ids) - progress.n)
+                    progress.stopping()
     if interrupted:
         print(f"Interrupted. Saved {len(saved_ids)}/{total} new sessions to {args.output_dir}. Rerun the same command to continue.")
         return 130

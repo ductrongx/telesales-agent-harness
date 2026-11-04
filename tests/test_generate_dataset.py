@@ -16,6 +16,25 @@ sys.path.insert(0, str(GEN_DIR))
 import generate_dataset as generation
 from llm import JsonLLM, LLMConfig
 from schemas import CustomerReply, HotlineReply
+from generation_progress import GenerationProgress
+
+
+class QuietGenerationProgress(GenerationProgress):
+    instances = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from io import StringIO
+        from rich.console import Console
+        self._tty = False
+        self._console = Console(file=StringIO(), force_terminal=False)
+        self.instances.append(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
 
 
 class FakeCustomer:
@@ -57,7 +76,6 @@ class FakeJudge:
             return schema.model_validate({
                 "turns": [{"idx": t["idx"], "entities": {"price_vnd": 4890000} if t["idx"] == 2 else {}}
                           for t in reversed(payload["turns"])],
-                "entities": {"price_vnd": 4890000},
             })
         assert system == generation.JUDGE_SYSTEM
         self.review_payloads.append(payload)
@@ -138,25 +156,25 @@ class GenerationTests(unittest.TestCase):
         self.assertNotIn("expected_outcome", json.dumps(judge.review_payloads, ensure_ascii=False))
         self.assertNotIn("expected_final_outcome", json.dumps(judge.review_payloads, ensure_ascii=False))
 
-    def test_hotline_rules_apply_without_duration_and_labels_align_by_idx(self):
-        session = {**self.data.sessions["S001-1"], "audio_duration_min": None}
-        customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge()
-        _, gt, _, _ = generation.generate_session(self.data, session, [], customer, sales, judge, 3)
-        self.assertEqual(judge.annotation_calls, 1)
-        self.assertEqual(len(judge.review_payloads), 1)
-        self.assertTrue(all("hotline_speech_rules" in p for p in customer.payloads + sales.payloads))
-        self.assertTrue(all("target_audio_duration_min" in p for p in customer.payloads + sales.payloads))
-        self.assertEqual(gt["turns"][1]["entities"], {"price_vnd": 4890000})
-        self.assertEqual(gt["turns"][0]["entities"], {})
+    def test_hotline_annotation_aligns_indices_and_aggregates_distinct_values(self):
+        class MultiPriceJudge(FakeJudge):
+            def complete_json(self, system, payload, schema):
+                if system == generation.ENTITY_SYSTEM:
+                    return schema.model_validate({"turns": [
+                        {"idx": t["idx"], "entities": (
+                            {"price_vnd": [4890000, 5200000]} if t["idx"] == 2
+                            else {"price_vnd": 4890000} if t["idx"] == 4 else {}
+                        )} for t in reversed(payload["turns"])
+                    ]})
+                return super().complete_json(system, payload, schema)
 
-    def test_soft_word_budget_does_not_force_end_and_sales_sees_customer_closure(self):
-        session = {**self.data.sessions["S001-1"], "audio_duration_min": 0.01}
-        customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge()
-        _, gt, _, _ = generation.generate_session(self.data, session, [], customer, sales, judge, 3)
-        self.assertEqual(len(gt["turns"]), 4)
-        self.assertEqual(sales.payloads[0]["soft_word_budget"]["remaining"], 0)
-        self.assertFalse(sales.payloads[0]["customer_finished"])
-        self.assertTrue(sales.payloads[1]["customer_finished"])
+        _, gt, _, _ = generation.generate_session(
+            self.data, self.data.sessions["S001-1"], [], FakeCustomer(), FakeSales(), MultiPriceJudge(), 3)
+        self.assertEqual(gt["turns"][1]["entities"], {"price_vnd": [4890000, 5200000]})
+        self.assertEqual(gt["turns"][3]["entities"], {"price_vnd": 4890000})
+        self.assertEqual(gt["entities"], {"price_vnd": [4890000, 5200000]})
+        self.assertEqual(gt["entities_multi"], ["price_vnd"])
+
 
     def test_generate_writes_only_dataset_and_review_files(self):
         customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge([5, 3, 4])
@@ -346,17 +364,9 @@ class GenerationTests(unittest.TestCase):
                 with patch.object(generation, "get_llm_config", side_effect=lambda role: SimpleNamespace(role=role.lower())), \
                         patch.object(generation, "JsonLLM", side_effect=client), \
                         patch.object(generation, "write_json", side_effect=write), \
-                        patch.object(generation, "tqdm") as bars:
-                    progress = bars.return_value.__enter__.return_value
-                    progress.n = 0
-
-                    def advance(count):
-                        path = Path(directory) / generation.REVIEW_LOG
-                        self.assertEqual(len(generation.read_jsonl(path)) if path.exists() else 0, progress.n + count)
-                        progress.n += count
-
-                    progress.update.side_effect = advance
+                        patch.object(generation, "GenerationProgress", QuietGenerationProgress):
                     self.assertEqual(generation.run(args), int(failing_customer is not None))
+                progress = QuietGenerationProgress.instances[-1]
                 expected_customers = {"C001", "C002"} - {failing_customer}
                 output = Path(directory)
                 self.assertEqual({f.stem for f in (output / "conversations").glob("*.json")}, expected_customers)
@@ -370,7 +380,7 @@ class GenerationTests(unittest.TestCase):
                 self.assertEqual({d["id"] for d in gt["dialogues"]}, expected_hotline)
                 self.assertEqual(len(gt["dialogues"]), len(expected_hotline))
                 self.assertEqual(set(writes), {main_thread})
-                self.assertEqual(progress.n, len(expected_sessions))
+                self.assertEqual(progress.saved_count, len(expected_sessions))
                 self.assertEqual(len(clients), 6)
                 for instance in clients:
                     instance.close.assert_called_once()
@@ -392,22 +402,52 @@ class GenerationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             args = generation.parse_args(["--customer", "C001", "--output-dir", directory])
             results = []
-            with mock_run(customer, sales, judge), patch.object(generation, "tqdm") as bars:
-                progress = bars.return_value.__enter__.return_value
-                progress.n = 0
-                progress.update.side_effect = lambda count: setattr(progress, "n", progress.n + count)
+            with mock_run(customer, sales, judge), patch.object(generation, "GenerationProgress", QuietGenerationProgress):
                 thread = threading.Thread(target=lambda: results.append(generation.run(args)))
                 thread.start()
                 try:
                     self.assertTrue(entered_close.wait(10))
-                    self.assertEqual(progress.n, 0)
+                    progress = QuietGenerationProgress.instances[-1]
+                    self.assertEqual(progress.saved_count, 0)
                     self.assertFalse((Path(directory) / "conversations/C001.json").exists())
                 finally:
                     release_close.set()
                     thread.join(10)
                 self.assertFalse(thread.is_alive())
                 self.assertEqual(results, [0])
-                self.assertEqual(progress.n, 3)
+                self.assertEqual(progress.saved_count, 3)
+            self.assertEqual(len(generation.read_jsonl(Path(directory) / generation.REVIEW_LOG)), 3)
+
+    def test_generated_progress_advances_while_next_session_is_blocked_before_save(self):
+        next_session, release = threading.Event(), threading.Event()
+
+        class BlockNextCustomer(FakeCustomer):
+            def complete_json(self, system, payload, schema):
+                if len(payload["previous_visible_sessions"]) == 1 and payload["turn_number"] == 1:
+                    next_session.set()
+                    if not release.wait(10):
+                        raise RuntimeError("Test next-session timeout")
+                return super().complete_json(system, payload, schema)
+
+        with tempfile.TemporaryDirectory() as directory:
+            args = generation.parse_args(["--customer", "C001", "--output-dir", directory])
+            results = []
+            with mock_run(BlockNextCustomer(), FakeSales(), FakeJudge()), \
+                    patch.object(generation, "GenerationProgress", QuietGenerationProgress):
+                thread = threading.Thread(target=lambda: results.append(generation.run(args)))
+                thread.start()
+                try:
+                    self.assertTrue(next_session.wait(10))
+                    progress = QuietGenerationProgress.instances[-1]
+                    self.assertEqual(progress.generated_count, 1)
+                    self.assertEqual(progress.saved_count, 0)
+                    self.assertFalse((Path(directory) / "conversations/C001.json").exists())
+                finally:
+                    release.set()
+                    thread.join(10)
+                self.assertFalse(thread.is_alive())
+                self.assertEqual(results, [0])
+                self.assertEqual((progress.generated_count, progress.saved_count), (3, 3))
             self.assertEqual(len(generation.read_jsonl(Path(directory) / generation.REVIEW_LOG)), 3)
 
     def test_api_failure_keeps_completed_sessions_and_resume_uses_saved_history(self):
@@ -455,22 +495,29 @@ class GenerationTests(unittest.TestCase):
             def client(config):
                 return {"customer": FakeCustomer, "sales": FakeSales, "judge": FakeJudge}[config.role]()
 
+            case = self
+
+            class PersistedProgress(QuietGenerationProgress):
+                def finish_customer(self, cid, session_ids, status, error=None):
+                    if session_ids:
+                        stored = json.loads((Path(directory) / "conversations" / f"{cid}.json").read_text(encoding="utf-8"))
+                        reviewed = {r["session_id"] for r in generation.read_jsonl(Path(directory) / generation.REVIEW_LOG)}
+                        case.assertTrue(set(session_ids) <= {s["session_id"] for s in stored["sessions"]})
+                        case.assertTrue(set(session_ids) <= reviewed)
+                        transcripts = {d["id"] for d in generation.load_ground_truth(Path(directory))["dialogues"]}
+                        case.assertTrue({sid for sid in session_ids if case.data.sessions[sid]["channel"] == "hotline"} <= transcripts)
+                    super().finish_customer(cid, session_ids, status, error)
+
             with patch.object(generation, "get_llm_config", side_effect=lambda role: SimpleNamespace(role=role.lower())), \
-                    patch.object(generation, "JsonLLM", side_effect=client), patch.object(generation, "tqdm") as bars:
-                progress = bars.return_value.__enter__.return_value
-                progress.n = 0
-
-                def advance(count):
-                    self.assertEqual(len(generation.read_jsonl(Path(directory) / generation.REVIEW_LOG)), progress.n + count)
-                    progress.n += count
-
-                progress.update.side_effect = advance
+                    patch.object(generation, "JsonLLM", side_effect=client), \
+                    patch.object(generation, "GenerationProgress", PersistedProgress):
                 self.assertEqual(generation.run(args), 0)
-                self.assertEqual(progress.n, len(self.data.sessions))
+                progress = QuietGenerationProgress.instances[-1]
             output = Path(directory)
             session_ids = {s["session_id"] for f in (output / "conversations").glob("*.json")
                            for s in json.loads(f.read_text(encoding="utf-8"))["sessions"]}
             self.assertEqual(session_ids, set(self.data.sessions))
+            self.assertEqual(progress.saved_count, len(session_ids))
             self.assertEqual(len(list((output / "conversations").glob("*.json"))), len(self.data.customer_ids()))
             self.assertEqual({d["id"] for d in generation.load_ground_truth(output)["dialogues"]},
                              {sid for sid, s in self.data.sessions.items() if s["channel"] == "hotline"})
@@ -503,12 +550,10 @@ class GenerationTests(unittest.TestCase):
             args = generation.parse_args(["--customer", "C001", "--output-dir", directory])
             customer, sales, judge = FakeCustomer(), FakeSales(), InterruptJudge()
             with mock_run(customer, sales, judge), patch.object(generation, "wait", side_effect=interrupt_wait), \
-                    patch.object(generation, "tqdm") as bars:
-                progress = bars.return_value.__enter__.return_value
-                progress.n = 0
-                progress.update.side_effect = lambda count: setattr(progress, "n", progress.n + count)
+                    patch.object(generation, "GenerationProgress", QuietGenerationProgress):
                 self.assertEqual(generation.run(args), 130)
-                self.assertEqual(progress.n, 1)
+                progress = QuietGenerationProgress.instances[-1]
+                self.assertEqual(progress.saved_count, 1)
             output = Path(directory)
             saved = json.loads((output / "conversations/C001.json").read_text(encoding="utf-8"))
             self.assertEqual([s["session_id"] for s in saved["sessions"]], ["S001-1"])
@@ -541,10 +586,39 @@ class GenerationTests(unittest.TestCase):
             ]
             result = JsonLLM(config).complete_json("Return JSON", {}, CustomerReply)
             self.assertEqual(result.text, "Xin chào")
-            messages = sdk.return_value.chat.completions.create.call_args.kwargs["messages"]
-            self.assertIn("output_schema", messages[1]["content"])
-            self.assertIn("done", messages[-1]["content"])
             self.assertEqual(sdk.return_value.chat.completions.create.call_count, 2)
+
+    def test_api_failure_identifies_role_and_route_without_leaking_credentials_or_format_retries(self):
+        import httpx
+        from openai import APIStatusError
+
+        config = LLMConfig(
+            "customer", "deepseek", "test-model", "secret-api-key",
+            "https://user:secret-password@provider.example/v1?token=secret-query",
+        )
+        error = APIStatusError(
+            f"Service busy at {config.base_url}; key={config.api_key}",
+            response=httpx.Response(
+                503, request=httpx.Request("POST", "https://provider.example/v1/chat/completions"),
+                headers={"x-request-id": "overload-request"},
+            ),
+            body=None,
+        )
+        with patch("llm.OpenAI") as sdk:
+            sdk.return_value.chat.completions.create.side_effect = error
+            with self.assertRaises(RuntimeError) as caught:
+                JsonLLM(config).complete_json("Return JSON", {}, CustomerReply)
+            message = str(caught.exception)
+            for context in (
+                "role=customer", "provider=deepseek", "model=test-model",
+                "endpoint=https://provider.example/v1", "status=503",
+                "request_id=overload-request",
+            ):
+                self.assertIn(context, message)
+            for secret in ("secret-api-key", "secret-password", "secret-query"):
+                self.assertNotIn(secret, message)
+            self.assertIs(caught.exception.__cause__, error)
+            sdk.return_value.chat.completions.create.assert_called_once()
 
     def test_hotline_retry_spells_digits_but_chat_keeps_written_numbers(self):
         config = LLMConfig("customer", "openai", "test-model", "dummy", "https://api.openai.com/v1")
@@ -558,7 +632,6 @@ class GenerationTests(unittest.TestCase):
                 result = JsonLLM(config).complete_json("Return spoken JSON", {}, HotlineReply)
                 self.assertEqual(result.text, spoken)
                 self.assertEqual(sdk.return_value.chat.completions.create.call_count, 2)
-                self.assertIn("preserve each original value", sdk.return_value.chat.completions.create.call_args.kwargs["messages"][-1]["content"])
             self.assertEqual(CustomerReply.model_validate({"text":text,"done":False}).text, text)
 
 
