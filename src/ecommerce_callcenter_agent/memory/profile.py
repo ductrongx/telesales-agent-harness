@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
@@ -105,6 +106,46 @@ class ProfileDecision:
         return self.command is not None
 
 
+#: Keys whose value is a product *name*, where one naming can be a less precise version of
+#: another. Deliberately a short list rather than a rule for every string key: a size, a
+#: colour or a payment method has no general/specific relation, and treating one as though it
+#: did would silently refuse a real change.
+NAMED_OBJECT_KEYS = frozenset({"need.product_interest"})
+
+#: NFD leaves "đ" alone -- it is its own letter, not a d with a diacritic -- so without this
+#: "Giày" and "giay" compare as different words.
+_DSTROKE = str.maketrans({"đ": "d", "Đ": "d"})
+
+
+def _words(value: Any) -> frozenset[str]:
+    """The words of a product name, accent- and case-insensitive."""
+    if not isinstance(value, str):
+        return frozenset()
+    folded = unicodedata.normalize("NFD", value.translate(_DSTROKE)).lower()
+    stripped = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    return frozenset(word for word in re.split(r"[^0-9a-z]+", stripped) if word)
+
+
+def is_generic_restatement(canonical_key: str, stored: Any, proposed: Any) -> bool:
+    """Is the proposed value the same object named less precisely?
+
+    Decided by word containment, not by length: "giày" is every word of itself inside "Giày
+    sneaker Urban Classic", while "Giày sneaker Road Runner" is a different product however
+    many words it shares. Length would also make "XL" replace "L" meaningless and would fire
+    on numbers, which is why this is scoped to ``NAMED_OBJECT_KEYS``.
+
+    The relation is one-directional on purpose. A *more* specific later mention is allowed
+    through to supersede -- learning the exact model is an improvement, and the evidence for
+    it travels with the new row.
+    """
+    if canonical_key not in NAMED_OBJECT_KEYS:
+        return False
+    old, new = _words(stored), _words(proposed)
+    if not old or not new or old == new:
+        return False
+    return new < old
+
+
 class ProfileService:
     """Reconciles proposed profile facts against what is stored."""
 
@@ -165,6 +206,14 @@ class ProfileService:
             return self._revise(WriteOp.PROMOTE, spec, customer_ref, value,
                                 confirmation_status, provenance, times, operation_id,
                                 evidence, btc_call_ref, current)
+
+        if is_generic_restatement(spec.canonical_key, current.value, value):
+            # The customer naming the same thing less precisely is not a change of mind.
+            # Observed: "Giày sneaker Urban Classic" was replaced by the bare word "giày",
+            # because the only protection here was for *confirmed* values and both of these
+            # were merely stated. The specific name survives; the mention adds nothing to
+            # supersede with.
+            return ProfileDecision(WriteOp.NO_OP, "generic_restatement", current=current)
 
         if (current.confirmation_status is ConfirmationStatus.CONFIRMED
                 and current.is_fresh_at(self._clock.call_date)
