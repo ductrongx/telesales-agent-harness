@@ -38,6 +38,17 @@ tts = [
     "pyarrow>=15,<20",
 ]
 
+rag-e5 = [
+    "numpy>=2,<3",
+    "torch>=2.6,<3",
+    "transformers>=4.45,<5",
+]
+
+[tool.uv]
+conflicts = [
+    [{ extra = "tts" }, { extra = "rag-e5" }],
+]
+
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cu124", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
