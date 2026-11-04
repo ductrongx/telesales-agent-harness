@@ -1,20 +1,4 @@
-"""The storage contract: what a memory store must do, with no SQL and no engine in sight.
-
-Written as a Protocol so the services above it can be built and tested before any database
-exists, and so a second implementation can be measured against the same tests. The SQLite
-implementation lands in ``sqlite_store.py``.
-
-Three properties the contract states rather than assumes:
-
-* **Reads name their subject and their business day.** There is no "read everything" call.
-  A query without a verified ``customer_ref`` cannot be expressed, which is how the
-  shared-phone rule becomes a type error instead of a review comment.
-* **Freshness is not a filter.** ``load_profile`` returns stale rows and the caller classifies
-  them. A store that dropped them would leave nothing to build ``stale_warnings`` or
-  ``must_not_ask`` from — the defect this contract exists to prevent.
-* **Writes return receipts, including for the ambiguous case.** A client timeout proves
-  nothing, so the contract has ``receipt_for`` to ask afterwards what actually happened.
-"""
+"""The storage contract: what a memory store must do, with no SQL and no engine in sight."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -41,12 +25,7 @@ class ConcurrencyConflict(MemoryStoreError):
 
 @dataclass(frozen=True)
 class ProfileQuery:
-    """Which facts to load for one verified customer on one business day.
-
-    ``include_lifecycle`` defaults to active **and** stale, because the read path needs stale
-    rows in order to warn about them. ``superseded`` and ``deleted`` are opt-in and are for
-    audit or history views, never for building a current answer.
-    """
+    """Which facts to load for one verified customer on one business day."""
 
     customer_ref: str
     call_date: date
@@ -84,12 +63,7 @@ class EpisodeQuery:
 
 @dataclass(frozen=True)
 class WriteCommand:
-    """One reconciled decision, ready to persist.
-
-    The store does not decide ``op``: reconciliation already did, against the revision it
-    read. ``expected_revision`` carries that read forward so the store can refuse a write
-    whose premise has changed instead of silently overwriting.
-    """
+    """One reconciled decision, ready to persist."""
 
     operation_id: str
     op: WriteOp
@@ -125,7 +99,6 @@ class WriteCommand:
 class MemoryStore(Protocol):
     """Durable storage for long-term memory."""
 
-    # ------------------------------------------------------------------ lifecycle
     def migrate(self) -> int:
         """Bring the database to the schema version this build needs; return that version."""
 
@@ -135,19 +108,12 @@ class MemoryStore(Protocol):
     def close(self) -> None:
         ...
 
-    # ------------------------------------------------------------------ writes
     def apply(self, command: WriteCommand) -> WriteReceipt:
-        """Persist one command atomically and return what happened.
-
-        Must be safe to call twice with the same ``write_key``: the second call reports the
-        first result rather than writing again. Raises only on storage faults; a conflict or
-        a refusal comes back as a receipt.
-        """
+        """Persist one command atomically and return what happened."""
 
     def receipt_for(self, operation_id: str) -> WriteReceipt | None:
         """Look up a past operation, for the case where the caller never saw its answer."""
 
-    # ------------------------------------------------------------------ reads
     def load_profile(self, query: ProfileQuery) -> tuple[ProfileFact, ...]:
         """Facts for one customer. Includes stale rows; the caller classifies them."""
 
@@ -159,23 +125,13 @@ class MemoryStore(Protocol):
         ...
 
     def load_episode_by_session(self, business_session_ref: str) -> Episode | None:
-        """The episode for one session. ``None`` when identity never resolved.
-
-        One session is one episode, so this is a lookup rather than a search; a session
-        without a verified subject has no episode at all, only an orphan record.
-        """
+        """The episode for one session."""
 
     def load_events(self, episode_ids: tuple[str, ...]) -> tuple[EpisodeEvent, ...]:
         ...
 
     def next_event_seq(self, episode_id: str) -> int:
-        """The next ordinal for an episode's event log.
-
-        Deliberately not held under the write lock: two writers may read the same number and
-        the unique index on ``(episode_id, seq)`` refuses the second, which the caller
-        retries. Serialising every append behind one sequence costs more than the ordering is
-        worth.
-        """
+        """The next ordinal for an episode's event log."""
 
     def record_orphan(self, business_session_ref: str, *, channel: str, call_date: str,
                       identity_status_final: str, candidate_count: int,
@@ -196,42 +152,19 @@ class MemoryStore(Protocol):
         ...
 
     def load_write_projections(self, operation_ids: tuple[str, ...]) -> tuple[dict, ...]:
-        """Rows carrying what a BTC trace entry needs, for committed writes only.
-
-        The trace records what memory holds, so a conflict or a refusal must not appear in
-        it. The locator and the turn ordinal come back separate, to be joined into
-        ``"call_1#turn3"`` exactly once at projection time.
-        """
+        """Rows carrying what a BTC trace entry needs, for committed writes only."""
 
     def find_operations(self, prefix: str) -> tuple[str, ...]:
         """Committed operation ids under a prefix, for a caller that derived them itself."""
 
     def count_prior_sessions(self, customer_ref: str) -> int:
-        """Distinct prior logical sessions, for ``CallBrief.n_previous_sessions``.
+        """Distinct prior logical sessions, for CallBrief.n_previous_sessions."""
 
-        Counts sessions, not events and not BTC call locators; a caller that counted events
-        would report a number no field in the schema asks for.
-        """
-
-    # ------------------------------------------------------------------ erasure
     def sessions_for(self, customer_ref: str) -> tuple[str, ...]:
-        """This customer's session references, read before an erasure removes them.
-
-        The caller needs them to clear what this store does not own: the session's PII vault
-        and its graph checkpoint.
-        """
+        """This customer's session references, read before an erasure removes them."""
 
     def erasure_report(self, customer_ref: str) -> dict[str, int]:
-        """Rows still attributable to this customer, per table.
-
-        The proof an erasure asks for. Counts rather than rows, so verifying an erasure does
-        not reproduce the data whose absence it verifies.
-        """
+        """Rows still attributable to this customer, per table."""
 
     def erase_customer(self, customer_ref: str, reason: str) -> WriteReceipt:
-        """Remove a customer's memory and record that it happened.
-
-        Covers the rows this store owns. It does not and cannot prove physical erasure from
-        WAL, backups, derived indexes or the CRM seed; that boundary is documented in
-        ``docs/MEMORY.md`` §10.1 and belongs to whoever owns those systems.
-        """
+        """Remove a customer's memory and record that it happened."""

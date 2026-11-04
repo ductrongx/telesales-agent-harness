@@ -1,14 +1,4 @@
-"""Summarise node — fold the oldest complete blocks before anything is trimmed.
-
-Runs between working and orchestrator, so the fold is recorded before the orchestrator builds
-a prompt from it. A summary written after a trim would summarise what is already gone.
-
-Failure is not an error here. If the model is unavailable, returns an unusable summary, or
-invents a number, the node records why and changes nothing else: the history stays whole and
-the orchestrator keeps sending it, over budget and honest, rather than dropping turns nothing
-preserved. The one thing it must never do is mark blocks as covered without a summary that
-passed validation.
-"""
+"""Summarise node — fold the oldest complete blocks before anything is trimmed."""
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.budget import (
@@ -37,8 +27,6 @@ async def summarise_node(state: AgentState, runtime: Runtime[LLMContext]) -> dic
     return {
         "conversation_summary": text,
         "summary_meta": {
-            # The source range. Without it a later fold would restate this one, and the
-            # context builder would have no way to tell which blocks it may leave out.
             "covers": [*(meta.get("covers") or []), *plan.covers],
             "updated_at_turn_id": state["turn_id"], "status": "current",
         },

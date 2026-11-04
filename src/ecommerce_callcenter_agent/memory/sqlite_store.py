@@ -1,23 +1,4 @@
-"""SQLite implementation of :class:`~.store.MemoryStore`.
-
-Durability is the whole point of this module, so the connection settings are not incidental:
-
-* ``journal_mode=WAL`` lets a reader run while a writer commits. SQLite still allows only one
-  writer at a time, and WAL does not work on a network filesystem, which is why the project
-  scopes this to one host.
-* ``foreign_keys=ON`` **per connection**. The pragma is not a property of the database file:
-  a connection that forgets it turns every ``REFERENCES`` clause in the schema into a comment.
-* ``BEGIN IMMEDIATE`` for writes. A deferred transaction takes its write lock on the first
-  write statement and can fail there instead of at the start, which surfaces as a sporadic
-  "database is locked" rather than an honest wait.
-* No network and no model call inside an open transaction: the writer holds the only write
-  lock, so a slow call inside it blocks every other write.
-
-Idempotency has two different keys because the questions are different. ``write_key`` asks
-"has this content already been written?" and is derived from the turn and the value.
-``operation_id`` asks "did my call land?" and is how a caller recovers after a timeout, which
-proves nothing about whether the transaction committed.
-"""
+"""SQLite implementation of :class:`~.store.MemoryStore`."""
 from __future__ import annotations
 
 import json
@@ -37,16 +18,9 @@ from ecommerce_callcenter_agent.memory.store import (
     WriteCommand,
 )
 
-#: The schema version this build understands. A database ahead of it is not opened: a newer
-#: writer may have added a constraint this code does not know how to satisfy.
 SUPPORTED_SCHEMA_VERSION = 3
-
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
-
-#: Long enough to outlast a normal write, short enough to surface a real stall. Writes hold
-#: the lock only for the duration of a few statements, so a wait beyond this is a defect.
 DEFAULT_BUSY_TIMEOUT_MS = 5_000
-
 _PROVENANCE_COLUMNS = ("source_kind", "source_session_ref", "source_turn_ref",
                        "tool_call_ref", "tool_outcome", "source_text", "source_system_ref")
 _TIME_COLUMNS = ("occurred_at", "observed_at", "effective_at", "recorded_at")
@@ -75,11 +49,7 @@ def _times_from_row(row: sqlite3.Row) -> BusinessTime:
 
 
 class SqliteMemoryStore:
-    """A memory store backed by one SQLite file.
-
-    Not thread-safe by design: one instance owns one connection. Concurrency between writers
-    is exercised with separate instances, which is also how it will happen in production.
-    """
+    """A memory store backed by one SQLite file."""
 
     def __init__(self, path: str | Path, *,
                  busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS) -> None:
@@ -90,13 +60,11 @@ class SqliteMemoryStore:
             self._path, isolation_level=None, timeout=busy_timeout_ms / 1000)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
-        # Per connection, not per database: without this the schema's REFERENCES are inert.
         self._conn.execute("PRAGMA foreign_keys = ON")
         if str(self._path) != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.execute("PRAGMA synchronous = FULL")
 
-    # ------------------------------------------------------------------ lifecycle
 
     def close(self) -> None:
         self._conn.close()
@@ -118,23 +86,13 @@ class SqliteMemoryStore:
         return applied["v"] or 0
 
     def migrate(self) -> int:
-        """Apply pending migrations forward-only, each in its own transaction.
-
-        Refuses a database newer than this build rather than guessing. Rolling back a schema
-        is not attempted: a reversed migration would have to invent values for columns it
-        dropped, so recovery is restore-from-backup, and the version check is what makes that
-        situation visible instead of silently corrupting rows.
-        """
+        """Apply pending migrations forward-only, each in its own transaction."""
         current = self.schema_version()
         if current > SUPPORTED_SCHEMA_VERSION:
             raise SchemaVersionError(
                 f"database is at schema {current}, this build supports "
                 f"{SUPPORTED_SCHEMA_VERSION}; upgrade the code or restore a backup")
         for version, script in self._pending(current):
-            # The transaction lives inside the script rather than around it:
-            # ``executescript`` commits whatever is pending before it starts, so a
-            # transaction opened outside it would already be closed by the time the first
-            # CREATE ran, and a migration that failed halfway would leave half a schema.
             stamp = datetime.now().isoformat(timespec="seconds")
             self._conn.executescript("\n".join([
                 "BEGIN IMMEDIATE;",
@@ -159,13 +117,7 @@ class SqliteMemoryStore:
 
     @contextmanager
     def _write_transaction(self) -> Iterator[sqlite3.Connection]:
-        """One write, one transaction, taken immediately.
-
-        Any exception rolls the whole thing back, which is what makes a fact and its evidence
-        land together or not at all. The COMMIT is inside the ``try`` because it can fail on
-        its own: a deferred foreign key is checked there and nowhere earlier, so a commit left
-        outside would raise with the transaction still open.
-        """
+        """One write, one transaction, taken immediately."""
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             yield self._conn
@@ -174,15 +126,9 @@ class SqliteMemoryStore:
             self._conn.execute("ROLLBACK")
             raise
 
-    # ------------------------------------------------------------------ writes
 
     def apply(self, command: WriteCommand) -> WriteReceipt:
-        """Persist one command, or report why nothing was written.
-
-        Replay is answered before anything is attempted, in two steps that mean different
-        things: the same ``operation_id`` returns the original receipt verbatim, while the
-        same ``write_key`` under a new operation reports a no-op against the existing record.
-        """
+        """Persist one command, or report why nothing was written."""
         existing = self.receipt_for(command.operation_id)
         if existing is not None:
             return existing
@@ -249,12 +195,7 @@ class SqliteMemoryStore:
             revision=fact.revision, superseded_id=command.supersedes_fact_id)
 
     def _retire_previous(self, command: WriteCommand) -> None:
-        """Close the previous revision, refusing if someone else moved it first.
-
-        The compare-and-set is the whole mechanism: two channels editing the same key must not
-        both win, and the loser needs to know its premise changed so it can re-read rather
-        than overwrite blindly.
-        """
+        """Close the previous revision, refusing if someone else moved it first."""
         previous_id = command.supersedes_fact_id
         if previous_id is None:
             raise MemoryStoreError(f"{command.op} must name the revision it replaces")
@@ -471,13 +412,7 @@ class SqliteMemoryStore:
             reason_code=row["reason_code"])
 
     def next_event_seq(self, episode_id: str) -> int:
-        """The next ordinal for this episode's event log.
-
-        Read outside the write transaction, so two writers appending to one episode can
-        compute the same number. The unique index on ``(episode_id, seq)`` is what stops them
-        both landing it, and the caller re-reads and retries on that refusal; a sequence held
-        under the write lock would serialise every append behind the slowest one.
-        """
+        """The next ordinal for this episode's event log."""
         row = self._conn.execute(
             "SELECT coalesce(max(seq), 0) AS top FROM episode_event WHERE episode_id = ?",
             (episode_id,)).fetchone()
@@ -486,13 +421,7 @@ class SqliteMemoryStore:
     def record_orphan(self, business_session_ref: str, *, channel: str, call_date: str,
                       identity_status_final: str, candidate_count: int,
                       turn_count: int) -> None:
-        """Record that a session ended without an identified caller.
-
-        Carries no customer reference and no turn content: the only question it exists to
-        answer is how often identification fails and in which way. Replacing an existing row
-        for the same session rather than erroring, because a sweeper may close the same
-        abandoned session twice.
-        """
+        """Record that a session ended without an identified caller."""
         with self._write_transaction():
             self._conn.execute(
                 """INSERT INTO orphan_episode (
@@ -518,16 +447,7 @@ class SqliteMemoryStore:
                          reason_code: str, *, business_session_ref: str | None = None,
                          source_turn_ref: str | None = None,
                          canonical_key: str | None = None) -> None:
-        """Record a refusal without attributing it to a customer.
-
-        A candidate rejected before identity is resolved has no subject, and one rejected for
-        carrying forbidden data must not have its value stored in order to explain why.
-
-        Idempotent on ``audit_id``, which the caller derives from the candidate and the
-        reason. A replayed turn is refused again for the same reason, and one refusal is the
-        honest count: a row per retry would turn a retry loop into an apparent flood of
-        policy violations.
-        """
+        """Record a refusal without attributing it to a customer."""
         with self._write_transaction():
             self._conn.execute(
                 """INSERT OR IGNORE INTO admission_audit (
@@ -538,7 +458,6 @@ class SqliteMemoryStore:
                  canonical_key, decision, reason_code,
                  datetime.now().isoformat(timespec="seconds")))
 
-    # ------------------------------------------------------------------ reads
 
     def _fact_by_write_key(self, write_key: str) -> sqlite3.Row | None:
         return self._conn.execute(
@@ -546,12 +465,7 @@ class SqliteMemoryStore:
         ).fetchone()
 
     def load_profile(self, query: ProfileQuery) -> tuple[ProfileFact, ...]:
-        """Load facts for one customer, **including stale rows**.
-
-        Freshness is deliberately not a filter here. A WHERE clause on ``valid_until`` would
-        drop exactly the rows that ``stale_warnings`` and ``must_not_ask`` are built from, so
-        the caller receives them and classifies them against the business date.
-        """
+        """Load facts for one customer, **including stale rows**."""
         statuses = sorted(status.value for status in query.include_lifecycle)
         sql = ("SELECT * FROM profile_fact WHERE customer_ref = ? "
                f"AND lifecycle_status IN ({', '.join('?' * len(statuses))})")
@@ -614,11 +528,7 @@ class SqliteMemoryStore:
             prompt_version=row["prompt_version"])
 
     def load_episode_by_session(self, business_session_ref: str) -> Episode | None:
-        """The episode for one session, open or closed.
-
-        Returns ``None`` for a session whose caller was never identified: such a session has
-        no episode by design, only an ``orphan_episode`` row.
-        """
+        """The episode for one session, open or closed."""
         row = self._conn.execute(
             "SELECT * FROM episode WHERE business_session_ref = ?",
             (business_session_ref,)).fetchone()
@@ -699,16 +609,7 @@ class SqliteMemoryStore:
             for row in rows)
 
     def load_write_projections(self, operation_ids: tuple[str, ...]) -> tuple[dict, ...]:
-        """Everything a BTC trace entry needs, for the writes named by these operations.
-
-        Joined here rather than assembled by the caller because the pieces live in two
-        tables on purpose: the ledger holds the trace locator and the turn ordinal as
-        separate columns, and the fact holds the key and value. Storing the joined
-        ``"call_1#turn3"`` string would invite joining it a second time.
-
-        Only committed writes are returned. A conflict or a refusal has no place in
-        ``memory_writes``: the trace records what memory now holds, not what was attempted.
-        """
+        """Everything a BTC trace entry needs, for the writes named by these operations."""
         if not operation_ids:
             return ()
         placeholders = ", ".join("?" * len(operation_ids))
@@ -726,12 +627,7 @@ class SqliteMemoryStore:
         return tuple(dict(row) for row in rows)
 
     def find_operations(self, prefix: str) -> tuple[str, ...]:
-        """Committed operation ids beginning with ``prefix``, oldest first.
-
-        For a caller that derives its own operation ids and wants to know which of them
-        landed — the evaluation adapter projecting one turn's writes, where the response has
-        already been returned and cannot carry them.
-        """
+        """Committed operation ids beginning with prefix, oldest first."""
         rows = self._conn.execute(
             "SELECT operation_id FROM operation_ledger WHERE operation_id LIKE ? "
             "AND commit_status = 'committed' ORDER BY recorded_at, operation_id",
@@ -739,18 +635,12 @@ class SqliteMemoryStore:
         return tuple(row["operation_id"] for row in rows)
 
     def count_prior_sessions(self, customer_ref: str) -> int:
-        """Distinct sessions, not events and not BTC call locators.
-
-        ``CallBrief.n_previous_sessions`` asks how many times this customer was in contact.
-        Counting events would report a number no field asks for, and counting call locators
-        would miss a session that never appeared in a graded scenario.
-        """
+        """Distinct sessions, not events and not BTC call locators."""
         row = self._conn.execute(
             "SELECT count(DISTINCT business_session_ref) AS n FROM episode "
             "WHERE customer_ref = ?", (customer_ref,)).fetchone()
         return row["n"] or 0
 
-    # ------------------------------------------------------------------ erasure
 
     def _delete_evidence(self, column: str, values: list[str]) -> None:
         """Delete evidence rows by one column. Named so the two passes read as two passes."""
@@ -761,24 +651,14 @@ class SqliteMemoryStore:
             f"DELETE FROM evidence_ref WHERE {column} IN ({placeholders})", values)
 
     def sessions_for(self, customer_ref: str) -> tuple[str, ...]:
-        """Session references belonging to this customer.
-
-        Read *before* an erasure, because afterwards there is nothing left to read them from,
-        and the caller needs them to clear what lives outside this store: the session's PII
-        vault and its graph checkpoint.
-        """
+        """Session references belonging to this customer."""
         rows = self._conn.execute(
             "SELECT DISTINCT business_session_ref FROM episode WHERE customer_ref = ?",
             (customer_ref,)).fetchall()
         return tuple(row["business_session_ref"] for row in rows)
 
     def erasure_report(self, customer_ref: str) -> dict[str, int]:
-        """What is still attributable to this customer, per table.
-
-        The design asks for an erasure provable with a query; this is that query. It counts
-        rather than returns rows, so verifying an erasure does not reproduce the data whose
-        absence it is verifying.
-        """
+        """What is still attributable to this customer, per table."""
         counts: dict[str, int] = {}
         for table in ("profile_fact", "episode", "journey", "quote_history",
                       "commerce_reference", "episode_event"):
@@ -795,26 +675,7 @@ class SqliteMemoryStore:
         return counts
 
     def erase_customer(self, customer_ref: str, reason: str) -> WriteReceipt:
-        """Remove the rows this store owns, and record exactly that much.
-
-        Covers what the design names: facts, episodes, events, quotes, commerce references,
-        journeys, **and the evidence excerpts**, which the first version of this method left
-        behind. An evidence row holds a quote of what the customer said, so leaving one is
-        leaving the conversation.
-
-        ``operation_ledger`` is **redacted rather than deleted**, a deliberate deviation from
-        the design's wording. Deleting those rows removes the only record that an operation
-        already happened, so a replayed write would be re-created from scratch and resurrect
-        the erased fact. Redaction keeps that protection, since a replay then finds its
-        receipt and writes nothing, while removing the link to the person, which is what the
-        requirement is for.
-
-        ``verification_status`` stays ``rows_removed`` rather than anything stronger. WAL
-        frames, backups, derived indexes, exported traces and the CRM seed are outside this
-        store, so claiming physical erasure here would claim something this code cannot see.
-        """
-        # Not from the clock: a float timestamp near 1.7e9 has ~0.2us of resolution left, so
-        # two erasures in one tick collided on the primary key. The time is in requested_at.
+        """Remove the rows this store owns, and record exactly that much."""
         marker_id = f"del-{uuid4().hex}"
         with self._write_transaction():
             episodes = [row["episode_id"] for row in self._conn.execute(
@@ -823,8 +684,6 @@ class SqliteMemoryStore:
             sessions = [row["business_session_ref"] for row in self._conn.execute(
                 "SELECT DISTINCT business_session_ref FROM episode "
                 "WHERE customer_ref = ?", (customer_ref,)).fetchall()]
-            # Collected before the facts go: fact_evidence cascades away with them, and after
-            # that nothing links an evidence row to the customer any more.
             evidence_ids = [row["evidence_id"] for row in self._conn.execute(
                 "SELECT DISTINCT e.evidence_id FROM evidence_ref AS e "
                 "JOIN fact_evidence AS fe ON fe.evidence_id = e.evidence_id "
@@ -833,8 +692,6 @@ class SqliteMemoryStore:
             self._conn.execute(
                 "UPDATE profile_fact SET supersedes_fact_id = NULL, "
                 "superseded_by_fact_id = NULL WHERE customer_ref = ?", (customer_ref,))
-            # Order follows the references: an episode still points at its journey, so the
-            # journey cannot go first.
             if episodes:
                 placeholders = ", ".join("?" * len(episodes))
                 self._conn.execute(
@@ -844,21 +701,8 @@ class SqliteMemoryStore:
                           "episode", "journey"):
                 self._conn.execute(f"DELETE FROM {table} WHERE customer_ref = ?",
                                    (customer_ref,))
-            # After the facts, so fact_evidence no longer references these rows. Both routes
-            # are needed: a quote reached through a surviving fact, and one recorded against
-            # a session whose fact was superseded away earlier.
             self._delete_evidence("evidence_id", evidence_ids)
             self._delete_evidence("source_session_ref", sessions)
-            # ``commit_status`` becomes ``rejected`` rather than staying ``committed``, for
-            # two reasons that happen to agree. A receipt may only claim a commit if it can
-            # name the record and revision, and both are being removed; and for the only
-            # caller that reads this row — a replay asking "did my write land?" — the honest
-            # answer after an erasure is that the write will not be honoured. The operation
-            # stays on record, so the replay still writes nothing.
-            #
-            # ``record_id`` goes too, although it is only a hash. It is derived from the
-            # customer, the key and the value, so keeping it would let someone confirm that a
-            # given person stated a given value by recomputing it.
             self._conn.execute(
                 "UPDATE operation_ledger SET customer_ref = NULL, write_key = NULL, "
                 "record_id = NULL, revision = NULL, superseded_id = NULL, "
@@ -881,13 +725,7 @@ class SqliteMemoryStore:
 
 
 def _integrity_reason(error: sqlite3.IntegrityError) -> str:
-    """Turn SQLite's message into a stable reason code the caller can branch on.
-
-    A unique-constraint message names the columns, not the index, so these match on the
-    column set: ``UNIQUE constraint failed: profile_fact.customer_ref,
-    profile_fact.canonical_key``. Matching on index names looks tidier and silently falls
-    through to ``integrity_error``.
-    """
+    """Turn SQLite's message into a stable reason code the caller can branch on."""
     message = str(error).lower()
     if "profile_fact.write_key" in message:
         return "duplicate_write_key"

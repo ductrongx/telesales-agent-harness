@@ -1,18 +1,4 @@
-"""Run the scenario set through the agent and grade the result with the BTC script.
-
-The pieces for this already existed and nothing joined them: ``ScenarioRunner`` produces a
-trace, ``dataset/btc/eval/reference_eval.py`` turns traces into metrics, and
-``docs/MEMORY.md`` claimed a ``run_eval.py`` that was never written. This is that file, and
-deliberately thin -- every number it reports is computed by the organisers' script, not here.
-
-Two configurations run by default, because a single number says nothing. ``baseline`` is the
-agent with ``memory=None``: the same graph, the same tools, the same prompts, no memory. It is
-the only honest comparison for a memory feature, and it is the comparison the brief asks for.
-
-What this cannot report is also the point. The grader derives repeat-question and
-hallucination rates from fields ``AgentResponse`` does not carry, so those come back empty
-rather than estimated; see §9 of docs/MEMORY.md.
-"""
+"""Run the scenario set through the agent and grade the result with the BTC script."""
 from __future__ import annotations
 
 import argparse
@@ -62,8 +48,6 @@ async def run_config(name: str, args, crm, out_dir: Path) -> dict:
     trace = out_dir / f"{name}.jsonl"
     config = RunConfig(
         name=name,
-        # A callable, not an instance: a model that remembered the previous scenario would be
-        # a second memory, and the comparison would be measuring that too.
         client_factory=LLMClient,
         crm_factory=lambda: crm,
         model=args.model,
@@ -78,11 +62,7 @@ async def run_config(name: str, args, crm, out_dir: Path) -> dict:
 
 
 def grade(scenarios: str, traces: dict[str, Path], out_dir: Path) -> Path | None:
-    """Hand the traces to the organisers' script and keep its report.
-
-    Run as a subprocess on purpose. Importing it would let this file's state leak into a
-    number that has to be reproducible by anyone with the same traces and that script.
-    """
+    """Hand the traces to the organisers' script and keep its report."""
     full = traces.get("memory") or next(iter(traces.values()), None)
     if full is None:
         return None
@@ -111,8 +91,6 @@ async def main(argv=None) -> int:
     try:
         LLMClient()
     except KeyError as error:
-        # The router names the variable it wants. Saying which one beats a raw KeyError
-        # standing in for "you have no .env".
         print(f"Thiếu biến môi trường: {error.args[0]}\n"
               f"File .env được đọc từ: {DEFAULT_CONFIG_PATH.parents[1] / '.env'}",
               file=sys.stderr)
@@ -136,8 +114,6 @@ async def main(argv=None) -> int:
         "configs": summaries, "report": str(report) if report else None,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nKết quả: {out_dir}")
-    # A failed turn is a result, not a crash: the trace and the report still describe what
-    # happened, and hiding it behind a non-zero exit would lose them.
     return 0
 
 

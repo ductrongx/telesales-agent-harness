@@ -1,22 +1,4 @@
-"""Typed domain records for long-term memory. No storage, no policy, no I/O.
-
-Validation here establishes *shape*, exactly as `agent/contracts.py` does for the agent
-boundary: it does not establish that a fact may be written, that the caller owns the subject,
-or that the privacy rules allow it. Those are `policy` and `admission` decisions, and keeping
-them out of the models is what lets a reader trust that constructing a record proves nothing.
-
-Three invariants are encoded in types rather than left to prose, because every one of them was
-a real defect in the first design review:
-
-* **Two independent state axes.** ``confirmation_status`` says how far the customer went;
-  ``lifecycle_status`` says whether the row still represents the key. A ``confirmed`` fact can
-  be ``stale``. Collapsing them loses one of the two.
-* **Provenance varies by source.** CRM history has a session but no turn. A model that demands
-  ``source_turn_ref`` from every source forces callers to invent one.
-* **Candidates are not records.** ``MemoryCandidate`` cannot carry ``customer_ref`` or
-  ``write_key``: the admission layer supplies them from verified context. A candidate that
-  could name its own subject is a candidate that could claim someone else's memory.
-"""
+"""Typed domain records for long-term memory."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -31,21 +13,12 @@ from typing_extensions import Annotated
 NonBlank = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 
 def wire(annotation):
-    """A field that also accepts its JSON wire form, under a strict model config.
-
-    Used for enums and for dates: ``model_dump(mode="json")`` renders both as strings, so a
-    strict model would refuse to read back what it just wrote. Numbers, booleans and strings
-    stay strict, because coercion there is what turns a quoted price into a wrong claim.
-    """
+    """A field that also accepts its JSON wire form, under a strict model config."""
     return Annotated[annotation, Field(strict=False)]
 
 
-#: Date and timestamp fields: ISO strings are their unambiguous wire form.
 WireDate = wire(date)
 WireDateTime = wire(datetime)
-
-#: Immutable sequences. Records stay hashable and cannot be mutated in place by a caller,
-#: but JSON renders them as lists, so the wire form has to be acceptable on the way back in.
 WireRefs = wire(tuple[NonBlank, ...])
 WireStrings = wire(tuple[str, ...])
 
@@ -55,8 +28,6 @@ class MemoryModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
-
-# --------------------------------------------------------------------------- enums
 
 class SourceKind(StrEnum):
     """Where a dataum came from. Orthogonal to outcome and to confirmation."""
@@ -109,15 +80,7 @@ class RetentionPolicy(StrEnum):
 
 
 class WriteOp(StrEnum):
-    """Domain decisions. Wider than the three BTC trace ops on purpose.
-
-    ``PROMOTE`` exists because a confirmation of an already-stored value changes the record
-    without replacing the value, so it is neither a create nor a supersede. It projects to the
-    BTC ``set`` op; ``NO_OP``, ``DEFER`` and ``REJECT`` project to no trace entry at all.
-
-    ``CLOSE`` ends an episode: not a ``SUPERSEDE``, which must name the fact it replaces, and
-    not a ``CREATE``, which left the ledger saying one call was created twice and never ended.
-    """
+    """Domain decisions."""
 
     CREATE = "create"
     PROMOTE = "promote"
@@ -208,15 +171,8 @@ class JourneyStatus(StrEnum):
     STALE = "stale"
 
 
-# --------------------------------------------------------------------------- provenance
-
 class Provenance(MemoryModel):
-    """Where a datum came from, with the turn optional by source kind.
-
-    ``crm.get_customer`` returns ``sessions[]`` carrying a ``session_id`` and no turn, so
-    requiring ``source_turn_ref`` everywhere would force a fabricated value. A tool result
-    instead must name the call it came from, or its outcome cannot be checked later.
-    """
+    """Where a datum came from, with the turn optional by source kind."""
 
     source_kind: wire(SourceKind)
     source_session_ref: NonBlank
@@ -249,12 +205,7 @@ class Provenance(MemoryModel):
 
 
 def turn_ordinal(source_turn_ref: str | None) -> int | None:
-    """The turn number inside a reference like ``turn3``, or ``None``.
-
-    The trace assembles ``call_1#turn3`` from this number, so a guess here points a grader at
-    the wrong turn. Returning ``None`` when the reference is not in that shape is the honest
-    answer: ``crm_historical`` has no turn at all.
-    """
+    """The turn number inside a reference like turn3, or None."""
     if not source_turn_ref:
         return None
     digits = "".join(char for char in source_turn_ref if char.isdigit())
@@ -262,20 +213,13 @@ def turn_ordinal(source_turn_ref: str | None) -> int | None:
 
 
 class BusinessTime(MemoryModel):
-    """Four distinct instants. ``recorded_at`` is for audit and never drives a decision.
-
-    Business questions ("is this still valid?", "should we ask again?") compare against the
-    request's ``call_date``, so replaying a 2026-10-15 scenario answers the same way whatever
-    today happens to be.
-    """
+    """Four distinct instants."""
 
     occurred_at: WireDate
     observed_at: WireDate
     effective_at: WireDate
     recorded_at: WireDateTime | None = None
 
-
-# --------------------------------------------------------------------------- records
 
 class ProfileFact(MemoryModel):
     """One durable fact about a verified customer, with history rather than overwrites."""
@@ -315,23 +259,14 @@ class ProfileFact(MemoryModel):
         return self
 
     def is_fresh_at(self, call_date: date) -> bool:
-        """Freshness is a *question asked at read time*, not a filter applied at select time.
-
-        Nothing here removes a row. A caller that drops stale rows in its WHERE clause also
-        drops the rows that ``stale_warnings`` and ``must_not_ask`` are built from, which is
-        why this is a predicate the projection step applies after retrieval.
-        """
+        """Freshness is a *question asked at read time*, not a filter applied at select time."""
         if self.resolved_at is not None and self.resolved_at <= call_date:
             return False
         return self.valid_until is None or self.valid_until > call_date
 
     @property
     def is_usable_as_current(self) -> bool:
-        """A disputed fact is retrieved but is not a current value.
-
-        The customer denied it without replacing it, so using it would contradict them and
-        hiding it would invite the same question again as if nothing had been said.
-        """
+        """A disputed fact is retrieved but is not a current value."""
         return (self.lifecycle_status is LifecycleStatus.ACTIVE
                 and self.confirmation_status is not ConfirmationStatus.DISPUTED)
 
@@ -367,12 +302,7 @@ class EpisodeEvent(MemoryModel):
 
 
 class Episode(MemoryModel):
-    """One logical interaction session: a phone call, or one chat session.
-
-    ``btc_call_ref`` is a trace locator, not the session identity. In the public BTC samples
-    each call lands on its own day so the two coincide, but a chat session can span days and
-    the hidden set is not visible, so the identifiers stay separate.
-    """
+    """One logical interaction session: a phone call, or one chat session."""
 
     episode_id: NonBlank
     customer_ref: NonBlank | None
@@ -404,8 +334,6 @@ class Episode(MemoryModel):
         if self.summary_state is not SummaryState.NONE and not self.summary_text:
             raise ValueError(f"summary_state={self.summary_state} needs summary text")
         if self.summary_text is not None and not 20 <= len(self.summary_text) <= 800:
-            # HandoffBrief.conversation_summary is bounded, and reusing this text is the
-            # point of storing it.
             raise ValueError("summary must be 20..800 characters to be reusable in a brief")
         return self
 
@@ -427,12 +355,7 @@ class Journey(MemoryModel):
 
 
 class QuoteHistory(MemoryModel):
-    """A price the agent told the customer, with the day it was told.
-
-    ``delivery_evidence`` is required. Calling ``pricing.get_quote`` is not quoting: the BTC
-    slot is ``price_quoted_vnd``, the price the customer heard, and a lookup the agent never
-    voiced would let ``facts_used`` claim a fact the customer was never told.
-    """
+    """A price the agent told the customer, with the day it was told."""
 
     quote_id: NonBlank
     customer_ref: NonBlank
@@ -474,15 +397,8 @@ class CommerceReference(MemoryModel):
     observed_at: WireDate
 
 
-# --------------------------------------------------------------------------- candidate
-
 class MemoryCandidate(MemoryModel):
-    """A proposal. Deliberately unable to name its own subject or its own write key.
-
-    ``customer_ref`` and ``write_key`` are absent by design, not by omission: the admission
-    layer fills them from a verified execution context. An extractor — least of all one driven
-    by a model reading customer text — must not be able to address another customer's memory.
-    """
+    """A proposal."""
 
     candidate_id: NonBlank
     target: Literal["profile_fact", "episode_event", "quote", "commerce_ref",
@@ -531,19 +447,12 @@ class AdmissionResult(MemoryModel):
         elif self.reason_code is None:
             raise ValueError(f"a {self.decision} decision must say why")
         elif self.customer_ref is not None:
-            # Rejection often happens before a subject is known; attributing it to a customer
-            # would put a per-customer row where there is no verified customer.
             raise ValueError("a rejected or deferred candidate is not attributed to a subject")
         return self
 
 
 class WriteReceipt(MemoryModel):
-    """Proof of what a write did, and the only thing a BTC trace entry may be built from.
-
-    ``operation_id`` is the handle for the ambiguous case: a client timeout proves nothing
-    about whether the transaction committed, so the caller looks the receipt up rather than
-    retrying blind.
-    """
+    """Proof of what a write did, and the only thing a BTC trace entry may be built from."""
 
     operation_id: NonBlank
     write_key: NonBlank | None

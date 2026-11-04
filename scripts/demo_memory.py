@@ -1,19 +1,4 @@
-"""Demo: a customer says something in one call and the agent remembers it in the next.
-
-    python scripts/demo_memory.py
-
-Prints both calls, the store contents between them, and the call brief the second call was
-built from. Needs no credentials: the model is scripted, because the demo is about whether the
-*system* carries a value across a restart, and a sampled model would make the two calls two
-different conversations.
-
-The second call runs on a **new** ``AgentRuntime``. The graph's checkpointer is in memory, so
-that runtime starts with no conversation state at all — anything it knows came out of the
-SQLite file and nowhere else. That is the whole claim, and the printout is the evidence.
-
-What this demo is not: it is not the BTC benchmark. Running the scenarios with a live model is
-``run_eval.py`` and needs credentials.
-"""
+"""Demo: a customer says something in one call and the agent remembers it in the next."""
 from __future__ import annotations
 
 import asyncio
@@ -25,8 +10,6 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-# A Windows console defaults to cp1252, which cannot encode Vietnamese; without this the
-# demo dies on its first heading instead of running.
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
         stream.reconfigure(encoding="utf-8", errors="replace")
@@ -43,7 +26,6 @@ CUSTOMER = "C001"
 PHONE = "0901234567"
 DAY_ONE = "2026-10-15"
 DAY_TWO = "2026-10-18"
-
 AREA = {"name": "room_area_m2", "value": 22, "source_text": "phòng em 22 mét vuông"}
 
 
@@ -119,7 +101,6 @@ async def call_one(db: Path) -> None:
     print(f"  episode           : {episode.business_session_ref} "
           f"[{episode.status}/{episode.summary_state}] outcome={episode.outcome}")
 
-    # Everything this process held goes away with it.
     store.close()
     print("\n  → tiến trình kết thúc, chỉ còn lại file SQLite")
 
@@ -142,9 +123,6 @@ async def call_two(db: Path) -> None:
     for field in ("is_returning", "n_previous_sessions", "must_not_ask",
                   "stale_warnings"):
         print(f"  {field:21} = {brief[field]!r}")
-    # Labelled, because a bare 0 reads as "not measured". It is measured, and building a
-    # brief from one fact genuinely takes under a millisecond; the budget the design sets is
-    # for the whole path from recognising the phone number, which a demo does not exercise.
     print(f"  {'latency_ms':21} = {brief['latency_ms']!r}  "
           f"(chỉ phần dựng brief, chưa gồm nhận diện)")
     print(f"  {'last_session':21} = {brief['last_session']}")

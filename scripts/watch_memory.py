@@ -1,23 +1,4 @@
-"""Watch what long-term memory is doing, in a second terminal, while you chat in the first.
-
-    python -X utf8 scripts/watch_memory.py
-
-Run ``chat_memory.py`` in one terminal and this in another. The chat shows the conversation
-and nothing else; this shows what the conversation did to memory: the rows now stored, the
-writes and refusals of the last turn, where the file is, and how long each layer took.
-
-Two sources, on purpose:
-
-* the **SQLite file**, opened read-only, for anything that is actually stored. It is the
-  system of record, so a watcher that re-derived state from a log would be able to disagree
-  with it.
-* the **turn sidecar** ``<db>.turns.jsonl``, written by the chat, for what the database does
-  not hold: per-turn latency, and the candidates that were refused and so never reached the
-  ledger.
-
-Read-only throughout: it opens the database with ``mode=ro`` and never writes, so it cannot
-disturb the run it is watching.
-"""
+"""Watch what long-term memory is doing, in a second terminal, while you chat in the first."""
 from __future__ import annotations
 
 import argparse
@@ -53,11 +34,7 @@ def _table(title: str, *columns: tuple[str, str]) -> Table:
 
 
 def read_only(db: Path) -> sqlite3.Connection | None:
-    """Open read-only, or ``None`` if the file is absent.
-
-    ``mode=ro`` also stops SQLite creating an empty database for a wrong ``--db``, which
-    would read as "no facts yet" rather than "wrong path".
-    """
+    """Open read-only, or None if the file is absent."""
     if not db.exists():
         return None
     connection = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
@@ -106,8 +83,6 @@ def episodes_panel(connection: sqlite3.Connection) -> Table | Text:
     rows = connection.execute(
         "SELECT business_session_ref, call_date, status, summary_state, outcome "
         "FROM episode ORDER BY opened_at").fetchall()
-    # Orphans sit beside real calls: a session that stored nothing leaves no episode, and a
-    # missing row is the hardest thing to notice in a list.
     try:
         orphans = connection.execute(
             "SELECT business_session_ref, call_date, identity_status_final, turn_count "
@@ -148,9 +123,7 @@ def ledger_panel(connection: sqlite3.Connection, limit: int) -> Table | Text:
 
 
 def read_turns(path: Path) -> list[dict]:
-    """Every recorded turn. The chat appends while this reads, so a half-written last line
-    is skipped and reappears complete on the next refresh.
-    """
+    """Every recorded turn."""
     if not path.exists():
         return []
     turns = []
@@ -168,9 +141,7 @@ def read_turns(path: Path) -> list[dict]:
 
 
 def recall_panel(records: list[dict]) -> Panel:
-    """What this run found before it said anything. The latest session only: a cumulative
-    count would read as success even when the current run recalled nothing.
-    """
+    """What this run found before it said anything."""
     recalls = [record for record in records if record.get("kind") == "recall"]
     if not recalls:
         return Panel("[dim]chưa có lần gọi nào[/dim]", title="LẤY ĐƯỢC GÌ TỪ BỘ NHỚ CŨ",
@@ -203,9 +174,7 @@ def recall_panel(records: list[dict]) -> Panel:
 
 
 def schema_panel(connection: sqlite3.Connection) -> Table:
-    """Every table, its row count, and its column names -- a reader checking provenance
-    wants to see ``source_turn_ref`` by name, not a count of columns.
-    """
+    """Every table, its row count, and its column names -- a reader checking provenance wants to s."""
     names = [row["name"] for row in connection.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' "
         "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
@@ -254,14 +223,12 @@ def latency_panel(turns: list[dict]) -> Table | Text:
     for turn in turns[-8:]:
         total, read, write = turn["total_ms"], turn["read_ms"], turn["write_ms"]
         share = f"{(read + write) / total * 100:.2f}%" if total else "—"
-        # Turn numbers restart each call, so two rows labelled "1" are two calls.
         table.add_row(turn.get("session", "—"), str(turn["turn"]), f"{total:,.0f}",
                       f"{read:.1f}", f"{write:.1f}", f"{total - read - write:,.0f}", share)
     if len(turns) > 1:
         totals = sorted(turn["total_ms"] for turn in turns)
         memory = [turn["read_ms"] + turn["write_ms"] for turn in turns]
         table.add_section()
-        # Nearest rank: interpolating between two measurements would invent precision.
         rank = max(0, (len(totals) * 95 + 99) // 100 - 1)
         table.add_row(Text("tổng", style="dim"),
                       Text(f"{len(turns)}", style="dim"),
@@ -321,8 +288,6 @@ def render(db: Path, trace: Path, ledger_rows: int, show_schema: bool = False):
             Text(f"cập nhật {time.strftime('%H:%M:%S')} · Ctrl+C để thoát", style="dim"),
         )
     finally:
-        # Closed every refresh: a long-lived reader blocks WAL checkpointing, so watching
-        # would quietly change what it watches.
         connection.close()
 
 

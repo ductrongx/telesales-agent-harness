@@ -1,18 +1,4 @@
-"""Chat by hand against a real model, with long-term memory on.
-
-    python -X utf8 scripts/chat_memory.py
-
-``agent.cli`` builds its runtime with no memory, which is the evaluation's baseline. This is
-the other condition: same runtime, same graph, same CRM MCP server, plus a ``MemoryServices``
-on a SQLite file that outlives the process.
-
-This terminal shows the conversation. What memory stored, in what shape, and how long each
-layer took goes to ``<db>.turns.jsonl`` for ``watch_memory.py`` to display in a second
-terminal.
-
-Needs credentials and the ``commerce`` MCP server. For a scripted version that needs neither,
-see ``demo_memory.py``.
-"""
+"""Chat by hand against a real model, with long-term memory on."""
 from __future__ import annotations
 
 import argparse
@@ -31,7 +17,6 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-# A Windows console defaults to cp1252, which cannot encode Vietnamese.
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
         stream.reconfigure(encoding="utf-8", errors="replace")
@@ -56,7 +41,6 @@ from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore  # 
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient  # noqa: E402
 
 DEFAULT_DB = ROOT / ".local" / "memory_chat.db"
-#: Recall methods whose time counts as "memory read" for a turn.
 READ_METHODS = ("call_brief", "profile_view", "recent_episodes", "open_journeys",
                 "freshness_audit")
 COMMANDS = (
@@ -263,7 +247,6 @@ def choose_mode(args, db: Path) -> tuple[str, dict] | None:
     if mode == "0":
         return None
     if mode == "1":
-        # The file, not the erasure API: "start from nothing" is not a deletion request.
         for path in (db, trace_file(db), db.with_name(db.name + "-wal"),
                      db.with_name(db.name + "-shm")):
             path.unlink(missing_ok=True)
@@ -295,12 +278,7 @@ def choose_mode(args, db: Path) -> tuple[str, dict] | None:
 
 
 def status_panel(args, db: Path, state: dict, memory_on: bool, commerce_on: bool) -> Panel:
-    """What this session is, without naming anything private.
-
-    The phone number is the one thing a reader might want and must not get: it is in the CRM
-    seed, the guard in ``tests/test_evidence_sanitation.py`` scans for it, and a terminal is
-    the easiest place for it to end up in a screenshot.
-    """
+    """What this session is, without naming anything private."""
     identity = (state or {}).get("identity") or {}
     return Panel(Group(
         Text.assemble(("chế độ    ", "dim"),
@@ -322,11 +300,7 @@ def status_panel(args, db: Path, state: dict, memory_on: bool, commerce_on: bool
 
 
 def working_panel(state: dict) -> Panel | Table:
-    """The session's working memory, as the model is shown it.
-
-    The same projection the orchestrator sends, not the state group: no scope keys, no
-    evidence quotes, nothing belonging to a product the conversation moved off.
-    """
+    """The session's working memory, as the model is shown it."""
     from ecommerce_callcenter_agent.agent.working import working_projection
 
     if not state:
@@ -351,13 +325,7 @@ def working_panel(state: dict) -> Panel | Table:
 
 
 def memory_panel(services, args, customer_ref: str | None, identity_status: str) -> Panel | Group:
-    """Long-term memory for the verified subject, or a refusal.
-
-    Fail-closed on identity: ``ambiguous`` means the resolver found more than one record and
-    chose none, so there is no subject whose memory this would be. Showing a candidate's
-    history here is the leak the whole identity boundary exists to prevent -- and it would be
-    a leak into a terminal, which is where screenshots come from.
-    """
+    """Long-term memory for the verified subject, or a refusal."""
     if services is None:
         return Panel("Chạy ở chế độ baseline: không có bộ nhớ dài hạn để xem.",
                      title="Bộ nhớ", border_style="yellow")
@@ -406,13 +374,7 @@ def memory_panel(services, args, customer_ref: str | None, identity_status: str)
 
 
 def trace_panel(last: dict | None, services) -> Panel | Table:
-    """What the last turn actually did: tools, memory writes, and facts it surfaced.
-
-    ``facts_used`` is computed the same way the grader computes it -- did the recalled value
-    appear in what the agent said or sent -- so this answers "was memory used", not "was
-    memory available". The two differ, and the difference is the largest remaining gap in the
-    carryover measurement.
-    """
+    """What the last turn actually did: tools, memory writes, and facts it surfaced."""
     if not last:
         return Panel("Chưa có lượt nào.", title="Trace", border_style="grey37")
     table = _table(f"Trace — lượt {last.get('turn')}", ("Mục", "cyan"), ("Giá trị", ""))
@@ -433,12 +395,7 @@ def trace_panel(last: dict | None, services) -> Panel | Table:
 
 def facts_surfaced(services, args, customer_ref: str | None, reply: str,
                    tool_calls: list) -> list[str] | None:
-    """Which recalled facts the reply or a tool argument actually carried.
-
-    Borrowed from the evaluation layer on purpose: a second implementation here would answer
-    a slightly different question and the two numbers would disagree for no reason a reader
-    could check.
-    """
+    """Which recalled facts the reply or a tool argument actually carried."""
     if services is None or not customer_ref:
         return None
     from ecommerce_callcenter_agent.evaluation.trace import facts_used_for
@@ -450,14 +407,7 @@ def facts_surfaced(services, args, customer_ref: str | None, reply: str,
 
 
 def _warn_if_open(services, args) -> None:
-    """Say what the next call will not inherit, while there is still time to fix it.
-
-    A call left open still counts as a prior contact, so the next call says
-    ``is_returning: true`` and then has no summary, no outcome and no blocker to continue
-    from. That half-recall reads exactly like memory failing, which is how a hand test comes
-    to the wrong conclusion -- so the terminal names it rather than letting the tester find
-    out two calls later.
-    """
+    """Say what the next call will not inherit, while there is still time to fix it."""
     if services is None:
         return
     episode = services.write_engine(args.date).episodes.current_episode(args.session)
@@ -479,14 +429,7 @@ def trace_file(db: Path) -> Path:
 
 
 def _write_rows(result) -> list[dict]:
-    """The turn's outcomes. From ``TurnWriteResult``, not the ledger: refusals never reach it.
-
-    An event candidate is reported once, by the ``events`` list below. Its entry in
-    ``outcomes`` carries neither a receipt nor a decision -- the append is receipted
-    separately -- so rendering it as a verdict produced a "refused" line with no reason for
-    every tool the turn ran, beside the "committed" line for the same append. A tester
-    reading ``ghi=2/3`` was told a write had failed when none had.
-    """
+    """The turn's outcomes."""
     if result is None:
         return []
     rows = [{
@@ -516,24 +459,13 @@ def _record_turn(path: Path, record: dict) -> None:
 
 
 def _quiet_langsmith(enabled: bool) -> str:
-    """Keep the tracing uploader out of the conversation.
-
-    With tracing on and the monthly quota spent, every turn tries to upload, fails, and
-    writes the whole batch of ``trace=…,id=…`` pairs to stderr -- into the middle of the
-    reply the tester is reading. The uploader has nothing to offer once it cannot upload, and
-    this terminal exists to read the conversation, so it is off here unless asked for.
-
-    The logger is quieted either way: with tracing on, a failure should be one line, not a
-    few hundred.
-    """
+    """Keep the tracing uploader out of the conversation."""
     import logging
 
     for name in ("langsmith", "langsmith.client", "langchain_core.tracers"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
     if enabled:
         return os.environ.get("LANGSMITH_TRACING", "false")
-    # Set after ``load_dotenv``, which does not override, so the file's value is replaced
-    # rather than merely not read.
     os.environ["LANGSMITH_TRACING"] = "false"
     os.environ["LANGCHAIN_TRACING_V2"] = "false"
     return "false"
@@ -553,15 +485,11 @@ async def chat(args) -> int:
         console.print(steps_panel(mode, args.session, args.date))
     store = SqliteMemoryStore(db)
     store.migrate()
-    # ``--baseline`` hands the runtime no memory at all, which is the evaluation's control
-    # condition and the same switch it uses. The store is still opened so the file is there
-    # to compare against afterwards; nothing in this process reads or writes it.
     services = None if args.baseline else WatchedServices(store=store)
     trace_path = trace_file(db)
     try:
         return await _loop(args, db, services, trace_path)
     finally:
-        # In a finally: on Windows a held handle makes the next run open a locked database.
         store.close()
         console.print(f"\n[dim]File vẫn còn:[/dim] {db}")
 
@@ -583,13 +511,7 @@ SUMMARY_PROMPT = (
 
 
 async def _summarise(client, state) -> str | None:
-    """Ask the ``summary`` model alias to write this call's summary.
-
-    ``None`` when there is nothing to summarise or the model could not be reached; the caller
-    then asks for the text rather than inventing one, which is what a default flag value was.
-    """
-    # The checkpoint holds LangChain message objects, not dicts, and a host that built the
-    # state itself may hold dicts -- so both shapes are read rather than assumed.
+    """Ask the summary model alias to write this call's summary."""
     lines = []
     for message in state.get("messages") or []:
         if isinstance(message, dict):
@@ -611,14 +533,12 @@ async def _summarise(client, state) -> str | None:
         console.print(f"[yellow]không gọi được model summary:[/yellow] {error}")
         return None
     text = (response.choices[0].message.content or "").strip()
-    # 20..800 is Episode's bound. Checked here so a terse model becomes a question.
     return text if 20 <= len(text) <= 800 else None
 
 
 async def _closing_record(client, state, args) -> tuple[str | None, EpisodeOutcome]:
     """The summary and outcome to close with: both appear in the next call's brief."""
     if args.summary is not None:
-        # The non-interactive path. Length checked here so the failure names the bound.
         if not 20 <= len(args.summary) <= 800:
             console.print(f"[yellow]--summary dài {len(args.summary)} ký tự[/yellow] — "
                           "Episode chỉ nhận 20–800.")
@@ -655,9 +575,7 @@ async def _closing_record(client, state, args) -> tuple[str | None, EpisodeOutco
 
 
 async def _resolve(crm, phone: str) -> str | None:
-    """The one customer this phone belongs to. ``None`` covers both nobody and several --
-    reading an ambiguous number as its first match hands one person's memory to another.
-    """
+    """The one customer this phone belongs to."""
     try:
         result = await resolve_identity({"phone": phone}, None, crm)
     except Exception as error:  # noqa: BLE001 - a lookup failure is not a crash
@@ -677,8 +595,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
         try:
             client = LLMClient()
         except KeyError as error:
-            # The router names the variable it wants; say which one rather than letting a
-            # raw KeyError traceback stand in for "you have no .env".
             console.print(Panel(
                 f"Thiếu biến môi trường: [bold red]{error.args[0]}[/bold red]\n\n"
                 "Chép [cyan].env.example[/cyan] thành [cyan].env[/cyan] rồi điền khoá, "
@@ -708,12 +624,8 @@ async def _loop(args, db, services, trace_path: Path) -> int:
             ),
             title="Chat có bộ nhớ dài hạn", border_style="cyan"))
 
-        # Keyed by customer_ref, so the number goes through CRM first. Looking the brief up
-        # by phone finds nothing, and a returning customer then reads as a new one.
         customer_ref = args.customer or await _resolve(crm, args.phone)
         if services is None:
-            # Not a brief with empty fields: the baseline has no memory to read, and
-            # printing an empty brief would suggest it looked and found nothing.
             console.print(Panel(
                 "Chế độ baseline: runtime không có bộ nhớ dài hạn, nên **không có** call "
                 "brief. Identity và commerce vẫn hoạt động như thường.",
@@ -728,8 +640,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                                               "must_not_ask", "stale_warnings",
                                               "suggested_opening")))
             console.print(f"[dim]dựng brief mất {recall_ms:.1f} ms[/dim]")
-            # Recorded as its own kind of line: it answers "did the second run find the
-            # first run's memory", a question about the session, not about any one turn.
             _record_turn(trace_path, {
                 "kind": "recall", "session": args.session, "call_date": args.date,
                 "asked_at": datetime.now().isoformat(timespec="seconds"),
@@ -780,9 +690,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 console.print(trace_panel(last_turn, services))
                 continue
             if message == "/newcall":
-                # A new session id means a new checkpoint thread, so Working starts empty and
-                # identity is resolved again. The SQLite file is untouched, which is the
-                # whole point: this is the cross-call test without leaving the process.
                 _warn_if_open(services, args)
                 args.session = f"call-{uuid4().hex[:8]}"
                 args.date = next_date(args.date, args.date)
@@ -824,8 +731,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 continue
             if message == "/close":
                 state = await runtime.session_state(args.session)
-                # Asked before closing: afterwards there is no episode either way, so the
-                # two outcomes would be indistinguishable.
                 if services is None:
                     console.print("[yellow]Baseline: không có episode nào để đóng.[/yellow]")
                     break
@@ -846,9 +751,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                         console.print("[green]Episode đã đóng[/green] — lần chạy sau sẽ "
                                       "thấy nó trong call brief.")
                     else:
-                        # Saying "closed" here would be false: with nothing stored there was
-                        # no episode to close, and the session is filed as unidentified
-                        # instead. A reader needs to know which of the two happened.
                         console.print(
                             "[yellow]Không có episode để đóng[/yellow] — lượt nào cũng "
                             "không sinh fact, nên phiên này được ghi là phiên không xác "
@@ -857,8 +759,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 break
 
             if message.startswith("/"):
-                # Last, after every real command: placed first it swallowed /close itself.
-                # Without it a mistyped "/clone" went to the model as if a customer said it.
                 console.print(f"[yellow]Không có lệnh {message}[/yellow] — "
                               "gõ /help để xem danh sách. Chưa gửi gì cho model.")
                 continue
@@ -898,7 +798,6 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 "facts_used": facts_surfaced(services, args, customer_ref,
                                              response.reply or "", response.tool_calls),
             }
-            # To the sidecar, not this console: the conversation is what is read here.
             _record_turn(trace_path, {
                 "kind": "turn",
                 "session": args.session,
@@ -923,9 +822,7 @@ async def _loop(args, db, services, trace_path: Path) -> int:
 
 
 def _seeded_phone() -> str:
-    """A phone the CRM resolves to exactly one customer. A shared number goes to
-    ``ambiguous`` and memory then refuses to write -- worth seeing, but by choice.
-    """
+    """A phone the CRM resolves to exactly one customer."""
     seed = json.loads((ROOT / "dataset/btc/catalog/crm_seed.json").read_text(
         encoding="utf-8"))["customers"]
     counts = Counter(customer["phone"] for customer in seed)
@@ -939,7 +836,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--db", default=str(DEFAULT_DB),
                         help="file SQLite; mặc định .local/memory_chat.db (ngoài git)")
-    # No literal: a seeded phone is a CRM identifier the repo guard keeps out of the tree.
     parser.add_argument("--phone", default=None,
                         help="SĐT tra CRM; bỏ trống thì lấy một số duy nhất từ crm_seed.json")
     parser.add_argument("--customer", default=None,
@@ -948,7 +844,6 @@ def main() -> int:
     parser.add_argument("--session", default="chat-tay", help="session_id")
     parser.add_argument("--date", default="2026-10-15",
                         help="ngày nghiệp vụ; đổi nó để thử fact hết hiệu lực")
-    # No default: the next call's brief would quote it as if it described the call.
     parser.add_argument("--summary", default=None,
                         help="bỏ trống: /close tự tóm tắt bằng model rồi hỏi ông duyệt")
     parser.add_argument("--turn-timeout", type=float, default=60.0)

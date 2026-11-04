@@ -1,26 +1,4 @@
-"""Why each required carry-over item was or was not credited.
-
-The carryover rate is one number over twenty-one expectations, and a single number cannot say
-whether the gap is extraction, storage, recall or the agent never mentioning what it was
-given. Those are four different repairs, and PR-11 proved the point the expensive way: ten
-quotes sat in the databases while the metric did not move, because the step between storing
-and crediting was missing.
-
-So this reads a finished run and classifies every expectation:
-
-* **credited** — the key is in ``facts_used`` for that call.
-* **recalled_not_said** — memory offered it and the agent did not surface it. A prompt or
-  policy problem, not a memory one.
-* **superseded_after_being_available** — an earlier call stored it, and by the end of the run
-  a later write had replaced it. The value was in hand when the call began.
-* **not_stored** — nothing holds it, sub-classified by why: the perception prompt never names
-  the slot, the slot is ours rather than the customer's, or it needs a tool nobody published.
-
-Storage is attributed to the call that wrote it, read from ``source_session_ref`` and the
-quote's ``episode_id``, so a value counts for an expectation only if an *earlier* call stored
-it. Reading the end-of-run state instead credits writes that had not happened yet, and that
-bias runs one way: it makes memory look better than it was.
-"""
+"""Why each required carry-over item was or was not credited."""
 from __future__ import annotations
 
 import argparse
@@ -39,11 +17,7 @@ from ecommerce_callcenter_agent.memory.models import SourceKind  # noqa: E402
 from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT  # noqa: E402
 
 DEFAULT_SCENARIOS = ROOT / "dataset" / "btc" / "test_set" / "public_sample"
-
-#: Keys whose value is the agent's or a tool's output rather than the customer's words.
 AGENT_SOURCED = frozenset({"price_quoted_vnd", "promo_code", "variant_sku"})
-
-#: Which tier is supposed to hold each key. Anything not listed belongs to the profile.
 QUOTE_TIER = frozenset({"price_quoted_vnd", "promo_code", "variant_sku"})
 
 
@@ -57,28 +31,14 @@ def why_not_stored(key: str, superseded: set[str]) -> str:
     if SourceKind.CUSTOMER_UTTERANCE not in spec.allowed_sources:
         return "tool_only_no_such_tool"
     if key in superseded:
-        # Held once and replaced. Observed: "Giày sneaker Urban Classic" was superseded by
-        # the bare word "giày" because reconciliation goes by recency, so a vaguer later
-        # mention displaced the specific one. A storage defect, not an extraction gap.
         return "stored_then_superseded_by_a_vaguer_value"
     if any(name in PERCEPTION_PROMPT for name in spec.entity_map):
-        # The prompt names the slot and the store has nothing, which says the entity was
-        # never emitted for this call -- not that a value was extracted and lost. The common
-        # cause is that the *agent* supplied the value: nobody says "chị lấy SKU-AP-Y", the
-        # agent recommends it.
         return "prompt_names_it_but_nothing_was_emitted"
     return "prompt_never_names_the_slot"
 
 
 def stored_rows(db: Path) -> list[dict]:
-    """Every stored value with the call that wrote it and its lifecycle now.
-
-    The call is read from ``source_session_ref`` (``SAMPLE-03:call_2``) and from the quote's
-    ``episode_id``, which is what makes a boundary-accurate audit possible without
-    snapshotting the store between calls: a value is available to a call only if an *earlier*
-    call wrote it. Reading the end-of-run state instead credits storage that had not happened
-    yet, and the bias runs one way -- it makes memory look better than it was.
-    """
+    """Every stored value with the call that wrote it and its lifecycle now."""
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         rows = [{"key": key, "call": _call_of(ref), "lifecycle": lifecycle,
@@ -108,12 +68,7 @@ def _call_of(ref: str | None) -> str | None:
 
 
 def availability(rows: list[dict], call: str) -> tuple[set[str], set[str]]:
-    """Keys an earlier call stored, split by whether they are still active.
-
-    A key written before this call and superseded by the end of the run was available when
-    the call began and is not available now. That is the storage defect the metric alone
-    reads as an extraction gap.
-    """
+    """Keys an earlier call stored, split by whether they are still active."""
     earlier = [row for row in rows if row["call"] and row["call"] < call]
     active = {row["key"] for row in earlier if row["lifecycle"] in ("active", "stale")}
     lost = {row["key"] for row in earlier
@@ -145,12 +100,8 @@ def audit(run_dir: Path, scenarios_dir: Path) -> dict:
                 if key in used:
                     verdict, reason = "credited", ""
                 elif key in available:
-                    # An earlier call stored it and it is still active, so recall offered it.
-                    # The only step left is the agent surfacing it.
                     verdict, reason = "recalled_not_said", _tier(key)
                 elif key in lost:
-                    # Stored before this call and superseded by the end of the run: the
-                    # value was there when the call began and is gone now.
                     verdict, reason = "superseded_after_being_available", _tier(key)
                 else:
                     verdict, reason = "not_stored", why_not_stored(key, lost)
