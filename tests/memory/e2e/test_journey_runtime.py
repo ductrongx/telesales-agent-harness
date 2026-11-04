@@ -189,10 +189,24 @@ class JourneyRuntimeTests(unittest.IsolatedAsyncioTestCase):
             {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X", "on": CALL_A}}]}),
             "product:SKU-AP-X")
 
-    def test_a_call_that_compared_two_products_scopes_to_the_later_lookup(self):
-        self.assertEqual(need_scope_for({"tool_calls": [
+    def test_a_turn_that_priced_two_products_identifies_no_need(self):
+        """Lookup order inside a turn says nothing about what was chosen.
+
+        Taking the last lookup was wrong on a real call: the agent priced AirPure Y, then
+        Xiaomi 4 Lite, then checked stock on both, so "last" was the product the customer
+        did not choose -- and the callback outcome landed on that journey. An ambiguous turn
+        now identifies nothing and the next unambiguous one does.
+        """
+        self.assertIsNone(need_scope_for({"tool_calls": [
             {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-Y"}},
-            {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X"}}]}),
+            {"name": "pricing.get_quote", "args": {"sku": "SKU-XM-4L"}},
+            {"name": "inventory.check", "args": {"sku": "SKU-AP-Y"}},
+            {"name": "inventory.check", "args": {"sku": "SKU-XM-4L"}}]}))
+
+    def test_the_same_product_looked_up_twice_is_still_one_need(self):
+        self.assertEqual(need_scope_for({"tool_calls": [
+            {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X"}},
+            {"name": "inventory.check", "args": {"sku": "SKU-AP-X"}}]}),
             "product:SKU-AP-X")
 
     def test_a_call_with_no_tool_verified_sku_is_not_a_need_scope(self):

@@ -212,14 +212,18 @@ def need_scope_for(state: dict) -> str | None:
     the same purifier under two names. A transcribed name is not an identifier. A sku a
     commerce tool accepted is, and one was available in every call of every scenario.
     """
-    skus = [sku for sku in (
+    skus = {sku for sku in (
         (trace.get("args") or {}).get("sku") for trace in state.get("tool_calls") or [])
-        if isinstance(sku, str) and sku]
-    if not skus:
+        if isinstance(sku, str) and sku}
+    if len(skus) != 1:
+        # A turn that priced two products has not identified a need, and taking the last
+        # lookup was wrong: observed on a real call, the agent priced AirPure Y, then Xiaomi
+        # 4 Lite, then checked stock on both, so "last" was the product the customer did not
+        # choose -- and the callback outcome landed on it. Lookup order inside a turn says
+        # nothing about what was chosen, so an ambiguous turn identifies nothing and the next
+        # unambiguous one does.
         return None
-    # The last lookup of the turn: a call that compares two products converges on one, and
-    # the later lookup is the one the conversation moved to.
-    return f"product:{skus[-1]}"
+    return f"product:{skus.pop()}"
 
 
 def link_journey(state: dict, engine: WriteEngine, episode) -> None:
