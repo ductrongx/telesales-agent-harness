@@ -57,6 +57,11 @@ DEFAULT_DB = ROOT / ".local" / "memory_chat.db"
 READ_METHODS = ("call_brief", "profile_view", "recent_episodes", "open_journeys",
                 "freshness_audit")
 COMMANDS = (
+    ("/status", "phiên, ngày nghiệp vụ, định danh, bộ nhớ/commerce có hay không"),
+    ("/working", "bộ nhớ trong phiên — đúng thứ model được thấy"),
+    ("/memory", "Profile · Episodic · Journey · QuoteHistory của khách đã chốt"),
+    ("/trace", "lượt vừa rồi: tool, ghi gì, fact nào agent thực sự nói ra"),
+    ("/newcall", "cuộc gọi mới: phiên mới, Working rỗng, SQLite giữ nguyên"),
     ("/brief", "call brief — đúng thứ cuộc gọi sau nhận được"),
     ("/db", "đường dẫn file SQLite và lệnh soi nó"),
     ("/close", "đóng cuộc gọi: chọn kết quả, duyệt tóm tắt, rồi thoát"),
@@ -286,6 +291,161 @@ def choose_mode(args, db: Path) -> tuple[str, dict] | None:
     return mode, {"session": args.session, "date": args.date}
 
 
+def status_panel(args, db: Path, state: dict, memory_on: bool, commerce_on: bool) -> Panel:
+    """What this session is, without naming anything private.
+
+    The phone number is the one thing a reader might want and must not get: it is in the CRM
+    seed, the guard in ``tests/test_evidence_sanitation.py`` scans for it, and a terminal is
+    the easiest place for it to end up in a screenshot.
+    """
+    identity = (state or {}).get("identity") or {}
+    return Panel(Group(
+        Text.assemble(("chế độ    ", "dim"),
+                      ("full (có bộ nhớ)" if memory_on else "baseline (không bộ nhớ)",
+                       "bold")),
+        Text.assemble(("phiên     ", "dim"), (args.session, "bold"),
+                      ("      lượt đã gửi  ", "dim"), (str(args.turns), "bold")),
+        Text.assemble(("ngày NV   ", "dim"), (args.date, "bold")),
+        Text.assemble(("định danh ", "dim"),
+                      (identity.get("status") or "chưa có lượt nào", "bold"),
+                      ("   lý do  ", "dim"), (str(identity.get("reason") or "—"), "")),
+        Text.assemble(("khách     ", "dim"),
+                      (identity.get("customer_ref") or "chưa chốt", "bold")),
+        Text.assemble(("bộ nhớ    ", "dim"), ("có" if memory_on else "tắt", "bold"),
+                      ("      commerce  ", "dim"),
+                      ("có" if commerce_on else "không", "bold")),
+        Text.assemble(("SQLite    ", "dim"), (db.name, "")),
+    ), title="Trạng thái", border_style="cyan")
+
+
+def working_panel(state: dict) -> Panel | Table:
+    """The session's working memory, as the model is shown it.
+
+    The same projection the orchestrator sends, not the state group: no scope keys, no
+    evidence quotes, nothing belonging to a product the conversation moved off.
+    """
+    from ecommerce_callcenter_agent.agent.working import working_projection
+
+    if not state:
+        return Panel("Chưa có lượt nào trong phiên này.", title="Working",
+                     border_style="grey37")
+    view = working_projection(state)
+    table = _table("Working — đúng thứ model được thấy", ("Mục", "cyan"), ("Giá trị", ""))
+    table.add_row("sản phẩm hiện tại", str(view["current_product"] or "—"))
+    table.add_row("đã xác nhận", json.dumps(view["confirmed"], ensure_ascii=False) or "{}")
+    table.add_row("mới nhắc (stated)", json.dumps(view["stated"], ensure_ascii=False))
+    table.add_row("đang chờ xác nhận",
+                  json.dumps(view["pending_confirmation"], ensure_ascii=False))
+    table.add_row("không được hỏi mở lại", ", ".join(view["must_not_ask_open"]) or "—")
+    table.add_row("giỏ", json.dumps(view["cart"], ensure_ascii=False))
+    table.add_row("báo giá", json.dumps(view["quote"], ensure_ascii=False))
+    summary = (state.get("conversation_summary") or "").strip()
+    meta = state.get("summary_meta") or {}
+    table.add_row("tóm tắt đã gấp",
+                  f"{len(meta.get('covers') or [])} message · {meta.get('status') or '—'}"
+                  if summary else "chưa gấp")
+    return table
+
+
+def memory_panel(services, args, customer_ref: str | None, identity_status: str) -> Panel | Group:
+    """Long-term memory for the verified subject, or a refusal.
+
+    Fail-closed on identity: ``ambiguous`` means the resolver found more than one record and
+    chose none, so there is no subject whose memory this would be. Showing a candidate's
+    history here is the leak the whole identity boundary exists to prevent -- and it would be
+    a leak into a terminal, which is where screenshots come from.
+    """
+    if services is None:
+        return Panel("Chạy ở chế độ baseline: không có bộ nhớ dài hạn để xem.",
+                     title="Bộ nhớ", border_style="yellow")
+    if identity_status != "resolved" or not customer_ref:
+        return Panel(
+            f"Định danh đang [bold]{identity_status or 'chưa xác định'}[/bold] — "
+            "không hiển thị bộ nhớ riêng.\n\n"
+            "[dim]Ambiguous nghĩa là CRM thấy nhiều hồ sơ và chưa chốt hồ sơ nào, nên không "
+            "có chủ thể nào để xem ký ức. Hiện lịch sử của một ứng viên ở đây đúng là rò rỉ "
+            "mà ranh giới định danh sinh ra để chặn.[/dim]",
+            title="Bộ nhớ — từ chối", border_style="yellow")
+
+    recall = services.recall_engine(args.date)
+    view = recall.profile_view(customer_ref)
+    facts = _table("Profile", ("Khoá", "cyan"), ("Giá trị", ""), ("Vòng đời", ""),
+                   ("Xác nhận", ""), ("Hết hạn", "dim"))
+    for fact in view.facts:
+        facts.add_row(fact.btc_export_key, json.dumps(fact.value, ensure_ascii=False),
+                      f"{fact.status}", str(fact.confirmation_status),
+                      fact.valid_until.isoformat() if fact.valid_until else "—")
+    if not view.facts:
+        facts.add_row("—", "chưa có fact nào", "", "", "")
+
+    episodes = _table("Episodic", ("Phiên", "cyan"), ("Ngày", ""), ("Kênh", ""),
+                      ("Kết quả", ""), ("Tóm tắt", "dim"))
+    for episode in recall.recent_episodes(customer_ref):
+        episodes.add_row(episode.business_session_ref, episode.call_date.isoformat(),
+                         episode.channel, str(episode.outcome or "—"),
+                         (episode.summary_text or "")[:60])
+
+    journeys = _table("Journey", ("Nhu cầu", "cyan"), ("Trạng thái", ""), ("Cuộc", ""),
+                      ("Việc tiếp", ""), ("Nguội?", ""))
+    for journey in recall.open_journeys(customer_ref):
+        journeys.add_row(journey.need_scope, str(journey.status),
+                         str(len(journey.episode_ids)),
+                         (journey.pending_action or "—")[:40],
+                         "có" if recall.journey_is_stale(journey) else "không")
+
+    quotes = _table("QuoteHistory — giá đã báo, KHÔNG phải giá hiện hành",
+                    ("SKU", "cyan"), ("Giá đã báo", ""), ("KM", ""), ("Báo ngày", ""))
+    for quote in services.store.load_quotes(customer_ref):
+        quotes.add_row(quote.sku, f"{quote.price_quoted_vnd:,}".replace(",", "."),
+                       quote.promo_code or "—", quote.quoted_on.isoformat())
+
+    return Group(facts, episodes, journeys, quotes)
+
+
+def trace_panel(last: dict | None, services) -> Panel | Table:
+    """What the last turn actually did: tools, memory writes, and facts it surfaced.
+
+    ``facts_used`` is computed the same way the grader computes it -- did the recalled value
+    appear in what the agent said or sent -- so this answers "was memory used", not "was
+    memory available". The two differ, and the difference is the largest remaining gap in the
+    carryover measurement.
+    """
+    if not last:
+        return Panel("Chưa có lượt nào.", title="Trace", border_style="grey37")
+    table = _table(f"Trace — lượt {last.get('turn')}", ("Mục", "cyan"), ("Giá trị", ""))
+    table.add_row("trạng thái", str(last.get("status")))
+    table.add_row("định danh", f"{last.get('identity_status')} · {last.get('customer_ref')}")
+    table.add_row("công cụ", ", ".join(last.get("tools") or []) or "không gọi tool nào")
+    table.add_row("độ trễ", f"tổng {last.get('total_ms')} ms · đọc "
+                            f"{last.get('read_ms')} ms · ghi {last.get('write_ms')} ms")
+    writes = last.get("writes") or []
+    table.add_row("đã ghi", json.dumps(writes, ensure_ascii=False) if writes
+                  else "không ghi gì")
+    used = last.get("facts_used")
+    table.add_row("fact agent thực sự nói ra",
+                  ", ".join(used) if used else "không mục nào"
+                  if used is not None else "không đo được ở chế độ này")
+    return table
+
+
+def facts_surfaced(services, args, customer_ref: str | None, reply: str,
+                   tool_calls: list) -> list[str] | None:
+    """Which recalled facts the reply or a tool argument actually carried.
+
+    Borrowed from the evaluation layer on purpose: a second implementation here would answer
+    a slightly different question and the two numbers would disagree for no reason a reader
+    could check.
+    """
+    if services is None or not customer_ref:
+        return None
+    from ecommerce_callcenter_agent.evaluation.trace import facts_used_for
+
+    recall = services.recall_engine(args.date)
+    recalled = (*recall.profile_view(customer_ref).facts,
+                *recall.quoted_facts(customer_ref))
+    return facts_used_for(recalled, agent_text=reply or "", tool_calls=tool_calls or [])
+
+
 def trace_file(db: Path) -> Path:
     """Per-turn telemetry, named after the database so each ``--db`` gets its own."""
     return db.with_suffix(".turns.jsonl")
@@ -332,7 +492,10 @@ async def chat(args) -> int:
         console.print(steps_panel(mode, args.session, args.date))
     store = SqliteMemoryStore(db)
     store.migrate()
-    services = WatchedServices(store=store)
+    # ``--baseline`` hands the runtime no memory at all, which is the evaluation's control
+    # condition and the same switch it uses. The store is still opened so the file is there
+    # to compare against afterwards; nothing in this process reads or writes it.
+    services = None if args.baseline else WatchedServices(store=store)
     trace_path = trace_file(db)
     try:
         return await _loop(args, db, services, trace_path)
@@ -475,38 +638,52 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                               ("  python -X utf8 scripts/watch_memory.py", "cyan"),
                               (f" --db {db}", "cyan")),
                 Text.assemble(("Lệnh    ", "dim"),
-                              ("/help  /brief  /db  /close  /quit", "cyan")),
+                              ("/help  /status  /working  /memory  /trace  /newcall  "
+                               "/brief  /close  /quit", "cyan")),
             ),
             title="Chat có bộ nhớ dài hạn", border_style="cyan"))
 
         # Keyed by customer_ref, so the number goes through CRM first. Looking the brief up
         # by phone finds nothing, and a returning customer then reads as a new one.
         customer_ref = args.customer or await _resolve(crm, args.phone)
-        started = time.perf_counter()
-        brief = services.recall_engine(args.date).call_brief(
-            customer_ref=customer_ref or args.phone, customer_phone=args.phone,
-            customer_name=args.name)
-        recall_ms = (time.perf_counter() - started) * 1000
-        console.print(brief_table(brief, ("is_returning", "n_previous_sessions",
-                                          "must_not_ask", "stale_warnings",
-                                          "suggested_opening")))
-        console.print(f"[dim]dựng brief mất {recall_ms:.1f} ms[/dim]")
-        # Recorded as its own kind of line: it answers "did the second run find the first
-        # run's memory", which is a question about the session, not about any one turn.
-        _record_turn(trace_path, {
-            "kind": "recall", "session": args.session, "call_date": args.date,
-            "asked_at": datetime.now().isoformat(timespec="seconds"),
-            "is_returning": brief["is_returning"],
-            "n_previous_sessions": brief["n_previous_sessions"],
-            "must_not_ask": brief["must_not_ask"],
-            "stale_warnings": brief["stale_warnings"],
-            "profile_facts": brief["profile_facts"],
-            "last_session": brief["last_session"],
-            "customer_ref": customer_ref,
-            "recall_ms": round(recall_ms, 2),
-        })
+        if services is None:
+            # Not a brief with empty fields: the baseline has no memory to read, and
+            # printing an empty brief would suggest it looked and found nothing.
+            console.print(Panel(
+                "Chế độ baseline: runtime không có bộ nhớ dài hạn, nên **không có** call "
+                "brief. Identity và commerce vẫn hoạt động như thường.",
+                title="Không có bộ nhớ", border_style="yellow"))
+        else:
+            started = time.perf_counter()
+            brief = services.recall_engine(args.date).call_brief(
+                customer_ref=customer_ref or args.phone, customer_phone=args.phone,
+                customer_name=args.name)
+            recall_ms = (time.perf_counter() - started) * 1000
+            console.print(brief_table(brief, ("is_returning", "n_previous_sessions",
+                                              "must_not_ask", "stale_warnings",
+                                              "suggested_opening")))
+            console.print(f"[dim]dựng brief mất {recall_ms:.1f} ms[/dim]")
+            # Recorded as its own kind of line: it answers "did the second run find the
+            # first run's memory", a question about the session, not about any one turn.
+            _record_turn(trace_path, {
+                "kind": "recall", "session": args.session, "call_date": args.date,
+                "asked_at": datetime.now().isoformat(timespec="seconds"),
+                "is_returning": brief["is_returning"],
+                "n_previous_sessions": brief["n_previous_sessions"],
+                "must_not_ask": brief["must_not_ask"],
+                "stale_warnings": brief["stale_warnings"],
+                "profile_facts": brief["profile_facts"],
+                "last_session": brief["last_session"],
+                "customer_ref": customer_ref,
+                "recall_ms": round(recall_ms, 2),
+            })
+
+        def timings() -> dict:
+            """Per-layer latency, or nothing to report when memory is off."""
+            return {} if services is None else services.timings
 
         turn_number = 0
+        last_turn: dict | None = None
         while True:
             try:
                 message = Prompt.ask("\n[bold cyan]Bạn[/bold cyan]", console=console).strip()
@@ -516,6 +693,49 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 continue
             if message in ("/help", "/?"):
                 console.print(help_table())
+                continue
+            if message == "/status":
+                args.turns = turn_number
+                console.print(status_panel(
+                    args, db, await runtime.session_state(args.session) or {},
+                    services is not None, crm is not None))
+                continue
+            if message == "/working":
+                console.print(working_panel(
+                    await runtime.session_state(args.session) or {}))
+                continue
+            if message == "/memory":
+                state = await runtime.session_state(args.session) or {}
+                identity = (state.get("identity") or {})
+                console.print(memory_panel(
+                    services, args, identity.get("customer_ref"),
+                    identity.get("status") or ""))
+                continue
+            if message == "/trace":
+                console.print(trace_panel(last_turn, services))
+                continue
+            if message == "/newcall":
+                # A new session id means a new checkpoint thread, so Working starts empty and
+                # identity is resolved again. The SQLite file is untouched, which is the
+                # whole point: this is the cross-call test without leaving the process.
+                args.session = f"call-{uuid4().hex[:8]}"
+                args.date = next_date(args.date, args.date)
+                turn_number, last_turn = 0, None
+                customer_ref = await _resolve(crm, args.phone)
+                console.print(Panel(
+                    f"Phiên mới [bold]{args.session}[/bold], ngày nghiệp vụ "
+                    f"[bold]{args.date}[/bold].\n"
+                    "Working rỗng; Profile/Episodic/Journey trong SQLite giữ nguyên.\n\n"
+                    "[dim]Episode của cuộc trước chỉ đóng nếu bạn đã gõ /close — nếu "
+                    "chưa, nó vẫn đang mở.[/dim]",
+                    title="Cuộc gọi mới", border_style="cyan"))
+                if services is not None:
+                    console.print(brief_table(
+                        services.recall_engine(args.date).call_brief(
+                            customer_ref=customer_ref or args.phone,
+                            customer_phone=args.phone, customer_name=args.name),
+                        ("is_returning", "n_previous_sessions", "must_not_ask",
+                         "stale_warnings")))
                 continue
             if message == "/quit":
                 break
@@ -527,6 +747,10 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                     title="File SQLite", border_style="grey37"))
                 continue
             if message == "/brief":
+                if services is None:
+                    console.print("[yellow]Baseline: không có bộ nhớ nên không có "
+                                  "brief.[/yellow]")
+                    continue
                 console.print(brief_table(services.recall_engine(args.date).call_brief(
                     customer_ref=customer_ref or args.phone, customer_phone=args.phone,
                     customer_name=args.name)))
@@ -535,6 +759,9 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 state = await runtime.session_state(args.session)
                 # Asked before closing: afterwards there is no episode either way, so the
                 # two outcomes would be indistinguishable.
+                if services is None:
+                    console.print("[yellow]Baseline: không có episode nào để đóng.[/yellow]")
+                    break
                 had_episode = services.write_engine(args.date).episodes.current_episode(
                     args.session) is not None
                 if state:
@@ -570,8 +797,9 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 continue
 
             turn_number += 1
-            services.timings.clear()
-            services.last_result = None
+            if services is not None:
+                services.timings.clear()
+                services.last_result = None
             started = time.perf_counter()
             with console.status("[dim]đang gọi model…[/dim]"):
                 response = await runtime.run(AgentRequest(
@@ -589,6 +817,20 @@ async def _loop(args, db, services, trace_path: Path) -> int:
             state = await runtime.session_state(args.session) or {}
             identity = state.get("identity") or {}
             customer_ref = identity.get("customer_ref") or customer_ref
+            last_turn = {
+                "turn": turn_number, "status": response.status,
+                "identity_status": identity.get("status"),
+                "customer_ref": customer_ref,
+                "tools": [call["name"] for call in response.tool_calls],
+                "total_ms": round(total, 1),
+                "read_ms": round(sum(ms for name, ms in timings().items()
+                                     if name in READ_METHODS), 1),
+                "write_ms": round(timings().get("write", 0.0), 1),
+                "writes": [] if services is None
+                          else _write_rows(services.last_result),
+                "facts_used": facts_surfaced(services, args, customer_ref,
+                                             response.reply or "", response.tool_calls),
+            }
             # To the sidecar, not this console: the conversation is what is read here.
             _record_turn(trace_path, {
                 "kind": "turn",
@@ -603,10 +845,11 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                 "identity_reason": identity.get("reason"),
                 "customer_ref": customer_ref,
                 "total_ms": round(total, 1),
-                "read_ms": round(sum(ms for name, ms in services.timings.items()
+                "read_ms": round(sum(ms for name, ms in timings().items()
                                      if name in READ_METHODS), 1),
-                "write_ms": round(services.timings.get("write", 0.0), 1),
-                "writes": _write_rows(services.last_result),
+                "write_ms": round(timings().get("write", 0.0), 1),
+                "writes": [] if services is None
+                          else _write_rows(services.last_result),
             })
 
     return 0
@@ -642,6 +885,9 @@ def main() -> int:
     parser.add_argument("--summary", default=None,
                         help="bỏ trống: /close tự tóm tắt bằng model rồi hỏi ông duyệt")
     parser.add_argument("--turn-timeout", type=float, default=60.0)
+    parser.add_argument("--baseline", action="store_true",
+                        help="chạy không bộ nhớ dài hạn — điều kiện đối chứng của bài đánh "
+                             "giá. Dùng chính cờ của runtime, không che output")
     parser.add_argument("--no-menu", action="store_true",
                         help="bỏ qua menu, dùng thẳng --session và --date")
     args = parser.parse_args()
