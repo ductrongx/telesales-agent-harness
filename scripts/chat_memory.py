@@ -49,7 +49,9 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime  # noqa: E402
 from ecommerce_callcenter_agent.identity.resolver import resolve_identity  # noqa: E402
 from ecommerce_callcenter_agent.llm.client import LLMClient  # noqa: E402
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH  # noqa: E402
-from ecommerce_callcenter_agent.memory.models import EpisodeOutcome  # noqa: E402
+from ecommerce_callcenter_agent.memory.models import (  # noqa: E402
+    AdmissionDecision, EpisodeOutcome,
+)
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore  # noqa: E402
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient  # noqa: E402
 
@@ -477,7 +479,14 @@ def trace_file(db: Path) -> Path:
 
 
 def _write_rows(result) -> list[dict]:
-    """The turn's outcomes. From ``TurnWriteResult``, not the ledger: refusals never reach it."""
+    """The turn's outcomes. From ``TurnWriteResult``, not the ledger: refusals never reach it.
+
+    An event candidate is reported once, by the ``events`` list below. Its entry in
+    ``outcomes`` carries neither a receipt nor a decision -- the append is receipted
+    separately -- so rendering it as a verdict produced a "refused" line with no reason for
+    every tool the turn ran, beside the "committed" line for the same append. A tester
+    reading ``ghi=2/3`` was told a write had failed when none had.
+    """
     if result is None:
         return []
     rows = [{
@@ -486,7 +495,9 @@ def _write_rows(result) -> list[dict]:
         "op": None if outcome.receipt is None else str(outcome.receipt.op),
         "revision": None if outcome.receipt is None else outcome.receipt.revision,
         "reason": outcome.reason_code,
-    } for outcome in result.outcomes]
+    } for outcome in result.outcomes
+        if not (outcome.receipt is None and outcome.decision is None
+                and outcome.admission.decision is AdmissionDecision.ACCEPT)]
     rows += [{
         "verdict": "committed" if getattr(event, "appended", False) else "refused",
         "candidate": "event", "op": "append", "revision": None,

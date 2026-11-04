@@ -219,6 +219,60 @@ class TraceViewTests(unittest.TestCase):
         self.assertIsNone(chat.facts_surfaced(None, args(), CUSTOMER, "bất kỳ", []))
 
 
+class WriteRowTests(unittest.TestCase):
+    """What the terminal says a turn wrote.
+
+    An event candidate is receipted by the events list, not by its own outcome, so rendering
+    that outcome as a verdict produced a "refused" line with no reason for every tool the
+    turn ran -- beside the "committed" line for the very same append. A tester reading
+    ``ghi=2/3`` was told a write had failed when none had, which is exactly the kind of
+    thing that makes a hand test conclude memory is broken.
+    """
+
+    @staticmethod
+    def _result(outcomes, events=()):
+        return SimpleNamespace(outcomes=list(outcomes), events=list(events))
+
+    @staticmethod
+    # Not ``_outcome``: ``unittest.TestCase`` already owns that attribute, and
+    # shadowing it makes every call here raise "not callable".
+    def _candidate(candidate, *, committed, receipt=None, decision=None,
+                 admitted="accept", reason=None):
+        from ecommerce_callcenter_agent.memory.models import AdmissionDecision
+
+        return SimpleNamespace(
+            candidate_id=candidate, committed=committed, receipt=receipt,
+            decision=decision, reason_code=reason,
+            admission=SimpleNamespace(decision=AdmissionDecision(admitted)))
+
+    def test_an_accepted_event_candidate_is_reported_once_by_its_append(self):
+        rows = chat._write_rows(self._result(
+            [self._candidate("cand-fact", committed=True,
+                           receipt=SimpleNamespace(op="create", revision=1)),
+             self._candidate("cand-event#0", committed=False)],
+            [SimpleNamespace(appended=True, reason_code=None)]))
+        self.assertEqual([row["verdict"] for row in rows], ["committed", "committed"])
+        self.assertNotIn("cand-event#0", [row["candidate"] for row in rows])
+
+    def test_a_real_refusal_is_still_reported_with_its_reason(self):
+        from ecommerce_callcenter_agent.memory.models import AdmissionDecision
+
+        rows = chat._write_rows(self._result([
+            self._candidate("cand-size", committed=False,
+                          admitted=AdmissionDecision.REJECT.value,
+                          reason="value_type_mismatch")]))
+        self.assertEqual(rows, [{"verdict": "refused", "candidate": "cand-size",
+                                 "op": None, "revision": None,
+                                 "reason": "value_type_mismatch"}])
+
+    def test_an_append_that_failed_is_not_hidden(self):
+        rows = chat._write_rows(self._result(
+            [], [SimpleNamespace(appended=False, reason_code="no_open_episode")]))
+        self.assertEqual(rows, [{"verdict": "refused", "candidate": "event",
+                                 "op": "append", "revision": None,
+                                 "reason": "no_open_episode"}])
+
+
 class RestartTests(unittest.TestCase):
     """A second process, the same SQLite file, a different session."""
 
