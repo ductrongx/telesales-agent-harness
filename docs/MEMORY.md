@@ -467,6 +467,48 @@ CCR: **33.3 · 33.3** (7/21), so với 38.1 · 38.1 trước đó. Lệch một 
 đã đo (§9.1) — **Journey không thay đổi CCR**, đúng như dự đoán: nó nối và truy hồi lịch sử,
 không trích thêm fact. Giá trị của nó là `pending_action` và nhu cầu đang mở trong context.
 
+### 9.5. PR-13 — audit từng khoá: 14 mục thiếu, bốn lý do khác nhau
+
+Một con số CCR không nói được nên sửa gì. [`scripts/audit_memory.py`](../scripts/audit_memory.py)
+đọc một lần chạy đã xong rồi phân loại **từng** kỳ vọng theo bước nó dừng lại.
+
+```powershell
+python -X utf8 scriptsudit_memory.py runs\pr12-17
+```
+
+| Khoá | Cần | Được | Thiếu vì |
+|---|---|---|---|
+| `product_advised` | 5 | 2 | prompt có dạy mà **không entity nào được phát** ×2 · recall đưa rồi agent không nói ×1 |
+| `price_quoted_vnd` | 5 | **4** | cần đường tool ×1 |
+| `room_area_m2` | 2 | 0 | **recall đưa rồi agent không nói** ×2 |
+| `promo_code` | 2 | 0 | cần đường tool ×1 · recall đưa rồi không nói ×1 |
+| `color` | 1 | 1 | — |
+| `blocker` · `competitor_price_vnd` · `objection` | 1 mỗi | 0 | prompt không dạy slot |
+| `size` | 1 | 0 | prompt có dạy mà không entity nào được phát |
+| `variant_sku` | 1 | 0 | cần đường tool |
+| `order_id` | 1 | 0 | chỉ từ tool, mà **không có tool đó** |
+
+| Bước còn thiếu | Số | Nghĩa là |
+|---|---|---|
+| `not_stored` | **10** | |
+| → prompt có dạy mà không được phát | 3 | Thường vì **agent** mới là người nêu giá trị, không phải khách |
+| → prompt không dạy slot | 3 | §12.3, đường đã biết là khó |
+| → cần đường tool cho giá trị của ta | 3 | Mẫu PR-11, còn lại phần chưa phủ |
+| → chỉ từ tool mà không có tool | 1 | `order.create` |
+| `recalled_not_said` | **4** | **Bộ nhớ đã làm xong việc; agent không nhắc** |
+
+**Phát hiện đáng chú ý nhất: 4/21 mục đã nằm trong tay agent mà nó không nói ra.** Đó là ~19
+điểm CCR có thể lấy **không cần sửa gì trong memory** — thuộc prompt/chính sách trả lời.
+
+Và một khiếm khuyết lưu trữ được audit chỉ tên: trong SAMPLE-03, `product_advised` =
+*"Giày sneaker Urban Classic"* bị **thay bằng đúng từ "giày"**, vì reconcile đi theo thứ tự
+thời gian — một lần nhắc mơ hồ hơn, muộn hơn, đẩy mất bản cụ thể. Đó là lỗi *lưu*, không phải
+lỗi trích.
+
+> Lưu ý về cách đọc: trạng thái store đọc ở **cuối lần chạy**, nên một giá trị ghi ở cuộc sau
+> vẫn tính là "đã lưu" cho kỳ vọng ở cuộc trước. Sai lệch theo hướng **lạc quan** và nhỏ;
+> muốn chính xác tuyệt đối phải chụp store giữa từng cuộc.
+
 ### 9.2. Ba thứ chặn các chỉ số còn lại
 
 | Chặn gì | Nguyên nhân | Thuộc ai |
