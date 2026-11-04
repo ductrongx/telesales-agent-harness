@@ -367,7 +367,7 @@ flowchart TB
 |---|---|---|
 | [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
 | [`watch_memory.py`](../scripts/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
-| [`run_eval.py`](../scripts/run_eval.py) | 121 | Chạy 7 kịch bản BTC qua agent rồi gọi script chấm của BTC |
+| [`run_memory_eval.py`](../scripts/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
 | [`audit_memory.py`](../scripts/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
 | [`demo_memory.py`](../scripts/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
 
@@ -556,7 +556,7 @@ thực tế. Một `questions[]` bịa ra sẽ làm hệ thống trông đạt c
 
 ### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
 
-Chạy bằng [`scripts/run_eval.py`](../scripts/run_eval.py), chấm bằng script của BTC
+Chạy bằng [`scripts/run_memory_eval.py`](../scripts/run_memory_eval.py), chấm bằng script của BTC
 (`reference_eval.py`). Hai cấu hình **cùng graph, cùng tool, cùng prompt**, khác đúng một
 thứ: `memory=None`.
 
@@ -736,10 +736,17 @@ python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một k
 python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
 ```
 
+**Hai điểm vào đánh giá, đừng lẫn.** `run_eval.py` ở **gốc repo** chạy `full` +
+`baseline_no_memory` rồi ghi `runs/full.jsonl` và `runs/baseline_no_memory.jsonl` theo đúng
+định dạng BTC. `scripts/run_memory_eval.py` chạy theo `--label`, ghi `runs/<label>/` — layout
+mà `audit_memory.py` đọc. Tên khác nhau là **bắt buộc**: cả hai từng cùng tên module
+`run_eval`, và bản trong `scripts/` che bản ở gốc khi `scripts/` vào `sys.path`, làm 3 test
+adapter đổ.
+
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
 ```powershell
-python -X utf8 scripts/run_eval.py --label baseline-02
+python -X utf8 scripts/run_memory_eval.py --label baseline-02
 python -X utf8 scripts/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
@@ -871,7 +878,7 @@ khoá con số lại: thêm tên slot vào prompt sẽ làm test đỏ kèm yêu
 #### Đã thử thêm 7 tên slot vào prompt — và nó làm CCR tệ đi
 
 Thêm `blocker`, `competitor_price_vnd`, `delivery_area`, `has_children`, `honorific`,
-`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/run_eval.py`:
+`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/run_memory_eval.py`:
 
 | Cấu hình | Các lần chạy (CCR %) | Trung bình |
 |---|---|---|
@@ -913,9 +920,9 @@ và CCR đi từ ~17 % lên **38.1 %**.
 
 ## 14. Bước tiếp theo
 
-1. **Chạy `run_eval.py` với credentials** → số RQR/CCR/latency thật (§9). Việc duy nhất còn
-   chặn giữa *đã triển khai* và *đã đo*. Giờ có thêm điều kiện đối chứng đáng đo: RQR trước và
-   sau khi có `must_not_ask_open`.
+1. **Đã chạy xong** — CCR, latency và audit từng khoá có trong §9. RQR vẫn không đo được
+   (CD-03), nên đối chứng đáng đo tiếp theo là RQR trước/sau khi có `must_not_ask_open`, một
+   khi `AgentResponse` mang được `questions[]`.
 2. **Chuyển §12.3 cho owner perception** — 10 tên slot, kèm bằng chứng bản thử đã hoạt động.
    Đây vẫn là chỗ nghẽn lớn nhất: Working chỉ xác nhận được giá trị mà perception gọi đúng tên.
 3. **Nối journey vào agent** — code và test đã có, không đường vào (§12.2). Cart hiện một dòng
