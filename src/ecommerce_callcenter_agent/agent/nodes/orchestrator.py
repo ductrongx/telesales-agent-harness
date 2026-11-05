@@ -11,6 +11,8 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
+from ecommerce_callcenter_agent.agent.budget import build_context
+from ecommerce_callcenter_agent.agent.working import working_projection
 
 
 
@@ -73,6 +75,9 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             "tool_error")
     allowed = [m for m in state["messages"] if identity["status"] == "resolved"
                or m.additional_kwargs.get("visibility") != "private"]
+    # Summary first, then the blocks it does not cover, with superseded prices withheld.
+    # The checkpoint keeps the full history; this narrows one request.
+    plan = build_context(allowed, state)
     pending = [p for p in state["pending_items"] if identity["status"] == "resolved"
                or p["subject_ref"].startswith(("public:", "identity:"))]
     retrieval = state["retrieval_context"]
@@ -82,13 +87,23 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             "retrieval_context": {"policy": retrieval["policy"],
                                  "episodic": retrieval["episodic"],
                                  "profile": retrieval["profile"],
+                                 # Past quotes, labelled by the date they were given. Never
+                                 # today's price: that comes from working.quote or a tool.
+                                 "commerce": retrieval.get(
+                                     "commerce", {"quotes_history": [], "orders": [],
+                                               "journeys": []}),
                                  "status": retrieval["status"]},
+            # A filtered view, not the state group: no identifier-named slot, nothing
+            # belonging to a product the conversation has moved off, and size-capped.
+            "working": working_projection(state),
             "pending_items": pending, "call_date": state["call_date"],
+            "context": {"folded_messages": len(plan.dropped),
+                        "over_budget": plan.over_budget},
             "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"]}
     data["last_result"] = orchestration["last_result"]
     data["handoff"] = state["handoff"]
     history = [
-        SystemMessage(content=CHAT_SYSTEM_PROMPT), *allowed,
+        SystemMessage(content=CHAT_SYSTEM_PROMPT), *plan.messages,
         SystemMessage(content="Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"
                       + json.dumps(data, ensure_ascii=False)),
     ]

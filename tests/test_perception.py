@@ -105,18 +105,45 @@ class PerceptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.entities, [])
         self.assertTrue(result.uncertainties)
 
-    async def test_fake_source_wrong_turn_and_noninteger_money_fail(self):
+    async def test_fake_source_wrong_turn_and_noninteger_money_are_dropped(self):
+        """An unusable entity is never kept. It no longer costs the turn either.
+
+        Raising meant one wrong field produced an error message for the customer and left
+        the turn with nothing at all -- no entities, so nothing reached memory. Dropping the
+        field keeps the rest of the turn and records what was refused.
+        """
         for item in (entity("sku", "invented", "không có trong nguồn"),
                      entity("budget_vnd", 5000000, "5 triệu", "t0"),
                      entity("budget_vnd", "5000000", "5 triệu")):
-            with self.subTest(item=item), self.assertRaises(ValueError):
-                await perceive("5 triệu", [], "t1", "2026-10-15",
-                               client=ExtractionClient(output(item)))
+            with self.subTest(item=item):
+                result = await perceive("5 triệu", [], "t1", "2026-10-15",
+                                        client=ExtractionClient(output(item)))
+                self.assertEqual(result.entities, [])
+                self.assertTrue(any("bỏ entity" in note
+                                    for note in result.uncertainties))
+
+    async def test_a_usable_entity_survives_an_unusable_one_in_the_same_turn(self):
+        good = entity("budget_vnd", 5000000, "5 triệu")
+        bad = entity("sku", "invented", "không có trong nguồn")
+        result = await perceive("5 triệu", [], "t1", "2026-10-15",
+                                client=ExtractionClient(output(good, bad)))
+        self.assertEqual([e.name for e in result.entities], ["budget_vnd"])
+
+    async def test_a_slot_the_agent_produces_is_not_taken_from_speech(self):
+        """A price we quoted is a tool result. Extracting it from a sentence would file it
+        under ``customer_utterance`` and claim the customer said what we said.
+        """
+        result = await perceive("giá 5 triệu", [], "t1", "2026-10-15",
+                                client=ExtractionClient(output(
+                                    entity("price_quoted_vnd", 5000000, "5 triệu"))))
+        self.assertEqual(result.entities, [])
+        self.assertTrue(any("do agent/công cụ sinh ra" in note
+                            for note in result.uncertainties))
 
     async def test_extraction_cannot_quote_the_cleaned_version_as_original(self):
-        with self.assertRaises(ValueError):
-            await perceive("sp", [], "t1", "2026-10-15", client=ExtractionClient(
-                output(entity("category", "product", "sản phẩm"))))
+        result = await perceive("sp", [], "t1", "2026-10-15", client=ExtractionClient(
+            output(entity("category", "product", "sản phẩm"))))
+        self.assertEqual(result.entities, [])
 
     async def test_invalid_schema_model_failure_and_bad_metadata_do_not_fake_success(self):
         for response in ("not JSON", output(entity("sku", None, "SKU")), RuntimeError("unavailable")):

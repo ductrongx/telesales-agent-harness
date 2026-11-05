@@ -45,3 +45,9 @@ access_token
 /experiments/kaggle_bge_m3/results/README.md
 /src/ecommerce_callcenter_agent/rag/evaluation/**/*.log
 
+
+# Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
+.local/
+
+# Evaluation output: traces, per-scenario SQLite stores, graded reports.
+runs/

@@ -100,9 +100,15 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
             "2", "zalo", "3", zalo_id, "1", "Xin chào", "/quit",
         ]
         async with CommerceMCPClient.from_config(root / "configs/mcp.json") as crm:
-            runtime = AgentRuntime(client, crm_client=crm, turn_timeout=30)
+            runtime = AgentRuntime(client, crm_client=crm, turn_timeout=60)
             with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs):
                 self.assertEqual(await _chat(Console(file=output, width=100), runtime), 0)
+            # A turn that exceeds the budget is rolled back, so identity reverts to its
+            # bootstrap value and the assertions below would blame identity resolution for
+            # what is really a slow machine. Say which one it was.
+            self.assertNotIn("turn_timeout", output.getvalue(),
+                             "a turn exceeded turn_timeout; identity assertions below would "
+                             "report 'unresolved' for a timing failure, not a logic one")
             for session, channel, reason, status, customer_ref in (
                 ("default", "hotline", "multiple_candidates", "ambiguous", None),
                 ("facebook", "chat_fanpage", "resolved", "resolved",

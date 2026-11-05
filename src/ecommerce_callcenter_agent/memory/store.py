@@ -1,0 +1,170 @@
+"""The storage contract: what a memory store must do, with no SQL and no engine in sight."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Protocol, runtime_checkable
+
+from ecommerce_callcenter_agent.memory.models import (
+    CommerceReference, Episode, EpisodeEvent, Journey, LifecycleStatus, ProfileFact,
+    QuoteHistory, WriteOp, WriteReceipt,
+)
+
+
+class MemoryStoreError(RuntimeError):
+    """A storage fault. Domain outcomes are receipts, not exceptions."""
+
+
+class SchemaVersionError(MemoryStoreError):
+    """The database schema is not one this build supports. Fail fast rather than guess."""
+
+
+class ConcurrencyConflict(MemoryStoreError):
+    """Another writer moved the revision. The caller re-reads and reconciles again."""
+
+
+@dataclass(frozen=True)
+class ProfileQuery:
+    """Which facts to load for one verified customer on one business day."""
+
+    customer_ref: str
+    call_date: date
+    canonical_keys: frozenset[str] | None = None
+    include_lifecycle: frozenset[LifecycleStatus] = field(
+        default_factory=lambda: frozenset({LifecycleStatus.ACTIVE, LifecycleStatus.STALE}))
+    row_cap: int = 100
+
+    def __post_init__(self) -> None:
+        if not self.customer_ref.strip():
+            raise ValueError("a profile query needs a verified customer_ref")
+        if LifecycleStatus.DELETED in self.include_lifecycle:
+            raise ValueError(
+                "deleted facts are never loaded; erasure means the value is gone, "
+                "not that it needs a flag at read time")
+        if self.row_cap < 1:
+            raise ValueError("row_cap must be positive")
+
+
+@dataclass(frozen=True)
+class EpisodeQuery:
+    """Recent episodes for one customer, newest first."""
+
+    customer_ref: str
+    limit: int = 3
+    include_open: bool = True
+    event_kinds: frozenset[str] | None = None
+
+    def __post_init__(self) -> None:
+        if not self.customer_ref.strip():
+            raise ValueError("an episode query needs a verified customer_ref")
+        if self.limit < 1:
+            raise ValueError("limit must be positive")
+
+
+@dataclass(frozen=True)
+class WriteCommand:
+    """One reconciled decision, ready to persist."""
+
+    operation_id: str
+    op: WriteOp
+    customer_ref: str
+    write_key: str | None = None
+    profile_fact: ProfileFact | None = None
+    episode: Episode | None = None
+    event: EpisodeEvent | None = None
+    journey: Journey | None = None
+    quote: QuoteHistory | None = None
+    commerce_ref: CommerceReference | None = None
+    expected_revision: int | None = None
+    supersedes_fact_id: str | None = None
+    evidence: tuple[dict, ...] = ()
+    btc_call_ref: str | None = None
+    btc_turn_ordinal: int | None = None
+
+    def __post_init__(self) -> None:
+        if not self.operation_id.strip():
+            raise ValueError("every write carries an operation_id so its receipt is findable")
+        if self.op in (WriteOp.NO_OP, WriteOp.DEFER, WriteOp.REJECT):
+            raise ValueError(
+                f"{self.op} is a decision not to write; it never reaches the store")
+        if self.op is WriteOp.SUPERSEDE and self.supersedes_fact_id is None:
+            raise ValueError("a supersede names the fact it replaces")
+        payloads = [p for p in (self.profile_fact, self.episode, self.event, self.journey,
+                                self.quote, self.commerce_ref) if p is not None]
+        if len(payloads) != 1:
+            raise ValueError("a write command carries exactly one record")
+
+
+@runtime_checkable
+class MemoryStore(Protocol):
+    """Durable storage for long-term memory."""
+
+    def migrate(self) -> int:
+        """Bring the database to the schema version this build needs; return that version."""
+
+    def schema_version(self) -> int:
+        ...
+
+    def close(self) -> None:
+        ...
+
+    def apply(self, command: WriteCommand) -> WriteReceipt:
+        """Persist one command atomically and return what happened."""
+
+    def receipt_for(self, operation_id: str) -> WriteReceipt | None:
+        """Look up a past operation, for the case where the caller never saw its answer."""
+
+    def load_profile(self, query: ProfileQuery) -> tuple[ProfileFact, ...]:
+        """Facts for one customer. Includes stale rows; the caller classifies them."""
+
+    def load_fact_history(self, customer_ref: str,
+                          canonical_key: str) -> tuple[ProfileFact, ...]:
+        """Every revision of one key, oldest first, for audit and for explaining a value."""
+
+    def load_episodes(self, query: EpisodeQuery) -> tuple[Episode, ...]:
+        ...
+
+    def load_episode_by_session(self, business_session_ref: str) -> Episode | None:
+        """The episode for one session."""
+
+    def load_events(self, episode_ids: tuple[str, ...]) -> tuple[EpisodeEvent, ...]:
+        ...
+
+    def next_event_seq(self, episode_id: str) -> int:
+        """The next ordinal for an episode's event log."""
+
+    def record_orphan(self, business_session_ref: str, *, channel: str, call_date: str,
+                      identity_status_final: str, candidate_count: int,
+                      turn_count: int) -> None:
+        """Record that a session ended with no identified caller, and nothing about them."""
+
+    def load_orphan(self, business_session_ref: str) -> dict | None:
+        ...
+
+    def load_journeys(self, customer_ref: str,
+                      open_only: bool = True) -> tuple[Journey, ...]:
+        ...
+
+    def load_quotes(self, customer_ref: str) -> tuple[QuoteHistory, ...]:
+        ...
+
+    def load_commerce_refs(self, customer_ref: str) -> tuple[CommerceReference, ...]:
+        ...
+
+    def load_write_projections(self, operation_ids: tuple[str, ...]) -> tuple[dict, ...]:
+        """Rows carrying what a BTC trace entry needs, for committed writes only."""
+
+    def find_operations(self, prefix: str) -> tuple[str, ...]:
+        """Committed operation ids under a prefix, for a caller that derived them itself."""
+
+    def count_prior_sessions(self, customer_ref: str) -> int:
+        """Distinct prior logical sessions, for CallBrief.n_previous_sessions."""
+
+    def sessions_for(self, customer_ref: str) -> tuple[str, ...]:
+        """This customer's session references, read before an erasure removes them."""
+
+    def erasure_report(self, customer_ref: str) -> dict[str, int]:
+        """Rows still attributable to this customer, per table."""
+
+    def erase_customer(self, customer_ref: str, reason: str) -> WriteReceipt:
+        """Remove a customer's memory and record that it happened."""

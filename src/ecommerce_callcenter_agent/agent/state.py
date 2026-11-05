@@ -54,12 +54,31 @@ class ProfileContext(TypedDict):
     data: dict[str, JsonValue]
     customer_ref: str | None
     version: int | None
+    # Slots the agent must not ask openly about, and ones that need re-confirming. They live
+    # here rather than beside the facts because they are derived labels, not values: a caller
+    # reading `data` for a value must not find a warning string among the facts.
+    must_not_ask: list[str]
+    stale_warnings: list[str]
+
+
+class CommerceContext(TypedDict):
+    """What commerce told this customer before, as history rather than as current state.
+
+    Separate from ``profile`` on purpose: a price is true of a moment, not of a person. Each
+    entry carries the business date it was quoted on so the agent can say "hôm 22/10 bên em
+    báo chị X" and still ask the tool what today's price is.
+    """
+    quotes_history: list[dict[str, JsonValue]]
+    orders: list[dict[str, JsonValue]]
+    #: Open needs spanning calls, each with whether it has gone quiet.
+    journeys: list[dict[str, JsonValue]]
 
 
 class RetrievalContext(TypedDict):
     policy: PolicyContext
     episodic: EpisodicContext
     profile: ProfileContext
+    commerce: CommerceContext
     status: RetrievalStatus
 
 
@@ -94,6 +113,21 @@ class HandoffState(TypedDict):
     ticket_ref: str | None
 
 
+class WorkingSlot(TypedDict):
+    """One value this session has heard, and how sure we are of it.
+
+    ``status`` moves stated -> pending -> confirmed, and ``evidence`` holds the verbatim
+    fragments that moved it. Only ``confirmed`` is permission to act, and it is mirrored into
+    ``confirmed_slots`` so that group keeps meaning exactly what its name says.
+    """
+    name: str
+    scope: str
+    value: JsonValue
+    status: Literal["stated", "pending", "confirmed"]
+    evidence: list[str]
+    source_turn_id: str
+
+
 class ConfirmedSlot(TypedDict):
     value: JsonValue
     source_turn_id: str
@@ -114,11 +148,36 @@ class CartLine(TypedDict):
     qty: int
 
 
+class SummaryMeta(TypedDict):
+    """Which messages ``conversation_summary`` has folded, and whether it is trustworthy.
+
+    ``covers`` is the source range, and it is the field that makes the summary usable: it
+    tells the context builder which blocks it may leave out and stops a later fold restating
+    an earlier one. ``status`` is ``failed`` when a fold was attempted and refused, which
+    leaves ``covers`` unchanged -- nothing is marked folded without a summary that passed.
+    """
+    covers: list[str]
+    updated_at_turn_id: str
+    status: Literal["current", "failed"]
+    reason: NotRequired[str]
+
+
 class QuoteSnapshot(TypedDict):
+    """Evidence of what pricing answered for one cart on one business date.
+
+    Never a standing price. ``cart_snapshot`` is the cart as it stood when the lookup ran, so
+    whether the quote is still current is computed by comparison rather than stored and kept
+    in step by hand. ``quoted_on`` is the business date the lookup used, not the day it ran.
+    """
     cart_snapshot: list[CartLine]
     quotes: list[dict[str, JsonValue]]
     quoted_on: str
+    #: Runtime call ids from the tool messages, for reconciling a turn against its lookups.
+    #: Deliberately absent from both the prompt and the BTC trace.
     source_tool_call_ids: list[str]
+    #: Bumped only when the stored evidence actually differs, so a replayed turn that
+    #: re-quotes the same price at the same date leaves one revision rather than two.
+    revision: int
 
 
 class TurnResult(TypedDict):
@@ -136,12 +195,15 @@ class AgentState(TypedDict):
     stage: Stage
     messages: Annotated[list[BaseMessage], add_messages]
     conversation_summary: str
+    summary_meta: SummaryMeta | None
     final_response: str | None
     # Absent until Perceive succeeds; do not invent an extraction at bootstrap.
     perception: NotRequired[dict[str, JsonValue]]
     identity: IdentityState
     retrieval_context: RetrievalContext
     orchestration: OrchestrationState
+    # Keyed "<scope>/<name>", e.g. "product:SKU-AP-X/color" or "session:self/room_area_m2".
+    working_slots: dict[str, WorkingSlot]
     confirmed_slots: dict[str, ConfirmedSlot]
     pending_items: list[PendingItem]
     profile_update: ProfileUpdate | None
@@ -165,7 +227,9 @@ def initial_retrieval_context() -> RetrievalContext:
     return {
         "policy": {"items": [], "sources": [], "refreshed_for_turn_id": None},
         "episodic": {"items": [], "sources": [], "snapshot_scope": None},
-        "profile": {"data": {}, "customer_ref": None, "version": None},
+        "profile": {"data": {}, "customer_ref": None, "version": None,
+                    "must_not_ask": [], "stale_warnings": []},
+        "commerce": {"quotes_history": [], "orders": [], "journeys": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
                    "profile_turn_id": None, "errors": []},
     }
