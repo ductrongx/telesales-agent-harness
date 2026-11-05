@@ -222,8 +222,45 @@ CLI chờ tối đa **45 giây/lượt** cho perception, identity và các vòng
 latency M1; `AgentRuntime` vẫn mặc định 8 giây nếu caller không truyền cấu hình.
 Khi hết hạn, CLI hiện mã `turn_timeout` thay vì gộp vào lỗi thực thi chung.
 `/quit` và `/back` cũng hoạt động tại ô nhập tên phiên.
-Graph chạy **owner gate → perceive → orchestrator**, sau đó code dispatch capability hoặc tool. Identity lookup đọc CRM seed. Retrieval và handoff hiện chỉ báo `not_configured`: không gọi backend, không load policy/profile/episodic, không tạo ticket hoặc đổi owner. Retrieval ghi dấu đã xử lý routing trong turn để không lặp mandatory; không đánh dấu context đã refresh. Không còn service hooks trong `AgentRuntime`.
-Orchestrator bind control tools `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Mỗi batch phải là một control action duy nhất hoặc commerce calls, không trộn; dispatch xác thực rồi chuyển node. Control action nhận cặp capability result/ToolMessage để observe, không được thực thi như commerce tool. Commerce vẫn đi qua tool → observe → orchestrator. Tối đa 4 vòng chung cho control/tool và 1 lần sửa validation; deadline toàn lượt mặc định 8 giây. Runtime dùng InMemorySaver; profile read không persist `profile_update`, và chưa có memory write tools/backend dài hạn.
+
+Các slash command trong ô chat chỉ đọc dữ liệu của **phiên đang chọn**, không tạo
+turn, không gọi model, không ghi vào conversation và không tiêu thụ định danh khởi tạo:
+
+| Lệnh | Dữ liệu hiển thị |
+|---|---|
+| `/help` hoặc `/?` | Danh sách lệnh |
+| `/state` | Toàn bộ checkpoint hiện tại, gồm messages, perception, identity, working slots, orchestration và replay results |
+| `/state <field>` | Một field top-level, ví dụ `/state working_slots`, `/state confirmed_slots`, `/state retrieval_context`, `/state orchestration` |
+| `/working` | Projection working memory mà model được thấy; không phải toàn bộ state |
+| `/memory` | `retrieved_snapshot` đã load vào state và `stored` đang đọc từ SQLite: profile, tối đa 3 episode gần nhất, tối đa 2 journey đang mở, lịch sử giá |
+| `/tools` | Trace tool của lượt gần nhất; lịch sử tool message đầy đủ nằm trong `/state messages` |
+
+Trước lượt đầu chưa có checkpoint nên lệnh xem dữ liệu sẽ báo chưa có state.
+Lệnh `/...` không tồn tại được báo tại CLI, không gửi sang agent. JSON được wrap để
+không mất nội dung dài ở terminal hẹp. Đây là snapshot **sau lượt xử lý**, không phải
+stream thay đổi sau từng node; host context, kết nối và raw PII vault không được dump.
+Chỉ dùng dữ liệu fixture, không chia sẻ output debug có thông tin riêng của khách.
+
+Mặc định CLI không bật memory dài hạn. Bật SQLite bằng:
+
+```powershell
+uv run python -X utf8 -m ecommerce_callcenter_agent.agent.cli --memory-db .local/agent_cli.sqlite3
+```
+
+CLI migrate DB rồi inject `MemoryServices` vào runtime; kết nối được đóng khi thoát.
+`/memory` chỉ đọc store khi identity đã `resolved`, không đọc ký ức của các ứng viên
+ambiguous. `retrieved_snapshot` có thể khác `stored` ngay sau lượt vừa ghi memory:
+snapshot được đọc trước câu trả lời, còn memory ghi sau khi câu trả lời qua kiểm tra.
+UUID của turn là ID opaque, không được chuyển thành số thứ tự BTC; các nhãn số
+như `turn7` vẫn có ordinal.
+
+Checkpoint hội thoại vẫn ở RAM; file memory không khôi phục checkpoint khi restart.
+Khi dùng lại một file DB cho cuộc gọi mới, chọn tên phiên mới để không tái sử dụng
+episode của phiên cũ. CLI này chưa tự đóng/tóm tắt episode khi `/quit`; dùng
+`scripts/chat_memory.py` nếu cần workflow `/close` và `/newcall`.
+
+Graph giữ nguyên các node hiện tại với owner gate, perception, working, summary, orchestrator, identity/retrieval, control dispatch, commerce tool/quote/observe và respond. Identity lookup đọc CRM seed. Khi có `--memory-db`, retrieval đọc profile/episodic/commerce memory; policy retrieval và handoff vẫn chưa có backend. Không cấu hình memory thì retrieval báo `not_configured`, ghi attempt metadata để tránh lặp cùng turn.
+Orchestrator bind control tools `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Mỗi batch phải là một control action duy nhất hoặc commerce calls, không trộn; dispatch xác thực rồi chuyển node. Control action được ghép capability result/ToolMessage để observe, không thực thi như commerce tool. Tối đa 4 vòng chung cho control/tool và 1 lần sửa validation; deadline runtime mặc định 8 giây. Runtime dùng `InMemorySaver`; memory được inject sẽ ghi qua `remember_turn` sau khi câu trả lời đã validate/mask, không qua model-visible memory write tools.
 Các guard là logic tập trung ở runtime/harness boundary, không phải graph nodes và không thêm LLM call. Bốn guards: Input (request/admission, schema, dedup và PII), Action (common node-entry execution gate, owner/deadline cùng tool/control validation), Result (sanitize node messages/state patch trước checkpoint; sanitized tool-boundary trace để cancellation) và Output (runtime owner/epoch/version cùng final-text PII). Chi tiết điểm tích hợp và giới hạn hiện trạng tại [architecture](docs/architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán). Identity vẫn là CRM lookup, không authentication; backend result schema validation thuộc MCP client. Chưa có universal patch schema, claim verification, moderation/classifier hay business writing guards mới.
 Loop bookkeeping nằm trong `orchestration.tool_outcomes`, `tool_rounds`, `tool_repairs`, `stop_reason` và `identity_attempted_for_turn_id`; retrieval freshness/attempt metadata nằm trong `retrieval_context.status` (`policy_turn_id`, `episodic_scope`, `profile_turn_id`, `errors`). Đây là field lồng, không phải top-level AgentState fields. `tool_outcomes` được observe xử lý rồi xóa; proposal nằm trong `AIMessage.tool_calls`/`invalid_tool_calls`, lỗi trong `ToolMessage.status`.
 

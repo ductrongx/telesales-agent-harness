@@ -331,6 +331,21 @@ class TtlAndProvenanceTests(ProfileServiceTestCase):
         from_crm = self.propose(key="trait.honorific", value="anh", provenance=crm)
         self.assertIsNone(from_crm.command.btc_turn_ordinal)
 
+    def test_opaque_turn_ids_do_not_break_profile_persistence(self):
+        for turn in (
+            "909a0faf-868f-4604-83ae-c3d00a29a250",
+            "customer12-turn7",
+            "turn9223372036854775808",
+        ):
+            with self.subTest(turn=turn):
+                decision = self.propose(turn=turn)
+                self.assertIsNone(decision.command.btc_turn_ordinal)
+                receipt = self.service.apply(decision)
+                self.assertEqual(receipt.commit_status, CommitStatus.COMMITTED)
+                current = self.service.current_fact(CUSTOMER, "trait.room_area_m2")
+                self.assertEqual(current.provenance.source_turn_ref, turn)
+                self.store.erase_customer(CUSTOMER, "reset isolated case")
+
     def test_the_trace_locator_is_the_callers_not_the_session_id(self):
         """``call_1`` and ``sess-001`` are different things; the session must not stand in."""
         decision = self.propose()

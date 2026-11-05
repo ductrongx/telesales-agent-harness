@@ -1,5 +1,6 @@
 """Typed domain records for long-term memory."""
 from __future__ import annotations
+import re
 
 from datetime import date, datetime
 from enum import StrEnum
@@ -205,11 +206,14 @@ class Provenance(MemoryModel):
 
 
 def turn_ordinal(source_turn_ref: str | None) -> int | None:
-    """The turn number inside a reference like turn3, or None."""
+    """Read an explicit numeric turn label, never digits embedded in opaque IDs."""
     if not source_turn_ref:
         return None
-    digits = "".join(char for char in source_turn_ref if char.isdigit())
-    return int(digits) if digits else None
+    match = re.fullmatch(r"(?:turn[-_]?|t)?([0-9]+)", source_turn_ref)
+    if match is None or len(match[1]) > 19:
+        return None
+    ordinal = int(match[1])
+    return ordinal if ordinal <= 2**63 - 1 else None
 
 
 class BusinessTime(MemoryModel):
