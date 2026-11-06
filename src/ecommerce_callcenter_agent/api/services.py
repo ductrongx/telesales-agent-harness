@@ -1,0 +1,43 @@
+"""Process-owned services; no provider connections or inference during import."""
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
+import logging
+
+import litellm
+
+from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+
+
+@dataclass
+class Services:
+    runtime: AgentRuntime
+
+
+@asynccontextmanager
+async def open_services(settings: Settings):
+    # Provider/debug loggers can include request data, credentials or exception bodies.
+    # This entrypoint owns the process; CLI/eval logging policies are unchanged.
+    litellm.set_verbose = False
+    litellm.suppress_debug_info = True
+    for name in ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy", "httpx", "httpcore"):
+        logging.getLogger(name).disabled = True
+    async with AsyncExitStack() as resources:
+        resources.push_async_callback(litellm.close_litellm_async_clients)
+        client = LLMClient(settings.model_config_path)
+        crm = CommerceMCPClient.from_config(settings.mcp_config_path)
+        # Register before entering: discovery can fail after the subprocess connects.
+        resources.push_async_callback(crm.aclose)
+        await crm.__aenter__()
+        memory = None
+        if settings.memory_db is not None:
+            from ecommerce_callcenter_agent.agent.memory import MemoryServices
+            from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+
+            store = resources.enter_context(SqliteMemoryStore(settings.memory_db))
+            store.migrate()
+            memory = MemoryServices(store=store)
+        yield Services(AgentRuntime(client, model=settings.model, crm_client=crm,
+                                    memory=memory, turn_timeout=settings.agent_timeout))

@@ -38,8 +38,9 @@ Mỗi payload có một định nghĩa dùng chung; không sao chép schema vào
 ```mermaid
 flowchart TD
     IN[CLI / API / eval adapter] --> INPUT[Input Guard<br/>request/admission/schema/dedup + PII]
-    INPUT --> P[Perceive]
-    P --> ORCH[Orchestrator]
+    INPUT --> P[Perceive pipeline ngoài graph]
+    P --> W[START graph → Working → Summarise]
+    W --> ORCH[Orchestrator]
     ORCH --> ACTION[Action Guard boundary]
     ACTION --> CAP[Identity / Retrieval / Tool / Handoff]
     CAP --> RESULT[Result Guard trước checkpoint]
@@ -100,6 +101,50 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
 | `error` | Error hoặc null | Non-null chỉ khi status failed; xem §11 |
 
 `completed` nghĩa lượt đã kết thúc có phản hồi an toàn, không có nghĩa giao dịch thành công. Ví dụ tool lỗi nhưng agent giải thích được giới hạn: completed/tool_error. Model/validation lỗi khiến không có reply hợp lệ: failed/error. Staff_owned không tự tạo ticket/handoff mới. Public response không trả raw state, trace evaluator đầy đủ, profile hay token map.
+
+### 4.3. HTTP adapter hiện tại
+
+- Entrypoint từ root: `uv run python -m ecommerce_callcenter_agent.main`.
+  `api/app.py::create_app` tạo FastAPI; lifespan sở hữu một LLMClient, commerce MCP
+  và AgentRuntime/process. Không tạo runtime theo request. Một worker M1;
+  InMemorySaver/locks/vault không bền qua restart hoặc chia sẻ xuyên worker.
+- `API_MEMORY_DB` bật SQLite memory tùy chọn: lifespan mở/migrate
+  `SqliteMemoryStore`, truyền `MemoryServices` vào AgentRuntime, đóng store khi
+  shutdown hoặc startup thất bại. Unset/empty giữ baseline `memory=None`.
+  Không nhận đường dẫn DB từ HTTP metadata. Memory bền qua restart, không đồng
+  nghĩa graph history/replay/vault được persist. DB lỗi/schema không tương thích
+  làm startup thất bại; không fallback âm thầm. HTTP request kết thúc không tự
+  đóng phiên hoặc chốt episode; không thêm endpoint lifecycle memory trong thay đổi này.
+- `POST /agent/message`: JSON kế thừa AgentRequest tại §4.1, không sao chép schema
+  nghiệp vụ. Adapter kiểm thêm session/turn ID bằng `safe_source_id` vì ID được echo
+  trong response; dùng ID opaque, không dùng raw identifier. Giữ call_date hợp lệ,
+  channel và identity hints; mọi field ngoài schema bị từ chối trước runtime.
+- Chạy cùng `AgentRuntime.run()` như CLI/eval; response tại §4.2. HTTP `200` cho
+  completed/staff_owned, `409` cho failed/turn_conflict, `504` cho failed/turn_timeout,
+  `502` cho failed/execution_error. Runtime failures giữ nguyên AgentResponse body.
+  Cùng turn/payload replay; changed payload conflict; takeover chặn replay AI cũ.
+- HTTP errors chưa có AgentResponse dùng `ErrorResponse`:
+  `{"error":{"code":"...","message":"..."}}`. `422 validation_error`,
+  `413 request_too_large/upload_too_large`, `503 backend_unavailable`,
+  `504 backend_timeout`, `502 backend_error`, `500 internal_error`.
+  Không trả input/loc tùy ý, tên field do client cung cấp, exception hoặc diagnostics.
+- `POST /perception/audio`: multipart gồm đúng `file` và `metadata` là JSON string
+  với `session_id`, `turn_id`, `channel`, `call_date`; không nhận server path,
+  owner, state hoặc identity quyết định bởi caller. **Pipeline ASR/ITN #14 chưa có
+  trong repo: endpoint hiện trả `503 audio_pipeline_unavailable`, không có success
+  projection hoặc codec được bật.** Không tự gọi agent/CRM/commerce/memory.
+  Contract transcript/normalized text/ASR metadata và smoke audio thật chưa thể nghiệm thu.
+- Giới hạn mặc định JSON 64 KiB, file 10 MiB, tổng multipart 10 MiB + 64 KiB;
+  kiểm số byte thực, không tin Content-Length. Multipart handles được đóng,
+  không dùng filename tạo path hoặc lưu bản sao audio. Chưa kiểm codec/ASR quality.
+- `API_AGENT_TIMEOUT=8` giây bao perceive + graph; `API_AUDIO_TIMEOUT=120` là cấu
+  hình dành cho bàn giao #14, chưa có inference audio để áp dụng. Không suy ra p95
+  từ timeout. API tắt HTTP tracing/provider debug/access log, trả no-store và dùng
+  guard hiện có; không tuyên bố PII regex bao phủ mọi dữ liệu tự do.
+- CORS chỉ các origin cấu hình trong `API_CORS_ORIGINS`, không wildcard credentials.
+  Không có authentication production trong task này; mặc định bind loopback.
+  Ví dụ request/response, curl, cấu hình và bằng chứng smoke ở README root.
+
 
 ## 5. Harness state và checkpoint
 
@@ -300,14 +345,15 @@ Không triển khai consumer cho những payload chưa chốt bằng cách tự 
 
 Current runtime contract:
 - Producer/consumer dùng cùng schema và quy tắc lỗi, không gửi field ngầm.
-- Graph hiện chạy perceive → orchestrator, capability dispatch, commerce tool/observe; control action không trộn commerce batch.
+- Runtime chạy perceive pipeline trước graph working → summarise → orchestrator, capability dispatch, commerce tool/observe; control action không trộn commerce batch.
 - Hỏi tiếp cùng phiên giữ đúng sản phẩm; ambiguous identity hỏi làm rõ, không tự chọn candidate và không xác thực qua evidence.
 - Retrieval/handoff hiện chỉ báo `not_configured`, không có backend/service hooks hoặc logic nghiệp vụ.
 - Giá/tồn kho theo call_date; tool lỗi/hết loop không có claim thành công giả. Trace đúng schema BTC; output chỉ phát khi còn owner/version hợp lệ.
 
 ## 14. Historical implementation milestone — Perception / Identity and integration #8
-- `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; keyword-only client/model phục vụ bind dịch vụ chung. Trong graph, node lấy client qua LangGraph Runtime; không khởi tạo provider riêng. JSON output được kiểm Pydantic và đối chiếu nguồn; không tự retry ngoài budget. Slot phổ biến dùng tên chung, intent vẫn là chuỗi mở.
-- `perceive_node(state)` và `identity_node(state)` giữ chữ ký một state và chỉ trả partial update. `HumanMessage` và `AIMessage` có `additional_kwargs.turn_id` nguồn; không coi ID message là turn ID. Perceive không đọc message được đánh dấu private.
+- `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; logic normalize/extract/validate không đổi. Runtime truyền client/model trực tiếp qua `perception.pipeline.run_pipeline(messages, turn_id, call_date, *, client, model="fast")`, không cần LangGraph Runtime cho pipeline.
+- Perceive không còn là node. Pipeline chọn đúng một HumanMessage của turn hiện tại và context không private; `HumanMessage` và `AIMessage` dùng `additional_kwargs.turn_id` làm nguồn, không coi ID message là turn ID. `identity_node(state)` vẫn trả partial update trong graph.
+- `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Lỗi pipeline/timeout được raise cho caller. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung cho perceive + graph. Chưa thêm ASR/hypotheses hoặc phép chấm WER/CER/identity.
 - `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/raw identifiers không vào AgentState, checkpoint hay prompt; không chứa evidence.
 - `Runtime.run(request)` không nhận `trusted_evidence`. Identity resolver chỉ nhận identifiers, prior identity và CRM client; một customer unique resolve ngay. Mỗi supplied identifier được truy vấn riêng, giao kết quả theo customer ID.
 - Raw CRM records chỉ dùng nội bộ trusted resolver/context. Resolver trả `IdentityResult` theo contract phẳng tại §7; identity node ánh xạ sang nhóm `identity` của AgentState, gồm masked matches/identifier refs và lookup revisions. Ambiguous matches được giữ cho planner hỏi làm rõ, không đưa profile/order data.

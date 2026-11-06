@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from litellm import ModelResponse
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest, PerceptionResult
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 
 
@@ -60,6 +60,50 @@ def request(message, session_id="default", turn_id="turn-1"):
 
 
 class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_perception_only_does_not_commit_or_replay_an_agent_turn(self):
+        client = ScriptedClient("first reply", "full reply")
+        runtime = AgentRuntime(client)
+        await runtime.run(request("earlier conversation"))
+        before = deepcopy(await runtime.session_state("default"))
+        standalone = request("Số của tôi 0912345678", turn_id="turn-2")
+
+        result = await runtime.run(standalone, perceive_only=True)
+
+        self.assertIsInstance(result, PerceptionResult)
+        self.assertEqual(await runtime.session_state("default"), before)
+        self.assertEqual(len(client.histories), 1)
+        extraction = json.loads(client.extractions[-1][-1]["content"])
+        self.assertEqual(extraction["text"], "Số của tôi [[PHONE_1]]")
+        self.assertNotIn("0912345678", repr(client.extractions[-1]))
+        self.assertNotIn("earlier conversation", repr(client.extractions[-1]))
+
+        response = await runtime.run(standalone)
+        self.assertEqual(response.reply, "full reply")
+        self.assertEqual(await runtime.run(standalone), response)
+        self.assertEqual(len(client.extractions), 3)
+
+    async def test_perception_only_failure_propagates_without_changing_session(self):
+        class FailingPerceptionClient(ScriptedClient):
+            async def acompletion(self, **kwargs):
+                if kwargs.get("response_format"):
+                    raise ValueError("invalid extraction")
+                return await super().acompletion(**kwargs)
+
+        runtime = AgentRuntime(FailingPerceptionClient())
+        with self.assertRaisesRegex(ValueError, "invalid extraction"):
+            await runtime.run(request("hello"), perceive_only=True)
+        self.assertEqual(await runtime.session_state("default"), {})
+
+    async def test_perception_only_timeout_does_not_leave_an_agent_turn(self):
+        class SlowPerceptionClient(ScriptedClient):
+            async def acompletion(self, **kwargs):
+                await asyncio.Event().wait()
+
+        runtime = AgentRuntime(SlowPerceptionClient(), turn_timeout=0.01)
+        with self.assertRaises(TimeoutError):
+            await runtime.run(request("hello"), perceive_only=True)
+        self.assertEqual(await runtime.session_state("default"), {})
+
     async def test_history_survives_turns_without_crossing_sessions(self):
         client = ScriptedClient("first reply", "second reply", "other reply", "continued")
         runtime = AgentRuntime(client)

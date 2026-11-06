@@ -2,8 +2,11 @@
 
 ```mermaid
 flowchart TD
-    START([START]) --> PERCEIVE["Perceive"]
-    PERCEIVE --> ORCH["Orchestrator<br/>Code routing + một LLM"]
+    INPUT["Runtime: request + PII"] --> PERCEIVE["Perceive pipeline ngoài graph"]
+    PERCEIVE -->|"perceive_only=True"| EVAL["PerceptionResult / dừng"]
+    PERCEIVE -->|"Mặc định"| START([START graph])
+    START --> WORKING["Working → Summarise"]
+    WORKING --> ORCH["Orchestrator<br/>Code routing + một LLM"]
     ORCH -->|"Capability route"| IDENTITY["Identity"]
     IDENTITY --> ORCH
     ORCH -->|"Capability route"| RETRIEVAL["Retrieval"]
@@ -21,7 +24,7 @@ Guards are runtime/harness boundary wrappers, not graph nodes and not new LLM ca
 | Component | Vai trò hiện tại |
 |---|---|
 | **Runtime boundary** | Request validation, owner gate, dedup, PII masking, `InMemorySaver` checkpoint. Checkpoint in-memory, not durable across restart. |
-| **Perceive** | Extracts intent/entities from current message; Perception extraction may use a separate model call, not a second reasoning orchestrator. |
+| **Perceive pipeline** | Chạy ngoài graph, lấy message/context rồi gọi normalize/extract/validate hiện có. `runtime.run(..., perceive_only=True)` trả PerceptionResult độc lập, không đọc/ghi checkpoint hoặc chạy agent. Mặc định pipeline dùng lịch sử phiên và đưa perception vào graph bắt đầu ở working. |
 | **Orchestrator** | Single reasoning LLM with native `route_identity`, `route_retrieval`, `route_handoff` control schemas and commerce tools. Code routes mandatory identity/retrieval attempts before model call. |
 | **Identity** | CRM seed lookup only; ambiguous results remain for clarification. No authentication, OTP or evidence verification. New identifier/unattempted lookup revision can trigger lookup; attempted marker prevents a same-turn loop. |
 | **Retrieval** | Chưa cấu hình: trả `not_configured`, giữ nguyên policy/profile/episodic và ghi attempt metadata để không lặp mandatory trong turn. Không backend/LLM. |
