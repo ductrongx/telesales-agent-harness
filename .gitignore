@@ -13,6 +13,7 @@ checkpoints/
 data/generated/audio/
 .cache/
 dataset/generated/audio/
+*.zip
 
 # RAG runtime artifacts: rebuild from corpus or restore private Drive backup.
 *.npy
@@ -37,3 +38,9 @@ access_token
 
 /experiments/cpu_embeddings/model-cache-retry/
 
+
+# Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
+.local/
+
+# Evaluation output: traces, per-scenario SQLite stores, graded reports.
+runs/

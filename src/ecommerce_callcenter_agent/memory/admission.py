@@ -1,0 +1,157 @@
+"""L3: decide whether a candidate may enter memory, and supply what it could not."""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass, field
+from typing import Literal
+
+from ecommerce_callcenter_agent.guardrails.pii import TOKEN, safe_text
+from ecommerce_callcenter_agent.memory import keys
+from ecommerce_callcenter_agent.memory.models import (
+    AdmissionDecision, AdmissionResult, ConfirmationStatus, MemoryCandidate, PrivacyClass,
+    SourceKind,
+)
+from ecommerce_callcenter_agent.memory.profile import make_write_key
+
+IdentityStatus = Literal["resolved", "unresolved", "not_found", "ambiguous", "error"]
+
+
+@dataclass(frozen=True)
+class SessionSubject:
+    """The verified subject of a session, as the host resolved it."""
+
+    status: IdentityStatus
+    customer_ref: str | None = None
+    confirmed_slots: frozenset[str] = field(default_factory=frozenset)
+
+    def __post_init__(self) -> None:
+        if self.status == "resolved" and not (self.customer_ref or "").strip():
+            raise ValueError("a resolved identity names its customer")
+        if self.status != "resolved" and self.customer_ref:
+            raise ValueError(
+                "an unresolved identity has no customer; carrying one would attach memory "
+                "to a guess")
+
+    @property
+    def is_resolved(self) -> bool:
+        return self.status == "resolved" and bool(self.customer_ref)
+
+
+class AdmissionGuard:
+    """Admits, rejects or defers candidates, and records the two refusals."""
+
+    def __init__(self, store, clock) -> None:
+        self._store = store
+        self._clock = clock
+
+    def admit(self, candidate: MemoryCandidate,
+              subject: SessionSubject) -> AdmissionResult:
+        """Decide one candidate."""
+        if not subject.is_resolved:
+            return self._refuse(candidate, AdmissionDecision.DEFER,
+                                "identity_not_resolved")
+        if candidate.target == "profile_fact":
+            refusal = self._check_profile(candidate)
+        else:
+            refusal = self._check_event(candidate)
+        if refusal is not None:
+            return self._refuse(candidate, refusal[0], refusal[1])
+        confirmation = self._confirmation_for(candidate, subject)
+        return AdmissionResult(
+            candidate_id=candidate.candidate_id,
+            decision=AdmissionDecision.ACCEPT,
+            customer_ref=subject.customer_ref,
+            confirmation_status=confirmation,
+            write_key=make_write_key(
+                subject.customer_ref, candidate.canonical_key or candidate.candidate_id,
+                candidate.value, confirmation, candidate.provenance.source_turn_ref))
+
+
+    def _check_profile(
+            self, candidate: MemoryCandidate
+    ) -> tuple[AdmissionDecision, str] | None:
+        spec = keys.spec_for_canonical(candidate.canonical_key or "")
+        if spec is None:
+            return AdmissionDecision.REJECT, "key_not_in_registry"
+        if candidate.proposed_confirmation is ConfirmationStatus.INFERRED:
+            return AdmissionDecision.REJECT, "inferred_value"
+        if not keys.accepts_source(spec, candidate.provenance.source_kind):
+            return AdmissionDecision.REJECT, "source_kind_not_allowed"
+        if keys.declared_type(candidate.value) != spec.value_type:
+            return AdmissionDecision.REJECT, "value_type_mismatch"
+        if spec.privacy_class is PrivacyClass.FORBIDDEN:
+            return AdmissionDecision.REJECT, "privacy_forbidden"
+        unsafe = self._check_payload_safety(candidate)
+        if unsafe is not None:
+            return unsafe
+        if spec.allowed_fields and isinstance(candidate.value, dict):
+            if set(candidate.value) - spec.allowed_fields:
+                return AdmissionDecision.REJECT, "value_field_not_allowed"
+        return None
+
+    def _check_event(
+            self, candidate: MemoryCandidate
+    ) -> tuple[AdmissionDecision, str] | None:
+        if (candidate.provenance.source_kind is SourceKind.TOOL_RESULT
+                and candidate.provenance.tool_call_ref is None):
+            return AdmissionDecision.REJECT, "tool_event_without_call"
+        return self._check_payload_safety(candidate)
+
+    def _check_payload_safety(
+            self, candidate: MemoryCandidate
+    ) -> tuple[AdmissionDecision, str] | None:
+        """Refuse a candidate whose value or payload carries an identifier or a mask token."""
+        for text in _text_parts(candidate.value) + _text_parts(candidate.payload):
+            if TOKEN.search(text):
+                return AdmissionDecision.REJECT, "masked_token_in_value"
+            try:
+                safe_text(text)
+            except ValueError:
+                return AdmissionDecision.REJECT, "raw_identifier_in_value"
+        return None
+
+    def _confirmation_for(self, candidate: MemoryCandidate,
+                          subject: SessionSubject) -> ConfirmationStatus:
+        """Promote to confirmed only on evidence the host holds."""
+        if (candidate.target == "profile_fact"
+                and candidate.canonical_key in subject.confirmed_slots):
+            return ConfirmationStatus.CONFIRMED
+        return ConfirmationStatus.STATED
+
+
+    def _refuse(self, candidate: MemoryCandidate, decision: AdmissionDecision,
+                reason_code: str) -> AdmissionResult:
+        """Record the refusal without a subject and without the value that caused it."""
+        self._store.record_admission(
+            self._audit_id(candidate, reason_code), candidate.candidate_id,
+            str(decision), reason_code,
+            business_session_ref=candidate.provenance.source_session_ref,
+            source_turn_ref=candidate.provenance.source_turn_ref,
+            canonical_key=candidate.canonical_key)
+        return AdmissionResult(
+            candidate_id=candidate.candidate_id, decision=decision,
+            reason_code=reason_code)
+
+    @staticmethod
+    def _audit_id(candidate: MemoryCandidate, reason_code: str) -> str:
+        """Derived, so replaying a turn records the refusal once rather than once per retry."""
+        material = f"{candidate.candidate_id}|{reason_code}"
+        return f"aud-{hashlib.sha256(material.encode('utf-8')).hexdigest()[:24]}"
+
+
+def _text_parts(value: object) -> list[str]:
+    """Every string anywhere inside a value, so a nested one cannot slip past the gate."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        parts: list[str] = []
+        for key, item in value.items():
+            parts.extend(_text_parts(key))
+            parts.extend(_text_parts(item))
+        return parts
+    if isinstance(value, (list, tuple)):
+        parts = []
+        for item in value:
+            parts.extend(_text_parts(item))
+        return parts
+    return []

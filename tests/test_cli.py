@@ -100,9 +100,15 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
             "2", "zalo", "3", zalo_id, "1", "Xin chào", "/quit",
         ]
         async with CommerceMCPClient.from_config(root / "configs/mcp.json") as crm:
-            runtime = AgentRuntime(client, crm_client=crm, turn_timeout=30)
+            runtime = AgentRuntime(client, crm_client=crm, turn_timeout=60)
             with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs):
                 self.assertEqual(await _chat(Console(file=output, width=100), runtime), 0)
+            # A turn that exceeds the budget is rolled back, so identity reverts to its
+            # bootstrap value and the assertions below would blame identity resolution for
+            # what is really a slow machine. Say which one it was.
+            self.assertNotIn("turn_timeout", output.getvalue(),
+                             "a turn exceeded turn_timeout; identity assertions below would "
+                             "report 'unresolved' for a timing failure, not a logic one")
             for session, channel, reason, status, customer_ref in (
                 ("default", "hotline", "multiple_candidates", "ambiguous", None),
                 ("facebook", "chat_fanpage", "resolved", "resolved",
@@ -184,6 +190,51 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
                    side_effect=ValueError("private configuration details")):
             self.assertEqual(await _run(), 1)
         self.assertNotIn("private configuration details", output.getvalue())
+
+    async def test_inspection_commands_preserve_history_and_bootstrap_identity(self):
+        client = ScriptedClient("Premier message.")
+        runtime = AgentRuntime(client)
+        output = io.StringIO()
+        inputs = [
+            "2", "fixture-inspection-fb", "1",
+            "/state", "/memory", "/help", "/not-a-command",
+            "Bonjour", "/state", "/state messages", "/state missing",
+            "/working", "/tools", "/memory", "/quit",
+        ]
+        with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs):
+            await _chat(Console(file=output, width=160), runtime)
+        state = await runtime.session_state("default")
+        self.assertEqual([message.content for message in state["messages"]],
+                         ["Bonjour", "Premier message."])
+        self.assertEqual(runtime._trust["default"].identifiers,
+                         {"fb_id": "fixture-inspection-fb"})
+        self.assertEqual(len(state["turn_results"]), 1)
+        self.assertIn('"working_slots"', output.getvalue())
+        self.assertIn('"type": "human"', output.getvalue())
+        self.assertIn("--memory-db", output.getvalue())
+        self.assertNotIn("fixture-inspection-fb", output.getvalue())
+        self.assertNotIn("Không đọc được dữ liệu", output.getvalue())
+
+    async def test_memory_inspection_refuses_ambiguous_customer_without_store_reads(self):
+        from ecommerce_callcenter_agent.agent.cli import _inspect_command
+        from types import SimpleNamespace
+
+        crm = CRMFixture({"found": True, "ambiguous": True, "candidates": [
+            {"customer_id": "candidate-one"}, {"customer_id": "candidate-two"},
+        ]})
+        runtime = AgentRuntime(ScriptedClient("Xin định danh bổ sung."), crm_client=crm)
+        response = await runtime.run(request("Xin chào").model_copy(
+            update={"identifiers": {"phone": "0901234567"}}))
+        self.assertEqual(response.identity_status, "ambiguous")
+        before = await runtime.session_state("default")
+        # No store/recall method: attempting a private read fails this test.
+        runtime.context.memory = SimpleNamespace(enabled=True)
+        output = io.StringIO()
+        await _inspect_command(Console(file=output, width=160), runtime, "default", "/memory")
+        self.assertIn('"stored": null', output.getvalue())
+        self.assertIn("Chưa chốt khách hàng", output.getvalue())
+        self.assertNotIn("candidate-one", output.getvalue())
+        self.assertEqual(await runtime.session_state("default"), before)
 
 
 class TimeoutConfigTests(unittest.TestCase):

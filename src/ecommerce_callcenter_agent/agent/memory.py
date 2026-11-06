@@ -1,0 +1,488 @@
+"""The agent's side of the memory boundary: graph state in, memory calls out."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from ecommerce_callcenter_agent.memory.admission import SessionSubject
+from ecommerce_callcenter_agent.memory.clock import BusinessClock
+from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
+from ecommerce_callcenter_agent.memory.extraction import (
+    candidate_from_tool_outcome, candidates_from_entities,
+)
+from ecommerce_callcenter_agent.memory.models import (
+    CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
+    ToolOutcome,
+)
+from ecommerce_callcenter_agent.memory.recall import RecallEngine
+from ecommerce_callcenter_agent.memory.sources import TurnSource
+from ecommerce_callcenter_agent.memory.store import MemoryStore
+
+_UNDECIDED_KINDS = frozenset({"timeout", "transport"})
+
+
+@dataclass
+class MemoryServices:
+    """A store and the engines over it, held per process rather than per turn."""
+
+    store: MemoryStore
+    enabled: bool = True
+    last_error: str | None = field(default=None, repr=False)
+
+    def clock(self, call_date: date | str) -> BusinessClock:
+        """A clock for one turn's business day."""
+        if isinstance(call_date, str):
+            return BusinessClock.from_iso(call_date)
+        return BusinessClock(call_date)
+
+    def write_engine(self, call_date: date | str) -> WriteEngine:
+        return WriteEngine(self.store, self.clock(call_date))
+
+    def recall_engine(self, call_date: date | str) -> RecallEngine:
+        return RecallEngine(self.store, self.clock(call_date))
+
+
+def subject_from_state(state: dict) -> SessionSubject:
+    """Build the verified subject from resolved identity."""
+    identity = state.get("identity") or {}
+    status = identity.get("status") or "unresolved"
+    if status != "resolved" or not identity.get("customer_ref"):
+        return SessionSubject(status=_known_status(status))
+    return SessionSubject(
+        status="resolved", customer_ref=identity["customer_ref"],
+        confirmed_slots=_confirmed_canonical_keys(state))
+
+
+def _known_status(status: str) -> str:
+    """Collapse any non-failure status to unresolved."""
+    return status if status in ("unresolved", "not_found", "ambiguous", "error") \
+        else "unresolved"
+
+
+def _confirmed_canonical_keys(state: dict) -> frozenset[str]:
+    from ecommerce_callcenter_agent.memory import keys
+
+    canonical = set()
+    for slot in (state.get("confirmed_slots") or {}):
+        name = slot.rpartition("/")[2] if "/" in slot else slot.split(":", 1)[-1]
+        spec = keys.spec_for_export(name) or keys.spec_for_entity(name)
+        if spec is not None:
+            canonical.add(spec.canonical_key)
+    return frozenset(canonical)
+
+
+def turn_source(state: dict, services: MemoryServices) -> TurnSource:
+    """Where this turn's observations came from."""
+    return TurnSource(
+        business_session_ref=state["session_id"],
+        source_turn_ref=state["turn_id"],
+        call_date=services.clock(state["call_date"]).call_date)
+
+
+def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidate, ...]:
+    """Everything this turn proposes: perception entities and tools that ran."""
+    perception = state.get("perception") or {}
+    entities = [_EntityView(item) for item in perception.get("entities", [])]
+    entities.extend(_views_for_newly_confirmed(state, entities))
+    proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    seen: set[tuple] = set()
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
+        candidate = _candidate_for_outcome(outcome, source, state["turn_id"])
+        if candidate is not None:
+            proposals.append(candidate)
+            seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
+    proposals.extend(quote_candidates(state, source))
+    for index, trace in enumerate(state.get("tool_calls") or []):
+        candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
+        if candidate is None:
+            continue
+        key = _call_key(candidate.payload["tool"], candidate.payload["args"])
+        if key not in seen:
+            proposals.append(candidate)
+            seen.add(key)
+    return tuple(proposals)
+
+
+_OUTCOME_STATUS = {
+    "hen_goi_lai": JourneyStatus.WAITING_DECISION,
+    "tu_choi": JourneyStatus.DECLINED,
+    "chot_don": JourneyStatus.ORDERING,
+}
+
+
+def need_scope_for(state: dict) -> str | None:
+    """Which need this session is about, or None when there is no evidence yet."""
+    skus = {sku for sku in (
+        (trace.get("args") or {}).get("sku") for trace in state.get("tool_calls") or [])
+        if isinstance(sku, str) and sku}
+    if len(skus) != 1:
+        return None
+    return f"product:{skus.pop()}"
+
+
+def link_journey(state: dict, engine: WriteEngine, episode) -> None:
+    """Attach this episode to the journey continuing the same need, opening one if needed."""
+    scope = need_scope_for(state)
+    if scope is None:
+        return
+    existing = next((journey for journey in engine.episodes.open_journeys(
+        episode.customer_ref, limit=_JOURNEY_WINDOW) if journey.need_scope == scope), None)
+    if existing is None:
+        engine.episodes.open_journey(
+            journey_id=f"jr-{episode.customer_ref}-{_slug(scope)}",
+            customer_ref=episode.customer_ref, need_scope=scope,
+            operation_id=f"journey-open|{episode.customer_ref}|{_slug(scope)}",
+            episode_ids=(episode.episode_id,))
+        return
+    engine.episodes.attach_episode(
+        journey=existing, episode=episode,
+        operation_id=f"journey-link|{existing.journey_id}|{episode.episode_id}")
+
+
+_JOURNEY_WINDOW = 8
+
+
+def _slug(scope: str) -> str:
+    return "".join(ch if ch.isalnum() else "-" for ch in scope).strip("-")
+
+
+def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """A quote for every price this turn's reply actually told the customer."""
+    from ecommerce_callcenter_agent.agent.working import says_amount
+
+    reply = _reply_text(state)
+    if not reply:
+        return []
+    candidates = []
+    for index, (price, data, trace) in enumerate(_priced_lookups(state)):
+        sentence = says_amount(reply, price)
+        if sentence is None:
+            continue
+        sku = data.get("sku")
+        if not isinstance(sku, str) or not sku:
+            continue
+        applied = [promo.get("promo_code") for promo in (data.get("applied_promos") or [])
+                   if isinstance(promo, dict) and promo.get("promo_code")]
+        candidates.append(MemoryCandidate(
+            candidate_id=f"quote-{state['turn_id']}-{index}",
+            target="quote",
+            proposed_confirmation=ConfirmationStatus.STATED,
+            provenance=source.agent_claim(sentence),
+            times=source.times(),
+            actor_kind="agent",
+            payload={
+                "sku": sku,
+                "variant_sku": data.get("variant_sku"),
+                "price_quoted_vnd": price,
+                "promo_code": applied[0] if applied else None,
+                "promo_conditions": {"applied_promos": applied},
+                "source_tool_trace": trace,
+                "delivery_evidence": {"turn_ref": state["turn_id"],
+                                      "source_text": sentence},
+            }))
+    return candidates
+
+
+def _reply_text(state: dict) -> str:
+    """What the agent said this turn, as the customer received it."""
+    reply = state.get("final_response")
+    return reply if isinstance(reply, str) else ""
+
+
+def _priced_lookups(state: dict):
+    """Successful pricing results from this turn, as (price, data, trace)."""
+    for trace in state.get("tool_calls") or []:
+        if trace.get("name") != "pricing.get_quote" or "result" not in trace:
+            continue
+        data = trace.get("result")
+        price = data.get("final_price_vnd") if isinstance(data, dict) else None
+        if isinstance(price, int) and not isinstance(price, bool) and price >= 0:
+            yield price, data, {"name": trace["name"], "args": trace.get("args") or {}}
+
+
+def _views_for_newly_confirmed(state: dict, entities: list) -> list[_EntityView]:
+    """Re-propose a value the customer confirmed in *this* turn."""
+    turn_id = state.get("turn_id")
+    seen = {(view.name, repr(view.value)) for view in entities}
+    views = []
+    for slot in (state.get("working_slots") or {}).values():
+        if slot.get("status") != "confirmed" or slot.get("source_turn_id") != turn_id:
+            continue
+        key = (slot["name"], repr(slot["value"]))
+        if key in seen:
+            continue
+        evidence = [item for item in slot.get("evidence") or [] if item]
+        if not evidence:
+            continue
+        seen.add(key)
+        views.append(_EntityView({
+            "name": slot["name"], "value": slot["value"],
+            "source_turn_id": turn_id, "source_text": evidence[-1]}))
+    return views
+
+
+def _call_key(tool: str, args: dict) -> tuple:
+    """Identify one lookup, so the same call is not proposed twice from both sources."""
+    return (tool, tuple(sorted((str(key), repr(value)) for key, value in (args or {}).items())))
+
+
+def _candidate_for_trace(trace: dict, index: int, source: TurnSource,
+                         turn_id: str) -> MemoryCandidate | None:
+    """An event for a tool recorded in tool_calls, where only the shape says what happened."""
+    name = trace.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    outcome = ToolOutcome.COMMITTED if "result" in trace else ToolOutcome.UNKNOWN
+    return candidate_from_tool_outcome(
+        tool_name=name, args=trace.get("args") or {}, outcome=outcome,
+        tool_call_ref=f"{turn_id}#{index}", source=source, turn_id=turn_id)
+
+
+def _candidate_for_outcome(outcome: dict, source: TurnSource,
+                           turn_id: str) -> MemoryCandidate | None:
+    payload = outcome.get("payload") or {}
+    error = payload.get("error") or {}
+    kind = error.get("kind")
+    if kind == "validation":
+        return None
+    if payload.get("ok"):
+        result = ToolOutcome.COMMITTED
+    elif kind in _UNDECIDED_KINDS:
+        result = ToolOutcome.UNKNOWN
+    else:
+        result = ToolOutcome.FAILED
+    trace = outcome.get("trace") or {}
+    return candidate_from_tool_outcome(
+        tool_name=trace.get("name") or outcome.get("name") or "unknown",
+        args=trace.get("args") or {}, outcome=result,
+        tool_call_ref=outcome.get("id") or turn_id, source=source, turn_id=turn_id)
+
+
+class _EntityView:
+    """Adapts a perception entity dict to the attribute access extraction expects."""
+
+    __slots__ = ("name", "value", "source_turn_id", "source_text")
+
+    def __init__(self, item: dict) -> None:
+        self.name = item.get("name")
+        self.value = item.get("value")
+        self.source_turn_id = item.get("source_turn_id")
+        self.source_text = item.get("source_text")
+
+
+def recall_patch(state: dict, services: MemoryServices) -> dict | None:
+    """The retrieval_context groups memory can fill, or None when it cannot."""
+    if not services.enabled:
+        return None
+    identity = state.get("identity") or {}
+    if identity.get("status") != "resolved" or not identity.get("customer_ref"):
+        return None
+    customer_ref = identity["customer_ref"]
+    recall = services.recall_engine(state["call_date"])
+    view = recall.profile_view(customer_ref)
+    episodes = recall.recent_episodes(customer_ref)
+    return {
+        "profile": {
+            "data": {
+                fact.btc_export_key: {
+                    "value": fact.value, "status": fact.status,
+                    "confirmation": str(fact.confirmation_status),
+                    "source": fact.source_ref,
+                } for fact in view.facts
+            },
+            "customer_ref": customer_ref,
+            "version": len(view.facts),
+            "must_not_ask": list(view.must_not_ask),
+            "stale_warnings": list(view.stale_warnings),
+        },
+        "commerce": {
+            "quotes_history": [{
+                "sku": quote.sku,
+                "variant_sku": quote.variant_sku,
+                "price_quoted_vnd": quote.price_quoted_vnd,
+                "promo_code": quote.promo_code,
+                "quoted_on": quote.quoted_on.isoformat(),
+                "is_current_price": False,
+            } for quote in services.store.load_quotes(customer_ref)],
+            "orders": [],
+            "journeys": [{
+                "need_scope": journey.need_scope,
+                "status": str(journey.status),
+                "pending_action": journey.pending_action,
+                "blocker": journey.blocker,
+                "episodes": len(journey.episode_ids),
+                "last_activity_at": journey.last_activity_at.isoformat(),
+                "is_stale": recall.journey_is_stale(journey),
+            } for journey in recall.open_journeys(customer_ref)],
+        },
+        "episodic": {
+            "items": [{
+                "session_id": episode.business_session_ref,
+                "date": episode.call_date.isoformat(),
+                "channel": episode.channel,
+                "summary": episode.summary_text or "",
+                "summary_state": str(episode.summary_state),
+                "outcome": str(episode.outcome) if episode.outcome else None,
+            } for episode in episodes],
+            "sources": [episode.business_session_ref for episode in episodes],
+            "snapshot_scope": {"session_id": state["session_id"],
+                               "customer_ref": customer_ref},
+        },
+    }
+
+
+def remember_turn(state: dict, services: MemoryServices) -> dict:
+    """Persist what this turn produced; return the state patch, never an exception."""
+    if not services.enabled:
+        return {}
+    try:
+        return _remember(state, services)
+    except Exception as error:  # noqa: BLE001 - a memory fault must not fail a turn
+        services.last_error = f"{type(error).__name__}: {error}"
+        return {"profile_update": {
+            "patch": {"error": type(error).__name__},
+            "source_turn_id": state["turn_id"], "status": "failed"}}
+
+
+def _remember(state: dict, services: MemoryServices) -> dict:
+    subject = subject_from_state(state)
+    source = turn_source(state, services)
+    candidates = candidates_for_turn(state, source)
+    if not candidates:
+        return {}
+    engine = services.write_engine(state["call_date"])
+    episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
+    result = engine.write_turn(candidates=candidates, subject=subject, source=source,
+                               episode=episode)
+    if episode is not None:
+        link_journey(state, engine, episode)
+    return _patch_from(result, state)
+
+
+def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
+    """Open this session's episode if it is not open yet."""
+    existing = engine.episodes.current_episode(state["session_id"])
+    if existing is not None:
+        return existing
+    episode, _ = engine.episodes.open(
+        episode_id=f"ep-{state['session_id']}", customer_ref=subject.customer_ref,
+        business_session_ref=state["session_id"], channel=state["channel"],
+        operation_id=f"open|{state['session_id']}")
+    return episode
+
+
+def _patch_from(result: TurnWriteResult, state: dict) -> dict:
+    """Carry deferred candidates into pending_items and clear a settled update."""
+    patch: dict[str, Any] = {}
+    deferred = [{
+        "id": outcome.candidate_id,
+        "kind": "memory_deferred",
+        "subject_ref": outcome.admission.customer_ref or "unverified",
+        "question": outcome.reason_code or "cần xác nhận lại",
+        "proposed_value": None,
+        "source_turn_id": state["turn_id"],
+    } for outcome in result.deferred]
+    existing = list(state.get("pending_items") or [])
+    known = {item["id"] for item in existing}
+    additions = [item for item in deferred if item["id"] not in known]
+    if additions:
+        patch["pending_items"] = existing + additions
+    if state.get("profile_update") and result.receipts:
+        patch["profile_update"] = None
+    return patch
+
+
+@dataclass(frozen=True)
+class ErasureResult:
+    """What an erasure removed, and what it could not reach."""
+
+    customer_ref: str
+    sessions: tuple[str, ...]
+    before: dict[str, int]
+    after: dict[str, int]
+    unreachable: tuple[str, ...]
+
+    @property
+    def store_is_clear(self) -> bool:
+        """Whether every count this store can see reached zero."""
+        return all(count == 0 for count in self.after.values())
+
+
+UNREACHABLE_COPIES: tuple[str, ...] = (
+    "sqlite WAL frames not yet checkpointed",
+    "database backups",
+    "exported evaluation traces and logs",
+    "LangGraph checkpoints in other processes",
+    "the CRM seed, which can re-introduce an erased customer",
+)
+
+
+def erase_customer(state: dict, services: MemoryServices, *, customer_ref: str,
+                   reason: str, trust_by_session: dict | None = None) -> ErasureResult:
+    """Erase a customer from memory and from the working state this process holds."""
+    if not services.enabled:
+        return ErasureResult(customer_ref, (), {}, {}, UNREACHABLE_COPIES)
+    sessions = services.store.sessions_for(customer_ref)
+    before = services.store.erasure_report(customer_ref)
+    services.store.erase_customer(customer_ref, reason)
+    for session in sessions:
+        (trust_by_session or {}).pop(session, None)
+    return ErasureResult(customer_ref, sessions, before,
+                         services.store.erasure_report(customer_ref),
+                         UNREACHABLE_COPIES)
+
+
+def close_session(state: dict, services: MemoryServices, *,
+                  summary_text: str | None = None,
+                  outcome: EpisodeOutcome | None = None,
+                  close_mode: CloseMode = CloseMode.EXPLICIT,
+                  identity_status_final: str | None = None,
+                  candidate_count: int = 0) -> None:
+    """Close this session's episode, or record it as orphaned."""
+    if not services.enabled:
+        return
+    engine = services.write_engine(state["call_date"])
+    episode = engine.episodes.current_episode(state["session_id"])
+    if episode is None:
+        status = identity_status_final or (
+            (state.get("identity") or {}).get("status") or "unresolved")
+        if status == "resolved":
+            return
+        engine.episodes.record_orphan(
+            business_session_ref=state["session_id"], channel=state["channel"],
+            identity_status_final=_known_status(status),
+            candidate_count=candidate_count,
+            turn_count=len(state.get("messages") or []))
+        return
+    engine.episodes.close(
+        episode=episode, close_mode=close_mode,
+        operation_id=f"close|{state['session_id']}",
+        summary_text=summary_text, outcome=outcome,
+        unresolved_items=tuple(
+            item["question"] for item in (state.get("pending_items") or [])))
+    _advance_journey_on_outcome(state, engine, episode, outcome)
+
+
+def _advance_journey_on_outcome(state: dict, engine: WriteEngine, episode,
+                                outcome: EpisodeOutcome | None) -> None:
+    """Move this episode's journey as far as the recorded outcome actually proves."""
+    status = _OUTCOME_STATUS.get(str(outcome)) if outcome is not None else None
+    if status is None:
+        return
+    journey = next((j for j in engine.episodes.open_journeys(
+        episode.customer_ref, limit=_JOURNEY_WINDOW)
+        if episode.episode_id in j.episode_ids), None)
+    if journey is None or journey.status == status:
+        return
+    engine.episodes.advance_journey(
+        journey=journey, status=status,
+        operation_id=f"journey-outcome|{journey.journey_id}|{episode.episode_id}",
+        transition_source=f"episode_outcome:{episode.episode_id}:{outcome}",
+        pending_action=_PENDING_ACTION.get(str(outcome)))
+
+
+_PENDING_ACTION = {
+    "hen_goi_lai": "Khách đang cân nhắc; tiếp nối từ lần tư vấn trước.",
+    "chot_don": "Đơn chưa được xác nhận bằng công cụ; đối soát trước khi khẳng định.",
+}

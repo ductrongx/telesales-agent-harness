@@ -18,9 +18,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CRM_SEED = REPO_ROOT / "dataset" / "btc" / "catalog" / "crm_seed.json"
 
 #: The dataset itself legitimately holds the raw records; everything else must not.
+#:
+#: ``runs`` is evaluation output: replaying a scenario means sending its phone number through
+#: the agent, so the trace contains it by construction. It is excluded for the same reason as
+#: ``outputs`` and ``logs``, and it is in ``.gitignore`` -- which is the part that matters,
+#: since this guard exists to stop an identifier being committed, not to stop one existing on
+#: the machine that produced it. Without this, running the benchmark turns the guard red.
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache", ".ruff_cache",
-    "dataset", "outputs", "logs", "checkpoints", ".mypy_cache", ".uv-cache",
+    "dataset", "outputs", "logs", "runs", "checkpoints", ".mypy_cache", ".uv-cache",
 }
 SCANNED_SUFFIXES = {".md", ".py", ".json", ".txt", ".yaml", ".yml", ".cfg", ".toml", ".ini",
                     ".jsonl", ".csv", ".sh", ".ps1", ".bat", ".env", ".example", ".sample",

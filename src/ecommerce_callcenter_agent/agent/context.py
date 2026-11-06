@@ -18,6 +18,10 @@ class LLMContext:
     client: object
     model: str = "fast"
     crm_client: object | None = field(default=None, repr=False)
+    # A store with a live connection: carried here rather than in graph state, which a
+    # checkpointer would try to serialise. None means no memory is wired up, which is a
+    # different answer from an empty memory and is reported as such.
+    memory: object | None = field(default=None, repr=False)
     trust: SessionTrust | None = field(default=None, repr=False)
     owner_guard: Callable[[], bool] | None = field(default=None, repr=False)
     deadline: float | None = None

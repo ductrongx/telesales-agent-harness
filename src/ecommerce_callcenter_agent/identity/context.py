@@ -24,11 +24,18 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         "retrieval_context": retrieval,
         "profile_update": None,
         "final_response": None,
+        # Working slots are what this session heard from whoever was speaking, so a new
+        # speaker keeps none of them. Fail-closed by scope, like the groups below it.
+        "working_slots": {k: v for k, v in state.get("working_slots", {}).items()
+                          if k.startswith("public:")},
         "confirmed_slots": {k: v for k, v in state.get("confirmed_slots", {}).items()
                             if k.startswith("public:")},
         "pending_items": [p for p in state.get("pending_items", [])
                           if p["subject_ref"].startswith("public:")],
-        "conversation_summary": "", "quote_snapshot": None, "cart": [],
+        # The summary folds what the previous speaker said, so it goes with them. Clearing
+        # the text without the source range would leave blocks marked folded and gone.
+        "conversation_summary": "", "summary_meta": None,
+        "quote_snapshot": None, "cart": [],
         "handoff": {"status": "none", "reason": None, "ticket_ref": None},
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
