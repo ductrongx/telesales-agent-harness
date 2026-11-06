@@ -40,6 +40,8 @@ tts = [
 
 rag-e5 = [
     "numpy>=2,<3",
+    "psutil==7.2.2",
+    "sentence-transformers==5.1.2",
     "torch>=2.6,<3",
     "transformers>=4.45,<5",
 ]

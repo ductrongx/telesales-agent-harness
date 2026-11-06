@@ -124,7 +124,8 @@ class EmbeddingIndex:
     have a different historical/public projection for a different business date.
     The artifact stores vectors/hashes/window spans, not raw policy passages.
     """
-    def __init__(self, index_path: Path, manifest: dict, *, encoder=None, index_sha256=None):
+    def __init__(self, index_path: Path, manifest: dict, *, encoder=None, index_sha256=None,
+                 cache_dir: Path | None = None):
         import numpy as np
         self.index_path = Path(index_path)
         self.encoder = encoder or E5Encoder(self.index_path.parent / "e5-model")
@@ -133,7 +134,8 @@ class EmbeddingIndex:
                        "corpus_sha256": manifest["corpus_sha256"],
                        "parser_version": manifest["parser_version"], "encoder": self.encoder.signature}
         self.cache_key = fingerprint(self.config)
-        self.path = self.index_path.parent / "e5-cache" / (self.cache_key + ".npz")
+        cache_root = Path(cache_dir) if cache_dir else self.index_path.parent / "e5-cache"
+        self.path = cache_root / (self.cache_key + ".npz")
         self.entries = {}
         self.vectors = np.empty((0, self.encoder.dimension), dtype=np.float32)
         self.loaded_from_cache = False

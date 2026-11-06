@@ -33,17 +33,10 @@ modal_runs/
 kaggle.json
 access_token
 
-# Generated notebook embeds BTC questions/labels; keep the clean template in Git.
-/experiments/kaggle_bge_m3/submitted/*
-!/experiments/kaggle_bge_m3/submitted/kernel-metadata.json
-/experiments/kaggle_bge_m3/results/cache/
-# Root copies duplicate the per-method result files kept for verification.
-/experiments/kaggle_bge_m3/results/bge_dense_rag_results.json
-/experiments/kaggle_bge_m3/results/bge_hybrid_rag_results.json
-# Logs and redundant generated BGE overview are archived in the Drive ZIP.
-/experiments/kaggle_bge_m3/results/*.log
-/experiments/kaggle_bge_m3/results/README.md
-/src/ecommerce_callcenter_agent/rag/evaluation/**/*.log
+# Local RAG model snapshots and dense vector caches
+/data/rag/
+
+/experiments/cpu_embeddings/model-cache-retry/
 
 
 # Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
