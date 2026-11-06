@@ -67,6 +67,56 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 └── .env.example                 # Mẫu cấu hình generation, không chứa secret
 ```
 
+### Import test set từ Excel
+
+Luồng Excel → BTC scenario là import riêng, không chạy LLM và không phải luồng
+generation từ seed. Nguồn là [Google Sheet test_dataset](https://docs.google.com/spreadsheets/d/13I69MkmIsAgm4JVSLp4KKcS47fXepeeVncZ42iogg5E/edit).
+Export Microsoft Excel (`.xlsx`) rồi thay
+`dataset/genaration/input_data/test_dataset.xlsx`; giữ tab `public` và `private`.
+Các tab backup được bỏ qua. `dataset_seed.xlsx` không phải nguồn của luồng này.
+
+Chạy từ root (public là mặc định):
+
+```bash
+uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set
+uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set --split public
+uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set
+uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set --split public
+```
+
+Workbook tab `public` và `private` tương ứng thư mục output cùng tên. Loader chỉ
+xuất public mặc định; private phải chọn rõ `--split private`. Private hiện không
+hợp lệ, và lỗi của split được chọn không được tự bỏ qua. Validator mặc định kiểm
+tra cả hai split; `--split` giới hạn phạm vi. Nạp lại cần workbook đầy đủ và thay
+snapshot scenario trong split đã chọn (nhận case thêm/sửa/xóa), không append delta;
+split còn lại được giữ nguyên.
+
+Các dòng Excel được nhóm theo `scenario_id` thành `calls` có `call_n` liên tục
+1–3. `customer_id` nối CRM; khách mới có thể có `customer_phone`, `customer_name`,
+`honorific` tường minh trong nguồn mà không cần thêm CRM. Cột JSON có cấu trúc
+giữ kiểu JSON lồng nhau. Ngày Excel thành ISO date, kể cả hệ ngày 1904.
+`expected_outcome` được bỏ nếu ô trống; nếu có phải là chuỗi outcome BTC canonical
+(null trong JSON output không hợp lệ). Facebook/Zalo được chuẩn hóa channel canonical.
+Ghi chú `test_notes` có thể khác nhau giữa các phiên: loader giữ đủ nội dung,
+gắn nhãn `call_n` và gom vào `notes` cấp scenario theo thứ tự cuộc gọi.
+
+Validator kiểm tra định dạng BTC từ `dataset/btc/schemas/scenario_format.md`,
+tool contract và mẫu BTC: JSON/types, duplicate keys/nonfinite values, ID trùng,
+`call_1..call_3` liên tục và tên tool hợp lệ. `expected_outcome`, `channel` và
+các field cuộc gọi khác chỉ bắt buộc khi contract/mẫu yêu cầu; không bắt mọi
+call có outcome. `args_match` là subset tool arguments, còn `facts_established` và
+`ground_truth_facts` là object mở. Kiểm tra định dạng không chứng minh giá,
+tồn kho hay trạng thái backend/đơn hàng và không reset memory. Facts là ground
+truth evaluator/simulator, không được tự đưa vào memory của agent. Test set này
+khác conversation/ASR. Ba file production của luồng: `dataset/genaration/load_test_set.py`,
+`scripts/load_test_set.py`, `scripts/validate_test_set.py`. BTC README nhắc
+`dataset/btc/eval/validate_scenarios.py`, nhưng file đó hiện không có trong checkout.
+
+Đã chạy CLI trên Excel hiện tại: **public 51 scenario / 68 cuộc gọi**, validator
+đọc output thành công; private chưa nạp (thư mục rỗng không có nghĩa đã kiểm
+dữ liệu private). Hướng dẫn mapping và nguồn:
+[README generation](dataset/genaration/README.md#nạp-bộ-test-scenario-từ-excel).
+
 Handoff/retrieval có node trong graph nhưng chỉ báo `not_configured`; không có backend, service hooks hoặc memory persistence.
 
 ## Cấu hình model cho LiteLLM
