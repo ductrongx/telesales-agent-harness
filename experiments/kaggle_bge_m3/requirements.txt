@@ -1,6 +1,0 @@
-# Preserve Kaggle's CUDA-enabled torch and NumPy. Do not install CPU torch.
-transformers==4.57.6
-huggingface-hub==0.36.2
-tokenizers==0.22.2
-safetensors>=0.4.3,<1
-sentencepiece>=0.2,<1

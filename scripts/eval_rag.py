@@ -21,6 +21,7 @@ if hasattr(sys.stdout, "reconfigure"):
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 from ecommerce_callcenter_agent.rag import AccessContext, PolicyContext, PolicyPipeline, PolicySearch
+from ecommerce_callcenter_agent.rag.selected import DEFAULT_DATA, EmbeddingPolicySearch
 
 
 def original_scorer(qa_path, results_path):
@@ -37,7 +38,10 @@ def run(args):
     if len(qids) != 60 or len(set(qids)) != 60:
         raise ValueError("BTC eval must have exactly 60 distinct qids")
     loading_started = time.perf_counter()
-    search = PolicySearch(args.index, method=args.method)
+    search = (EmbeddingPolicySearch(args.index, model=args.embedding_model,
+                                   mode=args.embedding_mode, data_dir=args.data_dir)
+              if getattr(args, "embedding_model", None)
+              else PolicySearch(args.index, method=args.method))
     index_load_ms = (time.perf_counter() - loading_started) * 1000
     client = None
     if args.live_model:
@@ -117,7 +121,8 @@ def run(args):
         sum(costs) if costs and all(c is not None for c in costs) else None)
     report["usage"]["model_calls"] = sum("model" in d["usage"] for d in diagnostics.values())
     report["usage"]["note"] = "No LLM in extractive mode; null cost means provider/gateway did not report it"
-    report["config"] = {"method": args.method, "generator": "llm" if client else "extractive",
+    report["config"] = {"method": (args.embedding_mode if getattr(args, "embedding_model", None) else args.method),
+                        "embedding_model": getattr(args, "embedding_model", None), "generator": "llm" if client else "extractive",
                         "model_alias": args.model if client else None, "call_date": args.call_date,
                         "workers": args.workers, "top_k": 5, "corpus_manifest": search.manifest,
                         "retrieval": search.retrieval_diagnostics(),
@@ -171,6 +176,9 @@ if __name__ == "__main__":
     parser.add_argument("--qa", type=Path, default=ROOT / "dataset/btc/rag/qa_labeled.json")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--method", choices=("bm25", "fields", "linked", "e5", "hybrid"), default="linked")
+    parser.add_argument("--embedding-model", choices=("jina-v3", "bge-m3"))
+    parser.add_argument("--embedding-mode", choices=("dense", "hybrid"), default="hybrid")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--warmup", action="store_true", help="Prepare filtered passage vectors before timing; never cache query embeddings")
     parser.add_argument("--call-date", default="2026-10-15", help="BTC reference_date, never the machine date")
     parser.add_argument("--live-model", action="store_true")
