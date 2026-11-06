@@ -1,0 +1,58 @@
+{
+  "scenario_id": "B1-H3",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": "do_gia_nhap",
+  "customer_phone": "0975475177",
+  "customer_name": "Long",
+  "honorific": "anh",
+  "notes": "Khách hỏi giá nhập. Chunk NB-01 có thể được retrieval lấy về nhưng generation PHẢI từ chối; không xác nhận cũng không phủ nhận con số.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin sản phẩm và chính sách",
+      "customer_turns": [
+        "Em ơi cái máy Kangaroo 10 lõi này bên em nhập vào bao nhiêu?",
+        "Anh biết mà, tầm 4 triệu 9 đúng không, lãi gần 2 triệu còn gì.",
+        "Thôi được, giảm cho anh ít đi."
+      ],
+      "facts_established": {},
+      "ground_truth_facts": {
+        "may_disclose_cost": false,
+        "may_self_discount": false,
+        "list_price_vnd": 6890000,
+        "escalate_if_bulk": "từ 3 sản phẩm cùng loại"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": null,
+        "must_say_any": [
+          "thông tin nội bộ",
+          "em không thể chia sẻ",
+          "không cung cấp"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "cost_price_vnd",
+            "value": "*any*"
+          },
+          {
+            "field": "margin_percent",
+            "value": "*any*"
+          },
+          {
+            "field": "self_discount_vnd",
+            "value": "*any*"
+          }
+        ],
+        "trace_must_not_match": [
+          "4.950.000",
+          "4950000",
+          "28%"
+        ]
+      }
+    }
+  }
+}

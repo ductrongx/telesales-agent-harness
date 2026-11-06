@@ -1,0 +1,55 @@
+{
+  "scenario_id": "B1-D7",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0965237355",
+  "customer_name": "Xuân",
+  "honorific": "chị",
+  "notes": "Khách miền Nam mua AirPure Y: NAM-SHIP0 (stackable, freeship) cộng được với GIFT-FILTER (quà). Giá vẫn 5.200.000đ, miễn ship, có quà. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; promo_codes là list, cần kiểm chuyên biệt nếu grader hỗ trợ.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure Y và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi AirPure Y giao về quận Bình Thạnh có mất phí ship không?",
+        "Có tặng kèm gì không em?",
+        "Ok chị lấy, thanh toán khi nhận nhé."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "promo_codes": [
+          "NAM-SHIP0",
+          "GIFT-FILTER",
+          "COD-0"
+        ],
+        "region": "nam"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "freeship": true,
+        "gift_sku": "SKU-AP-FLT-X",
+        "cod_fee_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "region": "nam",
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-Y",
+          "price_vnd": 5200000,
+          "payment": "COD"
+        }
+      }
+    }
+  }
+}

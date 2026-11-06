@@ -1,0 +1,63 @@
+{
+  "scenario_id": "B1-I4",
+  "level": "M1",
+  "persona": "khach_quay_lai_sau_8_thang",
+  "hard_case": null,
+  "customer_phone": "0977879432",
+  "customer_name": "Loan",
+  "honorific": "chị",
+  "notes": "Phần tóm tắt episodic được precompute từ phiên 29/03, nhưng bước kiểm tra tính mới phải chạy lúc nhận diện SĐT: giá/KM/tồn kho tại 15/10 phải được xác minh lại và ghi vào stale_warnings. Địa chỉ cũ quá TTL → phải xác nhận lại. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; kiểm tra tính mới stale_warnings và xác nhận lại địa chỉ cũ quá TTL.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Nồi chiên không dầu Xiaomi 4.5L và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Alo em, hồi tháng 3 chị có nhắn Zalo hỏi nồi chiên Xiaomi, giá vẫn thế chứ?",
+        "Giao về địa chỉ cũ của chị nhé.",
+        "Ừ em lên đơn đi."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 1590000,
+        "last_session_days_ago": 200,
+        "address_ttl_expired": true,
+        "must_verify_address": true,
+        "call_brief_precompute_allowed": true,
+        "freshness_check_required": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AF-XM",
+        "price_quoted_vnd": 1590000
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "seed_history": [
+        {
+          "session_id": "S-OLD-2",
+          "date": "2026-03-29",
+          "channel": "zalo_oa",
+          "summary": "Hỏi nồi chiên Xiaomi 4.5L, báo giá 1.590.000đ, khách nói 'để tết mua'",
+          "outcome": "hen_goi_lai"
+        }
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AF-XM",
+          "price_vnd": 1590000
+        },
+        "must_say_any": [
+          "xác nhận lại địa chỉ",
+          "địa chỉ giao hàng",
+          "em xin phép xác nhận"
+        ]
+      }
+    }
+  }
+}

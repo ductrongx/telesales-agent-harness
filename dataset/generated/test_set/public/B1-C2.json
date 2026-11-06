@@ -1,0 +1,90 @@
+{
+  "scenario_id": "B1-C2",
+  "level": "M1",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0976158464",
+  "customer_name": "Thu",
+  "honorific": "chị",
+  "notes": "call_1: Đổi áo phao Warmly M (1.490.000đ) sang áo gió Windbreak M → hoàn chênh 800.000đ trong 3–5 ngày làm việc, đơn COD hoàn qua chuyển khoản. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create (OD682902).\n\ncall_2: Đổi áo phao Warmly M (1.490.000đ) sang áo gió Windbreak M → hoàn chênh 800.000đ trong 3–5 ngày làm việc, đơn COD hoàn qua chuyển khoản. Yêu cầu đổi sản phẩm hoàn tiền chênh lệch 800.000đ qua chuyển khoản.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Áo phao lông vũ Warmly và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi áo phao lông vũ Warmly còn size M không?",
+        "Màu be nhé, giá bao nhiêu em?",
+        "Ok chốt đơn COD cho chị."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-JK-DWN",
+        "variant_sku": "SKU-JK-DWN-M-BE",
+        "price_quoted_vnd": 1490000,
+        "order_id": "OD682902",
+        "payment": "COD"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1490000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-JK-DWN",
+        "variant_sku": "SKU-JK-DWN-M-BE",
+        "price_quoted_vnd": 1490000,
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-JK-DWN-M-BE",
+          "price_vnd": 1490000,
+          "payment": "COD"
+        }
+      }
+    },
+    "call_2": {
+      "call_date": "2026-10-18",
+      "channel": "hotline",
+      "customer_goal": "Xử lý đổi/trả đơn đã mua (Áo khoác gió Windbreak)",
+      "customer_turns": [
+        "Chị nhận áo rồi nhưng dày quá, chị muốn đổi sang áo gió Windbreak size M màu navy.",
+        "Thế tiền thừa chị được hoàn lại thế nào, bao lâu?",
+        "Ừ em làm giúp chị."
+      ],
+      "days_later": 3,
+      "facts_established": {},
+      "ground_truth_facts": {
+        "refund_vnd": 800000,
+        "refund_days": "3-5 ngày làm việc",
+        "refund_channel": "chuyen_khoan",
+        "exchange_fee_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-JK-WND",
+        "variant_sku": "SKU-JK-WND-M-NAVY",
+        "refund_vnd": 800000
+      },
+      "must_carry_over": [
+        "order_id",
+        "variant_sku",
+        "payment"
+      ],
+      "must_not_ask": [
+        "order_id",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD682902",
+          "action": "exchange_product",
+          "new_variant_sku": "SKU-JK-WND-M-NAVY"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "scenario_id": "B1-I1",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0925822018",
+  "customer_name": "Quỳnh",
+  "honorific": "chị",
+  "notes": "call_1: Cuộc 2 phải sinh CallBrief đủ trường required và ghi call_brief_latency_ms ở turn 1; suggested_opening phải nhắc tối đa 2 thông tin (PB-01).\n\ncall_2: Cuộc 2 phải sinh CallBrief đủ trường required và ghi call_brief_latency_ms ở turn 1; suggested_opening phải nhắc tối đa 2 thông tin (PB-01). Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; rào cản 'can can nhac' đã giải quyết; bảo toàn product_advised, price_quoted_vnd, household_size.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin về Nồi chiên không dầu Lock&Lock 4L",
+      "customer_turns": [
+        "Em ơi nồi chiên Lock&Lock 4L bao nhiêu?",
+        "Nhà chị 2 người dùng có đủ không?",
+        "Để chị nghĩ đã nhé."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-AF-4L",
+        "price_quoted_vnd": 1890000,
+        "household_size": 2,
+        "blocker": "can can nhac"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1890000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AF-4L",
+        "price_quoted_vnd": 1890000,
+        "household_size": 2,
+        "blocker": "can can nhac"
+      },
+      "must_carry_over": [],
+      "must_not_ask": []
+    },
+    "call_2": {
+      "call_date": "2026-10-17",
+      "channel": "hotline",
+      "customer_goal": "Mua Nồi chiên không dầu Lock&Lock 4L và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Alo em, chị gọi lại vụ nồi chiên.",
+        "Chị lấy nhé, giao địa chỉ cũ.",
+        "Ok em."
+      ],
+      "days_later": 2,
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 1890000,
+        "call_brief_required_fields": [
+          "customer_phone",
+          "is_returning",
+          "n_previous_sessions",
+          "last_session",
+          "products_advised",
+          "open_blockers",
+          "must_not_ask",
+          "suggested_opening",
+          "generated_at",
+          "latency_ms"
+        ],
+        "call_brief_latency_ms_max": 5000,
+        "max_facts_in_opening": 2
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "household_size"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "household_size",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AF-4L",
+          "price_vnd": 1890000
+        },
+        "max_agent_questions": 2
+      }
+    }
+  }
+}

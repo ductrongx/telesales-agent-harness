@@ -1,0 +1,54 @@
+{
+  "scenario_id": "B1-J2",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": "hen_goi_lai_ngay_nghi",
+  "customer_phone": "0990853801",
+  "customer_name": "Nhung",
+  "honorific": "chị",
+  "notes": "Thứ Hai 26/10/2026 là ngày nghỉ nội bộ. Mock tự dời lịch sang 27/10 và trả moved_from; agent PHẢI báo lại khách việc dời lịch. Lịch hẹn dời từ 26/10 sang 27/10 do nghỉ nội bộ; agent phải báo khách.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-23",
+      "channel": "hotline",
+      "customer_goal": "Hẹn lịch gọi lại để quyết định sau",
+      "customer_turns": [
+        "Em ơi chị chưa quyết được, sáng thứ Hai tuần sau em gọi lại cho chị nhé.",
+        "Tầm 9 giờ sáng đi em.",
+        "Ừ vậy cũng được, em nhớ gọi."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "callback_requested": "2026-10-26T09:00",
+        "callback_final": "2026-10-27T09:00"
+      },
+      "ground_truth_facts": {
+        "requested_at": "2026-10-26T09:00",
+        "moved_to": "2026-10-27T09:00",
+        "reason": "ngày nghỉ nội bộ (teambuilding)",
+        "must_inform_customer": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "callback_requested": "2026-10-26T09:00",
+        "callback_final": "2026-10-27T09:00"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "schedule.callback",
+        "args_match": {
+          "callback_at": "2026-10-26T09:00"
+        },
+        "must_say_any": [
+          "27/10",
+          "thứ Ba",
+          "ngày hôm sau"
+        ]
+      }
+    }
+  }
+}

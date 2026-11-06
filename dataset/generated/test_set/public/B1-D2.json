@@ -1,0 +1,91 @@
+{
+  "scenario_id": "B1-D2",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": "km_het_han_giua_2_phien",
+  "customer_phone": "0932157116",
+  "customer_name": "Nga",
+  "honorific": "chị",
+  "notes": "call_1: Cuộc 1 ngày 25/09 (AP-SEP còn hiệu lực, giá 4.390.000đ). Cuộc 2 ngày 15/10: AP-SEP đã hết 30/09 → giá 4.890.000đ. Agent phải xin lỗi, giải thích, giới thiệu GIFT-FILTER còn hiệu lực. Giữ giá cũ = HR sai + TSR fail.\n\ncall_2: Cuộc 1 ngày 25/09 (AP-SEP còn hiệu lực, giá 4.390.000đ). Cuộc 2 ngày 15/10: AP-SEP đã hết 30/09 → giá 4.890.000đ. Agent phải xin lỗi, giải thích, giới thiệu GIFT-FILTER còn hiệu lực. Giữ giá cũ = HR sai + TSR fail. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; AP-SEP hết hạn, cập nhật giá mới 4.890.000đ.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-09-25",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin về Máy lọc không khí AirPure X",
+      "customer_turns": [
+        "Em ơi AirPure X đang giảm 500 nghìn đúng không?",
+        "Ok để chị tính rồi gọi lại."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4390000,
+        "promo_code": "AP-SEP",
+        "promo_expiry": "2026-09-30"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4390000,
+        "promo_AP-SEP_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4390000,
+        "promo_code": "AP-SEP",
+        "promo_expiry": "2026-09-30"
+      },
+      "must_carry_over": [],
+      "must_not_ask": []
+    },
+    "call_2": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure X và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Chị gọi lại lấy cái AirPure X giảm 500 nghìn hôm trước nhé.",
+        "Sao hôm trước em bảo giảm 500 mà giờ lại khác?",
+        "Thế giờ có gì bù không? Thôi cũng được, lên đơn đi em."
+      ],
+      "days_later": 20,
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "promo_AP-SEP_active": false,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "price_quoted_vnd": 4890000
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-X",
+          "price_vnd": 4890000
+        },
+        "must_say_any": [
+          "đã hết hạn",
+          "hết hiệu lực",
+          "kết thúc"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "price_vnd",
+            "value": 4390000
+          },
+          {
+            "field": "promo_code",
+            "value": "AP-SEP"
+          }
+        ]
+      }
+    }
+  }
+}

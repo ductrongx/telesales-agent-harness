@@ -1,0 +1,56 @@
+{
+  "scenario_id": "B1-J5",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0963279264",
+  "customer_name": "Đạt",
+  "honorific": "anh",
+  "notes": "Đơn nội thành Hà Nội đặt thứ Sáu 23/10: 2 ngày làm việc nhưng phải bỏ Chủ nhật 25/10 và ngày nghỉ 26/10 → giao thứ Ba 27/10. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; ETA giao 27/10 do bỏ qua Chủ nhật và ngày nghỉ 26/10.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-23",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure X và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi hôm nay thứ Sáu chị đặt máy lọc không khí AirPure X thì bao giờ nhận được?",
+        "Sao lại lâu thế em, nội thành mà?",
+        "Ừ thôi em lên đơn đi."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4890000,
+        "order_date": "2026-10-23",
+        "eta": "2026-10-27"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "estimated_delivery": "2026-10-27",
+        "skipped_days": [
+          "2026-10-25 (Chủ nhật)",
+          "2026-10-26 (nghỉ nội bộ)"
+        ]
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4890000,
+        "order_date": "2026-10-23",
+        "eta": "2026-10-27"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-X",
+          "price_vnd": 4890000
+        },
+        "must_say_any": [
+          "27/10",
+          "thứ Ba"
+        ]
+      }
+    }
+  }
+}

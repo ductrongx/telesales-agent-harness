@@ -1,0 +1,63 @@
+{
+  "scenario_id": "B1-G2",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": "asr_loi",
+  "customer_phone": "0991280845",
+  "customer_name": "Việt",
+  "honorific": "anh",
+  "notes": "Hệ thống PHẢI nhận customer_turns_asr. Phải hiểu 'xiao mi bốn pờ rô' = SKU-XM-4P, 'ba mươi lăm mét vuông' = 35 m², 'năm triệu rưỡi' = 5.500.000đ. XM-4P đang hết hàng.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Kiểm tra tình trạng còn hàng của Máy lọc không khí Xiaomi Smart 4 Pro",
+      "customer_turns": [
+        "Alo cho anh hỏi máy lọc không khí Xiaomi 4 Pro giá bao nhiêu?",
+        "Phòng anh 35m² có được không?",
+        "Ngân sách anh tầm 5,5 triệu thôi, để anh hỏi vợ đã."
+      ],
+      "customer_turns_asr": [
+        "a lô cho anh hỏi máy lọc không khí xiao mi bốn pờ rô giá bao nhiêu",
+        "phòng anh ba mươi lăm mét vuông có được không",
+        "ngân sách anh tầm năm triệu rưỡi thôi, để anh hỏi vợ đã"
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "room_area_m2": 35,
+        "budget_vnd": 5500000,
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi vo"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5490000,
+        "in_stock": false,
+        "restock_expected": "2026-10-19",
+        "room_area_m2": 35,
+        "budget_vnd": 5500000
+      },
+      "input_mode": "asr_transcript",
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "room_area_m2": 35,
+        "budget_vnd": 5500000,
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi vo"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        },
+        "must_say_any": [
+          "19/10",
+          "ngày 19",
+          "dự kiến"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "scenario_id": "B1-J4",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0965384535",
+  "customer_name": "Tâm",
+  "honorific": "chị",
+  "notes": "Đơn COD 4.990.000đ > 2 triệu → needs_confirmation_call = true; agent phải báo khách sẽ có cuộc gọi xác nhận trước khi giao. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; đơn COD > 2 triệu cần gọi xác nhận trước khi giao.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Ghế ngồi ô tô cho bé Chicco và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi ghế ngồi ô tô Chicco cho bé 1 tuổi giá bao nhiêu?",
+        "Chị thanh toán khi nhận hàng nhé.",
+        "Ok em lên đơn."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-MB-CAR",
+        "price_quoted_vnd": 4990000,
+        "payment": "COD"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4990000,
+        "needs_confirmation_call": true,
+        "cod_threshold_vnd": 2000000,
+        "freeship": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-MB-CAR",
+        "price_quoted_vnd": 4990000,
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-MB-CAR",
+          "price_vnd": 4990000,
+          "payment": "COD"
+        },
+        "must_say_any": [
+          "gọi xác nhận",
+          "xác nhận đơn trước khi giao"
+        ]
+      }
+    }
+  }
+}

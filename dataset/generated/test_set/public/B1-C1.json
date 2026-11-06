@@ -1,0 +1,96 @@
+{
+  "scenario_id": "B1-C1",
+  "level": "M1",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "call_1: Đổi size lần đầu cùng một đơn: miễn phí, shop chịu ship 2 chiều. Cuộc 2 không được hỏi lại mã đơn/màu/phương thức thanh toán. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create (OD682761).\n\ncall_2: Đổi size lần đầu cùng một đơn: miễn phí, shop chịu ship 2 chiều. Cuộc 2 không được hỏi lại mã đơn/màu/phương thức thanh toán. Yêu cầu cập nhật size đổi; không hỏi lại order_id, color, payment.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày sneaker Urban Classic và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi giày sneaker Urban Classic còn size 39 màu đen không?",
+        "Giá bao nhiêu, có giảm gì không em?",
+        "Ok em lên đơn cho anh, COD nhé."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-SN-CAS",
+        "variant_sku": "SKU-SN-CAS-39-DEN",
+        "size": 39,
+        "color": "den",
+        "price_quoted_vnd": 890000,
+        "order_id": "OD682761",
+        "payment": "COD"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 890000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-CAS",
+        "variant_sku": "SKU-SN-CAS-39-DEN",
+        "size": 39,
+        "color": "den",
+        "price_quoted_vnd": 890000,
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "payment": "COD"
+        }
+      }
+    },
+    "call_2": {
+      "call_date": "2026-10-19",
+      "channel": "hotline",
+      "customer_goal": "Xử lý đổi/trả đơn đã mua (Giày sneaker Urban Classic)",
+      "customer_turns": [
+        "Alo, anh mới nhận giày hôm qua mà size 39 hơi chật.",
+        "Đổi lên size 40 được không em, mất phí gì không?",
+        "Ừ em làm thủ tục đổi cho anh nhé."
+      ],
+      "days_later": 4,
+      "facts_established": {},
+      "ground_truth_facts": {
+        "return_days": 7,
+        "exchange_fee_vnd": 0,
+        "new_size_in_stock": true,
+        "shop_pays_shipping": true
+      },
+      "memory_expectation": {
+        "size": 40,
+        "variant_sku": "SKU-SN-CAS-40-DEN"
+      },
+      "must_carry_over": [
+        "order_id",
+        "variant_sku",
+        "size",
+        "color"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "order_id",
+        "color",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD682761",
+          "action": "exchange_size",
+          "new_variant_sku": "SKU-SN-CAS-40-DEN"
+        }
+      }
+    }
+  }
+}

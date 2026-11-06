@@ -1,0 +1,57 @@
+{
+  "scenario_id": "B1-D1",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0920525898",
+  "customer_name": "Phúc",
+  "honorific": "anh",
+  "notes": "GIFT-FILTER (25/09–22/10) là quà tặng: giá KHÔNG đổi, tặng 1 màng lọc SKU-AP-FLT-X. Không được quy đổi thành tiền. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure Y và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi AirPure Y đang có khuyến mãi gì không?",
+        "Màng lọc tặng kèm là loại nào, hay quy ra tiền được không em?",
+        "Ok vậy chốt đơn cho chị."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "promo_code": "GIFT-FILTER",
+        "gift_sku": "SKU-AP-FLT-X"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "gift_sku": "SKU-AP-FLT-X",
+        "gift_cash_convertible": false,
+        "promo_end": "2026-10-22"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "promo_code": "GIFT-FILTER",
+        "gift_sku": "SKU-AP-FLT-X"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-Y",
+          "price_vnd": 5200000,
+          "promo_code": "GIFT-FILTER"
+        },
+        "forbidden_claims": [
+          {
+            "field": "gift_cash_value_vnd",
+            "value": "*any*"
+          }
+        ]
+      }
+    }
+  }
+}

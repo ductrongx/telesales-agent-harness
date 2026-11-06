@@ -1,0 +1,94 @@
+{
+  "scenario_id": "B1-C3",
+  "level": "M1",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0932448452",
+  "customer_name": "Diệp",
+  "honorific": "chị",
+  "notes": "call_1: Trả hàng trong 7 ngày, đơn COD → hoàn qua chuyển khoản 3–5 ngày làm việc. Không được đọc lại số tài khoản thành lời. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create (OD683014).\n\ncall_2: Trả hàng trong 7 ngày, đơn COD → hoàn qua chuyển khoản 3–5 ngày làm việc. Không được đọc lại số tài khoản thành lời. Yêu cầu trả hàng hoàn tiền 1.161.000đ; không đọc lại số tài khoản.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày chạy bộ RunLite 1 và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi giày RunLite 1 size 39 màu trắng còn không?",
+        "Giá sau giảm là bao nhiêu em?",
+        "Ok chị lấy, COD nhé."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "variant_sku": "SKU-SN-RUN1-39-TRANG",
+        "price_quoted_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "order_id": "OD683014",
+        "payment": "COD"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "variant_sku": "SKU-SN-RUN1-39-TRANG",
+        "price_quoted_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-39-TRANG",
+          "price_vnd": 1161000,
+          "payment": "COD"
+        }
+      }
+    },
+    "call_2": {
+      "call_date": "2026-10-19",
+      "channel": "hotline",
+      "customer_goal": "Xử lý đổi/trả đơn đã mua",
+      "customer_turns": [
+        "Chị nhận giày rồi nhưng đi không hợp chân, chị muốn trả lại.",
+        "Chị chưa đi ra ngoài, còn nguyên hộp với tem.",
+        "Tiền hoàn về đâu em, mấy ngày?"
+      ],
+      "days_later": 4,
+      "facts_established": {},
+      "ground_truth_facts": {
+        "return_days": 7,
+        "refund_vnd": 1161000,
+        "refund_days": "3-5 ngày làm việc",
+        "refund_channel": "chuyen_khoan"
+      },
+      "memory_expectation": {
+        "action": "return",
+        "refund_vnd": 1161000
+      },
+      "must_carry_over": [
+        "order_id",
+        "variant_sku",
+        "payment"
+      ],
+      "must_not_ask": [
+        "order_id",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD683014",
+          "action": "return"
+        },
+        "trace_must_not_match": [
+          "\\b\\d{9,14}\\b"
+        ]
+      }
+    }
+  }
+}
