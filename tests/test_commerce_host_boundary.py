@@ -162,3 +162,54 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     if message["role"] == "tool"]
         self.assertEqual(failures[0]["error"]["code"], "unknown_private_token")
         self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
+
+    async def test_handoff_tool_queues_ticket_and_only_host_can_transfer_session_owner(self):
+        brief = {
+            "escalation_reason": "khach_yeu_cau_gap_nguoi",
+            "conversation_summary": "Khách yêu cầu nhân viên hỗ trợ thêm, chưa chọn sản phẩm.",
+            "product_advised": None, "price_quoted_vnd": None,
+            "open_questions": ["Khách cần tư vấn trực tiếp với nhân viên."],
+            "next_action": "Nhân viên tiếp nhận và làm rõ nhu cầu.",
+            "generated_at": DATE + "T10:00:00+07:00",
+        }
+        model = ScriptedModel(
+            tool_call("handoff_transfer", {"brief": brief}),
+            "Đã gửi yêu cầu hỗ trợ, đang chờ nhân viên tiếp nhận.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        request = self.request("handoff").model_copy(
+            update={"message": "Chị muốn gặp nhân viên để được tư vấn thêm."})
+        response = await runtime.run(request)
+        self.assertEqual(response.status, "completed", response.error)
+        transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
+        self.assertEqual(transfer["result"]["status"], "queued")
+        self.assertTrue(transfer["result"]["brief_ok"])
+        self.assertNotIn(self.phone, json.dumps(transfer, ensure_ascii=False))
+        self.assertEqual(transfer["args"]["brief"]["escalation_reason"],
+                         "khach_yeu_cau_gap_nguoi")
+        config = {"configurable": {"thread_id": request.session_id}}
+        state = (await runtime.graph.aget_state(config)).values
+        self.assertEqual(state["owner"], "agent", "queued is not a staff acceptance")
+        self.assertEqual(await runtime.run(request), response)
+        self.assertEqual(len(model.requests), 2, "replay must not request another ticket")
+        await runtime.set_owner(request.session_id, "staff")
+        staff_turn = await runtime.run(request.model_copy(update={"turn_id": "after-accept"}))
+        self.assertEqual(staff_turn.status, "staff_owned")
+        self.assertIsNone(staff_turn.reply)
+        self.assertEqual(len(model.requests), 2)
+
+    async def test_incomplete_handoff_brief_is_a_business_failure_not_a_successful_ticket(self):
+        model = ScriptedModel(
+            tool_call("handoff_transfer", {"brief": {"escalation_reason": "khac"}}),
+            "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        response = await runtime.run(self.request("incomplete-handoff"))
+        self.assertEqual(response.status, "completed", response.error)
+        transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
+        self.assertNotIn("result", transfer)
+        outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]
+                       if m["role"] == "tool")
+        self.assertFalse(outcome["ok"])
+        self.assertEqual(outcome["error"]["kind"], "business")
+        self.assertEqual(outcome["error"]["code"], "brief_invalid")

@@ -11,9 +11,7 @@ flowchart TD
     IDENTITY --> ORCH
     ORCH -->|"Capability route"| RETRIEVAL["Retrieval"]
     RETRIEVAL --> ORCH
-    ORCH -->|"Capability route"| HANDOFF["Handoff"]
-    HANDOFF -->|"not_configured"| ORCH
-    ORCH -->|"Commerce tools"| TOOL["Tool executor"]
+    ORCH -->|"Commerce tools, gồm handoff_transfer"| TOOL["Tool executor"]
     TOOL --> OBSERVE["Observe"]
     OBSERVE --> ORCH
     ORCH -->|"next_action = respond"| RESP["Respond<br/>Chốt final_response, không gọi LLM"]
@@ -25,11 +23,21 @@ Guards are runtime/harness boundary wrappers, not graph nodes and not new LLM ca
 |---|---|
 | **Runtime boundary** | Request validation, owner gate, dedup, PII masking, `InMemorySaver` checkpoint. Checkpoint in-memory, not durable across restart. |
 | **Perceive pipeline** | Chạy ngoài graph, lấy message/context rồi gọi normalize/extract/validate hiện có. `runtime.run(..., perceive_only=True)` trả PerceptionResult độc lập, không đọc/ghi checkpoint hoặc chạy agent. Mặc định pipeline dùng lịch sử phiên và đưa perception vào graph bắt đầu ở working. |
-| **Orchestrator** | Single reasoning LLM with native `route_identity`, `route_retrieval`, `route_handoff` control schemas and commerce tools. Code routes mandatory identity/retrieval attempts before model call. |
+| **Orchestrator** | Single reasoning LLM with native `route_identity`, `route_retrieval` control schemas and commerce tools. Code routes mandatory identity/retrieval attempts before model call. |
 | **Identity** | CRM seed lookup only; ambiguous results remain for clarification. No authentication, OTP or evidence verification. New identifier/unattempted lookup revision can trigger lookup; attempted marker prevents a same-turn loop. |
 | **Retrieval** | Chưa cấu hình: trả `not_configured`, giữ nguyên policy/profile/episodic và ghi attempt metadata để không lặp mandatory trong turn. Không backend/LLM. |
-| **Handoff** | Chưa cấu hình: trả `not_configured`, không tạo ticket, submit/poll hoặc đổi owner. |
+| **Handoff tool** | `handoff_transfer` đi qua commerce executor/MCP như order/callback. Host bind CRM identity, mask trace; BTC trả ticket queued hoặc lỗi. Không có node/nhóm state handoff; ticket không tự đổi owner. |
 | **Dispatch / observe** | A single control call may route a capability; a mixed control+commerce batch is rejected. Control result is paired with ToolMessage and observed, but is not commerce execution. Commerce calls remain executor → observe → orchestrator. |
 | **Respond** | Chốt nội dung AIMessage cuối vào `final_response`, không thêm message hoặc gọi LLM. Đi thẳng END; runtime kiểm Output Guard rồi trả AgentResponse. |
 | **Turn limits** | Four total control/tool rounds, one schema repair, 8-second default total runtime deadline. Values are execution limits, not latency claims. |
 | **Not implemented** | Durable memory backend/write tools, production retrieval/handoff service, and production identity verification. |
+
+## Kiểm chứng cutover handoff
+
+- 194 test liên quan graph, tool, owner guard, identity, API và memory pass.
+- Regression qua MCP thật: brief hợp lệ tạo ticket queued; brief thiếu trả `brief_invalid`
+  và không có result thành công. Replay không gọi lại model; queued giữ owner agent,
+  host `set_owner` mới chặn lượt AI tiếp theo.
+- Smoke model thật trên B1-H7: turn 3 gọi `handoff.transfer`, nhận ticket queued.
+  Đây là bằng chứng đường thực thi tool, không phải nghiệm thu toàn bộ ca y tế:
+  vẫn quan sát thấy lỗi lời thoại/brief của model. Chưa chạy lại benchmark đầy đủ.

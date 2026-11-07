@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống
 
-> **Hiện trạng:** runtime chạy perceive pipeline ngoài graph rồi nối vào `working → summarise → orchestrator`, identity CRM và commerce tool loop, dùng `InMemorySaver`. `run(..., perceive_only=True)` trả PerceptionResult độc lập và không vào graph. Profile/episodic có thể đọc từ memory store được cấu hình; policy retrieval/handoff chưa được nối backend. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
+> **Hiện trạng:** runtime chạy perceive pipeline ngoài graph rồi nối vào `working → summarise → orchestrator`, identity CRM và commerce tool loop, dùng `InMemorySaver`. `run(..., perceive_only=True)` trả PerceptionResult độc lập, không vào graph. Memory store có thể cung cấp profile/episodic; policy retrieval chưa nối backend. Handoff là tool MCP, không còn node riêng. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
 
 ## 1. Sơ đồ tổng thể
 
@@ -23,8 +23,6 @@ flowchart TB
         O --> T["Tool executor"]
         T --> OB["Observe — code"]
         OB --> O
-        O --> HF["Handoff — code"]
-        HF -->|"not_configured"| O
         O -->|"Hỏi / trả lời"| RESP
     end
     O <-->|"Context masked / tool calls dùng ref"| LLM["LiteLLM → LLM API"]
@@ -35,14 +33,13 @@ flowchart TB
     T --> MC
     MC <-->|"stdio"| COMMERCE["mcp-commerce"]
     R -. "not_configured" .-> MEM["Không đọc backend"]
-    HF -. "not_configured" .-> HS["Không tạo ticket / đổi owner"]
     G -->|"PII-safe trace"| TR["JSONL"]
     EV["Runner full / baseline"] -->|"Cùng entrypoint"| G
     TR --> QA["Bộ chấm BTC + báo cáo"]
     QA --> IMP["Cải tiến có người duyệt"]
     IMP -->|"Bản được duyệt"| KB["KB / prompt có phiên bản"]
     KB --> G
-    API -->|"Coordinator owner updates"| HF
+    HOST["Host có quyền"] -->|"runtime.set_owner"| G
 ```
 
 | Thành phần | Trách nhiệm và ranh giới |
@@ -55,11 +52,12 @@ flowchart TB
 | mcp-memory | Chưa tích hợp; không có service hook hoặc memory write tools. |
 | mcp-commerce | Commerce MCP thật bọc BTC reference tools; CRM lookup trusted. |
 | Retrieval node | Trả `not_configured`, giữ nguyên policy/profile/episodic; chỉ ghi attempt metadata để mandatory routing không lặp. Không gọi backend hoặc LLM. |
-| Identity / handoff nodes | Identity chỉ lookup CRM seed, giữ ambiguous để hỏi thêm định danh. Handoff trả `not_configured`, không tạo ticket, không đổi owner và không thực hiện submit/poll. |
+| Identity node | Chỉ lookup CRM seed, giữ ambiguous để hỏi thêm định danh; không phải authentication. |
+| Handoff tool | `handoff_transfer` qua commerce executor/MCP; trả ticket hoặc lỗi thật. Không có node hoặc nhóm state handoff, không tự đổi owner khi queued. |
 | Working state / checkpoint | Current runtime uses `InMemorySaver` by session_id; state/checkpoint is not durable and does not restore mock commerce RAM. |
 | Eval / cải tiến | Trace từ lượt thực tế; chấm full/baseline, tổng hợp lỗi/knowledge gap và đưa thay đổi vào quy trình duyệt ngoài luồng tư vấn. |
 
-**Triển khai hiện tại:** commerce MCP, harness và checkpoint `InMemorySaver`. Retrieval/handoff chưa cấu hình, không có backend hay service hooks. Các thành phần memory dài hạn, ASR/UI/API production và bàn giao nghiệp vụ là mục tiêu, không được khẳng định đã triển khai.
+**Triển khai hiện tại:** commerce MCP gồm handoff ticket BTC, harness và checkpoint `InMemorySaver`; memory store được inject tùy cấu hình. Handoff hàng chờ, sale accept và chat giữa khách/nhân viên chưa được triển khai; không đồng nhất các phần đó với ticket mock.
 
 ## 2. Mô hình dữ liệu và bộ nhớ
 
@@ -73,7 +71,7 @@ flowchart TB
 
 ### 2.1. Working memory — state và checkpoint
 
-Harness xử lý `AgentState` trên RAM với LangGraph `InMemorySaver` theo `thread_id = session_id`. Common wrapper kiểm Action Guard trước node và Result Guard trước khi reducer/checkpoint nhận partial update. Identity/orchestration/tool loop đã chạy; retrieval/handoff hiện báo `not_configured`, không có backend memory hoặc service hooks.
+Harness xử lý `AgentState` trên RAM với LangGraph `InMemorySaver` theo `thread_id = session_id`. Common wrapper kiểm Action Guard trước node và Result Guard trước khi reducer/checkpoint nhận partial update. Identity/orchestration/tool loop đã chạy; handoff dùng commerce MCP executor, không có capability node hoặc state group riêng.
 ```text
 AgentState
 ├── session_id, turn_id, channel, call_date
@@ -101,16 +99,15 @@ AgentState
 ├── profile_update: {patch, source_turn_id, status} | null
 ├── cart: list[{line_id, sku, qty}]
 ├── quote_snapshot: {cart_snapshot, quotes, quoted_on, source_tool_call_ids} | null
-├── handoff: {status, reason, ticket_ref}
 ├── tool_calls: list[{name: str, args: object, result?: JSON value}]
 └── turn_results: dict[turn_id, {fingerprint, response}]
 ```
 
 Nhánh kết thúc graph là `orchestrator → respond → END`. Respond chốt text AIMessage hiện có vào `final_response`, không gọi model hay quay lại orchestrator. Runtime lấy field này qua Output Guard rồi đóng gói AgentResponse; END không tạo hoặc xử lý response.
 
-`orchestration.next_action` uses `identity | retrieval | tools | handoff | respond | null`; `identity_attempted_for_turn_id` prevents a same-turn mandatory lookup loop. `retrieval_context.status` records policy attempt per turn, episodic attempt scope, profile attempt per turn, and errors; it is distinct from populated items/data. Missing or failed service attempts do not masquerade as successful context. `task` is node input, not a business conclusion. Control actions route the graph and are not commerce operations.
+`orchestration.next_action` uses `identity | retrieval | tools | respond | null`; `identity_attempted_for_turn_id` prevents a same-turn mandatory lookup loop. `retrieval_context.status` records attempts per turn/scope and errors, distinct from populated context. Control actions route identity/retrieval; handoff is a commerce operation recorded in `tool_calls` and tool messages.
 
-Identity revisions track lookup inputs, not verification. The current graph dispatches mandatory identity when a new identifier is supplied or a revision has not been attempted. Handoff status shape is `none | requested | queued | accepted | failed | cancelled`, with `reason` and `ticket_ref`.
+Identity revisions track lookup inputs, not verification. Mandatory identity runs for a new identifier or an unattempted revision. Handoff ticket state is a tool result, not a graph field. Queue/assignment lifecycle belongs to a future application conversation service; host owner updates remain independent.
 
 **Identity chỉ lookup:** một hồ sơ khớp thì ghi customer_ref và resolved; nhiều hồ sơ thì giữ toàn bộ kết quả CRM đã mask trong `matches`, customer_ref vẫn null. Orchestrator hỏi định danh bổ sung; khi khách cung cấp định danh lookup mới, code route identity lại. Runtime hiện không tự chốt candidate từ một câu xác nhận chung chung; nhánh chọn hồ sơ bằng câu trả lời phân biệt cần contract riêng. Không thêm verify/evidence gate vào identity.
 
@@ -130,7 +127,7 @@ Identity revisions track lookup inputs, not verification. The current graph disp
 | `channel`, `call_date` | Metadata request/scenario | Code gán; dùng ngày nghiệp vụ, không tự lấy ngày máy thay scenario. |
 | `identity` | SĐT/Facebook ID/Zalo ID và kết quả CRM seed | Identity node ghi identifiers, matches đã mask, trạng thái và lookup revision. Một hồ sơ thì resolved; nhiều hồ sơ thì ambiguous để orchestrator điều phối làm rõ và code áp dụng customer_ref đã chốt. Không verify/check evidence; chưa chốt thì không load profile/episodic của các ứng viên. |
 | `owner`, `version` | Khởi tạo phiên và khi nhận/bàn giao quyền | Code giữ owner; tăng version sau cập nhật được chấp nhận. Serialize cập nhật, kiểm owner/version trước khi áp dụng kết quả hoặc gửi phản hồi. |
-| `stage` | Sau khi hiểu lượt và quan sát kết quả | LLM đề xuất, code kiểm điều kiện; stage giữ qua nhiều turn, không đổi chỉ vì intent đổi. S1–S6/H1 là giai đoạn nghiệp vụ; handoff dùng state riêng và owner, không thêm stage. |
+| `stage` | Sau khi hiểu lượt và quan sát kết quả | S1–S6/H1 là giai đoạn nghiệp vụ, không phải quyền sở hữu phiên. Handoff là tool; chỉ host đổi owner khi tiếp quản. |
 | `messages` | Nhận lời khách, phản hồi LLM, kết quả tool | Code/node thêm message bằng reducer `add_messages`. Giữ cặp tool call/result hợp lệ khi chọn hoặc rút gọn lịch sử. |
 | `conversation_summary` | Khi lịch sử vượt ngân sách context | LLM đề xuất tóm tắt, code cập nhật trước khi rút gọn messages; giữ việc đang chờ, không dùng summary thay bằng chứng tool. |
 | `perception` | Mỗi turn, từ message và ngữ cảnh gần nhất | Perceive trích intent/entities/điểm chưa chắc; code validate rồi thay cả nhóm. Entity chưa đồng nghĩa khách đã xác nhận hay nghiệp vụ đã thành công. |
@@ -141,7 +138,6 @@ Identity revisions track lookup inputs, not verification. The current graph disp
 | `pending_items` | Phát hiện thiếu/mâu thuẫn hoặc gửi câu hỏi xác nhận | LLM đề xuất, code thêm/cập nhật theo ID; giải quyết xong thì xóa. Xác nhận phải gắn đúng đối tượng/giá trị, không giữ xác nhận cũ khi đối tượng thay đổi. |
 | `cart` | Khách chọn/đổi SKU hoặc số lượng | LLM đề xuất, code kiểm SKU/qty rồi cập nhật đúng dòng. Đây là lựa chọn hiện hành, không chứng minh đã tạo đơn. |
 | `quote_snapshot` | Tool trả báo giá cho giỏ hiện tại | Code lấy từ tool, giữ nguồn và điều kiện; đổi SKU/qty/điều kiện thì vô hiệu quote không còn khớp, lấy lại khi cần. `source_tool_call_ids` tham chiếu ID trong messages LangGraph, không thêm ID vào bản ghi trace BTC. |
-| `handoff` | Khách yêu cầu, policy bắt buộc hoặc kết quả tiếp nhận từ API | Handoff node quản lý `none / requested / queued / accepted / failed / cancelled`, reason và ticket ref. Không tạo ticket trùng khi đang queued; chỉ accepted mới đổi owner. Chờ/lỗi trả kết quả về orchestrator; accepted kết thúc lượt staff-owned, không phát thêm lời AI. |
 | `tool_calls` | Mỗi tool thực sự được gọi trong lượt hiện tại | Executor ghi `name`, `args` đã validate trước khi gọi; bổ sung `result` khi có kết quả. Reset `[]` đầu turn, giữ qua các vòng tool trong cùng turn; xuất vào trace trước khi reset. Code ghép kết quả đúng lần gọi bằng ID runtime, không ghép chỉ theo tên tool. |
 
 **Chuẩn BTC:** `tool_calls` theo [trace_log.schema.json](../dataset/btc/schemas/trace_log.schema.json), mỗi item bắt buộc `name: string`, `args: object`; `result` tùy chọn, nhận mọi giá trị JSON. Không dùng map `tool_evidence`, không thêm `turn_id`, `tool_call_id`, `status` hay `error` ở cấp item. Turn nằm ở dòng trace; ID và trạng thái thực thi do runtime/messages quản lý. Tool chạy đồng thời phải gom kết quả theo đúng lần gọi, không ghi đè danh sách của nhau.
@@ -213,7 +209,7 @@ Khi đóng phiên hiện tại, tóm tắt diễn biến, kết quả có tool x
   | Result | Sanitize message results/state patch của node trước LangGraph checkpoint; tool-boundary trace được sanitize trước khi giữ/trao cho luồng cancellation. | Common harness wrapper sau node return, trước checkpoint; tool boundary cho trace cancellation. Không tuyên bố field-ownership hay strict patch-schema validator. |
   | Output | Kiểm runtime owner/epoch/version hiện hành và PII trong final text trước khi gửi. | Runtime final response boundary; kết quả AI hết quyền không phát ra. |
 
-  Đây là phân lớp enforcement hiện hữu/được tập trung hóa, không bổ sung graph guard nodes, model calls hay business policy. Tool backend result schema validation vẫn thuộc MCP client; không có universal result/patch schema validator. Identity chỉ CRM lookup; không authentication. Không có full output claim verification, content moderation, prompt-injection classifier hoặc guard nghiệp vụ mới cho thao tác ghi. Retrieval/handoff tiếp tục `not_configured`.
+  Các guards không bổ sung model calls. MCP client phân loại lỗi tool; host bind định danh và kiểm quyền truy cập đơn. Identity vẫn chỉ CRM lookup, không authentication. Chưa có universal result/patch schema validator, full output claim verification, content moderation hay prompt-injection classifier. Handoff tool đã tạo được ticket BTC; đây không phải workflow tiếp quản của nhân viên.
 
   Result Guard phân biệt metadata protocol với dữ liệu nghiệp vụ: giữ nguyên `tool_outcomes[].id/name`, `task.call_id/action`, message call IDs và tên tool trong trace. Chỉ mask arguments, payload và trace args/result. Không miễn mask toàn cục cho mọi field tên `id`: ID nằm trong payload nghiệp vụ vẫn bị lọc theo quy tắc PII, kể cả giống hệt correlation ID.
 - **Đổi người / đổi kênh:** khi khách đổi người hoặc định danh thay đổi, runtime gỡ customer context không còn đúng scope trước model call tiếp theo và cập nhật lookup input; không để dữ liệu khách cũ lẫn sang khách mới. Serialize memory updates theo customer; kiểm owner/version trước thực thi và gửi để tránh AI và nhân viên cùng trả lời. Không có bước thu hồi/cấp verification evidence trong identity.

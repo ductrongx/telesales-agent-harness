@@ -11,25 +11,9 @@ CONFIG = {"configurable": {"thread_id": "loop"}}
 
 
 class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_unavailable_handoff_is_paired_and_does_not_transfer_owner(self):
-        model = Model(call("route_handoff", {"reason": "Khách cần nhân viên"}), "Chưa chuyển được.")
-        runtime = AgentRuntime(model)
-        response = await runtime.run(request())
-        self.assertEqual(response.status, "completed")
-        self.assertEqual(response.stop_reason, "tool_error")
-        state = (await runtime.graph.aget_state(CONFIG)).values
-        self.assertEqual(state["owner"], "agent")
-        self.assertEqual(state["handoff"]["status"], "failed")
-        history = model.requests[-1]["messages"]
-        issued = [c["id"] for m in history for c in m.get("tool_calls", [])]
-        paired = [m["tool_call_id"] for m in history if m["role"] == "tool"]
-        self.assertEqual(issued, paired)
-        self.assertFalse(json.loads(next(m["content"] for m in history if m["role"] == "tool"))["ok"])
-        self.assertEqual(state["handoff"]["reason"], "not_configured")
-        self.assertIsNone(state["handoff"]["ticket_ref"])
 
     async def test_mixed_control_batch_has_no_partial_side_effects(self):
-        batch = call("route_handoff", {"reason": "help"})
+        batch = call("route_retrieval", {"reason": "help"})
         batch["tool_calls"].extend(call("catalog_search", {"query": "SKU"})["tool_calls"])
         model = Model(batch, "Tôi cần xử lý lần lượt.")
         runtime = AgentRuntime(model)

@@ -7,7 +7,6 @@ from langgraph.runtime import Runtime, get_runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.nodes.dispatch import dispatch_node, capability_result_node
-from ecommerce_callcenter_agent.agent.nodes.handoff import handoff_node
 from ecommerce_callcenter_agent.agent.nodes.identity import identity_node
 from ecommerce_callcenter_agent.agent.nodes.observe import observe_node
 from ecommerce_callcenter_agent.agent.nodes.orchestrator import orchestrator_node
@@ -34,7 +33,7 @@ def _after_orchestrator(state: AgentState):
     if not _active(state):
         return END
     action = state["orchestration"]["next_action"]
-    return {"identity": "identity", "retrieval": "retrieval", "handoff": "handoff",
+    return {"identity": "identity", "retrieval": "retrieval",
             "tools": "dispatch", "respond": "respond"}.get(action, END)
 
 
@@ -44,12 +43,12 @@ def _after_dispatch(state: AgentState):
     orchestration = state["orchestration"]
     if orchestration["tool_outcomes"]:
         return "observe"
-    return {"identity": "identity", "retrieval": "retrieval", "handoff": "handoff"}.get(
+    return {"identity": "identity", "retrieval": "retrieval"}.get(
         orchestration["next_action"], "tool")
 
 
 def _after_capability_result(state: AgentState):
-    # Pair an issued control call even when handoff just transferred ownership.
+    # Pair control results even if ownership changed while the capability ran.
     if state["orchestration"]["tool_outcomes"]:
         return "observe"
     return "orchestrator" if _active(state) else END
@@ -77,7 +76,7 @@ def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph = StateGraph(AgentState, context_schema=LLMContext)
     for name, node in (("orchestrator", orchestrator_node),
                        ("identity", identity_node), ("retrieval", retrieval_node),
-                       ("handoff", handoff_node), ("dispatch", dispatch_node),
+                       ("dispatch", dispatch_node),
                        ("capability_result", capability_result_node),
                        ("tool", tool_node), ("observe", observe_node), ("respond", respond_node),
                        ("working", working_node), ("quote", quote_node),
@@ -90,7 +89,7 @@ def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph.add_conditional_edges("summarise", _next_node("orchestrator"))
     graph.add_conditional_edges("orchestrator", _after_orchestrator)
     graph.add_conditional_edges("dispatch", _after_dispatch)
-    for name in ("identity", "retrieval", "handoff"):
+    for name in ("identity", "retrieval"):
         graph.add_edge(name, "capability_result")
     graph.add_conditional_edges("capability_result", _after_capability_result)
     # Between tool and observe: observe clears the outcomes a quote has to be read from.

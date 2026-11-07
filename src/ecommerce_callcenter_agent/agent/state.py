@@ -90,7 +90,7 @@ class RetrievalStatus(TypedDict):
 
 
 class OrchestrationState(TypedDict):
-    next_action: Literal["identity", "retrieval", "tools", "handoff", "respond"] | None
+    next_action: Literal["identity", "retrieval", "tools", "respond"] | None
     task: dict[str, JsonValue] | None
     last_result: dict[str, JsonValue] | None
     step_count: int
@@ -107,10 +107,6 @@ class ProfileUpdate(TypedDict):
     status: Literal["pending", "failed"]
 
 
-class HandoffState(TypedDict):
-    status: Literal["none", "requested", "queued", "accepted", "failed", "cancelled"]
-    reason: str | None
-    ticket_ref: str | None
 
 
 class WorkingSlot(TypedDict):
@@ -209,7 +205,6 @@ class AgentState(TypedDict):
     profile_update: ProfileUpdate | None
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
-    handoff: HandoffState
     tool_calls: list[ToolCall]
     # Runtime coordination metadata, never included in model context.
     turn_results: dict[str, TurnResult]

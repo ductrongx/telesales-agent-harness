@@ -244,17 +244,17 @@ Identity là CRM lookup, không phải authentication; không có OTP, evidence,
 
 ## 8. Context builder ↔ LLM ↔ guard
 
-Context builder chọn system policy, metadata, messages hợp lệ, perception, identity và việc chờ/xác nhận. Retrieval/handoff hiện chưa cấu hình và không có service hooks; không có persistence Profile/Episodic hoặc memory write tools.
+Context builder chọn system policy, metadata, messages hợp lệ, perception, identity và việc chờ/xác nhận. Profile/episodic/commerce được đọc khi có memory store; public policy retrieval chưa có backend. Handoff là commerce MCP tool, không có capability node hoặc state group riêng.
 
 `llm/` là đường gọi LiteLLM dùng chung. Perception và planner không tạo provider client riêng. Model phải hỗ trợ structured output/tool calling; thiếu cấu hình hoặc capability thì báo lỗi rõ, không tự chuyển model khác giữa full/baseline.
 
 ### Orchestrator native tool calls
 
-Orchestrator bind `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Retrieval/handoff chỉ trả `not_configured`; attempt metadata không chứng minh đã load dữ liệu. Dispatch kiểm call/batch, capability result được ghép ToolMessage với `ok=false` khi chưa cấu hình. Commerce giữ loop executor → observe → orchestrator.
+Orchestrator bind `route_identity`, `route_retrieval` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Dispatch kiểm call/batch, capability result được ghép ToolMessage để observe. Handoff đi qua commerce executor → MCP `handoff.transfer` → observe → orchestrator, giống các nghiệp vụ order/callback.
 
 Tối đa 4 vòng control/tool, 1 lần sửa schema và deadline toàn lượt mặc định 8 giây. Đây là giới hạn runtime, không phải cam kết latency.
 
-`retrieval_node(state)` và `handoff_node(state)` trả partial state update với `orchestration.last_result = {node, ok: false, status: "not_configured"}`. Retrieval giữ nguyên nội dung context và cập nhật attempt metadata; handoff ghi failed/not_configured, giữ ticket hiện có và không đổi owner. Không gọi backend/LLM, không service injection, không dữ liệu giả.
+`retrieval_node` ghi partial state và metadata cho từng scope/attempt; không gọi đó là dữ liệu đã load khi backend chưa cấu hình. `handoff_transfer` trả kết quả tool thật trong ToolMessage/trace, không ghi nhóm state `handoff`. Ticket queued không chuyển owner; host điều phối qua `runtime.set_owner()` khi nhân viên thực sự nhận.
 
 ## 9. Executor ↔ MCP client ↔ commerce server
 

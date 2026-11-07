@@ -152,8 +152,8 @@ omit those two fields and supply the remaining content from the actual conversat
 Unknown product/price/name can be null where the BTC brief schema allows it.
 
 `brief_invalid` is a business rejection. A successful result is a queued mock ticket;
-it does not connect a real employee or change graph session ownership. `route_handoff`
-remains a separate ownership/capability path.
+it does not connect a real employee or change graph session ownership. Handoff uses the regular
+commerce executor, not a separate node/control route. `runtime.set_owner()` remains host-only.
 
 ### Agent host boundary
 

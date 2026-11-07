@@ -170,7 +170,7 @@ class ProposedToolCall(ContractModel):
 
 
 class PlanDecision(ContractModel):
-    action: Literal["ask", "respond", "tool", "handoff"]
+    action: Literal["ask", "respond", "tool"]
     stage: Stage
     missing_slots: list[NonBlankString]
     tool_calls: list[ProposedToolCall]
@@ -186,5 +186,4 @@ class PlanDecision(ContractModel):
         elif self.action == "tool":
             if not self.tool_calls or self.draft_text is not None:
                 raise ValueError("Tool action requires calls and no draft")
-        # Handoff availability and its BTC brief are checked by the runtime guard.
         return self
