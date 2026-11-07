@@ -548,11 +548,14 @@ tại trong tiến trình harness và không bao giờ đi qua một lời gọi
 
 | Chỉ số | Trạng thái |
 |---|---|
-| `memory_checks`, `context_carryover_rate`, latency | **đo được** |
-| RQR (câu hỏi lặp), HR (ảo giác) | **không đo được** — `AgentResponse` thiếu `questions[]`/`claims[]` (CD-03) |
+| `memory_checks`, `context_carryover_rate`, latency | Đo bằng runner + script BTC; CCR dùng snapshot ký ức trước call, không nhận fact mới trong cùng call |
+| RQR (câu hỏi lặp), HR (ảo giác) | Bộ trích **rule-only** điền `questions[]`/`claims[]` từ lời agent đã phát; không thêm LLM, không để agent tự khai nhãn |
 
-**Không vá tạm.** RQR có sai số **không đối xứng**: thiếu câu hỏi mở làm điểm trông *tốt hơn*
-thực tế. Một `questions[]` bịa ra sẽ làm hệ thống trông đạt chuẩn nó chưa đạt.
+Luồng hiện tại và giới hạn extractor: [evaluation-trace-flow.md](evaluation-trace-flow.md).
+`claims` giữ cả giá trị agent nói sai, không sao chép số đúng từ tool. `facts_used` yêu cầu
+ngữ cảnh slot và nguồn phiên trước; so khớp giá trị đơn thuần không chứng minh dùng có ý nghĩa.
+Rule có thể có false positive/false negative, cần kiểm tay evidence; không gọi CCR là cận dưới
+được bảo đảm. Các kết quả benchmark ở §9.1–9.7 bên dưới là **lịch sử trước thay đổi extractor**.
 
 ### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
 
@@ -736,12 +739,11 @@ python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một k
 python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
 ```
 
-**Hai điểm vào đánh giá, đừng lẫn.** `run_eval.py` ở **gốc repo** chạy `full` +
-`baseline_no_memory` rồi ghi `runs/full.jsonl` và `runs/baseline_no_memory.jsonl` theo đúng
-định dạng BTC. `scripts/run_memory_eval.py` chạy theo `--label`, ghi `runs/<label>/` — layout
-mà `audit_memory.py` đọc. Tên khác nhau là **bắt buộc**: cả hai từng cùng tên module
-`run_eval`, và bản trong `scripts/` che bản ở gốc khi `scripts/` vào `sys.path`, làm 3 test
-adapter đổ.
+**Một harness, hai lệnh vào.** `run_eval.py` ở **gốc repo** chạy `full` +
+`baseline_no_memory`, trích trace bằng rule và ghi manifest `run.json`; **không chấm metric**.
+`scripts/run_memory_eval.py --label <tên>` chỉ gọi lại harness này vào `runs/<tên>/`;
+không duy trì thêm một implementation khác. `audit_memory.py` đọc layout mới này.
+Mỗi lần chạy dùng directory mới; trace/DB đã tồn tại sẽ bị từ chối để tránh nhiễm dữ liệu.
 
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
@@ -750,9 +752,9 @@ python -X utf8 scripts/run_memory_eval.py --label baseline-02
 python -X utf8 scripts/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
-Ghi `runs/<label>/{baseline,memory}.jsonl`, gọi script chấm của BTC, lưu `report.json`,
-`run.json` và `audit.json`. `runs/` **nằm ngoài git** — trace và store mỗi kịch bản là
-artifact, không phải nguồn.
+Ghi `runs/<label>/{full,baseline_no_memory}.jsonl`, raw/evidence sidecar và manifest `run.json`.
+Chạy `dataset/btc/eval/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
+harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — đây là artifact.
 
 **Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](MEMORY_TERMINAL_UAT.md):
 

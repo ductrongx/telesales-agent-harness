@@ -1,0 +1,164 @@
+"""Host-only CRM binding for real commerce tools."""
+import json
+import unittest
+from pathlib import Path
+
+from litellm import ModelResponse
+
+from ecommerce_callcenter_agent.agent.context import SessionTrust
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+
+ROOT = Path(__file__).resolve().parents[1]
+DATE = "2026-10-15"
+SKU = "SKU-AP-X"
+
+
+def tool_call(name, args, call_id="provider-id"):
+    return {"role": "assistant", "tool_calls": [{"id": call_id, "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
+class ScriptedModel:
+    def __init__(self, *steps):
+        self.steps = iter(steps)
+        self.requests = []
+
+    async def acompletion(self, **kwargs):
+        if kwargs.get("response_format"):
+            message = {"role": "assistant", "content": json.dumps({
+                "intent": "order_inquiry", "entities": [], "uncertainties": []})}
+        else:
+            self.requests.append(kwargs)
+            step = next(self.steps)
+            message = step if isinstance(step, dict) else {"role": "assistant", "content": step}
+        return ModelResponse(choices=[{"message": message}])
+
+
+class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.client = CommerceMCPClient.from_config(ROOT / "configs/mcp.json")
+        await self.client.__aenter__()
+        self.addAsyncCleanup(self.client.__aexit__, None, None, None)
+        rows = json.loads((ROOT / "dataset/btc/catalog/crm_seed.json").read_text(
+            encoding="utf-8"))["customers"]
+        customer = next(row for row in rows if row["customer_id"] == "C001")
+        self.phone = customer["phone"]
+
+    def request(self, turn):
+        return AgentRequest(session_id="commerce-boundary", turn_id=turn,
+                            message="Tôi muốn đặt và kiểm tra đơn hàng.", channel="hotline",
+                            call_date=DATE, identifiers={"phone": self.phone})
+
+    async def test_create_status_update_are_identity_bound_and_use_host_date(self):
+        quote = await self.client.call_tool("pricing_get_quote", {"sku": SKU, "on": DATE})
+        self.assertTrue(quote.ok)
+        price = quote.data["final_price_vnd"]
+        address = "99 Host Boundary Test Street"
+        trust = SessionTrust()
+        trust.vault.token(self.phone, "PHONE")
+        address_token = trust.vault.token(address, "ADDRESS")
+        model = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "on": "2099-01-01",
+                                       "price_vnd": price, "address": address_token}),
+            "Đơn hàng đã được tạo.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        runtime._trust["commerce-boundary"] = trust
+        created = await runtime.run(self.request("create"))
+        self.assertEqual(created.status, "completed", created.error)
+        create_trace = next(t for t in created.tool_calls if t["name"] == "order.create")
+        self.assertEqual(create_trace["args"]["on"], DATE)
+        self.assertEqual(create_trace["args"]["address"], address_token)
+        self.assertNotIn(address, json.dumps(create_trace, ensure_ascii=False))
+        self.assertNotIn(address, json.dumps(created.tool_calls, ensure_ascii=False))
+        self.assertNotIn(self.phone, json.dumps(created.tool_calls, ensure_ascii=False))
+        order_id = create_trace["result"]["order_id"]
+        stored = await self.client.call_tool("order.status", {"order_id": order_id})
+        self.assertEqual(stored.data["orders"][0]["address"], address)
+        self.assertEqual(stored.data["orders"][0]["customer_phone"], self.phone)
+
+        model.steps = iter((
+            tool_call("order_status", {"order_id": order_id}),
+            tool_call("order_update", {"order_id": order_id, "action": "return",
+                                        "reason": "changed mind", "on": "2099-01-01"}),
+            "Đã kiểm tra trạng thái và ghi nhận yêu cầu trả hàng.",
+        ))
+        checked = await runtime.run(self.request("status-update"))
+        self.assertEqual(checked.status, "completed")
+        status = next(t for t in checked.tool_calls if t["name"] == "order.status")
+        update = next(t for t in checked.tool_calls if t["name"] == "order.update")
+        self.assertEqual(status["args"], {"order_id": order_id})
+        self.assertEqual(update["args"]["on"], DATE)
+        self.assertEqual(status["result"]["orders"][0]["order_id"], order_id)
+
+    async def test_unrelated_order_and_model_phone_are_denied(self):
+        model = ScriptedModel(tool_call("order_status", {"order_id": "order-not-owned"}))
+        model.steps = iter((
+            {**tool_call("order_status", {"order_id": "order-not-owned"}),
+             "tool_calls": tool_call("order_status", {"order_id": "order-not-owned"})["tool_calls"]
+             + tool_call("order_status", {"order_id": "another-order",
+                                          "customer_phone": self.phone}, "provider-id-2")["tool_calls"]},
+            "Không thể xác minh các đơn hàng này.",
+        ))
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        response = await runtime.run(self.request("denied"))
+        self.assertEqual(response.status, "completed")
+        self.assertEqual(response.tool_calls, [])
+        history = model.requests[-1]["messages"]
+        failures = [json.loads(message["content"]) for message in history
+                    if message["role"] == "tool"]
+        codes = [failure["error"]["code"] for failure in failures]
+        self.assertEqual(codes, ["order_not_owned", "trusted_argument_requires_context"])
+        self.assertNotIn(self.phone, json.dumps(history, ensure_ascii=False))
+
+    async def test_ambiguous_crm_identity_cannot_create_order(self):
+        rows = json.loads((ROOT / "dataset/btc/catalog/crm_seed.json").read_text(
+            encoding="utf-8"))["customers"]
+        by_phone = {}
+        for row in rows:
+            if row.get("phone"):
+                by_phone.setdefault(row["phone"], []).append(row["customer_id"])
+        shared_phone = next(phone for phone, refs in by_phone.items() if len(refs) > 1)
+        model = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
+            "Cần xác minh khách hàng trước khi đặt hàng.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        request = self.request("ambiguous").model_copy(
+            update={"identifiers": {"phone": shared_phone}})
+        response = await runtime.run(request)
+        self.assertEqual(response.tool_calls, [])
+        history = model.requests[-1]["messages"]
+        failure = next(json.loads(message["content"]) for message in history
+                       if message["role"] == "tool")
+        self.assertEqual(failure["error"]["code"], "trusted_identity_required")
+        self.assertNotIn(shared_phone, json.dumps(history, ensure_ascii=False))
+
+    async def test_rejected_price_has_no_success_result_or_order_commit(self):
+        model = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
+            "Giá chưa khớp, chưa tạo được đơn.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        response = await runtime.run(self.request("bad-price"))
+        self.assertEqual(response.status, "completed", response.error)
+        trace = next(t for t in response.tool_calls if t["name"] == "order.create")
+        self.assertNotIn("result", trace)
+        self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
+
+    async def test_unknown_address_token_never_reaches_order_backend(self):
+        model = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
+                                       "address": "[[ADDRESS_999]]"}),
+            "Cần khách cung cấp địa chỉ trước khi tạo đơn.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        response = await runtime.run(self.request("unknown-address"))
+        self.assertEqual(response.status, "completed", response.error)
+        self.assertEqual(response.tool_calls, [])
+        failures = [json.loads(message["content"]) for message in model.requests[-1]["messages"]
+                    if message["role"] == "tool"]
+        self.assertEqual(failures[0]["error"]["code"], "unknown_private_token")
+        self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})

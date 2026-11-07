@@ -26,7 +26,7 @@ from ecommerce_callcenter_agent.evaluation.runner import (
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios, plan_for
 from ecommerce_callcenter_agent.evaluation.trace import (
-    TraceRow, TraceWriter, facts_used_for, unmeasured_metrics,
+    TraceRow, TraceWriter, facts_used_for,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -37,7 +37,7 @@ PHONE = "0901234567"
 
 def reference_eval():
     """Load the organisers' script by path; it is not an installed module."""
-    path = ROOT / "evals" / "reference_eval.py"
+    path = ROOT / "dataset" / "btc" / "eval" / "reference_eval.py"
     spec = importlib.util.spec_from_file_location("reference_eval", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -112,16 +112,6 @@ class FactsUsedTests(unittest.TestCase):
                               tool_calls=[])
         self.assertEqual(used, [])
 
-
-class UnmeasuredTests(unittest.TestCase):
-    def test_the_adapter_says_which_metrics_it_cannot_compute(self):
-        """A metric that flatters itself when the detector is weak is not a measurement."""
-        unmeasured = unmeasured_metrics()
-        self.assertIn("repeat_question_rate", unmeasured)
-        self.assertIn("hallucination_rate", unmeasured)
-        for name, reason in unmeasured.items():
-            with self.subTest(metric=name):
-                self.assertGreater(len(reason), 40)
 
 
 class ScenarioPlanTests(unittest.TestCase):
@@ -462,47 +452,29 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(check_schema(row, schema), [])
 
 
-class ReportTests(ScenarioRunBase):
-    """The report assembly, which the CLI calls and which must not crash on nulls."""
+class ExternalGradingTests(ScenarioRunBase):
+    """Exported traces can be graded independently with the untouched BTC evaluator."""
 
-    async def test_grading_both_traces_produces_a_report_naming_what_it_cannot_measure(self):
-        import run_eval
+    async def test_exported_traces_are_graded_by_a_separate_reference_script(self):
+        import subprocess
+        import sys
 
         full_path = await self.run_config(FULL, with_memory=True)
         base_path = await self.run_config(BASELINE, with_memory=False)
-        graded = run_eval.grade(str(self.scenarios), {
-            FULL: {"trace": str(full_path)},
-            BASELINE: {"trace": str(base_path)},
-        })
-        self.assertEqual(graded[FULL]["context_carryover_rate"]["value"], 100.0)
-        self.assertEqual(graded[BASELINE]["context_carryover_rate"]["value"], 0.0)
-        for config in (FULL, BASELINE):
-            with self.subTest(config=config):
-                self.assertIsNone(graded[config]["repeat_question_rate"])
-                self.assertIsNone(graded[config]["hallucination_rate"])
-                self.assertIsNotNone(graded[config]["latency"])
-
-    async def test_the_report_is_json_serialisable(self):
-        """It is written to disk, so a value that cannot serialise loses the whole run."""
-        import run_eval
-
-        full_path = await self.run_config(FULL, with_memory=True)
-        report = {
-            "runs": {FULL: {"trace": str(full_path)}},
-            "metrics": run_eval.grade(str(self.scenarios),
-                                       {FULL: {"trace": str(full_path)}}),
-            "unmeasured": unmeasured_metrics(),
-        }
-        json.dumps(report, ensure_ascii=False)
-
-    async def test_the_reference_script_loads_from_the_path_the_organisers_ship(self):
-        import run_eval
-
-        module = run_eval.load_reference_eval()
-        for name in ("load_scenarios", "load_trace", "context_carryover_rate",
-                     "memory_checks", "guardrail_violations", "latency"):
-            with self.subTest(function=name):
-                self.assertTrue(callable(getattr(module, name)))
+        report_path = self.root / "report-btc.json"
+        result = subprocess.run([
+            sys.executable, "-X", "utf8",
+            str(ROOT / "dataset" / "btc" / "eval" / "reference_eval.py"),
+            "--scenarios", str(self.scenarios),
+            "--trace", str(full_path), "--baseline", str(base_path),
+            "--out", str(report_path),
+        ], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["system"]["context_carryover_rate"]["value"], 100.0)
+        self.assertEqual(report["baseline"]["context_carryover_rate"]["value"], 0.0)
+        self.assertIsInstance(report["system"]["repeat_question_rate"], dict)
+        self.assertIsInstance(report["system"]["hallucination_rate"], dict)
 
 
 if __name__ == "__main__":

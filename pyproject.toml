@@ -20,6 +20,7 @@ dependencies = [
     "streamlit>=1.49,<2",
     "httpx>=0.28,<1",
     "fastmcp==4.1.3",
+    "jsonschema>=4.26,<5",
     "langchain-core>=1.6.12",
     "langgraph>=1.2.16",
     "langsmith>=0.14.16",

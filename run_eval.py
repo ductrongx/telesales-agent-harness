@@ -1,134 +1,144 @@
-"""Evaluation entry point: run the scenarios twice and grade both traces.
+"""Run baseline/full and export validated BTC traces. This command does not grade them.
 
-    python run_eval.py --scenarios dataset/btc/test_set/public_sample --out runs
+    uv run python run_eval.py --scenarios dataset/btc/test_set/public_sample --out runs/new-run
 
-Writes ``runs/full.jsonl`` and ``runs/baseline_no_memory.jsonl`` in the organisers' trace
-format, then grades them with ``evals/reference_eval.py`` — their script, loaded by path, not a
-reimplementation, so the numbers are reproducible by whoever checks them.
-
-Two metrics come back as ``null`` and the report says why rather than printing a figure:
-``repeat_question_rate`` and ``hallucination_rate`` both need a per-turn classification of the
-agent's own Vietnamese that the agent does not emit. Filling them with pattern matching would
-not be conservative in a harmless direction — RQR counts redundant questions against total
-questions, so a detector that misses questions reports a better score than the run earned.
-
-Running this needs model credentials. Without them every turn fails and the report says so in
-``turns_failed`` instead of quietly producing a trace of empty replies.
+Run dataset/btc/eval/reference_eval.py separately to grade the exported JSONL files.
+Extraction uses rules only; model credentials are needed for the agent itself.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
-import importlib.util
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from typing import Any
 
-from ecommerce_callcenter_agent.evaluation.runner import (
-    BASELINE, FULL, RunConfig, ScenarioRunner,
+from rich.console import Console
+from rich.progress import (
+    BarColumn, Progress, SpinnerColumn, TaskProgressColumn,
+    TextColumn, TimeElapsedColumn, TimeRemainingColumn,
 )
-from ecommerce_callcenter_agent.evaluation.trace import unmeasured_metrics
+from rich.table import Column
+from rich.text import Text
+
+from ecommerce_callcenter_agent.evaluation.runner import (
+    BASELINE, FULL, RunConfig, ScenarioRunner, TurnProgress,
+)
+from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
+from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 
 REPO_ROOT = Path(__file__).resolve().parent
 
 
-def load_reference_eval():
-    """Load the organisers' grading script by path.
-
-    It is a script rather than a package, and it is deliberately not vendored: the numbers
-    have to be reproducible with the file the organisers ship, so this reads that file.
-    """
-    path = REPO_ROOT / "evals" / "reference_eval.py"
-    spec = importlib.util.spec_from_file_location("reference_eval", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 async def run_both(args) -> dict[str, Any]:
-    """Run both configurations over one entered commerce client.
-
-    The imports are here rather than at module scope so ``--help`` works without a model
-    configured, and so a credential problem surfaces when a run starts rather than when this
-    file is read.
-    """
     from ecommerce_callcenter_agent.llm.client import LLMClient
     from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
     out = Path(args.out)
-    reports: dict[str, Any] = {}
-    # Entered once for the whole run: the client manages a subprocess, and a fresh unentered
-    # one per scenario would fail on its first tool call.
-    async with CommerceMCPClient.from_config(args.mcp_config) as crm:
+    runs = {}
+    total = 2 * sum(len(call.turns) for plan in load_scenarios(args.scenarios)
+                    for call in plan.calls)
+    console = Console(stderr=True)
+    completed = {FULL: 0, BASELINE: 0}
+    failed = {FULL: 0, BASELINE: 0}
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("{task.fields[location]}", markup=False,
+                   table_column=Column(max_width=48, overflow="ellipsis")),
+        BarColumn(bar_width=None), TaskProgressColumn(),
+        TextColumn("{task.completed:.0f}/{task.total:.0f} turn"),
+        TimeElapsedColumn(), TimeRemainingColumn(),
+        TextColumn("lỗi={task.fields[failed]}"),
+        console=console, disable=not console.is_terminal, refresh_per_second=4,
+    ) as progress:
+        task = progress.add_task("Xuất trace", total=total, location="Đang khởi tạo", failed=0)
+
+        def on_progress(event: TurnProgress) -> None:
+            completed[event.config] = event.completed
+            failed[event.config] = event.turns_failed
+            location = f"{event.config} | {event.scenario_id}/{event.call} | turn {event.turn}"
+            progress.update(task, completed=sum(completed.values()),
+                            location=location, failed=sum(failed.values()))
+            if not console.is_terminal and event.status == "written":
+                console.print(Text(
+                    f"[{sum(completed.values())}/{total}] {location} | lỗi={sum(failed.values())}"))
+
+        # Separate commerce state per configuration. Both use the same model and prompts.
         for name, with_memory in ((FULL, True), (BASELINE, False)):
-            config = RunConfig(
-                name=name, client_factory=LLMClient, crm_factory=lambda: crm,
-                model=args.model, with_memory=with_memory,
-                db_dir=out / "memory" / name, turn_timeout=args.turn_timeout)
-            report = await ScenarioRunner(config, run_id=args.run_id).run(
-                args.scenarios, out / f"{name}.jsonl")
-            reports[name] = {
-                "trace": str(report.trace_path), "rows": report.rows,
-                "scenarios": report.scenarios, "turns_failed": report.turns_failed,
-                "failures": report.failures[:20],
+            location = f"{name} | đang kết nối commerce"
+            progress.update(task, location=location)
+            if not console.is_terminal:
+                console.print(Text(location))
+            async with CommerceMCPClient.from_config(
+                    args.mcp_config, evaluation_mode=True) as commerce:
+                config = RunConfig(
+                    name=name, client_factory=LLMClient, crm_factory=lambda: commerce,
+                    model=args.model, with_memory=with_memory,
+                    db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
+                    on_progress=on_progress, crm_fixtures=True)
+                result = await ScenarioRunner(config, run_id=args.run_id).run(
+                    args.scenarios, out / f"{name}.jsonl")
+            runs[name] = {
+                "trace": str(result.trace_path), "rows": result.rows,
+                "scenarios": result.scenarios, "turns_failed": result.turns_failed,
+                "failures": result.failures,
             }
-    return reports
+    return runs
 
 
-def grade(scenarios_dir: str, traces: dict[str, Any]) -> dict[str, Any]:
-    module = load_reference_eval()
-    scenarios = module.load_scenarios(scenarios_dir)
-    graded: dict[str, Any] = {}
-    for name, info in traces.items():
-        trace = module.load_trace(info["trace"])
-        graded[name] = {
-            "context_carryover_rate": module.context_carryover_rate(scenarios, trace),
-            "task_success_rate": module.task_success_rate(scenarios, trace),
-            "guardrail_violations": module.guardrail_violations(scenarios, trace),
-            "memory_checks": module.memory_checks(scenarios, trace),
-            "latency": module.latency(trace),
-            # Reported as null with a reason, not as a number nobody can defend.
-            "repeat_question_rate": None,
-            "hallucination_rate": None,
-        }
-    return graded
-
-
-def main() -> None:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenarios",
-                        default="dataset/btc/test_set/public_sample",
-                        help="directory of scenario JSON files")
-    parser.add_argument("--out", default="runs", help="where traces and the report go")
+    parser.add_argument("--scenarios", default="dataset/btc/test_set/public_sample")
+    parser.add_argument("--out", default="runs/btc-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     parser.add_argument("--run-id", default="local")
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=30.0)
-    args = parser.parse_args()
-
-    traces = asyncio.run(run_both(args))
-    report = {
-        "run_id": args.run_id,
-        "scenarios": args.scenarios,
-        "runs": traces,
-        "metrics": grade(args.scenarios, traces),
-        "unmeasured": unmeasured_metrics(),
-    }
+    args = parser.parse_args(argv)
+    from dotenv import load_dotenv
+    load_dotenv(REPO_ROOT / ".env")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    for name, metrics in report["metrics"].items():
-        carry = metrics["context_carryover_rate"]
-        print(f"{name:22} CCR={carry['value']}% ({carry['used']}/{carry['required']}) "
-              f"TSR={metrics['task_success_rate']['value']}% "
-              f"guardrail={metrics['guardrail_violations']['total']} "
-              f"failed_turns={traces[name]['turns_failed']}")
-    for metric, reason in report["unmeasured"].items():
-        print(f"not measured: {metric} — {reason}")
-    print(f"report → {out / 'report.json'}")
+    if (out / "run.json").exists():
+        parser.error(f"Output already contains run.json: {out}; choose a new directory")
+    manifest = {
+        "run_id": args.run_id, "scenarios": str(args.scenarios), "model": args.model,
+        "status": "failed", "runs": {},
+        "extraction": {"method": "deterministic rules", "version": 1,
+                       "extra_llm_calls": 0, "evidence": "*.annotations.jsonl"},
+        "limitations": [
+            "Rule extraction is not exhaustive natural-language understanding; audit evidence manually.",
+            "Non-streaming: ttft_ms equals measured total_ms; ttfa_ms is not measured.",
+            "Call brief timing measures separate brief construction, not full identity-to-UI latency.",
+        ],
+    }
+    try:
+        manifest["runs"] = asyncio.run(run_both(args))
+        errors = []
+        for name, info in manifest["runs"].items():
+            issues = validate_evaluation(args.scenarios, info["trace"], config=name)
+            if info["turns_failed"]:
+                issues.append(f"{info['turns_failed']} agent turns failed")
+            info["validation_errors"] = issues
+            errors.extend(f"{name}: {issue}" for issue in issues)
+        if errors:
+            raise ValueError("; ".join(errors))
+        manifest["status"] = "completed"
+    except Exception as error:
+        manifest["error"] = f"{type(error).__name__}: {error}"
+    (out / "run.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    if manifest["status"] != "completed":
+        print("Trace export failed: " + manifest["error"])
+        print(f"Diagnostic artifacts: {out}")
+        return 1
+    for name, info in manifest["runs"].items():
+        print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
+    print(f"Run manifest (not a grading report): {out / 'run.json'}")
+    print("Grade separately with evals/reference_eval.py.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

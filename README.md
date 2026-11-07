@@ -61,12 +61,15 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 ├── scripts/                     # Entrypoint sinh/validate dataset
 ├── tests/                       # Test offline
 ├── docs/                        # Tài liệu dự án
-├── run_eval.py                  # Entrypoint eval, chưa triển khai
+├── run_eval.py                  # Chạy baseline/full và xuất trace BTC; không chấm metric
 ├── CONTRIBUTING.md              # Quy tắc branch, commit và PR
 ├── pyproject.toml
 ├── uv.lock
 └── .env.example                 # Mẫu cấu hình generation, không chứa secret
 ```
+
+Luồng chạy test, nguồn từng field trace và giới hạn rule extractor:
+[docs/evaluation-trace-flow.md](docs/evaluation-trace-flow.md).
 
 ### Import test set từ Excel
 
@@ -693,15 +696,16 @@ không lỗi**. Live-model smoke đã qua model thật và CRM MCP thật, bao g
 Đây không phải chứng nhận hiệu năng, authentication production hoặc toàn bộ M1; regression
 commerce loop nằm ở `tests/test_agent_loop.py`.
 
-## Commerce MCP server (tuần 1, 4 tool đọc)
+## Commerce MCP server — 9 tool nghiệp vụ BTC
 
 `fastmcp==4.1.3` đã có trong dependency và lockfile. Báo cáo A1/A2/A3 trước khi nối
 agent loop nằm tại [docs/COMMERCE_MCP_A1_A2_A3.md](docs/COMMERCE_MCP_A1_A2_A3.md);
 các số liệu/blocker trong báo cáo đó là mốc lịch sử, không phải kết quả nghiệm thu #10 hiện tại.
 
 `src/ecommerce_callcenter_agent/mcp_servers/commerce_server.py` bọc logic tham chiếu BTC
-(`dataset/btc/eval/mock_tools.py`, chỉ đọc) và công bố đúng bốn tool đọc qua stdio. Không có tool
-ghi. Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
+(`dataset/btc/eval/mock_tools.py`, không sửa dataset) và công bố 9 tool qua stdio:
+CRM, catalog, inventory, pricing, order create/status/update, callback và handoff ticket.
+Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
 
 ### Cài dependency
 
@@ -758,8 +762,11 @@ async def main():
 asyncio.run(main())
 ```
 
-`on` là **bắt buộc** trên `inventory_check` và `pricing_get_quote`, lấy từ `call_date` của request.
-Thiếu `on` thì bị từ chối chứ không rơi về mặc định của BTC.
+`on` là **bắt buộc** trên `inventory_check`, `pricing_get_quote`, `order_create` và `order_update`.
+Host luôn dùng `call_date` của request; thiếu `on` khi gọi trực tiếp thì bị từ chối.
+Agent không tự truyền SĐT: host điền từ hồ sơ CRM đã resolve, kiểm tra đơn thuộc hồ sơ đó
+hoặc receipt tạo đơn của phiên hiện tại, và khôi phục token địa chỉ ở ranh giới tool.
+Trace/state vẫn che PII. `resolved` không phải xác thực bảo mật cho triển khai production.
 
 `result.error.kind` có năm giá trị: `validation`, `business`, `transport`, `timeout`, `protocol`.
 SKU không tồn tại là `business` — tool chạy thành công, nghiệp vụ trả lời không tìm thấy — chứ không
@@ -768,14 +775,16 @@ phải lỗi hệ thống. `timeout` nghĩa là **chưa biết** tool đã chạ
 ### Chạy test
 
 ```bash
-uv run python -m unittest tests.test_commerce_mcp_server tests.test_commerce_mcp_client -v
+uv run python -X utf8 -m unittest tests.test_commerce_mcp_server tests.test_commerce_mcp_client tests.test_commerce_mutations tests.test_commerce_host_boundary -v
 ```
 
-Hai suite này chạy server thật trong subprocess, gồm cả ca server chết giữa lượt gọi và ca tool treo
-quá deadline. Chúng tự `skip` khi chưa có `fastmcp`.
+Các suite kiểm tra MCP thật, gồm server chết giữa lượt gọi, tool quá deadline, mutation
+và đường gọi từ graph; stateful mutation tests dùng transport in-memory riêng cho mỗi test.
 
-Kết quả thực tế đã đo: **72/72 PASS** trên môi trường prototype có `fastmcp 4.1.3`; suite gốc của dự
-án vẫn **44/44 PASS** với `skipped=2` khi thiếu `fastmcp`.
+Kiểm chứng cập nhật tool BTC: **114 test PASS** trong 10 suite commerce/graph/identity/eval
+liên quan. Smoke model thật + MCP thật đã tra giá/tồn, tạo đơn, đọc lại đơn và xác nhận đúng
+khách/ngày/địa chỉ trong backend, không có SĐT/địa chỉ thật trong tool trace.
+Chưa chạy lại toàn bộ benchmark 404 turn sau cập nhật này.
 
 ### Lỗi thường gặp
 
@@ -787,16 +796,18 @@ Kết quả thực tế đã đo: **72/72 PASS** trên môi trường prototype 
 | `error.code = trusted_argument_requires_context` | truyền `customer_phone` từ phía model |
 | `error.kind = validation`, message có `invalid_argument` | `on` không đúng dạng `YYYY-MM-DD` |
 
-### Ngoài phạm vi tuần 1
+### Giới hạn mock commerce
 
-Chưa có: tool ghi đơn (`order.create`/`order.update`), `schedule.callback`, `handoff.transfer`,
-memory MCP, Profile/Episodic, RAG chính sách, ASR, FastAPI và UI.
+Orders, callback, ticket và lịch sử dùng KM chỉ sống trong process BTC mock.
+`handoff.transfer` tạo ticket `queued`, không kết nối nhân viên thật hoặc đổi owner của phiên.
+`order.update(action=update_address)` không sửa địa chỉ trong đơn; wrapper giữ nguyên hành vi BTC.
+Không tự retry mutation sau timeout vì chưa biết thao tác đã commit hay chưa.
 
 ## Tài liệu
 
 - [C1, C2, C3 — Perception, Identity và tích hợp (#4, #6, #8)](docs/C1_C2_C3.md)
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
-- [Contract bốn tool commerce MCP](docs/tool_contract.md)
+- [Contract các tool commerce MCP](docs/tool_contract.md)
 - [Tổng hợp A1/A2/A3 commerce MCP: cách xây dựng, đánh giá và ràng buộc](docs/COMMERCE_MCP_A1_A2_A3.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Workflow agent: planning và gọi tool](docs/workflow_agent.md)

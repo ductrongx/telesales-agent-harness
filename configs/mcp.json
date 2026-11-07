@@ -9,7 +9,7 @@
       ],
       "cwd": "src",
       "env": {},
-      "description": "Commerce read tools wrapping the BTC reference logic. Four read tools, no writes.",
+      "description": "Commerce tools wrapping BTC reference logic: CRM, catalog, stock, pricing, orders, callbacks and handoff tickets.",
       "notes": [
         "${PYTHON} is replaced by the interpreter running the client (sys.executable), so the server runs in the same environment and needs no uv on PATH.",
         "cwd is relative to the repository root. The project is not installed as a package, so the package is importable only with src as the working directory, matching the README commands.",
@@ -32,6 +32,26 @@
         },
         "pricing_get_quote": {
           "business_name": "pricing.get_quote",
+          "visibility": "model_safe"
+        },
+        "order_create": {
+          "business_name": "order.create",
+          "visibility": "model_safe"
+        },
+        "order_status": {
+          "business_name": "order.status",
+          "visibility": "model_safe"
+        },
+        "order_update": {
+          "business_name": "order.update",
+          "visibility": "model_safe"
+        },
+        "schedule_callback": {
+          "business_name": "schedule.callback",
+          "visibility": "model_safe"
+        },
+        "handoff_transfer": {
+          "business_name": "handoff.transfer",
           "visibility": "model_safe"
         }
       }

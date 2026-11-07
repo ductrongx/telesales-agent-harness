@@ -16,24 +16,38 @@ cannot answer another's questions.
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
-from ecommerce_callcenter_agent.agent.memory import MemoryServices, close_session
+from ecommerce_callcenter_agent.agent.memory import MemoryServices
+from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.evaluation.scenarios import (
     CallPlan, ScenarioPlan, load_scenarios,
 )
 from ecommerce_callcenter_agent.evaluation.trace import (
-    TraceRow, TraceWriter, facts_used_for, memory_writes_for,
+    TraceRow, TraceWriter, memory_writes_for,
 )
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
 FULL = "full"
 BASELINE = "baseline_no_memory"
+
+
+@dataclass(frozen=True)
+class TurnProgress:
+    config: str
+    scenario_id: str
+    call: str
+    turn: int
+    status: Literal["running", "written"]
+    completed: int
+    turns_failed: int
 
 
 @dataclass
@@ -44,10 +58,10 @@ class RunConfig:
     model: one that remembered the previous scenario's conversation would be a second,
     invisible memory, and the comparison would measure that too.
 
-    ``crm_factory`` may return the same client every time. A commerce client holds a
-    connection, not conversation state, and the live one has to be entered as a context
-    manager once for the whole run; handing out a fresh unentered one per scenario would fail
-    on the first tool call.
+    ``crm_factory`` may share one entered connection across scenarios. With ``crm_fixtures``
+    enabled, its trusted evaluation API resets commerce before each scenario and imports
+    only the history declared before the current call. Fixture preparation never populates
+    agent state or memory; identity resolution still reads CRM through the normal path.
     """
 
     name: str
@@ -57,6 +71,9 @@ class RunConfig:
     with_memory: bool = True
     db_dir: Path | None = None
     turn_timeout: float = 30.0
+    annotator: Any | None = None
+    on_progress: Callable[[TurnProgress], None] | None = None
+    crm_fixtures: bool = False
 
 
 @dataclass
@@ -82,9 +99,35 @@ class ScenarioRunner:
         self._customer_ref: str | None = None
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
+        if self.config.annotator is None:
+            self.config.annotator = RuleAnnotator()
         plans = load_scenarios(scenarios_dir)
+        if not plans:
+            raise ValueError("No scenarios found")
+        if self.config.crm_fixtures and self.config.crm_factory is None:
+            raise ValueError("CRM fixtures require a CRM client")
+        if not self.config.crm_fixtures:
+            for plan in plans:
+                if any(call.spec.get("seed_history") for call in plan.calls):
+                    raise ValueError(
+                        f"{plan.scenario_id}: seed_history requires trusted CRM fixture setup; "
+                        "enable crm_fixtures with an evaluation-mode commerce client")
+        trace_path = Path(trace_path)
+        if trace_path.exists():
+            raise FileExistsError(f"Refusing to overwrite evaluation trace: {trace_path}")
+        if self.config.with_memory:
+            directory = self.config.db_dir or Path("runs") / "memory"
+            for plan in plans:
+                path = directory / f"{plan.scenario_id}.sqlite3"
+                if path.exists():
+                    raise FileExistsError(f"Refusing reused evaluation memory: {path}")
         report = RunReport(trace_path=Path(trace_path))
-        with TraceWriter(trace_path) as writer:
+        self._audit_path = Path(trace_path).with_suffix(".annotations.jsonl")
+        with TraceWriter(trace_path) as writer, self._audit_path.open(
+                "w", encoding="utf-8") as audit, trace_path.with_suffix(
+                    ".raw.jsonl").open("w", encoding="utf-8") as raw:
+            self._audit = audit
+            self._raw = raw
             for plan in plans:
                 await self._run_scenario(plan, writer, report)
                 report.scenarios += 1
@@ -94,14 +137,29 @@ class ScenarioRunner:
     async def _run_scenario(self, plan: ScenarioPlan, writer: TraceWriter,
                             report: RunReport) -> None:
         self._customer_ref = None
+        crm = self.config.crm_factory() if self.config.crm_factory else None
+        if self.config.crm_fixtures:
+            await crm.begin_scenario(plan.scenario_id)
         services = self._services(plan)
         runtime = AgentRuntime(
             self.config.client_factory(),
             model=self.config.model,
-            crm_client=self.config.crm_factory() if self.config.crm_factory else None,
+            crm_client=crm,
             memory=services, turn_timeout=self.config.turn_timeout)
         try:
             for call in plan.calls:
+                entries = call.spec.get("seed_history")
+                if entries:
+                    customer = {
+                        key: value for key, value in {
+                            "phone": plan.customer_phone,
+                            "name": plan.customer_name,
+                            "honorific": plan.honorific,
+                        }.items() if value is not None
+                    }
+                    await crm.seed_history(
+                        scenario_id=plan.scenario_id, call_ref=call.call,
+                        call_date=call.call_date.isoformat(), customer=customer, entries=entries)
                 await self._run_call(plan, call, runtime, services, writer, report)
         finally:
             if services is not None:
@@ -113,21 +171,44 @@ class ScenarioRunner:
             return None
         directory = self.config.db_dir or Path("runs") / "memory"
         directory.mkdir(parents=True, exist_ok=True)
-        store = SqliteMemoryStore(directory / f"{plan.scenario_id}.sqlite3")
+        path = directory / f"{plan.scenario_id}.sqlite3"
+        if path.exists():
+            raise FileExistsError(
+                f"Refusing reused evaluation memory: {path}; choose a new output directory")
+        store = SqliteMemoryStore(path)
         store.migrate()
         return MemoryServices(store=store)
 
     async def _run_call(self, plan: ScenarioPlan, call: CallPlan, runtime: AgentRuntime,
                         services: MemoryServices | None, writer: TraceWriter,
                         report: RunReport) -> None:
+        # Freeze provenance at the CALL boundary. Reading afresh every turn credits facts
+        # learnt earlier in this same call as if they came from a previous session.
+        prior_customer = self._customer_ref
+        self._trace_vault = PIIVault()
+        self._trace_vault.token(plan.customer_phone, "PHONE")
+        prior_facts = self._recalled_before(plan, call, services)
+        history: list[dict] = []
         brief_latency = self._brief_latency(plan, call, services)
         for index, customer_text in enumerate(call.turns, start=1):
-            row = await self._run_turn(plan, call, index, customer_text, runtime,
-                                        services, report)
+            self._notify_turn(plan, call, index, "running", writer, report)
+            row = await self._run_turn(
+                plan, call, index, customer_text, runtime, services, report,
+                prior_customer=prior_customer, prior_facts=prior_facts, history=history)
             if index == 1:
                 row.call_brief_latency_ms = brief_latency
             writer.write(row)
+            self._notify_turn(plan, call, index, "written", writer, report)
         await self._close(call, runtime)
+
+    def _notify_turn(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                     status: Literal["running", "written"], writer: TraceWriter,
+                     report: RunReport) -> None:
+        if self.config.on_progress is not None:
+            self.config.on_progress(TurnProgress(
+                config=self.config.name, scenario_id=plan.scenario_id,
+                call=call.call, turn=index, status=status,
+                completed=writer.rows, turns_failed=report.turns_failed))
 
     def _brief_latency(self, plan: ScenarioPlan, call: CallPlan,
                        services: MemoryServices | None) -> int | None:
@@ -152,8 +233,8 @@ class ScenarioRunner:
     async def _run_turn(self, plan: ScenarioPlan, call: CallPlan, index: int,
                         customer_text: str, runtime: AgentRuntime,
                         services: MemoryServices | None,
-                        report: RunReport) -> TraceRow:
-        recalled = self._recalled_before(plan, call, services)
+                        report: RunReport, *, prior_customer: str | None,
+                        prior_facts: tuple, history: list[dict]) -> TraceRow:
         request = AgentRequest(
             session_id=call.session_id, turn_id=f"{call.call}-t{index}",
             message=customer_text, channel=call.channel,
@@ -172,36 +253,58 @@ class ScenarioRunner:
         tool_calls = [dict(item) for item in response.tool_calls]
         row = TraceRow(
             run_id=self.run_id, config=self.config.name, scenario_id=plan.scenario_id,
-            call=call.call, turn=index, customer_text=customer_text,
+            call=call.call, turn=index,
+            customer_text=self._trace_vault.redact(customer_text),
             agent_text=agent_text, tool_calls=tool_calls,
             # One measurement, reported in both fields. The harness has no streaming, so
             # there is no first token distinct from the finished reply, and inventing a
             # smaller ttft would understate the metric the latency guide asks for.
             ttft_ms=int(total_ms), total_ms=int(total_ms),
             customer_input_mode=call.input_mode)
-        row.facts_used = facts_used_for(recalled, agent_text=agent_text,
-                                        tool_calls=tool_calls)
+        await self._observe_identity(call, runtime)
+        # A shared phone / speaker change must never inherit the preceding customer's facts.
+        eligible = prior_facts if self._customer_ref == prior_customer else ()
+        candidates = [
+            {"key": fact.btc_export_key, "value": fact.value, "source": fact.source_ref}
+            for fact in eligible if fact.is_usable
+        ]
         if services is not None:
             row.memory_writes = self._writes_for(call, index, services)
-        await self._observe_identity(call, runtime)
+        self._raw.write(json.dumps({
+            "row": row.to_json(), "status": response.status,
+            "prior_facts": candidates, "history": list(history),
+        }, ensure_ascii=False, allow_nan=False) + "\n")
+        self._raw.flush()
+        annotation = await self.config.annotator.annotate(
+            agent_text=agent_text, customer_text=row.customer_text,
+            history=list(history), prior_facts=candidates, tool_calls=tool_calls)
+        row.questions = [item.model_dump(mode="json") for item in annotation.questions]
+        row.claims = [item.model_dump(mode="json") for item in annotation.claims]
+        row.facts_used = list(annotation.facts_used)
+        # Keep classifier evidence separate: the BTC trace schema remains unchanged.
+        self._audit.write(json.dumps({
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "prior_facts": candidates, "history": history,
+            "customer_text": row.customer_text, "agent_text": agent_text,
+            "tool_calls": tool_calls, "annotation": annotation.model_dump(mode="json"),
+        }, ensure_ascii=False, allow_nan=False) + "\n")
+        self._audit.flush()
+        history.extend([{"role": "user", "content": row.customer_text},
+                        {"role": "assistant", "content": agent_text}])
         return row
 
     async def _observe_identity(self, call: CallPlan, runtime: AgentRuntime) -> None:
-        """Note the customer id the agent resolved, once it has one."""
-        if self._customer_ref is not None:
-            return
+        """Refresh identity every turn; unresolved/changed identity invalidates carry-over."""
         state = await runtime.session_state(call.session_id)
         identity = (state or {}).get("identity") or {}
-        if identity.get("status") == "resolved" and identity.get("customer_ref"):
-            self._customer_ref = identity["customer_ref"]
+        self._customer_ref = (
+            identity.get("customer_ref") if identity.get("status") == "resolved" else None)
 
     def _recalled_before(self, plan: ScenarioPlan, call: CallPlan,
                          services: MemoryServices | None):
-        """The facts available to this turn, read before it runs.
+        """Snapshot usable facts from completed calls before the new call starts.
 
-        Read before rather than after, because a fact the turn itself wrote was not carried
-        over — it was just learnt, and counting it would credit carry-over for a value the
-        customer had only now said.
+        Never refresh this snapshot within a call: that would admit same-call learning.
         """
         if services is None or self._customer_ref is None:
             return ()
@@ -225,7 +328,11 @@ class ScenarioRunner:
         prefix = f"{call.session_id}|{call.call}-t{index}|"
         receipts = [_Receipt(operation_id)
                     for operation_id in services.store.find_operations(prefix)]
-        return memory_writes_for(services.store, receipts) if receipts else []
+        writes = memory_writes_for(services.store, receipts) if receipts else []
+        # The runner owns the real BTC locator; the general runtime deliberately does not.
+        for entry in writes:
+            entry["source"] = f"{call.call}#turn{index}"
+        return writes
 
     async def _close(self, call: CallPlan, runtime: AgentRuntime) -> None:
         """Close the call's session so the next call sees a finished episode.
