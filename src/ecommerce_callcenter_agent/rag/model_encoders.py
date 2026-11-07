@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import time
 import json
+import logging
+from contextlib import contextmanager
 from pathlib import Path
 
 MODELS = {
@@ -12,6 +14,39 @@ MODELS = {
 }
 
 ENCODER_CACHE_ABI = 1
+
+
+@contextmanager
+def _quiet_jina_loader_messages():
+    """Hide known loader messages without changing the pinned tokenizer or pooling."""
+    messages = {
+        "sentence_transformers.SentenceTransformer":
+            ("No sentence-transformers model found with name",),
+        "transformers.configuration_utils": ("`torch_dtype` is deprecated!",),
+        "transformers.modeling_utils": ("`torch_dtype` is deprecated!",),
+        "transformers.tokenization_utils_base":
+            ("with an incorrect regex pattern:",),
+    }
+
+    class _LoaderMessageFilter(logging.Filter):
+        def __init__(self, prefixes):
+            super().__init__()
+            self.prefixes = prefixes
+
+        def filter(self, record):
+            return not any(message in record.getMessage() for message in self.prefixes)
+
+    installed = []
+    try:
+        for name, prefixes in messages.items():
+            logger = logging.getLogger(name)
+            message_filter = _LoaderMessageFilter(prefixes)
+            logger.addFilter(message_filter)
+            installed.append((logger, message_filter))
+        yield
+    finally:
+        for logger, message_filter in installed:
+            logger.removeFilter(message_filter)
 
 
 def offline_model_dir(name: str, root: str | Path | None = None) -> Path | None:
@@ -88,7 +123,8 @@ class CPUEncoder:
                        "local_files_only": local_only}
             if not local_only:
                 options.update(revision=spec["revision"], cache_folder=str(cache_dir))
-            self.model = SentenceTransformer(source, **options)
+            with _quiet_jina_loader_messages():
+                self.model = SentenceTransformer(source, **options)
             self.tokenizer = self.model.tokenizer
             # EmbeddingIndex includes this value in its deterministic cache key.
             self.max_length = min(max_length, int(self.model.max_seq_length))

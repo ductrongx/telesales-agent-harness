@@ -167,8 +167,9 @@ async def _inspect_command(console: Console, runtime: AgentRuntime,
 async def _chat(console: Console, runtime: AgentRuntime) -> int:
     session_id = "default"
     sessions: dict[str, tuple[Channel, Identifiers]] = {}
-    console.print("[yellow]Chat chạy Perceive → Orchestrator → Respond và vòng commerce tool. "
-                  "Policy/handoff chưa cấu hình. Chỉ dùng dữ liệu thử nghiệm.[/yellow]")
+    console.print("[yellow]Chat chạy Perceive → Orchestrator → retrieval policy → Respond "
+                  "và vòng commerce tool. Handoff chỉ chạy khi được yêu cầu. "
+                  "Chỉ dùng dữ liệu thử nghiệm.[/yellow]")
     console.print("[dim]Định danh chỉ dùng tra CRM, không tự xác minh khách. "
                   "Dùng dữ liệu fixture, không nhập định danh thật.[/dim]")
     identity = _prompt_identity(console)
