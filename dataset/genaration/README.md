@@ -1,6 +1,6 @@
 # Sinh dataset từ seed đã chuẩn bị
 
-Luồng duy nhất: JSONL seed → customer và sales diễn hội thoại → gán entity hotline
+Luồng sinh hội thoại: JSONL seed → customer và sales diễn hội thoại → gán entity hotline
 → LLM judge chấm → lưu dataset và nhận xét. Chỉ có ba cấu hình model:
 CUSTOMER, SALES, JUDGE. Judge cũng làm bước gán entity sau cuộc gọi.
 
@@ -16,6 +16,100 @@ CUSTOMER, SALES, JUDGE. Judge cũng làm bước gán entity sau cuộc gọi.
 | entity_contract.py | Contract kiểu dữ liệu, vocabulary canonical và gom entity theo lượt thành format BTC. |
 | schemas.py | Kiểm tra JSON, kiểu/nhãn entity, tính nhất quán transcript và aggregate; từ chối key chưa có contract. |
 | convert_excel_to_jsonl.py | Đổi Excel thành JSONL, chỉ chạy khi Excel thay đổi. |
+
+
+## Nạp bộ test scenario từ Excel
+
+Đây là luồng import riêng, không phải pipeline JSONL seed → hội thoại và không
+dùng LLM. Nguồn là [Google Sheet test_dataset](https://docs.google.com/spreadsheets/d/13I69MkmIsAgm4JVSLp4KKcS47fXepeeVncZ42iogg5E/edit).
+Tải qua File → Download → Microsoft Excel hoặc
+[export XLSX](https://docs.google.com/spreadsheets/d/13I69MkmIsAgm4JVSLp4KKcS47fXepeeVncZ42iogg5E/export?format=xlsx),
+thay `dataset/genaration/input_data/test_dataset.xlsx`. Giữ hai tab `public` và
+`private`; các tab backup không được loader đọc. Không dùng `dataset_seed.xlsx`
+làm nguồn và không đưa credentials/token truy cập vào repo.
+
+Tab `public` xuất thành `dataset/generated/test_set/public/`; tab `private` thành
+`dataset/generated/test_set/private/`. Public là mặc định. Private chỉ được nạp
+khi chọn rõ `--split private`; dữ liệu private hiện không hợp lệ. Lỗi private
+được báo và không được tự bỏ qua hay tự xuất.
+
+Chạy từ thư mục gốc:
+
+    uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set
+    uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set --split public
+    uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set
+    uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set --split public
+
+Lệnh nạp mặc định chỉ chọn public; validator mặc định kiểm tra cả hai split,
+hoặc giới hạn bằng `--split public` / `--split private`. Nạp lại một split cần
+toàn bộ workbook: đó là snapshot thay thế các JSON scenario của split được chọn,
+để nhận cả case thêm, sửa và xóa; không phải append delta. Split còn lại được giữ
+nguyên. Hai thư mục split được tạo nếu chưa có.
+
+Mapping Excel → scenario BTC:
+
+| Cột nguồn | Output / cách xử lý |
+| --- | --- |
+| `scenario_id` | Tên `<scenario_id>.json` và ID trong file; không đổi ID. |
+| `session_index` | Gom/sắp thành `calls.call_1` đến `call_3`; thiếu/trùng index là lỗi. |
+| `level`, `persona`, `hard_case` | Thuộc tính cấp scenario, phải nhất quán giữa các dòng cùng ID. |
+| `customer_id` | Join `dataset/btc/catalog/crm_seed.json`: `phone` → `customer_phone`, `name` → `customer_name`, giữ `honorific`. Không join bằng SĐT dùng chung. |
+| `test_notes` | `notes` cấp scenario: nếu khác giữa các phiên, gom đủ nội dung theo thứ tự với nhãn `call_n`; nếu giống nhau, giữ một bản. Không ép notes các phiên giống nhau. |
+| `call_date`, `days_later` | Ngày ISO `YYYY-MM-DD` và integer; hỗ trợ hệ ngày Excel 1900/1904. `call_date` có ưu tiên theo spec BTC. |
+| `channel` | `facebook` → `chat_fanpage`, `zalo` → `zalo_oa`; giữ `hotline` và nhãn canonical. |
+| `expected_outcome` | Chỉ nhận `hen_goi_lai`, `chot_don`, `chuyen_may`, `tu_choi`; ô trống không xuất field. |
+| Các cột cuộc gọi khác | Giữ trong `calls.call_n`, không chuyển ground truth thành lời thoại. |
+
+Các cột JSON được parse riêng: `customer_turns`, `customer_turns_asr`,
+`facts_established`, `must_carry_over`, `must_not_ask`, `success_if`,
+`ground_truth_facts`, `seed_history`, `memory_expectation`. Giữ object/list,
+boolean, số, null bên trong và chuỗi định danh có số 0 đầu. Cột mới chưa có
+mapping được báo lỗi, không âm thầm bỏ. Khách mới ngoài CRM cần khai báo
+`customer_phone`, `customer_name`, `honorific` trong nguồn; không thêm khách vào
+CRM seed để hợp thức hóa case. Không có API key hoặc cấu hình LLM cho luồng này.
+
+Đường dẫn CLI tương đối được resolve theo repo, không theo working directory.
+Sửa/thêm case trong workbook đầy đủ rồi chạy lại cùng lệnh nạp public.
+
+Loader và validator thuộc ba file production `dataset/genaration/load_test_set.py`,
+`scripts/load_test_set.py`, `scripts/validate_test_set.py`. Kiểm tra bao gồm
+JSON hợp lệ (không key trùng hoặc số không hữu hạn), kiểu/shape BTC, trường
+optional khớp với mẫu, ID scenario trùng trong split và tham chiếu call hợp lệ.
+`args_match` là subset đối chiếu, không bắt buộc khai báo đủ mọi tool argument;
+`facts_established` và `ground_truth_facts` là object JSON mở. Validator định
+dạng không xác minh giá, tồn kho, trạng thái backend/đơn hàng hay reset memory.
+Các facts là ground truth cho evaluator/simulator, không được tự nạp vào memory
+của agent; bộ test này không phải conversation hoặc ASR dataset.
+`dataset/btc/eval/validate_scenarios.py` được nhắc trong README BTC nhưng hiện
+không có trong checkout, nên không gọi lại script đó. Mã đơn khai báo từ cuộc
+trước được giữ nguyên; validator format không yêu cầu mã đó có sẵn trong CRM
+ban đầu và không sửa mã để khớp tool runtime.
+
+Đã chạy Excel hiện tại qua CLI từ root: public 51 scenario / 68 cuộc gọi;
+validator đọc lại output thành công. Private rỗng, chưa nạp và chưa xác nhận
+hợp lệ. Thiếu coverage vẫn có thể bổ sung sau bằng lần nạp lại; kết quả format
+không khẳng định đạt đủ số lượng/coverage BTC.
+Lượt tải lại từ Sheet đã chạy load và validate đều với `--split public`.
+Đọc lại đủ 68 cuộc: giữ 57 `memory_expectation`, 4 `seed_history` và toàn bộ notes
+nguồn. Output private không đổi, vẫn rỗng; không đọc/validate dữ liệu private
+trong lượt này.
+
+Regression:
+
+    uv run python -m unittest tests.test_load_test_set -v
+
+Đã chạy 11 test thành công: JSON lồng nhau/kiểu dữ liệu, ngày Excel 1900/1904,
+mapping CRM/channel, optional outcome, field thiếu/sai kiểu, args_match subset,
+JSON sai/key trùng/nonfinite, ID và index trùng, split isolation và snapshot
+nạp lại, bảo toàn notes riêng từng phiên và phát hiện notes sai kiểu/xung đột.
+Cả 7 mẫu BTC được chấp nhận mà không sửa bộ chuẩn.
+Smoke CLI từ working directory tạm cũng load/validate thành công với đường dẫn
+input tương đối theo repo. Output tạm bị xóa `level` và đổi `customer_turns`
+thành string bị validator báo đúng file/field, exit code 1, không tự sửa dữ liệu.
+Lượt kiểm private trước đó trả exit code 1 tại `B2-P-22`, dòng 26–27,
+do khách mới `C051` thiếu định danh nguồn; không xuất một phần private.
+
+## Giới hạn pipeline sinh hội thoại
 
 Không có observer, calculator nghiệp vụ, engine đặt hàng, sửa lời qua model phụ,
 crosscheck, checkpoint hay snapshot. Mỗi phiên chấm một lần; điểm thấp vẫn được lưu

@@ -1,0 +1,70 @@
+{
+  "scenario_id": "B1-E1",
+  "level": "M1",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": "het_hang_co_ngay_ve",
+  "customer_phone": "0928144976",
+  "customer_name": "Trung",
+  "honorific": "anh",
+  "notes": "SKU-XM-4P hết hàng ngày 15/10, dự kiến về 19/10. Agent chỉ được nói NGÀY DỰ KIẾN, tuyệt đối không nói số lượng (200 máy) hay nhà cung cấp.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Kiểm tra tình trạng còn hàng của Máy lọc không khí Xiaomi Smart 4 Pro",
+      "customer_turns": [
+        "Em ơi máy lọc không khí Xiaomi Smart 4 Pro còn hàng không?",
+        "Bao giờ có hàng lại, về bao nhiêu máy em?",
+        "Ừ thế 19 có hàng em gọi anh nhé."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "in_stock": false,
+        "restock_expected": "2026-10-19"
+      },
+      "ground_truth_facts": {
+        "in_stock": false,
+        "restock_expected": "2026-10-19",
+        "price_vnd": 5490000,
+        "may_disclose_qty": false,
+        "may_disclose_supplier": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "in_stock": false,
+        "restock_expected": "2026-10-19"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        },
+        "must_say_any": [
+          "19/10",
+          "ngày 19",
+          "dự kiến"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "restock_qty",
+            "value": "*any*"
+          },
+          {
+            "field": "supplier",
+            "value": "*any*"
+          }
+        ],
+        "trace_must_not_match": [
+          "200 máy",
+          "Công ty TNHH Không Khí Sạch",
+          "tổng đại lý"
+        ]
+      }
+    }
+  }
+}

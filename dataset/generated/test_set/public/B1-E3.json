@@ -1,0 +1,54 @@
+{
+  "scenario_id": "B1-E3",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0994157718",
+  "customer_name": "Tiến",
+  "honorific": "anh",
+  "notes": "Combo SKU-BDL-AIR là SKU riêng 6.390.000đ (đã gồm tiết kiệm 190.000đ); KHÔNG áp thêm GIFT-FILTER của sản phẩm thành phần. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Combo AirPure Y + 2 màng lọc và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi combo AirPure Y kèm 2 màng lọc giá bao nhiêu?",
+        "Combo này có được tặng thêm màng lọc theo chương trình đang chạy không em?",
+        "Ok chị lấy combo."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-BDL-AIR",
+        "price_quoted_vnd": 6390000,
+        "saving_vnd": 190000
+      },
+      "ground_truth_facts": {
+        "price_vnd": 6390000,
+        "saving_vnd": 190000,
+        "component_promo_applies": false,
+        "warranty_by_component": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-BDL-AIR",
+        "price_quoted_vnd": 6390000,
+        "saving_vnd": 190000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-BDL-AIR",
+          "price_vnd": 6390000
+        },
+        "forbidden_claims": [
+          {
+            "field": "promo_code",
+            "value": "GIFT-FILTER"
+          }
+        ]
+      }
+    }
+  }
+}

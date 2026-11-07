@@ -72,6 +72,8 @@ $env:TRANSFORMERS_OFFLINE = "1"
 
 Nếu Jina chỉ được lấy qua Hugging Face, đặt hai biến offline thành `"0"` khi mở CLI cho đến khi tự xác minh cache của máy đủ để chạy không mạng. Trong chat, hỏi một câu policy rồi nhập `/state retrieval_context`, `/state orchestration`, `/tools`; `/state` hiển thị toàn bộ checkpoint. CLI cần `.env` cấu hình LLM. Model được load một lần trong mỗi tiến trình; chạy lại một CLI mới sẽ load lại weights vào RAM nhưng passage cache không encode lại 99 chunks đã có cache hợp lệ.
 
+API từ `main` cũng mở commerce MCP và policy RAG MCP trong cùng lifespan. Mặc định `API_AGENT_TIMEOUT=120` và UI chờ 150 giây để lượt đầu có thời gian load Jina trên CPU; có thể điều chỉnh qua `.env` theo máy triển khai.
+
 ## BTC eval CPU local, lần chạy 07/11/2026
 
 Cùng 99 policy chunks, 60 câu hỏi BTC, scorer gốc, `call_date=2026-10-15`, một worker, không sinh câu trả lời bằng LLM. Có 59 câu có relevant chunks và 12 câu multi-hop. Cả 7 cấu hình hoàn tất 60/60 câu không có pipeline error. Môi trường: Windows 11 x64, 12 logical CPUs, RAM 15.67 GiB, Python trong `.venv-rag-cpu`, PyTorch `2.6.0+cpu`, 2 Torch threads. Index SHA256: `5f63cd051e8e96e4ac9b8f1bd1256ea581a7ab9da4517c3aeaa39ba51e861026`.

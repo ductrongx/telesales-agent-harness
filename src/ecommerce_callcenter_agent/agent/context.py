@@ -11,6 +11,7 @@ class SessionTrust:
     identifiers: dict[str, str] = field(default_factory=dict, repr=False)
     identity: IdentityResult | None = None
     lookup_key: tuple | None = field(default=None, repr=False)
+    created_orders: dict[str, set[str]] = field(default_factory=dict, repr=False)
 
 
 @dataclass

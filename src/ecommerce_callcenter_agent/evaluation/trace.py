@@ -1,26 +1,8 @@
-"""Building ``trace_log`` rows from a turn that actually ran.
+"""BTC trace serialization and diagnostic value matching.
 
-What this module fills, and from what:
-
-| field                  | source                                      |
-|------------------------|---------------------------------------------|
-| ``tool_calls``         | the executed calls on ``AgentResponse``     |
-| ``facts_used``         | recalled facts whose value surfaced         |
-| ``memory_writes``      | committed write receipts                    |
-| ``latency``            | measured around the turn                    |
-| ``call_brief_latency_ms`` | measured around the brief                |
-| ``customer_input_mode``| the scenario's declared mode                |
-
-What it leaves empty, and why that is a report rather than a bug: ``questions`` and ``claims``
-are not produced. Both need a per-turn classification of the agent's own Vietnamese — which
-slot a question is about and whether it is open or confirming; which sentences are verifiable
-claims — and the agent does not emit that today.
-
-Guessing them with patterns would be worse than leaving them out, because the error is not
-symmetric. ``repeat_question_rate`` counts redundant questions against total questions, so a
-matcher that misses questions reports a *better* RQR than the run earned. A metric that
-flatters itself when the detector is weak is not a measurement. So these stay empty and
-:func:`unmeasured_metrics` names what cannot be computed, for the report to carry.
+ScenarioRunner fills questions/claims and meaningful prior-call facts_used through an
+independent post-response annotator. The matcher below is a terminal diagnostic only:
+matching a value is not proof of provenance, relevance, or meaningful use.
 """
 from __future__ import annotations
 
@@ -33,20 +15,6 @@ from ecommerce_callcenter_agent.evaluation.mentions import mentioned_anywhere, t
 from ecommerce_callcenter_agent.memory.projections import memory_writes_from
 from ecommerce_callcenter_agent.memory.recall import RecalledFact
 
-#: Metrics this adapter cannot compute, with the reason, so a report says so out loud instead
-#: of printing a number nobody can defend.
-UNMEASURED: dict[str, str] = {
-    "repeat_question_rate": (
-        "needs questions[] — per-turn slot and open/confirm classification of the agent's "
-        "own text, which the agent does not emit; a weak detector would flatter this metric"),
-    "hallucination_rate": (
-        "needs claims[] — which sentences are verifiable claims about price, promo, stock, "
-        "delivery, warranty or policy, which the agent does not emit"),
-}
-
-
-def unmeasured_metrics() -> dict[str, str]:
-    return dict(UNMEASURED)
 
 
 @dataclass
@@ -97,12 +65,11 @@ class TraceRow:
 
 def facts_used_for(recalled: Iterable[RecalledFact], *, agent_text: str,
                    tool_calls: Iterable[dict]) -> list[str]:
-    """Which recalled slots actually surfaced in this turn.
+    """Diagnostic surface matches, NOT a semantic CCR annotation.
 
-    The schema's own definition: used in the dialogue or in a tool argument. Only usable facts
-    are considered — a stale value the agent repeated verbatim would be a defect to report, not
-    carry-over to credit, and a disputed one surfacing means the agent contradicted the
-    customer.
+    Used by terminal memory inspection. A matching number may refer to another quantity,
+    and a greeting may recite every stored fact: neither proves meaningful carry-over.
+    Production BTC traces use RuleAnnotator with a frozen prior-call fact snapshot.
     """
     surfaces = [agent_text, *tool_surfaces(tool_calls)]
     used: list[str] = []

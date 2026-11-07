@@ -1,19 +1,10 @@
-"""Did this value actually surface in what the agent said or sent?
+"""Diagnostic value-surface matching for terminal memory inspection.
 
-``facts_used`` is defined by the trace schema as a slot "used meaningfully in this turn (in
-the dialogue or in a tool argument)". That is a question about surfaces, not about intent, so
-it is answered here by matching rather than by judgement — which matters, because the alternative
-is listing every recalled fact and claiming carry-over credit for values the agent never
-mentioned.
-
-Vietnamese price surfaces are the whole difficulty. ``1521000`` is said as "1.521.000đ", written
-as "1521k", and spoken as "1 triệu 521". A strict string comparison misses all three and would
-report no carry-over for a turn that carried everything over, so the matcher normalises the
-text instead of hoping the agent formats numbers the way the database stores them.
-
-The bias is deliberate and one-directional: this module would rather miss a mention than invent
-one. A missed mention costs carry-over credit the run earned; an invented one claims credit it
-did not.
+This helper normalizes common Vietnamese numeric spellings. It does not establish
+previous-call provenance, slot context, or meaningful use: a coincident number or a
+profile recital may match. Production BTC traces use RuleAnnotator and a frozen
+prior-call snapshot instead. Neither matcher is claimed to be a guaranteed lower
+bound on true semantic carry-over.
 """
 from __future__ import annotations
 

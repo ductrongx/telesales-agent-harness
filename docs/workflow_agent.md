@@ -1,6 +1,6 @@
 # Workflow agent
 
-> **Workflow hiện tại và mục tiêu:** graph đã nối `perceive → orchestrator`, identity CRM và commerce tool loop. Retrieval/handoff chỉ trả `not_configured`; không có logic backend, service hooks hoặc dữ liệu giả. Các flow memory và bàn giao chi tiết dưới đây là mục tiêu, chưa triển khai.
+> **Workflow hiện tại và mục tiêu:** runtime chạy perceive pipeline trước graph `working → summarise → orchestrator`, identity CRM và commerce tool loop. `run(..., perceive_only=True)` dừng ở PerceptionResult, không chạy graph và không thay đổi session. Policy retrieval/handoff chưa cấu hình; các flow mục tiêu dưới đây không đồng nghĩa đã triển khai đầy đủ.
 
 ## 1. Tiếp nhận và điều phối context
 
@@ -8,8 +8,9 @@
 flowchart TD
     IN["Text / lượt khách sau ASR + metadata"] --> LOAD["Runtime: load state, dedup, owner<br/>Mask PII và vô hiệu context mất quyền"]
     LOAD -->|"Nhân viên đã nhận"| STAFF["Đồng bộ lượt cho nhân viên<br/>không gọi LLM / tạo handoff mới"]
-    LOAD -->|"Agent có quyền"| P["Perceive"]
-    P --> O["Orchestrator"]
+    LOAD -->|"Agent có quyền"| P["Perceive pipeline ngoài graph"]
+    P --> W["START graph → Working → Summarise"]
+    W --> O["Orchestrator"]
     O -->|"Chưa lookup định danh hiện tại"| ID["Identity — code<br/>SĐT / Facebook ID / Zalo ID → CRM seed → state"]
     ID -->|"Kết quả + state update"| O
     O -->|"Context bắt buộc chưa đủ"| R["Retrieval — code<br/>policy theo request<br/>profile + episodic khi đã chốt customer_ref"]

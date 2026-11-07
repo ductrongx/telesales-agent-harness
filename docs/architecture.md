@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống
 
-> **Hiện trạng:** runtime đã nối `perceive → orchestrator` với identity CRM và commerce tool loop, dùng `InMemorySaver`. Retrieval/handoff chỉ trả `not_configured`, không có logic backend hoặc service injection. Các phần profile/episodic, policy retrieval và handoff nghiệp vụ dưới đây là thiết kế mục tiêu, không phải tính năng đang chạy. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
+> **Hiện trạng:** runtime chạy perceive pipeline ngoài graph rồi nối vào `working → summarise → orchestrator`, identity CRM và commerce tool loop, dùng `InMemorySaver`. `run(..., perceive_only=True)` trả PerceptionResult độc lập và không vào graph. Profile/episodic có thể đọc từ memory store được cấu hình; policy retrieval/handoff chưa được nối backend. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
 
 ## 1. Sơ đồ tổng thể
 
@@ -12,8 +12,10 @@ flowchart TB
     API -->|"Audio"| ASR["ASR local + chuẩn hóa"]
     API -->|"Text + metadata"| P
     ASR -->|"Lượt thoại có vai trò"| P
-    subgraph G["Graph runtime — retrieval/handoff chưa cấu hình"]
-        P["Perceive"] --> O["Orchestrator: code routing + một LLM trung tâm"]
+    P["Perceive pipeline trong runtime, ngoài graph"] -->|"perceive_only=True"| PE["PerceptionResult / dừng"]
+    P -->|"Chạy agent mặc định"| W
+    subgraph G["Agent graph"]
+        W["Working → Summarise"] --> O["Orchestrator: code routing + một LLM trung tâm"]
         O --> I["Identity resolver — code"]
         I --> O
         O --> R["Retrieval — code"]
@@ -48,7 +50,7 @@ flowchart TB
 | Streamlit | Chat tự động cho khách; Call Brief, timeline, hàng chờ và thao tác nhận/xử lý cho nhân viên. Đa kênh mô phỏng bằng metadata, chưa cần API tổng đài thật. |
 | FastAPI | Nhận một envelope gồm `session_id`, `turn_id`, `message` hoặc audio, kênh/định danh, `call_date`; kiểm quyền người dùng, loại request trùng và điều phối owner. Không chứa logic tính giá. |
 | ASR / perception | Chuyển audio thành text local; chuẩn hóa tiếng Việt và đánh dấu dữ kiện chưa chắc. Với audio hai người, M1 dùng vai trò từ dữ liệu/ánh xạ được xác nhận; không đưa lời nhân viên thành lời khách. Diarization tự động để M2. |
-| Harness / orchestrator | Load state → Perceive → orchestrator. Code kiểm nghĩa vụ identity/retrieval và dispatch action; một LLM suy luận trung tâm. Control capabilities và commerce đều quay về orchestrator qua observe. API/eval dùng cùng runtime. |
+| Harness / orchestrator | Runtime load state → perceive pipeline ngoài graph → graph working/summarise/orchestrator. Code kiểm nghĩa vụ identity/retrieval và dispatch action; một LLM suy luận trung tâm. Control capabilities và commerce đều quay về orchestrator qua observe. API/eval dùng cùng runtime; perceive_only trả extraction độc lập mà không vào graph hoặc thay đổi session. |
 | Guard boundaries | Input/Action/Result/Output là logic tập trung ở runtime và common harness wrappers, không phải graph nodes hay LLM calls mới. Phân công và điểm tích hợp được mô tả ở §3. |
 | mcp-memory | Chưa tích hợp; không có service hook hoặc memory write tools. |
 | mcp-commerce | Commerce MCP thật bọc BTC reference tools; CRM lookup trusted. |

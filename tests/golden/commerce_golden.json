@@ -464,7 +464,7 @@
       "expect": {
         "idempotent_repeat": 3
       },
-      "notes": "week 1 publishes no write tool; turn-level idempotency is B's runtime concern"
+      "notes": "Read replay is idempotent; mutating BTC tools are not idempotent without the runtime turn replay guard"
     },
     {
       "id": "T09-timeout",

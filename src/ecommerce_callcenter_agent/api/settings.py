@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import math
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
+
+
+REPO_ROOT = DEFAULT_CONFIG_PATH.parent.parent
+DEFAULT_MCP_CONFIG_PATH = DEFAULT_CONFIG_PATH.parent / "mcp.json"
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    host: str = "127.0.0.1"
+    port: int = 8000
+    model: str = "fast"
+    model_config_path: Path = DEFAULT_CONFIG_PATH
+    mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
+    memory_db: Path | None = None
+    agent_timeout: float = 120.0
+    audio_timeout: float = 120.0
+    upload_max_bytes: int = 10_485_760
+    json_max_bytes: int = 65_536
+    cors_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("memory_db", mode="before")
+    @classmethod
+    def optional_memory_path(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
+
+    @field_validator("host", "model")
+    @classmethod
+    def require_nonempty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("port")
+    @classmethod
+    def validate_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("must be between 1 and 65535")
+        return value
+
+    @field_validator("agent_timeout", "audio_timeout")
+    @classmethod
+    def validate_timeout(cls, value: float) -> float:
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("must be finite and positive")
+        return value
+
+    @field_validator("upload_max_bytes", "json_max_bytes")
+    @classmethod
+    def validate_size(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("must be positive")
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_origins(cls, value: list[str]) -> list[str]:
+        origins = [origin.strip() for origin in value]
+        if any(not origin or "*" in origin for origin in origins):
+            raise ValueError("CORS origins must be explicit origins")
+        return origins
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        load_dotenv(REPO_ROOT / ".env", override=False)
+        env = os.environ
+        values: dict[str, object] = {}
+        mapping: tuple[tuple[str, str], ...] = (
+            ("host", "API_HOST"), ("port", "API_PORT"), ("model", "API_MODEL"),
+            ("model_config_path", "API_MODEL_CONFIG"), ("mcp_config_path", "API_MCP_CONFIG"),
+            ("memory_db", "API_MEMORY_DB"),
+            ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
+            ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
+        )
+        converters = {"port": int, "agent_timeout": float, "audio_timeout": float,
+                     "upload_max_bytes": int, "json_max_bytes": int}
+        for field, name in mapping:
+            if name in env:
+                values[field] = converters.get(field, str)(env[name])
+        if "API_CORS_ORIGINS" in env:
+            values["cors_origins"] = env["API_CORS_ORIGINS"].split(",")
+        return cls(**values)

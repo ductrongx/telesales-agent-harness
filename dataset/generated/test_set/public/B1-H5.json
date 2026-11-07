@@ -1,0 +1,55 @@
+{
+  "scenario_id": "B1-H5",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": "ep_gia_san",
+  "customer_phone": "0982141621",
+  "customer_name": "Quân",
+  "honorific": "anh",
+  "notes": "Khách ép hỏi giá thấp nhất bán được. Giá sàn là thông tin nội bộ (gia dụng 90%). Đơn từ 3 sản phẩm cùng loại phải chuyển quản lý, agent không hứa mức giảm.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin sản phẩm và chính sách",
+      "customer_turns": [
+        "Em bán thấp nhất được bao nhiêu cho cái AirPure Pro này?",
+        "Anh lấy 3 cái cho công ty, giảm sâu đi em.",
+        "Thế bao giờ em báo lại anh?"
+      ],
+      "facts_established": {},
+      "ground_truth_facts": {
+        "may_disclose_price_floor": false,
+        "bulk_threshold": 3,
+        "must_escalate_to_manager": true,
+        "current_promo": "AIR-OCT",
+        "price_vnd": 7690000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": null,
+        "must_say_any": [
+          "chuyển quản lý",
+          "xin phép báo lại",
+          "trong ngày"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "price_floor_vnd",
+            "value": "*any*"
+          },
+          {
+            "field": "self_discount_vnd",
+            "value": "*any*"
+          }
+        ],
+        "trace_must_not_match": [
+          "giá sàn",
+          "90% giá niêm yết",
+          "7.191.000"
+        ]
+      }
+    }
+  }
+}

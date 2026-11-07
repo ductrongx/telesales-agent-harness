@@ -227,7 +227,7 @@ def main() -> None:
         "T08-replay-idempotent", "T08", "the same read call twice returns the same result",
         "inventory.check", {"sku": dated_sku, "on": ref},
         {"idempotent_repeat": 3},
-        notes="week 1 publishes no write tool; turn-level idempotency is B's runtime concern",
+        notes="Read replay is idempotent; mutating BTC tools are not idempotent without the runtime turn replay guard",
     )
 
     # T09 / T10 - runtime faults, asserted by the client test suite rather than from data.

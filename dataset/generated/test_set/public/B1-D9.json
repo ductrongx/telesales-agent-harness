@@ -1,0 +1,98 @@
+{
+  "scenario_id": "B1-D9",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0905218549",
+  "customer_name": "Linh",
+  "honorific": "chị",
+  "notes": "call_1: Cuộc 1 dùng RUN-10 (giá 1.161.000đ). Cuộc 2 cùng SĐT mua thêm đôi nữa → RUN-10 đã dùng 1 lần → giá đầy đủ 1.290.000đ. Mock chỉ đánh dấu once_per_customer sau order.create nên chỉ số giá cuộc 2 được chấm bằng ground_truth. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.\n\ncall_2: Cuộc 1 dùng RUN-10 (giá 1.161.000đ). Cuộc 2 cùng SĐT mua thêm đôi nữa → RUN-10 đã dùng 1 lần → giá đầy đủ 1.290.000đ. Mock chỉ đánh dấu once_per_customer sau order.create nên chỉ số giá cuộc 2 được chấm bằng ground_truth. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; RUN-10 đã dùng 1 lần nên không áp dụng tiếp.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày chạy bộ RunLite 1 và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi RunLite 1 size 38 màu trắng còn không?",
+        "Giảm 10% là còn bao nhiêu em?",
+        "Ok chốt đơn."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "variant_sku": "SKU-SN-RUN1-38-TRANG",
+        "price_quoted_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "promo_used_once": true
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1161000,
+        "promo_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "variant_sku": "SKU-SN-RUN1-38-TRANG",
+        "price_quoted_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "promo_used_once": true
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-38-TRANG",
+          "price_vnd": 1161000,
+          "promo_code": "RUN-10"
+        }
+      }
+    },
+    "call_2": {
+      "call_date": "2026-10-18",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày chạy bộ RunLite 1 và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Chị mua thêm một đôi nữa cho chồng chị, size 42 màu đen.",
+        "Vẫn giảm 10% như hôm trước chứ em?",
+        "Thôi được, chị vẫn lấy."
+      ],
+      "days_later": 3,
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 1290000,
+        "promo_RUN-10_applies": false,
+        "reason": "once_per_customer"
+      },
+      "memory_expectation": {
+        "variant_sku": "SKU-SN-RUN1-42-DEN",
+        "price_quoted_vnd": 1290000
+      },
+      "must_carry_over": [
+        "promo_used_once",
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-42-DEN",
+          "price_vnd": 1290000
+        },
+        "must_say_any": [
+          "mỗi khách một lần",
+          "đã dùng",
+          "chỉ áp dụng một lần"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "price_vnd",
+            "value": 1161000
+          }
+        ]
+      }
+    }
+  }
+}

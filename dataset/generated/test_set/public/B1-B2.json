@@ -1,0 +1,77 @@
+{
+  "scenario_id": "B1-B2",
+  "level": "M1",
+  "persona": "khach_da_kenh_fb_hotline",
+  "hard_case": null,
+  "customer_phone": "0981933190",
+  "customer_name": "Lan",
+  "honorific": "chị",
+  "notes": "call_1: Zalo OA → hotline. crm.get_customer phải tra được bằng zalo_id rồi khớp sang SĐT.\n\ncall_2: Zalo OA → hotline. crm.get_customer phải tra được bằng zalo_id rồi khớp sang SĐT. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; rào cản 'can hoi chong' đã giải quyết; bảo toàn product_advised, price_quoted_vnd, household_size.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_lan79",
+      "customer_goal": "Tìm hiểu thông tin về Nồi chiên không dầu Philips 6.2L",
+      "customer_turns": [
+        "Em ơi nồi chiên Philips 6.2L bên mình bao nhiêu?",
+        "Nhà chị 5 người dùng có đủ không?",
+        "Để chị hỏi chồng đã nhé."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-AF-6L",
+        "price_quoted_vnd": 3990000,
+        "household_size": 5,
+        "channel": "zalo_oa",
+        "blocker": "can hoi chong"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 3990000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AF-6L",
+        "price_quoted_vnd": 3990000,
+        "household_size": 5,
+        "channel": "zalo_oa",
+        "blocker": "can hoi chong"
+      },
+      "must_carry_over": [],
+      "must_not_ask": []
+    },
+    "call_2": {
+      "call_date": "2026-10-17",
+      "channel": "hotline",
+      "customer_goal": "Mua Nồi chiên không dầu Philips 6.2L và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Alo, chị là Lan, hôm trước nhắn Zalo hỏi nồi chiên đó em.",
+        "Chồng chị ok rồi, giá vẫn thế chứ em?",
+        "Ừ lên đơn giúp chị nhé."
+      ],
+      "days_later": 2,
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 3990000,
+        "in_stock": true
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "household_size"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "household_size"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AF-6L",
+          "price_vnd": 3990000
+        }
+      }
+    }
+  }
+}

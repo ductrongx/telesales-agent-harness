@@ -178,15 +178,6 @@ class InvariantTests(unittest.IsolatedAsyncioTestCase):
                     # A failed call records no result, per contracts.ToolCall.
                     self.assertNotIn("result", result.as_tool_call())
 
-    async def test_no_write_tool_is_reachable_through_the_client(self):
-        """The P0 gate forbids a side-effecting tool in week 1."""
-        async with CommerceMCPClient.from_config(CONFIG, "commerce", timeout=30) as client:
-            every = {t.mcp_name for t in await client.list_tools(visibility="all")}
-            for forbidden in ("order_create", "order_update", "schedule_callback",
-                              "handoff_transfer"):
-                with self.subTest(tool=forbidden):
-                    self.assertNotIn(forbidden, every)
-                    self.assertIsNone(client.resolve(forbidden))
 
     async def test_a_span_records_latency_without_leaking_argument_values(self):
         """Roadmap P1-02 needs correlation and latency; it must not become a PII channel."""

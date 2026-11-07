@@ -1,0 +1,191 @@
+"""Deterministic BTC annotations from emitted speech and prior-call memory.
+
+No model calls and no scenario answers. Evidence records explain which explicit rule
+credited a fact; they are an audit trail, not a proof of unrestricted Vietnamese semantics.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ecommerce_callcenter_agent.evaluation.speech_rules import (
+    extract_claims, extract_questions, normalize,
+)
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    slot: str = Field(min_length=1)
+    type: Literal["open", "confirm"]
+    text: str = Field(min_length=1)
+
+
+class Claim(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    field: str = Field(min_length=1)
+    value: Any
+    text: str = Field(min_length=1)
+
+
+class FactEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    key: str
+    text: str
+    purpose: str
+    tool_index: int | None
+
+
+class TurnAnnotations(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    questions: list[Question]
+    claims: list[Claim]
+    facts_used: list[str]
+    evidence: list[FactEvidence]
+
+
+# Slot context is required: matching '25' in warranty months never proves room area.
+_CONTEXT = {
+    "room_area_m2": r"phong|dien tich|m2|met vuong",
+    "budget_vnd": r"ngan sach|tam tien|duoi|toi da|muc chi",
+    "price_quoted_vnd": r"gia|bao|dong|trieu|hom truoc",
+    "competitor_price_vnd": r"ben kia|doi thu|shop khac|noi khac|re hon",
+    "product_advised": r"san pham|mau|may|giay|ao|sku|tu van",
+    "variant_sku": r"sku|bien the|size|mau|don",
+    "order_id": r"don|od[\w-]+",
+    "size": r"size|co giay|kich co|co ao",
+    "color": r"mau|den|trang|xanh|hong|do",
+    "payment": r"thanh toan|cod|chuyen khoan|tien mat",
+    "has_children": r"tre nho|con nho|be nho|em be",
+    "delivery_area": r"giao|dia chi|quan|huyen|tinh|thanh pho",
+    "blocker": r"can nhac|hoi chong|hoi vo|trao doi|quyet dinh|ban khoan|rao can",
+    "objection": r"ban khoan|gia|lo|ngai|dat|phan van",
+    "promo_code": r"ma|khuyen mai|uu dai|tang|giam",
+    "honorific": r"anh|chi|co|chu|bac",
+}
+_PURPOSE = r"kiem tra|tim|chon|doi|giao|dat|len don|so sanh|phu hop|nen|goi lai|trao doi"
+_RETURNING = r"hom truoc|lan truoc|goi lai|tiep tuc|don|doi size|doi co"
+_ARGS = {
+    "product_advised": {"sku", "product_sku", "product_id", "query", "basket_skus"},
+    "variant_sku": {"sku", "variant_sku", "new_variant_sku", "basket_skus"},
+    "order_id": {"order_id"}, "room_area_m2": {"room_area_m2", "area_m2"},
+    "budget_vnd": {"budget_vnd", "max_price_vnd", "budget"},
+    "color": {"color"}, "size": {"size", "new_size"},
+    "payment": {"payment", "payment_method"}, "promo_code": {"promo_code"},
+    "delivery_area": {"delivery_area", "district", "province"},
+}
+
+
+def _value_matches(value: Any, text: str, key: str) -> bool:
+    folded = normalize(text)
+    if isinstance(value, bool):
+        if key != "has_children":
+            return False
+        negative = bool(re.search(r"khong (?:co )?(?:tre|con|be)", folded))
+        return bool(re.search(_CONTEXT[key], folded)) and (not negative) == value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        # Parse only quantities attached to this slot's units/context.
+        if key == "room_area_m2":
+            matches = re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:m2|met vuong)", folded)
+        elif key == "size":
+            matches = re.findall(r"(?:size|co(?: giay| ao)?)\s*(\d+)", folded)
+        else:
+            # Reuse claim amount parsing, without interpreting tool results as speech.
+            monetary = [claim["value"] for claim in extract_claims(text)
+                        if claim["field"] in {"price_vnd", "list_price_vnd", "exchange_fee_vnd"}]
+            if key in {"budget_vnd", "competitor_price_vnd"}:
+                from ecommerce_callcenter_agent.evaluation.speech_rules import numeric_values
+                windows = re.findall(
+                    "(?:" + _CONTEXT[key] + r")[^;!?]{0,55}", folded)
+                monetary = [amount for window in windows for amount in numeric_values(window)]
+            return any(type(item) in (int, float) and item == value for item in monetary)
+        return any(float(item.replace(",", ".")) == value for item in matches)
+    if isinstance(value, str):
+        needle = normalize(value).strip()
+        return bool(needle) and re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", folded) is not None
+    if isinstance(value, dict):
+        return any(_value_matches(part, text, key) for part in value.values())
+    return False
+
+
+def _arg_matches(value: Any, arg: Any, key: str) -> bool:
+    if type(value) is type(arg) and value == arg:
+        return True
+    if isinstance(arg, (tuple, list)):
+        return any(_arg_matches(value, part, key) for part in arg)
+    if isinstance(value, str) and isinstance(arg, str):
+        left, right = normalize(value), normalize(arg)
+        if left == right:
+            return True
+        if key in {"product_advised", "variant_sku"} and left.startswith("sku-"):
+            return right.startswith(left + "-")
+    return False
+
+
+class RuleAnnotator:
+    """Post-response extraction; async interface matches the scenario runner, no I/O."""
+
+    async def annotate(self, *, agent_text: str, customer_text: str,
+                       history: list[dict], prior_facts: list[dict],
+                       tool_calls: list[dict]) -> TurnAnnotations:
+        questions = extract_questions(agent_text)
+        claims = extract_claims(agent_text)
+        evidence: list[FactEvidence] = []
+        used: set[str] = set()
+        spoken_candidates = [fact for fact in prior_facts
+                             if fact["key"] in _CONTEXT
+                             and re.search(_CONTEXT[fact["key"]], normalize(agent_text))
+                             and _value_matches(fact["value"], agent_text, fact["key"])]
+        # Reciting a profile is not serving the turn. Long recitals need an explicit action;
+        # this is an auditable rule, not an assertion that regex proves all meaningful use.
+        recital = len({fact["key"] for fact in spoken_candidates}) > 3 and not re.search(
+            _PURPOSE, normalize(agent_text))
+        for fact in prior_facts:
+            key, value = fact["key"], fact["value"]
+            if key in used:
+                continue
+            for index, call in enumerate(tool_calls):
+                args = call.get("args") or {}
+                for name in _ARGS.get(key, {key}):
+                    if name in args and _arg_matches(value, args[name], key):
+                        evidence.append(FactEvidence(
+                            key=key, text=json.dumps(args[name], ensure_ascii=False),
+                            purpose=f"actual tool argument {call.get('name')}.{name}",
+                            tool_index=index))
+                        used.add(key)
+                        break
+                if key in used:
+                    break
+            if key in used or recital or fact not in spoken_candidates:
+                continue
+            context = _CONTEXT[key]
+            for sentence in re.split(r"(?<=[!?;])\s*|(?<!\d)\.(?!\d)\s*", agent_text):
+                folded = normalize(sentence)
+                if not re.search(context, folded) or not _value_matches(value, sentence, key):
+                    continue
+                if re.search(r"khong (?:phai|con)|sai|nham", folded):
+                    continue
+                customer_relevance = re.search(context, normalize(customer_text))
+                decision_use = re.search(
+                    r"voi .{0,60}(?:nen|chon|goi y|phu hop)|"
+                    r"(?:nen|chon|goi y|phu hop).{0,60}(?:phong|ngan sach|tre|size|mau)",
+                    folded)
+                task_use = key in {
+                    "order_id", "variant_sku", "product_advised", "color", "size",
+                    "payment", "delivery_area",
+                } and re.search(r"doi|giao|dat|len don|kiem tra|chon", folded)
+                relevant = customer_relevance or decision_use or task_use
+                continuation = re.search(_RETURNING, normalize(customer_text)) and any(
+                    q["slot"] == key and q["type"] == "confirm" for q in questions)
+                if relevant or continuation:
+                    evidence.append(FactEvidence(
+                        key=key, text=sentence.strip(),
+                        purpose="slot-specific value used in relevant response/continuation",
+                        tool_index=None))
+                    used.add(key)
+                    break
+        return TurnAnnotations(
+            questions=questions, claims=claims,
+            facts_used=[entry.key for entry in evidence], evidence=evidence)

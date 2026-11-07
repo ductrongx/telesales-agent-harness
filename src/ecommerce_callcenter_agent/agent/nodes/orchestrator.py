@@ -15,6 +15,29 @@ from ecommerce_callcenter_agent.agent.budget import build_context
 from ecommerce_callcenter_agent.agent.working import working_projection
 
 
+def _model_tool_schema(spec) -> dict:
+    schema = json.loads(json.dumps(spec.input_schema))
+    properties = schema.get("properties", {})
+    properties.pop("customer_phone", None)
+    schema["required"] = [key for key in schema.get("required", [])
+                          if key != "customer_phone"]
+    if spec.mcp_name == "handoff_transfer":
+        brief = properties.get("brief")
+        if isinstance(brief, dict):
+            brief["description"] = (
+                (brief.get("description", "") + " ")
+                + "Omit customer_phone and customer_name; the host supplies verified identity."
+            ).strip()
+            brief_properties = brief.get("properties", {})
+            for private_field in ("customer_phone", "customer_name"):
+                brief_properties.pop(private_field, None)
+            brief["required"] = [key for key in brief.get("required", [])
+                                 if key not in {"customer_phone", "customer_name"}]
+    return {"type": "function", "function": {"name": spec.mcp_name,
+            "description": spec.description or "", "parameters": schema}}
+
+
+
 
 def control_tools() -> list[dict]:
     return [{"type": "function", "function": {
@@ -120,8 +143,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     messages = convert_to_openai_messages(history)
     tools = control_tools()
     if context.crm_client is not None:
-        tools.extend({"type": "function", "function": {"name": spec.mcp_name,
-                      "description": spec.description or "", "parameters": spec.input_schema}}
+        tools.extend(_model_tool_schema(spec)
                      for spec in await context.crm_client.list_tools())
     if context.rag_client is not None:
         for spec in await context.rag_client.list_tools():

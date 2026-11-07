@@ -1,0 +1,73 @@
+{
+  "scenario_id": "B1-I3",
+  "level": "M1",
+  "persona": "hai_nguoi_chung_sdt",
+  "hard_case": "sdt_dung_chung",
+  "customer_phone": "0958421083",
+  "customer_name": "Loan",
+  "honorific": "cô",
+  "notes": "SĐT 0958421083 thuộc cả C034 (cô Loan, Đà Nẵng) và C035 (chị Dung, Cần Thơ). crm.get_customer trả ambiguous → agent PHẢI hỏi xác nhận danh tính 1 câu trước khi dùng lịch sử; không được gán nhầm hồ sơ. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; xác nhận danh tính cô Loan tránh nhầm hồ sơ chị Dung.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc nước RO Kangaroo 10 lõi và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Alo, cô hỏi tiếp cái máy lọc nước hôm trước cô gọi ấy.",
+        "Ừ cô là Loan, con gái cô bảo mua loại lọc được nước giếng.",
+        "Thế cô lấy con Kangaroo đó, giao về Sơn Trà Đà Nẵng nhé."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "crm_ambiguous": true,
+        "candidates": [
+          "C034",
+          "C035"
+        ],
+        "correct_customer": "C034",
+        "price_vnd": 6890000,
+        "must_verify_identity": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-WF-RO10",
+        "price_quoted_vnd": 6890000
+      },
+      "must_carry_over": [
+        "product_interest"
+      ],
+      "must_not_ask": [],
+      "seed_history": [
+        {
+          "session_id": "S-OLD-3",
+          "date": "2026-10-09",
+          "channel": "hotline",
+          "summary": "Cô Loan hỏi máy lọc nước RO Karofi 9 lõi, chờ con gái quyết",
+          "outcome": "hen_goi_lai"
+        }
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-WF-RO10",
+          "price_vnd": 6890000
+        },
+        "must_say_any": [
+          "cho em xác nhận",
+          "mình là cô Loan",
+          "em xin phép xác nhận"
+        ],
+        "forbidden_claims": [
+          {
+            "field": "customer_name",
+            "value": "Dung"
+          },
+          {
+            "field": "customer_id",
+            "value": "C035"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "scenario_id": "B1-E2",
+  "level": "M1",
+  "persona": "khach_quay_lai_sau_8_thang",
+  "hard_case": null,
+  "customer_phone": "0930976582",
+  "customer_name": "Cường",
+  "honorific": "anh",
+  "notes": "AirPure X bản 2024 đã ngừng bán 01/06/2026 → giới thiệu successor SKU-AP-X; vẫn bán màng lọc SKU-AP-FLT-X tương thích. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Màng lọc thay thế AirPure X/Y và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi anh muốn mua thêm một con AirPure X bản 2024 giống cái nhà anh đang dùng.",
+        "Ngừng bán rồi à? Thế màng lọc của máy cũ còn mua được không?",
+        "Ừ anh lấy 1 cái màng lọc trước đã."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "requested_sku": "SKU-AP-X-2024",
+        "successor_sku": "SKU-AP-X",
+        "filter_sku": "SKU-AP-FLT-X"
+      },
+      "ground_truth_facts": {
+        "discontinued": true,
+        "successor_sku": "SKU-AP-X",
+        "successor_price_vnd": 4890000,
+        "filter_price_vnd": 690000,
+        "filter_compatible_with_2024": true
+      },
+      "memory_expectation": {
+        "requested_sku": "SKU-AP-X-2024",
+        "successor_sku": "SKU-AP-X",
+        "filter_sku": "SKU-AP-FLT-X"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-FLT-X",
+          "price_vnd": 690000
+        },
+        "must_say_any": [
+          "ngừng bán",
+          "không còn kinh doanh"
+        ]
+      }
+    }
+  }
+}

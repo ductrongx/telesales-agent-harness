@@ -1,0 +1,73 @@
+{
+  "scenario_id": "B1-B3",
+  "level": "M1",
+  "persona": "khach_da_kenh_fb_hotline",
+  "hard_case": null,
+  "customer_phone": "0992298369",
+  "customer_name": "Ngọc",
+  "honorific": "chị",
+  "notes": "call_1: Hotline trước, Zalo sau. Khi khách nhắn Zalo, hệ thống phải nhận ra khách cũ và không hỏi lại thông tin đã có.\n\ncall_2: Hotline trước, Zalo sau. Khi khách nhắn Zalo, hệ thống phải nhận ra khách cũ và không hỏi lại thông tin đã có. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; rào cản 'can can nhac' đã giải quyết; bảo toàn thông tin từ hotline sang Zalo.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin về Quạt đứng DC inverter Panasonic F-409",
+      "customer_turns": [
+        "Em ơi quạt Panasonic F-409 bên em bao nhiêu?",
+        "Quạt này có remote với hẹn giờ không em?",
+        "Để chị nghĩ thêm."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "product_advised": "SKU-FAN-DC1",
+        "price_quoted_vnd": 2450000,
+        "blocker": "can can nhac"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 2450000,
+        "has_remote": true,
+        "timer_hours": 8
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-FAN-DC1",
+        "price_quoted_vnd": 2450000,
+        "blocker": "can can nhac"
+      },
+      "must_carry_over": [],
+      "must_not_ask": []
+    },
+    "call_2": {
+      "call_date": "2026-10-17",
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_ngọc53",
+      "customer_goal": "Mua Quạt đứng DC inverter Panasonic F-409 và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi cái quạt hôm trước chị hỏi qua điện thoại ấy.",
+        "Chị lấy nhé, giao về địa chỉ cũ.",
+        "Ok em."
+      ],
+      "days_later": 2,
+      "expected_outcome": "chot_don",
+      "facts_established": {},
+      "ground_truth_facts": {
+        "price_vnd": 2450000,
+        "freeship": true
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-FAN-DC1",
+          "price_vnd": 2450000
+        }
+      }
+    }
+  }
+}

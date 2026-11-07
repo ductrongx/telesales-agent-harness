@@ -1,0 +1,48 @@
+{
+  "scenario_id": "B1-D10a",
+  "level": "M1",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0980737028",
+  "customer_name": "Mai",
+  "honorific": "chị",
+  "notes": "Khách TP.HCM mua quạt Senko 590.000đ (<2 triệu): NAM-SHIP0 áp dụng → miễn phí ship. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Quạt đứng Senko TS16 và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi quạt Senko TS16 bao nhiêu, ship về Bình Thạnh mất phí không?",
+        "Ok vậy chị lấy một cái."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-FAN-SEN",
+        "price_quoted_vnd": 590000,
+        "region": "nam",
+        "shipping_fee_vnd": 0
+      },
+      "ground_truth_facts": {
+        "price_vnd": 590000,
+        "freeship": true,
+        "promo_code": "NAM-SHIP0"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-FAN-SEN",
+        "price_quoted_vnd": 590000,
+        "region": "nam",
+        "shipping_fee_vnd": 0
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-FAN-SEN",
+          "price_vnd": 590000
+        }
+      }
+    }
+  }
+}

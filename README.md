@@ -2,7 +2,7 @@
 
 Harness Agent tư vấn bán hàng thương mại điện tử bằng tiếng Việt, duy trì ngữ cảnh khách hàng xuyên phiên và đa kênh. Hệ thống hướng tới chat text và xử lý file ghi âm offline, kết hợp bộ nhớ khách hàng, tool nghiệp vụ, RAG, guardrails và đánh giá so với baseline không có bộ nhớ.
 
-**Hiện trạng:** LangGraph dùng `perceive → orchestrator`, identity CRM và commerce tool/observe loop. Retrieval/handoff chỉ báo `not_configured`, chưa có backend hoặc service hooks. Input/Action/Result/Output Guard tập trung ở runtime và wrapper harness, không phải node graph hoặc LLM mới. Chưa có memory persistence hoặc kiểm claim nghiệp vụ đầy đủ.
+**Hiện trạng:** runtime chạy pipeline perceive trước LangGraph; graph bắt đầu `working → summarise → orchestrator`, tiếp theo là identity CRM và commerce tool/observe loop. Policy retrieval/handoff chưa cấu hình; profile/episodic có thể đọc từ memory store nếu được cấu hình. Input/Action/Result/Output Guard nằm ở runtime và wrapper harness, không phải node graph hoặc LLM mới. Chưa kiểm claim nghiệp vụ đầy đủ.
 
 Nhánh trả lời: `orchestrator → respond → END`. Respond chốt AIMessage có sẵn vào `final_response`, không gọi thêm LLM hay append message; runtime áp dụng Output Guard rồi trả AgentResponse. Kiểm chứng tích hợp: **55 tests PASS** (harness, orchestration, identity integration, tool loop, contracts, CLI). Smoke graph với model theo kịch bản đã kiểm reply masked, không thêm reasoning call/message, xóa final_response khi lỗi và giữ replay.
 
@@ -31,7 +31,8 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 .
 ├── src/
 │   └── ecommerce_callcenter_agent/
-│       ├── api/                 # FastAPI entrypoint
+│       ├── main.py              # Entrypoint backend ASGI
+│       ├── api/                 # FastAPI app, routes, HTTP adapters và lifespan
 │       ├── agent/               # Harness và các node trong graph
 │       │   ├── __init__.py
 │       │   ├── harness.py        # Điểm vào chung cho API và eval
@@ -60,12 +61,65 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 ├── scripts/                     # Entrypoint sinh/validate dataset
 ├── tests/                       # Test offline
 ├── docs/                        # Tài liệu dự án
-├── run_eval.py                  # Entrypoint eval, chưa triển khai
+├── run_eval.py                  # Chạy baseline/full và xuất trace BTC; không chấm metric
 ├── CONTRIBUTING.md              # Quy tắc branch, commit và PR
 ├── pyproject.toml
 ├── uv.lock
 └── .env.example                 # Mẫu cấu hình generation, không chứa secret
 ```
+
+Luồng chạy test, nguồn từng field trace và giới hạn rule extractor:
+[docs/evaluation-trace-flow.md](docs/evaluation-trace-flow.md).
+
+### Import test set từ Excel
+
+Luồng Excel → BTC scenario là import riêng, không chạy LLM và không phải luồng
+generation từ seed. Nguồn là [Google Sheet test_dataset](https://docs.google.com/spreadsheets/d/13I69MkmIsAgm4JVSLp4KKcS47fXepeeVncZ42iogg5E/edit).
+Export Microsoft Excel (`.xlsx`) rồi thay
+`dataset/genaration/input_data/test_dataset.xlsx`; giữ tab `public` và `private`.
+Các tab backup được bỏ qua. `dataset_seed.xlsx` không phải nguồn của luồng này.
+
+Chạy từ root (public là mặc định):
+
+```bash
+uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set
+uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set --split public
+uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set
+uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set --split public
+```
+
+Workbook tab `public` và `private` tương ứng thư mục output cùng tên. Loader chỉ
+xuất public mặc định; private phải chọn rõ `--split private`. Private hiện không
+hợp lệ, và lỗi của split được chọn không được tự bỏ qua. Validator mặc định kiểm
+tra cả hai split; `--split` giới hạn phạm vi. Nạp lại cần workbook đầy đủ và thay
+snapshot scenario trong split đã chọn (nhận case thêm/sửa/xóa), không append delta;
+split còn lại được giữ nguyên.
+
+Các dòng Excel được nhóm theo `scenario_id` thành `calls` có `call_n` liên tục
+1–3. `customer_id` nối CRM; khách mới có thể có `customer_phone`, `customer_name`,
+`honorific` tường minh trong nguồn mà không cần thêm CRM. Cột JSON có cấu trúc
+giữ kiểu JSON lồng nhau. Ngày Excel thành ISO date, kể cả hệ ngày 1904.
+`expected_outcome` được bỏ nếu ô trống; nếu có phải là chuỗi outcome BTC canonical
+(null trong JSON output không hợp lệ). Facebook/Zalo được chuẩn hóa channel canonical.
+Ghi chú `test_notes` có thể khác nhau giữa các phiên: loader giữ đủ nội dung,
+gắn nhãn `call_n` và gom vào `notes` cấp scenario theo thứ tự cuộc gọi.
+
+Validator kiểm tra định dạng BTC từ `dataset/btc/schemas/scenario_format.md`,
+tool contract và mẫu BTC: JSON/types, duplicate keys/nonfinite values, ID trùng,
+`call_1..call_3` liên tục và tên tool hợp lệ. `expected_outcome`, `channel` và
+các field cuộc gọi khác chỉ bắt buộc khi contract/mẫu yêu cầu; không bắt mọi
+call có outcome. `args_match` là subset tool arguments, còn `facts_established` và
+`ground_truth_facts` là object mở. Kiểm tra định dạng không chứng minh giá,
+tồn kho hay trạng thái backend/đơn hàng và không reset memory. Facts là ground
+truth evaluator/simulator, không được tự đưa vào memory của agent. Test set này
+khác conversation/ASR. Ba file production của luồng: `dataset/genaration/load_test_set.py`,
+`scripts/load_test_set.py`, `scripts/validate_test_set.py`. BTC README nhắc
+`dataset/btc/eval/validate_scenarios.py`, nhưng file đó hiện không có trong checkout.
+
+Đã chạy CLI trên Excel hiện tại: **public 51 scenario / 68 cuộc gọi**, validator
+đọc output thành công; private chưa nạp (thư mục rỗng không có nghĩa đã kiểm
+dữ liệu private). Hướng dẫn mapping và nguồn:
+[README generation](dataset/genaration/README.md#nạp-bộ-test-scenario-từ-excel).
 
 Handoff/retrieval có node trong graph nhưng chỉ báo `not_configured`; không có backend, service hooks hoặc memory persistence.
 
@@ -189,6 +243,282 @@ Kiểm tra gateway bằng HTTP server OpenAI-compatible chạy local, không dù
 uv run python -m unittest tests.test_llm -v
 ```
 
+### FastAPI — backend cho frontend
+
+Cài và chạy **từ root repo**, không chạy trực tiếp `api/app.py`:
+
+```powershell
+uv sync --locked
+Copy-Item .env.example .env  # chỉ lần đầu; không ghi đè .env đã cấu hình
+# Điền key của các deployment trong configs/model.yaml.
+uv run python -m ecommerce_callcenter_agent.main
+```
+
+Mặc định server nghe `http://127.0.0.1:8000`; Swagger tại `/docs`, schema tại
+`/openapi.json`. `main.py` chỉ đọc cấu hình và chạy Uvicorn một worker;
+`api/app.py::create_app` sở hữu app/lifespan. LLM gateway, commerce MCP và một
+AgentRuntime được tạo khi startup, dùng chung cho các request và đóng khi shutdown
+hoặc startup thất bại. Không load model/kết nối backend lúc import.
+
+| Biến `.env` | Mặc định | Ý nghĩa |
+|---|---|---|
+| `API_HOST`, `API_PORT` | `127.0.0.1`, `8000` | Bind server; `0.0.0.0` chỉ khi chủ động cho phép truy cập mạng |
+| `API_MODEL` | `fast` | Alias trong cấu hình LLM hiện có |
+| `API_MODEL_CONFIG` | `configs/model.yaml` của repo | Cấu hình dùng chung cho LLMClient |
+| `API_MCP_CONFIG` | `configs/mcp.json` của repo | Commerce MCP hiện có |
+| `API_MEMORY_DB` | không bật | Đường dẫn SQLite memory; bỏ trống để dùng baseline không-memory |
+| `API_AGENT_TIMEOUT` | `8` giây | Ngân sách perceive + agent graph; không phải kết quả đo p95 |
+| `API_UPLOAD_MAX_BYTES` | `10485760` (10 MiB) | Giới hạn file upload đo từ dữ liệu thực |
+| `API_JSON_MAX_BYTES` | `65536` (64 KiB) | Giới hạn JSON và phần dung lượng phụ cho multipart |
+| `API_AUDIO_TIMEOUT` | `120` giây | Cấu hình dự kiến cho #14; chưa áp dụng inference vì ASR chưa được bàn giao |
+| `API_CORS_ORIGINS` | rỗng | Origin frontend, phân tách bằng dấu phẩy, ví dụ `http://localhost:5173`; không wildcard/credentials |
+
+Đường dẫn cấu hình tương đối được hiểu từ thư mục chạy (root repo theo lệnh trên).
+Frontend khác origin cần cấu hình CORS; CORS **không phải authentication**.
+Demo M1 chỉ một process/worker, dùng `InMemorySaver` và vault trong RAM:
+không chia sẻ session giữa worker, restart mất session. API này chưa bổ sung
+authentication production; không công bố trực tiếp cho client không đáng tin cậy.
+
+Bật memory dài hạn bằng `.env`:
+
+```dotenv
+API_MEMORY_DB=data/memory.sqlite3
+```
+
+Sau đó khởi động lại backend. Lifespan mở `SqliteMemoryStore`, tạo thư mục cha,
+chạy migrations và truyền `MemoryServices` vào AgentRuntime. Store dùng chung trong
+process, đóng khi shutdown hoặc startup thất bại. DB lỗi/không tương thích làm
+startup thất bại, không âm thầm chuyển sang chế độ không-memory.
+
+Không đặt hoặc để trống `API_MEMORY_DB` thì memory tắt; có thể chọn lại baseline
+mà không xóa DB. Profile và dữ liệu memory đã ghi có thể được nạp lại cho khách
+đã nhận diện sau restart. **History/checkpoint, replay cache và vault vẫn ở RAM**,
+không được khôi phục từ DB này. API chưa có endpoint đóng phiên; kết thúc một
+HTTP request không tự gọi `close_session` hoặc chốt episode.
+
+Kiểm chứng bật/tắt memory, recall sau app restart, đóng SQLite và lỗi migration:
+`uv run python -X utf8 -m unittest tests.test_api_memory tests.test_api_settings tests.test_api_message -q`
+— **20 tests PASS**. Smoke HTTP qua hai process backend kế tiếp dùng cùng DB đã
+nạp lại `room_area_m2=37` vào prompt của lượt sau; dùng SQLite, CRM MCP và runtime
+thật, LLM HTTP local theo kịch bản. Không tuyên bố session checkpoint bền qua restart.
+
+
+#### `POST /agent/message`
+
+Lưu ví dụ sau thành `request.json`; `session_id`/`turn_id` là ID opaque, không dùng
+SĐT/email/CCCD làm ID. `identifiers` chỉ nhận `phone`, `fb_id`, `zalo_id`, có thể `{}`.
+
+```json
+{
+  "session_id": "demo-web-01",
+  "turn_id": "turn-01",
+  "message": "Tôi muốn tìm máy lọc không khí dưới 5 triệu.",
+  "channel": "web_chat",
+  "call_date": "2026-10-15",
+  "identifiers": {}
+}
+```
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/agent/message -H "Content-Type: application/json" --data-binary "@request.json"
+```
+
+Response dùng `AgentResponse`, ví dụ shape (nội dung reply do harness/model thực tạo):
+
+```json
+{
+  "session_id": "demo-web-01",
+  "turn_id": "turn-01",
+  "status": "completed",
+  "reply": "Dạ, anh/chị muốn tư vấn cho phòng diện tích bao nhiêu ạ?",
+  "identity_status": "unresolved",
+  "stop_reason": "final",
+  "tool_calls": [],
+  "error": null
+}
+```
+
+Tiếp tục phiên: giữ `session_id`, dùng `turn_id` mới. Retry/replay: gửi lại đúng
+payload với cùng `session_id`/`turn_id`; runtime trả kết quả đã chốt, không gọi lại
+agent. Cùng ID nhưng payload khác trả `409`. Request cùng session đang chạy chờ
+per-session lock. Staff-owned trả `200` với `status=staff_owned`, `reply=null`,
+không chạy LLM hoặc replay reply AI cũ. Client không được gửi owner, customer_ref,
+identity/state, private visibility, tool result hay guard decision.
+
+#### `POST /perception/audio` — chưa sẵn sàng vì phụ thuộc #14
+
+**Chưa có ASR local/ITN/contract audio từ #14 trong repo; hiện không bật định dạng
+audio nào.** Endpoint công bố đúng trạng thái `503 audio_pipeline_unavailable`;
+không trả transcript giả, không gọi `AgentRuntime.run`, orchestrator, CRM/tool hoặc
+memory. Chưa nghiệm thu nhận dạng file hợp lệ/im lặng/hỏng, role mapping hoặc ASR timeout.
+Không cần cài model ASR cho API hiện tại; hướng dẫn cài model/định dạng sẽ dựa trên
+bàn giao #14, không dựng pipeline thứ hai trong API.
+
+Multipart gồm đúng `file` và `metadata` (JSON string), không nhận server path.
+Lưu `metadata.json` với `session_id`, `turn_id`, `channel`, `call_date`, ví dụ:
+
+```json
+{"session_id":"audio-demo-01","turn_id":"turn-01","channel":"hotline","call_date":"2026-10-15"}
+```
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/perception/audio -F "file=@sample.wav" -F "metadata=<metadata.json"
+```
+
+Response hiện tại:
+
+```json
+{"error":{"code":"audio_pipeline_unavailable","message":"Pipeline ASR/ITN #14 chưa được bàn giao; chưa hỗ trợ nhận dạng audio."}}
+```
+
+Giới hạn tổng multipart = upload limit + JSON limit; giới hạn file kiểm từ số byte
+parser đã nhận, không tin filename, Content-Type hay Content-Length. Filename không
+được dùng tạo đường dẫn. Upload tạm do multipart parser quản lý được đóng sau
+request, kể cả lỗi; không tạo bản sao audio lưu lâu dài. Body bị hủy trước parse
+không tạo file tạm. Chưa diễn giải/kiểm codec khi pipeline audio chưa khả dụng.
+
+Chưa có API resume từ perception thành agent. Không gửi token trong kết quả
+perceive-only độc lập sang session khác để mong khôi phục PII: vault đánh giá là tạm.
+Client muốn chạy agent hiện gửi một request text mới hợp lệ vào `/agent/message`;
+không đưa raw ASR transcript chưa bảo vệ lên frontend hoặc giả transcript cho luồng này.
+
+#### HTTP errors và quyền riêng tư
+
+| HTTP | Body / ý nghĩa |
+|---|---|
+| `200` | AgentResponse `completed` hoặc `staff_owned`; completed không chứng minh tạo đơn thành công |
+| `409` | AgentResponse `failed`, `error.code=turn_conflict` |
+| `413` | ErrorResponse `request_too_large` hoặc `upload_too_large` |
+| `422` | ErrorResponse `validation_error`; không echo input, tên field lạ hoặc PII |
+| `502` | AgentResponse `failed/execution_error`, hoặc ErrorResponse `backend_error` nếu chưa có runtime response |
+| `503` | ErrorResponse `backend_unavailable` hoặc `audio_pipeline_unavailable` |
+| `504` | AgentResponse `failed/turn_timeout`, hoặc ErrorResponse `backend_timeout` |
+| `500` | ErrorResponse `internal_error` cho lỗi HTTP nội bộ |
+
+ErrorResponse có shape `{"error":{"code":"validation_error","message":"Yêu cầu không hợp lệ."}}`.
+Các trường nullable của AgentResponse được giữ; không đổi lỗi thành reply thành công.
+ASGI access log bị tắt để không ghi URL/query do client kiểm soát; API boundary tắt
+LangSmith tracing và provider debug log, kể cả `.env` bật tracing cho CLI.
+Response có `Cache-Control: no-store`. Không trả token map, raw CRM, graph state,
+audio bytes hoặc provider diagnostics. PII recognition vẫn có giới hạn regex của
+runtime hiện có; API không tuyên bố nhận diện được mọi tên/địa chỉ tự do.
+
+Kiểm chứng HTTP: `uv run python -m unittest tests.test_api_message tests.test_api_settings -q`.
+Smoke đã chạy server bằng module chính qua HTTP thật, LLMClient/Router gọi provider
+local theo kịch bản, commerce MCP và harness/respond thật: message/history/replay,
+conflict `409`, inventory theo call_date, metadata `422`, audio unavailable `503`.
+Không dùng live LLM trong smoke này; chưa chạy ASR thật vì thiếu #14.
+Smoke lỗi provider cũng đã chạy qua server thật: provider trả diagnostics chứa
+sentinel/SĐT, API trả `502 execution_error`; response và server logs không chứa
+sentinel/SĐT, kể cả khi cấu hình bật LangSmith tracing. Đây là kiểm chứng theo mẫu,
+không phải bảo đảm phát hiện mọi PII tự do.
+Regression API/settings và các nhóm perception/harness/identity/tool-loop/result-guard/
+CLI/LLM đã chạy **88 tests PASS**:
+
+```powershell
+uv run python -X utf8 -m unittest tests.test_api_message tests.test_api_settings tests.test_perception tests.test_harness tests.test_identity_integration tests.test_agent_loop tests.test_result_guard tests.test_cli tests.test_llm -q
+```
+
+
+### Streamlit — giao diện sản phẩm
+
+Chạy từ thư mục gốc:
+
+```powershell
+uv sync --locked
+uv run streamlit run apps/streamlit_app.py
+```
+
+Mở `http://localhost:8501`. UI chỉ là HTTP client: không import AgentRuntime,
+không tạo LLM/MCP/ASR client và không mở DB riêng. Bố cục sản phẩm đã tách:
+
+| Khu vực | Hành vi |
+|---|---|
+| **Khách hàng** | Màn chat tập trung; gửi tới `POST /agent/message`, hiển thị đúng completed/failed/staff_owned và giữ retry cùng turn |
+| **Workspace nhân viên / Telesale** | Khung nội bộ ba vùng: danh sách tình huống, Call Brief + hội thoại, hồ sơ/lịch sử/việc còn chờ |
+| **Ghi âm** | Upload multipart tới `POST /perception/audio`; hiện phản ánh `503 audio_pipeline_unavailable`, không tạo transcript giả |
+| **Trình diễn / Kết quả demo** | Điều khiển phiên, kênh, ngày và chế độ xem ở popover nội bộ; không xuất hiện trên màn khách |
+
+Workspace nhân viên ở `UI_MODE=preview` có mock state đầy đủ để trình diễn:
+hàng chờ → nhận xử lý → chat hai chiều → hoàn tất → outcome/feedback. Khách
+preview và workspace dùng cùng case/mock state; chuyển trang không tạo lịch sử
+độc lập. Đây chỉ là hành vi UI, không tạo ticket, owner, memory hoặc quyền
+backend. Khi có API, thay adapter mock state bằng adapter HTTP mà không đổi layout.
+Trong `UI_MODE=api`, các thao tác nhân viên vẫn khóa vì chưa có endpoint handoff/
+messaging; chat khách và audio vẫn gọi đúng hai endpoint hiện có.
+
+#### Luồng màn khách
+
+Màn khách có hai tab:
+
+- **Chat:** chọn Facebook hoặc Zalo, nhập ID, bấm **Tạo phiên chat** rồi mới mở
+  ô gửi. Đóng phiên sẽ xoá lịch sử UI hiện tại và tạo một session ID mới; không
+  dùng lại identifier của phiên cũ.
+- **Call:** nhập số điện thoại và tạo phiên để xem giao diện hotline. Đây mới là
+  UI chuẩn bị; chưa có realtime audio/WebRTC/WebSocket nên các nút cuộc gọi bị
+  khóa và không tạo request backend.
+
+Trên màn khách có link **Mở Workspace Telesale** để người demo chuyển sang view
+nhân viên. Hai view có thể dùng chung mock state ở Preview nhưng vẫn là hai vai
+hiển thị tách biệt.
+
+#### Chế độ dữ liệu
+
+Trong `.env`:
+
+```dotenv
+UI_API_BASE_URL=http://127.0.0.1:8000
+UI_API_TIMEOUT=60
+UI_MODE=api
+```
+
+`UI_MODE=api` là chế độ mặc định; chỉ chat và upload gọi backend khi người dùng
+chủ động gửi/xử lý. Backend lỗi được hiển thị, **không silent fallback** sang
+fixture. Có thể xem bố cục độc lập:
+
+```powershell
+$env:UI_MODE = "preview"
+uv run streamlit run apps/streamlit_app.py
+```
+
+Trong preview, màn khách và workspace nhân viên dùng mock state tương tác; audio
+không gửi API và dữ liệu có nhãn `MINH HOẠ · TƯƠNG TÁC`. Có thể chuyển mode trong
+popover **Trình diễn** ở workspace nội bộ; đây là điều khiển demo, không phải
+authentication/authorization.
+
+#### Session, retry và quyền riêng tư
+
+- Tạo hội thoại mới trong popover tạo `session_id` mới. Kênh/ngày/định danh chỉ
+  là metadata bootstrap; không gửi lại identifier sau lượt đã chốt.
+- Mỗi tin nhắn sinh một `turn_id`. Mất kết nối giữ payload/ID để retry, không thêm
+  tin nhắn trùng; chuyển trang, đổi phiên hoặc rerun không tự gọi API.
+- Màn khách không hiện profile, Call Brief, raw CRM, tool trace, graph state hoặc
+  JSON. Text hiển thị qua PII projection; raw retry payload chỉ ở state nội bộ.
+- Upload audio chỉ xảy ra sau nút **Xử lý ghi âm**, dùng tên kỹ thuật thay filename
+  gốc, nghe lại chỉ sau khi người dùng bật. Không chạy agent/tool/memory sau upload.
+- #14 chưa bàn giao ASR/ITN nên các tab Transcript, Chuẩn hoá/ITN, Thực thể và
+  Điểm chưa rõ chỉ hiện empty state sau lỗi 503; không suy diễn transcript.
+
+#### Cách demo sản phẩm
+
+1. Mở màn khách, gửi một nhu cầu qua API.
+2. Vào workspace nội bộ, mở Call Brief/tình huống quay lại để giải thích bố cục
+   continuity; fixture được đánh dấu minh họa.
+3. Mở Ghi âm, upload file và kiểm tra lỗi pipeline thật; không gọi tiếp agent.
+4. Khi backend có các endpoint còn thiếu, thay đúng các panel khóa bằng contract
+   thật; không nối fixture thành dữ liệu thật.
+
+Smoke browser đã kiểm tra màn khách, retry, tạo/đổi phiên, chuyển API/preview,
+workspace chọn case, audio upload 503, không lộ PII và không horizontal overflow
+ở desktop 1440, tablet 900 và mobile 390 px. Regression state/client/API/settings/
+memory: **30 tests PASS**:
+
+```powershell
+uv run python -X utf8 -m unittest tests.test_frontend_state tests.test_api_message tests.test_api_settings tests.test_api_memory -q
+```
+
+Smoke hiện dùng FastAPI, AgentRuntime, commerce MCP và model HTTP local theo
+kịch bản; chưa có smoke ASR thành công vì #14 chưa bàn giao pipeline.
 ### CLI harness — Perception và Identity
 
 Chạy từ thư mục gốc sau khi cấu hình các key trong `.env`:
@@ -298,8 +628,21 @@ batch trộn call hợp lệ/sai JSON và lỗi không bị che bởi observatio
 - `perception/perceive.py`: clean chat → structured extraction → validate
   PerceptionResult và kiểm `source_text/source_turn_id` theo nguồn gốc.
   Intent là chuỗi mở; các slot phổ biến dùng tên theo contract.
-- Hai node `perceive_node(state)`, `identity_node(state)` nhận dịch vụ qua
-  LangGraph Runtime context và trả partial update, không append trùng message.
+- `perception/pipeline.py::run_pipeline(messages, turn_id, call_date, *, client, model="fast")`
+  chọn message hiện tại và context không private, rồi gọi logic perceive hiện có.
+  Pipeline không phụ thuộc LangGraph Runtime; `identity_node(state)` vẫn là node graph.
+- `await runtime.run(request, perceive_only=True)` trả `PerceptionResult`, không chạy
+  agent graph/CRM/tools, không đọc/ghi checkpoint, replay hay memory của session.
+  Mỗi request đánh giá độc lập, identifiers/message vẫn được mask trong vault tạm.
+  Lỗi pipeline và timeout được raise cho caller; không tạo `AgentResponse` giả.
+  Chạy mặc định trả `AgentResponse`, dùng lịch sử phiên và cùng deadline cho pipeline + graph.
+  Refactor này chưa thêm ASR, hypotheses, WER/CER hoặc phép chấm identity accuracy.
+
+  ```python
+  perception = await runtime.run(request, perceive_only=True)
+  print(perception.model_dump(mode="json"))
+  response = await runtime.run(request)  # perceive → agent graph
+  ```
 - `identity/resolver.py`: gọi CRM qua `CommerceMCPClient` + `TrustedContext`;
   không tìm thấy, nhiều ứng viên và lỗi lookup được phân biệt. Một customer duy nhất
   resolve ngay. Raw identifiers/CRM records chỉ tồn tại trong vùng trusted; state giữ
@@ -353,15 +696,16 @@ không lỗi**. Live-model smoke đã qua model thật và CRM MCP thật, bao g
 Đây không phải chứng nhận hiệu năng, authentication production hoặc toàn bộ M1; regression
 commerce loop nằm ở `tests/test_agent_loop.py`.
 
-## Commerce MCP server (tuần 1, 4 tool đọc)
+## Commerce MCP server — 9 tool nghiệp vụ BTC
 
 `fastmcp==4.1.3` đã có trong dependency và lockfile. Báo cáo A1/A2/A3 trước khi nối
 agent loop nằm tại [docs/COMMERCE_MCP_A1_A2_A3.md](docs/COMMERCE_MCP_A1_A2_A3.md);
 các số liệu/blocker trong báo cáo đó là mốc lịch sử, không phải kết quả nghiệm thu #10 hiện tại.
 
 `src/ecommerce_callcenter_agent/mcp_servers/commerce_server.py` bọc logic tham chiếu BTC
-(`dataset/btc/eval/mock_tools.py`, chỉ đọc) và công bố đúng bốn tool đọc qua stdio. Không có tool
-ghi. Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
+(`dataset/btc/eval/mock_tools.py`, không sửa dataset) và công bố 9 tool qua stdio:
+CRM, catalog, inventory, pricing, order create/status/update, callback và handoff ticket.
+Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
 
 ### Cài dependency
 
@@ -418,8 +762,11 @@ async def main():
 asyncio.run(main())
 ```
 
-`on` là **bắt buộc** trên `inventory_check` và `pricing_get_quote`, lấy từ `call_date` của request.
-Thiếu `on` thì bị từ chối chứ không rơi về mặc định của BTC.
+`on` là **bắt buộc** trên `inventory_check`, `pricing_get_quote`, `order_create` và `order_update`.
+Host luôn dùng `call_date` của request; thiếu `on` khi gọi trực tiếp thì bị từ chối.
+Agent không tự truyền SĐT: host điền từ hồ sơ CRM đã resolve, kiểm tra đơn thuộc hồ sơ đó
+hoặc receipt tạo đơn của phiên hiện tại, và khôi phục token địa chỉ ở ranh giới tool.
+Trace/state vẫn che PII. `resolved` không phải xác thực bảo mật cho triển khai production.
 
 `result.error.kind` có năm giá trị: `validation`, `business`, `transport`, `timeout`, `protocol`.
 SKU không tồn tại là `business` — tool chạy thành công, nghiệp vụ trả lời không tìm thấy — chứ không
@@ -428,14 +775,16 @@ phải lỗi hệ thống. `timeout` nghĩa là **chưa biết** tool đã chạ
 ### Chạy test
 
 ```bash
-uv run python -m unittest tests.test_commerce_mcp_server tests.test_commerce_mcp_client -v
+uv run python -X utf8 -m unittest tests.test_commerce_mcp_server tests.test_commerce_mcp_client tests.test_commerce_mutations tests.test_commerce_host_boundary -v
 ```
 
-Hai suite này chạy server thật trong subprocess, gồm cả ca server chết giữa lượt gọi và ca tool treo
-quá deadline. Chúng tự `skip` khi chưa có `fastmcp`.
+Các suite kiểm tra MCP thật, gồm server chết giữa lượt gọi, tool quá deadline, mutation
+và đường gọi từ graph; stateful mutation tests dùng transport in-memory riêng cho mỗi test.
 
-Kết quả thực tế đã đo: **72/72 PASS** trên môi trường prototype có `fastmcp 4.1.3`; suite gốc của dự
-án vẫn **44/44 PASS** với `skipped=2` khi thiếu `fastmcp`.
+Kiểm chứng cập nhật tool BTC: **114 test PASS** trong 10 suite commerce/graph/identity/eval
+liên quan. Smoke model thật + MCP thật đã tra giá/tồn, tạo đơn, đọc lại đơn và xác nhận đúng
+khách/ngày/địa chỉ trong backend, không có SĐT/địa chỉ thật trong tool trace.
+Chưa chạy lại toàn bộ benchmark 404 turn sau cập nhật này.
 
 ### Lỗi thường gặp
 
@@ -447,16 +796,18 @@ Kết quả thực tế đã đo: **72/72 PASS** trên môi trường prototype 
 | `error.code = trusted_argument_requires_context` | truyền `customer_phone` từ phía model |
 | `error.kind = validation`, message có `invalid_argument` | `on` không đúng dạng `YYYY-MM-DD` |
 
-### Ngoài phạm vi tuần 1
+### Giới hạn mock commerce
 
-Chưa có: tool ghi đơn (`order.create`/`order.update`), `schedule.callback`, `handoff.transfer`,
-memory MCP, Profile/Episodic, RAG chính sách, ASR, FastAPI và UI.
+Orders, callback, ticket và lịch sử dùng KM chỉ sống trong process BTC mock.
+`handoff.transfer` tạo ticket `queued`, không kết nối nhân viên thật hoặc đổi owner của phiên.
+`order.update(action=update_address)` không sửa địa chỉ trong đơn; wrapper giữ nguyên hành vi BTC.
+Không tự retry mutation sau timeout vì chưa biết thao tác đã commit hay chưa.
 
 ## Tài liệu
 
 - [C1, C2, C3 — Perception, Identity và tích hợp (#4, #6, #8)](docs/C1_C2_C3.md)
 - [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
-- [Contract bốn tool commerce MCP](docs/tool_contract.md)
+- [Contract các tool commerce MCP](docs/tool_contract.md)
 - [Tổng hợp A1/A2/A3 commerce MCP: cách xây dựng, đánh giá và ràng buộc](docs/COMMERCE_MCP_A1_A2_A3.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Workflow agent: planning và gọi tool](docs/workflow_agent.md)

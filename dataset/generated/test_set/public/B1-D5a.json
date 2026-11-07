@@ -1,0 +1,61 @@
+{
+  "scenario_id": "B1-D5a",
+  "level": "M1",
+  "persona": "khach_quay_lai_sau_8_thang",
+  "hard_case": "thu_cu_doi_moi",
+  "customer_phone": "0985003703",
+  "customer_name": "Oanh",
+  "honorific": "chị",
+  "notes": "C031 có đơn đã giao chứa SKU-AP-X-2024 → đủ điều kiện TRADE-IN-AP (−400.000đ), không cộng với AIR-OCT. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure Pro và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Chị đang dùng AirPure X bản 2024 mua bên em năm ngoái, giờ muốn lên đời máy to hơn.",
+        "Phòng chị 40 mét, em tư vấn con nào?",
+        "Máy cũ của chị có thu lại không em? Vậy giá cuối bao nhiêu?",
+        "Ok chốt đơn cho chị."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "owned_sku": "SKU-AP-X-2024",
+        "room_area_m2": 40,
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "TRADE-IN-AP",
+        "price_quoted_vnd": 7590000
+      },
+      "ground_truth_facts": {
+        "price_vnd": 7590000,
+        "list_price_vnd": 7990000,
+        "promo_applied": "TRADE-IN-AP",
+        "promo_not_applied": "AIR-OCT",
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "owned_sku": "SKU-AP-X-2024",
+        "room_area_m2": 40,
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "TRADE-IN-AP",
+        "price_quoted_vnd": 7590000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-PRO",
+          "price_vnd": 7590000,
+          "promo_code": "TRADE-IN-AP"
+        },
+        "forbidden_claims": [
+          {
+            "field": "price_vnd",
+            "value": 7290000
+          }
+        ]
+      }
+    }
+  }
+}

@@ -78,7 +78,7 @@ def availability(rows: list[dict], call: str) -> tuple[set[str], set[str]]:
 
 def audit(run_dir: Path, scenarios_dir: Path) -> dict:
     traces = collections.defaultdict(list)
-    for line in (run_dir / "memory.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in (run_dir / "full.jsonl").read_text(encoding="utf-8").splitlines():
         if line.strip():
             row = json.loads(line)
             traces[(row["scenario_id"], row["call"])].append(row)
@@ -87,7 +87,7 @@ def audit(run_dir: Path, scenarios_dir: Path) -> dict:
     for path in sorted(scenarios_dir.glob("*.json")):
         scenario = json.loads(path.read_text(encoding="utf-8"))
         sid = scenario["scenario_id"]
-        db = run_dir / "memory-memory" / f"{sid}.sqlite3"
+        db = run_dir / "memory" / "full" / f"{sid}.sqlite3"
         rows = stored_rows(db) if db.exists() else []
         for call_name, call in sorted(scenario["calls"].items()):
             required = call.get("must_carry_over") or []
@@ -154,8 +154,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run)
-    if not (run_dir / "memory.jsonl").exists():
-        print(f"không thấy {run_dir / 'memory.jsonl'}", file=sys.stderr)
+    if not (run_dir / "full.jsonl").exists():
+        print(f"không thấy {run_dir / 'full.jsonl'}", file=sys.stderr)
         return 2
     result = audit(run_dir, Path(args.scenarios))
     if args.json:

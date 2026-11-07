@@ -1,13 +1,11 @@
 # Tool Contract
 
-> **Scope:** week 1, commerce read tools only. The names, visibility and required arguments below
-> are checked against the running stdio server by
-> `tests/test_commerce_mcp_server.py::PublishedContractTests`, so this document cannot drift from
-> the code without a test failing. Status: **NOT ACCEPTED** — awaiting A/B/C sign-off; see
-> `docs/COMMERCE_MCP_A1_A2_A3.md` section 7.
+> **Scope:** commerce MCP wrappers for the nine BTC business tools. Evaluation additionally
+> enables two trusted fixture-setup endpoints; these are not business tools or agent trace calls.
 
 The commerce MCP server wraps `dataset/btc/eval/mock_tools.py`. BTC owns every business rule; the
-server passes arguments, validates them and removes internal fields. No tool writes anything.
+server passes arguments, validates them and removes internal fields. Mutations update BTC's
+process-local state; they never rewrite the canonical dataset files.
 
 ## 1. Three namespaces
 
@@ -25,6 +23,11 @@ A single name cannot satisfy all three layers, which is why every result carries
 | `catalog.search` | `catalog_search` | yes | model_safe |
 | `inventory.check` | `inventory_check` | yes | model_safe |
 | `pricing.get_quote` | `pricing_get_quote` | yes | model_safe |
+| `order.create` | `order_create` | yes, host binds identity | model_safe |
+| `order.status` | `order_status` | yes, owned order only | model_safe |
+| `order.update` | `order_update` | yes, owned order only | model_safe |
+| `schedule.callback` | `schedule_callback` | yes, host binds identity | model_safe |
+| `handoff.transfer` | `handoff_transfer` | yes, host binds identity | model_safe |
 
 `ToolResult.business_name` is the value a trace must record. Writing the MCP name into the trace
 makes the BTC scorer find no matching `tool_called` and count a correct turn as a failure.
@@ -107,6 +110,69 @@ not treat it as a verified identity or select a candidate as the caller.
 The CRM lookup distinguishes not found, ambiguous, and unique match. Ambiguous CRM matches are
 masked and retained for planner handling; a unique match may provide data to the trusted
 identity/planning path. Neither lookup nor resolution authenticates the caller.
+
+### `order.create` → `order_create`
+
+Required server arguments: `customer_phone`, `sku`, `on`, `price_vnd` (integer >= 0).
+Optional: `qty` (>= 1, default 1), `promo_code`, `payment` (`COD`, `bank`, `momo`,
+`zalopay`; default `COD`), `address`, `basket_skus`.
+
+The host overwrites `on` with the call date and injects the resolved CRM phone. The model
+does not receive `customer_phone` in its function schema. BTC checks stock, unit price,
+promotions and the COD limit, then creates the order and consumes applicable one-use promos.
+Failed business checks do not become successful trace results. Successful orders are visible
+to subsequent status/CRM lookups in the same server process. BTC does not decrement stock.
+
+### `order.status` → `order_status`
+
+Server accepts `order_id` and/or trusted `customer_phone`; at least one nonblank selector
+is required. **BTC combines these selectors with OR**, not AND. The agent host therefore
+requires an exact owned `order_id` and sends no phone for this lookup.
+
+### `order.update` → `order_update`
+
+Required: `order_id`, `action`, `on`. Optional: `new_variant_sku`, `reason`.
+Actions: `exchange_size`, `exchange_product`, `return`, `update_address`.
+The host checks order ownership and overwrites `on` with the call date. BTC owns exchange
+fees, replacement availability, price differences and refund amounts.
+`update_address` only records BTC's acknowledgement/ticket; it does not edit the stored address.
+
+### `schedule.callback` → `schedule_callback`
+
+Required server arguments: trusted `customer_phone`, `callback_at` (ISO datetime).
+Optional: `note`. BTC owns holiday/hour adjustments; report the returned `callback_at`,
+not an assumed acceptance of the requested time. Callbacks are process-local.
+
+### `handoff.transfer` → `handoff_transfer`
+
+Required: `brief` object. BTC requires the keys `customer_phone`, `customer_name`,
+`escalation_reason`, `conversation_summary`, `product_advised`, `price_quoted_vnd`,
+`open_questions`, `next_action`, `generated_at`. The host supplies phone/name; the model must
+omit those two fields and supply the remaining content from the actual conversation.
+Unknown product/price/name can be null where the BTC brief schema allows it.
+
+`brief_invalid` is a business rejection. A successful result is a queued mock ticket;
+it does not connect a real employee or change graph session ownership. `route_handoff`
+remains a separate ownership/capability path.
+
+### Agent host boundary
+
+Private commerce calls require a resolved CRM subject matching the turn's trusted context.
+Order IDs must occur in that subject's trusted CRM history or the host's per-customer
+successful-create receipts for the session. The model cannot supply `customer_phone`,
+including nested handoff identity fields. Phone-conditioned quotes receive the phone from
+the host when identity is resolved; unresolved callers can still obtain public quotes.
+
+Known session-vault address/name tokens are restored only on the outbound trusted tool call.
+Unknown/unresolved tokens are rejected. Arguments and results entering graph state and
+trace are masked, including addresses returned by order status. This does not change the
+existing masked `AgentResponse.reply` behavior.
+
+**This is not authentication.** `resolved` is a CRM association; the stdio mock server has
+no server-side tenant/customer authentication. `model_safe` means discoverable to the
+planner, not permission for an arbitrary external caller to read or mutate any order.
+External callers must supply their own authorization boundary.
+
 
 
 ## 3. Result and error envelope

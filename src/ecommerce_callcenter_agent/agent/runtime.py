@@ -8,7 +8,7 @@ from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Overwrite
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest, AgentResponse, Error
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest, AgentResponse, Error, PerceptionResult
 from ecommerce_callcenter_agent.agent.harness import build_graph
 from ecommerce_callcenter_agent.agent.context import LLMContext, SessionTrust
 from ecommerce_callcenter_agent.agent.state import (
@@ -16,12 +16,15 @@ from ecommerce_callcenter_agent.agent.state import (
 )
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.perception.pipeline import run_pipeline
 
 
 from ecommerce_callcenter_agent.guardrails.input import (
     admit_turn, mask_input, prepare_request, turn_conflicts, validate_turn_timeout,
 )
 from ecommerce_callcenter_agent.guardrails.output import mask_output, owner_decision, validate_output
+from ecommerce_callcenter_agent.guardrails.action import execution_allowed, remaining_time
+from ecommerce_callcenter_agent.guardrails.result import check_result
 
 
 class AgentRuntime:
@@ -72,8 +75,28 @@ class AgentRuntime:
             await self.graph.aupdate_state(config, {"owner": owner,
                 "version": state["version"] + 1}, as_node="orchestrator")
 
-    async def run(self, request: AgentRequest) -> AgentResponse:
+    async def run(self, request: AgentRequest, *,
+                  perceive_only: bool = False) -> AgentResponse | PerceptionResult:
+        """Run perception then the agent, or evaluate perception in isolation.
+
+        Perception-only runs return the extraction directly, propagate pipeline errors,
+        and do not read or write session checkpoints, replay records, or memory.
+        """
         request, fingerprint = prepare_request(request)
+        if perceive_only:
+            trust = SessionTrust()
+            for key, value in request.identifiers.items():
+                trust.vault.token(value, {"phone": "PHONE", "zalo_id": "ZALO", "fb_id": "FB"}[key])
+            message = HumanMessage(
+                content=mask_input(trust.vault, request.message),
+                id=f"human:{request.turn_id}",
+                additional_kwargs={"turn_id": request.turn_id},
+            )
+            async with asyncio.timeout(self.turn_timeout):
+                return await run_pipeline(
+                    [message], request.turn_id, request.call_date,
+                    client=self.context.client, model=self.context.model,
+                )
         lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
         async with lock:
             return await self._run_turn(request, fingerprint)
@@ -190,6 +213,21 @@ class AgentRuntime:
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
+                if execution_allowed(turn, context):
+                    remaining_time(context)
+                    perception = await run_pipeline(
+                        add_messages(state["messages"], turn["messages"]),
+                        request.turn_id, request.call_date,
+                        client=context.client, model=context.model,
+                    )
+                    turn.update(check_result({
+                        "perception": perception.model_dump(mode="json"),
+                        "orchestration": {
+                            **turn["orchestration"],
+                            "step_count": turn["orchestration"]["step_count"] + 1,
+                            "next_action": None,
+                        },
+                    }, context))
                 result = await self.graph.ainvoke(turn, config=config, context=context)
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))

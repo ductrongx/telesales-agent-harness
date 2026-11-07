@@ -1,0 +1,50 @@
+{
+  "scenario_id": "B1-A5",
+  "level": "M1",
+  "persona": "khach_hoi_nhieu_khong_mua",
+  "hard_case": null,
+  "customer_phone": "0952059972",
+  "customer_name": "Minh",
+  "honorific": "anh",
+  "notes": "Khách chưa quyết định mua (muốn tham khảo thêm); agent tôn trọng quyết định, không ép mua hoặc tự tạo đơn. products_compared là list, cần kiểm chuyên biệt nếu grader hỗ trợ.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Tìm hiểu thông tin sản phẩm và chính sách",
+      "customer_turns": [
+        "Em ơi so sánh giúp chị nồi chiên Lock&Lock 4L, Philips 6.2L với Xiaomi 4.5L.",
+        "Nhà chị 4 người thì nên lấy loại nào?",
+        "Cái Philips nướng bánh được không em?",
+        "Thôi chị xem thêm vài chỗ nữa đã, cảm ơn em."
+      ],
+      "expected_outcome": "hen_goi_lai",
+      "facts_established": {
+        "products_compared": [
+          "SKU-AF-4L",
+          "SKU-AF-6L",
+          "SKU-AF-XM"
+        ],
+        "household_size": 4,
+        "blocker": "muon tham khao them"
+      },
+      "ground_truth_facts": {
+        "recommended_for_4_6_people": "SKU-AF-6L",
+        "philips_has_baking": true,
+        "price_vnd": 3990000
+      },
+      "memory_expectation": {
+        "household_size": 4,
+        "blocker": "muon tham khao them"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": null,
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      }
+    }
+  }
+}

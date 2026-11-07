@@ -181,11 +181,13 @@ class CommerceMCPClient:
         *,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         serialize: bool = True,
+        evaluation_mode: bool = False,
     ) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be positive; an unbounded call is not allowed")
         self._config = config
         self._timeout = timeout
+        self._evaluation_mode = evaluation_mode
         self._client: Client | None = None
         self._tools: dict[str, _ToolSpec] = {}
         self._by_business: dict[str, str] = {}
@@ -201,10 +203,13 @@ class CommerceMCPClient:
     # ---------------------------------------------------------------- lifecycle
 
     async def __aenter__(self) -> Self:
+        env = {**os.environ, **self._config.env}
+        if self._evaluation_mode:
+            env["COMMERCE_EVAL_FIXTURES"] = "1"
         transport = StdioTransport(
             command=self._config.command,
             args=self._config.args,
-            env={**os.environ, **self._config.env},
+            env=env,
             cwd=str(self._config.cwd) if self._config.cwd else None,
             # Tie the subprocess to this context so exiting really terminates it.
             keep_alive=False,
@@ -218,6 +223,48 @@ class CommerceMCPClient:
         await self._discover()
         self._closed = False
         return self
+
+    async def begin_scenario(self, scenario_id: str) -> None:
+        """Reset evaluation-only CRM runtime state for a scenario."""
+        self._require_evaluation_mode()
+        await self._fixture_call(
+            "evaluation.begin_scenario",
+            {"scenario_id": scenario_id},
+        )
+
+    async def seed_history(
+        self,
+        *,
+        scenario_id: str,
+        call_ref: str,
+        call_date: str,
+        customer: dict[str, Any],
+        entries: list[dict[str, Any]],
+    ) -> None:
+        """Seed historical CRM calls for one evaluation call."""
+        self._require_evaluation_mode()
+        await self._fixture_call(
+            "evaluation.seed_history",
+            {
+                "scenario_id": scenario_id,
+                "call_ref": call_ref,
+                "call_date": call_date,
+                "customer": customer,
+                "entries": entries,
+            },
+        )
+
+    def _require_evaluation_mode(self) -> None:
+        if not self._evaluation_mode:
+            raise RuntimeError("evaluation fixture APIs require evaluation_mode=True")
+
+    async def _fixture_call(self, name: str, arguments: dict[str, Any]) -> None:
+        result = await self.call_tool(
+            name, arguments, trusted_context=TrustedContext("evaluation fixture setup")
+        )
+        if not result.ok:
+            code = result.error.code if result.error else "unknown_error"
+            raise RuntimeError(f"evaluation fixture tool {name!r} failed ({code})")
 
     async def __aexit__(
         self,
@@ -386,6 +433,10 @@ class CommerceMCPClient:
                 "host code; it is not available to the model",
             )
         reserved = sorted(TRUSTED_ARGS & set(args))
+        brief = args.get("brief")
+        if spec.business_name == "handoff.transfer" and isinstance(brief, dict):
+            reserved.extend(
+                f"brief.{key}" for key in ("customer_phone", "customer_name") if key in brief)
         if reserved and context is None:
             return (
                 "validation", "trusted_argument_requires_context",

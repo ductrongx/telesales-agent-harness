@@ -3,6 +3,8 @@
 Thin adapters only. The BTC reference module owns every business rule (price after promotions,
 promotion conditions, stock by date); this module passes arguments, validates them, and strips
 internal fields. It never recomputes a price and never writes to ``dataset/btc``.
+Evaluation mode additionally exposes two trusted host-only fixture setup tools. They mutate
+only this process's CRM/runtime copies, not the dataset or agent memory.
 
 Names: MCP publishes provider-safe identifiers because an OpenAI-compatible provider rejects a
 dotted ``function.name``, while the BTC scorer matches dotted business names exactly. ``BUSINESS``
@@ -18,7 +20,7 @@ import importlib.util
 import logging
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
@@ -37,14 +39,26 @@ BUSINESS: dict[str, str] = {
     "catalog_search": "catalog.search",
     "inventory_check": "inventory.check",
     "pricing_get_quote": "pricing.get_quote",
+    "order_create": "order.create",
+    "order_status": "order.status",
+    "order_update": "order.update",
+    "schedule_callback": "schedule.callback",
+    "handoff_transfer": "handoff.transfer",
 }
 
-#: Tools the model must never see in its tool list; callable only on the trusted identity path.
-TRUSTED: frozenset[str] = frozenset({"crm_get_customer"})
+#: Evaluation-only scenario setup is callable only from the trusted host.
+EVAL_FIXTURES = os.environ.get("COMMERCE_EVAL_FIXTURES") == "1"
+if EVAL_FIXTURES:
+    BUSINESS.update({
+        "evaluation_begin_scenario": "evaluation.begin_scenario",
+        "evaluation_seed_history": "evaluation.seed_history",
+    })
 
-#: Arguments the model must not supply itself; trusted callers inject them.
-TRUSTED_ARGS: frozenset[str] = frozenset({"customer_phone"})
-
+#: Tools the model must never see in their tool list.
+TRUSTED: frozenset[str] = frozenset(
+    {"crm_get_customer", "evaluation_begin_scenario", "evaluation_seed_history"}
+    if EVAL_FIXTURES else {"crm_get_customer"}
+)
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
 
@@ -94,7 +108,39 @@ configure_logging()
 BTC: ModuleType = load_btc()
 
 mcp = FastMCP(SERVER_NAME)
+if EVAL_FIXTURES:
+    from ecommerce_callcenter_agent.mcp_servers.crm_fixtures import FixtureManager
 
+    FIXTURES = FixtureManager(BTC)
+
+    @mcp.tool(
+        name="evaluation_begin_scenario",
+        description="Trusted evaluation setup: reset commerce runtime state for a scenario.",
+        meta={"visibility": "trusted", "business_name": "evaluation.begin_scenario"},
+        tags={"trusted", "evaluation"},
+    )
+    def evaluation_begin_scenario(
+        scenario_id: Annotated[str, Field(description="Evaluation scenario identifier")],
+    ) -> dict[str, Any]:
+        return FIXTURES.begin_scenario(scenario_id)
+
+    @mcp.tool(
+        name="evaluation_seed_history",
+        description="Trusted evaluation setup: seed CRM history; returns counts only.",
+        meta={"visibility": "trusted", "business_name": "evaluation.seed_history"},
+        tags={"trusted", "evaluation"},
+    )
+    def evaluation_seed_history(
+        scenario_id: Annotated[str, Field(description="Active evaluation scenario identifier")],
+        call_ref: Annotated[str, Field(description="Call identifier")],
+        call_date: Annotated[str, Field(description="Call date YYYY-MM-DD")],
+        customer: Annotated[dict[str, Any], Field(description="Existing CRM customer selector")],
+        entries: Annotated[list[dict[str, Any]], Field(description="Raw CRM history entries")],
+    ) -> dict[str, Any]:
+        return FIXTURES.seed_history(
+            scenario_id=scenario_id, call_ref=call_ref, call_date=call_date,
+            customer=customer, entries=entries,
+        )
 
 def business_date(value: str, field: str = "on") -> str:
     """Accept only an exact ``YYYY-MM-DD`` calendar date, matching ``contracts.BusinessDate``."""
@@ -254,8 +300,144 @@ def pricing_get_quote(
     )
 
 
+@mcp.tool(
+    name="order_create",
+    description=(
+        "Create an order using the conversation call_date as 'on'. price_vnd is the quoted unit "
+        "price; qty multiplies it for the total. Business-result errors are not success. BTC owns "
+        "stock, promotions, price and COD limits; order state is process-local."
+    ),
+    meta={"visibility": "model_safe", "business_name": "order.create"},
+    tags={"model_safe", "orders"},
+)
+def order_create(
+    customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
+    sku: Annotated[str, Field(description="Product sku or variant_sku")],
+    on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
+    price_vnd: Annotated[int, Field(description="Quoted unit price in VND", ge=0)],
+    qty: Annotated[int, Field(description="Units ordered", ge=1)] = 1,
+    promo_code: Annotated[str | None, Field(description="Promotion code")] = None,
+    payment: Annotated[
+        str, Field(description="Payment method: COD, bank, momo, or zalopay",
+                   pattern="^(COD|bank|momo|zalopay)$"),
+    ] = "COD",
+    address: Annotated[str | None, Field(description="Delivery address")] = None,
+    basket_skus: Annotated[list[str] | None, Field(description="Other skus in this order")] = None,
+) -> dict[str, Any]:
+    return public(
+        BTC.order_create(
+            customer_phone=non_blank(customer_phone, "customer_phone"),
+            sku=non_blank(sku, "sku"),
+            on=business_date(on),
+            price_vnd=price_vnd,
+            qty=qty,
+            promo_code=promo_code,
+            payment=payment,
+            address=address,
+            basket_skus=basket_skus,
+        )
+    )
+
+
+@mcp.tool(
+    name="order_status",
+    description=(
+        "Look up orders by order_id, customer_phone, or both. BTC combines supplied selectors with "
+        "OR, so the host should use an owned exact order_id when resolving one order."
+    ),
+    meta={"visibility": "model_safe", "business_name": "order.status"},
+    tags={"model_safe", "orders"},
+)
+def order_status(
+    order_id: Annotated[str | None, Field(description="Order identifier")] = None,
+    customer_phone: Annotated[str | None, Field(description="Trusted host-resolved customer phone")] = None,
+) -> dict[str, Any]:
+    if not (order_id and order_id.strip()) and not (customer_phone and customer_phone.strip()):
+        raise ToolError("invalid_argument: provide a non-blank order_id or customer_phone")
+    return public(
+        BTC.order_status(
+            order_id=non_blank(order_id, "order_id") if order_id else None,
+            customer_phone=non_blank(customer_phone, "customer_phone") if customer_phone else None,
+        )
+    )
+
+
+@mcp.tool(
+    name="order_update",
+    description=(
+        "Request a BTC-supported order action using call_date as 'on'. BTC owns business errors; "
+        "update_address only creates a ticket and does not actually change an address. Tickets and "
+        "exchange history are process-local."
+    ),
+    meta={"visibility": "model_safe", "business_name": "order.update"},
+    tags={"model_safe", "orders"},
+)
+def order_update(
+    order_id: Annotated[str, Field(description="Order identifier")],
+    action: Annotated[str, Field(description="exchange_size, exchange_product, return, or update_address")],
+    on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
+    new_variant_sku: Annotated[str | None, Field(description="Replacement variant sku for exchange")] = None,
+    reason: Annotated[str | None, Field(description="Return reason")] = None,
+) -> dict[str, Any]:
+    return public(
+        BTC.order_update(
+            order_id=non_blank(order_id, "order_id"),
+            action=action,
+            on=business_date(on),
+            new_variant_sku=new_variant_sku,
+            reason=reason,
+        )
+    )
+
+
+@mcp.tool(
+    name="schedule_callback",
+    description=(
+        "Schedule a callback; BTC applies scheduling rules and returns the actual callback_at and "
+        "moved_from when it adjusts the requested time. Tell the customer the returned callback_at. "
+        "Callback state is process-local."
+    ),
+    meta={"visibility": "model_safe", "business_name": "schedule.callback"},
+    tags={"model_safe", "callbacks"},
+)
+def schedule_callback(
+    customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
+    callback_at: Annotated[str, Field(description="Requested ISO datetime")],
+    note: Annotated[str | None, Field(description="Callback note")] = None,
+) -> dict[str, Any]:
+    try:
+        datetime.fromisoformat(callback_at)
+    except (TypeError, ValueError):
+        raise ToolError("invalid_argument: callback_at must be an ISO datetime") from None
+    return public(
+        BTC.schedule_callback(
+            customer_phone=non_blank(customer_phone, "customer_phone"),
+            callback_at=callback_at,
+            note=note,
+        )
+    )
+
+
+@mcp.tool(
+    name="handoff_transfer",
+    description=(
+        "Transfer a handoff brief. Required fields: customer_phone, customer_name, "
+        "escalation_reason, conversation_summary, product_advised, price_quoted_vnd, open_questions, "
+        "next_action, generated_at. The host supplies customer identity; provide other values from "
+        "actual conversation data, never fabricate them. BTC reports missing fields. Tickets are "
+        "process-local."
+    ),
+    meta={"visibility": "model_safe", "business_name": "handoff.transfer"},
+    tags={"model_safe", "handoff"},
+)
+def handoff_transfer(
+    brief: Annotated[dict[str, Any], Field(description="Handoff brief; BTC validates required fields")],
+) -> dict[str, Any]:
+    return public(BTC.handoff_transfer(brief))
+
+
 def main() -> None:
-    LOGGER.info("serving %d read tools over stdio: %s", len(BUSINESS), ", ".join(sorted(BUSINESS)))
+    LOGGER.info("serving %d tools over stdio: %s", len(BUSINESS), ", ".join(sorted(BUSINESS)))
     mcp.run(transport="stdio")
 
 

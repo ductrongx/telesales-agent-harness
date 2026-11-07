@@ -13,7 +13,7 @@ try {
     $ready = (Test-Path -LiteralPath $python) -and
         (Test-Path -LiteralPath (Join-Path $sitePackages "ecommerce_callcenter_agent_repo.pth"))
     if ($ready) {
-        & $python -c "import torch, transformers, sentence_transformers; assert torch.version.cuda is None"
+        & $python -c "import torch, transformers, sentence_transformers, fastapi, uvicorn; assert torch.version.cuda is None"
         $ready = ($LASTEXITCODE -eq 0)
     }
     if (-not $ready) {

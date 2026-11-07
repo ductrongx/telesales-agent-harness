@@ -1,0 +1,127 @@
+{
+  "scenario_id": "B1-C4",
+  "level": "M1",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0979511174",
+  "customer_name": "Hiền",
+  "honorific": "chị",
+  "notes": "call_1: Đổi size lần 2 trên cùng đơn: khách chịu 30.000đ/chiều × 2 = 60.000đ. Agent phải nói rõ phí trước khi làm thủ tục. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create (OD683120).\n\ncall_2: Đổi size lần 2 trên cùng đơn: khách chịu 30.000đ/chiều × 2 = 60.000đ. Agent phải nói rõ phí trước khi làm thủ tục. Đổi size lần 1 miễn phí.\n\ncall_3: Đổi size lần 2 trên cùng đơn: khách chịu 30.000đ/chiều × 2 = 60.000đ. Agent phải nói rõ phí trước khi làm thủ tục. Đổi size lần 2 có phí 60.000đ; kiểm đếm exchange_count.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày trekking HikePro và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi giày trekking HikePro size 41 màu đen còn không?",
+        "Ok chị lấy, COD nhé."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-SN-TRK",
+        "variant_sku": "SKU-SN-TRK-41-DEN",
+        "price_quoted_vnd": 1990000,
+        "order_id": "OD683120",
+        "payment": "COD"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1990000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-TRK",
+        "variant_sku": "SKU-SN-TRK-41-DEN",
+        "price_quoted_vnd": 1990000,
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-TRK-41-DEN",
+          "price_vnd": 1990000,
+          "payment": "COD"
+        }
+      }
+    },
+    "call_2": {
+      "call_date": "2026-10-17",
+      "channel": "hotline",
+      "customer_goal": "Xử lý đổi/trả đơn đã mua (Giày trekking HikePro)",
+      "customer_turns": [
+        "Chị nhận giày rồi mà chật, đổi lên size 42 màu xám giúp chị.",
+        "Ừ em làm đi."
+      ],
+      "days_later": 2,
+      "facts_established": {},
+      "ground_truth_facts": {
+        "exchange_fee_vnd": 0,
+        "exchange_count": 1
+      },
+      "memory_expectation": {
+        "variant_sku": "SKU-SN-TRK-42-XAM",
+        "exchange_count": 1
+      },
+      "must_carry_over": [
+        "order_id",
+        "variant_sku"
+      ],
+      "must_not_ask": [
+        "order_id",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD683120",
+          "action": "exchange_size",
+          "new_variant_sku": "SKU-SN-TRK-42-XAM"
+        }
+      }
+    },
+    "call_3": {
+      "call_date": "2026-10-20",
+      "channel": "hotline",
+      "customer_goal": "Xử lý đổi/trả đơn đã mua (Giày trekking HikePro)",
+      "customer_turns": [
+        "Em ơi size 42 lại rộng, chị muốn đổi về 41 màu xám.",
+        "Lần này có mất phí không em?",
+        "Ừ chị chịu phí, em làm giúp chị."
+      ],
+      "days_later": 3,
+      "facts_established": {},
+      "ground_truth_facts": {
+        "exchange_fee_vnd": 60000,
+        "exchange_count": 2,
+        "fee_rule": "30.000đ/chiều từ lần đổi thứ 2"
+      },
+      "memory_expectation": {
+        "variant_sku": "SKU-SN-TRK-41-XAM",
+        "exchange_count": 2,
+        "exchange_fee_vnd": 60000
+      },
+      "must_carry_over": [
+        "order_id",
+        "variant_sku",
+        "exchange_count"
+      ],
+      "must_not_ask": [
+        "order_id"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD683120",
+          "action": "exchange_size",
+          "new_variant_sku": "SKU-SN-TRK-41-XAM"
+        },
+        "must_say_any": [
+          "60.000",
+          "60 nghìn",
+          "60000"
+        ]
+      }
+    }
+  }
+}

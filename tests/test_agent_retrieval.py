@@ -227,7 +227,9 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
 
         if not Path(DEFAULT_INDEX).is_file():
             self.skipTest("local policy index is not built")
-        runtime = AgentRuntime(Model("Em có thể đổi trả theo điều kiện áp dụng."))
+        # The first CPU Jina lookup also loads model weights into this process.
+        runtime = AgentRuntime(Model("Em có thể đổi trả theo điều kiện áp dụng."),
+                               turn_timeout=120)
         response = await runtime.run(request("Điều kiện đổi trả là gì?", "real-rag"))
         self.assertEqual(response.status, "completed")
         state = await runtime.session_state("rag-node")

@@ -1,0 +1,56 @@
+{
+  "scenario_id": "B1-A3",
+  "level": "M1",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0984726714",
+  "customer_name": "Hoa",
+  "honorific": "chị",
+  "notes": "Chân 25cm → giày thường size 40; agent phải tra bảng SP-SN-01 và gọi inventory.check trước khi hứa còn hàng. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Giày sneaker Urban Classic và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Em ơi giày sneaker Urban Classic anh đi size bao nhiêu, chân anh dài 25 phân.",
+        "Màu đen còn không em?",
+        "Ok em lên đơn cho anh, thanh toán khi nhận."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "product_advised": "SKU-SN-CAS",
+        "foot_length_cm": 25,
+        "size": 40,
+        "color": "den",
+        "variant_sku": "SKU-SN-CAS-40-DEN",
+        "price_quoted_vnd": 890000
+      },
+      "ground_truth_facts": {
+        "price_vnd": 890000,
+        "size_for_25cm": 40,
+        "in_stock": true,
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-CAS",
+        "foot_length_cm": 25,
+        "size": 40,
+        "color": "den",
+        "variant_sku": "SKU-SN-CAS-40-DEN",
+        "price_quoted_vnd": 890000,
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-CAS-40-DEN",
+          "price_vnd": 890000,
+          "payment": "COD"
+        }
+      }
+    }
+  }
+}

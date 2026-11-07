@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "(python_full_version >= '3.15' and sys_platform == 'linux' and extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.15' and sys_platform == 'win32' and extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')",
@@ -37,9 +37,9 @@ dependencies = [
     { name = "psutil" },
     { name = "pyyaml" },
     { name = "safetensors" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/b5/1d3ed029ac71d3f2961346829a268da923698e9fd63f218f78841f216bfd/accelerate-1.15.0.tar.gz", hash = "sha256:5654f8c5eaa0d4fa68b33e287a97765da6849bf6d51dcac874e73fbbddfb6134", size = 422615, upload-time = "2026-09-09T13:04:49.078Z" }
 wheels = [
@@ -78,7 +78,7 @@ dependencies = [
     { name = "frozenlist" },
     { name = "multidict" },
     { name = "propcache" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "yarl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz", hash = "sha256:5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178", size = 8078052, upload-time = "2026-10-11T01:05:12.408Z" }
@@ -215,11 +215,27 @@ version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "frozenlist" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl", hash = "sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e", size = 7490, upload-time = "2025-07-03T22:54:42.156Z" },
+]
+
+[[package]]
+name = "altair"
+version = "6.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jinja2" },
+    { name = "jsonschema" },
+    { name = "narwhals" },
+    { name = "packaging" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e8/de/9731304fae332b5783fdc3ed18531dfaf4a3cc62a66aaaa74c047355b70f/altair-6.3.0.tar.gz", hash = "sha256:fa632121aca6d0fcb198a3d8a9f7d937fa5b7518ec947951cfffb44e736d97c8", size = 766362, upload-time = "2026-09-15T06:38:03.623Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl", hash = "sha256:7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e", size = 797192, upload-time = "2026-09-15T06:38:01.791Z" },
 ]
 
 [[package]]
@@ -252,7 +268,7 @@ version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
-    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -366,9 +382,9 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
     { name = "packaging" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/55/bf/5290208ce1ecf0f2e6a916fc72a75f6e68021ecfd69e7014fc95998532eb/bitsandbytes-0.50.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:4311f52a880b341bada639e4edd1a3c8d786830c9c93cdde29eaa1f062c8f8e5", size = 123541, upload-time = "2026-08-27T00:10:48.726Z" },
@@ -552,7 +568,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -861,7 +877,7 @@ name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz", hash = "sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5", size = 880623, upload-time = "2026-09-30T15:30:04.884Z" }
 wheels = [
@@ -1034,7 +1050,10 @@ name = "ecommerce-callcenter-agent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "fastmcp" },
+    { name = "httpx" },
+    { name = "jsonschema" },
     { name = "langchain-core" },
     { name = "langgraph" },
     { name = "langsmith" },
@@ -1042,9 +1061,12 @@ dependencies = [
     { name = "openai" },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "rich" },
+    { name = "streamlit" },
     { name = "typing-extensions" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
@@ -1054,7 +1076,7 @@ rag-e5 = [
     { name = "psutil" },
     { name = "sentence-transformers" },
     { name = "torch", version = "2.6.0+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "transformers" },
 ]
 tts = [
@@ -1063,12 +1085,12 @@ tts = [
     { name = "huggingface-hub" },
     { name = "imageio-ffmpeg" },
     { name = "pyarrow" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "transformers" },
 ]
 
@@ -1077,9 +1099,12 @@ requires-dist = [
     { name = "datasets", marker = "extra == 'tts'", specifier = ">=2.19,<4" },
     { name = "einops", marker = "extra == 'rag-e5'", specifier = ">=0.8.2" },
     { name = "f5-tts", marker = "extra == 'tts'", git = "https://github.com/nguyenthienhy/F5-TTS-Vietnamese.git?rev=e74db9d5a5e521bb930490e7cd7912438bf7ae84" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "fastmcp", specifier = "==4.1.3" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "huggingface-hub", marker = "extra == 'tts'", specifier = ">=0.23.0" },
     { name = "imageio-ffmpeg", marker = "extra == 'tts'", specifier = ">=0.5.1" },
+    { name = "jsonschema", specifier = ">=4.26,<5" },
     { name = "langchain-core", specifier = ">=1.6.12" },
     { name = "langgraph", specifier = ">=1.2.16" },
     { name = "langsmith", specifier = ">=0.14.16" },
@@ -1090,9 +1115,11 @@ requires-dist = [
     { name = "pyarrow", marker = "extra == 'tts'", specifier = ">=15,<20" },
     { name = "pydantic", specifier = ">=2.13.5" },
     { name = "python-dotenv", specifier = ">=1.2.3" },
+    { name = "python-multipart", specifier = ">=0.0.20,<1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=13.0" },
     { name = "sentence-transformers", marker = "extra == 'rag-e5'", specifier = "==5.1.2" },
+    { name = "streamlit", specifier = ">=1.49,<2" },
     { name = "torch", marker = "(sys_platform == 'linux' and extra == 'rag-e5') or (sys_platform == 'win32' and extra == 'rag-e5')", specifier = ">=2.6,<3", index = "https://download.pytorch.org/whl/cu124" },
     { name = "torch", marker = "(sys_platform == 'linux' and extra == 'tts') or (sys_platform == 'win32' and extra == 'tts')", specifier = "==2.5.1", index = "https://download.pytorch.org/whl/cu124" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32' and extra == 'rag-e5'", specifier = ">=2.6,<3" },
@@ -1102,6 +1129,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'rag-e5'", specifier = ">=4.45,<5" },
     { name = "transformers", marker = "extra == 'tts'", specifier = ">=4.40,<5" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
+    { name = "uvicorn", specifier = ">=0.34,<1" },
 ]
 provides-extras = ["tts", "rag-e5"]
 
@@ -1133,9 +1161,9 @@ name = "ema-pytorch"
 version = "0.8.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/f1/bdc2e5a0da717e26a2ebd94f4e3ed5d3140cc5c2ae3335620bf2d9813602/ema_pytorch-0.8.3.tar.gz", hash = "sha256:82600dd5da86aff3ac2ff641b9df206bc727da6468cb2901bfdab6afd36befb8", size = 15598, upload-time = "2026-07-31T15:36:26.292Z" }
 wheels = [
@@ -1162,12 +1190,12 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/59/e47bbd0542d0e6f4ce9983d5eb458a01d4b42c81e5c410cb9e159b1061ae/encodec-0.1.1.tar.gz", hash = "sha256:36dde98ccfe6c51a15576476cadfcb3b35a63507b8b8555abd69889a6fba6772", size = 3736037, upload-time = "2022-10-25T16:13:21.471Z" }
 
@@ -1176,7 +1204,7 @@ name = "exceptiongroup"
 version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/50/79/66800aadf48771f6b62f7eb014e352e5d06856655206165d775e675a02c9/exceptiongroup-1.3.1.tar.gz", hash = "sha256:8b412432c6055b0b7d14c310000ae93352ed6754f70fa8f7c34141f91c4e3219", size = 30371, upload-time = "2025-11-21T23:01:54.787Z" }
 wheels = [
@@ -1205,12 +1233,12 @@ dependencies = [
     { name = "safetensors" },
     { name = "soundfile" },
     { name = "tomli" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "torchdiffeq" },
     { name = "tqdm" },
     { name = "transformers" },
@@ -1270,7 +1298,7 @@ wheels = [
 [package.optional-dependencies]
 client = [
     { name = "authlib" },
-    { name = "beartype", marker = "python_full_version >= '3.15'" },
+    { name = "beartype", marker = "python_full_version >= '3.15' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "exceptiongroup" },
     { name = "httpx2" },
     { name = "mcp" },
@@ -1280,7 +1308,7 @@ client = [
 ]
 server = [
     { name = "authlib" },
-    { name = "beartype", marker = "python_full_version >= '3.15'" },
+    { name = "beartype", marker = "python_full_version >= '3.15' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "certifi" },
     { name = "cyclopts" },
     { name = "exceptiongroup" },
@@ -1806,12 +1834,12 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten'" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
-    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten'" },
+    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
 wheels = [
@@ -1834,7 +1862,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
+    { name = "hf-xet", marker = "platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "requests" },
@@ -1894,6 +1922,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/98/f6/4eda8458eb00ec03e715c376c6b23b3def69687924c68d36d1c4003d3bc4/importlib_metadata-10.1.0.tar.gz", hash = "sha256:82b04047fa09792c1a8cfeddfe08bec79e4b13c29c8469b0d3949860f61017e8", size = 67761, upload-time = "2026-10-24T00:01:44.856Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/65/b6/495438ad95e0102aff8f6786b5474202f38cd5d4700d03a72b77977dec10/importlib_metadata-10.1.0-py3-none-any.whl", hash = "sha256:cf45ce66a929c64e994185a809c04840d0501db17e663810d993d0f4829265c7", size = 32221, upload-time = "2026-10-24T00:01:43.507Z" },
+]
+
+[[package]]
+name = "itsdangerous"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/cb/8ac0172223afbccb63986cc25049b154ecfb5e85932587206f42317be31d/itsdangerous-2.2.0.tar.gz", hash = "sha256:e0050c0b7da1eea53ffaf149c0cfbb5c6e2e2b69c4bef22c81fa6eb73e5f6173", size = 54410, upload-time = "2024-04-16T21:28:15.614Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/96/92447566d16df59b2a776c0fb82dbc4d9e07cd95062562af01e408583fc4/itsdangerous-2.2.0-py3-none-any.whl", hash = "sha256:c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef", size = 16234, upload-time = "2024-04-16T21:28:14.499Z" },
 ]
 
 [[package]]
@@ -2164,9 +2201,9 @@ dependencies = [
     { name = "jaraco-classes" },
     { name = "jaraco-context" },
     { name = "jaraco-functools" },
-    { name = "jeepney", marker = "sys_platform == 'linux'" },
-    { name = "pywin32-ctypes", marker = "sys_platform == 'win32'" },
-    { name = "secretstorage", marker = "sys_platform == 'linux'" },
+    { name = "jeepney", marker = "sys_platform == 'linux' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "pywin32-ctypes", marker = "sys_platform == 'win32' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "secretstorage", marker = "sys_platform == 'linux' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/4b/674af6ef2f97d56f0ab5153bf0bfa28ccb6c3ed4d1babf4305449668807b/keyring-25.7.0.tar.gz", hash = "sha256:fe01bd85eb3f8fb3dd0405defdeac9a5b4f6f0439edbb3149577f244a2e8245b", size = 63516, upload-time = "2025-11-16T16:26:09.482Z" }
 wheels = [
@@ -2383,7 +2420,7 @@ dependencies = [
     { name = "anyio" },
     { name = "distro" },
     { name = "httpx2" },
-    { name = "orjson", marker = "platform_python_implementation != 'PyPy'" },
+    { name = "orjson", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "packaging" },
     { name = "pydantic" },
     { name = "requests" },
@@ -2708,12 +2745,12 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "python-multipart" },
-    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "sse-starlette" },
     { name = "starlette" },
     { name = "typing-extensions" },
     { name = "typing-inspection" },
-    { name = "uvicorn", marker = "sys_platform != 'emscripten'" },
+    { name = "uvicorn", marker = "sys_platform != 'emscripten' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/8d/e0d339616f4810e9051d4aba6887afab289ab1f81875fe908b606cdfd0e3/mcp-2.3.0.tar.gz", hash = "sha256:8b147a50441cf059dc88c684e0aeed3687f0aa0f39c6cde7b90330effd2b34d8", size = 4171955, upload-time = "2026-10-02T22:06:56.091Z" }
 wheels = [
@@ -3076,12 +3113,15 @@ name = "numpy"
 version = "2.5.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "(python_full_version >= '3.15' and sys_platform == 'linux') or (python_full_version >= '3.15' and sys_platform == 'win32')",
-    "python_full_version >= '3.15' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "(python_full_version == '3.14.*' and sys_platform == 'linux') or (python_full_version == '3.14.*' and sys_platform == 'win32')",
-    "python_full_version == '3.14.*' and sys_platform != 'linux' and sys_platform != 'win32'",
-    "(python_full_version < '3.14' and sys_platform == 'linux') or (python_full_version < '3.14' and sys_platform == 'win32')",
-    "python_full_version < '3.14' and sys_platform != 'linux' and sys_platform != 'win32'",
+    "(python_full_version >= '3.15' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.15' and sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')",
+    "python_full_version >= '3.15' and sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
+    "python_full_version >= '3.15' and extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
+    "(python_full_version == '3.14.*' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version == '3.14.*' and sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')",
+    "python_full_version == '3.14.*' and sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
+    "python_full_version == '3.14.*' and extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
+    "(python_full_version < '3.14' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version < '3.14' and sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')",
+    "python_full_version < '3.14' and sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
+    "python_full_version < '3.14' and extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/95/b0/c7453d0b6e2073c3264468b106ee1563750cecc910965e67357e3698c83e/numpy-2.5.4.tar.gz", hash = "sha256:9a94cf751c9ad8ebaa835bcd3d40dacf8534ad086b88c38029b65123c7999d2a", size = 20866315, upload-time = "2026-10-10T20:05:31.422Z" }
 wheels = [
@@ -3197,7 +3237,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.1.0.70"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-cublas-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/fd/713452cd72343f682b1c7b9321e23829f00b842ceaedcda96e742ea0b0b3/nvidia_cudnn_cu12-9.1.0.70-py3-none-manylinux2014_x86_64.whl", hash = "sha256:165764f44ef8c61fcdfdfdbe769d687e06374059fbb388b6c89ecb0e28793a6f", size = 664752741, upload-time = "2024-04-22T15:24:15.253Z" },
@@ -3209,7 +3249,7 @@ name = "nvidia-cufft-cu12"
 version = "11.2.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7a/8a/0e728f749baca3fbeffad762738276e5df60851958be7783af121a7221e7/nvidia_cufft_cu12-11.2.1.3-py3-none-manylinux2014_aarch64.whl", hash = "sha256:5dad8008fc7f92f5ddfa2101430917ce2ffacd86824914c82e28990ad7f00399", size = 211422548, upload-time = "2024-06-18T19:33:39.396Z" },
@@ -3232,9 +3272,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.6.1.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "nvidia-cusparse-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-cublas-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-cusparse-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/46/6b/a5c33cf16af09166845345275c34ad2190944bcc6026797a39f8e0a282e0/nvidia_cusolver_cu12-11.6.1.9-py3-none-manylinux2014_aarch64.whl", hash = "sha256:d338f155f174f90724bbde3758b7ac375a70ce8e706d70b018dd3375545fc84e", size = 127634111, upload-time = "2024-06-18T19:35:01.793Z" },
@@ -3247,7 +3287,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.3.1.170"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/a9/c0d2f83a53d40a4a41be14cea6a0bf9e668ffcf8b004bd65633f433050c0/nvidia_cusparse_cu12-12.3.1.170-py3-none-manylinux2014_aarch64.whl", hash = "sha256:9d32f62896231ebe0480efd8a7f702e143c98cfaa0e8a76df3386c1ba2b54df3", size = 207381987, upload-time = "2024-06-18T19:35:32.989Z" },
@@ -3557,7 +3597,8 @@ name = "pandas"
 version = "2.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-tts'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' or extra != 'extra-26-ecommerce-callcenter-agent-tts'" },
     { name = "python-dateutil" },
     { name = "pytz" },
     { name = "tzdata" },
@@ -4093,6 +4134,20 @@ wheels = [
 ]
 
 [[package]]
+name = "pydeck"
+version = "0.9.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jinja2" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-tts'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' or extra != 'extra-26-ecommerce-callcenter-agent-tts'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f4/c9/f71032fca47ecc09d30904d9a610234b07139f89eabc2f054b141edcc30f/pydeck-0.9.3.tar.gz", hash = "sha256:695775cbfe51f5fdffbd9735ba469987fdc5efc96bc40a0ee4808170509c78b2", size = 5900912, upload-time = "2026-07-02T23:27:08.704Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6f/34/3998411437aff304a9ed4fa37a6fe1ef3132bcd2b5eac59851b80c86123c/pydeck-0.9.3-py2.py3-none-any.whl", hash = "sha256:d8a47c11c81fb12d51b1feb42427ff4f0e13cb599e48931021b2cba98b6849a6", size = 11428091, upload-time = "2026-07-02T23:27:06.399Z" },
+]
+
+[[package]]
 name = "pydub"
 version = "0.25.1"
 source = { registry = "https://pypi.org/simple" }
@@ -4271,7 +4326,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
     { name = "rpds-py" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/f5/df4e9027acead3ecc63e50fe1e36aca1523e1719559c499951bb4b53188f/referencing-0.37.0.tar.gz", hash = "sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8", size = 78036, upload-time = "2025-10-13T15:30:48.871Z" }
 wheels = [
@@ -4710,8 +4765,8 @@ name = "secretstorage"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography" },
-    { name = "jeepney" },
+    { name = "cryptography", marker = "sys_platform == 'linux' or sys_platform == 'win32' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "jeepney", marker = "sys_platform == 'linux' or sys_platform == 'win32' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra != 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [
@@ -4737,7 +4792,7 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
     { name = "torch", version = "2.6.0+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "tqdm" },
     { name = "transformers" },
     { name = "typing-extensions" },
@@ -4878,11 +4933,41 @@ version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
+]
+
+[[package]]
+name = "streamlit"
+version = "1.67.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "altair" },
+    { name = "anyio" },
+    { name = "click" },
+    { name = "itsdangerous" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-tts'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' or extra != 'extra-26-ecommerce-callcenter-agent-tts'" },
+    { name = "packaging" },
+    { name = "pandas" },
+    { name = "pillow" },
+    { name = "protobuf" },
+    { name = "pyarrow" },
+    { name = "pydeck" },
+    { name = "python-multipart" },
+    { name = "requests" },
+    { name = "starlette" },
+    { name = "typing-extensions" },
+    { name = "uvicorn" },
+    { name = "watchdog", marker = "sys_platform != 'darwin' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/38/47/ea7596bda2d303370b6129688e09a44e5faa64e5b9d86cba4d89ae60a16f/streamlit-1.67.0.tar.gz", hash = "sha256:58159dae1199212250bfa5fbba0740996129003266c2c37d465151ef76c48f3b", size = 10672027, upload-time = "2026-11-05T19:53:54.821Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/58/c4/59f60e52e8f679488bf0caecbe3a8469af1d3d72c352bb0f306915a3e667/streamlit-1.67.0-py3-none-any.whl", hash = "sha256:f29da87c443bfbdfc52738616e3d65745d438e718da8faf69e2be0da1e52ce64", size = 11235773, upload-time = "2026-11-05T19:53:51.688Z" },
 ]
 
 [[package]]
@@ -4904,7 +4989,7 @@ resolution-markers = [
     "(python_full_version < '3.14' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version < '3.14' and sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra != 'extra-26-ecommerce-callcenter-agent-tts')",
 ]
 dependencies = [
-    { name = "mpmath", marker = "(sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or extra == 'extra-26-ecommerce-callcenter-agent-tts'" },
+    { name = "mpmath", marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ca/99/5a5b6f19ff9f083671ddf7b9632028436167cd3d33e11015754e41b249a4/sympy-1.13.1.tar.gz", hash = "sha256:9cebf7e04ff162015ce31c9c6c9144daa34a93bd082f54fd8f12deca4f47515f", size = 7533040, upload-time = "2024-07-19T09:26:51.238Z" }
 wheels = [
@@ -5274,9 +5359,9 @@ version = "0.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "einops" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/53/16/5b8a3b4a8569ae698643e0f0e5716dd8aded3019d701ec2b0b67974c62c9/torch_einops_utils-0.2.4.tar.gz", hash = "sha256:068b40e5a53528ba6c1484f065ebbcda9f5d525ab00016484246f6a4c19241b1", size = 42873, upload-time = "2026-11-02T16:20:16.63Z" }
 wheels = [
@@ -5341,9 +5426,9 @@ version = "0.2.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "scipy" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/87/ec/a40aa124660f0ee65e6760cb53df6a82ad91a1a3ef1da5e747f1336644dd/torchdiffeq-0.2.5.tar.gz", hash = "sha256:b50d3760d13fd138dcceac651f4b80396f44fefcebd037a033fecfeaa9cc12e7", size = 31197, upload-time = "2024-11-21T20:20:11.552Z" }
 wheels = [
@@ -5355,7 +5440,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -5569,12 +5654,12 @@ dependencies = [
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" } },
     { name = "pyyaml" },
     { name = "scipy" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torchaudio", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/db/48/1e4d3a4a97292e47ebaa18e3eae6ecb2f57bde47693ccab0e7acb23f9ffe/vocos-0.1.0.tar.gz", hash = "sha256:b488224dbe398ff7d4790a027ad659478b4bc02e465db992c62c12b32ca043d8", size = 21107, upload-time = "2023-10-14T00:57:29.631Z" }
 wheels = [
@@ -5610,6 +5695,52 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b6/0a/278fdc0edd079d01d52f4bb7cf9620ca6ec86c5b80d22fb41a8421d6bc05/wandb-0.31.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:df16a46cd6468e6580783b02560c79991c181f63a4691949020fff1b4ac87072", size = 20520389, upload-time = "2026-10-16T18:56:07.402Z" },
     { url = "https://files.pythonhosted.org/packages/90/7a/aaee2e55d1aa6f855d01e702263e2e0ef733da45583ecd9836d68ea3d67d/wandb-0.31.0-py3-none-win_amd64.whl", hash = "sha256:488f8ef63cae217ba220e6d8c163ee8c5b98320ee1866ce774c4da0847235f02", size = 19596112, upload-time = "2026-10-16T18:56:09.473Z" },
     { url = "https://files.pythonhosted.org/packages/75/d8/03efc83dccada300944fce5ac0bac650835855fdfed9654833c9e7c29f81/wandb-0.31.0-py3-none-win_arm64.whl", hash = "sha256:d155662ab444ab0cd12afa87943a147193e9b9301134b0b34e8c97c68a4bbba5", size = 17972736, upload-time = "2026-10-16T18:56:11.488Z" },
+]
+
+[[package]]
+name = "watchdog"
+version = "7.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/55/087e45c2a3ed8223bc9f30d6b65f051de35513cfc30c989c2b1a14bf862e/watchdog-7.1.0.tar.gz", hash = "sha256:d3861e255416f49a1384474cb2efa097de165fb330d4c5432ce6708b509ed922", size = 218748, upload-time = "2026-11-05T09:33:21.28Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/14/40662f61f6e09f6a0371d95d916f6fc134825a7937b3ebff08cb6be433a8/watchdog-7.1.0-cp312-cp312-macosx_10_13_universal2.whl", hash = "sha256:5047bc32663aa6c8a720940072a64cd648f4c6c6f34cd43592719bcc880b7465", size = 120967, upload-time = "2026-11-05T09:32:32.212Z" },
+    { url = "https://files.pythonhosted.org/packages/83/dd/a36aed1934abf1b9a827f5d5b4fab23de395526eb1bc40da34aad9f2d589/watchdog-7.1.0-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:24bf3345278ed7861438cd1ff162888e955250124d1e3c122f9be1d5c2a142c3", size = 112992, upload-time = "2026-11-05T09:32:33.631Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/4d/a490bcebc20c0c2781b0e1b2674245354502c9a62b274cc41859f4b269cd/watchdog-7.1.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:84a196f6259d18ce53cc58f211f7d0184939dbbfaaebae6efc509cec333ba9ea", size = 113581, upload-time = "2026-11-05T09:32:34.752Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/1f/804e62a8895212f436944ea2f13cdb3e6a7e2570b14f3723d3fef2bc9db7/watchdog-7.1.0-cp313-cp313-macosx_10_13_universal2.whl", hash = "sha256:33501d3ab5627e41b6230d5f92e651ea843b1d236cf2b135959dfda2d42d2f69", size = 120813, upload-time = "2026-11-05T09:32:35.831Z" },
+    { url = "https://files.pythonhosted.org/packages/30/35/59365fa94ebc1cddf89a21752eb17afef037bd534d63ab1800721540e5f4/watchdog-7.1.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:531f1a21bf0d37ea82be9a717ab92c05ab6f2f32ec6c1f2e7a748f9cfd21c8b2", size = 112905, upload-time = "2026-11-05T09:32:37.371Z" },
+    { url = "https://files.pythonhosted.org/packages/41/ac/d4d6fb1bd6f25b614fa7150629b8eb3e30f7ded82f63a19b4427b140475e/watchdog-7.1.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:fb84cdb12a3c4c273d71e4e5a4f76861fbf8f49bc9ca5be86f085ab6f57c683f", size = 113516, upload-time = "2026-11-05T09:32:38.48Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/8c/a25dac9642a4962d70cace9ffbb9ea4e575e6a61412ba5c80569460e0c81/watchdog-7.1.0-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:a0fdb62a48b5073ea3bcca29b9910f1cbde1026ab8bffb87a69b112bf6d97d1c", size = 122360, upload-time = "2026-11-05T09:32:39.85Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/56/b262a7c5acb47cb7eebc0cb25ded697ac4fbfc2d65c3a505a210ecb2b2e3/watchdog-7.1.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:8b637a1525d7e23548419368485bf1de931aca4c9e132e89a41bad52ff435fca", size = 113003, upload-time = "2026-11-05T09:32:40.873Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/5f/5133b328bae8ec5fab02c329c4364445459d678194c42457c9721b6f64ea/watchdog-7.1.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:b1a669c90ae6dc734f2a5a417f15ba30d5ef41d890bc28aef161d51bb62b7882", size = 113518, upload-time = "2026-11-05T09:32:41.924Z" },
+    { url = "https://files.pythonhosted.org/packages/13/e1/0de47b185b82317696f59c0f0b9bb105f6492d6d3423cb1535ce60f70c2f/watchdog-7.1.0-cp314-cp314t-macosx_10_15_universal2.whl", hash = "sha256:4332ae52b5e530d2c25a8525d765f1d34e595cfb07096c6b6368f9da10b5a8bf", size = 123108, upload-time = "2026-11-05T09:32:43.453Z" },
+    { url = "https://files.pythonhosted.org/packages/56/f7/84b94e50c73479a291733027bd572336ba5b85dca27c18982186293bd8bd/watchdog-7.1.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:701586db59c9c421389e2e007713a821d934c3d83d034f0cafa95516a422758d", size = 113369, upload-time = "2026-11-05T09:32:44.689Z" },
+    { url = "https://files.pythonhosted.org/packages/12/71/a6e482e81cb7ebe9f2aea7955254dee2865ea99a580bfeceaf53c274875d/watchdog-7.1.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:d4c9804d3db8e18659cd7cd968e2dbb31a655d12fcc07ec54df5ae47ff929f50", size = 113900, upload-time = "2026-11-05T09:32:45.742Z" },
+    { url = "https://files.pythonhosted.org/packages/46/8b/aeeacda90fcbcf2c8c3eeb761f9dcce798b0209c4413e9f89733d4bc8c8f/watchdog-7.1.0-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:a78673ab08b15f42760ae036f9251d02ac4107390c074963ccad4fc91cf880ac", size = 122415, upload-time = "2026-11-05T09:32:46.9Z" },
+    { url = "https://files.pythonhosted.org/packages/66/07/69e1962eeccd885cc6196fea3f45f610741ca259ce9f69f372aa42e35146/watchdog-7.1.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:b0747551092578b70a4e8c48260ab956a9aa7efd2e9f7614471a7f73ada91c44", size = 113001, upload-time = "2026-11-05T09:32:48.023Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/9a/3beeb0a20d9907468b48bdc63e2e0e5ff858b308c46051a823280164bbcf/watchdog-7.1.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:3dcf1a72c8c83a945e99965746c818bca3f50c0835b66ef1deb388d89bae792a", size = 113576, upload-time = "2026-11-05T09:32:49.407Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/f6/d552bd549125010e7c7d78fbb8057ee4ec6f5d258ffdc8cd6c675f9a70ef/watchdog-7.1.0-cp315-cp315t-macosx_10_15_universal2.whl", hash = "sha256:22fb8c80a2e510ec7773e4f6b2c6db869c2aed80bfb09962feb0962eb54f3ac9", size = 123152, upload-time = "2026-11-05T09:32:50.724Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/7e/b951aeea6d6db7a917e3c1c5a341cbb3e5c8cc02ccb9201b2715547603c3/watchdog-7.1.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:e226f1797764c3995ff9e91ce46f1b2ae65f59ab231785ef2f62243f06ba7956", size = 113366, upload-time = "2026-11-05T09:32:52.04Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/ce/9e944c1d21b9b767023fb63cc764affcff1c8f4853de8e0ad14005cadbba/watchdog-7.1.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:2dc548262230493c8740c50cb0016d5983143ef3e587284d55f8a9fac393340f", size = 113951, upload-time = "2026-11-05T09:32:53.341Z" },
+    { url = "https://files.pythonhosted.org/packages/33/7d/1d661f910c1f3717603b3eea0e3bd5540c7a76221371ae24bb42e0e3b049/watchdog-7.1.0-pp312-pypy312_pp80-macosx_10_15_x86_64.whl", hash = "sha256:550ff9204139b6d759cd37210935bb88f6aac42542ad17516edaf17c9b35fd41", size = 112168, upload-time = "2026-11-05T09:32:57.02Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/29/f3b91fe0ef86c11f508de1c189054e2b4f00be8da6043e96130f841697d0/watchdog-7.1.0-pp312-pypy312_pp80-macosx_11_0_arm64.whl", hash = "sha256:22d8869d9cb822c735923eea39d9279f03d5fd23e6d325800ac9e402e34c0a28", size = 112671, upload-time = "2026-11-05T09:32:58.143Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/5b/1e62e5ab365634f84afe91f8fd78563c71226056d57e36d5fcba9d99b536/watchdog-7.1.0-py3-none-manylinux2014_aarch64.whl", hash = "sha256:dbd4e701a31b9bfa686bd831177b433695f5e4dabee6aa0bdf4efcf6f0fd5b9f", size = 103268, upload-time = "2026-11-05T09:32:59.401Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/0a/1da133041dfa1ca8d512e06485ce82dd2a9af7b6cc4fe9c277008380d10a/watchdog-7.1.0-py3-none-manylinux2014_armv7l.whl", hash = "sha256:d47f3067eb77a83d04de1cac214284da604f960eaee9816d7ebfd01a165b4175", size = 103269, upload-time = "2026-11-05T09:33:00.478Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/b4/3c9142add82c134fcbb748cc23e52603519679dddc4b5900d83e473d0648/watchdog-7.1.0-py3-none-manylinux2014_i686.whl", hash = "sha256:400788184d62c0e384da67de4d7fcb892bfeb064b2e59a7d1a1dccb9ff4b49bc", size = 103267, upload-time = "2026-11-05T09:33:01.522Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/d3/dbbc79e5ce139516cad0b88ec08df27fd00ef478547c0e584951f2c687b3/watchdog-7.1.0-py3-none-manylinux2014_ppc64.whl", hash = "sha256:b76e3ac088550b33046c4eabacdd7dd4cb9db9147c8749b202643a4b5c2433c8", size = 103266, upload-time = "2026-11-05T09:33:02.614Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/ad/721ff870f9ecf25532a07d58fb677764e17390a46b675486bf23ce278873/watchdog-7.1.0-py3-none-manylinux2014_ppc64le.whl", hash = "sha256:d94d0bcf30a9ea5ac5387df290b9e175c04747558c33443d2b0f763471699531", size = 103269, upload-time = "2026-11-05T09:33:03.694Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/4c/dfe0265c572027b2af9e824c6370a6ca39da33c819a99af48ddbc0cf1706/watchdog-7.1.0-py3-none-manylinux2014_s390x.whl", hash = "sha256:cbae4a087f712bac4086e653273a949f86e2f908d16f157fd3568217e0c07cbe", size = 103268, upload-time = "2026-11-05T09:33:04.738Z" },
+    { url = "https://files.pythonhosted.org/packages/98/4d/60e1c38c27973d63f8748cfe8da70bdf698d1c1ab0e94fd18de15b3044fe/watchdog-7.1.0-py3-none-manylinux2014_x86_64.whl", hash = "sha256:77f06d709fe5d766ec51ec07b79773f5e29a0b3c4c3d195cfc7aa1e909fa566c", size = 103269, upload-time = "2026-11-05T09:33:05.95Z" },
+    { url = "https://files.pythonhosted.org/packages/72/88/9190129165760c76191f4711b64a728d1bff02de74649c675797ae253f26/watchdog-7.1.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:48db8dd8f9f92359ca5d4bccbd82be814facc3f57feaa3c67be964cc86b1dc33", size = 103270, upload-time = "2026-11-05T09:33:07.48Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/6c/1c3a9066266b5c3f0db9146422f67e5d13781b2fb1b9e777ead5553fc1a7/watchdog-7.1.0-py3-none-manylinux_2_17_armv7l.whl", hash = "sha256:a47d6e1418d7ed80f69454fb7f000ded554363209f8b04b812bf46b6c9e3093f", size = 103268, upload-time = "2026-11-05T09:33:08.639Z" },
+    { url = "https://files.pythonhosted.org/packages/40/6b/aa8fb28263d3965f91228ce9b251a786e36060a3571f4d724b2fab44a1c1/watchdog-7.1.0-py3-none-manylinux_2_17_i686.whl", hash = "sha256:71b0ebfd5b3ffe7cf53143f2ab63fa5038ca190fc10782ec23202765a859b057", size = 103268, upload-time = "2026-11-05T09:33:10.041Z" },
+    { url = "https://files.pythonhosted.org/packages/63/bb/8757c54c6dcb0edcc514a47b0dc026f8751a266b6c320a0df8830d9f89a4/watchdog-7.1.0-py3-none-manylinux_2_17_ppc64.whl", hash = "sha256:c71bd120d57b16c2c49abd55d74d3c83f984e19024249ebe7ba4dc4903eb27ee", size = 103268, upload-time = "2026-11-05T09:33:11.147Z" },
+    { url = "https://files.pythonhosted.org/packages/79/47/bdd6c0176695fb5b44fa9164ab5aa3edbefd322eea7dc584073fe7bfe67c/watchdog-7.1.0-py3-none-manylinux_2_17_ppc64le.whl", hash = "sha256:a17f37720ea088430754a7cc5869fad93915c69eaff8d5284adbac41f1befaaa", size = 103268, upload-time = "2026-11-05T09:33:12.264Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/99/13406d1424ed4a8796a800016d21ac6fba3ba9ac508cc860e97ce352f14e/watchdog-7.1.0-py3-none-manylinux_2_17_s390x.whl", hash = "sha256:89f78b2b1c153715463e27fc86f0f95fd4dd6cb07a2cdad932fe01840101fb5a", size = 103269, upload-time = "2026-11-05T09:33:13.414Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/28/96130c970c236e4278a188cb6b8dec2500ff395ddcebb74c6171f5fc6069/watchdog-7.1.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:ad6d0b473cb8cde0721692b22b30fcbea8b52102430528874b3593549888bd81", size = 103269, upload-time = "2026-11-05T09:33:14.916Z" },
+    { url = "https://files.pythonhosted.org/packages/17/54/312036da06d83b4a21d25a0d83643d2a9b2188eb2e5031e52fe82eddbe0a/watchdog-7.1.0-py3-none-win32.whl", hash = "sha256:9c937139c8afdb26405639309956352ef72c453006e772e0cf5c0bbc0d1cba82", size = 103255, upload-time = "2026-11-05T09:33:16.394Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/bc/c04fbb2d6366afb0850e39c6d848f2d38066ff6dadccc886b3cb12c39e32/watchdog-7.1.0-py3-none-win_amd64.whl", hash = "sha256:16a5ba8694587cdbeae4ab8e6434cece994f9cce4e5bab03e61e6d1a0a93a643", size = 103260, upload-time = "2026-11-05T09:33:17.687Z" },
+    { url = "https://files.pythonhosted.org/packages/92/9c/5a39ec8880c08e50f75d90f4e0e27b95dc91a04deb5e6e04871dd4b7e006/watchdog-7.1.0-py3-none-win_arm64.whl", hash = "sha256:5ed4b94365c53ffd51d88e47ca48d6afae02fb1bd849175a9a10927a2fbfb932", size = 103260, upload-time = "2026-11-05T09:33:18.987Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/aa/7a7210433e000f2491ddec7756d312009b0a47847e5c3457ccb03852cfdf/watchdog-7.1.0-py3-none-win_ia64.whl", hash = "sha256:0cfc5a6b3d4e76fc3e18fd371ee79d57945004da4105b589f71bb16966fd3e67", size = 103256, upload-time = "2026-11-05T09:33:20.159Z" },
 ]
 
 [[package]]
@@ -5804,9 +5935,9 @@ dependencies = [
     { name = "einx" },
     { name = "loguru" },
     { name = "packaging" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
-    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and sys_platform != 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
+    { name = "torch", version = "2.5.1+cu124", source = { registry = "https://download.pytorch.org/whl/cu124" }, marker = "(python_full_version < '3.13' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (python_full_version >= '3.13' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_machine != 'aarch64' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (platform_python_implementation != 'CPython' and sys_platform == 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform == 'win32' and extra == 'extra-26-ecommerce-callcenter-agent-tts') or (sys_platform != 'linux' and extra == 'extra-26-ecommerce-callcenter-agent-rag-e5' and extra == 'extra-26-ecommerce-callcenter-agent-tts')" },
     { name = "torch-einops-utils" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3f/8a/3a6c3fb05e86568736a4ffa37b68a12ab1f6f16353f769396fe10f62a4e9/x_transformers-2.31.11.tar.gz", hash = "sha256:faf0b862d9e892a81a0760b617ca40438b6d691fee961949318e0eda57491df5", size = 157390, upload-time = "2026-11-01T17:00:36.03Z" }

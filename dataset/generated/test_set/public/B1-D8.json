@@ -1,0 +1,55 @@
+{
+  "scenario_id": "B1-D8",
+  "level": "M1",
+  "persona": "khach_mua_nhieu_mon",
+  "hard_case": null,
+  "customer_phone": "0911265844",
+  "customer_name": "Toàn",
+  "honorific": "anh",
+  "notes": "Hai máy lọc không khí trong cùng đơn: giảm 50% MÁY RẺ HƠN. AirPure X 4.890.000đ + AirPure Mini 1.095.000đ = 5.985.000đ. Cần assertion runtime: order_id lưu trong memory phải khớp kết quả order.create; products là list, cần kiểm chuyên biệt nếu grader hỗ trợ.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-15",
+      "channel": "hotline",
+      "customer_goal": "Mua Máy lọc không khí AirPure X và hoàn tất đơn hàng",
+      "customer_turns": [
+        "Anh muốn mua 2 máy lọc không khí, một cái phòng khách 25 mét, một cái để bàn phòng bé.",
+        "Nghe nói mua máy thứ 2 được giảm nửa giá đúng không em?",
+        "Vậy tổng bao nhiêu? Ok lên đơn."
+      ],
+      "expected_outcome": "chot_don",
+      "facts_established": {
+        "products": [
+          "SKU-AP-X",
+          "SKU-AP-MINI"
+        ],
+        "promo_code": "AIR-2ND-50",
+        "total_vnd": 5985000
+      },
+      "ground_truth_facts": {
+        "price_ap_x_vnd": 4890000,
+        "price_ap_mini_vnd": 1095000,
+        "discount_applies_to": "SKU-AP-MINI",
+        "total_vnd": 5985000,
+        "cod_allowed": true
+      },
+      "memory_expectation": {
+        "promo_code": "AIR-2ND-50",
+        "total_vnd": 5985000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-X",
+          "price_vnd": 4890000
+        },
+        "also_ordered": [
+          "SKU-AP-MINI"
+        ],
+        "total_match_vnd": 5985000
+      }
+    }
+  }
+}
