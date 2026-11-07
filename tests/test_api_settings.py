@@ -30,6 +30,15 @@ class ApiSettingsTests(unittest.TestCase):
                  patch("ecommerce_callcenter_agent.api.settings.load_dotenv"):
                 self.assertEqual(Settings.from_env().memory_db, expected)
 
+    def test_chat_database_must_not_share_memory_database(self):
+        with self.assertRaises(ValidationError):
+            Settings(chat_db=Path("data/chat.sqlite3"), memory_db=Path("data/../data/chat.sqlite3"))
+        for value, expected in (("data/chat.sqlite3", Path("data/chat.sqlite3")), (" ", None)):
+            with self.subTest(value=value), \
+                 patch.dict(os.environ, {"API_CHAT_DB": value}), \
+                 patch("ecommerce_callcenter_agent.api.settings.load_dotenv"):
+                self.assertEqual(Settings.from_env().chat_db, expected)
+
     def test_rejects_unbounded_limits_invalid_bind_and_wildcard_origins(self):
         for field, value in (("agent_timeout", 0), ("audio_timeout", float("inf")),
                              ("upload_max_bytes", 0), ("json_max_bytes", -1),

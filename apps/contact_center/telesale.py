@@ -1,138 +1,289 @@
-"""Employee workspace with full UI-only handoff behavior until backend contracts exist."""
+"""Operational inbox: passive AI monitoring, explicit acceptance and staff messaging."""
+from datetime import datetime
 from html import escape
+from uuid import UUID
 
 import streamlit as st
 
-from .components import page_header, safe_display
-from .fixtures import CASES
-from .mock_state import accept_staff, complete, display_messages, ensure_case, send_customer, send_staff
+from .components import (channel_label, chat_bubble, conversation_label, empty_state,
+                         page_header, render_brief, safe_display, status_badge)
+from .state import new_message, receipt_final, refresh_messages
+
+FILTERS = {"Tất cả": (None, None), "AI đang tư vấn": ("agent", "active"),
+           "Chờ tiếp nhận": ("queue", "active"), "Của tôi": ("staff", "active"),
+           "Đã kết thúc": (None, "closed")}
+FACTS = {"room_area_m2": "Diện tích phòng", "budget_vnd": "Ngân sách", "has_kids": "Gia đình có trẻ nhỏ",
+         "noise_sensitivity": "Ưu tiên độ ồn", "product_advised": "Sản phẩm quan tâm",
+         "honorific": "Cách xưng hô", "preferred_contact_time": "Giờ liên hệ phù hợp"}
 
 
-STATUS_LABELS = {
-    "idle": "Chưa yêu cầu",
-    "queued": "Chờ tiếp nhận",
-    "accepted": "Nhân viên đang xử lý",
-    "completed": "Đã hoàn tất",
-}
+def _time(value):
+    try:
+        return datetime.fromisoformat(value).astimezone().strftime("%H:%M · %d/%m")
+    except (ValueError, TypeError):
+        return ""
 
 
-def _memory(case: dict) -> None:
-    st.markdown('<div class="cc-section-label">BỘ NHỚ KHÁCH HÀNG</div>', unsafe_allow_html=True)
-    profile, history, pending = st.tabs(["Hồ sơ", "Lịch sử", "Việc cần làm"])
-    with profile:
-        for label, value in case["profile"].items():
-            st.caption(label)
-            st.text(safe_display(value))
-        with st.expander("Nguồn thông tin"):
-            st.caption("Fixture minh hoạ cho UI; chưa đọc từ CRM hoặc memory backend.")
-    with history:
-        for episode in case["episodes"]:
-            st.markdown('<div class="cc-timeline">' + escape(safe_display(episode)) + '</div>', unsafe_allow_html=True)
-        st.markdown("**Giá đã báo · lịch sử**")
-        for price in case["prices"]:
-            st.caption(safe_display(price))
-    with pending:
-        st.markdown(safe_display(case["handoff"]))
-        st.caption("Việc mẫu chỉ cập nhật trong mock state của trình duyệt.")
+def _selected():
+    value = st.session_state.get("telesale_conversation") or st.query_params.get("conversation")
+    try:
+        return str(UUID(str(value))) if value else None
+    except (ValueError, TypeError, AttributeError):
+        return None
 
 
-def _mock_conversation(case_key: str, case: dict, status: str, interactive: bool) -> None:
-    st.markdown('<div class="cc-section-label">HỘI THOẠI</div>', unsafe_allow_html=True)
-    messages = case["conversation"] + display_messages(case_key)
-    for message in messages:
-        role = "user" if message["role"] == "Khách hàng" else "assistant"
-        with st.chat_message(role, avatar=":material/person:" if role == "user" else ":material/support_agent:"):
-            st.caption(message["role"])
-            st.text(safe_display(message["text"]))
-    if status == "accepted" and interactive:
-        with st.form(f"staff_message_{case_key}", clear_on_submit=True):
-            text = st.text_input("Tin nhắn nhân viên", placeholder="Nhập lời phản hồi cho khách…")
-            sent = st.form_submit_button("Gửi tin nhắn", type="primary", width="stretch")
-        if sent and text.strip():
-            send_staff(case_key, text)
-            st.rerun()
-        with st.expander("Mô phỏng khách gửi tiếp"):
-            with st.form(f"customer_message_{case_key}", clear_on_submit=True):
-                customer_text = st.text_input("Tin nhắn khách hàng", placeholder="Ví dụ: Tôi muốn xác nhận lại ưu đãi…")
-                customer_sent = st.form_submit_button("Thêm tin khách")
-            if customer_sent and customer_text.strip():
-                send_customer(case_key, customer_text)
-                st.rerun()
-    elif status == "queued":
-        st.info("Khách đang chờ nhân viên nhận xử lý. Sau khi nhận, ô chat hai chiều sẽ mở.")
-    elif status == "completed":
-        st.success("Phiên đã hoàn tất trong mock state. Không tự bật lại AI.")
+def _reset_filter():
+    st.session_state["telesale_pages"] = 1
+    st.session_state.pop("telesale_list_cache", None)
+
+
+def _list(client, staff_id):
+    label = st.session_state.get("telesale_filter", "Tất cả")
+    owner, status = FILTERS[label]
+    rows, before, success = [], None, True
+    for _ in range(st.session_state.get("telesale_pages", 1)):
+        result = client.list_conversations(owner_type=owner, status=status,
+            staff_id=staff_id if label == "Của tôi" else None, before_id=before, limit=50)
+        if not result.ok:
+            success = False
+            st.warning(result.error_message or "Chưa tải được danh sách phiên.")
+            break
+        page = result.data["conversations"]
+        rows.extend(page)
+        st.session_state["telesale_has_more"] = len(page) == 50
+        if len(page) < 50:
+            break
+        before = page[-1]["id"]
+    cache_key = (label, staff_id)
+    if success:
+        st.session_state["telesale_list_cache"] = (cache_key, rows)
     else:
-        st.caption("Nhấn Gặp nhân viên ở màn khách preview để đưa case vào hàng chờ.")
+        cached = st.session_state.get("telesale_list_cache")
+        if cached and cached[0] == cache_key:
+            rows = cached[1]
+            st.caption("Danh sách đã tải trước đó; trạng thái có thể đã cũ.")
+    query = st.session_state.get("telesale_search", "").strip().casefold()
+    if query:
+        rows = [row for row in rows if query in conversation_label(row).casefold()
+                or query in str((row.get("last_message") or {}).get("content", "")).casefold()]
+    return rows
 
 
-def _handoff_actions(case_key: str, status: str, interactive: bool) -> None:
-    with st.expander("Handoff Brief · bàn giao công việc", expanded=status == "queued"):
-        st.markdown(safe_display(CASES[case_key]["handoff"]))
-        if status == "queued":
-            if st.button("Nhận xử lý", type="primary", width="stretch", disabled=not interactive, key=f"accept_{case_key}"):
-                accept_staff(case_key)
-                st.rerun()
-        elif status == "accepted":
-            st.caption("Chuyển sang Preview để mô phỏng nhận xử lý." if not interactive else "Bạn đang là người phụ trách mock. AI mock không tự trả lời sau khi nhận.")
-        elif status == "completed":
-            st.caption("Đã chốt mock; trạng thái không tự chuyển lại cho AI.")
+def _inbox(rows):
+    st.markdown('<div class="cc-section-label">DANH SÁCH HỘI THOẠI</div>', unsafe_allow_html=True)
+    st.caption(f"{len(rows)} phiên trong danh sách đã tải · tự cập nhật 3 giây")
+    if not rows:
+        empty_state("Chưa có phiên phù hợp", "Mở trang khách để bắt đầu một cuộc tư vấn thật.")
+        st.link_button("Mở trang khách", "/khach-hang", icon=":material/open_in_new:", width="stretch")
+    with st.container(height=530, border=False):
+        for row in rows:
+            selected = row["id"] == _selected()
+            if st.button(conversation_label(row), key=f"select-{row['id']}", width="stretch",
+                         type="primary" if selected else "secondary"):
+                st.session_state["telesale_conversation"] = row["id"]
+                st.query_params["conversation"] = row["id"]
+            st.markdown(status_badge(row), unsafe_allow_html=True)
+            st.caption(f"{channel_label(row['channel'])} · {_time(row.get('updated_at'))}")
+            message = row.get("last_message")
+            if message:
+                st.markdown(f'<div class="cc-list-preview">{escape(safe_display(message["content"]))}</div>', unsafe_allow_html=True)
+            st.divider()
+    if st.session_state.get("telesale_has_more"):
+        if st.button("Tải thêm hội thoại", key="workspace-more", width="stretch"):
+            st.session_state["telesale_pages"] = st.session_state.get("telesale_pages", 1) + 1
+            st.rerun(scope="fragment")
+
+
+def _staff_send(client, conversation_id, staff_id, payload):
+    result = client.send_staff(conversation_id, staff_id, payload)
+    st.session_state[f"staff-error-{conversation_id}"] = result.error_message
+    if receipt_final(result):
+        st.session_state.pop(f"staff-pending-{conversation_id}", None)
+        if result.ok:
+            st.session_state[f"staff-revision-{conversation_id}"] = st.session_state.get(f"staff-revision-{conversation_id}", 0) + 1
+
+
+def _conversation(client, staff_id, current, case):
+    cid = current["id"]
+    closed = current["status"] == "closed"
+    st.markdown(f"### {conversation_label(current)}")
+    st.markdown(status_badge(current), unsafe_allow_html=True)
+    assigned = current.get("assigned_staff_id")
+    st.caption(f"{channel_label(current['channel'])} · {_time(current.get('created_at'))}"
+               + (f" · Phụ trách: {safe_display(assigned)}" if assigned else " · Chưa có nhân viên nhận"))
+    key = f"staff-history-{cid}"
+    messages, error = refresh_messages(client, cid, st.session_state.get(key, []))
+    st.session_state[key] = messages
+    if error:
+        st.warning(error)
+    visible = st.session_state.get(f"staff-visible-{cid}", 80)
+    if len(messages) > visible and st.button("Xem lịch sử trước đó", key=f"staff-older-{cid}"):
+        st.session_state[f"staff-visible-{cid}"] = visible + 80
+        st.rerun(scope="fragment")
+    with st.container(height=430, border=False, autoscroll=True):
+        if not messages:
+            empty_state("Phiên vừa được mở", "Tin khách và phản hồi AI sẽ xuất hiện ở đây. Mở xem không làm gián đoạn agent.")
+        for message in messages[-visible:]:
+            chat_bubble(message)
+    waiting = case and case.get("status") in {"queued", "unknown"} and not closed
+    if waiting:
+        if case["status"] == "unknown":
+            st.warning("Kết quả ticket bên ngoài chưa chắc chắn. Nhận phiên chỉ chuyển quyền hỗ trợ trong hệ thống này.")
         else:
-            st.caption("Chưa có yêu cầu bàn giao trong case này.")
+            st.info("Khách đang chờ. Đọc brief bên cạnh rồi nhận phiên để tiếp tục trò chuyện.")
+        if st.button("Nhận phiên", icon=":material/person_add:", type="primary", width="stretch", key=f"accept-{case['id']}"):
+            result = client.accept_handoff(case["id"], staff_id)
+            if result.ok:
+                st.rerun(scope="fragment")
+            st.error(result.error_message or "Chưa nhận được phiên.")
+    can_send = not closed and current["owner_type"] == "staff" and assigned == staff_id
+    if can_send:
+        pending = st.session_state.get(f"staff-pending-{cid}")
+        error = st.session_state.get(f"staff-error-{cid}")
+        if error:
+            st.error(error)
+        if pending:
+            st.warning("Tin đang chờ xác nhận. Không tạo mã gửi mới khi kiểm tra lại.")
+            if st.button("Kiểm tra lại tin đã gửi", key=f"staff-retry-{cid}"):
+                _staff_send(client, cid, staff_id, pending)
+                st.rerun(scope="fragment")
+        revision = st.session_state.get(f"staff-revision-{cid}", 0)
+        with st.form(f"staff-compose-{cid}-{revision}", clear_on_submit=False):
+            text = st.text_area("Soạn tin nhắn cho khách", key=f"staff-draft-{cid}-{revision}",
+                                max_chars=16000, height=90, disabled=bool(pending), placeholder="Tiếp nối câu chuyện từ brief và lịch sử…")
+            sent = st.form_submit_button("Gửi tin nhắn", type="primary", icon=":material/send:", disabled=bool(pending), width="stretch")
+        if sent and text.strip():
+            payload = new_message(text)
+            st.session_state[f"staff-pending-{cid}"] = payload
+            _staff_send(client, cid, staff_id, payload)
+            st.rerun(scope="fragment")
+        with st.expander("Kết thúc phiên"):
+            confirm = st.checkbox("Tôi xác nhận kết thúc cuộc trò chuyện", key=f"close-confirm-{cid}")
+            if st.button("Kết thúc phiên", key=f"close-{cid}", disabled=not confirm or bool(pending)):
+                result = client.close_conversation(cid)
+                if result.ok:
+                    st.rerun(scope="fragment")
+                st.error(result.error_message or "Chưa đóng được phiên.")
+    elif closed:
+        st.caption("Phiên đã kết thúc. Lịch sử vẫn được lưu, không tự bật lại AI.")
+    elif current["owner_type"] == "agent":
+        st.caption("Đang quan sát AI tư vấn. Xem phiên không đồng nghĩa nhận quyền trả lời.")
+    elif current["owner_type"] == "staff":
+        st.caption("Phiên do nhân viên khác phụ trách; bạn đang xem lịch sử.")
+    with st.expander("Thông tin phiên"):
+        st.caption("Conversation ID cũng là session ID. Không dùng mã này làm định danh khách.")
+        st.code(cid, language=None)
+        st.link_button("Mở phiên ở trang khách", f"/khach-hang?conversation={cid}", icon=":material/open_in_new:")
 
 
-def _complete_actions(case_key: str, status: str, interactive: bool) -> None:
-    with st.expander("Kết thúc phiên & phản hồi", expanded=status == "accepted"):
-        outcome = st.selectbox("Kết quả", ["Hẹn lại", "Chưa quyết định", "Chốt đơn", "Chuyển hỗ trợ"],
-                               disabled=not interactive or status != "accepted", key=f"outcome_{case_key}")
-        feedback = st.text_area("Feedback nhân viên", disabled=not interactive or status != "accepted",
-                                placeholder="Điều gì cần cải thiện trong lượt này?", key=f"feedback_{case_key}")
-        if st.button("Hoàn tất phiên", disabled=not interactive or status != "accepted", width="stretch", key=f"complete_{case_key}"):
-            complete(case_key, outcome, feedback)
-            st.rerun()
-        if status == "completed":
-            state = ensure_case(case_key)
-            st.caption(f'Outcome mock: {state["outcome"] or "Chưa ghi"} · Feedback: {state["feedback"] or "Không có"}')
+def _context(context, current):
+    st.markdown('<div class="cc-section-label">NGỮ CẢNH TIẾP NỐI</div>', unsafe_allow_html=True)
+    phase = {"agent": 0, "queue": 1, "staff": 2}[current["owner_type"]]
+    st.markdown('<div class="cc-journey">' + ''.join(
+        f'<span class="cc-step {"cc-step-active" if index == phase else "cc-step-done" if index < phase else ""}">{label}</span>'
+        for index, label in enumerate(("AI tư vấn", "Chờ nhận", "Nhân viên"))) + '</div>', unsafe_allow_html=True)
+    brief_tab, profile_tab, history_tab = st.tabs(["Bàn giao", "Hồ sơ", "Lịch sử"])
+    case = context.get("handoff")
+    with brief_tab:
+        render_brief(case.get("brief_snapshot") if case else None)
+        if case:
+            st.caption(f"Ticket: {safe_display(case.get('external_ticket_id') or 'chưa xác nhận')} · {safe_display(case['status'])}")
+    memory = context.get("memory") or {}
+    data = memory.get("data") if memory.get("status") == "available" else None
+    if not isinstance(data, dict):
+        note = {"disabled": "Memory chưa được bật cho backend này.",
+                "identity_unresolved": "Chưa xác định được khách. Không mở hồ sơ để đoán danh tính.",
+                "error": "Chưa tải được bộ nhớ khách; không coi là khách chưa có lịch sử."}.get(memory.get("status"), "Chưa có dữ liệu bộ nhớ.")
+        for tab in (profile_tab, history_tab):
+            with tab:
+                st.info(note)
+        return
+    profile = data.get("profile") or {}
+    with profile_tab:
+        facts = profile.get("data") or {}
+        if not facts:
+            st.caption("Chưa có thông tin hồ sơ được lưu cho khách này.")
+        for name, fact in facts.items():
+            value = fact.get("value")
+            if name.endswith("_vnd") and isinstance(value, (int, float)):
+                value = f"{value:,.0f} ₫".replace(",", ".")
+            elif isinstance(value, bool):
+                value = "Có" if value else "Không"
+            elif name == "room_area_m2":
+                value = f"{value} m²"
+            st.markdown(f"**{safe_display(FACTS.get(name, name.replace('_', ' ')))}**")
+            st.text(safe_display(value))
+            label = {"usable": "Còn hiệu lực", "stale": "Cần xác nhận lại", "disputed": "Khách đã phủ nhận"}.get(fact.get("status"), "Chưa rõ hiệu lực")
+            st.caption(label + (" · Đã xác nhận" if fact.get("confirmation") == "confirmed" else " · Thông tin đã ghi nhận"))
+            if fact.get("source"):
+                with st.expander("Xem nguồn"):
+                    st.text(safe_display(fact["source"]))
+        for warning in profile.get("stale_warnings", []):
+            st.warning(safe_display(warning))
+    with history_tab:
+        episodes = (data.get("episodic") or {}).get("items", [])
+        if not episodes:
+            st.caption("Chưa có tóm tắt phiên trước trong bộ nhớ.")
+        for episode in episodes:
+            with st.container(border=True):
+                st.caption(f"{episode.get('date', '')} · {channel_label(episode.get('channel'))}")
+                st.text(safe_display(episode.get("summary") or "Chưa có tóm tắt hoàn thành."))
+        commerce = data.get("commerce") or {}
+        if commerce.get("quotes_history"):
+            st.markdown("**Giá đã báo · không phải giá hiện hành**")
+        for quote in commerce.get("quotes_history", []):
+            amount = quote.get("price_quoted_vnd")
+            price = f"{amount:,.0f} ₫".replace(",", ".") if isinstance(amount, (int, float)) else "Chưa rõ giá"
+            st.caption(f"{safe_display(quote.get('sku', ''))} · {price} · {safe_display(quote.get('quoted_on', ''))}")
+        for journey in commerce.get("journeys", []):
+            if journey.get("pending_action"):
+                st.markdown("**Việc cần tiếp nối**")
+                st.text(safe_display(journey["pending_action"]))
 
 
-def render(interactive: bool = True) -> None:
-    source = "MOCK UI · TƯƠNG TÁC" if interactive else "MOCK UI · API CHƯA CÓ ENDPOINT"
-    page_header("Workspace nhân viên", "Hàng chờ, Call Brief và chat hai chiều mô phỏng cho telesale.", source)
-    st.caption("Luồng đầy đủ chỉ chạy ở Preview: yêu cầu → chờ → nhận → chat → hoàn tất. API mode chỉ xem khung, không tạo state backend.")
-    selected = st.session_state.get("telesale_fixture_case", "returning")
-    if selected not in CASES:
-        selected = "returning"
-    case = CASES[selected]
-    state = ensure_case(selected)
-    status = state["status"]
+@st.fragment(run_every="3s")
+def _workspace(client, staff_id):
+    rows = _list(client, staff_id)
     with st.container(key="workspace-regions"):
-        left, center, right = st.columns([.95, 2.3, 1.2], gap="medium")
+        left, center, right = st.columns([.95, 2.1, 1.1], gap="medium")
         with left:
             with st.container(border=True, key="workspace-list"):
-                st.markdown('<div class="cc-section-label">HÀNG CHỜ TƯ VẤN</div>', unsafe_allow_html=True)
-                st.caption("Mock state · chọn case để mô phỏng nhân viên")
-                for key, item in CASES.items():
-                    item_state = ensure_case(key)
-                    label = f'{item["profile"]["Khách mẫu"]} · {STATUS_LABELS[item_state["status"]]}'
-                    if st.button(label, key=f"telesale-select-{key}", width="stretch",
-                                 type="primary" if key == selected else "secondary"):
-                        st.session_state["telesale_fixture_case"] = key
-                        st.rerun()
-                    st.caption(f'{item["channel"]} · {item["label"]}')
-                st.divider()
-                st.caption("Mock state chỉ tồn tại trong phiên trình duyệt; sau này thay bằng API inbox/handoff.")
+                _inbox(rows)
+        cid = _selected()
+        current, context = None, None
+        if cid:
+            fetched = client.get_conversation(cid)
+            if fetched.ok:
+                current = fetched.data
+                result = client.staff_context(cid)
+                if result.ok:
+                    context = result.data
+                    current = context["conversation"]
+                else:
+                    st.warning(result.error_message or "Chưa tải được ngữ cảnh của phiên.")
+            else:
+                st.warning(fetched.error_message or "Chưa tải được phiên đã chọn.")
         with center:
             with st.container(border=True, key="workspace-conversation"):
-                st.subheader(case["profile"]["Khách mẫu"])
-                st.caption(f'{case["channel"]} · {STATUS_LABELS[status]} · {"Tư vấn viên demo" if state["owner"] else "Chưa có người nhận"}')
-                with st.container(key="call-brief"):
-                    st.markdown('<div class="cc-panel-title">Call Brief <span class="cc-hint">/ trước khi tư vấn</span></div>', unsafe_allow_html=True)
-                    st.markdown(safe_display(case["brief"]))
-                if selected == "returning":
-                    st.caption("Giá cũ ≠ giá hiện hành. Cần kiểm lại giá, ưu đãi và tồn kho trước khi xác nhận mua.")
-                _mock_conversation(selected, case, status, interactive)
-                _handoff_actions(selected, status, interactive)
-                _complete_actions(selected, status, interactive)
+                if current:
+                    _conversation(client, staff_id, current, context.get("handoff") if context else None)
+                else:
+                    empty_state("Tiếp nhận đúng ngữ cảnh", "Chọn một hội thoại để xem AI đang tư vấn, hoặc mở hàng chờ để nhận phiên cần nhân viên.")
         with right:
             with st.container(border=True, key="workspace-memory"):
-                _memory(case)
+                if context:
+                    _context(context, current)
+                else:
+                    empty_state("Một góc nhìn xuyên phiên", "Brief, hồ sơ và lịch sử được tải theo đúng khách đang chọn, không theo dữ liệu minh họa.")
+
+
+def render(client, enabled=True):
+    page_header("Trung tâm hội thoại", "AI xử lý những câu hỏi thường gặp. Bạn tiếp nhận những cuộc trò chuyện cần con người.")
+    if not enabled:
+        empty_state("Chưa có kết nối backend", "Kiểm tra cấu hình API. Workspace không chuyển sang dữ liệu minh họa khi lỗi.")
+        return
+    st.session_state.setdefault("telesale_pages", 1)
+    st.radio("Lọc hội thoại", list(FILTERS), horizontal=True, key="telesale_filter",
+             on_change=_reset_filter, label_visibility="collapsed")
+    st.text_input("Tìm trong danh sách đã tải", placeholder="Tìm theo khách hoặc nội dung tin gần nhất…", key="telesale_search")
+    _workspace(client, st.session_state.get("staff_id", "sale-01"))

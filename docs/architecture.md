@@ -10,6 +10,9 @@ flowchart TB
     H["Nhân viên / người duyệt"] --> UI
     UI <-->|"HTTP / phản hồi đã kiểm"| API["FastAPI"]
     API -->|"Audio"| ASR["ASR local + chuẩn hóa"]
+    API --> CHAT["ChatService — tầng ứng dụng FastAPI"]
+    CHAT <--> CHATDB[("SQLite chat riêng: hội thoại / tin nhắn / bàn giao / sự kiện")]
+    CHAT -->|"AgentRequest; session_id = conversation_id"| P
     API -->|"Text + metadata"| P
     ASR -->|"Lượt thoại có vai trò"| P
     P["Perceive pipeline trong runtime, ngoài graph"] -->|"perceive_only=True"| PE["PerceptionResult / dừng"]
@@ -45,7 +48,7 @@ flowchart TB
 | Thành phần | Trách nhiệm và ranh giới |
 |---|---|
 | Streamlit | Chat tự động cho khách; Call Brief, timeline, hàng chờ và thao tác nhận/xử lý cho nhân viên. Đa kênh mô phỏng bằng metadata, chưa cần API tổng đài thật. |
-| FastAPI | Nhận một envelope gồm `session_id`, `turn_id`, `message` hoặc audio, kênh/định danh, `call_date`; kiểm quyền người dùng, loại request trùng và điều phối owner. Không chứa logic tính giá. |
+| FastAPI / ChatService / Coordinator | Lưu chat và điều phối owner; nhận handoff từ metadata state riêng, không từ trace. Quản lý queue/accept/chat 1–1/SSE, danh sách giám sát và memory context cho sale. Một conversation ID = một session ID; chưa có auth. |
 | ASR / perception | Chuyển audio thành text local; chuẩn hóa tiếng Việt và đánh dấu dữ kiện chưa chắc. Với audio hai người, M1 dùng vai trò từ dữ liệu/ánh xạ được xác nhận; không đưa lời nhân viên thành lời khách. Diarization tự động để M2. |
 | Harness / orchestrator | Runtime load state → perceive pipeline ngoài graph → graph working/summarise/orchestrator. Code kiểm nghĩa vụ identity/retrieval và dispatch action; một LLM suy luận trung tâm. Control capabilities và commerce đều quay về orchestrator qua observe. API/eval dùng cùng runtime; perceive_only trả extraction độc lập mà không vào graph hoặc thay đổi session. |
 | Guard boundaries | Input/Action/Result/Output là logic tập trung ở runtime và common harness wrappers, không phải graph nodes hay LLM calls mới. Phân công và điểm tích hợp được mô tả ở §3. |
@@ -53,11 +56,11 @@ flowchart TB
 | mcp-commerce | Commerce MCP thật bọc BTC reference tools; CRM lookup trusted. |
 | Retrieval node | Trả `not_configured`, giữ nguyên policy/profile/episodic; chỉ ghi attempt metadata để mandatory routing không lặp. Không gọi backend hoặc LLM. |
 | Identity node | Chỉ lookup CRM seed, giữ ambiguous để hỏi thêm định danh; không phải authentication. |
-| Handoff tool | `handoff_transfer` qua commerce executor/MCP; trả ticket hoặc lỗi thật. Không có node hoặc nhóm state handoff, không tự đổi owner khi queued. |
+| Handoff tool | `handoff_transfer` qua commerce executor/MCP; trả ticket hoặc lỗi thật. Không có node handoff. Producer brief/state riêng do người triển khai agent cung cấp; backend không suy ra từ trace. |
 | Working state / checkpoint | Current runtime uses `InMemorySaver` by session_id; state/checkpoint is not durable and does not restore mock commerce RAM. |
 | Eval / cải tiến | Trace từ lượt thực tế; chấm full/baseline, tổng hợp lỗi/knowledge gap và đưa thay đổi vào quy trình duyệt ngoài luồng tư vấn. |
 
-**Triển khai hiện tại:** commerce MCP gồm handoff ticket BTC, harness và checkpoint `InMemorySaver`; memory store được inject tùy cấu hình. Handoff hàng chờ, sale accept và chat giữa khách/nhân viên chưa được triển khai; không đồng nhất các phần đó với ticket mock.
+**Triển khai hiện tại:** backend có coordinator đọc metadata state RAM, lưu bền case/assignment, đồng bộ accepted/closed vào state và owner qua API runtime có sẵn. Chỉ bổ sung field tùy chọn trong AgentState; không đổi logic runtime/graph/prompt/tool/eval. **Producer tạo brief và công bố kết quả handoff chưa được thêm vào agent**, thuộc phần người triển khai agent cung cấp. Không có producer thì tool BTC không tự tạo case backend. Frontend Streamlit đã nối API inbox/context/accept/chat/close, có trang khách riêng và trang bằng chứng/ước lượng; không tạo handoff giả. Checkpoint/vault vẫn in-memory, không được dựng lại từ chat DB.
 
 ## 2. Mô hình dữ liệu và bộ nhớ
 
@@ -100,14 +103,19 @@ AgentState
 ├── cart: list[{line_id, sku, qty}]
 ├── quote_snapshot: {cart_snapshot, quotes, quoted_on, source_tool_call_ids} | null
 ├── tool_calls: list[{name: str, args: object, result?: JSON value}]
-└── turn_results: dict[turn_id, {fingerprint, response}]
+├── turn_results: dict[turn_id, {fingerprint, response}]
+├── handoff_brief?: object | null
+├── handoff_status?: none | queued | unknown | failed | accepted | closed
+├── handoff_ticket_id?: str | null
+├── handoff_turn_id?: str | null
+└── assigned_staff_id?: str | null
 ```
 
 Nhánh kết thúc graph là `orchestrator → respond → END`. Respond chốt text AIMessage hiện có vào `final_response`, không gọi model hay quay lại orchestrator. Runtime lấy field này qua Output Guard rồi đóng gói AgentResponse; END không tạo hoặc xử lý response.
 
 `orchestration.next_action` uses `identity | retrieval | tools | respond | null`; `identity_attempted_for_turn_id` prevents a same-turn mandatory lookup loop. `retrieval_context.status` records attempts per turn/scope and errors, distinct from populated context. Control actions route identity/retrieval; handoff is a commerce operation recorded in `tool_calls` and tool messages.
 
-Identity revisions track lookup inputs, not verification. Mandatory identity runs for a new identifier or an unattempted revision. Handoff ticket state is a tool result, not a graph field. Queue/assignment lifecycle belongs to a future application conversation service; host owner updates remain independent.
+Identity revisions track lookup inputs, not verification. Mandatory identity runs for a new identifier or an unattempted revision. The optional handoff fields are host coordination metadata, not an extra graph action or model context. The producer publishes brief/status/ticket/originating turn explicitly; backend manages queue/assignment and never parses tool traces for routing. See the producer contract in README. Direct eval still uses the unchanged runtime and AgentResponse.
 
 **Identity chỉ lookup:** một hồ sơ khớp thì ghi customer_ref và resolved; nhiều hồ sơ thì giữ toàn bộ kết quả CRM đã mask trong `matches`, customer_ref vẫn null. Orchestrator hỏi định danh bổ sung; khi khách cung cấp định danh lookup mới, code route identity lại. Runtime hiện không tự chốt candidate từ một câu xác nhận chung chung; nhánh chọn hồ sơ bằng câu trả lời phân biệt cần contract riêng. Không thêm verify/evidence gate vào identity.
 

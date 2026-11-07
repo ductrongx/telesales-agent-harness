@@ -33,6 +33,7 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 │   └── ecommerce_callcenter_agent/
 │       ├── main.py              # Entrypoint backend ASGI
 │       ├── api/                 # FastAPI app, routes, HTTP adapters và lifespan
+│       ├── chat/                # DB và service chat vận hành, chỉ FastAPI sử dụng
 │       ├── agent/               # Harness và các node trong graph
 │       │   ├── __init__.py
 │       │   ├── harness.py        # Điểm vào chung cho API và eval
@@ -267,6 +268,7 @@ hoặc startup thất bại. Không load model/kết nối backend lúc import.
 | `API_MODEL_CONFIG` | `configs/model.yaml` của repo | Cấu hình dùng chung cho LLMClient |
 | `API_MCP_CONFIG` | `configs/mcp.json` của repo | Commerce MCP hiện có |
 | `API_MEMORY_DB` | không bật | Đường dẫn SQLite memory; bỏ trống để dùng baseline không-memory |
+| `API_CHAT_DB` | không bật | SQLite chat riêng: conversation, tin nhắn, bàn giao và SSE events; không dùng chung file memory |
 | `API_AGENT_TIMEOUT` | `8` giây | Ngân sách perceive + agent graph; không phải kết quả đo p95 |
 | `API_UPLOAD_MAX_BYTES` | `10485760` (10 MiB) | Giới hạn file upload đo từ dữ liệu thực |
 | `API_JSON_MAX_BYTES` | `65536` (64 KiB) | Giới hạn JSON và phần dung lượng phụ cho multipart |
@@ -275,9 +277,10 @@ hoặc startup thất bại. Không load model/kết nối backend lúc import.
 
 Đường dẫn cấu hình tương đối được hiểu từ thư mục chạy (root repo theo lệnh trên).
 Frontend khác origin cần cấu hình CORS; CORS **không phải authentication**.
-Demo M1 chỉ một process/worker, dùng `InMemorySaver` và vault trong RAM:
-không chia sẻ session giữa worker, restart mất session. API này chưa bổ sung
-authentication production; không công bố trực tiếp cho client không đáng tin cậy.
+Demo M1 chỉ một process/worker. Checkpoint và vault của agent vẫn ở RAM;
+DB chat chỉ lưu hội thoại vận hành, không thay thế checkpoint. Không triển khai
+authentication: `staff_id` chỉ ghi nhận người thao tác. Không mở API này ra mạng
+công khai; CORS không ngăn người khác đọc/gửi tin hoặc tự nhận là sale.
 
 Bật memory dài hạn bằng `.env`:
 
@@ -292,15 +295,167 @@ startup thất bại, không âm thầm chuyển sang chế độ không-memory.
 
 Không đặt hoặc để trống `API_MEMORY_DB` thì memory tắt; có thể chọn lại baseline
 mà không xóa DB. Profile và dữ liệu memory đã ghi có thể được nạp lại cho khách
-đã nhận diện sau restart. **History/checkpoint, replay cache và vault vẫn ở RAM**,
-không được khôi phục từ DB này. API chưa có endpoint đóng phiên; kết thúc một
-HTTP request không tự gọi `close_session` hoặc chốt episode.
+đã nhận diện sau restart. **Checkpoint và vault vẫn ở RAM**, không được khôi phục
+từ DB memory hay DB chat. HTTP request kết thúc không tự gọi `close_session`;
+chỉ API đóng conversation bên dưới mới kết thúc phiên chat và chốt episode nếu có state.
 
 Kiểm chứng bật/tắt memory, recall sau app restart, đóng SQLite và lỗi migration:
 `uv run python -X utf8 -m unittest tests.test_api_memory tests.test_api_settings tests.test_api_message -q`
 — **20 tests PASS**. Smoke HTTP qua hai process backend kế tiếp dùng cùng DB đã
 nạp lại `room_area_m2=37` vào prompt của lượt sau; dùng SQLite, CRM MCP và runtime
 thật, LLM HTTP local theo kịch bản. Không tuyên bố session checkpoint bền qua restart.
+
+#### Chat vận hành: customer → agent → sale
+
+Backend gồm FastAPI, `chat/ChatService` và `ConversationCoordinator`. Chỉ bổ sung
+metadata tùy chọn trong `AgentState`; không đổi runtime, graph routing, prompt,
+tool executor, AgentResponse, memory hoặc logic eval. Bật bằng `.env`, rồi chạy lại:
+
+```dotenv
+API_CHAT_DB=data/chat.sqlite3
+# Độc lập; chỉ bật nếu muốn dùng memory dài hạn:
+API_MEMORY_DB=data/memory.sqlite3
+```
+
+Lifespan tạo thư mục, migrate chat DB và đóng connection khi shutdown/startup lỗi.
+Hai cấu hình DB phải trỏ tới hai file khác nhau. Không đặt `API_CHAT_DB` thì các
+route chat trả `503 chat_not_configured`; `/agent/message` cũ vẫn hoạt động.
+
+**Một `conversations.id` chính là một `AgentRequest.session_id` = một phiên chat.**
+Không tạo ID/bảng session thứ hai. Handoff không đổi ID; đóng conversation kết
+thúc phiên. `client_message_id` của mỗi tin khách được dùng làm `turn_id`; ID
+UUID của bản ghi message là khóa lưu trữ, không phải session ID.
+
+| Bảng chat chính | Dữ liệu |
+|---|---|
+| `conversations` | Kênh/ngày, identity hints, định danh CRM đã resolve, trạng thái, owner và sale phụ trách |
+| `messages` | Tin customer/agent/staff, thứ tự trong phiên, liên kết reply, receipt chống chạy lại |
+| `handoffs` | Liên kết conversation + turn công bố state, ticket provider, brief snapshot và assignment |
+| `events` | Sự kiện bền trong DB, cursor tăng dần để SSE nhận mới và replay khi reconnect |
+
+`chat_schema_migrations` và `handoff_cursors` là bảng phụ trợ version/cursor.
+Đây không phải các bảng profile/episodic trong [MEMORY.md](docs/MEMORY.md).
+
+Luồng xử lý:
+
+1. API lưu tin khách trước khi gọi `AgentRuntime.run()`, dùng nguyên conversation ID.
+2. Coordinator đọc checkpoint RAM trước/sau inference qua `runtime.session_state()`;
+   nhận kết quả bàn giao từ các field state riêng, **không đọc `tool_calls` hoặc
+   suy luận từ lời agent**. Brief/ticket được lưu đúng đầu vào producer cung cấp.
+3. Queued chỉ là chờ nhận: coordinator chuyển owner sang queue qua `set_owner()`
+   có sẵn, lưu tin khách tiếp theo nhưng không gọi agent. Sale accept mới gán
+   owner=staff; đồng bộ `handoff_status=accepted`, `assigned_staff_id` vào RAM.
+   Backend chỉ cập nhật metadata điều phối, không sửa working slots, giỏ hoặc quote.
+4. Tin customer/staff sau accept chỉ lưu DB và phát SSE, không đi qua LLM.
+   Đóng phiên chặn tin mới; retry tin đã nhận không chạy lại LLM/tool.
+
+**Contract nối producer handoff — phần tạo brief do người triển khai agent cung cấp:**
+
+| Field tùy chọn trong `AgentState` | Quy tắc |
+|---|---|
+| `handoff_brief` | Object brief đã bảo vệ PII; phải có nội dung khi queued/unknown |
+| `handoff_status` | Producer công bố `queued`, `unknown` hoặc `failed`; vắng/`none` nghĩa chưa có handoff |
+| `handoff_ticket_id` | Ticket thực tế; chuỗi không rỗng bắt buộc khi queued |
+| `handoff_turn_id` | Đúng `turn_id` đã tạo kết quả bàn giao; không dùng lại kết quả cũ cho turn mới |
+| `assigned_staff_id` | Backend gán khi sale nhận; producer không tự gán |
+
+Producer ghi bốn field handoff vào checkpoint của đúng session trước khi trả quyền
+điều khiển về backend; không tự đổi owner, không tự đánh dấu accepted/closed.
+Coordinator nhận cả queued/unknown/failed, còn accepted/closed do backend quản lý.
+Không có notice mới thì không tạo case, dù trace chứa `handoff.transfer`.
+
+**Chưa triển khai producer brief trong agent:** thay đổi này chỉ hoàn thiện backend
+tiêu thụ state. Tool BTC hiện tại không tự điền những field mới; cần nối producer
+của bạn thì handoff mới tự chuyển sang hàng chờ backend. Không có LLM bổ sung,
+không tạo brief giả, không fallback sang trace. Nếu runtime lỗi, producer phải
+bảo đảm kết quả handoff còn hiện diện ở state tại boundary trả về; backend không
+thể phục hồi một notice đã bị rollback hoặc chưa được công bố.
+
+Brief/ticket đã công bố cho cùng turn không được thay nội dung qua retry.
+Queued thiếu brief/ticket bị từ chối `invalid_handoff_state`, không tạo case thành công.
+RAM giữ trạng thái phiên đang chạy; DB lưu bền case/assignment và làm nguồn đối soát
+cho metadata điều phối. Không tạo checkpoint thiếu working state khi khôi phục DB.
+
+
+| Method | Endpoint | Mục đích |
+|---|---|---|
+| POST | `/conversations` | Tạo phiên; body `channel`, `call_date`, `identifiers` tùy chọn |
+| GET | `/conversations?owner_type=agent&status=active` | Giám sát phiên; lọc thêm `staff_id`, phân trang ổn định bằng `before_id`, `limit` |
+| GET | `/conversations/{id}` | Trạng thái và người phụ trách phiên |
+| GET | `/conversations/{id}/messages?after_sequence=0&limit=50` | Lịch sử theo thứ tự, phân trang bằng sequence |
+| POST | `/conversations/{id}/messages` | Tin khách: `client_message_id`, `content` |
+| POST | `/staff/conversations/{id}/messages` | Tin sale: thêm `staff_id`; phải là sale đã nhận phiên |
+| GET | `/staff/conversations/{id}/context` | Conversation, case/brief, định danh đã resolve và projection memory cho sale |
+| GET | `/staff/handoffs?status=queued` | Hàng chờ; hỗ trợ `unknown`, `accepted`, `all`, `staff_id`, `after`, `limit` |
+| GET | `/staff/handoffs/{id}` | Brief snapshot và conversation ID của case |
+| POST | `/staff/handoffs/{id}/accept` | Body `{"staff_id":"sale-01"}`; nhận lại cùng sale là idempotent |
+| GET | `/conversations/{id}/events` | SSE; reconnect bằng `Last-Event-ID` hoặc `after_id` |
+| POST | `/conversations/{id}/close` | Kết thúc phiên chat |
+
+Danh sách giám sát có tin mới nhất của từng phiên; mở phiên dùng endpoint lịch sử
+và SSE hiện có. Xem phiên không tự nhận hoặc đổi owner. Danh sách dùng thứ tự tạo
+phiên để phân trang không nhảy khi có tin mới; `updated_at` phản ánh hoạt động.
+Frontend cần refresh danh sách; SSE hiện là theo từng conversation, không phải
+luồng sự kiện toàn cục cho tất cả phiên.
+
+Staff context không gọi LLM hoặc dựng lại handoff brief. Memory lấy từ các API đọc
+hiện có theo customer_ref mà runtime đã resolve và backend lưu lại; không chọn
+khách bằng phone/customer_id trong brief hoặc request của người xem. Memory có
+status `available`, `disabled`, `identity_unresolved` hoặc `error`. History phân
+trang qua endpoint messages riêng, không nhồi toàn bộ vào một response context.
+Migration chat v2 giữ lịch sử/case cũ và thêm định danh đã resolve cho việc đọc
+memory sau restart; dữ liệu v1 chưa biết khách vẫn unresolved, không đoán từ hints.
+
+
+Ví dụ PowerShell, không cần Authorization header:
+
+```powershell
+$base = "http://127.0.0.1:8000"
+$created = Invoke-RestMethod -Method Post "$base/conversations" -ContentType "application/json" -Body '{"channel":"web_chat","call_date":"2026-10-20","identifiers":{}}'
+$id = $created.conversation.id
+Invoke-RestMethod -Method Post "$base/conversations/$id/messages" -ContentType "application/json" -Body '{"client_message_id":"customer-01","content":"Xin chao"}'
+Invoke-RestMethod "$base/conversations/$id/messages"
+curl.exe -N "$base/conversations/$id/events"
+```
+
+`POST messages` trả receipt gồm `message`, `agent_message`, `status`, `error`.
+`processing` trả HTTP 202 khi retry tin đang chạy; `failed` trả 502;
+`interrupted` trả 409; `completed`, `queued`, `staff_owned`, `closed` trả 200.
+Tin mới vào phiên đã đóng, ID trùng khác nội dung/người gửi, hoặc sale chưa nhận
+phiên trả 409. `client_message_id` phải duy nhất trong phiên, kể cả tin sale;
+frontend nên dùng UUID và giữ nguyên ID/nội dung khi retry.
+
+SSE phát `message.created`, `message.processed`, `handoff.queued/unknown/failed`,
+`handoff.accepted`, `conversation.closed` và `conversation.recovery_required`
+nếu có turn dở khi startup. Client deduplicate bằng event ID/message ID; SSE có
+thể replay sự kiện sau reconnect, không bảo đảm mỗi sự kiện chỉ được nhận một lần.
+Hàng chờ có case `unknown` nghĩa chưa biết chắc provider đã nhận, không phải
+ticket đã xác nhận; hệ thống không tự gọi lại tool để đoán kết quả.
+
+**Giới hạn restart:** lịch sử, receipt, brief và sale assignment bền; khách–sale
+tiếp tục trên cùng ID sau restart. Checkpoint/vault agent không bền và không được
+API tự dựng từ tin nhắn. Phiên đang do agent xử lý bị mất runtime trả lỗi
+`runtime_session_unavailable` cho tin mới; đọc lịch sử/retry receipt vẫn được.
+Turn dở được đánh dấu interrupted và giữ owner queue, không tự chạy lại tool.
+Cần đóng phiên cũ và tạo phiên mới để chạy agent, không giả rằng chat DB là checkpoint.
+Tool provider và SQLite không có transaction chung: crash trước khi API nhận/lưu
+response có thể cần đối soát provider; đây không phải cam kết exactly-once giao dịch.
+
+**Dữ liệu riêng tư:** DB lưu nguyên nội dung customer/staff để làm lịch sử hội thoại;
+reply giữ bản masked hiện có. Producer chịu trách nhiệm brief an toàn PII trước
+khi đưa vào state; backend không tự tạo/sửa nội dung brief. Brief chỉ trả ở API
+staff context/case, không trả trong public conversation hoặc SSE event.
+Không trả raw graph state, vault hay raw tool result cho client chat. Bảo vệ file
+SQLite; chưa có auth, mã hóa DB hoặc retention. Frontend Streamlit đã nối các API chat vận hành bên dưới.
+
+Kiểm chứng cutover state: các nhóm API/chat/store/memory, harness/orchestration,
+tool loop và eval boundary/trace đã chạy; lỗi receipt và projection memory phát
+hiện trong lượt đầu đã được sửa, các test lỗi đã chạy lại và PASS. Smoke HTTP/SSE
+thật dùng SQLite, AgentRuntime và CRM MCP, model theo kịch bản; **đầu vào producer
+là fixture công bố state**, không phải tính năng tự sinh brief trong agent.
+Đã quan sát queue → giữ tin chờ → accept → cập nhật owner/status/assignment RAM →
+chat customer–sale; giám sát/last message, context/memory đúng khách, SSE live và
+replay, restart giữ lịch sử/brief/assignment/memory và đóng phiên chặn tin mới.
 
 
 #### `POST /agent/message`
@@ -420,105 +575,110 @@ uv run python -X utf8 -m unittest tests.test_api_message tests.test_api_settings
 ```
 
 
-### Streamlit — giao diện sản phẩm
+### Streamlit — workspace AI telesale
 
-Chạy từ thư mục gốc:
+UI chỉ là HTTP client: không tạo AgentRuntime/LLM/MCP/ASR, không đọc DB trực tiếp
+và không sửa logic agent/eval. Đã thay luồng case/mock cũ bằng chat API vận hành;
+không còn mode preview hoặc trạng thái bàn giao chỉ tồn tại trong trình duyệt.
 
-```powershell
-uv sync --locked
-uv run streamlit run apps/streamlit_app.py
-```
-
-Mở `http://localhost:8501`. UI chỉ là HTTP client: không import AgentRuntime,
-không tạo LLM/MCP/ASR client và không mở DB riêng. Bố cục sản phẩm đã tách:
-
-| Khu vực | Hành vi |
-|---|---|
-| **Khách hàng** | Màn chat tập trung; gửi tới `POST /agent/message`, hiển thị đúng completed/failed/staff_owned và giữ retry cùng turn |
-| **Workspace nhân viên / Telesale** | Khung nội bộ ba vùng: danh sách tình huống, Call Brief + hội thoại, hồ sơ/lịch sử/việc còn chờ |
-| **Ghi âm** | Upload multipart tới `POST /perception/audio`; hiện phản ánh `503 audio_pipeline_unavailable`, không tạo transcript giả |
-| **Trình diễn / Kết quả demo** | Điều khiển phiên, kênh, ngày và chế độ xem ở popover nội bộ; không xuất hiện trên màn khách |
-
-Workspace nhân viên ở `UI_MODE=preview` có mock state đầy đủ để trình diễn:
-hàng chờ → nhận xử lý → chat hai chiều → hoàn tất → outcome/feedback. Khách
-preview và workspace dùng cùng case/mock state; chuyển trang không tạo lịch sử
-độc lập. Đây chỉ là hành vi UI, không tạo ticket, owner, memory hoặc quyền
-backend. Khi có API, thay adapter mock state bằng adapter HTTP mà không đổi layout.
-Trong `UI_MODE=api`, các thao tác nhân viên vẫn khóa vì chưa có endpoint handoff/
-messaging; chat khách và audio vẫn gọi đúng hai endpoint hiện có.
-
-#### Luồng màn khách
-
-Màn khách có hai tab:
-
-- **Chat:** chọn Facebook hoặc Zalo, nhập ID, bấm **Tạo phiên chat** rồi mới mở
-  ô gửi. Đóng phiên sẽ xoá lịch sử UI hiện tại và tạo một session ID mới; không
-  dùng lại identifier của phiên cũ.
-- **Call:** nhập số điện thoại và tạo phiên để xem giao diện hotline. Đây mới là
-  UI chuẩn bị; chưa có realtime audio/WebRTC/WebSocket nên các nút cuộc gọi bị
-  khóa và không tạo request backend.
-
-Trên màn khách có link **Mở Workspace Telesale** để người demo chuyển sang view
-nhân viên. Hai view có thể dùng chung mock state ở Preview nhưng vẫn là hai vai
-hiển thị tách biệt.
-
-#### Chế độ dữ liệu
-
-Trong `.env`:
+Cấu hình `.env` từ root:
 
 ```dotenv
+API_CHAT_DB=data/chat.sqlite3
+API_MEMORY_DB=data/memory.sqlite3
 UI_API_BASE_URL=http://127.0.0.1:8000
 UI_API_TIMEOUT=60
-UI_MODE=api
 ```
 
-`UI_MODE=api` là chế độ mặc định; chỉ chat và upload gọi backend khi người dùng
-chủ động gửi/xử lý. Backend lỗi được hiển thị, **không silent fallback** sang
-fixture. Có thể xem bố cục độc lập:
+`API_MEMORY_DB` tùy chọn; không bật thì UI nói rõ memory đang tắt, không điền hồ sơ mẫu.
+Chạy hai terminal:
 
 ```powershell
-$env:UI_MODE = "preview"
+# Terminal 1 — backend
+uv run python -m ecommerce_callcenter_agent.main
+
+# Terminal 2 — frontend
 uv run streamlit run apps/streamlit_app.py
 ```
 
-Trong preview, màn khách và workspace nhân viên dùng mock state tương tác; audio
-không gửi API và dữ liệu có nhãn `MINH HOẠ · TƯƠNG TÁC`. Có thể chuyển mode trong
-popover **Trình diễn** ở workspace nội bộ; đây là điều khiển demo, không phải
-authentication/authorization.
+| Đường dẫn UI mặc định | Vai trò |
+|---|---|
+| `http://localhost:8501/` | Workspace telesale: giám sát agent, hàng chờ, phiên của tôi, chat và context |
+| `http://localhost:8501/khach-hang` | Trang mô phỏng khách riêng; không có menu nhân viên, brief nội bộ hoặc bộ nhớ |
+| `http://localhost:8501/hieu-qua` | Vận hành thực, báo cáo BTC đã chấm, mô hình tác động kinh doanh và hướng dẫn demo |
+| `http://localhost:8501/ghi-am` | Công cụ upload offline hiện có; chưa có ASR thành công, không giả voice realtime |
 
-#### Session, retry và quyền riêng tư
+#### Workspace nội bộ
 
-- Tạo hội thoại mới trong popover tạo `session_id` mới. Kênh/ngày/định danh chỉ
-  là metadata bootstrap; không gửi lại identifier sau lượt đã chốt.
-- Mỗi tin nhắn sinh một `turn_id`. Mất kết nối giữ payload/ID để retry, không thêm
-  tin nhắn trùng; chuyển trang, đổi phiên hoặc rerun không tự gọi API.
-- Màn khách không hiện profile, Call Brief, raw CRM, tool trace, graph state hoặc
-  JSON. Text hiển thị qua PII projection; raw retry payload chỉ ở state nội bộ.
-- Upload audio chỉ xảy ra sau nút **Xử lý ghi âm**, dùng tên kỹ thuật thay filename
-  gốc, nghe lại chỉ sau khi người dùng bật. Không chạy agent/tool/memory sau upload.
-- #14 chưa bàn giao ASR/ITN nên các tab Transcript, Chuẩn hoá/ITN, Thực thể và
-  Điểm chưa rõ chỉ hiện empty state sau lỗi 503; không suy diễn transcript.
+- Ba vùng trên desktop: inbox / hội thoại / ngữ cảnh. Mobile xếp dọc, ưu tiên
+  hội thoại đang chọn; tablet chuyển context xuống dưới, không ép ba cột hẹp.
+- Lọc Tất cả, AI đang tư vấn, Chờ tiếp nhận, Của tôi, Đã kết thúc; tìm trong
+  danh sách đã tải, tải thêm theo cursor. Không coi số phiên đã tải là toàn DB.
+- Mở phiên agent chỉ quan sát. Khi backend có case queued/unknown, đọc brief rồi
+  **Nhận phiên** qua API thật; unknown được phân biệt với ticket đã xác nhận.
+- Chỉ đúng nhân viên đã nhận mới có ô gửi. Tin staff và customer ở cùng
+  conversation ID; đóng phiên cần xác nhận và gọi backend, không tự bật lại AI.
+- Context gồm brief đã công bố, profile có hiệu lực/cần xác nhận/đã phủ nhận,
+  nguồn, episode và báo giá lịch sử. Giá lịch sử không được trình bày thành giá
+  hiện hành; usable không tự đồng nghĩa khách đã xác nhận.
+- Mã sale trong popover là attribution, không phải đăng nhập. Chưa có auth;
+  dùng local/mạng tin cậy, không mở API hoặc UI này công khai.
 
-#### Cách demo sản phẩm
+#### Trang khách riêng
 
-1. Mở màn khách, gửi một nhu cầu qua API.
-2. Vào workspace nội bộ, mở Call Brief/tình huống quay lại để giải thích bố cục
-   continuity; fixture được đánh dấu minh họa.
-3. Mở Ghi âm, upload file và kiểm tra lỗi pipeline thật; không gọi tiếp agent.
-4. Khi backend có các endpoint còn thiếu, thay đúng các panel khóa bằng contract
-   thật; không nối fixture thành dữ liệu thật.
+- Tạo conversation thật qua API với Web chat/Facebook/Zalo, identity hint tùy chọn
+  và ngày demo. Contact chỉ dùng các field backend hỗ trợ, không đưa lên URL.
+- Có thể mở trang khách ở cửa sổ khác với workspace. Không phụ thuộc cùng
+  Streamlit session state: hai vai đọc/lưu qua backend và nhìn cùng lịch sử.
+- URL chỉ giữ UUID conversation để reload lại đúng phiên; không chứa SĐT/email.
+  Tạo cuộc trò chuyện mới kết thúc phiên cũ qua API rồi mới bỏ lựa chọn local;
+  không xóa lịch sử đã lưu trong DB hoặc tự mang contact sang phiên mới.
+- Khách vẫn gửi được khi chờ hoặc sau khi sale nhận. Phân biệt AI/nhân viên bằng
+  nhãn và màu; chỉ nói đã tiếp nhận sau trạng thái backend xác nhận.
+- Không có nút tạo handoff giả hoặc tab cuộc gọi chưa có backend. Gợi ý nội dung
+  chỉ điền bản nháp; chỉ gửi khi người dùng bấm Gửi.
 
-Smoke browser đã kiểm tra màn khách, retry, tạo/đổi phiên, chuyển API/preview,
-workspace chọn case, audio upload 503, không lộ PII và không horizontal overflow
-ở desktop 1440, tablet 900 và mobile 390 px. Regression state/client/API/settings/
-memory: **30 tests PASS**:
+#### Đồng bộ, retry và quyền riêng tư
 
-```powershell
-uv run python -X utf8 -m unittest tests.test_frontend_state tests.test_api_message tests.test_api_settings tests.test_api_memory -q
-```
+UI dùng `st.fragment` polling GET mỗi 3 giây cho inbox/hội thoại/context; số
+vận hành cập nhật 5 giây. Không mở SSE vô hạn trong Streamlit và không cần thêm
+WebSocket backend. Độ trễ hiển thị có thể thêm một chu kỳ polling; không phải TTFT
+của agent hoặc số đo latency BTC.
 
-Smoke hiện dùng FastAPI, AgentRuntime, commerce MCP và model HTTP local theo
-kịch bản; chưa có smoke ASR thành công vì #14 chưa bàn giao pipeline.
+Chỉ hành động người dùng mới POST. Payload và client_message_id được giữ khi
+timeout/processing để kiểm tra lại cùng tin; không tự tạo UUID mới hoặc chạy lại
+giao dịch trong poll. Lỗi có receipt đã chốt được phân biệt với mất kết nối.
+Tin đã tải giữ lại khi mạng lỗi, không thay bằng fixture. Chuyển phiên không giữ
+context của khách cũ. Nội dung render được escape/bảo vệ PII; không đưa vault,
+graph state, raw tool trace hoặc provider diagnostics vào UI.
+
+#### Bằng chứng và tác động kinh doanh
+
+- Vận hành hiển thị trạng thái từ tối đa 100 phiên mới nhất trong lần lấy dữ liệu;
+  nói rõ phạm vi quan sát. Phiên đóng không được suy ra là đơn đã chốt.
+- Upload `report-btc.json` do `evals/reference_eval.py` sinh (tối đa 2 MiB).
+  UI chỉ whitelist số đo RQR/CCR/TSR/HR và số lượt, không chấm lại, không render
+  raw examples và không tự điền baseline/giá trị bị thiếu.
+- Mô hình năng lực phục vụ có đầu vào giả định: lưu lượng, thời gian xử lý,
+  tỷ lệ AI tự xử lý, giá trị giờ công và chi phí AI. Có công thức và độ nhạy;
+  giữ cả kết quả âm. Đây là giá trị năng lực, không cam kết giảm lương/tăng doanh thu.
+- Trang demo hướng dẫn hai lần liên hệ, tiếp nối memory, bàn giao có brief và
+  đối chiếu baseline. Không lấy expected outcome/ground truth đưa cho model.
+
+**Ranh giới:** UI không tạo brief hoặc công bố handoff state thay agent. Producer
+do người triển khai agent cung cấp vẫn cần nối vào contract ở mục Chat vận hành.
+Nếu chưa có producer, gọi tool BTC không tự tạo hàng chờ backend/UI. Hồ sơ chỉ
+hiện sau khi backend thực sự resolve đúng khách; không giả Call Brief trước nhận diện.
+Không có outcome/feedback CRM hoặc doanh thu thực tế được lưu bởi UI này.
+
+**Kiểm chứng:** 10 regression state/client/ước lượng/report PASS. Browser thật đã
+chạy hai vai: tạo phiên, tin tiếng Việt, giám sát AI, giữ tin chờ không thêm lời AI,
+nhận phiên, gửi staff sang khách, xem memory, đóng phiên và chặn ô gửi khách;
+nạp report BTC thực và thử ước lượng âm. Đã quan sát desktop 1440, mobile 375 và
+landscape 812, sửa lỗi cột mobile. Smoke dùng runtime/SQLite/CRM thật, model kịch
+bản và **fixture công bố state handoff tại boundary**; không phải producer agent
+đã được triển khai hoặc đánh giá chất lượng hội thoại với live LLM.
+
 ### CLI harness — Perception và Identity
 
 Chạy từ thư mục gốc sau khi cấu hình các key trong `.env`:

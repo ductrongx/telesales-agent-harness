@@ -1,8 +1,6 @@
-"""HTTP-only product UI. Run: uv run streamlit run apps/streamlit_app.py."""
-import math
+"""Telesales workspace and separate customer simulator; HTTP clients only."""
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 import streamlit as st
@@ -10,60 +8,64 @@ import streamlit as st
 from contact_center import audio, customer, presenter, telesale
 from contact_center.client import ApiClient
 from contact_center.theme import apply_theme
+from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
 
-st.set_page_config(page_title="SudoCode · Contact Center", page_icon=":material/support_agent:", layout="wide", initial_sidebar_state="collapsed")
+
+st.set_page_config(page_title="SudoCode · AI Telesale", page_icon=":material/support_agent:",
+                   layout="wide", initial_sidebar_state="collapsed")
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 apply_theme()
-if "ui_source" not in st.session_state:
-    st.session_state["ui_source"] = "preview" if os.environ.get("UI_MODE", "api").lower() == "preview" else "api"
-
-base_url = os.environ.get("UI_API_BASE_URL", "http://127.0.0.1:8000").strip()
-config_valid = True
 try:
-    timeout = float(os.environ.get("UI_API_TIMEOUT", "60"))
-    parsed = urlsplit(base_url)
-    if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username
-            or parsed.password or parsed.query or parsed.fragment or not math.isfinite(timeout) or timeout <= 0):
-        raise ValueError("Invalid UI configuration")
-    client = ApiClient(base_url, timeout)
+    client = ApiClient(os.environ.get("UI_API_BASE_URL", "http://127.0.0.1:8000").strip(),
+                       float(os.environ.get("UI_API_TIMEOUT", "60")))
+    configured = True
 except (ValueError, TypeError):
-    config_valid = False
-    client = None
+    client, configured = None, False
+
+st.session_state.setdefault("staff_id", "sale-01")
 
 
-def render_connected(view) -> None:
-    if not config_valid and st.session_state["ui_source"] == "api":
-        st.error("Cấu hình kết nối không hợp lệ. Kiểm tra UI_API_BASE_URL và UI_API_TIMEOUT trong .env.")
-        st.caption("Không gửi yêu cầu và không tự chuyển sang dữ liệu minh hoạ.")
-        return
-    view(client, st.session_state["ui_source"] == "api" and config_valid)
-
-def render_customer() -> None:
-    with st.container(horizontal=True, vertical_alignment="center", key="demo-role-switch"):
-        label = "ĐANG XEM VAI KHÁCH HÀNG · DEMO" if st.session_state["ui_source"] == "preview" else "MÀN KHÁCH HÀNG"
-        st.markdown(f'<span class="cc-demo-role">{label}</span>', unsafe_allow_html=True)
-        st.page_link(pages[1], label="Mở Workspace Telesale", icon=":material/support_agent:")
-    render_connected(customer.render)
+def update_operator():
+    value = st.session_state.get("operator_id_input", "").strip()
+    try:
+        safe_source_id(value)
+        if not value or any(char.isspace() for char in value) or len(value) > 128:
+            raise ValueError
+    except ValueError:
+        st.session_state["operator_error"] = "Dùng mã nhân viên ngắn, không có khoảng trắng hoặc thông tin cá nhân."
+    else:
+        st.session_state["staff_id"] = value
+        st.session_state.pop("operator_error", None)
 
 
 pages = [
-    st.Page(render_customer, title="Khách hàng", icon=":material/chat_bubble_outline:", url_path="hoi-thoai", default=True),
-    st.Page(lambda: telesale.render(st.session_state["ui_source"] == "preview"), title="Telesale", icon=":material/support_agent:", url_path="telesale"),
-    st.Page(lambda: render_connected(audio.render), title="Ghi âm", icon=":material/graphic_eq:", url_path="ghi-am"),
+    st.Page(lambda: telesale.render(client, configured), title="Hội thoại",
+            icon=":material/forum:", default=True),
+    st.Page(lambda: presenter.render(client, configured), title="Hiệu quả & demo",
+            icon=":material/monitoring:", url_path="hieu-qua"),
+    st.Page(lambda: customer.render(client, configured), title="Mô phỏng khách hàng",
+            icon=":material/chat_bubble_outline:", url_path="khach-hang"),
+    st.Page(lambda: audio.render(client, configured), title="Ghi âm offline",
+            icon=":material/graphic_eq:", url_path="ghi-am"),
 ]
 navigation = st.navigation(pages, position="hidden")
-if navigation.title != "Khách hàng":
+if navigation.title != "Mô phỏng khách hàng":
     with st.container(horizontal=True, vertical_alignment="center", key="product-header"):
-        st.markdown('<div class="cc-brand"><span class="cc-logo">S</span><span>SudoCode'
-                    '<span class="cc-brand-caption">CONTACT CENTER</span></span></div>', unsafe_allow_html=True)
-        st.page_link(pages[1], label="Telesale", icon=":material/support_agent:")
-        st.page_link(pages[2], label="Ghi âm", icon=":material/graphic_eq:")
-        with st.popover("Kết quả demo", icon=":material/assessment:"):
-            presenter.render_evidence()
-        with st.popover("Trình diễn", icon=":material/tune:"):
-            presenter.render_controls()
-            st.page_link(pages[0], label="Mở màn khách hàng", icon=":material/open_in_new:")
-    st.markdown('<div class="cc-internal-caption">KHÔNG GIAN NỘI BỘ <span>Demo theo vai · chưa có phân quyền production</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="cc-brand"><span class="cc-logo" aria-hidden="true">S</span>'
+                    '<span>SudoCode<span class="cc-brand-caption">AI TELESALE WORKSPACE</span></span></div>',
+                    unsafe_allow_html=True)
+        st.page_link(pages[0], label="Hội thoại", icon=":material/forum:")
+        st.page_link(pages[1], label="Hiệu quả & demo", icon=":material/monitoring:")
+        with st.popover(st.session_state["staff_id"], icon=":material/badge:"):
+            st.text_input("Mã nhân viên", value=st.session_state["staff_id"],
+                          key="operator_id_input", on_change=update_operator)
+            if st.session_state.get("operator_error"):
+                st.error(st.session_state["operator_error"])
+            st.caption("Mã ghi nhận người nhận/gửi tin, không phải đăng nhập. Hệ thống chưa có auth.")
+            st.page_link(pages[3], label="Ghi âm offline", icon=":material/graphic_eq:")
+    st.markdown('<div class="cc-shell-note">Không gian nội bộ · Theo dõi AI, tiếp nhận đúng ngữ cảnh, hỗ trợ khách xuyên suốt.</div>', unsafe_allow_html=True)
 else:
-    st.markdown('<style>.block-container {max-width: 900px !important;}</style>', unsafe_allow_html=True)
+    st.markdown('<style>.block-container {max-width:880px!important;padding-top:1.4rem;}</style>', unsafe_allow_html=True)
+if not configured:
+    st.error("Cấu hình UI_API_BASE_URL hoặc UI_API_TIMEOUT không hợp lệ. Không tự chuyển sang dữ liệu minh họa.")
 navigation.run()
