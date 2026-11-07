@@ -3,11 +3,21 @@ import json
 import unittest
 
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 from tests.test_agent_loop import Model, call, request
 from tests.test_identity import CRMFixture
 
 
 CONFIG = {"configurable": {"thread_id": "loop"}}
+
+
+class EmptyPolicySearch:
+    def __init__(self):
+        self.calls = []
+
+    def search_policy(self, query, *, context, top_k, access_context):
+        self.calls.append(query)
+        return SearchResult("no_result")
 
 
 class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
@@ -59,9 +69,10 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(crm.calls), 1)
         self.assertEqual(len(model.requests), 2)
 
-    async def test_unconfigured_retrieval_preserves_context_without_claiming_a_read(self):
-        model = Model("Lượt một.", call("route_retrieval", {"reason": "context"}), "Chưa có memory.")
-        runtime = AgentRuntime(model)
+    async def test_explicit_refresh_uses_policy_api_and_drops_unresolved_private_context(self):
+        model = Model("Lượt một.", call("route_retrieval", {"reason": "context"}), "Đã làm mới.")
+        search = EmptyPolicySearch()
+        runtime = AgentRuntime(model, policy_search=search)
         self.assertEqual((await runtime.run(request())).status, "completed")
         state = (await runtime.graph.aget_state(CONFIG)).values
         retrieval = state["retrieval_context"]
@@ -70,14 +81,17 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         await runtime.graph.aupdate_state(CONFIG, {"retrieval_context": retrieval}, as_node="orchestrator")
         response = await runtime.run(request("two"))
         self.assertEqual(response.status, "completed")
-        self.assertEqual(response.stop_reason, "tool_error")
+        self.assertEqual(response.stop_reason, "final")
         state = (await runtime.graph.aget_state(CONFIG)).values
-        self.assertEqual(state["retrieval_context"]["profile"], retrieval["profile"])
-        self.assertIsNone(state["retrieval_context"]["policy"]["refreshed_for_turn_id"])
+        self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
+        self.assertIsNone(state["retrieval_context"]["profile"]["customer_ref"])
+        self.assertEqual(state["retrieval_context"]["policy"]["refreshed_for_turn_id"], "two")
+        self.assertEqual(state["retrieval_context"]["status"]["policy_status"], "no_result")
         self.assertIsNone(state["retrieval_context"]["episodic"]["snapshot_scope"])
         observation = next(m for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
-        self.assertEqual(json.loads(observation["content"])["data"]["status"], "not_configured")
-        self.assertFalse(json.loads(observation["content"])["ok"])
+        self.assertEqual(json.loads(observation["content"])["data"]["status"], "no_result")
+        self.assertTrue(json.loads(observation["content"])["ok"])
+        self.assertEqual(len(search.calls), 3)
 
 
 

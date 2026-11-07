@@ -39,6 +39,7 @@ tts = [
 ]
 
 rag-e5 = [
+    "einops>=0.8.2",
     "numpy>=2,<3",
     "psutil==7.2.2",
     "sentence-transformers==5.1.2",

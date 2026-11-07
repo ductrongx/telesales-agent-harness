@@ -16,7 +16,7 @@ Stack được chọn; không đồng nghĩa tất cả đã được cài đặ
 - **Pydantic** — schema và validation.
 - **MCP / FastMCP** — cung cấp memory và business tools.
 - **SQLite** — profile, episodic memory và checkpoint.
-- **RAG JSON + Linked BM25** — backend policy hiện có; Jina v3 Hybrid là lựa chọn CPU, BGE-M3 là tùy chọn; không dùng Chroma. [Tổng hợp RAG, kết quả và lệnh chạy](docs/rag-system-guide.md).
+- **Policy RAG trên CPU** — agent mặc định dùng Jina v3 Hybrid, BGE-M3 là tùy chọn; không dùng Chroma. [Cài đặt, tích hợp và kết quả BTC](docs/RAG.md).
 - **faster-whisper / Whisper small** — ASR local.
 - **edge-tts** — sinh audio cho dataset.
 - **FastAPI** — backend.

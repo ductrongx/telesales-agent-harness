@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from ecommerce_callcenter_agent.rag import AccessContext, PolicyContext, PolicySearch, ingest_policy
 from ecommerce_callcenter_agent.rag.embeddings import (E5Encoder, EmbeddingIndex, MAX_TOKENS,
                                                       passage_key, reciprocal_rank_fusion, unit_vectors)
+from ecommerce_callcenter_agent.rag.model_encoders import MODELS, offline_model_dir
 from tests.test_rag import workspace_directory
 
 
@@ -174,6 +175,37 @@ class RetrievalExperimentTests(unittest.TestCase):
         encoder.signature = dict(encoder.signature, revision="v2")
         model = EmbeddingIndex(path, self.manifest, encoder=encoder)
         self.assertNotEqual(model.cache_key, changed.cache_key)
+
+    def test_portable_cache_signature_ignores_host_library_build_tag(self):
+        chunk = next(c for c in self.base.chunks if c.chunk_id == "DT-01")
+        first_encoder = TinyEncoder()
+        first_encoder.cache_signature = {"model": "test-model", "revision": "v1", "abi": 1}
+        first = self.backend("portable.json", first_encoder)
+        first.prepare([chunk])
+
+        second_encoder = TinyEncoder()
+        second_encoder.signature = dict(second_encoder.signature, torch="2.6.0+cpu", host="windows")
+        second_encoder.cache_signature = {"model": "test-model", "revision": "v1", "abi": 1}
+        second = self.backend("portable.json", second_encoder)
+        self.assertTrue(second.loaded_from_cache)
+        second.prepare([chunk])
+        self.assertEqual(second_encoder.calls, 0)
+
+    def test_offline_model_resolution_requires_matching_manifest_and_local_config(self):
+        root = self.root / "models-offline"
+        name = "jina-v3"
+        package = root / name
+        model = package / "model"
+        model.mkdir(parents=True)
+        (model / "config.json").write_text("{}", encoding="utf-8")
+        manifest = {"model_id": MODELS[name]["id"], "revision": MODELS[name]["revision"]}
+        (package / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(offline_model_dir(name, root), model)
+
+        manifest["revision"] = "different"
+        (package / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "does not match pinned"):
+            offline_model_dir(name, root)
 
     def test_corrupt_cache_is_rebuilt_without_pickle(self):
         chunk = next(c for c in self.base.chunks if c.chunk_id == "DT-01")

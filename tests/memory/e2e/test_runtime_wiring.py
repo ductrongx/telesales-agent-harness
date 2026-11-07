@@ -20,6 +20,7 @@ from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.memory.models import EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 CUSTOMER = "C001"
 PHONE = "0901234567"
@@ -70,6 +71,11 @@ class ResolvingCRM:
             "sessions": []})
 
 
+class EmptyPolicySearch:
+    def search_policy(self, query, *, context, top_k, access_context):
+        return SearchResult("no_result")
+
+
 def ask(message, *, session_id="sess-mem", turn_id="turn-1", identifiers=None):
     return AgentRequest(
         session_id=session_id, turn_id=turn_id, message=message, channel="web_chat",
@@ -94,6 +100,7 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         return AgentRuntime(
             client, crm_client=crm,
             memory=self.services if memory == "default" else memory,
+            policy_search=EmptyPolicySearch(),
             turn_timeout=30)
 
     # ------------------------------------------------------------------ baseline
@@ -109,7 +116,11 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.store._conn.execute("SELECT count(*) FROM profile_fact").fetchone()[0], 0)
         state = await runtime.session_state("sess-mem")
-        self.assertEqual(state["retrieval_context"]["status"]["errors"], ["not_configured"])
+        status = state["retrieval_context"]["status"]
+        self.assertEqual(state["retrieval_context"]["policy"]["refreshed_for_turn_id"], "turn-1")
+        self.assertEqual(status["policy_status"], "no_result")
+        self.assertEqual(status["episodic_status"], "not_configured")
+        self.assertEqual(status["profile_status"], "not_configured")
 
     async def test_closing_a_session_without_memory_is_a_no_op(self):
         runtime = self.runtime(SpeakingClient("ok"), memory=None)
@@ -156,16 +167,19 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(profile["data"]["room_area_m2"]["value"], 22)
         self.assertIn("room_area_m2", profile["must_not_ask"])
 
-    async def test_policy_retrieval_is_still_reported_as_unconfigured(self):
-        """Filling two groups must not claim a third source the agent does not have."""
+    async def test_policy_no_result_and_memory_branches_are_reported_independently(self):
+        """An empty policy result is successful and does not hide memory reads."""
         client = SpeakingClient("ok", entities=[{"name": "room_area_m2", "value": 22,
                                                  "source_text": "phòng em 22 mét vuông"}])
         runtime = self.runtime(client, crm=ResolvingCRM())
         await runtime.run(ask("phòng em 22 mét vuông", turn_id="turn-1"))
         await runtime.run(ask("em muốn xem thêm", turn_id="turn-2"))
         state = await runtime.session_state("sess-mem")
-        self.assertEqual(state["retrieval_context"]["status"]["errors"],
-                         ["policy_not_configured"])
+        status = state["retrieval_context"]["status"]
+        self.assertEqual(status["policy_status"], "no_result")
+        self.assertEqual(status["episodic_status"], "snapshot_reused")
+        self.assertEqual(status["profile_status"], "refreshed")
+        self.assertEqual(status["errors"], [])
 
     async def test_an_unidentified_caller_leaves_the_store_empty(self):
         client = SpeakingClient("Dạ em chưa rõ mình đang nói với ai ạ.",

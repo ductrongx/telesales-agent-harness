@@ -1,4 +1,4 @@
-"""Execute only discovered public commerce tools through the shared MCP client."""
+"""Execute discovered public commerce and policy tools through MCP clients."""
 from itertools import chain
 
 from langgraph.runtime import Runtime
@@ -11,8 +11,12 @@ from ecommerce_callcenter_agent.guardrails.result import safe_payload, safe_tool
 
 async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     context = runtime.context
-    client = context.crm_client
-    specs = {spec.mcp_name: spec for spec in await client.list_tools()} if client else {}
+    commerce = context.crm_client
+    rag = context.rag_client
+    commerce_specs = {spec.mcp_name: spec for spec in await commerce.list_tools()} if commerce else {}
+    rag_specs = {spec.mcp_name: spec for spec in await rag.list_tools()
+                 if spec.mcp_name == "policy_search"} if rag else {}
+    specs = {**commerce_specs, **rag_specs}
     orchestration = state["orchestration"]
     outcomes = list(orchestration["tool_outcomes"])
     message = state["messages"][-1]
@@ -27,6 +31,23 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 "ok": False, "error": {"kind": "validation", "code": decision.code,
                 "message": "Lời gọi công cụ bị từ chối; hãy sửa tên hoặc tham số."}}})
             continue
+        client = rag if name in rag_specs else commerce
+        if name in rag_specs:
+            if set(args) != {"query"} or not isinstance(args["query"], str) or not args["query"].strip():
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": "invalid_policy_query",
+                    "message": "Chỉ cung cấp query không rỗng cho policy_search."}}})
+                continue
+            from ecommerce_callcenter_agent.agent.nodes.retrieval import _policy_context, policy_query
+            source_query = policy_query(state)
+            policy_context = _policy_context(source_query, state)
+            args = {"query": args["query"], "source_query": source_query,
+                    "call_date": policy_context.call_date.isoformat(),
+                    "scope": policy_context.scope}
+            for field in ("order_created_at", "received_at", "requested_at"):
+                value = getattr(policy_context, field)
+                if value is not None:
+                    args[field] = value.isoformat()
         if name in ("inventory_check", "pricing_get_quote"):
             args["on"] = state["call_date"]
         remaining = remaining_time(context)

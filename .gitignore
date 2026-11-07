@@ -3,6 +3,7 @@
 !.env.example
 !.env.sample
 .venv/
+.venv-rag-cpu/
 __pycache__/
 *-cache/
 *.py[cod]
@@ -36,8 +37,7 @@ access_token
 # Local RAG model snapshots and dense vector caches
 /data/rag/
 
-/experiments/cpu_embeddings/model-cache-retry/
-
+/experiments/
 
 # Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
 .local/

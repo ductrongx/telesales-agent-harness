@@ -53,6 +53,7 @@ class RunConfig:
     name: str
     client_factory: Callable[[], Any]
     crm_factory: Callable[[], Any] | None = None
+    rag_client_factory: Callable[[], Any] | None = None
     model: str = "fast"
     with_memory: bool = True
     db_dir: Path | None = None
@@ -99,6 +100,7 @@ class ScenarioRunner:
             self.config.client_factory(),
             model=self.config.model,
             crm_client=self.config.crm_factory() if self.config.crm_factory else None,
+            rag_client=self.config.rag_client_factory() if self.config.rag_client_factory else None,
             memory=services, turn_timeout=self.config.turn_timeout)
         try:
             for call in plan.calls:

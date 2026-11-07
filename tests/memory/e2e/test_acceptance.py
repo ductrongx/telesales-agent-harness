@@ -318,8 +318,12 @@ class A3BaselineTests(AcceptanceBase):
             channel="hotline", call_date=CALL_2, identifiers={"phone": PHONE}))
 
         state = await runtime.session_state("call-B")
-        self.assertEqual(state["retrieval_context"]["status"]["errors"],
-                         ["not_configured"])
+        status = state["retrieval_context"]["status"]
+        self.assertIn(status["policy_status"], {"ok", "no_result"})
+        self.assertEqual(state["retrieval_context"]["policy"]["refreshed_for_turn_id"], "B1")
+        self.assertEqual(status["episodic_status"], "not_configured")
+        self.assertEqual(status["profile_status"], "not_configured")
+        self.assertEqual(status["errors"], [])
         self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
         self.assertNotIn("room_area_m2", " ".join(client.seen_prompts))
 

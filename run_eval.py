@@ -59,10 +59,12 @@ async def run_both(args) -> dict[str, Any]:
     reports: dict[str, Any] = {}
     # Entered once for the whole run: the client manages a subprocess, and a fresh unentered
     # one per scenario would fail on its first tool call.
-    async with CommerceMCPClient.from_config(args.mcp_config) as crm:
+    async with CommerceMCPClient.from_config(args.mcp_config) as crm, \
+            CommerceMCPClient.from_config(args.mcp_config, server="rag") as rag:
         for name, with_memory in ((FULL, True), (BASELINE, False)):
             config = RunConfig(
                 name=name, client_factory=LLMClient, crm_factory=lambda: crm,
+                rag_client_factory=lambda: rag,
                 model=args.model, with_memory=with_memory,
                 db_dir=out / "memory" / name, turn_timeout=args.turn_timeout)
             report = await ScenarioRunner(config, run_id=args.run_id).run(
@@ -103,7 +105,7 @@ def main() -> None:
     parser.add_argument("--run-id", default="local")
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
-    parser.add_argument("--turn-timeout", type=float, default=30.0)
+    parser.add_argument("--turn-timeout", type=float, default=120.0)
     args = parser.parse_args()
 
     traces = asyncio.run(run_both(args))
@@ -127,7 +129,7 @@ def main() -> None:
               f"failed_turns={traces[name]['turns_failed']}")
     for metric, reason in report["unmeasured"].items():
         print(f"not measured: {metric} — {reason}")
-    print(f"report → {out / 'report.json'}")
+    print(f"report -> {out / 'report.json'}")
 
 
 if __name__ == "__main__":

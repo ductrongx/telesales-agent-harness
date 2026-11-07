@@ -1049,6 +1049,7 @@ dependencies = [
 
 [package.optional-dependencies]
 rag-e5 = [
+    { name = "einops" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" } },
     { name = "psutil" },
     { name = "sentence-transformers" },
@@ -1074,6 +1075,7 @@ tts = [
 [package.metadata]
 requires-dist = [
     { name = "datasets", marker = "extra == 'tts'", specifier = ">=2.19,<4" },
+    { name = "einops", marker = "extra == 'rag-e5'", specifier = ">=0.8.2" },
     { name = "f5-tts", marker = "extra == 'tts'", git = "https://github.com/nguyenthienhy/F5-TTS-Vietnamese.git?rev=e74db9d5a5e521bb930490e7cd7912438bf7ae84" },
     { name = "fastmcp", specifier = "==4.1.3" },
     { name = "huggingface-hub", marker = "extra == 'tts'", specifier = ">=0.23.0" },

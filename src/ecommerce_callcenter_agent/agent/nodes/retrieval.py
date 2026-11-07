@@ -1,63 +1,419 @@
-"""Fill the retrieval groups memory can answer; report the rest as unconfigured.
+"""Refresh turn policy and identity-scoped memory without adding a reasoning call."""
+from __future__ import annotations
 
-Policy retrieval is still not wired up, so its error stays. Profile and episodic are answered
-from long-term memory when a store is configured and the caller is identified. The three
-answers are kept apart on purpose: "no memory configured" is a defect, "memory configured and
-this customer is new" is a fact, and conflating them hides the first behind the second.
-"""
+import re
+import unicodedata
+from datetime import date
+
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import get_runtime
 
 from ecommerce_callcenter_agent.agent.state import AgentState
 
 
+_FOLLOW_UP = re.compile(
+    r"^(?:vay|the|con|voi|luc do|truoc do)\b"
+    r"|\b(?:no|cai do|don do|may do|san pham do|y do)\b"
+)
+_LEADING_FILLER = re.compile(
+    r"^(?:(?:da|chao)[\s,:-]+)*(?:(?:cho\s+(?:em|anh|chi|minh|toi)\s+hoi)"
+    r"|(?:xin\s+hoi)|(?:cho\s+hoi)"
+    r"|(?:(?:em|anh|chi|minh|toi)\s+(?:muon|can)\s+(?:hoi|biet)))"
+    r"[\s,:;-]*"
+)
+_TRAILING_FILLER = re.compile(
+    r"(?:\s+(?:a|nha|nhe|giup\s+(?:em|minh|toi)|voi|la\s+gi|nhu\s+the\s+nao|"
+    r"the\s+nao|ra\s+sao|duoc\s+khong|co\s+duoc\s+khong))+\s*[?.!,;:]*$"
+)
+_FOLLOW_UP_LEAD = re.compile(r"^(?:vay|the|con|voi|luc do|truoc do)\b[\s,:;-]*")
+_ORDER_SCOPE = re.compile(
+    r"\b(?:don (?:nay|do|hang|mua|dat|tao))\b"
+)
+_ORDER_CONFIRMATION = re.compile(
+    r"(?:(?:ok|oke|dong y|duoc|vay|da|uh|u|vang)[\s,;:]+)?"
+    r"(?:len don|chot don|dat hang|tao don)"
+    r"(?:[\s,;:]+(?:giup (?:em|anh|chi|minh|toi)|cho (?:em|anh|chi|minh|toi)|nhe|nha|a))?"
+    r"[\s.!?]*"
+)
+
+
+def _fold(text: str) -> str:
+    folded = []
+    for original in text:
+        for char in unicodedata.normalize("NFD", original.lower().replace("đ", "d")):
+            if unicodedata.category(char) != "Mn":
+                folded.append(char)
+    return "".join(folded)
+
+
+def _remove_folded_match(text: str, pattern: re.Pattern, *, leading: bool) -> str:
+    """Apply an accent-insensitive regex to original text without losing its accents."""
+    folded, offsets = [], []
+    for index, original in enumerate(text):
+        for char in unicodedata.normalize("NFD", original.lower().replace("đ", "d")):
+            if unicodedata.category(char) != "Mn":
+                folded.append(char)
+                offsets.append(index)
+    match = pattern.search("".join(folded))
+    if match is None or not offsets:
+        return text
+    if leading and match.start() != 0:
+        return text
+    start = offsets[match.start()] if match.start() < len(offsets) else len(text)
+    end = offsets[match.end() - 1] + 1 if match.end() else start
+    if leading:
+        text = text[end:]
+    else:
+        text = text[:start]
+    return " ".join(text.split()).strip(" ,;:-!? .")
+
+
+def simplify_search_text(text: str) -> str:
+    """Remove generic conversational wrappers; retain query terms and explicit facts."""
+    query = " ".join(text.split())
+    query = _remove_folded_match(query, _LEADING_FILLER, leading=True)
+    for _ in range(3):
+        simplified = _remove_folded_match(query, _TRAILING_FILLER, leading=False)
+        if simplified == query:
+            break
+        query = simplified
+    query = query.strip(" ,;:-!? .")
+    return query or text.strip()
+
+
+def _current_user_message(state: AgentState) -> HumanMessage:
+    matches = [message for message in state["messages"]
+               if isinstance(message, HumanMessage)
+               and message.additional_kwargs.get("turn_id") == state["turn_id"]]
+    if len(matches) != 1 or not isinstance(matches[0].content, str):
+        raise ValueError("current_turn_message_missing_or_ambiguous")
+    return matches[0]
+
+
+def policy_query(state: AgentState) -> str:
+    """Strip generic chat wrappers and resolve elliptical follow-ups from sourced turns."""
+    current = _current_user_message(state)
+    question = current.content.strip()
+    if not question:
+        raise ValueError("current_turn_message_empty")
+    simplified = simplify_search_text(question)
+    if not _FOLLOW_UP.search(_fold(question)):
+        return simplified
+
+    previous = [message for message in state["messages"]
+                if isinstance(message, HumanMessage)
+                and message.additional_kwargs.get("turn_id") != state["turn_id"]
+                and (message.additional_kwargs.get("visibility") in {"public", "conversation"}
+                     or (message.additional_kwargs.get("visibility") == "private"
+                         and _resolved_scope(state) is not None))
+                and isinstance(message.content, str) and message.content.strip()]
+    previous = previous[-2:]
+    if not previous:
+        return question
+    context_queries = []
+    for message in previous:
+        prior = simplify_search_text(message.content)
+        if prior and prior not in context_queries:
+            context_queries.append(prior[:320])
+    follow_up = _remove_folded_match(simplified, _FOLLOW_UP_LEAD, leading=True)
+    parts = [*context_queries, follow_up]
+    return " ".join(part for part in parts if part).strip() or question
+
+
+def _skip_automatic_policy(state: AgentState) -> bool:
+    """Avoid a policy lookup for a standalone order confirmation.
+
+    Explicit route_retrieval always searches, even after this conservative skip.
+    """
+    if (state["orchestration"].get("task") or {}).get("action") == "route_retrieval":
+        return False
+    return bool(_ORDER_CONFIRMATION.fullmatch(_fold(_current_user_message(state).content.strip())))
+
+
+def _resolved_scope(state: AgentState) -> dict | None:
+    identity = state.get("identity") or {}
+    customer_ref = identity.get("customer_ref")
+    if identity.get("status") != "resolved" or not isinstance(customer_ref, str) or not customer_ref:
+        return None
+    return {"session_id": state["session_id"], "customer_ref": customer_ref}
+
+
 def retrieval_needed(state: AgentState) -> bool:
+    """Route once per user turn; explicit route_retrieval still refreshes on demand."""
     retrieval = state["retrieval_context"]
     status = retrieval["status"]
-    if status["policy_turn_id"] != state["turn_id"]:
+    if status.get("policy_turn_id") != state["turn_id"]:
         return True
-    if state["identity"]["status"] == "resolved":
-        scope = {"session_id": state["session_id"],
-                 "customer_ref": state["identity"]["customer_ref"]}
-        if status["episodic_scope"] != scope:
-            return True
-        if status["profile_turn_id"] != state["turn_id"]:
-            return True
-    return False
+    scope = _resolved_scope(state)
+    if scope is None:
+        return False
+    if status.get("episodic_scope") != scope:
+        return True
+    return status.get("profile_turn_id") != state["turn_id"]
+
+
+def _explicit_perception_dates(state: AgentState, current_message: str) -> dict[str, date]:
+    """Accept a perceived date only when its exact absolute date appears in sourced text."""
+    allowed = {
+        "order_created_at": re.compile(r"\b(?:don|dat|tao|mua)\b"),
+        "received_at": re.compile(r"\b(?:nhan|giao)\b"),
+        "requested_at": re.compile(r"\b(?:yeu cau|de nghi|bao doi|gui yeu cau)\b"),
+    }
+    out = {}
+    for entity in (state.get("perception") or {}).get("entities", []):
+        name = entity.get("name")
+        source_text = entity.get("source_text")
+        value = entity.get("value")
+        if (name not in allowed or entity.get("source_turn_id") != state["turn_id"]
+                or not isinstance(source_text, str) or source_text not in current_message
+                or not allowed[name].search(_fold(source_text))
+                or not isinstance(value, str)):
+            continue
+        match = re.search(r"(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})(?!\d)",
+                          source_text)
+        if not match:
+            continue
+        try:
+            parsed = (date.fromisoformat(match[1]) if "-" in match[1]
+                      else date(int(match[1].split("/")[2]),
+                                int(match[1].split("/")[1]),
+                                int(match[1].split("/")[0])))
+        except ValueError:
+            continue
+        if parsed.isoformat() == value and parsed <= date.fromisoformat(state["call_date"]):
+            out[name] = parsed
+    return out
+
+
+def _policy_context(query: str, state: AgentState):
+    from ecommerce_callcenter_agent.rag.schemas import PolicyContext
+
+    # The RAG applicability layer resolves explicit order dates from this sourced query.
+    # The only unconditional date is the host-provided business date.
+    scope = "order" if _ORDER_SCOPE.search(_fold(query)) else "general"
+    current = _current_user_message(state)
+    dates = _explicit_perception_dates(state, current.content)
+    return PolicyContext(call_date=state["call_date"], scope=scope,
+                         order_created_at=dates.get("order_created_at"),
+                         received_at=dates.get("received_at"),
+                         requested_at=dates.get("requested_at"))
+
+
+def _search_policy(search, query: str, state: AgentState):
+    from ecommerce_callcenter_agent.rag.schemas import AccessContext
+
+    context = _policy_context(query, state)
+    if hasattr(search, "search_policy"):
+        return search.search_policy(query, context=context, top_k=5,
+                                    access_context=AccessContext())
+    return search(query, context=context, top_k=5, access_context=AccessContext())
+
+
+def _public_result(result) -> tuple[list[dict], list[dict]]:
+    """Project only accessible SearchHits into model-facing items and source metadata."""
+    items, sources = [], []
+    for hit in result.items:
+        chunk = hit.chunk
+        # Defense in depth: the search API already projects access-safe chunks.
+        if chunk.classification == "restricted" or not chunk.content:
+            continue
+        item = {
+            "chunk_id": chunk.chunk_id, "title": chunk.title,
+            "document_title": chunk.document_title, "content": chunk.content,
+            "source": chunk.source, "version": chunk.version,
+            "classification": chunk.classification, "score": hit.score,
+            "metadata": chunk.metadata,
+        }
+        items.append(item)
+        sources.append({"chunk_id": chunk.chunk_id, "source": chunk.source,
+                        "document_title": chunk.document_title, "version": chunk.version})
+    return items, sources
+
+
+def _empty_private_context(retrieval: dict) -> dict:
+    context = dict(retrieval)
+    context["episodic"] = {"items": [], "sources": [], "snapshot_scope": None}
+    context["profile"] = {"data": {}, "customer_ref": None, "version": None,
+                          "must_not_ask": [], "stale_warnings": []}
+    context["commerce"] = {"quotes_history": [], "orders": [], "journeys": []}
+    return context
+
+
+def _normalize_private_patch(value: dict, scope: dict, source: str) -> dict:
+    patch = dict(value)
+    if "episodic" in patch:
+        episodic = dict(patch["episodic"])
+        episodic.setdefault("snapshot_scope", scope)
+        episodic.setdefault("items", [])
+        episodic.setdefault("sources", [])
+        patch["episodic"] = episodic
+    if "profile" in patch:
+        profile = dict(patch["profile"])
+        profile.setdefault("data", {})
+        profile.setdefault("customer_ref", scope["customer_ref"])
+        profile.setdefault("version", None)
+        profile.setdefault("must_not_ask", [])
+        profile.setdefault("stale_warnings", [])
+        patch["profile"] = profile
+    patch["source"] = source
+    return patch
 
 
 async def retrieval_node(state: AgentState) -> dict:
-    scope = {"session_id": state["session_id"],
-             "customer_ref": state["identity"]["customer_ref"]} if (
-        state["identity"]["status"] == "resolved") else None
+    """Run policy search and independent memory branches; never call an LLM here."""
     runtime = get_runtime()
-    services = getattr(runtime.context, "memory", None) if runtime else None
-    context = dict(state["retrieval_context"])
-    errors = ["not_configured"]
-    recalled = None
-    if services is not None:
-        from ecommerce_callcenter_agent.agent.memory import recall_patch
+    runtime_context = runtime.context if runtime else None
+    skip_policy = _skip_automatic_policy(state)
+    search = getattr(runtime_context, "policy_search", None)
+    if search is None and not skip_policy:
+        from ecommerce_callcenter_agent.rag.selected import search_rag
+        search = search_rag
+
+    retrieval = dict(state["retrieval_context"])
+    policy_status = "error"
+    policy_reason = None
+    policy_count = 0
+    if skip_policy:
+        retrieval["policy"] = {"items": [], "sources": [],
+                               "refreshed_for_turn_id": None}
+        policy_status = "skipped_non_policy"
+    else:
         try:
-            recalled = recall_patch(state, services)
-        except Exception as error:  # noqa: BLE001 - a read fault degrades, never fails
-            errors = [f"memory_unavailable:{type(error).__name__}"]
-    if recalled is not None:
-        context.update(recalled)
-        # Policy retrieval remains unconfigured; saying otherwise would claim a source the
-        # agent does not have.
-        errors = ["policy_not_configured"]
+            query = policy_query(state)
+            result = _search_policy(search, query, state)
+            items, sources = _public_result(result)
+            retrieval["policy"] = {
+                "items": items, "sources": sources,
+                "refreshed_for_turn_id": state["turn_id"],
+            }
+            policy_count = len(items)
+            policy_status = result.status
+            policy_reason = result.reason
+        except Exception as error:  # noqa: BLE001 - retrieval failure must not stale-feed policy
+            retrieval["policy"] = {"items": [], "sources": [],
+                                   "refreshed_for_turn_id": None}
+            policy_reason = type(error).__name__
+
+    scope = _resolved_scope(state)
+    memory = getattr(runtime_context, "memory", None) if runtime_context else None
+    errors = []
+    branch_results = {
+        "policy": {"status": policy_status, "count": policy_count,
+                   "reason": policy_reason},
+        "episodic": {"status": "not_applicable" if scope is None else "not_configured"},
+        "profile": {"status": "not_applicable" if scope is None else "not_configured"},
+    }
+
+    if scope is None:
+        retrieval = _empty_private_context(retrieval)
+        episodic_attempt = None
+        profile_turn = None
+    else:
+        prior_status = state["retrieval_context"]["status"]
+        prior_episodic = state["retrieval_context"].get("episodic") or {}
+        scope_changed = prior_status.get("episodic_scope") != scope
+        if scope_changed:
+            retrieval = _empty_private_context(retrieval)
+
+        episodic_attempt = scope
+        profile_turn = state["turn_id"]
+        episodic_already_loaded = (not scope_changed
+                                   and prior_episodic.get("snapshot_scope") == scope)
+        source = getattr(memory, "source_name", "memory") if memory is not None else None
+        if memory is not None:
+            if episodic_already_loaded:
+                branch_results["episodic"] = {"status": "snapshot_reused",
+                                               "source": source,
+                                               "count": len(prior_episodic.get("items", []))}
+            else:
+                try:
+                    loader = getattr(memory, "load_episodic_snapshot", None)
+                    if loader is None:
+                        from ecommerce_callcenter_agent.agent.memory import recall_episodic_patch
+                        patch = recall_episodic_patch(state, memory)
+                    else:
+                        patch = loader(state["session_id"], scope["customer_ref"],
+                                       state["call_date"])
+                    if patch is not None:
+                        normalized = _normalize_private_patch(
+                            {"episodic": patch.get("episodic", patch)}, scope, source or "memory")
+                        retrieval["episodic"] = normalized["episodic"]
+                        branch_results["episodic"] = {
+                            "status": "loaded", "source": source or "memory",
+                            "count": len(normalized["episodic"].get("items", []))}
+                    else:
+                        branch_results["episodic"] = {"status": "not_configured"}
+                except Exception as error:  # noqa: BLE001 - independent branch degradation
+                    retrieval["episodic"] = {"items": [], "sources": [],
+                                               "snapshot_scope": None}
+                    branch_results["episodic"] = {"status": "error",
+                                                   "reason": type(error).__name__}
+                    errors.append(f"episodic:{type(error).__name__}")
+            try:
+                refresher = getattr(memory, "refresh_profile", None)
+                if refresher is None:
+                    from ecommerce_callcenter_agent.agent.memory import recall_profile_patch
+                    patch = recall_profile_patch(state, memory)
+                else:
+                    patch = refresher(scope["customer_ref"], state["call_date"])
+                if patch is not None:
+                    normalized = _normalize_private_patch(
+                        {"profile": patch.get("profile", patch),
+                         **({"commerce": patch["commerce"]} if "commerce" in patch else {})},
+                        scope, source or "memory")
+                    retrieval["profile"] = normalized["profile"]
+                    if "commerce" in normalized:
+                        retrieval["commerce"] = normalized["commerce"]
+                    branch_results["profile"] = {
+                        "status": "refreshed", "source": source or "memory",
+                        "version": normalized["profile"].get("version")}
+                else:
+                    retrieval["profile"] = _empty_private_context(retrieval)["profile"]
+                    retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
+                    branch_results["profile"] = {"status": "not_configured"}
+            except Exception as error:  # noqa: BLE001 - profile refresh is independent
+                retrieval["profile"] = _empty_private_context(retrieval)["profile"]
+                retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
+                branch_results["profile"] = {"status": "error",
+                                              "reason": type(error).__name__}
+                errors.append(f"profile:{type(error).__name__}")
+        elif episodic_already_loaded:
+            branch_results["episodic"] = {
+                "status": "snapshot_reused", "source": "previous_snapshot",
+                "count": len(prior_episodic.get("items", []))}
+        else:
+            retrieval["episodic"] = {"items": [], "sources": [],
+                                      "snapshot_scope": None}
+        # A memory-free runtime must not reuse private data from a prior runtime/config.
+        if memory is None:
+            retrieval["profile"] = _empty_private_context(retrieval)["profile"]
+            retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
+
+    if policy_status == "error":
+        errors.append(f"policy:{policy_reason or 'unknown'}")
+    orchestration = {
+        **state["orchestration"], "next_action": None,
+        "step_count": state["orchestration"]["step_count"] + 1,
+        "last_result": {
+            "node": "retrieval", "ok": policy_status != "error",
+            "status": policy_status, **branch_results,
+        },
+    }
     return {
         "retrieval_context": {
-            **context,
+            **retrieval,
             "status": {
-                "policy_turn_id": state["turn_id"], "episodic_scope": scope,
-                "profile_turn_id": state["turn_id"] if scope else None,
+                "policy_turn_id": state["turn_id"],
+                "episodic_scope": episodic_attempt,
+                "profile_turn_id": profile_turn,
                 "errors": errors,
+                **{f"{name}_status": value["status"]
+                   for name, value in branch_results.items()},
+                **({"episodic_source": branch_results["episodic"]["source"]}
+                   if branch_results["episodic"].get("source") else {}),
+                **({"profile_source": branch_results["profile"]["source"]}
+                   if branch_results["profile"].get("source") else {}),
             },
         },
-        "orchestration": {
-            **state["orchestration"], "next_action": None,
-            "step_count": state["orchestration"]["step_count"] + 1,
-            "last_result": {"node": "retrieval", "ok": recalled is not None,
-                            "status": "ok" if recalled is not None else errors[0]},
-        },
+        "orchestration": orchestration,
     }

@@ -87,6 +87,11 @@ class RetrievalStatus(TypedDict):
     episodic_scope: EpisodicScope | None
     profile_turn_id: str | None
     errors: list[str]
+    policy_status: NotRequired[str]
+    episodic_status: NotRequired[str]
+    profile_status: NotRequired[str]
+    episodic_source: NotRequired[str]
+    profile_source: NotRequired[str]
 
 
 class OrchestrationState(TypedDict):
@@ -231,7 +236,10 @@ def initial_retrieval_context() -> RetrievalContext:
                     "must_not_ask": [], "stale_warnings": []},
         "commerce": {"quotes_history": [], "orders": [], "journeys": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
-                   "profile_turn_id": None, "errors": []},
+                   "profile_turn_id": None, "errors": [],
+                   "policy_status": "not_attempted",
+                   "episodic_status": "not_applicable",
+                   "profile_status": "not_applicable"},
     }
 
 
