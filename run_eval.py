@@ -71,9 +71,12 @@ async def run_both(args) -> dict[str, Any]:
             if not console.is_terminal:
                 console.print(Text(location))
             async with CommerceMCPClient.from_config(
-                    args.mcp_config, evaluation_mode=True) as commerce:
+                    args.mcp_config, evaluation_mode=True) as commerce, \
+                    CommerceMCPClient.from_config(
+                        args.mcp_config, server="rag") as rag:
                 config = RunConfig(
                     name=name, client_factory=LLMClient, crm_factory=lambda: commerce,
+                    rag_client_factory=lambda: rag,
                     model=args.model, with_memory=with_memory,
                     db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
                     on_progress=on_progress, crm_fixtures=True)
@@ -94,7 +97,7 @@ def main(argv=None) -> int:
     parser.add_argument("--run-id", default="local")
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
-    parser.add_argument("--turn-timeout", type=float, default=30.0)
+    parser.add_argument("--turn-timeout", type=float, default=120.0)
     args = parser.parse_args(argv)
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")

@@ -17,7 +17,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 apply_theme()
 try:
     client = ApiClient(os.environ.get("UI_API_BASE_URL", "http://127.0.0.1:8000").strip(),
-                       float(os.environ.get("UI_API_TIMEOUT", "60")))
+                       float(os.environ.get("UI_API_TIMEOUT", "150")))
     configured = True
 except (ValueError, TypeError):
     client, configured = None, False

@@ -20,7 +20,7 @@ MODEL_ID = "intfloat/multilingual-e5-small"
 MODEL_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 MAX_TOKENS = 512
 WINDOW_OVERLAP = 64
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
 def fingerprint(value) -> str:
@@ -132,7 +132,8 @@ class EmbeddingIndex:
         self.config = {"cache_version": CACHE_VERSION,
                        "index_sha256": index_sha256 or hashlib.sha256(self.index_path.read_bytes()).hexdigest(),
                        "corpus_sha256": manifest["corpus_sha256"],
-                       "parser_version": manifest["parser_version"], "encoder": self.encoder.signature}
+                       "parser_version": manifest["parser_version"],
+                       "encoder": getattr(self.encoder, "cache_signature", self.encoder.signature)}
         self.cache_key = fingerprint(self.config)
         cache_root = Path(cache_dir) if cache_dir else self.index_path.parent / "e5-cache"
         self.path = cache_root / (self.cache_key + ".npz")

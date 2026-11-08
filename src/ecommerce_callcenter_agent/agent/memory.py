@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, ClassVar, Protocol
 
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
@@ -26,6 +26,7 @@ _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
 class MemoryServices:
     """A store and the engines over it, held per process rather than per turn."""
 
+    source_name: ClassVar[str] = "memory_store"
     store: MemoryStore
     enabled: bool = True
     last_error: str | None = field(default=None, repr=False)
@@ -41,6 +42,36 @@ class MemoryServices:
 
     def recall_engine(self, call_date: date | str) -> RecallEngine:
         return RecallEngine(self.store, self.clock(call_date))
+
+    def load_episodic_snapshot(self, session_id: str, customer_ref: str,
+                               call_date: date | str) -> dict | None:
+        return recall_episodic_patch({
+            "session_id": session_id, "call_date": call_date,
+            "identity": {"status": "resolved", "customer_ref": customer_ref},
+        }, self)
+
+    def refresh_profile(self, customer_ref: str, call_date: date | str) -> dict | None:
+        return recall_profile_patch({
+            "call_date": call_date,
+            "identity": {"status": "resolved", "customer_ref": customer_ref},
+        }, self)
+
+
+class EpisodicProvider(Protocol):
+    """Read-only, session/customer-scoped episode snapshot interface."""
+
+    source_name: str
+
+    def load_episodic_snapshot(self, session_id: str, customer_ref: str,
+                               call_date: date | str) -> dict | None: ...
+
+
+class ProfileProvider(Protocol):
+    """Refreshable resolved-customer profile interface; never a permanent session cache."""
+
+    source_name: str
+
+    def refresh_profile(self, customer_ref: str, call_date: date | str) -> dict | None: ...
 
 
 def subject_from_state(state: dict) -> SessionSubject:
@@ -271,8 +302,7 @@ class _EntityView:
         self.source_text = item.get("source_text")
 
 
-def recall_patch(state: dict, services: MemoryServices) -> dict | None:
-    """The retrieval_context groups memory can fill, or None when it cannot."""
+def _resolved_recall(state: dict, services: MemoryServices):
     if not services.enabled:
         return None
     identity = state.get("identity") or {}
@@ -280,8 +310,38 @@ def recall_patch(state: dict, services: MemoryServices) -> dict | None:
         return None
     customer_ref = identity["customer_ref"]
     recall = services.recall_engine(state["call_date"])
-    view = recall.profile_view(customer_ref)
+    return customer_ref, recall
+
+
+def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
+    """Load an episodic snapshot once per (session, resolved customer) scope."""
+    resolved = _resolved_recall(state, services)
+    if resolved is None:
+        return None
+    customer_ref, recall = resolved
     episodes = recall.recent_episodes(customer_ref)
+    return {
+        "items": [{
+            "session_id": episode.business_session_ref,
+            "date": episode.call_date.isoformat(),
+            "channel": episode.channel,
+            "summary": episode.summary_text or "",
+            "summary_state": str(episode.summary_state),
+            "outcome": str(episode.outcome) if episode.outcome else None,
+        } for episode in episodes],
+        "sources": [episode.business_session_ref for episode in episodes],
+        "snapshot_scope": {"session_id": state["session_id"],
+                           "customer_ref": customer_ref},
+    }
+
+
+def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
+    """Refresh the profile and dated commerce snapshot for the current user turn."""
+    resolved = _resolved_recall(state, services)
+    if resolved is None:
+        return None
+    customer_ref, recall = resolved
+    view = recall.profile_view(customer_ref)
     return {
         "profile": {
             "data": {
@@ -316,20 +376,16 @@ def recall_patch(state: dict, services: MemoryServices) -> dict | None:
                 "is_stale": recall.journey_is_stale(journey),
             } for journey in recall.open_journeys(customer_ref)],
         },
-        "episodic": {
-            "items": [{
-                "session_id": episode.business_session_ref,
-                "date": episode.call_date.isoformat(),
-                "channel": episode.channel,
-                "summary": episode.summary_text or "",
-                "summary_state": str(episode.summary_state),
-                "outcome": str(episode.outcome) if episode.outcome else None,
-            } for episode in episodes],
-            "sources": [episode.business_session_ref for episode in episodes],
-            "snapshot_scope": {"session_id": state["session_id"],
-                               "customer_ref": customer_ref},
-        },
     }
+
+
+def recall_patch(state: dict, services: MemoryServices) -> dict | None:
+    """Compatibility helper returning every memory branch available to the state."""
+    profile = recall_profile_patch(state, services)
+    episodic = recall_episodic_patch(state, services)
+    if profile is None or episodic is None:
+        return None
+    return {**profile, "episodic": episodic}
 
 
 def remember_turn(state: dict, services: MemoryServices) -> dict:

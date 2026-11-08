@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from pathlib import Path
 
 from .embeddings import EmbeddingIndex
-from .model_encoders import CPUEncoder, MODELS
+from .model_encoders import CPUEncoder, MODELS, offline_model_dir
 from .schemas import AccessContext, PolicyContext, SearchResult
 from .search import PolicySearch
 
@@ -26,7 +27,9 @@ class EmbeddingPolicySearch(PolicySearch):
             raise ValueError("mode must be 'dense' or 'hybrid'")
         super().__init__(index_path, method="e5" if mode == "dense" else "hybrid")
         data_dir = Path(data_dir)
-        encoder = CPUEncoder(model, data_dir / "models")
+        offline_root = Path(os.environ.get("SUDO_RAG_OFFLINE_MODELS", data_dir / "models-offline"))
+        model_path = offline_model_dir(model, offline_root)
+        encoder = CPUEncoder(model, data_dir / "models", model_path=model_path)
         if encoder.model.device.type != "cpu":
             raise RuntimeError("The selected RAG encoder must run on CPU")
         self._embedding_index = EmbeddingIndex(

@@ -88,4 +88,3 @@ def render(client: ApiClient, enabled: bool) -> None:
     with right:
         with st.container(border=True, key="audio-results"):
             _result_panel(result)
-

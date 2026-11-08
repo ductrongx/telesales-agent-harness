@@ -18,7 +18,7 @@ from tests.test_harness import ScriptedClient
 class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = ScriptedClient("one", "two", "other", "three")
-        self.runtime = AgentRuntime(self.client)
+        self.runtime = AgentRuntime(self.client, turn_timeout=120)
         self.closed = False
 
         @asynccontextmanager

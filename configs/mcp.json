@@ -1,5 +1,19 @@
 {
   "mcpServers": {
+    "rag": {
+      "transport": "stdio",
+      "command": "${PYTHON}",
+      "args": ["-m", "ecommerce_callcenter_agent.mcp_servers.rag_server"],
+      "cwd": "src",
+      "env": {},
+      "description": "Public policy search using the existing RAG index; defaults to Jina v3 Hybrid on CPU. Configure SUDO_RAG_MCP_MODEL and SUDO_RAG_MCP_MODE, or pass model/mode to the MCP tool directly.",
+      "tools": {
+        "policy_search": {
+          "business_name": "policy.search",
+          "visibility": "model_safe"
+        }
+      }
+    },
     "commerce": {
       "transport": "stdio",
       "command": "${PYTHON}",

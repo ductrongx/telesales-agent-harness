@@ -29,13 +29,15 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
-                 memory=None, turn_timeout: float = 8.0) -> None:
+                 rag_client=None, memory=None, policy_search=None,
+                 turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
         self.graph = build_graph(self.checkpointer)
         # memory defaults to None: an agent with no long-term memory is the evaluation's
         # baseline condition, so it must be the default rather than a disabled special case.
         self.context = LLMContext(client=client, model=model, crm_client=crm_client,
-                                  memory=memory)
+                                  rag_client=rag_client, memory=memory,
+                                  policy_search=policy_search)
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._trust: dict[str, SessionTrust] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
@@ -198,7 +200,9 @@ class AgentRuntime:
         }
         context = LLMContext(client=self.context.client, model=self.context.model,
                              crm_client=self.context.crm_client,
-                             memory=self.context.memory, trust=trust,
+                             rag_client=self.context.rag_client,
+                             memory=self.context.memory,
+                             policy_search=self.context.policy_search, trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                              owner_guard=lambda: self._owner_updates.get(
                                  request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch))
@@ -304,7 +308,8 @@ class AgentRuntime:
         Separated from the turn's own error handling so that the two cannot be confused: this
         never raises, and a failure here leaves the response untouched.
         """
-        if self.context.memory is None:
+        if self.context.memory is None or not callable(
+                getattr(self.context.memory, "write_engine", None)):
             return {}
         from ecommerce_callcenter_agent.agent.memory import remember_turn
 

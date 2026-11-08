@@ -34,6 +34,9 @@ async def open_services(settings: Settings):
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)
         await crm.__aenter__()
+        rag = CommerceMCPClient.from_config(settings.mcp_config_path, server="rag")
+        resources.push_async_callback(rag.aclose)
+        await rag.__aenter__()
         memory = None
         if settings.memory_db is not None:
             from ecommerce_callcenter_agent.agent.memory import MemoryServices
@@ -43,7 +46,7 @@ async def open_services(settings: Settings):
             store.migrate()
             memory = MemoryServices(store=store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
-                               memory=memory, turn_timeout=settings.agent_timeout)
+                               memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout)
         chat = None
         if settings.chat_db is not None:
             chat_store = resources.enter_context(ChatStore(settings.chat_db))

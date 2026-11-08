@@ -24,7 +24,7 @@ class Settings(BaseModel):
     mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
     memory_db: Path | None = None
     chat_db: Path | None = None
-    agent_timeout: float = 8.0
+    agent_timeout: float = 120.0
     audio_timeout: float = 120.0
     upload_max_bytes: int = 10_485_760
     json_max_bytes: int = 65_536

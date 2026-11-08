@@ -143,6 +143,15 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)
                      for spec in await context.crm_client.list_tools())
+    if context.rag_client is not None:
+        for spec in await context.rag_client.list_tools():
+            if spec.mcp_name == "policy_search":
+                tools.append({"type": "function", "function": {
+                    "name": spec.mcp_name, "description": spec.description or "",
+                    "parameters": {"type": "object", "properties": {
+                        "query": {"type": "string", "description": "Focused policy question to search"},
+                    }, "required": ["query"], "additionalProperties": False},
+                }})
     exhausted = orchestration["tool_rounds"] >= MAX_TOOL_ROUNDS
     kwargs = {"tools": tools, "tool_choice": "none" if exhausted else "auto"} if tools else {}
     response = await context.client.acompletion(model=context.model, messages=messages, **kwargs)

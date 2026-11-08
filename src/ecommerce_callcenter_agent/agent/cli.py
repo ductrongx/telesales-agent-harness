@@ -24,7 +24,7 @@ from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 from ecommerce_callcenter_agent.agent.working import working_projection
 
 
-DEFAULT_CLI_TIMEOUT = 45.0
+DEFAULT_CLI_TIMEOUT = 120.0
 
 
 def positive_seconds(value: str) -> float:
@@ -42,6 +42,8 @@ async def _run(turn_timeout: float = DEFAULT_CLI_TIMEOUT, memory_db: Path | None
             client = LLMClient()
             crm = CommerceMCPClient.from_config(DEFAULT_CONFIG_PATH.parent / "mcp.json")
             await resources.enter_async_context(crm)
+            rag = CommerceMCPClient.from_config(DEFAULT_CONFIG_PATH.parent / "mcp.json", server="rag")
+            await resources.enter_async_context(rag)
             memory = None
             if memory_db is not None:
                 from ecommerce_callcenter_agent.agent.memory import MemoryServices
@@ -50,7 +52,7 @@ async def _run(turn_timeout: float = DEFAULT_CLI_TIMEOUT, memory_db: Path | None
                 store = resources.enter_context(SqliteMemoryStore(memory_db))
                 store.migrate()
                 memory = MemoryServices(store=store)
-            runtime = AgentRuntime(client, crm_client=crm, memory=memory,
+            runtime = AgentRuntime(client, crm_client=crm, rag_client=rag, memory=memory,
                                    turn_timeout=turn_timeout)
         except KeyError as error:
             console.print(Text(f"Thiếu cấu hình hoặc biến môi trường: {error.args[0]}", style="red"))
@@ -165,8 +167,9 @@ async def _inspect_command(console: Console, runtime: AgentRuntime,
 async def _chat(console: Console, runtime: AgentRuntime) -> int:
     session_id = "default"
     sessions: dict[str, tuple[Channel, Identifiers]] = {}
-    console.print("[yellow]Chat chạy Perceive → Orchestrator → Respond và vòng commerce tool. "
-                  "Policy/handoff chưa cấu hình. Chỉ dùng dữ liệu thử nghiệm.[/yellow]")
+    console.print("[yellow]Chat chạy Perceive → Orchestrator → retrieval policy → Respond "
+                  "và vòng commerce tool. Handoff chỉ chạy khi được yêu cầu. "
+                  "Chỉ dùng dữ liệu thử nghiệm.[/yellow]")
     console.print("[dim]Định danh chỉ dùng tra CRM, không tự xác minh khách. "
                   "Dùng dữ liệu fixture, không nhập định danh thật.[/dim]")
     identity = _prompt_identity(console)
@@ -242,7 +245,7 @@ async def _chat(console: Console, runtime: AgentRuntime) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Chat thử agent orchestrator và commerce tool loop")
     parser.add_argument("--turn-timeout", type=positive_seconds, default=DEFAULT_CLI_TIMEOUT,
-                        help="Giới hạn chờ mỗi lượt, tính bằng giây (mặc định: 45)")
+                        help="Giới hạn chờ mỗi lượt, tính bằng giây (mặc định: 120)")
     parser.add_argument("--memory-db", type=Path, default=None,
                         help="Bật memory SQLite tại đường dẫn này; mặc định không dùng memory dài hạn")
     args = parser.parse_args()
