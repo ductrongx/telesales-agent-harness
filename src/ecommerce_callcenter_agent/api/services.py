@@ -7,6 +7,8 @@ import litellm
 
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
+from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
@@ -17,6 +19,7 @@ from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 class Services:
     runtime: AgentRuntime
     chat: ChatService | None = None
+    audio: AudioPipeline | None = None
 
 
 @asynccontextmanager
@@ -30,6 +33,13 @@ async def open_services(settings: Settings):
     async with AsyncExitStack() as resources:
         resources.push_async_callback(litellm.close_litellm_async_clients)
         client = LLMClient(settings.model_config_path)
+        recognizer = LocalRecognizer(
+            model=settings.asr_model, device=settings.asr_device,
+            compute_type=settings.asr_compute_type,
+            max_duration_seconds=settings.audio_max_duration_seconds,
+        )
+        resources.callback(recognizer.close)
+        audio = AudioPipeline(recognizer, client=client, model=settings.model)
         crm = CommerceMCPClient.from_config(settings.mcp_config_path)
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)
@@ -53,4 +63,4 @@ async def open_services(settings: Settings):
             chat_store.migrate()
             chat_store.recover_interrupted()
             chat = ChatService(chat_store, runtime, memory=memory)
-        yield Services(runtime=runtime, chat=chat)
+        yield Services(runtime=runtime, chat=chat, audio=audio)

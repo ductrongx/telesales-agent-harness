@@ -1,45 +1,34 @@
-"""Audio upload admission; recognition is unavailable until issue #14 is delivered."""
+"""Offline recording upload; recognition and perception never execute sales tools."""
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from pydantic import field_validator
 
-from ecommerce_callcenter_agent.agent.contracts import BusinessDate, Channel, ContractModel, NonBlankString
+from ecommerce_callcenter_agent.api.dependencies import get_services
 from ecommerce_callcenter_agent.api.errors import ApiError, ErrorResponse
-from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
+from ecommerce_callcenter_agent.audio.contracts import AudioMetadata, AudioResponse
+from ecommerce_callcenter_agent.audio.recognition import RecognitionError
 
 router = APIRouter()
 
 
-class AudioMetadata(ContractModel):
-    session_id: NonBlankString
-    turn_id: NonBlankString
-    channel: Channel
-    call_date: BusinessDate
-
-    @field_validator("session_id", "turn_id")
-    @classmethod
-    def opaque_source_ids(cls, value: str) -> str:
-        return safe_source_id(value)
-
-
 @router.post(
     "/perception/audio",
-    response_model=ErrorResponse,
-    status_code=503,
-    summary="Audio perception — unavailable pending pipeline #14",
-    description=("Accepts multipart file and JSON metadata. No audio format is currently "
-                 "enabled: local ASR/ITN and its output contract have not been delivered. "
-                 "Does not run the agent, commerce tools or memory."),
-    responses={413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    response_model=AudioResponse,
+    summary="Offline recording: local ASR and structured perception",
+    description=("Accepts one multipart audio file and JSON metadata (recording_id, channel, "
+                 "call_date). Returns PII-safe transcript, normalized text, observed entities "
+                 "and measured timing. Does not run the sales graph, commerce tools or memory. "
+                 "No diarization or realtime voice. Raw local evaluation predictions are not "
+                 "exposed over HTTP."),
+    responses={status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)},
 )
 async def post_audio(request: Request,
                      file: Annotated[UploadFile, File()],
-                     metadata: Annotated[str, Form()]) -> ErrorResponse:
+                     metadata: Annotated[str, Form()]) -> AudioResponse:
     try:
-        # Closed envelope: metadata cannot grant owner/identity/state privileges.
         try:
-            AudioMetadata.model_validate_json(metadata)
+            source = AudioMetadata.model_validate_json(metadata)
         except ValueError:
             raise ApiError(422, "validation_error", "Metadata audio không hợp lệ.") from None
         form = await request.form()
@@ -47,9 +36,25 @@ async def post_audio(request: Request,
             raise ApiError(422, "validation_error", "Trường upload không hợp lệ.")
         if file.size is not None and file.size > request.app.state.settings.upload_max_bytes:
             raise ApiError(413, "upload_too_large", "File vượt giới hạn dung lượng.")
-        # No path is constructed from file.filename, and no second temporary copy is made.
-        # Refuse recognition rather than invent a backend contract or fake a transcript.
-        raise ApiError(503, "audio_pipeline_unavailable",
-                       "Pipeline ASR/ITN #14 chưa được bàn giao; chưa hỗ trợ nhận dạng audio.")
+        pipeline = get_services(request).audio
+        if pipeline is None:
+            raise ApiError(503, "audio_pipeline_unavailable", "Dịch vụ xử lý audio chưa sẵn sàng.")
+        try:
+            async with asyncio.timeout(request.app.state.settings.audio_timeout):
+                result = await pipeline.process(file.file, source)
+            return result.response
+        except RecognitionError as error:
+            failures = {
+                "invalid_audio": (422, "File hỏng hoặc không chứa audio hợp lệ."),
+                "audio_too_long": (413, "Audio vượt giới hạn thời lượng."),
+                "no_speech": (422, "Không nhận dạng được lời nói trong audio."),
+                "asr_unavailable": (503, "Model ASR local chưa sẵn sàng hoặc nhận dạng thất bại."),
+            }
+            status, message = failures.get(error.code, (503, "Không thể nhận dạng audio."))
+            raise ApiError(status, error.code, message) from None
+        except TimeoutError:
+            raise ApiError(504, "audio_timeout", "Xử lý audio vượt thời gian cho phép.") from None
+        except Exception:
+            raise ApiError(502, "audio_processing_failed", "Không thể hoàn tất xử lý transcript hoặc trích xuất.") from None
     finally:
         await file.close()

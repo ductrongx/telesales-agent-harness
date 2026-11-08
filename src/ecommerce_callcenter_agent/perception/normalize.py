@@ -7,6 +7,7 @@ from ecommerce_callcenter_agent.guardrails.pii import TOKEN, safe_text
 CHAT_WORDS = {"ko": "không", "khoong": "không", "sp": "sản phẩm", "dc": "được"}
 
 
+
 def normalize(text: str) -> str:
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Expected nonblank tokenized chat text")

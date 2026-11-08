@@ -1,0 +1,133 @@
+"""Deterministic Vietnamese money parsing; ambiguous missing units stay unchanged."""
+from decimal import Decimal, InvalidOperation
+import re
+
+_DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4,
+           "tư": 4, "năm": 5, "lăm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9}
+_MAGNITUDES = {"tỷ": 1_000_000_000, "tỉ": 1_000_000_000,
+               "triệu": 1_000_000, "nghìn": 1000, "ngàn": 1000}
+_WORD = "|".join((*_DIGITS, "mười", "mươi", "trăm", "linh", "lẻ", *_MAGNITUDES))
+_SPOKEN = re.compile(r"(?<!\w)((?:" + _WORD + r")(?:\s+(?:" + _WORD + r"))*)(?:\s*(đồng|k))?(?!\w)", re.I)
+_NUMERIC = re.compile(r"(?<![\w.,])([0-9]+(?:[.,][0-9]+)*)\s*(triệu|nghìn|ngàn|tỷ|tỉ|ty|tr|k|đồng|vnđ|vnd|đ)(?!\w)", re.I)
+_MIXED = re.compile(
+    r"(?<![\w.,])(?:[0-9]+(?:[.,][0-9]+)*\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)\s+)+"
+    r"[0-9]+(?:[.,][0-9]+)*\s*đồng(?!\w)", re.I,
+)
+
+
+def _under_hundred(words: list[str], *, shorthand: bool = False) -> int | None:
+    if len(words) == 1:
+        return 10 if words[0] == "mười" else _DIGITS.get(words[0])
+    if len(words) == 2:
+        if words[0] == "mười" and words[1] in _DIGITS:
+            return 10 + _DIGITS[words[1]]
+        if words[0] in _DIGITS and _DIGITS[words[0]] >= 2 and words[1] == "mươi":
+            return _DIGITS[words[0]] * 10
+        # “hai trăm bốn chín k”: shorthand is accepted only after an explicit hundred.
+        if shorthand and all(w in _DIGITS for w in words) and _DIGITS[words[0]] >= 1:
+            return _DIGITS[words[0]] * 10 + _DIGITS[words[1]]
+    if (len(words) == 3 and words[0] in _DIGITS and _DIGITS[words[0]] >= 2
+            and words[1] == "mươi" and words[2] in _DIGITS):
+        return _DIGITS[words[0]] * 10 + _DIGITS[words[2]]
+    return None
+
+
+def _under_thousand(words: list[str]) -> int | None:
+    if len(words) >= 2 and words[0] in _DIGITS and words[1] == "trăm":
+        rest = words[2:]
+        if not rest:
+            return _DIGITS[words[0]] * 100
+        if rest[0] in {"linh", "lẻ"}:
+            rest = rest[1:]
+            tail = _DIGITS.get(rest[0]) if len(rest) == 1 else None
+        else:
+            tail = _under_hundred(rest, shorthand=True)
+        return None if tail is None else _DIGITS[words[0]] * 100 + tail
+    return _under_hundred(words)
+
+
+def parse_spoken_money(words: list[str], suffix: str = "") -> int | None:
+    """Parse explicit magnitudes or an explicit đồng/k suffix, never a bare number."""
+    total, previous, start = 0, 10**12, 0
+    found = False
+    for index, word in enumerate(words):
+        if word not in _MAGNITUDES:
+            continue
+        factor = _MAGNITUDES[word]
+        coefficient = _under_thousand(words[start:index])
+        if coefficient is None or factor >= previous:
+            return None
+        total += coefficient * factor
+        previous, start, found = factor, index + 1, True
+    remainder = words[start:]
+    if remainder:
+        tail = _under_thousand(remainder)
+        if tail is None or (found and not suffix):
+            return None
+        total += tail
+    if not found and not suffix:
+        return None
+    if suffix == "k":
+        # Do not reinterpret a phrase already containing a magnitude as thousands.
+        return total * 1000 if not found else None
+    return total
+
+
+def _numeric_value(raw: str) -> Decimal | None:
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+        raw = raw.replace(".", "")
+    elif re.fullmatch(r"\d{1,3}(?:,\d{3}){2,}", raw):
+        raw = raw.replace(",", "")
+    elif raw.count(",") == 1 and "." not in raw:
+        raw = raw.replace(",", ".")
+    try:
+        return Decimal(raw)
+    except InvalidOperation:
+        return None
+
+
+def normalize_money(text: str) -> str:
+    def mixed(match: re.Match) -> str:
+        parts = re.findall(r"([0-9]+(?:[.,][0-9]+)*)\s*(tỷ|tỉ|triệu|nghìn|ngàn|đồng)",
+                           match[0], flags=re.I)
+        total, previous = Decimal(0), 10**12
+        for raw, unit in parts:
+            value = _numeric_value(raw)
+            factor = _MAGNITUDES.get(unit.lower(), 1)
+            if value is None or factor >= previous:
+                return match[0]
+            total += value * factor
+            previous = factor
+        return f"{int(total)} đồng" if total == total.to_integral_value() else match[0]
+
+    def numeric(match: re.Match) -> str:
+        number = _numeric_value(match[1])
+        # “4 triệu 890” is incomplete: do not normalize just its leading amount
+        # and make a partially interpreted value look authoritative.
+        if (match[2].lower() in _MAGNITUDES
+                and re.match(r"\s+[0-9]", match.string[match.end():])):
+            return match[0]
+        unit = match[2].lower()
+        factor = (1000 if unit in {"k", "nghìn", "ngàn"} else
+                  1_000_000 if unit in {"tr", "triệu"} else
+                  1_000_000_000 if unit in {"tỷ", "tỉ", "ty"} else 1)
+        if number is None:
+            return match[0]
+        amount = number * factor
+        if not amount.is_finite() or amount < 0 or amount != amount.to_integral_value():
+            return match[0]
+        return f"{int(amount)} đồng"
+
+    def spoken(match: re.Match) -> str:
+        words, suffix = match[1].lower().split(), (match[2] or "").lower()
+        value = parse_spoken_money(words, suffix)
+        return match[0] if value is None else f"{value} đồng"
+
+    # Spoken first: generated “5000000 đồng” is harmless in the numeric pass.
+    return _NUMERIC.sub(numeric, _SPOKEN.sub(spoken, _MIXED.sub(mixed, text)))
+
+
+def money_values(text: str) -> set[int]:
+    """Canonical amounts supported by explicit units in the evidence span."""
+    canonical = normalize_money(text)
+    return {int(match[1]) for match in re.finditer(r"(?<![\d.,])([0-9]+)\s+đồng\b", canonical)}

@@ -2,8 +2,8 @@
 from langchain_core.messages import BaseMessage
 
 from ecommerce_callcenter_agent.agent.contracts import PerceptionResult
-from ecommerce_callcenter_agent.perception.extract import extract
-from ecommerce_callcenter_agent.perception.normalize import normalize
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
 
 
 async def perceive(text: str, recent_context: list[BaseMessage], turn_id: str,
@@ -14,5 +14,6 @@ async def perceive(text: str, recent_context: list[BaseMessage], turn_id: str,
         if context is None:
             raise RuntimeError("Bind the shared LLMClient before calling Perceive")
         client, model = context.client, context.model
-    return await extract(text, normalize(text), recent_context, turn_id, call_date,
-                         client=client, model=model)
+    return (await prepare_and_perceive(text, turn_id, call_date, source="chat",
+            recent_context=recent_context, client=client, model=model,
+            vault=PIIVault())).perception

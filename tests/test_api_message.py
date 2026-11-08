@@ -135,8 +135,8 @@ class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
         with patch("starlette.formparsers.SpooledTemporaryFile", side_effect=spool):
             response = await self.http.post("/perception/audio", files={
                 "file": ("../../private-0912345678.wav", b"RIFF-not-a-real-audio", "audio/wav"),
-                "metadata": (None, json.dumps({k: v for k, v in self.payload().items()
-                                               if k in {"session_id", "turn_id", "channel", "call_date"}})),
+                "metadata": (None, json.dumps({"recording_id": "recording-a",
+                                              "channel": "hotline", "call_date": "2026-10-20"})),
             })
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["error"]["code"], "audio_pipeline_unavailable")
@@ -176,8 +176,8 @@ class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
             file = SpooledTemporaryFile(*args, **kwargs)
             uploads.append(file)
             return file
-        metadata = {k: v for k, v in self.payload().items()
-                    if k in {"session_id", "turn_id", "channel", "call_date"}}
+        metadata = {"recording_id": "recording-a", "channel": "hotline",
+                    "call_date": "2026-10-20"}
         with patch("starlette.formparsers.SpooledTemporaryFile", side_effect=spool):
             response = await self.http.post("/perception/audio", files={
                 "file": ("test.wav", b"12345"), "metadata": (None, json.dumps(metadata))})
@@ -209,13 +209,6 @@ class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
         spool.assert_not_called()
         self.assertEqual(await self.runtime.session_state("a"), {})
 
-    async def test_openapi_advertises_real_contracts_and_audio_unavailability(self):
-        response = await self.http.get("/openapi.json")
-        paths = response.json()["paths"]
-        self.assertIn("application/json", paths["/agent/message"]["post"]["requestBody"]["content"])
-        self.assertIn("multipart/form-data", paths["/perception/audio"]["post"]["requestBody"]["content"])
-        self.assertIn("503", paths["/perception/audio"]["post"]["responses"])
-        self.assertNotIn("200", paths["/perception/audio"]["post"]["responses"])
 
 
 class ApiLifespanTests(unittest.IsolatedAsyncioTestCase):

@@ -119,7 +119,7 @@ không sửa prompt/runtime/eval, không tự ghi DB hoặc thay đổi owner lo
 Producer tạo brief/công bố state handoff do phần agent triển khai riêng. UI chỉ
 đọc case thật: chưa có producer thì không tự tạo hàng chờ. Profile/timeline chỉ
 hiện khi memory bật và identity đã resolve; chưa có luồng pre-call brief trước
-identity. Outcome/feedback CRM, live voice và ASR thành công chưa có backend,
+identity. Outcome/feedback CRM và live voice chưa có backend; upload ASR offline đã có,
 không trình bày mockup đích thành tính năng đang hoạt động.
 
 Tính sáng tạo ngoài luồng tối thiểu: cùng một phiên xuyên AI–người với state

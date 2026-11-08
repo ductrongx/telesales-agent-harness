@@ -106,7 +106,7 @@ def _demo():
         with st.container(border=True):
             st.markdown(f"**{number} · {title}**")
             st.write(detail)
-    st.warning("Producer tạo brief/công bố handoff state thuộc phần agent đang được triển khai riêng. UI không tạo queued hay accepted giả để lấp bước này. Audio offline cũng chưa có ASR thành công.")
+    st.warning("Producer tạo brief/công bố handoff state thuộc phần agent đang được triển khai riêng. UI không tạo queued hay accepted giả để lấp bước này. Audio offline có trang upload riêng, không phải voice realtime.")
     st.link_button("Mở trang mô phỏng khách", "/khach-hang", icon=":material/open_in_new:")
 
 

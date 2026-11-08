@@ -42,6 +42,52 @@ class NormalizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize("Số của tôi " + raw)
 
+
+    def test_audio_spoken_phone_is_tokenized_before_model(self):
+        from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
+        vault = PIIVault()
+        original, canonical = prepare_audio_text("Gọi tôi số không chín tám bảy sáu năm bốn ba hai một", vault, "2026-01-01")
+        self.assertNotIn("không chín", original)
+        self.assertIn("[[PHONE_1]]", original)
+        self.assertIn("[[PHONE_1]]", canonical)
+
+    def test_audio_money_normalizes_explicit_units_without_inventing_missing_ones(self):
+        from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
+        _, canonical = prepare_audio_text("Giá 2.5 triệu, không quá 5000000", PIIVault(), "2026-01-01")
+        self.assertEqual(canonical, "Giá 2500000 đồng, không quá 5000000")
+
+    def test_audio_money_composes_explicit_magnitudes_and_preserves_uncertain_units(self):
+        from ecommerce_callcenter_agent.perception.numbers import normalize_money
+        text = ("dưới bốn triệu tám trăm chín mươi nghìn đồng; "
+                "hai trăm bốn chín k; 4,89 triệu; 4 triệu 890.000 đồng; "
+                "hai triệu năm trăm; 500000000 đồng")
+        self.assertEqual(
+            normalize_money(text),
+            "dưới 4890000 đồng; 249000 đồng; 4890000 đồng; 4890000 đồng; "
+            "hai triệu năm trăm; 500000000 đồng",
+        )
+
+    def test_audio_incomplete_phone_is_private_and_alias_resolves_to_canonical_digits(self):
+        from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
+        vault = PIIVault()
+        raw = "không chín tám hai ba bốn năm sáu bảy tám"
+        source, _ = prepare_audio_text(f"Số điện thoại {raw}", vault, "2026-01-01")
+        token = source.split()[-1]
+        self.assertEqual(vault.resolve(token, "PHONE"), "0982345678")
+        self.assertEqual(vault.redact(raw), token)
+        source, canonical = prepare_audio_text("điện thoại không chín tám", vault, "2026-01-01")
+        self.assertNotIn("không chín tám", source)
+        self.assertNotIn("không chín tám", canonical)
+        self.assertIn("[[PRIVATE_", source)
+
+    def test_audio_incomplete_compound_amount_is_not_partially_normalized(self):
+        from ecommerce_callcenter_agent.perception.numbers import normalize_money
+        self.assertEqual(normalize_money("giá 4 triệu 890"), "giá 4 triệu 890")
+
+    def test_audio_negation_is_preserved(self):
+        from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
+        _, canonical = prepare_audio_text("Tôi không mua hôm nay", PIIVault(), "2026-01-01")
+        self.assertIn("không mua", canonical)
     def test_vault_is_stable_and_does_not_store_raw_in_repr(self):
         raw = "0" + "8" * 9
         vault = PIIVault()
@@ -60,6 +106,20 @@ class NormalizationTests(unittest.TestCase):
 
 
 class PerceptionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recording_money_cannot_invent_a_missing_magnitude(self):
+        from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
+        text = "Giá 4 triệu 890.000 đồng, cao hơn 310."
+        client = ExtractionClient(output(
+            entity("price_vnd", 4890000, "4 triệu 890.000 đồng"),
+            entity("price_difference_vnd", 310000, "cao hơn 310"),
+        ))
+        result = await prepare_and_perceive(
+            text, "t1", "2026-10-15", source="audio", recent_context=[],
+            client=client, vault=PIIVault(),
+        )
+        self.assertEqual([(e.name, e.value) for e in result.perception.entities],
+                         [("price_vnd", 4890000)])
+
     async def test_cli_uuid_with_numeric_suffix_is_valid_current_source(self):
         origin = "00000000-0000-4000-8000-123456789012"
         client = ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", origin)))

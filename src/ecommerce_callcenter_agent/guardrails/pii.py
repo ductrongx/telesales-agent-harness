@@ -21,6 +21,7 @@ class PIIVault:
 
     _values: dict[str, str] = field(default_factory=dict, repr=False)
     _kinds: dict[str, str] = field(default_factory=dict, repr=False)
+    _aliases: dict[str, str] = field(default_factory=dict, repr=False)
 
     def token(self, value: str, kind: str) -> str:
         for token, existing in self._values.items():
@@ -30,12 +31,22 @@ class PIIVault:
         self._values[token], self._kinds[token] = value, kind
         return token
 
+    def alias(self, token: str, value: str, kind: str) -> None:
+        """Register an additional raw spelling for an existing trusted token."""
+        if token not in self._values or self._kinds[token] != kind:
+            raise ValueError("Alias requires an existing token of the same kind")
+        if not value:
+            raise ValueError("PII aliases cannot be empty")
+        self._aliases[value] = token
+
     def resolve(self, token: str, kind: str) -> str | None:
         return self._values.get(token) if self._kinds.get(token) == kind else None
 
     def redact(self, text: str) -> str:
         def clean(segment: str) -> str:
-            for token, value in sorted(self._values.items(), key=lambda p: -len(p[1])):
+            spellings = {value: token for token, value in self._values.items()}
+            spellings.update(self._aliases)
+            for value, token in sorted(spellings.items(), key=lambda p: -len(p[0])):
                 if value:
                     segment = segment.replace(value, token)
             segment = PHONE.sub(lambda m: self.token(m.group(), "PHONE"), segment)

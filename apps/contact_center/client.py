@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
+from ecommerce_callcenter_agent.audio.contracts import AudioResponse
 
 
 _SAFE_MESSAGES = {
@@ -33,6 +34,12 @@ _SAFE_MESSAGES = {
     "turn_interrupted": "Lượt xử lý đã bị gián đoạn. Không tự chạy lại giao dịch.",
     "request_too_large": "Dữ liệu vượt giới hạn dung lượng của API.",
     "upload_too_large": "Tệp vượt giới hạn dung lượng của API.",
+    "invalid_audio": "File hỏng hoặc không có luồng âm thanh hợp lệ.",
+    "audio_too_long": "Audio vượt giới hạn thời lượng của backend.",
+    "no_speech": "Không nhận dạng được lời nói trong audio.",
+    "asr_unavailable": "Model ASR local chưa sẵn sàng; kiểm tra cài đặt và model.",
+    "audio_processing_failed": "Không hoàn tất được xử lý transcript hoặc trích xuất.",
+    "audio_timeout": "Xử lý audio vượt thời gian cho phép.",
 }
 _RECEIPT_STATUSES = {"processing", "completed", "queued", "staff_owned", "closed", "failed", "interrupted"}
 
@@ -65,7 +72,7 @@ class ApiClient:
         if not valid or not math.isfinite(numeric_timeout) or numeric_timeout <= 0:
             raise ValueError("Invalid UI API configuration")
         self._base_url = base_url.rstrip("/")
-        self._timeout = min(numeric_timeout, 300)
+        self._timeout = numeric_timeout
 
     @staticmethod
     def _id(value: str) -> str:
@@ -205,6 +212,8 @@ class ApiClient:
                                files={"file": (filename, data, "application/octet-stream")},
                                data={"metadata": json.dumps(metadata)})
         if result.ok:
-            return ApiResult(result.status_code, None, "unsupported_response",
-                             "Chưa có contract kết quả audio được hỗ trợ.", False)
+            try:
+                AudioResponse.model_validate(result.data)
+            except ValueError:
+                return self._malformed(result.status_code)
         return result

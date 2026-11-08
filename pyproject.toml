@@ -36,6 +36,9 @@ dependencies = [
     "typing-extensions>=4.16.0",
 ]
 [project.optional-dependencies]
+audio = [
+    "faster-whisper>=1.1,<2",
+]
 tts = [
     "f5-tts @ git+https://github.com/nguyenthienhy/F5-TTS-Vietnamese.git@e74db9d5a5e521bb930490e7cd7912438bf7ae84",
     "huggingface-hub>=0.23.0",

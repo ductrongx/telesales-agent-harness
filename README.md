@@ -270,10 +270,13 @@ hoặc startup thất bại. Không load model/kết nối backend lúc import.
 | `API_MCP_CONFIG` | `configs/mcp.json` của repo | Commerce MCP hiện có |
 | `API_MEMORY_DB` | không bật | Đường dẫn SQLite memory; bỏ trống để dùng baseline không-memory |
 | `API_CHAT_DB` | không bật | SQLite chat riêng: conversation, tin nhắn, bàn giao và SSE events; không dùng chung file memory |
-| `API_AGENT_TIMEOUT` | `8` giây | Ngân sách perceive + agent graph; không phải kết quả đo p95 |
+| `API_AGENT_TIMEOUT` | `120` giây | Ngân sách perceive + agent graph; không phải kết quả đo p95 |
 | `API_UPLOAD_MAX_BYTES` | `10485760` (10 MiB) | Giới hạn file upload đo từ dữ liệu thực |
 | `API_JSON_MAX_BYTES` | `65536` (64 KiB) | Giới hạn JSON và phần dung lượng phụ cho multipart |
-| `API_AUDIO_TIMEOUT` | `120` giây | Cấu hình dự kiến cho #14; chưa áp dụng inference vì ASR chưa được bàn giao |
+| `API_AUDIO_TIMEOUT` | `120` giây | Ngân sách xử lý recording; native inference đang chạy phải kết thúc an toàn trước khi đóng upload |
+| `API_ASR_MODEL` | `small` | Whisper multilingual model hoặc thư mục weights local; không dùng `small.en` cho tiếng Việt |
+| `API_ASR_DEVICE`, `API_ASR_COMPUTE_TYPE` | `cpu`, `int8` | Backend faster-whisper/CTranslate2 |
+| `API_AUDIO_MAX_DURATION_SECONDS` | `1800` giây | Giới hạn decoded audio, độc lập giới hạn byte |
 | `API_CORS_ORIGINS` | rỗng | Origin frontend, phân tách bằng dấu phẩy, ví dụ `http://localhost:5173`; không wildcard/credentials |
 
 Đường dẫn cấu hình tương đối được hiểu từ thư mục chạy (root repo theo lệnh trên).
@@ -501,37 +504,85 @@ per-session lock. Staff-owned trả `200` với `status=staff_owned`, `reply=nul
 không chạy LLM hoặc replay reply AI cũ. Client không được gửi owner, customer_ref,
 identity/state, private visibility, tool result hay guard decision.
 
-#### `POST /perception/audio` — chưa sẵn sàng vì phụ thuộc #14
+#### `POST /perception/audio` — recording offline, không chạy sales graph
 
-**Chưa có ASR local/ITN/contract audio từ #14 trong repo; hiện không bật định dạng
-audio nào.** Endpoint công bố đúng trạng thái `503 audio_pipeline_unavailable`;
-không trả transcript giả, không gọi `AgentRuntime.run`, orchestrator, CRM/tool hoặc
-memory. Chưa nghiệm thu nhận dạng file hợp lệ/im lặng/hỏng, role mapping hoặc ASR timeout.
-Không cần cài model ASR cho API hiện tại; hướng dẫn cài model/định dạng sẽ dựa trên
-bàn giao #14, không dựng pipeline thứ hai trong API.
+Cài dependency audio và nạp weights trước khi dùng offline:
 
-Multipart gồm đúng `file` và `metadata` (JSON string), không nhận server path.
-Lưu `metadata.json` với `session_id`, `turn_id`, `channel`, `call_date`, ví dụ:
+```powershell
+uv sync --locked --extra audio
+# Tải/cache Whisper small một lần khi có mạng:
+uv run --extra audio python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
+```
+
+Whisper `small` là model ASR duy nhất; faster-whisper là engine, PyAV là thư viện decode
+đi kèm. Không có diarization/VAD model bổ sung. Có thể đặt `API_ASR_MODEL` thành thư
+mục weights đã tải để chạy không cần truy cập Hugging Face. Model nạp lazy và tái sử
+dụng; inference được serialize. LLM extraction dùng gateway/config model hiện có.
+Không dùng Whisper để thay phần hiểu intent/entity.
+
+Luồng: multipart → decode bằng PyAV → Whisper local → preparation audio
+(số đọc bằng lời, PII, tiền/ngày) → cùng lõi Perceive/extract ở context recording.
+Chat vẫn đi qua nhánh normalize chat và Perceive trước graph, không chạy ASR.
+Upload không gọi `AgentRuntime.run`, sales graph, CRM/commerce hay memory.
+Chưa triển khai realtime voice, diarization, import memory hoặc runner ASR eval.
+
+Multipart có đúng `file` và `metadata` JSON string, không nhận server path.
+Metadata là recording, **không phải session/turn tương tác**:
 
 ```json
-{"session_id":"audio-demo-01","turn_id":"turn-01","channel":"hotline","call_date":"2026-10-15"}
+{"recording_id":"audio-demo-01","channel":"hotline","call_date":"2026-10-15"}
 ```
 
 ```powershell
 curl.exe -X POST http://127.0.0.1:8000/perception/audio -F "file=@sample.wav" -F "metadata=<metadata.json"
 ```
 
-Response hiện tại:
+HTTP 200 trả `AudioResponse`: `recording_id`, `status`, `text` (PII-safe),
+`normalized_text`, `perception` (intent/entities/evidence/uncertainties), `segments`
+(start/end thật, speaker `unknown`, không text để tránh lộ mảnh PII), `asr` và
+`timing`. Transcript nguồn được giữ riêng với view ITN; không bịa speaker/turn.
+WAV đã smoke thực tế; định dạng khác phải decode thành công qua PyAV, không tin
+đuôi file hoặc Content-Type. Không bảo đảm mọi codec/container đều được hỗ trợ.
 
-```json
-{"error":{"code":"audio_pipeline_unavailable","message":"Pipeline ASR/ITN #14 chưa được bàn giao; chưa hỗ trợ nhận dạng audio."}}
+Caller Python được cấp quyền có thể dùng cùng pipeline:
+
+```python
+from ecommerce_callcenter_agent.audio.contracts import AudioMetadata
+from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
+from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
+from ecommerce_callcenter_agent.llm.client import LLMClient
+
+# Trong async function; credentials LLM đã nạp vào environment.
+recognizer = LocalRecognizer(model="small", device="cpu", compute_type="int8")
+pipeline = AudioPipeline(recognizer, client=LLMClient(), model="fast")
+try:
+    with open("sample.wav", "rb") as audio:
+        result = await pipeline.process(audio, AudioMetadata(
+            recording_id="sample-01", channel="hotline", call_date="2026-10-15"))
+    safe_response = result.response.model_dump(mode="json")
+    trusted_hypothesis = result.hypothesis.model_dump(mode="json")
+finally:
+    recognizer.close()
 ```
 
-Giới hạn tổng multipart = upload limit + JSON limit; giới hạn file kiểm từ số byte
-parser đã nhận, không tin filename, Content-Type hay Content-Length. Filename không
-được dùng tạo đường dẫn. Upload tạm do multipart parser quản lý được đóng sau
-request, kể cả lỗi; không tạo bản sao audio lưu lâu dài. Body bị hủy trước parse
-không tạo file tạm. Chưa diễn giải/kiểm codec khi pipeline audio chưa khả dụng.
+`hypothesis` có `text` raw/spoken và `entities` canonical; chứa PII được resolve
+local, **không đưa lên HTTP/log/UI**. Nhiều giá trị khác nhau giữ thành list theo
+thứ tự extraction; không có labels/reference trong predictor. Đây là contract
+để runner tương lai nhận và xuất file; pipeline chưa tự ghi hypotheses hay chấm
+điểm. Runner phải thống nhất cách biểu diễn số cho WER/CER theo BTC.
+
+Giới hạn mặc định: file 10 MiB, tổng multipart 10 MiB + 64 KiB, decoded audio
+30 phút. Filename không dùng tạo đường dẫn; upload tạm được đóng cả khi lỗi.
+`422 invalid_audio/no_speech`, `413 audio_too_long/upload_too_large`,
+`503 asr_unavailable`, `502 audio_processing_failed`, `504 audio_timeout`.
+Timeout không thể cưỡng bức dừng native inference: phải chờ worker hoàn tất trước
+khi đóng file, nên phản hồi timeout có thể muộn hơn ngân sách cấu hình.
+
+Preparation dùng parser bảo thủ, không suy đoán đơn vị thiếu: `4,89 triệu`,
+`4 triệu 890.000 đồng`, `bốn triệu tám trăm chín mươi nghìn`, `hai trăm bốn chín k`
+được canonical hóa; dạng mơ hồ giữ nguyên cho extraction/uncertainty.
+SĐT đọc từng chữ số được token hóa trước model; không tuyên bố regex bao phủ mọi
+cách đọc/PII tự do. Lỗi ASR tên sản phẩm không được tự sửa theo ground truth.
 
 Chưa có API resume từ perception thành agent. Không gửi token trong kết quả
 perceive-only độc lập sang session khác để mong khôi phục PII: vault đánh giá là tạm.
@@ -542,13 +593,13 @@ không đưa raw ASR transcript chưa bảo vệ lên frontend hoặc giả tran
 
 | HTTP | Body / ý nghĩa |
 |---|---|
-| `200` | AgentResponse `completed` hoặc `staff_owned`; completed không chứng minh tạo đơn thành công |
+| `200` | AgentResponse `completed/staff_owned`, hoặc AudioResponse `completed`; không chứng minh tạo đơn thành công |
 | `409` | AgentResponse `failed`, `error.code=turn_conflict` |
-| `413` | ErrorResponse `request_too_large` hoặc `upload_too_large` |
-| `422` | ErrorResponse `validation_error`; không echo input, tên field lạ hoặc PII |
-| `502` | AgentResponse `failed/execution_error`, hoặc ErrorResponse `backend_error` nếu chưa có runtime response |
-| `503` | ErrorResponse `backend_unavailable` hoặc `audio_pipeline_unavailable` |
-| `504` | AgentResponse `failed/turn_timeout`, hoặc ErrorResponse `backend_timeout` |
+| `413` | ErrorResponse `request_too_large`, `upload_too_large` hoặc `audio_too_long` |
+| `422` | ErrorResponse `validation_error`, `invalid_audio` hoặc `no_speech`; không echo PII |
+| `502` | AgentResponse `failed/execution_error`, hoặc ErrorResponse `backend_error/audio_processing_failed` |
+| `503` | ErrorResponse `backend_unavailable`, `audio_pipeline_unavailable` hoặc `asr_unavailable` |
+| `504` | AgentResponse `failed/turn_timeout`, hoặc ErrorResponse `backend_timeout/audio_timeout` |
 | `500` | ErrorResponse `internal_error` cho lỗi HTTP nội bộ |
 
 ErrorResponse có shape `{"error":{"code":"validation_error","message":"Yêu cầu không hợp lệ."}}`.
@@ -562,8 +613,10 @@ runtime hiện có; API không tuyên bố nhận diện được mọi tên/đ�
 Kiểm chứng HTTP: `uv run python -m unittest tests.test_api_message tests.test_api_settings -q`.
 Smoke đã chạy server bằng module chính qua HTTP thật, LLMClient/Router gọi provider
 local theo kịch bản, commerce MCP và harness/respond thật: message/history/replay,
-conflict `409`, inventory theo call_date, metadata `422`, audio unavailable `503`.
-Không dùng live LLM trong smoke này; chưa chạy ASR thật vì thiếu #14.
+conflict `409`, inventory theo call_date và metadata `422`. Upload đã smoke riêng
+với Whisper small CPU INT8 + LLM thật trên `S001-1.wav` (107,83 giây): HTTP 200,
+budget 5.000.000 VND; file corrupt và PCM im lặng trả 422. UI `/ghi-am` cũng đã
+upload recording thật và hiển thị transcript/kết quả; không coi smoke là benchmark corpus.
 Smoke lỗi provider cũng đã chạy qua server thật: provider trả diagnostics chứa
 sentinel/SĐT, API trả `502 execution_error`; response và server logs không chứa
 sentinel/SĐT, kể cả khi cấu hình bật LangSmith tracing. Đây là kiểm chứng theo mẫu,
@@ -588,10 +641,19 @@ Cấu hình `.env` từ root:
 API_CHAT_DB=data/chat.sqlite3
 API_MEMORY_DB=data/memory.sqlite3
 UI_API_BASE_URL=http://127.0.0.1:8000
-UI_API_TIMEOUT=60
+API_AUDIO_TIMEOUT=600
+UI_API_TIMEOUT=660
 ```
 
 `API_MEMORY_DB` tùy chọn; không bật thì UI nói rõ memory đang tắt, không điền hồ sơ mẫu.
+
+`UI_API_TIMEOUT` là thời gian HTTP client phía Streamlit chờ backend, độc lập với
+`API_AUDIO_TIMEOUT`. Khi xử lý audio lâu, đặt UI lớn hơn backend (ví dụ 660/600
+giây) để còn nhận lỗi/kết quả backend; client không tự cắt cấu hình ở 300 giây.
+Giá trị hữu hạn dương được áp dụng trực tiếp. Sau khi sửa `.env`, dừng và khởi động
+lại cả backend lẫn Streamlit: `load_dotenv(override=False)` không ghi đè environment
+đã có trong process. Native inference có thể kết thúc muộn hơn ngân sách backend
+như giới hạn đã nêu ở phần audio.
 Chạy hai terminal:
 
 ```powershell
@@ -607,7 +669,7 @@ uv run streamlit run apps/streamlit_app.py
 | `http://localhost:8501/` | Workspace telesale: giám sát agent, hàng chờ, phiên của tôi, chat và context |
 | `http://localhost:8501/khach-hang` | Trang mô phỏng khách riêng; không có menu nhân viên, brief nội bộ hoặc bộ nhớ |
 | `http://localhost:8501/hieu-qua` | Vận hành thực, báo cáo BTC đã chấm, mô hình tác động kinh doanh và hướng dẫn demo |
-| `http://localhost:8501/ghi-am` | Công cụ upload offline hiện có; chưa có ASR thành công, không giả voice realtime |
+| `http://localhost:8501/ghi-am` | Upload offline → ASR local → preparation/extraction → kết quả PII-safe; không chạy sales graph/voice realtime |
 
 #### Workspace nội bộ
 
@@ -797,7 +859,7 @@ batch trộn call hợp lệ/sai JSON và lỗi không bị che bởi observatio
   Mỗi request đánh giá độc lập, identifiers/message vẫn được mask trong vault tạm.
   Lỗi pipeline và timeout được raise cho caller; không tạo `AgentResponse` giả.
   Chạy mặc định trả `AgentResponse`, dùng lịch sử phiên và cùng deadline cho pipeline + graph.
-  Refactor này chưa thêm ASR, hypotheses, WER/CER hoặc phép chấm identity accuracy.
+  ASR upload chạy độc lập qua AudioPipeline; runner ghi hypotheses và chấm WER/CER chưa triển khai.
 
   ```python
   perception = await runtime.run(request, perceive_only=True)

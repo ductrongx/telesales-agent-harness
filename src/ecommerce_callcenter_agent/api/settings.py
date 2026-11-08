@@ -27,6 +27,10 @@ class Settings(BaseModel):
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
     upload_max_bytes: int = 10_485_760
+    asr_model: str = "small"
+    asr_device: str = "cpu"
+    asr_compute_type: str = "int8"
+    audio_max_duration_seconds: float = 1800.0
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
 
@@ -44,7 +48,7 @@ class Settings(BaseModel):
             raise ValueError("Chat and memory require separate database files")
         return self
 
-    @field_validator("host", "model")
+    @field_validator("host", "model", "asr_model", "asr_device", "asr_compute_type")
     @classmethod
     def require_nonempty(cls, value: str) -> str:
         value = value.strip()
@@ -59,7 +63,7 @@ class Settings(BaseModel):
             raise ValueError("must be between 1 and 65535")
         return value
 
-    @field_validator("agent_timeout", "audio_timeout")
+    @field_validator("agent_timeout", "audio_timeout", "audio_max_duration_seconds")
     @classmethod
     def validate_timeout(cls, value: float) -> float:
         if not math.isfinite(value) or value <= 0:
@@ -92,9 +96,13 @@ class Settings(BaseModel):
             ("memory_db", "API_MEMORY_DB"),
             ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
+            ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
+            ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
+            ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
             ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
         )
         converters = {"port": int, "agent_timeout": float, "audio_timeout": float,
+                     "audio_max_duration_seconds": float,
                      "upload_max_bytes": int, "json_max_bytes": int}
         for field, name in mapping:
             if name in env:

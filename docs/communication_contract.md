@@ -171,19 +171,29 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
   `413 request_too_large/upload_too_large`, `503 backend_unavailable`,
   `504 backend_timeout`, `502 backend_error`, `500 internal_error`.
   Không trả input/loc tùy ý, tên field do client cung cấp, exception hoặc diagnostics.
-- `POST /perception/audio`: multipart gồm đúng `file` và `metadata` là JSON string
-  với `session_id`, `turn_id`, `channel`, `call_date`; không nhận server path,
-  owner, state hoặc identity quyết định bởi caller. **Pipeline ASR/ITN #14 chưa có
-  trong repo: endpoint hiện trả `503 audio_pipeline_unavailable`, không có success
-  projection hoặc codec được bật.** Không tự gọi agent/CRM/commerce/memory.
-  Contract transcript/normalized text/ASR metadata và smoke audio thật chưa thể nghiệm thu.
+- `POST /perception/audio`: multipart đúng `file` và JSON-string `metadata` gồm
+  `recording_id`, `channel`, `call_date`; không nhận session/turn như một lượt khách,
+  server path, owner/state/identity. PyAV decode → Whisper small local → pipeline
+  source audio → LLM extraction; không gọi sales runtime/graph/commerce/memory.
+  HTTP 200 chỉ trả `AudioResponse` đã che PII: text nguồn, normalized text, perception,
+  timestamp segments (speaker unknown, không text), ASR metadata và timing thật.
+  `AudioProcessingResult.hypothesis` chỉ dành cho caller local được cấp quyền:
+  raw transcript + entity canonical/SĐT đã resolve; không serialize lên HTTP/log/UI.
+- Chat dùng block source chat (normalizer hiện có) rồi cùng core extraction trước
+  graph; audio có preparation riêng cho số đọc bằng lời, ITN và PII bằng cùng
+  `PIIVault`. Model không nhận raw SĐT/alias đã nhận diện; regex/parser không được
+  xem là bộ nhận diện PII đầy đủ. Diarization, realtime voice, import memory và
+  runner/ghi file ASR eval chưa triển khai.
 - Giới hạn mặc định JSON 64 KiB, file 10 MiB, tổng multipart 10 MiB + 64 KiB;
-  kiểm số byte thực, không tin Content-Length. Multipart handles được đóng,
-  không dùng filename tạo path hoặc lưu bản sao audio. Chưa kiểm codec/ASR quality.
-- `API_AGENT_TIMEOUT=8` giây bao perceive + graph; `API_AUDIO_TIMEOUT=120` là cấu
-  hình dành cho bàn giao #14, chưa có inference audio để áp dụng. Không suy ra p95
-  từ timeout. API tắt HTTP tracing/provider debug/access log, trả no-store và dùng
-  guard hiện có; không tuyên bố PII regex bao phủ mọi dữ liệu tự do.
+  decoded audio tối đa 1800 giây. Kiểm byte/codec thực, không tin Content-Length,
+  filename hay Content-Type. Multipart handles đóng an toàn cả khi lỗi/hủy;
+  không dùng filename tạo path hoặc lưu audio lâu dài.
+- Lỗi audio an toàn: `422 invalid_audio/no_speech`, `413 audio_too_long`,
+  `503 asr_unavailable`, `502 audio_processing_failed`, `504 audio_timeout`.
+  `API_AGENT_TIMEOUT=120` bao Perceive + graph; `API_AUDIO_TIMEOUT=120` bao luồng
+  offline. Native inference không thể dừng cưỡng bức: chờ worker kết thúc trước
+  khi đóng file nên timeout response có thể muộn hơn ngân sách. Không suy ra p95
+  từ timeout. API tắt HTTP tracing/provider debug/access log và trả no-store.
 - CORS chỉ các origin cấu hình trong `API_CORS_ORIGINS`, không wildcard credentials.
   Không có authentication production trong task này; mặc định bind loopback.
   Ví dụ request/response, curl, cấu hình và bằng chứng smoke ở README root.
@@ -371,7 +381,7 @@ Một Error không tự trở thành field của item trace BTC. Identity lookup
 
 | Ranh giới | Contract đã có / điều không tự chốt |
 |---|---|
-| Audio → perception | ASR local tạo text lượt khách cùng điểm chưa chắc và nguồn; envelope audio/segmentation cụ thể chưa định nghĩa tại đây. |
+| Audio → perception | `audio.pipeline.AudioPipeline` trả safe response và trusted-local hypothesis; metadata recording tách khỏi session/turn chat. Chưa có diarization hoặc audio-to-agent. |
 | Harness ↔ retrieval | Node trả `not_configured`, chỉ cập nhật routing attempt metadata, không đọc/ghi context. |
 | Agent ↔ handoff | Node trả `not_configured`, không tạo ticket hoặc đổi owner. |
 | Identity | CRM seed lookup; ambiguous cần làm rõ. Không có authentication/evidence verification. |
@@ -396,7 +406,7 @@ Current runtime contract:
 ## 14. Historical implementation milestone — Perception / Identity and integration #8
 - `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; logic normalize/extract/validate không đổi. Runtime truyền client/model trực tiếp qua `perception.pipeline.run_pipeline(messages, turn_id, call_date, *, client, model="fast")`, không cần LangGraph Runtime cho pipeline.
 - Perceive không còn là node. Pipeline chọn đúng một HumanMessage của turn hiện tại và context không private; `HumanMessage` và `AIMessage` dùng `additional_kwargs.turn_id` làm nguồn, không coi ID message là turn ID. `identity_node(state)` vẫn trả partial update trong graph.
-- `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Lỗi pipeline/timeout được raise cho caller. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung cho perceive + graph. Chưa thêm ASR/hypotheses hoặc phép chấm WER/CER/identity.
+- `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung. Audio upload dùng block source audio độc lập với sales runtime; runner WER/CER chưa triển khai.
 - `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/raw identifiers không vào AgentState, checkpoint hay prompt; không chứa evidence.
 - `Runtime.run(request)` không nhận `trusted_evidence`. Identity resolver chỉ nhận identifiers, prior identity và CRM client; một customer unique resolve ngay. Mỗi supplied identifier được truy vấn riêng, giao kết quả theo customer ID.
 - Raw CRM records chỉ dùng nội bộ trusted resolver/context. Resolver trả `IdentityResult` theo contract phẳng tại §7; identity node ánh xạ sang nhóm `identity` của AgentState, gồm masked matches/identifier refs và lookup revisions. Ambiguous matches được giữ cho planner hỏi làm rõ, không đưa profile/order data.
