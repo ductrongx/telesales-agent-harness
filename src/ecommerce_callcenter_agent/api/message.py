@@ -42,6 +42,9 @@ async def post_message(
     request: _RequestBody,
     services: Services = Depends(get_services),
 ) -> AgentResponse | JSONResponse:
+    if services.chat is not None and services.chat.manages(request.session_id):
+        raise ApiError(409, "managed_conversation_requires_chat_api",
+                       "Dùng API conversation để lưu hội thoại và điều phối người phụ trách.")
     try:
         result = await services.runtime.run(AgentRequest.model_validate(request.model_dump()))
     except ConnectionError:

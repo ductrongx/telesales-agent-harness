@@ -36,7 +36,6 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         # the text without the source range would leave blocks marked folded and gone.
         "conversation_summary": "", "summary_meta": None,
         "quote_snapshot": None, "cart": [],
-        "handoff": {"status": "none", "reason": None, "ticket_ref": None},
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
                      if m.id and m.id not in keep_ids],

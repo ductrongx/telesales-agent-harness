@@ -1,84 +1,53 @@
-"""Per-conversation state and stable request snapshots for the UI."""
-
+"""Small UI state helpers; the backend owns conversations and message receipts."""
 from __future__ import annotations
 
-from copy import deepcopy
-from dataclasses import dataclass, field
 from uuid import uuid4
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest, AgentResponse
-from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 
-@dataclass
-class Conversation:
-    id: str
-    label: str
-
-    channel: str
-    call_date: str
-    identifiers: dict = field(repr=False)
-    messages: list[dict] = field(default_factory=list)
-    pending: dict | None = field(default=None, repr=False)
-    status: str = "ready"
-    error_code: str | None = None
-    error_message: str | None = None
-    vault: PIIVault = field(default_factory=PIIVault, repr=False)
-    _finished_turns: set[str] = field(default_factory=set, repr=False)
+def new_message(content: str) -> dict:
+    content = content.strip()
+    if not content or len(content) > 16000:
+        raise ValueError("Message must contain 1–16000 characters")
+    return {"client_message_id": str(uuid4()), "content": content}
 
 
-def create_conversation(channel: str, call_date: str, identifiers: dict) -> Conversation:
-    conversation_id = str(uuid4())
-    conversation = Conversation(conversation_id, "Phiên mới", channel, call_date, deepcopy(identifiers))
-    for kind, value in conversation.identifiers.items():
-        if isinstance(value, str) and value:
-            conversation.vault.token(value, {"phone": "PHONE", "fb_id": "FB", "zalo_id": "ZALO"}.get(kind, "PRIVATE"))
-    return conversation
+def merge_messages(existing: list[dict], incoming: list[dict]) -> list[dict]:
+    rows = {row["id"]: row for row in existing}
+    rows.update({row["id"]: row for row in incoming})
+    return sorted(rows.values(), key=lambda row: row["sequence"])
 
 
-def prepare_turn(conversation: Conversation, text: str) -> dict:
-    if conversation.pending is not None:
-        raise RuntimeError("A turn is already pending; retry it before submitting another.")
-    request = AgentRequest(
-        session_id=conversation.id, turn_id=str(uuid4()), message=text,
-        channel=conversation.channel, call_date=conversation.call_date,
-        identifiers=deepcopy(conversation.identifiers),
-    )
-    snapshot = request.model_dump(mode="json")
-    conversation.pending = deepcopy(snapshot)
-    conversation.messages.append({"role": "user", "text": conversation.vault.redact(text), "source": "API"})
-    conversation.status, conversation.error_code, conversation.error_message = "pending", None, None
-    return deepcopy(snapshot)
+def receipt_final(result) -> bool:
+    """Only a definitive, protocol-consistent receipt may release a pending send."""
+    data = result.data
+    if not isinstance(data, dict) or not isinstance(data.get("message"), dict):
+        return False
+    status = data.get("status")
+    code = result.status_code
+    if status in {"completed", "queued", "staff_owned", "closed"}:
+        return code is not None and 200 <= code < 300
+    if status == "failed":
+        return code == 502
+    if status == "interrupted":
+        return code == 409
+    return False
 
 
-def finish_turn(conversation: Conversation, result) -> None:
-    """Commit a validated definitive response or retain a transport-failed payload."""
-    if conversation.pending is None:
-        return
-    data = getattr(result, "data", None)
-    if not isinstance(data, dict):
-        conversation.status = "unavailable"
-        conversation.error_code = getattr(result, "error_code", None) or "service_unavailable"
-        conversation.error_message = getattr(result, "error_message", None) or "Không kết nối được dịch vụ."
-        return
-    try:
-        response = AgentResponse.model_validate(data)
-    except (TypeError, ValueError):
-        conversation.status = "unavailable"
-        conversation.error_code = "malformed_response"
-        conversation.error_message = "Phản hồi từ API không đúng contract."
-        return
-    if response.session_id != conversation.pending["session_id"] or response.turn_id != conversation.pending["turn_id"]:
-        conversation.status = "unavailable"
-        conversation.error_code = "malformed_response"
-        conversation.error_message = "Phản hồi từ API không khớp phiên hoặc lượt gửi."
-        return
-    turn_id = response.turn_id
-    if turn_id not in conversation._finished_turns:
-        conversation._finished_turns.add(turn_id)
-        if response.status == "completed" and response.reply:
-            conversation.messages.append({"role": "assistant", "text": conversation.vault.redact(response.reply), "source": "API"})
-    conversation.status = response.status
-    conversation.error_code = response.error.code if response.error else None
-    conversation.error_message = getattr(result, "error_message", None) if response.error else None
-    conversation.identifiers.clear()
-    conversation.pending = None
+def refresh_messages(client, conversation_id: str, existing: list[dict]) -> tuple[list[dict], str | None]:
+    """Fetch only new rows, exhausting pages; never drop cached rows on a poll error."""
+    rows = list(existing)
+    cursor = max((row["sequence"] for row in rows), default=0)
+    while True:
+        result = client.messages(conversation_id, after_sequence=cursor, limit=100)
+        if not result.ok:
+            return rows, result.error_message or "Chưa cập nhật được lịch sử."
+        page = result.data["messages"]
+        if not page:
+            return rows, None
+        next_cursor = max(row["sequence"] for row in page)
+        if next_cursor <= cursor:
+            return rows, "Lịch sử chưa đúng thứ tự. Dữ liệu đã tải vẫn được giữ lại."
+        rows = merge_messages(rows, page)
+        cursor = next_cursor
+        if len(page) < 100:
+            return rows, None

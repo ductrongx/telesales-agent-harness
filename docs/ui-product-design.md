@@ -1,6 +1,6 @@
 # Thiết kế UI sản phẩm hoàn chỉnh — SudoCode Contact Center
 
-> Bản thiết kế đích để demo dự án khi backend hoàn thành. Không phải báo cáo tính năng đang chạy; thay đổi này không sửa app Streamlit hoặc triển khai backend. Nội dung/số tiền trong mockup là tình huống minh hoạ theo đề, không phải kết quả thực thi hay số đo.
+> UI Streamlit hiện đã nối chat API vận hành: workspace telesale ở `/`, trang mô phỏng khách riêng `/khach-hang`, và `/hieu-qua` cho report/ước lượng/demo. Các SVG bên dưới là mockup thiết kế lịch sử, không phải số đo hay dữ liệu vận hành. Các phần chưa có backend được nêu tại §8, không giả thành đã hoàn thành.
 
 ## 1. Quyết định sản phẩm
 
@@ -10,9 +10,9 @@ Căn cứ: đề gốc C.1/C.2 yêu cầu bộ nhớ, nhận diện và tiếp n
 
 Hai không gian tách biệt:
 - **Màn khách:** một đường dẫn/cửa sổ riêng để hỏi và nhận tư vấn, không có menu telesale hay cấu hình kỹ thuật.
-- **Workspace nội bộ:** cho telesale/người trình bày, điều hướng ngang Hội thoại / Ghi âm; kết quả đánh giá mở từ tiện ích Kết quả demo. Hồ sơ và lịch sử là ngữ cảnh của khách đang chọn, không phải các trang rời.
+- **Workspace nội bộ:** inbox giám sát / hội thoại / context; nhận case backend, nhắn staff và đóng phiên. `/hieu-qua` tách vận hành thật, báo cáo BTC upload và giả định kinh doanh.
 
-Giữ ba màn nghiệp vụ: khách, telesale, ghi âm. Bảng kết quả/feedback là panel trong workspace; không mở rộng thành dashboard vận hành M2. Tách view trong demo không đồng nghĩa đã có authentication/authorization production.
+Trang ghi âm offline giữ trong tiện ích nội bộ, không đưa tab Call chưa có backend vào trang khách. Tách view không đồng nghĩa có auth production; mã sale chỉ ghi nhận thao tác.
 
 ## 2. Hình thức và điều hướng
 
@@ -21,8 +21,8 @@ Giữ ba màn nghiệp vụ: khách, telesale, ghi âm. Bảng kết quả/feedb
 - Nền trung tính sáng, panel trắng, chữ slate tương phản cao, một màu nhấn xanh cho hành động chính. Tránh gradient/hero quảng cáo và thẻ KPI không phục vụ công việc.
 - Nhịp khoảng cách 8 px; body 16 px, heading 24–28 px, chú thích tối thiểu 13–14 px; nút chính cao khoảng 44 px, focus rõ, trạng thái không chỉ dựa vào màu.
 - Nhãn người dùng: Cuộc hội thoại, Khách quay lại, Giá đã báo, Chờ tiếp nhận. Session ID, tool call, token map và JSON không chiếm giao diện mặc định.
-- Desktop: workspace ba vùng danh sách / hội thoại + brief / bộ nhớ. Tablet: bộ nhớ mở bằng panel. Mobile: hội thoại trước, Hồ sơ/Lịch sử mở bằng drawer; không ép ba cột nhỏ vào một hàng.
-- Chế độ trình bày có cấu hình riêng ngoài màn khách; bản dùng thật không có dữ liệu fixture tự xuất hiện khi lỗi.
+- Desktop: workspace ba vùng inbox / hội thoại / context. Tablet context xuống dưới; mobile xếp dọc và ưu tiên hội thoại đang chọn, không ép ba cột nhỏ vào một hàng.
+- Dữ liệu qua API thật, polling GET 3 giây; không còn local mock handoff hoặc fallback fixture khi backend lỗi.
 
 ## 3. Màn khách hàng
 
@@ -112,6 +112,20 @@ Không cần giấu thao tác giả lập ngày/kênh trong demo nhưng chúng n
 
 ## 8. Ranh giới với repo hiện tại
 
-Thiết kế mô tả sản phẩm khi hoàn thành, không giới hạn ở hai endpoint hiện có. Khi hiện thực, chức năng chưa có backend vẫn phải được khóa/báo chưa sẵn sàng, không nối fixture thành dữ liệu thật. Cần hợp đồng backend thực cho Call Brief/profile/timeline, lifecycle phiên, handoff/tin nhắn nhân viên, tạo đơn, feedback/đánh giá và audio trước khi các thao tác tương ứng hoạt động.
+UI hiện thực bằng Streamlit tùy biến, dùng `GET/POST /conversations`, history,
+staff context, accept, staff message và close hiện có. Không gọi agent trực tiếp,
+không sửa prompt/runtime/eval, không tự ghi DB hoặc thay đổi owner local.
 
-Có thể triển khai thiết kế bằng Streamlit đã tuỳ biến hoặc frontend web khác; quyết định đổi framework không nằm trong bản thiết kế này. Streamlit chỉ là phương tiện dựng UI, không phải cấu trúc sản phẩm bắt buộc. Bất kể framework: không để Deploy, thanh dev, raw IDs hoặc radio API/Mock chiếm màn sản phẩm.
+Producer tạo brief/công bố state handoff do phần agent triển khai riêng. UI chỉ
+đọc case thật: chưa có producer thì không tự tạo hàng chờ. Profile/timeline chỉ
+hiện khi memory bật và identity đã resolve; chưa có luồng pre-call brief trước
+identity. Outcome/feedback CRM, live voice và ASR thành công chưa có backend,
+không trình bày mockup đích thành tính năng đang hoạt động.
+
+Tính sáng tạo ngoài luồng tối thiểu: cùng một phiên xuyên AI–người với state
+journey rõ; context nhấn việc cần xác nhận và giá lịch sử; báo cáo BTC whitelist;
+mô hình năng lực có độ nhạy, giả định và chi phí, không dùng TSR giả doanh thu.
+Các CTA nhận/gửi/đóng đều gọi API, điều khiển demo không điền trạng thái giả.
+
+Đã kiểm chứng bằng browser hai vai trên backend runtime/SQLite/CRM thật, model
+kịch bản và fixture state handoff; xem lệnh chạy, phạm vi smoke và giới hạn trong README.

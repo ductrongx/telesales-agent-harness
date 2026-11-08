@@ -54,7 +54,6 @@ def state(*, session_id="sess-001", turn_id="turn3", resolved=True,
         "confirmed_slots": confirmed_slots or {},
         "pending_items": [dict(item) for item in pending_items],
         "profile_update": None, "cart": [], "quote_snapshot": None,
-        "handoff": {"status": "none", "reason": None, "ticket_ref": None},
         "tool_calls": [], "turn_results": {},
     }
 

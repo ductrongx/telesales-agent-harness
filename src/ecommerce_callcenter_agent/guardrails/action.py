@@ -10,7 +10,6 @@ MAX_TOOL_ROUNDS = 4
 CONTROL_ROUTES = {
     "route_identity": "identity",
     "route_retrieval": "retrieval",
-    "route_handoff": "handoff",
 }
 
 

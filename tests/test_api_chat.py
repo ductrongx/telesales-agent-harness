@@ -1,0 +1,300 @@
+"""Persistent chat API integration coverage."""
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+import tempfile
+import unittest
+
+import httpx
+
+from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.api.app import create_app
+from ecommerce_callcenter_agent.api.services import Services
+from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.chat.service import ChatService
+from ecommerce_callcenter_agent.chat.store import ChatStore
+from tests.test_harness import BlockingClient, ScriptedClient
+
+
+class ApiChatTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        store = ChatStore(Path(self.temp.name) / "chat.sqlite3")
+        store.migrate()
+        self.model = ScriptedClient("agent answer", "later answer", "third answer")
+        self.runtime = AgentRuntime(self.model)
+        self.chat = ChatService(store, self.runtime)
+
+        @asynccontextmanager
+        async def services(settings):
+            try:
+                yield Services(runtime=self.runtime, chat=self.chat)
+            finally:
+                store.close()
+
+        self.app = create_app(Settings(), service_factory=services)
+        self.lifespan = self.app.router.lifespan_context(self.app)
+        await self.lifespan.__aenter__()
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
+        response = await self.http.post("/conversations", json={"channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}})
+        self.assertEqual(response.status_code, 201)
+        self.conversation = response.json()["conversation"]
+
+    async def asyncTearDown(self):
+        await self.http.aclose()
+        await self.lifespan.__aexit__(None, None, None)
+        self.temp.cleanup()
+
+    async def test_no_auth_strict_creation_and_message_retries(self):
+        self.assertNotIn("access_token", self.conversation)
+        self.assertNotIn("identifiers", self.conversation)
+        self.assertEqual((await self.http.get(f"/conversations/{self.conversation['id']}")).status_code, 200)
+        response = await self.http.post("/conversations", json={"channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}, "owner": "staff"})
+        self.assertEqual(response.status_code, 422)
+        path = f"/conversations/{self.conversation['id']}/messages"
+        body = {"client_message_id": "turn-1", "content": "hello"}
+        first = await self.http.post(path, json=body)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["message"]["content"], "hello")
+        self.assertEqual((await self.runtime.session_state(self.conversation["id"]))["session_id"],
+                         self.conversation["id"])
+        self.assertEqual((await self.http.post(path, json=body)).json(), first.json())
+        self.assertEqual((await self.http.post(path, json={**body, "content": "changed"})).status_code, 409)
+        messages = await self.http.get(f"/conversations/{self.conversation['id']}/messages")
+        self.assertEqual([m["sender_type"] for m in messages.json()["messages"]], ["customer", "agent"])
+
+    async def test_staff_assignment_exchange_without_llm_and_close(self):
+        handoff = self.chat.store.start_handoff(self.conversation["id"], turn_id="handoff-turn", call_id="call-1", brief={"conversation_summary": "Customer requested staff."}, provider="test")
+        self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="ticket-1")
+        accepted = await self.http.post(f"/staff/handoffs/{handoff['id']}/accept", json={"staff_id": "staff-1"})
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual((await self.http.post(f"/staff/handoffs/{handoff['id']}/accept", json={"staff_id": "staff-1"})).status_code, 200)
+        self.assertEqual((await self.http.post(f"/staff/handoffs/{handoff['id']}/accept", json={"staff_id": "staff-2"})).status_code, 409)
+        before = len(self.model.histories)
+        sale = await self.http.post(f"/conversations/{self.conversation['id']}/messages", json={"client_message_id": "sale-turn", "content": "I want to buy"})
+        self.assertEqual(sale.json()["status"], "staff_owned")
+        reply = await self.http.post(f"/staff/conversations/{self.conversation['id']}/messages", json={"staff_id": "staff-1", "client_message_id": "staff-turn", "content": "How can I help?"})
+        self.assertEqual(reply.json()["status"], "completed")
+        self.assertEqual(len(self.model.histories), before)
+        self.assertEqual((await self.http.post(f"/conversations/{self.conversation['id']}/close")).status_code, 200)
+        self.assertEqual((await self.http.post(f"/conversations/{self.conversation['id']}/messages", json={"client_message_id": "closed", "content": "again"})).status_code, 409)
+
+    async def test_managed_conversation_legacy_endpoint_blocked(self):
+        response = await self.http.post("/agent/message", json={"session_id": self.conversation["id"], "turn_id": "legacy", "message": "bypass", "channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "managed_conversation_requires_chat_api")
+
+    async def test_agent_failure_keeps_customer_message_without_fake_reply(self):
+        self.model.results = iter([RuntimeError("private provider detail")])
+        response = await self.http.post(f"/conversations/{self.conversation['id']}/messages", json={"client_message_id": "failure-turn", "content": "please help"})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["status"], "failed")
+        self.assertIsNone(response.json()["agent_message"])
+        self.assertEqual(response.json()["message"]["content"], "please help")
+        self.assertNotIn("private provider detail", response.text)
+        history = await self.http.get(f"/conversations/{self.conversation['id']}/messages")
+        self.assertEqual([m["sender_type"] for m in history.json()["messages"]], ["customer"])
+
+    async def test_receipt_and_messages_survive_runtime_restart(self):
+        path = f"/conversations/{self.conversation['id']}/messages"
+        body = {"client_message_id": "persisted-turn", "content": "remember this"}
+        original = await self.http.post(path, json=body)
+        path_on_disk = self.chat.store.path
+        await self.http.aclose()
+        await self.lifespan.__aexit__(None, None, None)
+        restored_model = ScriptedClient("must not be used")
+        store = ChatStore(path_on_disk)
+        store.migrate()
+        restored_runtime = AgentRuntime(restored_model)
+        restored_chat = ChatService(store, restored_runtime)
+
+        @asynccontextmanager
+        async def restored_services(settings):
+            try:
+                yield Services(runtime=restored_runtime, chat=restored_chat)
+            finally:
+                store.close()
+
+        self.app = create_app(Settings(), service_factory=restored_services)
+        self.lifespan = self.app.router.lifespan_context(self.app)
+        await self.lifespan.__aenter__()
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
+        self.assertEqual((await self.http.post(path, json=body)).json(), original.json())
+        messages = await self.http.get(f"/conversations/{self.conversation['id']}/messages")
+        self.assertEqual([m["content"] for m in messages.json()["messages"]], ["remember this", "agent answer"])
+        self.assertEqual(restored_model.histories, [])
+        failed = await self.http.post(path, json={"client_message_id": "new-after-restart", "content": "do not lose state"})
+        self.assertEqual(failed.status_code, 502)
+        self.assertEqual(failed.json()["status"], "failed")
+        self.assertEqual(failed.json()["error"]["code"], "runtime_session_unavailable")
+        self.assertEqual(restored_model.histories, [])
+
+    async def test_rejects_bad_dates_whitespace_and_private_ids(self):
+        self.assertEqual((await self.http.post("/conversations", json={"channel": "web_chat", "call_date": "2026-02-30", "identifiers": {}})).status_code, 422)
+        self.assertEqual((await self.http.post("/conversations", json={"channel": "unknown", "call_date": "2026-10-20", "identifiers": {}})).status_code, 422)
+        self.assertEqual((await self.http.post(f"/conversations/{self.conversation['id']}/messages", json={"client_message_id": "space-turn", "content": "   "})).status_code, 422)
+        private_id = await self.http.get("/conversations/0912345678")
+        self.assertEqual(private_id.status_code, 422)
+        self.assertNotIn("0912345678", private_id.text)
+
+    async def test_close_while_agent_runs_keeps_only_customer_message(self):
+        model = BlockingClient("stale agent reply")
+        runtime = AgentRuntime(model)
+        self.app.state.services = Services(runtime, ChatService(self.chat.store, runtime))
+        path = f"/conversations/{self.conversation['id']}"
+        pending = asyncio.create_task(self.http.post(path + "/messages", json={
+            "client_message_id": "inflight-close", "content": "please help"}))
+        try:
+            await asyncio.wait_for(model.started.wait(), timeout=5)
+            closed = await self.http.post(path + "/close")
+            self.assertEqual(closed.json()["status"], "closed")
+        finally:
+            model.release.set()
+            result = await pending
+        self.assertEqual(result.json()["status"], "closed")
+        self.assertIsNone(result.json()["agent_message"])
+        messages = (await self.http.get(path + "/messages")).json()["messages"]
+        self.assertEqual([(row["sender_type"], row["content"]) for row in messages],
+                         [("customer", "please help")])
+
+    async def test_duplicate_inflight_request_runs_agent_once(self):
+        model = BlockingClient("one durable answer")
+        runtime = AgentRuntime(model)
+        self.app.state.services = Services(runtime, ChatService(self.chat.store, runtime))
+        path = f"/conversations/{self.conversation['id']}/messages"
+        body = {"client_message_id": "inflight-retry", "content": "hello"}
+        pending = asyncio.create_task(self.http.post(path, json=body))
+        try:
+            await asyncio.wait_for(model.started.wait(), timeout=5)
+            duplicate = await self.http.post(path, json=body)
+            self.assertEqual(duplicate.status_code, 202)
+            self.assertEqual(duplicate.json()["status"], "processing")
+        finally:
+            model.release.set()
+            result = await pending
+        self.assertEqual(result.json()["agent_message"]["content"], "one durable answer")
+        self.assertEqual((await self.http.post(path, json=body)).json(), result.json())
+        self.assertEqual(model.calls_started, 1)
+
+    async def test_monitoring_routes_validate_filters_and_expose_context(self):
+        sent = await self.http.post(f"/conversations/{self.conversation['id']}/messages",
+                                    json={"client_message_id": "monitor-origin", "content": "hello"})
+        self.assertEqual(sent.status_code, 200)
+        newer = (await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-10-20"})).json()["conversation"]
+        first = (await self.http.get("/conversations", params={"limit": 1})).json()["conversations"]
+        self.assertEqual([row["id"] for row in first], [newer["id"]])
+        second = (await self.http.get("/conversations", params={
+            "before_id": newer["id"], "owner_type": "agent"})).json()["conversations"]
+        self.assertEqual([row["id"] for row in second], [self.conversation["id"]])
+        self.assertEqual(second[0]["last_message"]["content"], "agent answer")
+        filtered = await self.http.get("/conversations", params={"owner_type": "queue"})
+        self.assertEqual(filtered.json()["conversations"], [])
+        for params in ({"owner_type": "robot"}, {"status": "pending"}, {"limit": "0"},
+                       {"limit": "101"}, {"before_id": "0912345678"}):
+            self.assertEqual((await self.http.get("/conversations", params=params)).status_code, 422)
+        context = await self.http.get(
+            f"/staff/conversations/{self.conversation['id']}/context")
+        self.assertEqual(context.status_code, 200)
+        self.assertEqual(context.json()["conversation"]["id"], self.conversation["id"])
+        self.assertEqual(context.json()["identity"], {"status": "unresolved", "customer_ref": None})
+        self.assertEqual(context.json()["memory"], {"status": "disabled", "data": None})
+
+    async def test_explicit_checkpoint_handoff_is_consumed_and_staff_owned(self):
+        conversation_id = self.conversation["id"]
+        path = f"/conversations/{conversation_id}/messages"
+        sent = await self.http.post(path, json={
+            "client_message_id": "producer-origin", "content": "Please connect me to staff",
+        })
+        self.assertEqual(sent.status_code, 200)
+        config = {"configurable": {"thread_id": conversation_id}}
+        state = (await self.runtime.graph.aget_state(config)).values
+        brief = {"conversation_summary": "Customer requested staff assistance.",
+                 "next_action": "Review the customer's request."}
+        await self.runtime.graph.aupdate_state(config, {
+            "handoff_brief": brief, "handoff_status": "queued",
+            "handoff_ticket_id": "HT-test", "handoff_turn_id": state["turn_id"],
+        }, as_node="orchestrator")
+
+        # The fixture publishes producer output explicitly; production producer logic is
+        # intentionally outside this test and implementation slice.
+        view = await self.http.get(f"/conversations/{conversation_id}")
+        self.assertEqual(view.status_code, 200)
+        self.assertEqual(view.json()["handoff_status"], "queued")
+        cases = await self.http.get("/staff/handoffs")
+        case = next(row for row in cases.json()["handoffs"]
+                    if row["conversation_id"] == conversation_id)
+        self.assertEqual(case["external_ticket_id"], "HT-test")
+        self.assertEqual(case["brief_snapshot"], brief)
+        context = await self.http.get(f"/staff/conversations/{conversation_id}/context")
+        self.assertEqual(context.json()["handoff"]["id"], case["id"])
+        calls_before = len(self.model.histories)
+        pending = await self.http.post(path, json={
+            "client_message_id": "while-queued", "content": "Waiting for a person."})
+        self.assertEqual(pending.json()["status"], "queued")
+        self.assertEqual(len(self.model.histories), calls_before)
+        await self.http.get(f"/conversations/{conversation_id}")
+        self.assertEqual([event["type"] for event in self.chat.store.list_events(conversation_id)].count(
+            "handoff.queued"), 1)
+
+        accepted = await self.http.post(
+            f"/staff/handoffs/{case['id']}/accept", json={"staff_id": "staff-state"})
+        self.assertEqual(accepted.status_code, 200)
+        accepted_again = await self.http.post(
+            f"/staff/handoffs/{case['id']}/accept", json={"staff_id": "staff-state"})
+        self.assertEqual(accepted_again.json(), accepted.json())
+        state = (await self.runtime.graph.aget_state(config)).values
+        self.assertEqual(state["owner"], "staff")
+        self.assertEqual(state["assigned_staff_id"], "staff-state")
+        self.assertEqual(state["handoff_status"], "accepted")
+        self.assertEqual(state["handoff_brief"], brief)
+
+        calls_before = len(self.model.histories)
+        queued_message = await self.http.post(path, json={
+            "client_message_id": "pending-staff", "content": "Another customer message",
+        })
+        self.assertEqual(queued_message.json()["status"], "staff_owned")
+        self.assertEqual(len(self.model.histories), calls_before)
+        messages = (await self.http.get(f"/conversations/{conversation_id}/messages")).json()["messages"]
+        self.assertEqual(messages[-1]["content"], "Another customer message")
+        monitor = await self.http.get("/conversations", params={"owner_type": "staff", "staff_id": "staff-state"})
+        self.assertEqual(monitor.status_code, 200)
+        self.assertIn(conversation_id, [row["id"] for row in monitor.json()["conversations"]])
+
+    async def test_malformed_queued_checkpoint_cannot_claim_conversation(self):
+        conversation_id = self.conversation["id"]
+        await self.http.post(f"/conversations/{conversation_id}/messages", json={
+            "client_message_id": "malformed-origin", "content": "Please connect me to staff",
+        })
+        config = {"configurable": {"thread_id": conversation_id}}
+        state = (await self.runtime.graph.aget_state(config)).values
+        await self.runtime.graph.aupdate_state(config, {
+            "handoff_brief": {"conversation_summary": "Incomplete producer result"},
+            "handoff_status": "queued", "handoff_ticket_id": None,
+            "handoff_turn_id": state["turn_id"],
+        }, as_node="orchestrator")
+        response = await self.http.get(f"/conversations/{conversation_id}")
+        self.assertEqual(response.status_code, 409)
+        cases = await self.http.get("/staff/handoffs")
+        self.assertFalse(any(row["conversation_id"] == conversation_id
+                             for row in cases.json()["handoffs"]))
+
+    async def test_trace_only_tool_call_does_not_create_handoff(self):
+        conversation_id = self.conversation["id"]
+        await self.http.post(f"/conversations/{conversation_id}/messages", json={
+            "client_message_id": "trace-only-origin", "content": "I need help",
+        })
+        config = {"configurable": {"thread_id": conversation_id}}
+        await self.runtime.graph.aupdate_state(config, {
+            "tool_calls": [{"name": "handoff.transfer",
+                            "args": {"brief": {"conversation_summary": "trace"}},
+                            "result": {"ticket_id": "HT-trace", "status": "queued"}}],
+        }, as_node="orchestrator")
+        view = await self.http.get(f"/conversations/{conversation_id}")
+        self.assertEqual(view.status_code, 200)
+        self.assertEqual(view.json()["handoff_status"], "none")
+        cases = await self.http.get("/staff/handoffs")
+        self.assertFalse(any(row["conversation_id"] == conversation_id
+                             for row in cases.json()["handoffs"]))
+
+ 

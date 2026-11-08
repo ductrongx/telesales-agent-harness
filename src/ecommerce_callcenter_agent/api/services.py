@@ -7,6 +7,8 @@ import litellm
 
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.chat.service import ChatService
+from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
@@ -14,6 +16,7 @@ from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 @dataclass
 class Services:
     runtime: AgentRuntime
+    chat: ChatService | None = None
 
 
 @asynccontextmanager
@@ -42,6 +45,12 @@ async def open_services(settings: Settings):
             store = resources.enter_context(SqliteMemoryStore(settings.memory_db))
             store.migrate()
             memory = MemoryServices(store=store)
-        yield Services(AgentRuntime(client, model=settings.model, crm_client=crm,
-                                    rag_client=rag,
-                                    memory=memory, turn_timeout=settings.agent_timeout))
+        runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
+                               memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout)
+        chat = None
+        if settings.chat_db is not None:
+            chat_store = resources.enter_context(ChatStore(settings.chat_db))
+            chat_store.migrate()
+            chat_store.recover_interrupted()
+            chat = ChatService(chat_store, runtime, memory=memory)
+        yield Services(runtime=runtime, chat=chat)

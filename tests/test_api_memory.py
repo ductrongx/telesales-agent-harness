@@ -26,6 +26,54 @@ def payload(session, message, call_date="2026-10-15"):
 
 
 class ApiMemoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_staff_context_uses_verified_customer_not_brief_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(chat_db=Path(directory) / "chat.sqlite3",
+                                memory_db=Path(directory) / "memory.sqlite3", agent_timeout=30)
+            model = Speaking("Dạ em ghi nhận phòng 37 mét vuông.", entity={
+                "name": "room_area_m2", "value": 37, "source_text": "phòng em 37 mét vuông"})
+            with patch("ecommerce_callcenter_agent.api.services.LLMClient", return_value=model):
+                app = create_app(settings)
+                async with app.router.lifespan_context(app):
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                                 base_url="http://api") as http:
+                        created = await http.post("/conversations", json={
+                            "channel": "hotline", "call_date": "2026-10-15",
+                            "identifiers": payload("unused", "unused")["identifiers"]})
+                        conversation_id = created.json()["conversation"]["id"]
+                        sent = await http.post(f"/conversations/{conversation_id}/messages", json={
+                            "client_message_id": "context-origin", "content": "phòng em 37 mét vuông"})
+                        self.assertEqual(sent.status_code, 200)
+                        # An explicit producer input; it must not select a different
+                        # customer's memory even when a brief names that customer.
+                        await app.state.services.runtime.graph.aupdate_state(
+                            {"configurable": {"thread_id": conversation_id}}, {
+                                "handoff_status": "queued", "handoff_turn_id": "context-origin",
+                                "handoff_ticket_id": "HT-context",
+                                "handoff_brief": {"customer_id": "C002",
+                                                  "conversation_summary": "Staff requested."},
+                            }, as_node="orchestrator")
+                        context = (await http.get(
+                            f"/staff/conversations/{conversation_id}/context")).json()
+                        self.assertEqual(context["identity"]["customer_ref"], "C001")
+                        self.assertEqual(context["memory"]["status"], "available")
+                        self.assertEqual(
+                            context["memory"]["data"]["profile"]["data"]["room_area_m2"]["value"], 37)
+
+            with patch("ecommerce_callcenter_agent.api.services.LLMClient",
+                       return_value=Speaking("must not run")):
+                app = create_app(settings)
+                async with app.router.lifespan_context(app):
+                    self.assertEqual(await app.state.services.runtime.session_state(conversation_id), {})
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                                 base_url="http://api") as http:
+                        context = (await http.get(
+                            f"/staff/conversations/{conversation_id}/context")).json()
+                        self.assertEqual(context["identity"]["customer_ref"], "C001")
+                        self.assertEqual(context["handoff"]["external_ticket_id"], "HT-context")
+                        self.assertEqual(
+                            context["memory"]["data"]["profile"]["data"]["room_area_m2"]["value"], 37)
+
     async def test_memory_survives_restart_but_graph_history_does_not_and_baseline_stays_off(self):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(memory_db=Path(directory) / "nested/memory.sqlite3", agent_timeout=30)

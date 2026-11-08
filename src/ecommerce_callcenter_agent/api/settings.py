@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
 
@@ -23,16 +23,26 @@ class Settings(BaseModel):
     model_config_path: Path = DEFAULT_CONFIG_PATH
     mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
     memory_db: Path | None = None
+    chat_db: Path | None = None
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
     upload_max_bytes: int = 10_485_760
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
 
-    @field_validator("memory_db", mode="before")
+    @field_validator("memory_db", "chat_db", mode="before")
     @classmethod
-    def optional_memory_path(cls, value):
+    def optional_database_path(cls, value):
         return value.strip() or None if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def separate_chat_and_memory(self):
+        if (self.chat_db is not None and self.memory_db is not None
+                and (self.chat_db.resolve() == self.memory_db.resolve()
+                     or (self.chat_db.exists() and self.memory_db.exists()
+                         and self.chat_db.samefile(self.memory_db)))):
+            raise ValueError("Chat and memory require separate database files")
+        return self
 
     @field_validator("host", "model")
     @classmethod
@@ -80,6 +90,7 @@ class Settings(BaseModel):
             ("host", "API_HOST"), ("port", "API_PORT"), ("model", "API_MODEL"),
             ("model_config_path", "API_MODEL_CONFIG"), ("mcp_config_path", "API_MCP_CONFIG"),
             ("memory_db", "API_MEMORY_DB"),
+            ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
             ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
         )

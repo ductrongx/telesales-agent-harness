@@ -1,33 +1,40 @@
-"""Synchronous, privacy-safe transport for the contact-center UI."""
-
+"""HTTP-only transport for operational chat; provider diagnostics never reach the UI."""
 from __future__ import annotations
 
 import json
 import math
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
-from pydantic import ValidationError
 
-from ecommerce_callcenter_agent.agent.contracts import AgentResponse
+from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
 
 
 _SAFE_MESSAGES = {
     "backend_unavailable": "Dịch vụ chưa sẵn sàng.",
+    "chat_not_configured": "Backend chưa bật lưu hội thoại. Cấu hình API_CHAT_DB rồi khởi động lại backend.",
     "audio_pipeline_unavailable": "Xử lý âm thanh chưa khả dụng.",
-    "validation_error": "Yêu cầu không hợp lệ.",
-    "http_error": "Yêu cầu không thể được xử lý.",
-    "internal_error": "Đã xảy ra lỗi nội bộ.",
-    "turn_conflict": "Mã lượt đã được dùng với nội dung khác. Tạo lượt mới hoặc kiểm tra phiên.",
-    "turn_timeout": "Agent hết thời gian xử lý. Lượt thất bại đã được ghi nhận; có thể gửi lượt mới.",
-    "execution_error": "Agent không hoàn thành được lượt xử lý. Không có phản hồi thành công.",
-    "backend_error": "Backend không xử lý được yêu cầu.",
-    "backend_timeout": "Backend không phản hồi kịp thời.",
-    "request_too_large": "Dữ liệu gửi vượt giới hạn dung lượng của API.",
+    "validation_error": "Thông tin chưa hợp lệ. Kiểm tra nội dung và thông tin phiên.",
+    "internal_error": "Đã xảy ra lỗi nội bộ. Không có kết quả thành công để hiển thị.",
+    "message_conflict": "Mã tin nhắn đã được dùng với nội dung khác.",
+    "conversation_closed": "Phiên đã kết thúc. Hãy bắt đầu cuộc tư vấn mới.",
+    "conversation_not_found": "Không tìm thấy phiên này. Phiên có thể thuộc một backend khác.",
+    "handoff_not_found": "Không tìm thấy yêu cầu bàn giao.",
+    "handoff_already_assigned": "Một nhân viên khác đã nhận phiên này. Danh sách sẽ được cập nhật.",
+    "staff_not_assigned": "Bạn chưa được phân công phiên này. Hãy nhận phiên trước khi gửi tin.",
+    "handoff_conflict": "Trạng thái bàn giao đã thay đổi. Vui lòng tải lại phiên.",
+    "invalid_handoff_state": "Dữ liệu bàn giao chưa hợp lệ; chưa thể xác nhận chuyển nhân viên.",
+    "turn_timeout": "Trợ lý chưa hoàn thành lượt này trong thời gian cho phép.",
+    "execution_error": "Trợ lý chưa hoàn thành lượt này. Tin khách vẫn được lưu.",
+    "backend_error": "Chưa xử lý được yêu cầu. Không coi đây là kết quả thành công.",
+    "runtime_session_unavailable": "Backend đã khởi động lại và mất ngữ cảnh AI của phiên. Kết thúc phiên này và tạo phiên mới.",
+    "turn_interrupted": "Lượt xử lý đã bị gián đoạn. Không tự chạy lại giao dịch.",
+    "request_too_large": "Dữ liệu vượt giới hạn dung lượng của API.",
     "upload_too_large": "Tệp vượt giới hạn dung lượng của API.",
 }
+_RECEIPT_STATUSES = {"processing", "completed", "queued", "staff_owned", "closed", "failed", "interrupted"}
 
 
 @dataclass(frozen=True)
@@ -47,86 +54,157 @@ class ApiClient:
     def __init__(self, base_url: str, timeout: float) -> None:
         try:
             parsed = urlsplit(base_url)
-            valid_url = (parsed.scheme in ("http", "https") and bool(parsed.hostname)
-                         and parsed.username is None and parsed.password is None
-                         and not parsed.query and not parsed.fragment)
+            valid = (parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+                     and parsed.username is None and parsed.password is None
+                     and not parsed.query and not parsed.fragment)
             if parsed.port is not None and not 1 <= parsed.port <= 65535:
-                valid_url = False
+                valid = False
             numeric_timeout = float(timeout)
         except (TypeError, ValueError):
-            valid_url, numeric_timeout = False, 0.0
-        if not valid_url or not math.isfinite(numeric_timeout) or numeric_timeout <= 0:
-            raise ValueError("Invalid API client configuration.")
+            valid, numeric_timeout = False, 0
+        if not valid or not math.isfinite(numeric_timeout) or numeric_timeout <= 0:
+            raise ValueError("Invalid UI API configuration")
         self._base_url = base_url.rstrip("/")
-        self._timeout = min(numeric_timeout, 300.0)
+        self._timeout = min(numeric_timeout, 300)
 
     @staticmethod
-    def _safe_message(code: str, fallback: str) -> str:
-        return _SAFE_MESSAGES.get(code, fallback)
-
-    def message(self, payload: dict) -> ApiResult:
-        try:
-            response = httpx.post(f"{self._base_url}/agent/message", json=payload,
-                                  timeout=self._timeout, follow_redirects=False)
-        except httpx.TimeoutException:
-            return ApiResult(None, None, "request_timeout", "Hết thời gian chờ API. Có thể thử lại cùng lượt.", True)
-        except (httpx.RequestError, httpx.InvalidURL):
-            return ApiResult(None, None, "network_error", "Không kết nối được backend. Kiểm tra server và cấu hình API.", True)
-        body = self._json_object(response)
-        if body is not None:
-            try:
-                result = AgentResponse.model_validate(body)
-            except (ValidationError, TypeError, ValueError):
-                result = None
-            if result is not None:
-                data = result.model_dump(mode="json")
-                if result.status == "failed":
-                    code = result.error.code if result.error else "request_failed"
-                    return ApiResult(response.status_code, data, code,
-                                     self._safe_message(code, "Yêu cầu không thể hoàn thành."), False)
-                if 200 <= response.status_code < 300:
-                    return ApiResult(response.status_code, data, None, None, False)
-                code = result.error.code if result.error else "http_error"
-                fallback = "Yêu cầu không thể được xử lý." if response.status_code < 500 else "Đã xảy ra lỗi nội bộ."
-                return ApiResult(response.status_code, None, code, self._safe_message(code, fallback),
-                                 response.status_code >= 500 or response.status_code in (408, 429))
-        if response.status_code < 200 or response.status_code >= 300:
-            error = body.get("error") if body else None
-            code = error.get("code") if isinstance(error, dict) else None
-            if not isinstance(code, str):
-                code = "http_error" if response.status_code < 500 else "internal_error"
-            fallback = "Yêu cầu không thể được xử lý." if response.status_code < 500 else "Đã xảy ra lỗi nội bộ."
-            return ApiResult(response.status_code, None, code, self._safe_message(code, fallback),
-                             response.status_code >= 500 or response.status_code in (408, 429))
-        return ApiResult(response.status_code, None, "malformed_response", "Phản hồi API không đúng contract.", False)
-
-    def audio(self, data: bytes, filename: str, metadata: dict) -> ApiResult:
-        try:
-            response = httpx.post(
-                f"{self._base_url}/perception/audio",
-                files={"file": (filename, data, "application/octet-stream")},
-                data={"metadata": json.dumps(metadata)},
-                timeout=self._timeout, follow_redirects=False,
-            )
-        except httpx.TimeoutException:
-            return ApiResult(None, None, "request_timeout", "Hết thời gian chờ xử lý tệp.", True)
-        except (httpx.RequestError, httpx.InvalidURL):
-            return ApiResult(None, None, "network_error", "Không kết nối được backend. Kiểm tra server và cấu hình API.", True)
-        body = self._json_object(response)
-        if response.status_code < 200 or response.status_code >= 300:
-            error = body.get("error") if body else None
-            code = error.get("code") if isinstance(error, dict) else None
-            if not isinstance(code, str):
-                code = "http_error" if response.status_code < 500 else "internal_error"
-            fallback = "Yêu cầu không thể được xử lý." if response.status_code < 500 else "Dịch vụ chưa sẵn sàng."
-            return ApiResult(response.status_code, None, code, self._safe_message(code, fallback),
-                             response.status_code >= 500 or response.status_code in (408, 429))
-        return ApiResult(response.status_code, None, "unsupported_response", "Chưa có contract kết quả audio được hỗ trợ.", False)
+    def _id(value: str) -> str:
+        safe_source_id(value)
+        return quote(value, safe="")
 
     @staticmethod
-    def _json_object(response: httpx.Response) -> dict[str, Any] | None:
+    def _malformed(status_code):
+        return ApiResult(status_code, None, "malformed_response",
+                         "Phản hồi chưa đúng dữ liệu của phiên. Không tự gửi lại bằng mã tin mới.", True)
+
+    def _request(self, method: str, path: str, **kwargs) -> ApiResult:
+        try:
+            response = httpx.request(method, self._base_url + path, timeout=self._timeout,
+                                     follow_redirects=False, **kwargs)
+        except httpx.TimeoutException:
+            return ApiResult(None, None, "request_timeout",
+                             "Hết thời gian chờ. Kiểm tra lại cùng tin để tránh tạo giao dịch trùng.", True)
+        except (httpx.RequestError, httpx.InvalidURL):
+            return ApiResult(None, None, "network_error",
+                             "Mất kết nối backend. Lịch sử đã tải và tin đang soạn được giữ lại.", True)
         try:
             body = response.json()
         except (ValueError, UnicodeDecodeError):
-            return None
-        return body if isinstance(body, dict) else None
+            return self._malformed(response.status_code)
+        if not isinstance(body, dict):
+            return self._malformed(response.status_code)
+        if not 200 <= response.status_code < 300:
+            error = body.get("error")
+            code = error.get("code") if isinstance(error, dict) else None
+            if not isinstance(code, str):
+                code = "http_error"
+            message = _SAFE_MESSAGES.get(code, "Không thể hoàn thành yêu cầu lúc này.")
+            # Keep valid failed receipts so callers can distinguish a definitive failure
+            # from a network timeout. Never use the server's free-form error message.
+            receipt = body if body.get("status") in _RECEIPT_STATUSES and isinstance(body.get("message"), dict) else None
+            return ApiResult(response.status_code, receipt, code, message,
+                             receipt is None and (response.status_code >= 500 or response.status_code in {408, 429}))
+        return ApiResult(response.status_code, body, None, None, False)
+
+    def create_conversation(self, *, channel, call_date, identifiers) -> ApiResult:
+        result = self._request("POST", "/conversations", json={
+            "channel": channel, "call_date": call_date, "identifiers": identifiers})
+        if result.ok and not isinstance(result.data.get("conversation"), dict):
+            return self._malformed(result.status_code)
+        return result
+
+    def get_conversation(self, conversation_id) -> ApiResult:
+        result = self._request("GET", f"/conversations/{self._id(conversation_id)}")
+        if result.ok and result.data.get("id") != conversation_id:
+            return self._malformed(result.status_code)
+        return result
+
+    def list_conversations(self, *, owner_type=None, status=None, staff_id=None,
+                           before_id=None, limit=50) -> ApiResult:
+        params = {key: value for key, value in {
+            "owner_type": owner_type, "status": status, "staff_id": staff_id,
+            "before_id": before_id, "limit": limit}.items() if value is not None}
+        result = self._request("GET", "/conversations", params=params)
+        if result.ok and not isinstance(result.data.get("conversations"), list):
+            return self._malformed(result.status_code)
+        return result
+
+    def messages(self, conversation_id, *, after_sequence=0, limit=100) -> ApiResult:
+        result = self._request("GET", f"/conversations/{self._id(conversation_id)}/messages",
+                               params={"after_sequence": after_sequence, "limit": limit})
+        if result.ok:
+            rows = result.data.get("messages")
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or row.get("conversation_id") != conversation_id
+                or not isinstance(row.get("sequence"), int) or isinstance(row.get("sequence"), bool)
+                or not isinstance(row.get("id"), str) or not isinstance(row.get("content"), str)
+                or row.get("sender_type") not in {"customer", "agent", "staff"} for row in rows
+            ):
+                return self._malformed(result.status_code)
+        return result
+
+    def _send(self, path, conversation_id, payload) -> ApiResult:
+        result = self._request("POST", path, json=payload)
+        if result.data is not None:
+            body = result.data
+            message = body.get("message")
+            reply = body.get("agent_message")
+            status = body.get("status")
+            consistent_http = (result.status_code == 502 if status == "failed" else
+                               result.status_code == 409 if status == "interrupted" else
+                               result.status_code == 202 if status == "processing" else result.ok)
+            valid = (consistent_http and status in _RECEIPT_STATUSES and isinstance(message, dict)
+                     and isinstance(message.get("id"), str) and isinstance(message.get("sequence"), int)
+                     and isinstance(message.get("content"), str)
+                     and message.get("conversation_id") == conversation_id
+                     and message.get("client_message_id") == payload.get("client_message_id"))
+            if reply is not None:
+                valid = (valid and status == "completed" and isinstance(reply, dict)
+                         and isinstance(reply.get("id"), str) and isinstance(reply.get("sequence"), int)
+                         and isinstance(reply.get("content"), str)
+                         and reply.get("conversation_id") == conversation_id
+                         and reply.get("in_reply_to") == message.get("id"))
+            if not valid:
+                return self._malformed(result.status_code)
+        return result
+
+    def send_customer(self, conversation_id, payload) -> ApiResult:
+        return self._send(f"/conversations/{self._id(conversation_id)}/messages", conversation_id, payload)
+
+    def send_staff(self, conversation_id, staff_id, payload) -> ApiResult:
+        return self._send(f"/staff/conversations/{self._id(conversation_id)}/messages",
+                          conversation_id, {**payload, "staff_id": staff_id})
+
+    def staff_context(self, conversation_id) -> ApiResult:
+        result = self._request("GET", f"/staff/conversations/{self._id(conversation_id)}/context")
+        if result.ok and (not isinstance(result.data.get("conversation"), dict)
+                          or result.data["conversation"].get("id") != conversation_id):
+            return self._malformed(result.status_code)
+        return result
+
+    def list_handoffs(self, *, status="queued", staff_id=None, after=0, limit=50) -> ApiResult:
+        params = {"status": status, "after": after, "limit": limit}
+        if staff_id is not None:
+            params["staff_id"] = staff_id
+        result = self._request("GET", "/staff/handoffs", params=params)
+        if result.ok and not isinstance(result.data.get("handoffs"), list):
+            return self._malformed(result.status_code)
+        return result
+
+    def get_handoff(self, handoff_id) -> ApiResult:
+        return self._request("GET", f"/staff/handoffs/{self._id(handoff_id)}")
+
+    def accept_handoff(self, handoff_id, staff_id) -> ApiResult:
+        return self._request("POST", f"/staff/handoffs/{self._id(handoff_id)}/accept", json={"staff_id": staff_id})
+
+    def close_conversation(self, conversation_id) -> ApiResult:
+        return self._request("POST", f"/conversations/{self._id(conversation_id)}/close", json={})
+
+    def audio(self, data: bytes, filename: str, metadata: dict) -> ApiResult:
+        result = self._request("POST", "/perception/audio",
+                               files={"file": (filename, data, "application/octet-stream")},
+                               data={"metadata": json.dumps(metadata)})
+        if result.ok:
+            return ApiResult(result.status_code, None, "unsupported_response",
+                             "Chưa có contract kết quả audio được hỗ trợ.", False)
+        return result

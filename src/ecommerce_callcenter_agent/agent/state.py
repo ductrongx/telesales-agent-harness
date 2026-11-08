@@ -95,7 +95,7 @@ class RetrievalStatus(TypedDict):
 
 
 class OrchestrationState(TypedDict):
-    next_action: Literal["identity", "retrieval", "tools", "handoff", "respond"] | None
+    next_action: Literal["identity", "retrieval", "tools", "respond"] | None
     task: dict[str, JsonValue] | None
     last_result: dict[str, JsonValue] | None
     step_count: int
@@ -112,10 +112,6 @@ class ProfileUpdate(TypedDict):
     status: Literal["pending", "failed"]
 
 
-class HandoffState(TypedDict):
-    status: Literal["none", "requested", "queued", "accepted", "failed", "cancelled"]
-    reason: str | None
-    ticket_ref: str | None
 
 
 class WorkingSlot(TypedDict):
@@ -214,10 +210,17 @@ class AgentState(TypedDict):
     profile_update: ProfileUpdate | None
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
-    handoff: HandoffState
     tool_calls: list[ToolCall]
     # Runtime coordination metadata, never included in model context.
     turn_results: dict[str, TurnResult]
+    # Optional host coordination metadata. No producer or routing behavior is implied.
+    # The agent's handoff producer supplies brief/status/ticket/turn; the host owns
+    # accepted/closed and assignment. These fields are not part of model context.
+    handoff_brief: NotRequired[dict[str, JsonValue] | None]
+    handoff_status: NotRequired[Literal["none", "queued", "unknown", "failed", "accepted", "closed"]]
+    handoff_ticket_id: NotRequired[str | None]
+    handoff_turn_id: NotRequired[str | None]
+    assigned_staff_id: NotRequired[str | None]
 
 
 def initial_identity(input_revision: int = 0) -> IdentityState:

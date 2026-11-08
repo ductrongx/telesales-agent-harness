@@ -43,7 +43,7 @@ def check_result(update: dict, context: LLMContext) -> dict:
     result = dict(update)
     for key in ("retrieval_context", "working_slots", "confirmed_slots", "pending_items",
                 "profile_update",
-                "cart", "quote_snapshot", "handoff", "conversation_summary",
+                "cart", "quote_snapshot", "conversation_summary",
                 "summary_meta", "final_response"):
         if key in result:
             result[key] = safe_payload(result[key], context)

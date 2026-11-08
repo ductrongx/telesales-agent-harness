@@ -112,7 +112,6 @@ class AgentRuntime:
             retrieval_context=initial_retrieval_context(), orchestration=initial_orchestration(),
             working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
             cart=[], quote_snapshot=None,
-            handoff={"status": "none", "reason": None, "ticket_ref": None},
             tool_calls=[], final_response=None, turn_results={})
         if turn_conflicts(state, request.turn_id, fingerprint):
             return AgentResponse(session_id=request.session_id, turn_id=request.turn_id, status="failed",

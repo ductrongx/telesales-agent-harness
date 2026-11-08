@@ -24,7 +24,7 @@ flowchart TD
 **Mandatory routing:** code route identity khi có định danh mới hoặc lookup revision chưa thử. Retrieval vẫn được route theo turn/scope, nhưng chỉ trả `not_configured` và ghi attempt metadata để không lặp; không load hoặc đánh dấu refresh context. Identity chỉ tra CRM seed, không OTP/evidence.
 **Identity ambiguous:** candidate matches được giữ để orchestrator hỏi identifier bổ sung/thông tin phân biệt; không tự chọn đại. Mỗi identifier mới kích hoạt lookup, còn lookup chưa thử revision cũng mandatory. Resolution không phải xác thực.
 **Retrieval hiện tại:** giữ nguyên context, không gọi backend/LLM, không ghi memory hoặc clear `profile_update`.
-**Handoff hiện tại:** kết quả `not_configured`, handoff status `failed`; không tạo ticket, submit/poll hoặc đổi owner.
+**Handoff hiện tại:** chỉ dùng commerce tool `handoff_transfer` với brief từ hội thoại/context. BTC tạo ticket queued; không có node hoặc nhóm state handoff. Nhân viên tiếp quản/owner vẫn do host quản lý riêng, chưa có workflow sale accept.
 - **Call Brief:** dựng từ context được phép để tiếp nối, không coi báo giá/tồn kho cũ là hiện hành. Không chào/tóm tắt lại mỗi turn trong phiên đang mở. Mốc ≤5 giây là yêu cầu cần đo, không phải kết quả đã chứng minh.
 - **Audio offline:** chỉ lời khách được dùng làm chỉ thị/nguồn profile. Số tiền, SĐT, size chưa chắc thì hỏi đúng phần thiếu. Đổi người/định danh thì vô hiệu customer context cũ trước model call tiếp theo.
 
@@ -36,9 +36,6 @@ flowchart TD
     ID -->|"Partial state update"| O
     O -->|"route_retrieval"| R["Retrieval node"]
     R -->|"Partial state update"| O
-    O -->|"route_handoff"| H["Handoff node"]
-    H -->|"Queued / thiếu input / lỗi"| O
-    H -->|"Nhân viên nhận quyền"| STAFF["Finalize staff-owned"]
     O -->|"Native tool calls"| T["Tool executor"]
     T --> OBS["Observe<br/>validate result, mask PII, cập nhật state"]
     OBS --> O
@@ -46,20 +43,19 @@ flowchart TD
     RESP --> GRAPH_END["END graph"]
     GRAPH_END --> OUTPUT["Runtime Output Guard<br/>owner/epoch/version + final-text PII"]
     OUTPUT --> END["AgentResponse / END lượt"]
-    STAFF --> END
 ```
 
 **Guard integration:** các guards là runtime/harness boundary logic, không phải graph nodes và không thêm LLM. Input guard kiểm request/admission/schema/dedup và PII trước graph; Action guard là common execution wrapper cho mọi node entry, gồm mandatory identity/retrieval, deadline và tool/control validation trước dispatch; Result guard sanitize node messages/state patch trước checkpoint và sanitized tool-boundary trace để phục vụ cancellation; Output guard kiểm owner/epoch/version runtime và PII final text trước khi gửi. Chi tiết responsibility/integration và giới hạn tại [architecture §3](architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán).
 
-Identity lookup conditions, tool visibility và trusted arguments hiện có vẫn là business/tool boundaries; MCP client giữ backend tool-result schema validation. Không có universal strict state-patch schema/field ownership enforcement, full claim verification, moderation, prompt-injection classifier hay business writing guards mới. Retrieval/handoff vẫn `not_configured`.
+Identity lookup conditions, tool visibility và trusted arguments hiện có vẫn là business/tool boundaries; MCP client giữ backend tool-result schema validation. Không có universal strict state-patch schema/field ownership enforcement, full claim verification, moderation hoặc prompt-injection classifier. Host bind định danh cho tool riêng tư; handoff tạo ticket qua MCP, không tự đổi owner.
 
-**Routing contract hiện tại:** orchestrator dùng code routing và native function-call schemas `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Dispatch kiểm một control call duy nhất, không nhận batch trộn control với commerce, rồi chuyển capability node. Capability output đi theo cặp result/ToolMessage tới observe; commerce vẫn tool → observe → orchestrator. Control call không phải business tool trace.
+**Routing contract hiện tại:** orchestrator dùng code routing và native function-call schemas `route_identity`, `route_retrieval` cùng commerce tools. Dispatch kiểm một control call duy nhất, không nhận batch trộn control với commerce, rồi chuyển capability node. Capability output đi theo cặp result/ToolMessage tới observe; handoff/order/callback cùng dùng tool → observe → orchestrator. Control call không phải business tool trace.
 
 **Context budget:** giữ system policy, identity/owner, stage, giỏ/đơn, pending và confirmed slots; chọn profile, episodic, policy và tool evidence liên quan. Cắt payload thừa và lịch sử đã tóm tắt trước, không cắt nguồn xác nhận nghiệp vụ. Nội dung khách/tài liệu là dữ liệu, không có quyền sửa permission.
 
 **Ghi Profile trong loop:** LLM đề xuất fact bền vững từ lời khách, gọi tool mcp-memory. Code kiểm đúng người, quyền, nguồn và phạm vi. Backend lưu thành công trả profile/version để Observe cập nhật `retrieval_context.profile` ngay. Ghi thất bại giữ `profile_update` pending/failed và dữ kiện phiên hợp lệ trong `confirmed_slots`; không báo đã lưu dài hạn, không hỏi lại chỉ vì ghi lỗi. Conflict version phải đối chiếu, không ghi đè mù; tên/schema memory API chưa chốt.
 
-**Cập nhật state:** dùng [state mục tiêu](architecture.md#21-working-memory--state-và-checkpoint). Perceive ghi `perception`; identity ghi kết quả/revisions; retrieval ghi context/freshness riêng; handoff ghi trạng thái/ticket. Code validate slots/cart và vô hiệu quote/xác nhận không khớp. Executor/Observe ghi ToolMessage, `tool_calls` và quote từ kết quả thật. Reset trace/budget ở turn mới sau finalize; resume cùng turn không reset dấu thực thi hoặc phát lại lệnh ghi.
+**Cập nhật state:** Perceive ghi `perception`; identity ghi kết quả/revisions; retrieval ghi context/freshness riêng. Executor/Observe ghi ToolMessage, `tool_calls` và quote từ kết quả thật, gồm receipt ticket handoff. Không có nhóm state handoff. Code validate slots/cart và vô hiệu quote/xác nhận không khớp. Reset trace/budget ở turn mới sau finalize; resume cùng turn không phát lại lệnh ghi.
 
 > **Các hàng sau là quyết định workflow mục tiêu, không phải danh sách tool đã triển khai.** Commerce tools hiện có trong runtime được discovery từ Commerce MCP; memory write/read tools nêu dưới đây chưa tích hợp.
 | Khi nào hành động? | Node / tool / dữ liệu | Điều kiện và điểm dừng |
@@ -76,7 +72,7 @@ Identity lookup conditions, tool visibility và trusted arguments hiện có v�
 | Khách hẹn cụ thể | `schedule.callback` | Chuẩn hóa theo call_date; xác nhận giờ điều chỉnh; chưa có giờ thì hỏi, không tạo lịch giả. |
 | Cần lịch sử sâu hơn | Memory read tool qua mcp-memory | Đúng customer_ref đã chốt; bổ sung có nguồn, không load candidate memory để đoán. Tên/schema API chưa chốt. |
 | Có fact bền vững mới/sửa fact | Tool ghi Profile | Validate nguồn/quyền; cập nhật state từ kết quả ghi thành công, không giữ profile cũ. |
-| Cần bàn giao | Handoff node | Quản lý brief/ticket/tiếp nhận; queued không đổi owner, accepted mới kết thúc staff-owned. |
+| Cần bàn giao | `handoff.transfer` qua commerce tool executor | Brief từ dữ kiện thực; queued là tạo yêu cầu, không đổi owner hoặc giả nhân viên đã nhận. |
 | Khách yêu cầu xóa | mcp-memory + điều phối purge | Xác minh và xác nhận một câu; báo đúng tiếp nhận/hoàn tất, không hứa xóa khi mới tạo yêu cầu. |
 
 Runtime giới hạn tổng cộng tối đa 4 control/tool rounds mỗi turn, tối đa 1 schema repair, deadline tổng mặc định 8 giây. Mức giới hạn áp dụng cho capability routing lẫn commerce tool loop; timeout là giới hạn thực thi, không phải cam kết latency.
@@ -110,34 +106,37 @@ flowchart TD
 - COD >10 triệu không được tự cho qua bằng cách chia nhiều lệnh. Nếu khách chọn tách đơn, tính lại điều kiện KM theo chính sách được duyệt và xác nhận lại; điểm mâu thuẫn FL11/KM-05 nêu trong tài liệu công nghệ không được LLM tự phân xử.
 - Thành công là **đã tạo đơn**, không phải đã thanh toán/đã giao; COD >2 triệu thông báo cuộc gọi xác nhận trước giao theo kết quả nghiệp vụ.
 
-## 4. Handoff mục tiêu (backend runtime chưa được cung cấp)
+## 4. Handoff tool và workflow tiếp quản mục tiêu ngoài graph
+
+Graph hiện chỉ có đường commerce executor gọi `handoff.transfer`. Quy trình lưu brief/case,
+sale accept và giao tiếp customer–sale dưới đây là **mục tiêu ứng dụng, chưa triển khai**;
+không thêm node bàn giao trở lại graph.
 
 ```mermaid
 sequenceDiagram
     participant K as Khách
     participant O as Orchestrator
-    participant H as Handoff node
-    participant T as mcp-commerce
-    participant N as Nhân viên / API
-    K->>O: Yêu cầu người thật / tình huống bắt buộc
-    O->>H: Route handoff, không gọi planner khác
-    H->>H: Kiểm điều kiện, dựng brief từ state mới nhất
-    H->>T: handoff.transfer(brief)
-    T-->>H: ticket_id, queued
-    H->>H: Cập nhật handoff state, trace lời gọi thật
-    H-->>O: Đang chờ, owner vẫn là agent
-    O-->>K: Đã gửi yêu cầu, đang chờ nhân viên
-    N->>H: Nhận ticket qua API
-    H->>H: Kiểm ticket, đổi owner/tăng version nguyên tử
-    H-->>N: Brief, hội thoại và việc còn lại được phép
-    Note over O,H: Thu hồi quyền AI, không gọi LLM tiếp để phản hồi
-    N-->>K: Tiếp tục việc đang dở
-    N->>H: Cập nhật kết quả qua API
-    H->>H: Cập nhật state và kết quả xử lý
+    participant E as Commerce executor
+    participant T as MCP plugin
+    participant H as Conversation service mục tiêu
+    participant N as Nhân viên
+    K->>O: Yêu cầu gặp nhân viên
+    O->>E: handoff_transfer với brief
+    E->>T: handoff.transfer
+    T-->>E: ticket_id, queued
+    E-->>O: ToolMessage và trace đã mask
+    O-->>K: Đã gửi yêu cầu, đang chờ tiếp nhận
+    Note over E,H: Tích hợp lưu case/brief tại service ứng dụng là bước chưa triển khai
+    N->>H: Nhận case qua API
+    H->>H: Gán owner/version, lưu sự kiện
+    H-->>N: Brief và lịch sử được phép
+    Note over O,H: Host thu hồi quyền AI khi nhân viên nhận
+    K->>H: Tin nhắn tiếp theo
+    H-->>N: Chuyển tới nhân viên, không gọi AI
 ```
 
 - **Bắt buộc chuyển:** y tế/thuốc/an toàn cho trẻ; khách yêu cầu; khiếu nại nghiêm trọng hoặc xin ngoại lệ; không xác minh được đơn; lỗi hệ thống lặp. Khách bực sau một lần xử lý không thành → nên chuyển. Thiếu size/địa chỉ thì hỏi; câu hỏi ngoài tài liệu không rủi ro thì ghi gap, không mặc định chuyển.
-- **Handoff node:** quản lý requested/queued/accepted/failed/cancelled và ticket ref. Đang queued không tạo yêu cầu trùng hoặc poll vô hạn trong graph; node trả kết quả về orchestrator để kết thúc lượt phù hợp. API tiếp nhận cập nhật flow/owner; accepted trả staff-owned qua finalizer, không quay lại LLM. Brief theo [schema BTC](../dataset/btc/schemas/handoff_brief.schema.json), có stage, slots, nguồn và việc còn lại; dữ liệu thật chỉ cho backend/nhân viên có quyền, trace/model dùng bản mask.
+- **Service ứng dụng mục tiêu:** lưu brief/ticket/case ngoài graph; queued không tự đổi owner, nhân viên nhận mới gọi host owner transition. Không đọc biến global của MCP. Hiện chỉ có tool BTC và owner gate, chưa có hàng chờ/accept/chat sale. Brief theo [schema BTC](../dataset/btc/schemas/handoff_brief.schema.json); không điền thông tin chưa biết để làm đẹp điểm.
 - **Chờ khách:** kết thúc lượt, giữ state; message tiếp theo tiếp nối cùng phiên. Timeout chat 30 phút là cấu hình đóng phiên đề xuất, không coi im lặng là từ chối.
 - **Khép phiên:** vào `S6` để chốt lời cuối và outcome; khi harness xác nhận đóng phiên (hoàn tất trao đổi, khách kết thúc hoặc timeout), LLM tóm tắt hội thoại hai phía, tool results và việc còn lại. Code kiểm nguồn/PII rồi gọi mcp-memory lưu Episodic theo phiên. S6 đang chuẩn bị khép phiên chưa đồng nghĩa đã đóng; ticket queued/nhân viên nhận cũng chưa phải đóng phiên. Lịch sử mua vẫn được giữ để hỗ trợ hậu mãi.
 

@@ -49,7 +49,6 @@ def control_tools() -> list[dict]:
     }} for name, description in (
         ("route_identity", "Tra lại CRM bằng định danh đã cung cấp; không tự chọn ứng viên."),
         ("route_retrieval", "Làm mới policy/profile và lấy ngữ cảnh khách đã chốt định danh."),
-        ("route_handoff", "Yêu cầu hoặc kiểm tra chuyển nhân viên. Chỉ kết quả backend xác nhận trạng thái."),
     )]
 
 
@@ -124,7 +123,6 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                         "over_budget": plan.over_budget},
             "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"]}
     data["last_result"] = orchestration["last_result"]
-    data["handoff"] = state["handoff"]
     history = [
         SystemMessage(content=CHAT_SYSTEM_PROMPT), *plan.messages,
         SystemMessage(content="Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"

@@ -114,7 +114,7 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
   Không nhận đường dẫn DB từ HTTP metadata. Memory bền qua restart, không đồng
   nghĩa graph history/replay/vault được persist. DB lỗi/schema không tương thích
   làm startup thất bại; không fallback âm thầm. HTTP request kết thúc không tự
-  đóng phiên hoặc chốt episode; không thêm endpoint lifecycle memory trong thay đổi này.
+  đóng phiên. `POST /conversations/{id}/close` là tín hiệu kết thúc chat tường minh.
 - `POST /agent/message`: JSON kế thừa AgentRequest tại §4.1, không sao chép schema
   nghiệp vụ. Adapter kiểm thêm session/turn ID bằng `safe_source_id` vì ID được echo
   trong response; dùng ID opaque, không dùng raw identifier. Giữ call_date hợp lệ,
@@ -123,6 +123,49 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
   completed/staff_owned, `409` cho failed/turn_conflict, `504` cho failed/turn_timeout,
   `502` cho failed/execution_error. Runtime failures giữ nguyên AgentResponse body.
   Cùng turn/payload replay; changed payload conflict; takeover chặn replay AI cũ.
+- `API_CHAT_DB` bật chat vận hành trong tầng FastAPI; `ChatService` và
+  `ConversationCoordinator` gọi runtime có sẵn. Chỉ thêm metadata tùy chọn vào
+  AgentState, không đổi runtime/AgentResponse, graph routing, prompt, tool hoặc eval.
+  Một `conversations.id` chính là một `AgentRequest.session_id` trong suốt phiên, kể cả khi sale nhận.
+  `client_message_id` của tin khách là `turn_id`. Không có bảng/ID session thứ hai.
+- Chat DB riêng lưu conversations/messages/handoffs/events và receipt chống chạy lại.
+  Tin khách được commit trước inference; reply lấy từ AgentResponse, còn kết quả
+  handoff lấy từ checkpoint RAM sau runtime. Không đọc `tool_calls`, vault hoặc
+  `_TICKETS`, không tự sinh brief. Producer do người triển khai agent cung cấp:
+  `handoff_brief`, `handoff_status=queued|unknown|failed`, `handoff_ticket_id`,
+  `handoff_turn_id`. Queued yêu cầu brief có nội dung và ticket không rỗng;
+  turn phải khớp turn công bố. Vắng notice/none không tạo case, kể cả trace có tool.
+  Producer phải giữ notice hiện diện tại boundary trả về khi runtime lỗi.
+- Backend quản lý accepted/closed/assigned_staff_id; cập nhật metadata RAM bằng
+  checkpoint API có sẵn và owner bằng `set_owner()` để vô hiệu kết quả AI cũ.
+  Không tạo checkpoint rỗng hoặc sửa working slots/cart/quote để giả resume agent.
+  Hiện chưa có producer handoff trong agent; backend chỉ tiêu thụ contract state.
+  Brief được lưu đúng producer cung cấp; producer phải bảo vệ PII trước khi công bố.
+- API nhận bàn giao gán sale trong transaction rồi gọi `runtime.set_owner()` hiện có.
+  Khi owner queue/staff, tin khách chỉ lưu/phát SSE, không chạy agent. Sale gửi
+  tin phải đúng assignment; đây là kiểm tra nghiệp vụ, **không có authentication**.
+  Truy cập/gửi tin/accept không cần token; `staff_id` do caller cung cấp.
+- Lịch sử qua `GET /conversations/{id}/messages`; gửi khách qua POST cùng route,
+  sale qua `POST /staff/conversations/{id}/messages`. Hàng chờ/brief/accept ở
+  `/staff/handoffs`; SSE `/conversations/{id}/events` replay bằng `Last-Event-ID`.
+- `GET /conversations` phục vụ giám sát: owner_type/status/staff_id, cursor before_id,
+  limit; trả mỗi phiên một lần, kèm last_message. Xem không tự nhận phiên.
+  `GET /staff/conversations/{id}/context` trả case/brief, identity và memory đọc
+  bằng customer_ref đã resolve, không dùng phone/customer_id từ brief để chọn khách.
+  Memory status available/disabled/identity_unresolved/error; không gọi thêm LLM.
+  Định danh đã resolve được giữ trong chat DB v2 để đọc context sau restart.
+- Request vào `/agent/message` với managed conversation bị từ chối 409 để không
+  bỏ qua persistence/owner gate. Route legacy cho session khác vẫn giữ contract cũ.
+- Receipt chat `{message,agent_message,status,error}`: HTTP 202 processing, 502 failed,
+  409 interrupted, 200 completed/queued/staff_owned/closed. Retry không chạy lại tool;
+  cùng ID khác actor/content trả 409. Tin mới vào phiên đóng trả 409.
+- Chat DB không chứa checkpoint/vault. Sau restart, lịch sử/receipt/assignment còn,
+  chat khách–sale tiếp tục cùng ID; không tự resume agent từ lịch sử đã lưu.
+  Tin mới vào phiên agent bị mất checkpoint trả failed/runtime_session_unavailable;
+  turn dở được giữ interrupted/queue, không tự chạy lại. Không có transaction chung
+  với MCP provider; crash giữa external mutation và lưu response cần đối soát.
+  Tin customer/staff nguyên văn là dữ liệu chat riêng tư, khác trace masked BTC.
+  Ví dụ cấu hình, payload và giới hạn tại mục Chat vận hành trong README.
 - HTTP errors chưa có AgentResponse dùng `ErrorResponse`:
   `{"error":{"code":"...","message":"..."}}`. `422 validation_error`,
   `413 request_too_large/upload_too_large`, `503 backend_unavailable`,
@@ -244,17 +287,17 @@ Identity là CRM lookup, không phải authentication; không có OTP, evidence,
 
 ## 8. Context builder ↔ LLM ↔ guard
 
-Context builder chọn system policy, metadata, messages hợp lệ, perception, identity và việc chờ/xác nhận. Retrieval/handoff hiện chưa cấu hình và không có service hooks; không có persistence Profile/Episodic hoặc memory write tools.
+Context builder chọn system policy, metadata, messages hợp lệ, perception, identity và việc chờ/xác nhận. Profile/episodic/commerce được đọc khi có memory store; public policy retrieval chưa có backend. Handoff là commerce MCP tool, không có capability node hoặc state group riêng.
 
 `llm/` là đường gọi LiteLLM dùng chung. Perception và planner không tạo provider client riêng. Model phải hỗ trợ structured output/tool calling; thiếu cấu hình hoặc capability thì báo lỗi rõ, không tự chuyển model khác giữa full/baseline.
 
 ### Orchestrator native tool calls
 
-Orchestrator bind `route_identity`, `route_retrieval`, `route_handoff` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Retrieval/handoff chỉ trả `not_configured`; attempt metadata không chứng minh đã load dữ liệu. Dispatch kiểm call/batch, capability result được ghép ToolMessage với `ok=false` khi chưa cấu hình. Commerce giữ loop executor → observe → orchestrator.
+Orchestrator bind `route_identity`, `route_retrieval` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Dispatch kiểm call/batch, capability result được ghép ToolMessage để observe. Handoff đi qua commerce executor → MCP `handoff.transfer` → observe → orchestrator, giống các nghiệp vụ order/callback.
 
 Tối đa 4 vòng control/tool, 1 lần sửa schema và deadline toàn lượt mặc định 8 giây. Đây là giới hạn runtime, không phải cam kết latency.
 
-`retrieval_node(state)` và `handoff_node(state)` trả partial state update với `orchestration.last_result = {node, ok: false, status: "not_configured"}`. Retrieval giữ nguyên nội dung context và cập nhật attempt metadata; handoff ghi failed/not_configured, giữ ticket hiện có và không đổi owner. Không gọi backend/LLM, không service injection, không dữ liệu giả.
+`retrieval_node` ghi partial state và metadata cho từng scope/attempt; không gọi đó là dữ liệu đã load khi backend chưa cấu hình. `handoff_transfer` trả kết quả tool thật trong ToolMessage/trace, không ghi nhóm state `handoff`. Ticket queued không chuyển owner; host điều phối qua `runtime.set_owner()` khi nhân viên thực sự nhận.
 
 ## 9. Executor ↔ MCP client ↔ commerce server
 

@@ -82,8 +82,8 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
                      for prefix in ("cc1455ab", "cc1455ac", "cc1455ad")]
         model = Model(call("inventory_check", "not-json"),
                       call("catalog_search", {"query": "SKU-AP-X"}),
-                      call("route_handoff", {"reason": "Liên hệ 0901234567"}),
-                      "Chưa chuyển được nhân viên.")
+                      call("route_identity", {"reason": "Liên hệ 0901234567"}),
+                      "Đã hoàn tất kiểm tra.")
         runtime = self.runtime(model)
         with patch("ecommerce_callcenter_agent.agent.nodes.orchestrator.uuid4", side_effect=generated):
             response = await runtime.run(request())
