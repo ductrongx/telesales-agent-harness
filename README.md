@@ -17,6 +17,7 @@ Stack được chọn; không đồng nghĩa tất cả đã được cài đặ
 - **MCP / FastMCP** — cung cấp memory và business tools.
 - **SQLite** — profile, episodic memory và checkpoint.
 - **Policy RAG trên CPU** — agent mặc định dùng Jina v3 Hybrid, BGE-M3 là tùy chọn; không dùng Chroma. [Cài đặt, tích hợp và kết quả BTC](docs/RAG.md).
+  Eval QA: `python -X utf8 scripts/run_rag_eval.py` tự ingest, nạp model một lần, xuất `labels/qa_labeled.json`, `results/rag_results.json`, `run.json` và in điểm reference ra terminal; không lưu report điểm. [Cách chạy và ghi report bằng reference](docs/RAG.md#xuất-labels-và-results-rag-bằng-một-lệnh).
 - **faster-whisper / Whisper small** — ASR local.
 - **edge-tts** — sinh audio cho dataset.
 - **FastAPI** — backend.

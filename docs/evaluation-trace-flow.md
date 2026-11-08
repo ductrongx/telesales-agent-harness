@@ -71,6 +71,8 @@ LLM-judge/rubric của BTC là một bước đánh giá khác, không được 
 Nó không import/gọi `reference_eval.py`, không tính CCR/RQR/HR/TSR, không tạo report điểm.
 `run.json` chỉ là biên bản chạy, không phải kết quả chấm.
 
+Eval QA policy là lệnh riêng: `python -X utf8 scripts/run_rag_eval.py`. Lệnh này tự ingest corpus, nạp một model CPU, chạy toàn bộ QA, xuất `labels/qa_labeled.json`, `results/rag_results.json`, `run.json`, rồi in điểm từ `evals.reference_eval.rag_eval()` ra terminal. Điểm không được ghi vào manifest hoặc report; muốn lưu report thì chạy CLI reference riêng. Không gọi agent/LLM hay thay thế trace baseline/full. Xem [hướng dẫn eval RAG](RAG.md#xuất-labels-và-results-rag-bằng-một-lệnh).
+
 ### `seed_history`: nạp CRM trước call, không ghi tắt vào memory
 
 Lệnh public test từ root:

@@ -74,6 +74,75 @@ Nếu Jina chỉ được lấy qua Hugging Face, đặt hai biến offline thà
 
 API từ `main` cũng mở commerce MCP và policy RAG MCP trong cùng lifespan. Mặc định `API_AGENT_TIMEOUT=120` và UI chờ 150 giây để lượt đầu có thời gian load Jina trên CPU; có thể điều chỉnh qua `.env` theo máy triển khai.
 
+## Xuất labels và results RAG bằng một lệnh
+
+Sau khi môi trường dự án đã cài extra RAG (`uv sync --locked --extra rag-e5`), activate `.venv` rồi chạy tại thư mục gốc:
+
+```powershell
+python -X utf8 scripts/run_rag_eval.py
+```
+
+Mặc định: Jina v3 Hybrid, `call_date=2026-10-15`, bộ 60 câu `rag/qa_labeled.json` ngang hàng `evals/`, top 5. Không cần LLM/API key. Runner tự ingest toàn bộ `dataset/btc/policy/` vào `outputs/rag/index.json` (kể cả khi index đã tồn tại), nạp model một lần trên CPU từ package offline/cache hoặc Hugging Face, chuẩn bị các passage variant theo context của tất cả câu hỏi, warm-up một query, rồi chạy toàn bộ QA trong cùng tiến trình. Không tự cài dependencies; lượt tải weights đầu tiên cần mạng nếu chưa có model/cache đầy đủ. Các biến `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE` và `SUDO_RAG_OFFLINE_MODELS` vẫn được tôn trọng.
+
+Không truyền nhãn `type`, `relevant_chunk_ids` hoặc `expected_answer` vào retrieval/generation. Context dùng ngày CLI cố định; ngày đơn hàng rõ ràng trong câu hỏi được xử lý bởi logic runtime hiện có. Không tự bổ sung ngày dựa trên đáp án.
+
+Có thể chọn model/mode và thư mục kết quả:
+
+```powershell
+python -X utf8 scripts/run_rag_eval.py --model bge-m3 --mode hybrid --out outputs/rag/eval/bge-hybrid-01
+python -X utf8 scripts/run_rag_eval.py --model jina-v3 --mode dense --call-date 2026-10-15 --out outputs/rag/eval/jina-dense-01
+```
+
+Các đường dẫn có thể đổi bằng `--qa`, `--corpus`, `--index`, `--data-dir`. Khi bỏ `--out`, runner tạo thư mục có timestamp dưới `outputs/rag/eval/`; khi chỉ định `--out`, chọn thư mục mới hoặc rỗng để tránh ghi đè/trộn kết quả của lần chạy cũ.
+
+### Artifacts và điểm hiển thị terminal
+
+```text
+outputs/rag/eval/<run>/
+├── labels/
+│   └── qa_labeled.json
+├── results/
+│   └── rag_results.json
+└── run.json
+```
+
+- `labels/qa_labeled.json`: bản sao nguyên vẹn bộ QA đầu vào, gồm câu hỏi, loại câu, relevant IDs và expected answer, giữ đúng dữ liệu để chấm riêng. Nhãn không được dùng để quyết định retrieval hoặc câu trả lời.
+- `results/rag_results.json`: mapping `qid → {retrieved_chunk_ids, abstained, answer}`, đọc trực tiếp được bằng scorer BTC. `answer` là câu trả lời trích xuất hoặc từ chối của `PolicyPipeline`, không phải đáp án chuẩn hay câu trả lời LLM.
+- `run.json`: manifest vận hành gồm trạng thái, số câu thành công/lỗi, cấu hình model/revision/ngày, hash QA/index/corpus, môi trường, thời gian mỗi query và diagnostics cache embedding. Không có điểm hay p50/p95 tổng hợp, không có `report.json` do runner sinh.
+- Sau khi export đủ mọi `qid` và không có lỗi, runner gọi đúng `rag_eval()` trong `evals/reference_eval.py` với labels/results vừa xuất và in điểm ra terminal. Không sửa reference, không lưu metrics vào `run.json` và không tạo report điểm; muốn lưu report thì chạy CLI reference riêng như bên dưới.
+- Lỗi model/ingest/warm-up/query làm exit code 1 và `status=failed`; partial results vẫn được lưu để chẩn đoán nhưng không chấm. Không coi lỗi kỹ thuật là một câu từ chối hợp lệ. Định dạng CLI sai hoặc thư mục output không rỗng trả exit code 2. Chỉ đem run hoàn chỉnh đi chấm.
+
+Mặc định xuất **public ranking**, giống các chunk có thể đưa cho khách. Thêm `--audit-evidence` để xuất thứ hạng metadata-only gồm cả ID tài liệu restricted. Chế độ audit áp dụng nhất quán cho mọi câu, không chọn theo nhãn; nội dung restricted không vào index hay answer. `run.config.ranking` phân biệt hai chế độ, và `queries[].public_chunk_ids` luôn ghi các ID public thực sự trả ra. Không so trực tiếp điểm của hai chế độ như cùng một phép đo.
+
+### Chấm bằng reference trong `evals/`
+
+Ví dụ xuất một run có đường dẫn cố định:
+
+```powershell
+python -X utf8 scripts/run_rag_eval.py --out outputs/rag/eval/jina-export-01
+```
+
+Sau khi `run.json` báo `status=completed`, dùng `evals/reference_eval.py` nguyên trạng; bản trong `dataset/btc/` chỉ giữ làm tham khảo. Đặt bộ labels chuẩn ở `rag/qa_labeled.json` ngang hàng `evals/`, đúng đường dẫn tương đối reference gốc sử dụng. CLI hiện chấm hội thoại và RAG chung, nên cần trace thật và scenario tương ứng. Ví dụ dùng run hội thoại hoàn chỉnh `test-03`:
+
+```powershell
+python -X utf8 evals/reference_eval.py `
+  --scenarios dataset/btc/test_set/public_sample `
+  --trace runs/test-03/full.jsonl `
+  --baseline runs/test-03/baseline_no_memory.jsonl `
+  --rag outputs/rag/eval/jina-export-01/results/rag_results.json `
+  --out outputs/rag/eval/jina-export-01/report-evals.json
+```
+
+Đây là bước độc lập, không chạy trong export runner và không nạp lại model. Reference gốc tự đọc `rag/qa_labeled.json` tại root; labels này phải khớp bộ QA dùng để sinh results (có thể truyền `--qa rag/qa_labeled.json` khi export). Không sửa file reference hoặc thêm tham số labels. `--scenarios` và `--trace` vẫn bắt buộc, `--baseline` tùy chọn. Trong report, `rag` chấm results RAG mới; `system` và `baseline` chấm trace hội thoại được truyền, không phải agent được chạy lại.
+
+BTC `recall@k` là tỷ lệ câu có ít nhất một relevant ID trong top-k, không phải tỷ lệ số relevant chunks lấy được. Full-recall multi-hop yêu cầu đủ tất cả relevant IDs. Scorer đọc cờ từ chối từ pipeline; điểm này chưa chứng minh chất lượng câu trả lời LLM, version accuracy hay khả năng chống hallucination của agent.
+
+`run_eval.py` ở root vẫn dành cho eval hội thoại baseline/full và xuất trace; nó không có cờ `--rag-*` dư. Kết nối `rag_client_factory` được giữ vì agent cần policy MCP trong lúc chạy hội thoại, không phải để tạo file kết quả QA này.
+
+### Kiểm chứng export
+
+Đã chạy Jina Hybrid với public ranking, ngày 2026-10-15, ingest 99 chunks và hoàn tất 60/60 QA không lỗi tại `outputs/rag/eval/jina-console-scores/` (ignored). Runner in điểm reference ra terminal: Recall@5 91,5%, multi-hop full@5 83,3%, restricted abstain 100%. Đã kiểm tra output chỉ chứa labels, results, run manifest; không có report điểm hoặc trường metrics trong manifest. Labels giữ nguyên byte so với `rag/qa_labeled.json`. Bộ 4 regression test về completeness, từ chối/lỗi, duplicate QID và audit IDs đã qua; file `evals/reference_eval.py` không bị chỉnh sửa.
+
 ## BTC eval CPU local, lần chạy 07/11/2026
 
 Cùng 99 policy chunks, 60 câu hỏi BTC, scorer gốc, `call_date=2026-10-15`, một worker, không sinh câu trả lời bằng LLM. Có 59 câu có relevant chunks và 12 câu multi-hop. Cả 7 cấu hình hoàn tất 60/60 câu không có pipeline error. Môi trường: Windows 11 x64, 12 logical CPUs, RAM 15.67 GiB, Python trong `.venv-rag-cpu`, PyTorch `2.6.0+cpu`, 2 Torch threads. Index SHA256: `5f63cd051e8e96e4ac9b8f1bd1256ea581a7ab9da4517c3aeaa39ba51e861026`.
@@ -109,3 +178,4 @@ Jina Hybrid được chọn vì đồng hạng Recall@5 cao nhất và đạt mu
 - `src/ecommerce_callcenter_agent/mcp_servers/rag_server.py`: tìm policy theo yêu cầu của agent/MCP client.
 - `scripts/setup_offline_rag_models.ps1`, `scripts/install_offline_rag_models.ps1`, `scripts/verify_offline_rag_models.py`: cài và xác minh ZIP offline.
 - `scripts/search_rag.py`, `scripts/search_offline_rag.ps1`, `scripts/ingest_policy.py`: search và rebuild index.
+- `scripts/run_rag_eval.py`: ingest, chạy bộ QA với một model CPU và xuất labels/results/manifest để chấm BTC riêng.
