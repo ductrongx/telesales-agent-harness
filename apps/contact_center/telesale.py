@@ -6,7 +6,7 @@ from uuid import UUID
 import streamlit as st
 
 from .components import (channel_label, chat_bubble, conversation_label, empty_state,
-                         page_header, render_brief, safe_display, status_badge)
+                         page_header, render_brief, status_badge)
 from .state import new_message, receipt_final, refresh_messages
 
 FILTERS = {"Tất cả": (None, None), "AI đang tư vấn": ("agent", "active"),
@@ -87,9 +87,7 @@ def _inbox(rows):
             message = row.get("last_message")
             if message:
                 content = message.get("content", "")
-                rendered = (str(content) if message.get("sender_type") == "agent"
-                            else safe_display(content))
-                st.markdown(f'<div class="cc-list-preview">{escape(rendered)}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="cc-list-preview">{escape(str(content))}</div>', unsafe_allow_html=True)
             st.divider()
     if st.session_state.get("telesale_has_more"):
         if st.button("Tải thêm hội thoại", key="workspace-more", width="stretch"):
@@ -113,7 +111,7 @@ def _conversation(client, staff_id, current, case):
     st.markdown(status_badge(current), unsafe_allow_html=True)
     assigned = current.get("assigned_staff_id")
     st.caption(f"{channel_label(current['channel'])} · {_time(current.get('created_at'))}"
-               + (f" · Phụ trách: {safe_display(assigned)}" if assigned else " · Chưa có nhân viên nhận"))
+               + (f" · Phụ trách: {str(assigned)}" if assigned else " · Chưa có nhân viên nhận"))
     key = f"staff-history-{cid}"
     messages, error = refresh_messages(client, cid, st.session_state.get(key, []))
     st.session_state[key] = messages
@@ -190,7 +188,7 @@ def _context(context, current):
     with brief_tab:
         render_brief(case.get("brief_snapshot") if case else None)
         if case:
-            st.caption(f"Ticket: {safe_display(case.get('external_ticket_id') or 'chưa xác nhận')} · {safe_display(case['status'])}")
+            st.caption(f"Ticket: {str(case.get('external_ticket_id') or 'chưa xác nhận')} · {str(case['status'])}")
     memory = context.get("memory") or {}
     data = memory.get("data") if memory.get("status") == "available" else None
     if not isinstance(data, dict):
@@ -214,15 +212,15 @@ def _context(context, current):
                 value = "Có" if value else "Không"
             elif name == "room_area_m2":
                 value = f"{value} m²"
-            st.markdown(f"**{safe_display(FACTS.get(name, name.replace('_', ' ')))}**")
-            st.text(safe_display(value))
+            st.markdown(f"**{str(FACTS.get(name, name.replace('_', ' ')))}**")
+            st.text(str(value))
             label = {"usable": "Còn hiệu lực", "stale": "Cần xác nhận lại", "disputed": "Khách đã phủ nhận"}.get(fact.get("status"), "Chưa rõ hiệu lực")
             st.caption(label + (" · Đã xác nhận" if fact.get("confirmation") == "confirmed" else " · Thông tin đã ghi nhận"))
             if fact.get("source"):
                 with st.expander("Xem nguồn"):
-                    st.text(safe_display(fact["source"]))
+                    st.text(str(fact["source"]))
         for warning in profile.get("stale_warnings", []):
-            st.warning(safe_display(warning))
+            st.warning(str(warning))
     with history_tab:
         episodes = (data.get("episodic") or {}).get("items", [])
         if not episodes:
@@ -230,18 +228,18 @@ def _context(context, current):
         for episode in episodes:
             with st.container(border=True):
                 st.caption(f"{episode.get('date', '')} · {channel_label(episode.get('channel'))}")
-                st.text(safe_display(episode.get("summary") or "Chưa có tóm tắt hoàn thành."))
+                st.text(str(episode.get("summary") or "Chưa có tóm tắt hoàn thành."))
         commerce = data.get("commerce") or {}
         if commerce.get("quotes_history"):
             st.markdown("**Giá đã báo · không phải giá hiện hành**")
         for quote in commerce.get("quotes_history", []):
             amount = quote.get("price_quoted_vnd")
             price = f"{amount:,.0f} ₫".replace(",", ".") if isinstance(amount, (int, float)) else "Chưa rõ giá"
-            st.caption(f"{safe_display(quote.get('sku', ''))} · {price} · {safe_display(quote.get('quoted_on', ''))}")
+            st.caption(f"{str(quote.get('sku', ''))} · {price} · {str(quote.get('quoted_on', ''))}")
         for journey in commerce.get("journeys", []):
             if journey.get("pending_action"):
                 st.markdown("**Việc cần tiếp nối**")
-                st.text(safe_display(journey["pending_action"]))
+                st.text(str(journey["pending_action"]))
 
 
 @st.fragment(run_every="3s")

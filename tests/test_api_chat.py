@@ -63,6 +63,36 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         messages = await self.http.get(f"/conversations/{self.conversation['id']}/messages")
         self.assertEqual([m["sender_type"] for m in messages.json()["messages"]], ["customer", "agent"])
 
+    async def test_backend_protects_chat_display_without_rewriting_storage_or_agent_reply(self):
+        cid = self.conversation["id"]
+        raw = "phone 0912345678; STK 1234567890; CCCD 123456789012"
+        rendered_agent = "Địa chỉ: 12 Đường Thử Nghiệm; SĐT ******5678."
+        incoming = self.chat.store.begin_message(
+            cid, client_message_id="pii-customer", content=raw,
+            sender_type="customer", sender_id=cid)
+        self.chat.store.finish_message(cid, incoming["message"]["id"], agent_text=rendered_agent)
+        handoff = self.chat.store.start_handoff(
+            cid, turn_id="pii-handoff", call_id="pii-call",
+            brief={"conversation_summary": raw}, provider="test")
+        self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="pii-ticket")
+        await self.http.post(f"/staff/handoffs/{handoff['id']}/accept", json={"staff_id": "staff-1"})
+        path = f"/staff/conversations/{cid}/messages"
+        body = {"staff_id": "staff-1", "client_message_id": "pii-staff", "content": raw}
+        receipt = (await self.http.post(path, json=body)).json()
+        self.assertEqual((await self.http.post(path, json=body)).json(), receipt)
+        history = (await self.http.get(f"/conversations/{cid}/messages")).json()["messages"]
+        self.assertEqual(history[1]["content"], rendered_agent)
+        preview = (await self.http.get("/conversations")).json()["conversations"][0]["last_message"]
+        context = (await self.http.get(f"/staff/conversations/{cid}/context")).json()
+        for displayed in (receipt["message"]["content"], history[0]["content"],
+                          history[2]["content"], preview["content"],
+                          context["handoff"]["brief_snapshot"]["conversation_summary"]):
+            for identifier in ("0912345678", "1234567890", "123456789012"):
+                self.assertNotIn(identifier, displayed)
+        stored = self.chat.store.list_messages(cid)
+        self.assertEqual([row["content"] for row in stored], [raw, rendered_agent, raw])
+        self.assertEqual(self.chat.store.get_handoff(handoff["id"])["brief_snapshot"]["conversation_summary"], raw)
+
     async def test_staff_assignment_exchange_without_llm_and_close(self):
         handoff = self.chat.store.start_handoff(self.conversation["id"], turn_id="handoff-turn", call_id="call-1", brief={"conversation_summary": "Customer requested staff."}, provider="test")
         self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="ticket-1")

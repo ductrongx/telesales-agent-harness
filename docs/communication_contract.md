@@ -118,6 +118,12 @@ phải bản đã khôi phục tên/địa chỉ. Input `customer_text` vẫn th
 được seed bằng SĐT scenario để giữ contract validator hiện tại. Chat DB lưu reply
 khách đã thấy; không tự sao chép reply đó vào model history.
 
+Frontend không token hóa, resolve hay mask PII. `guardrails/output.py::render_chat_payload`
+áp dụng projection bảo vệ ở API chat (JSON và SSE): tin khách/nhân viên, preview,
+brief bàn giao và memory hiển thị được redact ở backend. Reply agent đã được runtime
+render nên giữ nguyên, không mask lần hai. Projection không ghi ngược vào Chat DB,
+không thay ID điều phối hoặc giá trị tiền số; retry vẫn đối chiếu payload gốc.
+
 ### 4.3. HTTP adapter hiện tại
 
 - Entrypoint từ root: `uv run python -m ecommerce_callcenter_agent.main`.

@@ -1,18 +1,11 @@
-"""Shared product presentation; untrusted text is escaped and PII protected."""
+"""Shared presentation of backend-protected data; HTML is escaped locally."""
 from datetime import datetime
 from html import escape
 
 import streamlit as st
 
-from ecommerce_callcenter_agent.guardrails.pii import PIIVault
-
-
 CHANNELS = {"web_chat": "Web chat", "chat_fanpage": "Facebook", "zalo_oa": "Zalo",
             "hotline": "Hotline", "other": "Kênh khác"}
-
-
-def safe_display(value) -> str:
-    return PIIVault().redact(str(value))
 
 
 def channel_label(channel: str) -> str:
@@ -21,7 +14,7 @@ def channel_label(channel: str) -> str:
 
 def conversation_label(conversation: dict) -> str:
     customer = conversation.get("customer_ref")
-    return f"Khách {safe_display(customer)}" if customer else f"Khách mới · {str(conversation.get('id', ''))[:6]}"
+    return f"Khách {str(customer)}" if customer else f"Khách mới · {str(conversation.get('id', ''))[:6]}"
 
 
 def status_label(conversation: dict) -> str:
@@ -64,7 +57,7 @@ def chat_bubble(message: dict, *, customer_view: bool = False) -> None:
         f'<div class="cc-message cc-message-{escape(role)}"><div class="cc-avatar" aria-hidden="true">{initial}</div>'
         f'<div class="cc-message-body"><div class="cc-message-author">{label}'
         f'<span>{escape(timestamp)}</span></div><div class="cc-message-text">'
-        f'{escape(str(message.get("content", "")) if role == "agent" else safe_display(message.get("content", "")))}</div></div></div>', unsafe_allow_html=True)
+        f'{escape(str(message.get("content", "")))}</div></div></div>', unsafe_allow_html=True)
 
 
 BRIEF_LABELS = {
@@ -85,7 +78,7 @@ def _readable(value) -> str:
         return "\n".join(f"• {_readable(item)}" for item in value)
     if isinstance(value, dict):
         return "\n".join(f"{str(key).replace('_', ' ')}: {_readable(item)}" for key, item in value.items())
-    return safe_display(value)
+    return str(value)
 
 
 def render_brief(brief) -> None:
@@ -109,5 +102,5 @@ def render_brief(brief) -> None:
     if extra:
         with st.expander("Chi tiết bàn giao"):
             for key, value in extra.items():
-                st.caption(safe_display(BRIEF_LABELS.get(key, key.replace("_", " "))))
+                st.caption(str(BRIEF_LABELS.get(key, key.replace("_", " "))))
                 st.text(_readable(value))

@@ -460,9 +460,11 @@ hoặc thêm model/MCP call. Model và checkpoint/replay vẫn giữ token; ch�
 khách được khôi phục. Replay render lại từ bản nội bộ đã mask; đổi người/định danh
 loại mapping cũ trước khi phát phản hồi. Đây không phải mã hóa hoặc xác thực danh tính.
 Runner eval mask lại `agent_text` bằng vault của runtime trước khi ghi trace và
-sidecar; annotations lấy bằng chứng từ đúng bản log đó. Frontend chỉ hiển thị reply
-agent do backend trả về và escape HTML, không resolve token hoặc mask lại. Luồng
-upload audio và hypotheses ASR không chuyển sang cơ chế khôi phục cho khách này.
+sidecar; annotations lấy bằng chứng từ đúng bản log đó. Frontend chỉ format dữ liệu
+backend và escape HTML, không token hóa, resolve hoặc mask PII. API chat bảo vệ tin
+khách/nhân viên, preview, brief và memory bằng `guardrails/output.py::render_chat_payload`
+cho cả JSON/SSE; giữ nguyên reply agent đã render và không sửa storage nghiệp vụ.
+Luồng upload audio và hypotheses ASR không chuyển sang cơ chế khôi phục cho khách này.
 
 Kiểm chứng customer-output: **141 regression tests PASS** trên privacy display,
 runtime/replay/identity, perception, tool/result boundaries, frontend state và eval
@@ -471,6 +473,10 @@ chỉ còn bốn số cuối; UI khớp reply backend. Smoke runner riêng xác 
 checkpoint và trace/sidecar không chứa các PII gốc của mẫu; validator BTC pass và
 guardrail violations bằng 0. Đây là bằng chứng theo mẫu, không bảo đảm nhận diện
 mọi PII tự do hoặc hoàn thành toàn bộ quyền xóa dữ liệu M2.
+Cutover loại bỏ mask còn sót ở frontend: **39 tests PASS** cho API chat, frontend
+state, PII display và customer reply. Smoke trên API/SQLite/Streamlit thật với
+message seed xác nhận HTTP/SSE/UI khớp nhau, tin khách/brief được che tại backend,
+reply agent giữ nguyên và HTML không được thực thi.
 
 Kiểm chứng cutover state: các nhóm API/chat/store/memory, harness/orchestration,
 tool loop và eval boundary/trace đã chạy; lỗi receipt và projection memory phát

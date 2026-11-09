@@ -4,6 +4,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, mask_sensitive_identifiers,
 )
 from ecommerce_callcenter_agent.guardrails.input import mask_input
+from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
 
 
 class CustomerDisplayTests(unittest.TestCase):
@@ -21,6 +22,20 @@ class CustomerDisplayTests(unittest.TestCase):
         self.assertIn("******5678", displayed)
         self.assertIn("********9012", displayed)
         self.assertIn("********8901", displayed)
+
+    def test_display_projection_protects_numeric_identifiers_without_changing_money(self):
+        original = {"memory": {"data": {
+            "profile": {"data": {
+                "cccd": {"value": 123456789012},
+                "budget_vnd": {"value": 123456789012, "source": "phone 0912345678"}}},
+            "commerce": {"quotes_history": [{"price_quoted_vnd": 123456789012}]}}}}
+        displayed = render_chat_payload(original)["memory"]["data"]
+        facts = displayed["profile"]["data"]
+        self.assertNotIn("123456789012", str(facts["cccd"]["value"]))
+        self.assertNotIn("0912345678", facts["budget_vnd"]["source"])
+        self.assertEqual(facts["budget_vnd"]["value"], 123456789012)
+        self.assertEqual(displayed["commerce"]["quotes_history"][0]["price_quoted_vnd"], 123456789012)
+        self.assertEqual(original["memory"]["data"]["profile"]["data"]["cccd"]["value"], 123456789012)
 
     def test_new_sensitive_reply_is_tokenized_then_masked(self):
         vault = PIIVault()

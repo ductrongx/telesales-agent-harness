@@ -14,6 +14,7 @@ from ecommerce_callcenter_agent.agent.contracts import BusinessDate, Channel
 from ecommerce_callcenter_agent.api.errors import ApiError
 from ecommerce_callcenter_agent.chat.errors import ChatError
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
+from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
 
 router = APIRouter(tags=["chat"])
 
@@ -93,7 +94,7 @@ def _raise_chat(exc: ChatError) -> None:
 
 async def _invoke(fn, *args, **kwargs):
     try:
-        return await fn(*args, **kwargs)
+        return render_chat_payload(await fn(*args, **kwargs))
     except ChatError as exc:
         _raise_chat(exc)
 
@@ -193,7 +194,7 @@ async def events(conversation_id: OpaqueId, request: Request,
                 return
             for event in batch:
                 cursor = event["id"]
-                data = json.dumps(event["data"], ensure_ascii=False, separators=(",", ":"))
+                data = json.dumps(render_chat_payload(event["data"]), ensure_ascii=False, separators=(",", ":"))
                 yield f"id: {cursor}\nevent: {event['type']}\ndata: {data}\n\n"
             now = asyncio.get_running_loop().time()
             if now - heartbeat >= 15:
