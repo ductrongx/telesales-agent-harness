@@ -22,7 +22,7 @@ from ecommerce_callcenter_agent.perception.pipeline import run_pipeline
 from ecommerce_callcenter_agent.guardrails.input import (
     admit_turn, mask_input, prepare_request, turn_conflicts, validate_turn_timeout,
 )
-from ecommerce_callcenter_agent.guardrails.output import mask_output, owner_decision, validate_output
+from ecommerce_callcenter_agent.guardrails.output import render_output, owner_decision, validate_output
 from ecommerce_callcenter_agent.guardrails.action import execution_allowed, remaining_time
 from ecommerce_callcenter_agent.guardrails.result import check_result
 
@@ -133,6 +133,8 @@ class AgentRuntime:
             key in old_identifiers and old_identifiers[key] != value
             for key, value in supplied.items())
         boundary = speaker_changed or identifiers_changed
+        if boundary:
+            trust.vault.clear()
         if speaker_changed:
             trust.identifiers = {}
             trust.identity = None
@@ -181,7 +183,12 @@ class AgentRuntime:
         turn_results = state.get("turn_results", {})
         previous = turn_results.get(request.turn_id)
         if admission == "replay":
-            return AgentResponse.model_validate(previous["response"])
+            response = AgentResponse.model_validate(previous["response"])
+            if response.reply is not None:
+                response = response.model_copy(update={
+                    "reply": render_output(trust.vault, response.reply),
+                })
+            return response
         turn = {
             **state,
             "turn_id": request.turn_id,
@@ -247,7 +254,7 @@ class AgentRuntime:
                                      identity_status=latest["identity"]["status"],
                                      stop_reason="staff_owned", tool_calls=[], error=None)
             reply = validate_output(result["final_response"])
-            reply = mask_output(trust.vault, reply)
+            reply = render_output(trust.vault, reply)
             # Remembering happens after the reply is validated and outside the turn budget.
             # A slow or broken store must not turn a correct answer into a timeout, so the
             # write records its own failure and the next session close retries it.
@@ -292,15 +299,23 @@ class AgentRuntime:
                     source="harness",
                 ),
             )
+        internal_response = response.model_dump(mode="json")
+        if response.status == "completed":
+            # Replay state is model-adjacent. Never checkpoint the restored customer view.
+            internal_response["reply"] = result["final_response"]
         await self.graph.aupdate_state(
             config,
             {**memory_patch, "turn_results": {
                 **turn_results,
-                request.turn_id: {"fingerprint": fingerprint, "response": response.model_dump(mode="json")},
+                request.turn_id: {"fingerprint": fingerprint, "response": internal_response},
             }},
             as_node="orchestrator",
         )
         return response
+
+    def redact_for_trace(self, session_id: str, text: str) -> str:
+        """Project customer-visible text to logs using the session's actual PII mapping."""
+        return self._trust[session_id].vault.redact(text)
 
     def _remember(self, result: dict) -> dict:
         """Persist the turn's facts and events, returning a state patch.

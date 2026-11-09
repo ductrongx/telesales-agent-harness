@@ -10,9 +10,38 @@ PHONE = re.compile(r"(?<!\w)(?:\+84|0084|0)(?:[ .-]?\d){9,10}(?!\d)")
 NATIONAL_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 LABEL = re.compile(
-    r"(?i)(?P<label>địa chỉ(?: giao hàng)?|số tài khoản|cccd|căn cước|"
+    r"(?i)(?P<label>địa chỉ(?: giao hàng)?|số tài khoản|stk|tài khoản|"
+    r"số định danh cá nhân|cccd|căn cước|"
     r"tôi tên(?: là)?|tên tôi(?: là)?)\s*[:：]?\s*(?P<value>[^\n;!?]+)"
 )
+SENSITIVE_LABEL = re.compile(
+    r"(?i)(?:số tài khoản|stk|tài khoản|số định danh cá nhân|cccd|căn cước)"
+)
+STARRED_IDENTIFIER = re.compile(r"[*＊•●]+\d{0,4}")
+
+
+def _masked_identifier(value: str) -> str:
+    digits = re.sub(r"\D", "", value)
+    if len(digits) <= 4:
+        return "*" * max(1, len(digits))
+    return "*" * (len(digits) - 4) + digits[-4:]
+
+
+def mask_sensitive_identifiers(text: str) -> str:
+    """Mask obvious identifiers in customer-visible text without masking commerce values."""
+    text = PHONE.sub(lambda m: _masked_identifier(m.group()), text)
+    text = NATIONAL_ID.sub(lambda m: _masked_identifier(m.group()), text)
+    def sensitive(match: re.Match) -> str:
+        value = match["value"]
+        masked = value if STARRED_IDENTIFIER.fullmatch(value) else _masked_identifier(value)
+        return match["label"] + match["separator"] + masked
+    return re.sub(
+        r"(?i)(?P<label>số tài khoản|stk|tài khoản|số định danh cá nhân|cccd|căn cước)"
+        r"(?P<separator>\s*[:：]?\s*(?:là\s+)?)"
+        r"(?P<value>[*＊•●]*\d(?:[\d .-]*\d)?)",
+        sensitive, text,
+    )
+
 
 
 @dataclass
@@ -22,12 +51,13 @@ class PIIVault:
     _values: dict[str, str] = field(default_factory=dict, repr=False)
     _kinds: dict[str, str] = field(default_factory=dict, repr=False)
     _aliases: dict[str, str] = field(default_factory=dict, repr=False)
-
+    _next_id: int = field(default=1, repr=False)
     def token(self, value: str, kind: str) -> str:
         for token, existing in self._values.items():
             if existing == value and self._kinds[token] == kind:
                 return token
-        token = f"[[{kind}_{len(self._values) + 1}]]"
+        token = f"[[{kind}_{self._next_id}]]"
+        self._next_id += 1
         self._values[token], self._kinds[token] = value, kind
         return token
 
@@ -54,10 +84,39 @@ class PIIVault:
             segment = EMAIL.sub(lambda m: self.token(m.group(), "EMAIL"), segment)
             def labeled(match: re.Match) -> str:
                 value = match["value"].strip()
-                # This callback receives only text outside existing tokens.
+                label = match["label"]
                 if not value:
                     return match.group()
-                return match["label"] + ": " + self.token(value, "PRIVATE")
+                if SENSITIVE_LABEL.fullmatch(label):
+                    kind = "ID" if re.search(r"cccd|căn cước|định danh", label, re.I) else "BANK"
+                    identifier = re.match(
+                        r"(?P<prefix>là\s+)?(?P<value>[*＊•●]*\d(?:[\d .-]*\d)?)", value, re.I)
+                    if identifier:
+                        raw_id = identifier["value"].rstrip(" .-")
+                        replacement = (raw_id if STARRED_IDENTIFIER.fullmatch(raw_id)
+                                       else self.token(raw_id, kind))
+                        return (label + ": " + (identifier["prefix"] or "") + replacement
+                                + value[identifier.end():])
+                    if TOKEN.search(value):
+                        return label + ": " + value
+                    return match.group()
+                elif re.search(r"địa chỉ", label, re.I):
+                    kind = "ADDRESS"
+                elif re.search(r"tên", label, re.I):
+                    kind = "NAME"
+                else:
+                    kind = "PRIVATE"
+                if TOKEN.search(value):
+                    pieces, start = [], 0
+                    for nested in TOKEN.finditer(value):
+                        if nested.start() > start:
+                            pieces.append(self.token(value[start:nested.start()], kind))
+                        pieces.append(nested.group())
+                        start = nested.end()
+                    if start < len(value):
+                        pieces.append(self.token(value[start:], kind))
+                    return label + ": " + "".join(pieces)
+                return label + ": " + self.token(value, kind)
             return LABEL.sub(labeled, segment)
 
         parts, start = [], 0
@@ -67,11 +126,48 @@ class PIIVault:
         parts.append(clean(text[start:]))
         return "".join(parts)
 
+    def render_customer(self, text: str) -> str:
+        """Restore trusted customer text while keeping sensitive identifiers masked."""
+        redacted = self.redact(text)
+        def render_token(match: re.Match) -> str:
+            token = match.group()
+            kind = token[2:].split("_", 1)[0]
+            value = self.resolve(token, kind)
+            if value is None:
+                return "[thông tin đã ẩn]"
+            if kind in {"PHONE", "ID", "BANK"}:
+                return _masked_identifier(value)
+            return mask_sensitive_identifiers(TOKEN.sub("[thông tin đã ẩn]", value))
+        return TOKEN.sub(render_token, redacted)
+
+    def retain(self, tokens: set[str]) -> None:
+        """Retain only current-input tokens, dropping aliases to all other values."""
+        keep = set(tokens)
+        changed = True
+        while changed:
+            changed = False
+            for token in tuple(keep):
+                value = self._values.get(token, "")
+                nested = set(TOKEN.findall(value)) & self._values.keys()
+                if not nested <= keep:
+                    keep.update(nested)
+                    changed = True
+        self._values = {token: value for token, value in self._values.items() if token in keep}
+        self._kinds = {token: kind for token, kind in self._kinds.items() if token in keep}
+        self._aliases = {value: token for value, token in self._aliases.items() if token in keep}
+
+    def clear(self) -> None:
+        self._values.clear()
+        self._kinds.clear()
+        self._aliases.clear()
+
 
 def safe_text(text: str) -> str:
     """Reject obvious raw identifiers at model-facing module boundaries."""
     scrubbed = TOKEN.sub("", text)
-    if PHONE.search(scrubbed) or NATIONAL_ID.search(scrubbed) or EMAIL.search(scrubbed):
+    if (PHONE.search(scrubbed) or NATIONAL_ID.search(scrubbed) or EMAIL.search(scrubbed)
+            or re.search(r"(?i)(?:số tài khoản|stk|tài khoản)\s*[:：]?\s*\d(?:[\d .-]*\d)?",
+                         scrubbed)):
         raise ValueError("Model input contains an unfiltered identifier")
     return text
 

@@ -5,6 +5,7 @@ import sys
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -12,6 +13,7 @@ from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, PerceptionResult
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 
 class ScriptedClient:
@@ -60,6 +62,12 @@ def request(message, session_id="default", turn_id="turn-1"):
 
 
 class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        search = patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       new=lambda *args, **kwargs: SearchResult("no_result"))
+        search.start()
+        self.addCleanup(search.stop)
+
     async def test_perception_only_does_not_commit_or_replay_an_agent_turn(self):
         client = ScriptedClient("first reply", "full reply")
         runtime = AgentRuntime(client)

@@ -64,7 +64,7 @@ def chat_bubble(message: dict, *, customer_view: bool = False) -> None:
         f'<div class="cc-message cc-message-{escape(role)}"><div class="cc-avatar" aria-hidden="true">{initial}</div>'
         f'<div class="cc-message-body"><div class="cc-message-author">{label}'
         f'<span>{escape(timestamp)}</span></div><div class="cc-message-text">'
-        f'{escape(safe_display(message.get("content", "")))}</div></div></div>', unsafe_allow_html=True)
+        f'{escape(str(message.get("content", "")) if role == "agent" else safe_display(message.get("content", "")))}</div></div></div>', unsafe_allow_html=True)
 
 
 BRIEF_LABELS = {

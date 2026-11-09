@@ -446,11 +446,31 @@ Tool provider và SQLite không có transaction chung: crash trước khi API nh
 response có thể cần đối soát provider; đây không phải cam kết exactly-once giao dịch.
 
 **Dữ liệu riêng tư:** DB lưu nguyên nội dung customer/staff để làm lịch sử hội thoại;
-reply giữ bản masked hiện có. Producer chịu trách nhiệm brief an toàn PII trước
-khi đưa vào state; backend không tự tạo/sửa nội dung brief. Brief chỉ trả ở API
-staff context/case, không trả trong public conversation hoặc SSE event.
+reply lưu bản khách đã thấy: tên/địa chỉ được khôi phục từ vault của phiên, còn SĐT,
+STK và CCCD chỉ hiện tối đa bốn số cuối (`******5678`). Các token còn lại được
+khôi phục từ mapping; token không tồn tại hiển thị `[thông tin đã ẩn]`, không đoán.
+Producer chịu trách nhiệm brief an toàn PII trước khi đưa vào state; backend không
+tự tạo/sửa nội dung brief. Brief chỉ trả ở API staff context/case, không trả trong
+public conversation hoặc SSE event.
 Không trả raw graph state, vault hay raw tool result cho client chat. Bảo vệ file
 SQLite; chưa có auth, mã hóa DB hoặc retention. Frontend Streamlit đã nối các API chat vận hành bên dưới.
+
+Output rendering chạy local trong `guardrails/pii.py`, không gọi/import helper BTC
+hoặc thêm model/MCP call. Model và checkpoint/replay vẫn giữ token; chỉ response cho
+khách được khôi phục. Replay render lại từ bản nội bộ đã mask; đổi người/định danh
+loại mapping cũ trước khi phát phản hồi. Đây không phải mã hóa hoặc xác thực danh tính.
+Runner eval mask lại `agent_text` bằng vault của runtime trước khi ghi trace và
+sidecar; annotations lấy bằng chứng từ đúng bản log đó. Frontend chỉ hiển thị reply
+agent do backend trả về và escape HTML, không resolve token hoặc mask lại. Luồng
+upload audio và hypotheses ASR không chuyển sang cơ chế khôi phục cho khách này.
+
+Kiểm chứng customer-output: **141 regression tests PASS** trên privacy display,
+runtime/replay/identity, perception, tool/result boundaries, frontend state và eval
+trace. Smoke real-model qua HTTP + browser đã thấy tên/địa chỉ thật và SĐT/STK/CCCD
+chỉ còn bốn số cuối; UI khớp reply backend. Smoke runner riêng xác nhận model input,
+checkpoint và trace/sidecar không chứa các PII gốc của mẫu; validator BTC pass và
+guardrail violations bằng 0. Đây là bằng chứng theo mẫu, không bảo đảm nhận diện
+mọi PII tự do hoặc hoàn thành toàn bộ quyền xóa dữ liệu M2.
 
 Kiểm chứng cutover state: các nhóm API/chat/store/memory, harness/orchestration,
 tool loop và eval boundary/trace đã chạy; lỗi receipt và projection memory phát

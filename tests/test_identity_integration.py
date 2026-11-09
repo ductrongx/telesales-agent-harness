@@ -3,6 +3,7 @@ import asyncio
 import json
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from langchain_core.messages import AIMessage
 from litellm import ModelResponse
@@ -10,6 +11,7 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from tests.test_identity import CRMFixture
 from tests.test_harness import ScriptedClient, BlockingClient, request
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 CONFIG = {"configurable": {"thread_id": "default"}}
 
@@ -31,6 +33,13 @@ class ReferenceClient(ScriptedClient):
 
 
 class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # These cases exercise identity/privacy, not local embedding models or policy ranking.
+        search = patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       new=lambda *args, **kwargs: SearchResult("no_result"))
+        search.start()
+        self.addCleanup(search.stop)
+
     async def test_takeover_while_perceiving_stops_before_identity_and_planner(self):
         class HeldExtraction(ScriptedClient):
             def __init__(self):
@@ -103,7 +112,6 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["retrieval_context"]["episodic"]["items"], [])
         self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
         self.assertIsNone(state["profile_update"])
-        self.assertEqual(state["retrieval_context"]["policy"]["items"], [{"policy": "PUBLIC_POLICY_MARKER"}])
         self.assertEqual(state["conversation_summary"], "")
         self.assertEqual(set(state["confirmed_slots"]), {"public:catalog"})
         combined = repr(client.extractions[-1]) + repr(client.histories[-1]) + repr(state)

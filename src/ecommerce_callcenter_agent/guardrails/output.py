@@ -1,4 +1,4 @@
-"""Validation and PII masking for agent output."""
+"""Validation and local customer-facing rendering of agent output."""
 
 
 def validate_output(reply: object) -> str:
@@ -8,9 +8,9 @@ def validate_output(reply: object) -> str:
     return reply
 
 
-def mask_output(vault, text: str) -> str:
-    """Apply the session's existing PII masking to text leaving the graph."""
-    return vault.redact(text)
+def render_output(vault, text: str) -> str:
+    """Restore known display data, retaining partial masks on sensitive identifiers."""
+    return vault.render_customer(text)
 
 
 def owner_decision(owner: str, epoch: int, latest_owner: str, latest_epoch: int,

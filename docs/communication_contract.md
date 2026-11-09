@@ -96,11 +96,27 @@ Request trùng cùng session/turn và cùng nội dung: adapter/coordinator khô
 | `session_id`, `turn_id` | string | Khớp request |
 | `status` | enum | `completed`, `failed`, `staff_owned` |
 | `identity_status` | enum | `unresolved`, `not_found`, `ambiguous`, `resolved`, `error`; public response field remains flat |
+| `reply` | string hoặc null | Bản hiển thị cho khách: khôi phục tên/địa chỉ trong vault của phiên; SĐT/STK/CCCD chỉ hiện tối đa bốn số cuối, phần trước là `*`; token không biết thành `[thông tin đã ẩn]` |
 | `stop_reason` | enum | `final`, `need_input`, `tool_error`, `loop_limit`, `deadline`, `staff_owned`, `error`; public response field remains flat |
 | `tool_calls` | array | Bản đã lọc PII, đúng shape BTC tại §10, không phải toàn bộ ToolMessage |
 | `error` | Error hoặc null | Non-null chỉ khi status failed; xem §11 |
 
 `completed` nghĩa lượt đã kết thúc có phản hồi an toàn, không có nghĩa giao dịch thành công. Ví dụ tool lỗi nhưng agent giải thích được giới hạn: completed/tool_error. Model/validation lỗi khiến không có reply hợp lệ: failed/error. Staff_owned không tự tạo ticket/handoff mới. Public response không trả raw state, trace evaluator đầy đủ, profile hay token map.
+
+`reply` không phải bản text để đưa lại vào model: runtime giữ `final_response` và
+replay cache ở dạng token hóa trong checkpoint, render local khi trả khách (kể cả
+replay). Đổi người/định danh loại mapping của người cũ; không tái sử dụng token ID
+trong cùng vault. Không có import/call helper BTC ở output boundary.
+Token-shaped text do khách tự nhập không được coi là ref trusted: Input Guard
+loại cú pháp token đó trước khi host token hóa dữ liệu thật, tránh đoán token để
+khôi phục dữ liệu của người khác.
+
+Eval runner dùng `AgentRuntime.redact_for_trace(session_id, text)` cho reply trước
+khi ghi `agent_text`/raw sidecar/annotation history. Vì log phải che PII, trace là
+projection đã bảo vệ của câu trả lời; annotations phải trích từ bản log này, không
+phải bản đã khôi phục tên/địa chỉ. Input `customer_text` vẫn theo vault độc lập
+được seed bằng SĐT scenario để giữ contract validator hiện tại. Chat DB lưu reply
+khách đã thấy; không tự sao chép reply đó vào model history.
 
 ### 4.3. HTTP adapter hiện tại
 

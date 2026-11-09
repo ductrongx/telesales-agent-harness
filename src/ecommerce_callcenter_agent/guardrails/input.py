@@ -6,6 +6,7 @@ import json
 import math
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 
 
 def validate_turn_timeout(turn_timeout: float) -> None:
@@ -22,8 +23,8 @@ def prepare_request(request: AgentRequest) -> tuple[AgentRequest, str]:
 
 
 def mask_input(vault, message: str) -> str:
-    """Mask detected and previously registered PII before checkpointing input."""
-    return vault.redact(message)
+    """Only the host may mint resolvable tokens; raw customer token syntax is untrusted."""
+    return vault.redact(TOKEN.sub("[thông tin đã ẩn]", message))
 
 
 def turn_conflicts(state: dict, turn_id: str, fingerprint: str) -> bool:

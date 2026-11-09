@@ -86,7 +86,10 @@ def _inbox(rows):
             st.caption(f"{channel_label(row['channel'])} · {_time(row.get('updated_at'))}")
             message = row.get("last_message")
             if message:
-                st.markdown(f'<div class="cc-list-preview">{escape(safe_display(message["content"]))}</div>', unsafe_allow_html=True)
+                content = message.get("content", "")
+                rendered = (str(content) if message.get("sender_type") == "agent"
+                            else safe_display(content))
+                st.markdown(f'<div class="cc-list-preview">{escape(rendered)}</div>', unsafe_allow_html=True)
             st.divider()
     if st.session_state.get("telesale_has_more"):
         if st.button("Tải thêm hội thoại", key="workspace-more", width="stretch"):

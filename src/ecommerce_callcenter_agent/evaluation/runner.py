@@ -257,7 +257,7 @@ class ScenarioRunner:
             run_id=self.run_id, config=self.config.name, scenario_id=plan.scenario_id,
             call=call.call, turn=index,
             customer_text=self._trace_vault.redact(customer_text),
-            agent_text=agent_text, tool_calls=tool_calls,
+            agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
             # One measurement, reported in both fields. The harness has no streaming, so
             # there is no first token distinct from the finished reply, and inventing a
             # smaller ttft would understate the metric the latency guide asks for.
@@ -278,7 +278,7 @@ class ScenarioRunner:
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._raw.flush()
         annotation = await self.config.annotator.annotate(
-            agent_text=agent_text, customer_text=row.customer_text,
+            agent_text=row.agent_text, customer_text=row.customer_text,
             history=list(history), prior_facts=candidates, tool_calls=tool_calls)
         row.questions = [item.model_dump(mode="json") for item in annotation.questions]
         row.claims = [item.model_dump(mode="json") for item in annotation.claims]
@@ -287,12 +287,12 @@ class ScenarioRunner:
         self._audit.write(json.dumps({
             "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
             "prior_facts": candidates, "history": history,
-            "customer_text": row.customer_text, "agent_text": agent_text,
+            "customer_text": row.customer_text, "agent_text": row.agent_text,
             "tool_calls": tool_calls, "annotation": annotation.model_dump(mode="json"),
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._audit.flush()
         history.extend([{"role": "user", "content": row.customer_text},
-                        {"role": "assistant", "content": agent_text}])
+                        {"role": "assistant", "content": row.agent_text}])
         return row
 
     async def _observe_identity(self, call: CallPlan, runtime: AgentRuntime) -> None:

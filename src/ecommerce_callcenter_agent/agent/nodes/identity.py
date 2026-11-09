@@ -6,6 +6,7 @@ from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 from ecommerce_callcenter_agent.identity.resolver import resolve_identity
 from ecommerce_callcenter_agent.guardrails.result import mask_crm
+from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 
 
 
@@ -53,6 +54,15 @@ async def identity_node(state: AgentState) -> dict[str, object]:
         state["identity"]["status"] == "resolved" and result.identity_status != "resolved"
     ):
         update.update(invalidate_private_context(state, state["turn_id"]))
+        current_tokens = {
+            token
+            for message in state["messages"]
+            if message.type == "human"
+            and message.additional_kwargs.get("turn_id") == state["turn_id"]
+            and isinstance(message.content, str)
+            for token in TOKEN.findall(message.content)
+        }
+        trust.vault.retain(current_tokens)
     masked_identifiers = {
         f"{kind}_ref": trust.vault.token(
             value, {"phone": "PHONE", "fb_id": "FB", "zalo_id": "ZALO"}[kind])
