@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from scripts.run_asr_eval import load_inputs, score, write_json
+from ecommerce_callcenter_agent.api.settings import Settings
+from scripts.run_asr_eval import load_inputs, run, score, write_json
 
 
 class ASREvaluationTests(unittest.TestCase):
@@ -65,6 +67,81 @@ class ASREvaluationTests(unittest.TestCase):
             args.ids = ["UNKNOWN"]
             with self.assertRaisesRegex(ValueError, "--ids"):
                 load_inputs(args)
+    def test_random_sample_uses_available_audio_and_matching_reference_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "reference.json"
+            source = {"reference_date": "2026-10-15", "dialogues": [
+                {"id": name, "full_text": name} for name in ("A", "B", "C", "MISSING")]}
+            write_json(path, source)
+            for name in ("A", "B", "C", "UNREFERENCED"):
+                (root / f"{name}.wav").write_bytes(b"audio")
+            args = argparse.Namespace(ground_truth=path, audio_dir=root, ids=None,
+                                      call_date=None, sample_size=2)
+            reference, files, _ = load_inputs(args)
+            self.assertEqual(len(files), 2)
+            self.assertTrue(set(files) <= {"A", "B", "C"})
+            self.assertEqual({row["id"] for row in reference["dialogues"]}, set(files))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), source)
+            for count in (0, -1, 4):
+                args.sample_size = count
+                with self.subTest(count=count), self.assertRaisesRegex(ValueError, "--sample-size"):
+                    load_inputs(args)
+            args.sample_size = None
+            reference, files, _ = load_inputs(args)
+            self.assertEqual(len(reference["dialogues"]), 4)
+            self.assertEqual(set(files), {"A", "B", "C"})
+
+    def test_eval_input_settings_retain_shared_correction_pattern_configuration(self):
+        settings = Settings()
+        self.assertTrue(hasattr(settings, "asr_corrections_path"))
+        self.assertEqual(settings.asr_corrections_path.name, "asr_product_patterns.json")
+
+class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_perception_failure_does_not_turn_recognized_speech_into_asr_deletions(self):
+        from ecommerce_callcenter_agent.audio.recognition import (
+            LocalRecognizer, RecognitionResult, RecognitionSegment,
+        )
+
+        class Recognizer(LocalRecognizer):
+            def transcribe(self, file):
+                text = "Lu mora ZX70 giá 249000 đồng, giao trong 1-2 ngày; chiều mai gọi lại."
+                return RecognitionResult(
+                    text, (RecognitionSegment(0, 3, text),), 3, 16000,
+                    "fixture", "vi", 0.01, 0.02)
+
+        class UnavailablePerception:
+            async def acompletion(self, **kwargs):
+                raise RuntimeError("model unavailable")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            reference = root / "reference.json"
+            write_json(reference, {"reference_date": "2026-10-15", "dialogues": [{
+                "id": "D01",
+                "full_text": ("Lumora ZX70 giá hai trăm bốn mươi chín nghìn đồng, "
+                              "giao trong một đến hai ngày; chiều mai gọi lại."),
+                "entities": {}}]})
+            (root / "D01.wav").write_bytes(b"fixture")
+            corrections = root / "patterns.json"
+            write_json(corrections, {
+                "Lumora ZX70": r"l[uù]\s*m[oô]\s*ra\s+ZX70",
+            })
+            args = argparse.Namespace(
+                ground_truth=reference, audio_dir=root, ids=None, call_date=None,
+                out=root / "out", asr_model=None, device=None, compute_type=None,
+                model=None, model_config=None)
+            with patch("scripts.run_asr_eval.LocalRecognizer", Recognizer), patch(
+                    "scripts.run_asr_eval.LLMClient", return_value=UnavailablePerception()), patch(
+                    "scripts.run_asr_eval.Settings.from_env",
+                    return_value=Settings(asr_corrections_path=corrections)):
+                manifest = await run(args)
+            report = json.loads((args.out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["WER"], 0)
+            self.assertEqual(report["CER"], 0)
+            self.assertEqual(manifest["asr_completed"], 1)
+            self.assertEqual(manifest["failed"], 1)
+            self.assertEqual(manifest["errors"][0]["stage"], "perception")
 
 
 if __name__ == "__main__":

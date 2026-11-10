@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
 
 
@@ -30,6 +31,7 @@ class Settings(BaseModel):
     asr_model: str = "small"
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
+    asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
     audio_max_duration_seconds: float = 1800.0
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
@@ -98,6 +100,7 @@ class Settings(BaseModel):
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
             ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
+            ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
             ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
         )

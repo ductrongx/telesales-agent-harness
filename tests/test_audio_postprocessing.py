@@ -1,0 +1,81 @@
+"""System ASR ITN: semantic values, privacy, ambiguity and repeatability."""
+import unittest
+
+from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from ecommerce_callcenter_agent.perception.audio_text import (
+    postprocess_audio_text, prepare_audio_text, protect_audio_text,
+)
+
+
+class AudioPostprocessingTests(unittest.TestCase):
+    def test_catalog_correction_preserves_speech_before_system_itn(self):
+        corrected = postprocess_transcript(
+            "Xiao Mi giá 4,89 triệu; chiều mai gọi lại; giao trong 1-2 ngày")
+        self.assertEqual(
+            corrected, "Xiaomi giá 4,89 triệu; chiều mai gọi lại; giao trong 1-2 ngày")
+        system_text = postprocess_audio_text(corrected, "2026-10-15")
+        self.assertIn("Xiaomi giá 4890000 đồng", system_text)
+        self.assertIn("chiều 2026-10-16", system_text)
+
+    def test_explicit_mixed_and_decimal_prices_share_canonical_amount(self):
+        for text in ("4,89 triệu", "4 triệu 890.000 đồng", "4 triệu 890.000",
+                     "bốn triệu tám trăm chín mươi nghìn đồng", "4,890.000 đồng"):
+            with self.subTest(text=text):
+                self.assertEqual(postprocess_audio_text(text), "4890000 đồng")
+        for suffix in (",", ";", ".", "!"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(
+                    postprocess_audio_text("4 triệu 890.000 đồng" + suffix),
+                    "4890000 đồng" + suffix)
+
+    def test_incomplete_amounts_and_nonmonetary_counts_are_not_invented(self):
+        for text in ("cao hơn 310", "4 triệu 890", "hai triệu năm trăm", "hai sản phẩm"):
+            with self.subTest(text=text):
+                self.assertEqual(postprocess_audio_text(text), text)
+
+    def test_grouped_spoken_and_international_phones_retain_all_digits(self):
+        for text in ("0912 345 678", "không chín một hai ba bốn năm sáu bảy tám",
+                     "+84 912 345 678", "0084 912 345 678"):
+            with self.subTest(text=text):
+                self.assertEqual(postprocess_audio_text("SĐT " + text), "SĐT 0912345678")
+
+    def test_incomplete_phone_is_private_not_padded_into_an_entity(self):
+        vault = PIIVault()
+        source, canonical = prepare_audio_text("SĐT không chín tám", vault, "2026-10-15")
+        self.assertNotIn("không chín tám", source)
+        self.assertNotIn("không chín tám", canonical)
+        self.assertIsNone(vault.resolve(source.split()[-1], "PHONE"))
+
+    def test_callback_dates_use_supplied_business_date_not_machine_clock(self):
+        cases = {
+            "gọi chiều mai": "gọi chiều 2026-10-16",
+            "gọi ngày kia": "gọi 2026-10-17",
+            "hẹn ngày hai mươi hai tháng mười": "hẹn 2026-10-22",
+            "hẹn ngày 22/10": "hẹn 2026-10-22",
+            "hẹn thứ hai tuần sau": "hẹn 2026-10-19",
+            "chiều mai gọi lúc năm giờ": "chiều 2026-10-16 gọi lúc 17:00",
+            "gọi lúc mười bảy giờ ba mươi": "gọi lúc 17:30",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(postprocess_audio_text(text, "2026-10-15"), expected)
+
+    def test_names_invalid_dates_and_durations_do_not_become_appointments(self):
+        for text in ("chị Mai muốn mua máy", "hẹn ngày 31/02", "chờ hai giờ nữa",
+                     "gọi lúc hai giờ", "hẹn mười hai giờ tối",
+                     "giao trong 1-2 ngày", "chờ khoảng 2-3 ngày làm việc"):
+            with self.subTest(text=text):
+                self.assertEqual(postprocess_audio_text(text, "2026-10-15"), text)
+        self.assertEqual(postprocess_audio_text("gọi ngày mai"), "gọi ngày mai")
+
+    def test_system_itn_is_idempotent_and_raw_projection_remains_pii_safe(self):
+        raw = "Xiao Mi giá 4,89 triệu; SĐT không chín một hai ba bốn năm sáu bảy tám; chiều mai gọi lúc năm giờ"
+        processed = postprocess_audio_text(postprocess_transcript(raw), "2026-10-15")
+        self.assertEqual(postprocess_audio_text(processed, "2026-10-15"), processed)
+        vault = PIIVault()
+        protected = protect_audio_text(raw, vault)
+        source, canonical = prepare_audio_text(processed, vault, "2026-10-15")
+        for view in (protected, source, canonical):
+            self.assertNotIn("0912345678", view)
+            self.assertNotIn("không chín một hai ba bốn năm sáu bảy tám", view)

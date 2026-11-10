@@ -32,6 +32,8 @@ def validate_evaluation(scenarios: str | Path, trace: str | Path,
             for turn, text in enumerate(call.turns, 1):
                 expected[(plan.scenario_id, call.call, turn)] = (
                     vault.redact(text), call.input_mode, bool(call.spec.get("memory_expectation")))
+            expected[(plan.scenario_id, call.call, len(call.turns) + 1)] = (
+                "", call.input_mode, bool(call.spec.get("memory_expectation")))
     seen, configs = set(), set()
     try:
         with Path(trace).open(encoding="utf-8") as stream:

@@ -29,6 +29,34 @@ if ($LASTEXITCODE -ne 0) { throw "Eval Agent lỗi; xem $out/agent/run.json" }
 
 `full` có memory; `baseline_no_memory` không có memory. Runner chỉ xuất trace, chưa chấm điểm. Muốn dùng bộ scenario khác, đổi `$scenarios` và giữ nguyên giá trị đó ở bước chấm.
 
+BTC 11/2026: mỗi call có thêm một lượt agent sau lượt khách cuối, với
+`customer_text: ""`. Đây là continuation nội bộ, không phải lời khách giả hay xác
+nhận mua mới. Validator/progress tính cả lượt này. Trace giữ kết quả tool thật,
+kể cả `result.error` của lần tạo đơn bị từ chối; timeout chưa nhận kết quả không
+được biến thành thành công/thất bại giả.
+
+Đơn nhiều máy dùng `pricing.quote_order(lines)` và `order.create(lines=...)`.
+Kiểm tra mock gốc bằng `python -X utf8 dataset/btc/eval/mock_tools.py --selftest`.
+Không chỉnh file trong `dataset/btc/` hoặc `evals/` để làm điểm chấm tăng.
+
+Kiểm chứng BTC 11/2026:
+- Full regression: `python -X utf8 -m unittest discover -s tests -q` chạy 1.093
+  tests, `OK (skipped=4)`. Lần kiểm chứng dùng model Hugging Face đã cache
+  (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) và giới hạn OMP/MKL một thread.
+  Regression checkout ép host call ID chứa dãy số dài để bắt lỗi PII che nhầm
+  liên kết nguồn báo giá, không dựa vào UUID ngẫu nhiên để tình cờ pass.
+- Smoke MCP stdio thật: hai AirPure Pro được quote riêng 7.690.000 và 3.995.000
+  đồng; COD bị từ chối có `result.error`, tạo lại bằng bank thành công với tổng
+  11.685.000 đồng; scorer chỉ cộng đơn thành công.
+- `tests/test_btc_order_integration.py` kiểm tra khách chọn bằng tên sản phẩm,
+  catalog → quote_order → xác nhận thật → lượt agent cuối tạo một đơn, replay
+  không tạo trùng; kiểm cả từ chối đặt hàng và memory giữ hai giá cùng SKU.
+- Run provider hiện tại: `outputs/eval/btc-update-final-provider-20261110/`,
+  đủ 52 dòng/config, 13 lượt agent cuối/config. Full không có lượt lỗi; baseline
+  lỗi extraction ở SAMPLE-06/call_2/turn 2 do model trả entity null trái schema.
+  Manifest vẫn `failed`; `report-btc.json` là điểm diagnostic của toàn bộ trace,
+  không phải run nghiệm thu thành công. Không bỏ lượt lỗi hoặc lấy đáp án sửa trace.
+
 ## 3. Eval RAG: xuất kết quả retrieval
 
 ```powershell
@@ -71,7 +99,7 @@ Cài thêm dependency audio vào môi trường dự án:
 uv sync --extra rag-e5 --extra audio
 ```
 
-Runner dùng **cùng `AudioPipeline` với ứng dụng**: Whisper local → chuẩn hóa hệ thống/ITN và token hóa PII → model extract → giải token số điện thoại bằng vault local. Cần API key cho model extraction trong `.env`; model Whisper có thể tải lần đầu hoặc truyền đường dẫn local bằng `--asr-model`.
+Runner dùng **cùng `AudioPipeline` với upload**: decode/resample/VAD → Whisper local → **bước 1: sửa tên sản phẩm canonical** bằng `configs/asr_product_patterns.json`. Mỗi tên canonical có đúng một regex phát âm; regex biểu diễn biến thể phonetic/cách nhau, không liệt kê cụm sai hoàn chỉnh. Runtime không đọc catalog sản phẩm hoặc fuzzy-match. Từ đây tách hai nhánh: **hệ thống** bảo vệ PII → ITN tiền/SĐT/ngày giờ → model extract → giải token SĐT local; **WER/CER** lấy text sau bước 1 và chuyển số/ngày/range/chữ cái trong mã thành dạng đọc, không chạy ITN nghiệp vụ. Entity vẫn lấy từ cùng extraction của hệ thống. Cần API key extraction trong `.env`; Whisper có thể tải lần đầu hoặc dùng `--asr-model` local.
 
 Chuẩn bị audio theo tên ID ground truth, ví dụ `D01.wav`, `D02.mp3`, trong một thư mục phẳng. Mỗi ID chỉ được có một file audio. Chạy bộ BTC:
 
@@ -95,24 +123,126 @@ python -X utf8 scripts/run_asr_eval.py `
   --out "outputs/asr/team-S032-3-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 ```
 
-`--call-date` mặc định lấy `reference_date` trong ground truth; phải truyền rõ nếu reference không có trường này. Ngày này dùng cho ITN ngày tương đối, không tự lấy ngày chạy máy. Có thể override `--asr-model`, `--device`, `--compute-type`, `--model`, `--model-config`; mặc định dùng cấu hình `API_*` của ứng dụng.
+Bỏ cả `--ids` và `--sample-size` để chạy toàn bộ ground truth nhóm (hiện 81 ID/audio, vượt yêu cầu ≥20):
+
+```powershell
+python -X utf8 scripts/run_asr_eval.py `
+  --ground-truth dataset/generated/asr/ground_truth.json `
+  --audio-dir dataset/generated/audio `
+  --call-date 2026-10-15 `
+  --out "outputs/asr/team-full-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+```
+
+Chọn ngẫu nhiên N audio bằng `--sample-size N`, ví dụ:
+
+```powershell
+python -X utf8 scripts/run_asr_eval.py `
+  --ground-truth dataset/generated/asr/ground_truth.json `
+  --audio-dir dataset/generated/audio `
+  --sample-size 10 `
+  --call-date 2026-10-15 `
+  --out "outputs/asr/team-random-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+```
+
+Chọn không lặp từ audio có ID trong ground truth, chỉ chấm reference tương ứng.
+N phải lớn hơn 0 và không vượt số audio hợp lệ; không dùng cùng `--ids`.
+
+`--call-date` mặc định lấy `reference_date` trong ground truth; phải truyền rõ nếu reference không có trường này. Ngày này chỉ dùng cho ITN nghiệp vụ/extraction, không dùng để đổi ngày tương đối trong text chấm WER/CER. Có thể override `--asr-model`, `--device`, `--compute-type`, `--model`, `--model-config`; mặc định dùng cấu hình `API_*` của ứng dụng.
+
+`API_ASR_CORRECTIONS_PATH` chọn file pattern JSON; mặc định là
+`configs/asr_product_patterns.json`. API và eval dùng cùng file patterns,
+nạp khi khởi tạo ứng dụng hoặc runner. Mỗi giá trị là một regex thô, không có
+word-boundaries ngoài; corrector tự áp dụng ranh giới từ và so khớp transcript
+gốc. Không dùng catalog hoặc fuzzy matching. Không đưa giá, stock, reference
+hay lỗi riêng theo ID vào patterns.
 
 ### Artifact và normalization
 
 | File trong `--out` | Nội dung |
 |---|---|
-| `raw/hypotheses.json` | Transcript ASR chưa che/chưa normalize để chấm; entity từ pipeline sau ITN |
+| `raw/hypotheses.json` | Raw ASR chưa che, chỉ baseline/debug; không có extraction độc lập (`entities: {}`) |
 | `raw/ground_truth.json` | Bản sao reference, chỉ giữ subset nếu có `--ids` |
-| `hypotheses.json` | Mapping ID → `{text, entities, turns: []}`; text đã normalize cho phép đo |
+| `postprocessed/hypotheses.json` | Text sau bước 1 sửa tên/mã, **trước ITN nghiệp vụ** và trước verbalization chấm; entities từ perception sau ITN |
+| `baseline/ground_truth.json`, `baseline/hypotheses.json` | Cặp chấm raw-ASR baseline, cùng ID và normalization với bản chính |
+| `baseline/report.json` | WER/CER baseline, không chấm entity riêng |
+| `hypotheses.json` | Mapping ID → `{text, entities, turns: []}`; text sau bước 1 đã chuyển số về chữ và normalize để chấm; entities chuẩn nghiệp vụ |
 | `ground_truth.json` | Bản sao reference được normalize **cùng hàm** với hypothesis |
-| `report.json` | WER/CER, entity accuracy, coverage và trạng thái; in cả ra terminal |
-| `run.json` | ID được chọn, cấu hình, số completed/failed và mã lỗi an toàn |
+| `report.json` | WER/CER chính, raw baseline, delta điểm, entity accuracy, coverage và trạng thái |
+| `run.json` | ID/config/policy, đường dẫn pattern correction, completed, asr_completed, failed và mã lỗi + stage an toàn |
 
-Normalization chấm nằm riêng trong `evaluation/asr_normalize.py`: NFC, lowercase, **đưa chữ số độc lập về chữ tiếng Việt**, bỏ dấu câu và gộp khoảng trắng. Ví dụ `25` → `hai mươi lăm`, `4.890.000` → `bốn triệu tám trăm chín mươi nghìn`; chuỗi bắt đầu bằng 0 được đọc từng chữ số. Áp dụng cùng policy cho cả reference và hypothesis; không dùng ground truth để sửa transcript. Dạng thập phân được đọc với `phẩy`; không tự diễn giải ngày, thêm đơn vị tiền, hay đồng nhất mọi biến thể đọc số (`linh/lẻ`, `nghìn/ngàn`, cách đọc tiền rút gọn). Vì vậy đây không phải ITN phục vụ extraction.
+**Hai nhánh độc lập sau bước 1:** `ProductNameCorrector` áp dụng các regex
+tên canonical từ file patterns dùng chung. Chuỗi chữ số tường minh phải khớp
+target canonical nếu source có số; model lạ hoặc không khớp được giữ nguyên.
+`prepare_audio_text()` mới chạy ITN và bảo vệ PII cho hệ thống.
+`evaluation/asr_normalize.py` không gọi ITN: giữ “ngày mai”, “hôm nay”; chuyển
+số/ngày/giờ/range/đơn vị và mã có cấu trúc rõ về dạng đọc, rồi NFC/lowercase,
+bỏ dấu câu và gộp khoảng trắng. Không áp sửa sản phẩm lên reference; cùng
+verbalizer áp dụng cho reference và hypothesis. Rules chỉ xử lý cách phát âm
+được biểu diễn trong regex, không khôi phục mọi lỗi ASR hay thông tin bị mất.
+
+Các nhóm nghìn dùng `.`/`,` (kể cả xen kẽ như `6,490.000`, khi từng nhóm đuôi
+đủ ba chữ số) được đọc như số nguyên; dấu thập phân còn lại đọc với “phẩy”.
+Không suy ra cách nói gốc duy nhất từ chữ số: Whisper `25` không cho biết người
+nói dùng “hai lăm” hay “hai mươi lăm”; nhóm chọn cách đọc chuẩn cố định.
+
+Chữ cái dùng một bảng tên chữ tiếng Việt cố định: ví dụ `AX40`, `A X 40`,
+`ax bốn mươi` đều về `a ích bốn mươi`; `H13` về `hát mười ba`; `SKU-AP-X`
+về `ét ca u a pê ích`. Biến thể cách đọc như `bi/bê`, `ích xì/ích`, `eo/e lờ`
+chỉ đồng nhất trong trường mã/size rõ ngữ cảnh. Chuỗi mã lạ vẫn đọc được từ cú pháp,
+không cần nằm trong catalog. Tên thường như Xiaomi/AirPure, “y tế”, “a lô” và
+số đo/giờ không bị đánh vần thành code. Chuỗi chỉ gồm chữ mơ hồ, không có dấu hiệu
+identifier, không tự bị coi là mã; không thể khôi phục duy nhất cách phát âm từ text.
 
 Ground truth gốc không bị ghi đè, output phải là thư mục mới. Transcript đem chấm không đi qua redact PII; model extraction vẫn chỉ nhận bản token hóa. Các file output có thể chứa **PII thật**, chỉ lưu/chia sẻ trong phạm vi được phép; không đưa lên Git.
 
-Chưa có diarization nên `turns` luôn là `[]`; metric per-turn và diarization là `null`, không giả speaker hoặc turn alignment. ID thiếu audio/xử lý lỗi vẫn có prediction rỗng để không bị scorer bỏ qua; run trả exit code 1 và report mang trạng thái failed. Subset chỉ được chọn qua `--ids`, không tự thu hẹp theo file có sẵn.
+Chưa có diarization nên `turns` luôn là `[]`; metric per-turn/diarization là `null`. ID thiếu audio/ASR lỗi vẫn có prediction rỗng để không bị bỏ qua. Nếu **perception** lỗi nhưng ASR đã thành công, runner giữ raw và text hậu xử lý, chỉ entities rỗng; `asr_completed` khác `completed`, run vẫn exit 1/failed. Subset chỉ qua `--ids`, không tự thu hẹp theo file có sẵn hoặc theo điểm.
 
 WER/CER dùng `evals/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
+
+### Kiểm chứng regex correction và dạng đọc mã
+
+60 tests trong 7 module ASR/perception/settings đã pass. Regression kiểm tra
+regex phonetic/khoảng trắng, ranh giới từ, ưu tiên span dài, bảo vệ tên canonical,
+model mismatch tường minh, PII/amount/date và idempotence. Smoke tạo 48 tổ hợp
+âm/chữ/khoảng trắng từ pattern Xiaomi đều quy về cùng tên; không lưu các tổ hợp
+này thành alias. Nhánh hệ thống vẫn ITN tiền/ngày, nhánh WER/CER giữ ngày tương đối.
+Những benchmark/đếm smoke của policy trước đây không đại diện iteration hiện tại.
+
+Whisper + perception thật hoàn tất trên S029-1 với policy regex hiện tại:
+`outputs/asr/product-pattern-verified-20261110/`. Đây là smoke pipeline một
+recording, không phải benchmark tổng quát hay bằng chứng sửa được mọi lỗi ASR.
+
+### Kết quả lịch sử — policy ITN cũ
+
+Các số đo dưới đây có trước khi tách bước 1/ITN khỏi text chấm; **không đại diện
+cho policy hiện tại**, không dùng để kết luận mức cải thiện của mapping mới.
+
+61 regression tests đã pass cho ITN, từ điển, normalization chấm, tách lỗi
+ASR/perception, privacy upload và frontend state. Upload S032-3 qua API và
+Streamlit thật xác nhận `RonLight` → `RunLite`, ngày nói → ISO, và model nhận
+bản hậu xử lý; raw transcript chỉ còn là view debug đã bảo vệ PII.
+
+Chạy lại **20 audio thật** qua Whisper small CPU/int8 + VAD và perception:
+
+| Cùng 20 ID, cùng normalization chấm | WER | CER |
+|---|---:|---:|
+| Raw ASR baseline | 10,0% | 7,0% |
+| Output hệ thống sau hậu xử lý | 9,9% | 7,0% |
+
+Artifact local: `outputs/asr/system-team20-20261109/report.json`, `run.json`,
+`raw/`, `postprocessed/`, `baseline/` và cặp hypothesis/reference chính.
+ASR thành công 20/20, perception 19/20; `S003-1` lỗi schema `ValidationError`
+nên run **failed**, không được báo all-pass. Transcript của ID đó vẫn được chấm
+(WER 5,9%, thay vì bị xóa thành toàn bộ deletion); entities của nó rỗng.
+Entity accuracy của run là 12,2%, không phải kiểm chứng đã giải quyết chất lượng
+entity. Toàn bộ subset là clean audio, chưa có số đo WER nhiễu.
+
+Replay độc lập 81 ID của run ASR cũ (80 transcript, giữ nguyên 1 lỗi cũ) nằm tại
+`outputs/asr/postprocessing-replay-20261109-214026/report.json`: raw WER 10,9%,
+hậu xử lý 10,8%, CER cùng 7,5%. Đây chỉ là replay text, không chạy lại ASR/model
+và không đánh giá lại entities. Không trộn số liệu replay với run live 20 audio.
+
+Kết luận đo được: cutover đúng pipeline, nhưng dictionary hiện tại chỉ giảm
+0,1 điểm WER trên các bộ đã đo, chưa cải thiện CER ở độ làm tròn báo cáo.
+Không khôi phục giá hoặc SKU bị ASR làm mất chữ bằng cách nhìn đáp án/catalog price.
 

@@ -118,6 +118,11 @@ phải bản đã khôi phục tên/địa chỉ. Input `customer_text` vẫn th
 được seed bằng SĐT scenario để giữ contract validator hiện tại. Chat DB lưu reply
 khách đã thấy; không tự sao chép reply đó vào model history.
 
+Lượt agent cuối trong eval dùng `AgentRuntime.continue_session(session_id, turn_id,
+call_date)` từ host đáng tin cậy, không đi qua request khách với message rỗng.
+Public `AgentRequest.message` vẫn bắt buộc không trắng. Trace của continuation có
+`customer_text: ""`; không tạo lời đồng ý giả hoặc coi event host là dữ kiện khách mới.
+
 Frontend không token hóa, resolve hay mask PII. `guardrails/output.py::render_chat_payload`
 áp dụng projection bảo vệ ở API chat (JSON và SSE): tin khách/nhân viên, preview,
 brief bàn giao và memory hiển thị được redact ở backend. Reply agent đã được runtime
@@ -195,17 +200,30 @@ không thay ID điều phối hoặc giá trị tiền số; retry vẫn đối 
   Không trả input/loc tùy ý, tên field do client cung cấp, exception hoặc diagnostics.
 - `POST /perception/audio`: multipart đúng `file` và JSON-string `metadata` gồm
   `recording_id`, `channel`, `call_date`; không nhận session/turn như một lượt khách,
-  server path, owner/state/identity. PyAV decode → Whisper small local → pipeline
-  source audio → LLM extraction; không gọi sales runtime/graph/commerce/memory.
-  HTTP 200 chỉ trả `AudioResponse` đã che PII: text nguồn, normalized text, perception,
+  server path, owner/state/identity. PyAV decode/resample + VAD → Whisper local →
+  bước 1 sửa tên sản phẩm canonical bằng regex pronunciation rules trong
+  `configs/asr_product_patterns.json` (`ProductNameCorrector`) →
+  bảo vệ PII → bước 2 ITN nghiệp vụ (`perception/audio_text.py`) → LLM extraction;
+  không gọi sales runtime/graph/commerce/memory.
+  API dùng `API_ASR_CORRECTIONS_PATH` khi startup; upload metadata không thể chọn
+  pattern file. Mỗi canonical name có một regex không có external word-boundaries;
+  không có catalog runtime hoặc fuzzy matching. Chỉ sửa span được pattern hỗ trợ,
+  không khôi phục mọi lỗi ASR hoặc thông tin bị mất.
+  HTTP 200 chỉ trả `AudioResponse` đã che PII: `text` là raw-ASR debug view,
+  `normalized_text` là bản hậu xử lý hệ thống, perception lấy evidence từ bản này;
   timestamp segments (speaker unknown, không text), ASR metadata và timing thật.
-  `AudioProcessingResult.hypothesis` chỉ dành cho caller local được cấp quyền:
-  raw transcript + entity canonical/SĐT đã resolve; không serialize lên HTTP/log/UI.
+  `AudioProcessingResult.hypothesis.text` là text sau bước 1, **trước ITN và chưa
+  che PII**; entity canonical/SĐT đã resolve lấy từ nhánh hệ thống sau ITN.
+  Chỉ dành cho local eval, không serialize hypothesis lên HTTP/log/UI.
 - Chat dùng block source chat (normalizer hiện có) rồi cùng core extraction trước
   graph; audio có preparation riêng cho số đọc bằng lời, ITN và PII bằng cùng
   `PIIVault`. Model không nhận raw SĐT/alias đã nhận diện; regex/parser không được
-  xem là bộ nhận diện PII đầy đủ. Diarization, realtime voice, import memory và
-  runner/ghi file ASR eval chưa triển khai.
+  xem là bộ nhận diện PII đầy đủ. Diarization, realtime voice và import memory chưa có.
+  Runner ASR gọi riêng transcribe/postprocess rồi perceive: model lỗi không xóa
+  transcript thành prediction rỗng. Chấm text sau bước 1 bằng verbalization
+  số/ngày/range và chữ cái trong mã về dạng đọc, cùng rule với reference, không
+  chạy ITN hay đổi ngày tương đối thành ngày lịch. Bảng đọc chữ cái là quy tắc
+  ngôn ngữ, không phải alias theo model/sản phẩm; raw baseline dùng cùng verbalizer.
 - Giới hạn mặc định JSON 64 KiB, file 10 MiB, tổng multipart 10 MiB + 64 KiB;
   decoded audio tối đa 1800 giây. Kiểm byte/codec thực, không tin Content-Length,
   filename hay Content-Type. Multipart handles đóng an toàn cả khi lỗi/hủy;
@@ -369,7 +387,7 @@ Executor ghép đúng tool call theo runtime ID, tạo ToolMessage từ kết qu
 
 `AgentResponse` không thay `AgentTraceLine`. Eval adapter bổ sung run_id, config, scenario_id, call, turn cùng metadata cần thiết, xuất JSONL đúng [trace_log.schema.json](../dataset/btc/schemas/trace_log.schema.json). Không tự chế scenario/call cho request live để giả đã xuất trace BTC hợp lệ.
 
-Item `tool_calls` chỉ dùng `{name: string, args: object, result?: JSONValue}`. Không thêm status/error/turn_id/tool_call_id ở cấp item; ID và trạng thái nằm runtime/messages. Payload lỗi nhận được có thể nằm trong result. Chưa nhận kết quả thì **bỏ result**, không gán null; null chỉ khi tool thật sự trả JSON null. Trace dùng logical name BTC và args thực đã áp dụng (bản lọc PII), kể cả ngày on do executor bổ sung.
+Item `tool_calls` chỉ dùng `{name: string, args: object, result?: JSONValue}`. Không thêm status/error/turn_id/tool_call_id ở cấp item; ID và trạng thái nằm runtime/messages. Payload lỗi nghiệp vụ đã nhận PHẢI được giữ trong result để scorer bỏ qua lần tạo đơn lỗi khi cộng tiền. Chưa nhận kết quả thì **bỏ result**, không gán null; null chỉ khi tool thật sự trả JSON null. Trace dùng logical name BTC và args thực đã áp dụng (bản lọc PII), kể cả ngày on do executor bổ sung.
 
 Ví dụ item trace có lỗi nghiệp vụ thật, không phải bản ghi thành công:
 
@@ -428,7 +446,7 @@ Current runtime contract:
 ## 14. Historical implementation milestone — Perception / Identity and integration #8
 - `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; logic normalize/extract/validate không đổi. Runtime truyền client/model trực tiếp qua `perception.pipeline.run_pipeline(messages, turn_id, call_date, *, client, model="fast")`, không cần LangGraph Runtime cho pipeline.
 - Perceive không còn là node. Pipeline chọn đúng một HumanMessage của turn hiện tại và context không private; `HumanMessage` và `AIMessage` dùng `additional_kwargs.turn_id` làm nguồn, không coi ID message là turn ID. `identity_node(state)` vẫn trả partial update trong graph.
-- `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung. Audio upload dùng block source audio độc lập với sales runtime; runner WER/CER chưa triển khai.
+- `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung. Audio upload dùng block source audio độc lập với sales runtime; runner hiện tại xem `scripts/run_asr_eval.py`.
 - `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/raw identifiers không vào AgentState, checkpoint hay prompt; không chứa evidence.
 - `Runtime.run(request)` không nhận `trusted_evidence`. Identity resolver chỉ nhận identifiers, prior identity và CRM client; một customer unique resolve ngay. Mỗi supplied identifier được truy vấn riêng, giao kết quả theo customer ID.
 - Raw CRM records chỉ dùng nội bộ trusted resolver/context. Resolver trả `IdentityResult` theo contract phẳng tại §7; identity node ánh xạ sang nhóm `identity` của AgentState, gồm masked matches/identifier refs và lookup revisions. Ambiguous matches được giữ cho planner hỏi làm rõ, không đưa profile/order data.

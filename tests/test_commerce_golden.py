@@ -175,8 +175,11 @@ class InvariantTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(result.ok)
                     self.assertIsNotNone(result.error)
                     self.assertEqual(result.status, "error")
-                    # A failed call records no result, per contracts.ToolCall.
-                    self.assertNotIn("result", result.as_tool_call())
+                    if result.error.kind == "business":
+                        self.assertEqual(result.as_tool_call()["result"], result.data)
+                        self.assertTrue(result.data["error"])
+                    else:
+                        self.assertNotIn("result", result.as_tool_call())
 
 
     async def test_a_span_records_latency_without_leaking_argument_values(self):

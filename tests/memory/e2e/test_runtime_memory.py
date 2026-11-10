@@ -174,6 +174,16 @@ class CandidateCollectionTests(MemoryServicesTestCase):
             "trace": {"name": "order.create", "args": {}}}]), self.source())
         self.assertEqual(candidates, ())
 
+    def test_received_order_business_refusals_are_not_committed_trace_events(self):
+        for code in ("cod_limit", "price_mismatch"):
+            with self.subTest(code=code):
+                failed = state()
+                failed["tool_calls"] = [{
+                    "name": "order.create", "args": {"sku": "AC-1"},
+                    "result": {"error": code},
+                }]
+                self.assertEqual(candidates_for_turn(failed, self.source()), ())
+
     def test_the_trace_locator_is_not_invented_from_the_session_id(self):
         """It points into an evaluation trace; a fabricated one misleads a grader."""
         self.assertIsNone(turn_source(state(), self.services).btc_call_ref)

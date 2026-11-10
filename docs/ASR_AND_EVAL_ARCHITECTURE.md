@@ -73,7 +73,9 @@ flowchart TD
     CHAT["Chat API / run_eval: text một lượt khách"] --> RT["Runtime: admission / context / mask_input"]
     RT --> BLOCK{"Pipeline block: source"}
     UP["Upload recording + recording_id / channel / call_date"] --> ASR["AudioPipeline: PyAV decode → Whisper small local"]
-    ASR --> BLOCK
+    ASR --> FIX["Bước 1: regex tên canonical; chưa ITN"]
+    PAT["configs/asr_product_patterns.json; một regex / tên"] --> FIX
+    FIX --> BLOCK
     BLOCK -->|chat| CN["normalize.py: NFC / khoảng trắng / teencode, giữ tokens"]
     BLOCK -->|audio| AN["audio_text.py: số đọc bằng lời / PII / ITN tiền / ngày theo call_date"]
     CN --> CORE["extract.py: cùng lõi LLM extraction + validation"]
@@ -83,8 +85,8 @@ flowchart TD
     MODE -->|audio| RESULT["AudioProcessingResult"]
     RESULT --> PUBLIC["response: transcript safe / normalized / perception / timing"]
     PUBLIC --> HTTP["API / UI: không raw PII"]
-    RESULT --> LOCAL["hypothesis: text nguồn + entities canonical, trusted-local"]
-    LOCAL -.-> FUTURE["Runner ASR tương lai: normalize phép đo / ghi file / scorer"]
+    RESULT --> LOCAL["hypothesis: text sau bước 1 + entities sau ITN, trusted-local"]
+    LOCAL --> SCORE["Runner ASR: số / ngày / range / chữ cái trong mã về dạng đọc → scorer"]
 ```
 
 `perception.pipeline.prepare_and_perceive` là block dispatch preparation theo nguồn, gọi cùng lõi extraction một lần. `run_pipeline` giữ contract chọn đúng current message/context cho chat. Runtime đã che PII chat; pipeline không tạo bộ nhận dạng PII mới cho chat. Audio dùng lại `PIIVault`, bổ sung nhận SĐT đọc bằng lời local trước LLM; không đi qua runtime chỉ để che PII.
@@ -110,14 +112,21 @@ AudioPipeline trả hai projection từ cùng kết quả, không extract lại:
 | Chung sau adapter nguồn | Ngày tương đối + `call_date`; che PII cả source lẫn canonical | Không dùng ngày máy hoặc tự chọn giờ từ “chiều mai”; che trước log/model ngoài |
 | Lõi Perceive dùng chung | Intent/entities + evidence/uncertainty theo context | Không tự biến entity thành xác nhận tạo đơn |
 
-Không cần phục hồi dấu cho toàn văn bằng cách viết lại mạnh tay. Với text không dấu, có thể hiểu bằng context nhưng phải giữ câu gốc làm evidence. Bước sửa lỗi tên sản phẩm có thể làm sau khi M1 ổn; ITN số và pipeline đo là ưu tiên trước.
+Chỉ sửa tên sản phẩm bằng `ProductNameCorrector` với `configs/asr_product_patterns.json`:
+mỗi canonical name ánh xạ đúng một raw regex phát âm, không gồm external word-boundaries.
+Regex biểu diễn biến thể phonetic/khoảng trắng ở cấp ký tự thay vì liệt kê cụm sai hoàn chỉnh.
+Runtime không đọc catalog hay fuzzy-match; khớp toàn span có boundary, trên transcript gốc.
+Chuỗi chữ số tường minh phải khớp target canonical khi source có chữ số; model không khớp
+được giữ nguyên. Rules không dùng giá, ground truth, hay đáp án benchmark và không khôi phục
+mọi lỗi ASR hoặc thông tin bị mất. ITN nghiệp vụ nằm sau nhánh text dùng để đo.
 
-### 3.2. Giữ ba biểu diễn, đừng dùng một string cho mọi việc
+### 3.2. Giữ bốn biểu diễn, đừng dùng một string cho mọi việc
 
 | Biểu diễn | Mục đích | Quyền truy cập |
 |---|---|---|
-| Raw/spoken transcript | Giữ bằng chứng ASR, chấm transcript | Local/trusted; không log công khai raw PII |
-| Cleaned/canonical view | Hiểu teencode, số và thời gian; gắn mapping về source span | Tokenize trước model ngoài |
+| Raw transcript | Giữ bằng chứng Whisper, debug và baseline | Local/trusted; không log công khai raw PII |
+| Transcript sau sửa tên/mã | Nguồn text chấm WER/CER trước ITN; số/ngày/range được verbalize riêng | Local/trusted; không dùng reference để sửa |
+| Cleaned/canonical view | ITN số và thời gian cho hệ thống, khác text chấm | Tokenize trước model ngoài |
 | Structured entities | Số nguyên VND, SĐT dạng chuỗi/token, thời gian có độ chính xác rõ | Raw PII chỉ trong trusted boundary; model dùng refs |
 
 Ví dụ khách nói “ngân sách dưới năm triệu”: value có thể là `5000000`, nhưng source vẫn chứa **“dưới”**. Không biến giới hạn đó thành khách chấp nhận giá 5 triệu.
@@ -141,14 +150,15 @@ flowchart TD
     THREAD --> ASR["audio/recognition.py<br/>LocalRecognizer.transcribe()"]
     ASR --> DECODE["PyAV: decode / resample 16 kHz<br/>WhisperModel.transcribe(): language vi"]
     DECODE --> RECOGNIZED["audio/recognition.py<br/>RecognitionResult: text / segments / timing"]
-    RECOGNIZED --> BLOCK["perception/pipeline.py<br/>prepare_and_perceive(source=audio)<br/>Chi tiết block ở mục 3.5"]
+    RECOGNIZED --> FIX["audio/postprocess.py<br/>ProductNameCorrector: canonical-name regex patterns"]
+    FIX --> BLOCK["perception/pipeline.py<br/>prepare_and_perceive(source=audio)<br/>Bước 2: bảo vệ PII / ITN / extraction"]
     BLOCK --> PROJECT["audio/pipeline.py<br/>Dựng response + hypothesis từ cùng extraction"]
     PROJECT --> RESULT["audio/contracts.py<br/>AudioProcessingResult"]
     RESULT --> SAFE["result.response: AudioResponse<br/>text / normalized_text / perception<br/>segments unknown / ASR metadata / timing"]
     SAFE --> HTTP["api/audio.py trả HTTP 200<br/>finally: đóng UploadFile"]
     HTTP --> DISPLAY["ApiClient.audio() validate response<br/>audio.py hiển thị các tab kết quả"]
-    RESULT --> LOCAL["result.hypothesis: ASRHypothesis<br/>raw text + entities canonical / phone đã resolve"]
-    LOCAL -.-> FUTURE["Caller local được cấp quyền<br/>Runner ASR ghi file: CHƯA triển khai"]
+    RESULT --> LOCAL["result.hypothesis: ASRHypothesis<br/>text sau bước 1 + entities canonical / phone đã resolve"]
+    LOCAL --> SCORE["scripts/run_asr_eval.py<br/>Verbalize text trước ITN; entity exact-match"]
 ```
 
 `api/services.py::open_services()` tạo một `LocalRecognizer` và `AudioPipeline`, gắn vào `Services.audio`; route lấy lại service này, không tạo model mỗi request. `LocalRecognizer` nạp weights lazy và serialize inference. `api/app.py::create_app()` đăng ký router/lifespan; `api/settings.py` cung cấp model/device/compute type và giới hạn.
@@ -206,13 +216,13 @@ flowchart TD
     F["Full audio A + C"] --> ASR["ASR local: cùng model / config với ứng dụng"]
     ASR --> ST["Transcript theo thời gian, ghép không trùng overlap"]
     ST --> ROLE["Role nếu có nguồn đáng tin; không bắt buộc diarization M1"]
-    ROLE --> AP["Hậu xử lý ASR chung offline/voice: segment / lỗi có bằng chứng / số đọc bằng lời"]
-    AP --> PP["Phần chung: clean nền / parser tiền-SĐT / thời gian / PII"]
+    ROLE --> AP["Bước 1 chung: canonical-name regex patterns"]
+    AP --> PP["Bước 2 hệ thống: PII / ITN tiền-SĐT / thời gian"]
     PP --> OBS["Cùng lõi Perceive / extraction: context recording A/C"]
     OBS --> RESULT["Kết quả chung: transcript + entities + segments / evidence nếu có"]
     RESULT --> APP["Ứng dụng dùng kết quả; import memory là tùy chọn"]
     RESULT --> HY["Adapter hypotheses.json; không extract lại"]
-    HY --> NUM["Transcript: thống nhất dạng số theo policy cố định"]
+    AP --> NUM["Text trước ITN: số / ngày / range / chữ cái trong mã về dạng đọc"]
     NUM --> NORM["Normalize phép đo: lowercase / NFC / dấu câu / khoảng trắng"]
     NORM --> TEXT["Chấm WER / CER trên transcript"]
     HY --> ENTITY["Entities sau ITN từ lõi chung → chấm exact-match"]
@@ -322,13 +332,13 @@ Working memory cập nhật theo lượt để hỗ trợ bàn giao giữa cuộ
 | Thành phần | Hiện trạng từ code | Quyết định thiết kế |
 |---|---|---|
 | [Audio API](src/ecommerce_callcenter_agent/api/audio.py) | Multipart `file` + metadata recording; trả `AudioResponse` PII-safe | Không gọi agent/tools/memory; filename không tạo path |
-| [Audio service](src/ecommerce_callcenter_agent/audio/pipeline.py) | Decode/ASR → preparation audio → core extraction → hai projection | Caller eval tương lai dùng cùng service, không có predictor riêng |
-| [Audio contracts](src/ecommerce_callcenter_agent/audio/contracts.py) | `AudioMetadata`, `AudioResponse`, `AudioProcessingResult`, `ASRHypothesis` | Raw hypothesis chỉ trusted-local; API chỉ serialize response |
+| [Audio service](src/ecommerce_callcenter_agent/audio/pipeline.py) | Decode/ASR → sửa tên/mã → PII/ITN → core extraction → hai projection | Upload và runner dùng cùng correction/extraction; text WER lấy trước ITN |
+| [Audio contracts](src/ecommerce_callcenter_agent/audio/contracts.py) | `AudioMetadata`, `AudioResponse`, `AudioProcessingResult`, `ASRHypothesis` | Hypothesis text sau bước 1 + entities sau ITN chỉ trusted-local; API chỉ serialize response |
 | [Runtime](src/ecommerce_callcenter_agent/agent/runtime.py) | Mask input → pipeline block chat → graph; `perceive_only=True` vẫn độc lập | Giữ owner/replay và customer facts guardrail |
 | [Perception pipeline](src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current message; `prepare_and_perceive` dispatch chat/audio | Cùng core extract, không double-extract và không coi recording là lượt khách |
 | [Normalizers](src/ecommerce_callcenter_agent/perception/audio_text.py) | Chat: `normalize.py`; audio: `audio_text.py` + `numbers.py` | Rule/parser local, giữ source evidence khác canonical view |
 | [Extractor](src/ecommerce_callcenter_agent/perception/extract.py) | Instruction theo context, cùng client/schema/validation | Chỉ recording được giữ giá/SKU/promo quan sát; không nới guard chat |
-| [Runner agent](run_eval.py) | Xuất trace qua runtime/chat, không chạy audio | Runner ASR chưa triển khai, chỉ có result contract để nhận |
+| [Runners](scripts/run_asr_eval.py), [Agent runner](run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
 
 `perceive_only=True` hiện là extraction độc lập: không load lịch sử/checkpoint/memory, không identity/tools. Muốn đánh giá câu “mẫu đó” cần ngữ cảnh, gọi lõi Perceive với prefix context được kiểm soát; không giả định perceive-only hiện tự nhớ lượt trước.
 
@@ -542,25 +552,27 @@ Không có mẫu phone trong subset thì Phone Accuracy phải là `N/A` với m
 
 ## 9. Lệch giữa tài liệu BTC, evaluator nguyên gốc và bản local
 
-Đã đối chiếu `normalization_rule` với hai implementation trong repo:
+Đã đồng bộ mô tả với evaluator BTC cập nhật 11/2026; hai bản scorer hiện có cùng nội dung:
 
 | Hành vi | Ground truth mô tả | `dataset/btc/eval/reference_eval.py` nguyên gốc | `evals/reference_eval.py` local |
 |---|---|---|---|
-| Multi-value ở cấp dialogue | Khớp bất kỳ giá trị trong list | So `str(pred) == str(gt)` với nguyên list | Scalar prediction được so với từng phần tử list |
-| Entity theo turn | Có nếu hypotheses có `idx` | Chưa tính | Có `entity_accuracy_per_turn` |
+| Multi-value ở cấp dialogue | Khớp bất kỳ giá trị trong list | Scalar prediction được so với từng phần tử list | Cùng hành vi BTC |
+| Entity theo turn | Có nếu hypotheses có `idx` | Có `entity_accuracy_per_turn` | Cùng hành vi BTC |
 | ITN tự động trong scorer | Yêu cầu chuẩn hóa trước | Không có parser số | Cũng không có parser số |
 | Tách riêng money/phone accuracy | Đề yêu cầu báo riêng | Không xuất hai metric riêng | Không xuất hai metric riêng |
 
-Ví dụ reference `price_vnd: [5200000, 4890000]`, prediction `price_vnd: 4890000`: mô tả dataset cho là khớp, bản gốc cho sai vì so scalar với list. Không sửa prediction thành list lấy từ ground truth để “đạt”. Nếu export một list, list đó phải thực sự được trích từ audio, theo quy tắc đã công bố.
-
-Bản local còn có semantics riêng ở per-turn; không giả định mọi metric đều tương đương mô tả chỉ vì đã thêm field. Khi reference một turn là list, code local hiện so cả list dưới dạng string, không làm any-match như dialogue.
+Ví dụ reference `price_vnd: [5200000, 4890000]`, prediction scalar `4890000` được BTC
+chấp nhận. Prediction dạng list vẫn không được BTC duyệt từng phần tử; không sửa
+prediction bằng cách lấy đáp án. Runner ASR báo rõ semantics supplemental khi so
+mọi occurrence dự đoán với mọi occurrence reference.
+Per-turn vẫn so giá trị dưới dạng string, không làm any-match list như dialogue.
 
 **Quyết định báo cáo:**
 
 1. Giữ nguyên package BTC; lưu đường dẫn/hash/version evaluator dùng chấm.
 2. Báo điểm scorer gốc riêng, giữ known limitation.
 3. Báo thêm điểm theo intended contract/per-occurrence và tiền/SĐT với công thức công khai; không gắn nhãn điểm BTC chính thức.
-4. Cần BTC xác nhận phiên bản chấm cuối cho mâu thuẫn multi-value/per-turn. Không vì chờ xác nhận mà dừng ASR/benchmark: vẫn chạy gốc và supplemental song song.
+4. Không gắn điểm supplemental với nhãn BTC chính thức; đối chiếu lại implementation khi BTC đổi phiên bản.
 5. Giữ đầy đủ occurrence prediction để có thể export lại khi BTC chốt, không chạy suy luận với đáp án.
 
 ## 10. Đánh giá agent theo turn là một suite khác

@@ -59,6 +59,16 @@ class AgentRequest(ContractModel):
     identifiers: Identifiers
 
 
+
+class TrustedContinuationRequest(ContractModel):
+    """Host-only continuation metadata; unlike AgentRequest, it carries no customer text."""
+
+    session_id: NonBlankString
+    turn_id: NonBlankString
+    channel: Channel
+    call_date: BusinessDate
+    identifiers: Identifiers
+
 class Entity(ContractModel):
     name: NonBlankString
     value: JsonValue

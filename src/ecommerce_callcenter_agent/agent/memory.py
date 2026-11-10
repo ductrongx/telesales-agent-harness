@@ -20,6 +20,17 @@ from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore
 
 _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
+_PRIVATE_TOOL_ARGUMENTS = frozenset({"customer_phone", "customer_name", "address"})
+
+
+def _memory_tool_args(value):
+    """Keep public execution evidence, not session-bound identity/address references."""
+    if isinstance(value, dict):
+        return {key: _memory_tool_args(item) for key, item in value.items()
+                if key not in _PRIVATE_TOOL_ARGUMENTS and not key.startswith("_")}
+    if isinstance(value, list):
+        return [_memory_tool_args(item) for item in value]
+    return value
 
 
 @dataclass
@@ -186,11 +197,16 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
     if not reply:
         return []
     candidates = []
+    seen_quotes = set()
     for index, (price, data, trace) in enumerate(_priced_lookups(state)):
+        sku = data.get("sku")
+        key = (sku, price)
+        if key in seen_quotes:
+            continue
         sentence = says_amount(reply, price)
         if sentence is None:
             continue
-        sku = data.get("sku")
+        seen_quotes.add(key)
         if not isinstance(sku, str) or not sku:
             continue
         applied = [promo.get("promo_code") for promo in (data.get("applied_promos") or [])
@@ -222,14 +238,28 @@ def _reply_text(state: dict) -> str:
 
 
 def _priced_lookups(state: dict):
-    """Successful pricing results from this turn, as (price, data, trace)."""
     for trace in state.get("tool_calls") or []:
-        if trace.get("name") != "pricing.get_quote" or "result" not in trace:
+        name = trace.get("name")
+        if name not in {"pricing.get_quote", "pricing.quote_order"} or "result" not in trace:
             continue
-        data = trace.get("result")
-        price = data.get("final_price_vnd") if isinstance(data, dict) else None
-        if isinstance(price, int) and not isinstance(price, bool) and price >= 0:
-            yield price, data, {"name": trace["name"], "args": trace.get("args") or {}}
+        result = trace.get("result")
+        if not isinstance(result, dict) or result.get("error"):
+            continue
+        source_trace = {"name": name, "args": _memory_tool_args(trace.get("args") or {})}
+        if name == "pricing.quote_order":
+            units = result.get("units")
+            if not isinstance(units, list):
+                continue
+            for unit in units:
+                if not isinstance(unit, dict):
+                    continue
+                price = unit.get("final_price_vnd")
+                if isinstance(price, int) and not isinstance(price, bool) and price >= 0:
+                    yield price, unit, source_trace
+        else:
+            price = result.get("final_price_vnd")
+            if isinstance(price, int) and not isinstance(price, bool) and price >= 0:
+                yield price, result, source_trace
 
 
 def _views_for_newly_confirmed(state: dict, entities: list) -> list[_EntityView]:
@@ -264,9 +294,15 @@ def _candidate_for_trace(trace: dict, index: int, source: TurnSource,
     name = trace.get("name")
     if not isinstance(name, str) or not name:
         return None
-    outcome = ToolOutcome.COMMITTED if "result" in trace else ToolOutcome.UNKNOWN
+    data = trace.get("result")
+    if "result" not in trace:
+        outcome = ToolOutcome.UNKNOWN
+    elif isinstance(data, dict) and data.get("error"):
+        outcome = ToolOutcome.FAILED
+    else:
+        outcome = ToolOutcome.COMMITTED
     return candidate_from_tool_outcome(
-        tool_name=name, args=trace.get("args") or {}, outcome=outcome,
+        tool_name=name, args=_memory_tool_args(trace.get("args") or {}), outcome=outcome,
         tool_call_ref=f"{turn_id}#{index}", source=source, turn_id=turn_id)
 
 
@@ -286,7 +322,7 @@ def _candidate_for_outcome(outcome: dict, source: TurnSource,
     trace = outcome.get("trace") or {}
     return candidate_from_tool_outcome(
         tool_name=trace.get("name") or outcome.get("name") or "unknown",
-        args=trace.get("args") or {}, outcome=result,
+        args=_memory_tool_args(trace.get("args") or {}), outcome=result,
         tool_call_ref=outcome.get("id") or turn_id, source=source, turn_id=turn_id)
 
 

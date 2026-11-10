@@ -1,42 +1,48 @@
-"""Prepare ASR text locally; preserve evidence and mask spoken identifiers first."""
-from datetime import date, timedelta
+"""System audio ITN and separate PII-safe projections; never reference-derived."""
 import re
 import unicodedata
 
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault, safe_text
 from ecommerce_callcenter_agent.perception.numbers import normalize_money
+from ecommerce_callcenter_agent.perception.audio_dates import normalize_audio_dates
 
 _WORD_DIGITS = {"không": "0", "zero": "0", "oh": "0", "o": "0", "một": "1",
                 "hai": "2", "ba": "3", "bốn": "4", "bon": "4", "năm": "5",
                 "nam": "5", "sáu": "6", "sau": "6", "bảy": "7", "bay": "7",
                 "tám": "8", "tam": "8", "chín": "9", "chin": "9"}
 _DIGIT = r"(?:" + "|".join(_WORD_DIGITS) + r"|[0-9]+)(?!\w)"
-_SEQUENCE = _DIGIT + r"(?:[\s,.-]+" + _DIGIT + r")*"
+_SEQUENCE = r"(?:\+84[\s.-]*|0084[\s.-]*)?" + _DIGIT + r"(?:[\s,.-]+" + _DIGIT + r")*"
 _PHONE_CUE = re.compile(
     r"(?<!\w)(?:số\s+điện\s+thoại|điện\s+thoại|sđt|zalo)"
     r"\s*(?:(?:của\s+(?:tôi|chị|anh|em)|là|:)[\s:]*)*"
     r"(?P<digits>" + _SEQUENCE + r")", re.I,
 )
 _LONG_SEQUENCE = re.compile(r"(?<!\w)" + _SEQUENCE, re.I)
-_RELATIVE_DATE = re.compile(r"(?<!\w)(ngày\s+mai|mai|ngày\s+kia)(?!\w)", re.I)
+
+
+def _phone_digits(raw: str) -> str | None:
+    words = re.findall(r"\w+", raw.lower())
+    digits = "".join(_WORD_DIGITS.get(word, word) for word in words)
+    if raw.lstrip().startswith("+84"):
+        digits = "0" + digits[2:]
+    elif digits.startswith("0084"):
+        digits = "0" + digits[4:]
+    return digits if re.fullmatch(r"0[0-9]{9,10}", digits) else None
 
 
 def _phone_token(raw: str, vault: PIIVault) -> str:
-    words = re.findall(r"\w+", raw.lower())
-    digits = "".join(_WORD_DIGITS.get(word, word) for word in words)
-    # Local Vietnamese phone canonicalization; incomplete numbers stay private,
-    # never promoted to a valid phone entity or repaired using a reference/CRM.
-    if re.fullmatch(r"0[0-9]{9,10}", digits):
+    digits = _phone_digits(raw)
+    if digits is not None:
         token = vault.token(digits, "PHONE")
         vault.alias(token, raw, "PHONE")
         return token
     return vault.token(raw, "PRIVATE")
 
 
-def prepare_audio_text(text: str, vault: PIIVault, call_date: str) -> tuple[str, str]:
+def protect_audio_text(text: str, vault: PIIVault) -> str:
+    """Keep raw lexical evidence while hiding recognized spoken/digit identifiers."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Expected nonblank recording text")
-    business_date = date.fromisoformat(call_date)
     text = unicodedata.normalize("NFC", text)
 
     def explicit_phone(match: re.Match) -> str:
@@ -58,14 +64,30 @@ def prepare_audio_text(text: str, vault: PIIVault, call_date: str) -> tuple[str,
 
     text = _LONG_SEQUENCE.sub(long_sequence, text)
     source = vault.redact(text)
-    canonical = normalize_money(source)
-
-    def relative_date(match: re.Match) -> str:
-        days = 2 if "kia" in match[0].lower() else 1
-        return (business_date + timedelta(days=days)).isoformat()
-
-    canonical = _RELATIVE_DATE.sub(relative_date, canonical)
-    canonical = re.sub(r"\s+", " ", canonical).strip()
     safe_text(source)
+    return source
+
+
+def postprocess_audio_text(text: str, call_date: str | None = None) -> str:
+    """Trusted-local numeric ITN; incomplete numbers are never repaired or exposed."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Expected nonblank recording text")
+    text = unicodedata.normalize("NFC", text)
+
+    def explicit_phone(match: re.Match) -> str:
+        begin, end = match.span("digits")
+        raw = match.string[begin:end]
+        return match[0][:begin - match.start()] + (_phone_digits(raw) or raw)
+
+    text = _PHONE_CUE.sub(explicit_phone, text)
+    text = _LONG_SEQUENCE.sub(lambda m: _phone_digits(m[0]) or m[0], text)
+    text = normalize_money(text)
+    text = normalize_audio_dates(text, call_date)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def prepare_audio_text(text: str, vault: PIIVault, call_date: str) -> tuple[str, str]:
+    source = protect_audio_text(text, vault)
+    canonical = postprocess_audio_text(source, call_date)
     safe_text(canonical)
     return source, canonical

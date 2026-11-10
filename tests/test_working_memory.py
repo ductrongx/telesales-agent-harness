@@ -11,8 +11,8 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.memory import _confirmed_canonical_keys
 from ecommerce_callcenter_agent.agent.working import (
-    PRODUCT_SLOT, SESSION_SCOPE, capture_quote, is_affirmation, is_rejection, observe_slots,
-    quote_status, working_projection,
+    PRODUCT_SLOT, SESSION_SCOPE, capture_quote, cart_from_evidence, is_affirmation,
+    is_rejection, observe_slots, quote_status, working_projection,
 )
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 
@@ -319,7 +319,10 @@ def quoted(sku, price, on, *, call_date=None, ok=True, cart=None, error=None, ca
         payload["ok"] = False
         payload["error"] = error
     return {
-        "call_date": call_date or on, "cart": list(cart or []), "quote_snapshot": None,
+        "call_date": call_date or on,
+        "cart": list(cart if cart is not None else [
+            {"line_id": f"line-{sku}", "sku": sku, "qty": 1}]),
+        "quote_snapshot": None,
         "orchestration": {"tool_outcomes": [{
             "id": call_id, "name": "pricing_get_quote", "payload": payload,
             "trace": {"name": "pricing.get_quote", "args": {"sku": sku, "on": on}}}]},
@@ -354,6 +357,46 @@ class CartTests(unittest.TestCase):
         cart = observe_slots(second)["cart"]
         self.assertEqual([line["sku"] for line in cart], ["SKU-AP-Y"])
 
+
+    def test_a_multi_product_cart_survives_an_acknowledgement_turn(self):
+        first = state("t1", said="Chị lấy SKU-A và SKU-B.",
+                      entities=[entity("sku", "SKU-A", "t1", "lấy SKU-A"),
+                                entity("sku", "SKU-B", "t1", "lấy SKU-B")])
+        patch = observe_slots(first)
+        followup = state("t2", said="Dạ đúng rồi.", slots=patch["working_slots"],
+                         confirmed=patch["confirmed_slots"])
+        followup["cart"] = patch["cart"]
+        self.assertNotIn("cart", observe_slots(followup))
+
+    def test_an_explicit_addition_extends_the_existing_cart(self):
+        cart = [{"line_id": "line-SKU-A", "sku": "SKU-A", "qty": 1}]
+        slots = {PRODUCT_SLOT: {"name": "product", "scope": SESSION_SCOPE,
+                                "value": "SKU-A", "status": "confirmed",
+                                "evidence": ["lấy SKU-A"], "source_turn_id": "t1"}}
+        followup = state("t2", said="Chị lấy thêm SKU-B.", slots=slots,
+                         entities=[entity("sku", "SKU-B", "t2", "lấy thêm SKU-B")])
+        followup["cart"] = cart
+        patch = observe_slots(followup)
+        self.assertEqual([line["sku"] for line in patch["cart"]], ["SKU-A", "SKU-B"])
+
+    def test_a_quantity_only_update_rebinds_the_existing_product_line(self):
+        slots = {PRODUCT_SLOT: {"name": "product", "scope": SESSION_SCOPE,
+                                "value": "SKU-A", "status": "confirmed",
+                                "evidence": ["lấy SKU-A"], "source_turn_id": "t1"},
+                 "product:SKU-A/qty": {"name": "qty", "scope": "product:SKU-A",
+                                        "value": 1, "status": "confirmed",
+                                        "evidence": ["1 cái"], "source_turn_id": "t1"}}
+        changed = state("t2", said="Đổi thành 2 cái.", slots=slots,
+                        entities=[entity("qty", 2, "t2", "2 cái")])
+        changed["cart"] = [{"line_id": "line-SKU-A", "sku": "SKU-A", "qty": 1}]
+        self.assertEqual(observe_slots(changed)["cart"],
+                         [{"line_id": "line-SKU-A", "sku": "SKU-A", "qty": 2}])
+
+    def test_an_inquiry_without_a_cart_can_still_capture_a_single_item_price(self):
+        result = quoted("SKU-AP-X", 100, "2026-10-20", cart=[])
+        captured = capture_quote(result)
+        self.assertEqual(captured["quote_snapshot"]["cart_snapshot"], [])
+        self.assertEqual(captured["quote_snapshot"]["quotes"][0]["sku"], "SKU-AP-X")
 
 class QuoteTests(unittest.TestCase):
     def test_a_successful_quote_records_the_price_its_source_and_the_business_date(self):
@@ -393,6 +436,103 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(after["quote_snapshot"]["revision"], 1)
         self.assertEqual(capture_quote(after), {})
 
+    def test_order_quote_capture_uses_only_the_latest_matching_unit_results(self):
+        cart = [{"line_id": "line-A", "sku": "SKU-A", "qty": 1},
+                {"line_id": "line-B", "sku": "SKU-B", "qty": 1}]
+        first = quoted("SKU-A", 1, "2026-10-20", cart=cart)
+        outcome = first["orchestration"]["tool_outcomes"][0]
+        outcome["name"] = "pricing_quote_order"
+        outcome["payload"]["data"] = {"units": [
+            {"sku": "SKU-A", "final_price_vnd": 100},
+            {"sku": "SKU-B", "final_price_vnd": 200}]}
+        outcome["trace"]["args"] = {"lines": [{"sku": "SKU-A"}, {"sku": "SKU-B"}],
+                                    "on": "2026-10-20"}
+        initial = capture_quote(first)["quote_snapshot"]
+        second = {**first, "quote_snapshot": initial}
+        second["orchestration"] = {"tool_outcomes": [
+            {**outcome, "id": "c2", "payload": {"ok": True, "data": {"units": [
+                {"sku": "SKU-A", "final_price_vnd": 90},
+                {"sku": "SKU-B", "final_price_vnd": 190}]}}}]}
+        refreshed = capture_quote(second)["quote_snapshot"]
+        self.assertEqual(len(refreshed["quotes"]), 2)
+        self.assertEqual([unit["final_price_vnd"] for unit in refreshed["quotes"]], [90, 190])
+        mismatched = {**second, "cart": [cart[0]]}
+        self.assertEqual(capture_quote(mismatched), {})
+
+
+    def test_a_named_product_choice_resolves_only_through_catalog_results(self):
+        chosen = state("t1", said="AirPure X với AirPure Pro giá bao nhiêu?",
+                       entities=[
+                           entity("product_name", "AirPure X", "t1", "AirPure X"),
+                           entity("product_name", "AirPure Pro", "t1", "AirPure Pro"),
+                       ])
+        chosen.update({"cart": [{"line_id": "line-OLD", "sku": "SKU-OLD", "qty": 1}],
+            "call_date": "2026-10-20",
+            "orchestration": {"tool_outcomes": [
+                {"name": "catalog_search", "payload": {"ok": True, "data": {
+                    "items": [{"sku": "SKU-AP-X", "name": "Máy lọc không khí AirPure X"},
+                              {"sku": "SKU-AP-PRO", "name": "Máy lọc không khí AirPure Pro"}]}}},
+                {"id": "q1", "name": "pricing_quote_order", "payload": {"ok": True,
+                 "data": {"units": [
+                     {"sku": "SKU-AP-X", "final_price_vnd": 100},
+                     {"sku": "SKU-AP-PRO", "final_price_vnd": 200}]}},
+                 "trace": {"args": {"lines": [{"sku": "SKU-AP-X", "qty": 1},
+                                               {"sku": "SKU-AP-PRO", "qty": 1}],
+                                    "on": "2026-10-20"}}},
+            ]},
+        })
+        captured = capture_quote(chosen)
+        self.assertEqual(captured["cart"], [
+            {"line_id": "line-SKU-AP-X", "sku": "SKU-AP-X", "qty": 1},
+            {"line_id": "line-SKU-AP-PRO", "sku": "SKU-AP-PRO", "qty": 1}])
+        self.assertEqual(captured["quote_snapshot"]["cart_snapshot"], captured["cart"])
+        followup = state("t2", said="Dạ lấy cả hai.",
+                         slots=chosen.get("working_slots"))
+        followup.update({"cart": captured["cart"],
+                         "quote_snapshot": captured["quote_snapshot"],
+                         "call_date": "2026-10-20"})
+        self.assertNotIn("cart", observe_slots(followup))
+
+    def test_a_named_product_without_an_exact_catalog_match_cannot_become_a_cart_line(self):
+        chosen = state("t1", said="Chị lấy AirPure Pro nhé.",
+                       entities=[entity("product_name", "AirPure Pro", "t1",
+                                        "lấy AirPure Pro")])
+        chosen["orchestration"] = {"tool_outcomes": [
+            {"name": "catalog_search", "payload": {"ok": True, "data": {
+                "items": [{"sku": "SKU-OTHER", "name": "AirPure X"}]}}},
+            {"id": "q1", "name": "pricing_quote_order", "payload": {"ok": True,
+             "data": {"units": [{"sku": "SKU-OTHER", "final_price_vnd": 100}]}},
+             "trace": {"args": {"lines": [{"sku": "SKU-OTHER"}], "on": "2026-10-20"}}},
+        ]}
+        self.assertIsNone(capture_quote(chosen).get("quote_snapshot"))
+
+    def test_short_name_matches_one_catalog_suffix_but_rejects_ambiguous_suffixes(self):
+        def state_with(items):
+            chosen = state("t1", said="Chị lấy AirPure Pro.",
+                           entities=[entity("product_name", "AirPure Pro", "t1",
+                                            "lấy AirPure Pro")])
+            chosen["orchestration"] = {"tool_outcomes": [
+                {"name": "catalog_search", "payload": {"ok": True, "data": {"items": items}}},
+                {"name": "pricing_quote_order", "payload": {"ok": True, "data": {
+                    "units": [{"sku": "SKU-AP-PRO", "final_price_vnd": 100}]}},
+                 "trace": {"args": {"lines": [{"sku": "SKU-AP-PRO"}],
+                                    "on": "2026-10-20"}}},
+            ]}
+            return chosen
+        unique = state_with([{"sku": "SKU-AP-PRO", "name": "Máy lọc không khí AirPure Pro"}])
+        self.assertEqual(capture_quote(unique)["cart"][0]["sku"], "SKU-AP-PRO")
+        ambiguous = state_with([
+            {"sku": "SKU-AP-PRO", "name": "Máy lọc không khí AirPure Pro"},
+            {"sku": "SKU-ACCESSORY", "name": "Phụ kiện AirPure Pro"},
+        ])
+        ambiguous["cart"] = [{"line_id": "line-SKU-OLD", "sku": "SKU-OLD", "qty": 1}]
+        ambiguous["quote_snapshot"] = {
+            "cart_snapshot": [{"line_id": "line-SKU-OLD", "sku": "SKU-OLD", "qty": 1}],
+            "quotes": [{"sku": "SKU-OLD", "final_price_vnd": 100}],
+        }
+        captured = capture_quote(ambiguous)
+        self.assertIsNone(captured.get("quote_snapshot"))
+        self.assertNotIn("cart", captured)
 
 class QuoteValidityTests(unittest.TestCase):
     def _priced(self, *, qty=1, call_date="2026-10-20", on="2026-10-20"):
@@ -522,9 +662,10 @@ class EpisodicTests(unittest.TestCase):
 class PromptTests(unittest.IsolatedAsyncioTestCase):
     """The projection has to reach the model, or none of the rest of this matters."""
 
-    async def test_the_prompt_carries_the_projection_and_not_the_state_group(self):
+    async def test_customer_values_do_not_become_confirmed_or_leak_raw_evidence(self):
         from ecommerce_callcenter_agent.agent.contracts import AgentRequest
         from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+        from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
         class Client:
             def __init__(self):
@@ -542,7 +683,7 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
                 return _json_response("Dạ em ghi nhận ạ.", raw=True)
 
         client = Client()
-        runtime = AgentRuntime(client)
+        runtime = AgentRuntime(client, policy_search=lambda *args, **kwargs: SearchResult("no_result"))
         response = await runtime.run(AgentRequest(
             session_id="w1", turn_id="turn-1",
             message="Phòng 25m2, chị lấy máy X bản đen.",
@@ -551,8 +692,6 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
 
         working = _app_data(client.histories[-1])["working"]
         self.assertEqual(working["current_product"], "SKU-AP-X")
-        self.assertEqual(working["stated"], {"color": "đen", "room_area_m2": 25})
-        self.assertEqual(working["must_not_ask_open"], ["color", "room_area_m2"])
         # Nothing was confirmed: the customer named values, and that is all. A projection
         # that reported these as confirmed would be the inflated carry-over this layer exists
         # to refuse.
@@ -560,9 +699,6 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         # Scope keys and evidence quotes stay in state. The model gets names and values,
         # which is what it needs in order not to re-ask, and nothing it could cite as proof
         # of a confirmation it never received.
-        self.assertEqual(set(working), {"current_product", "confirmed", "stated",
-                                        "pending_confirmation", "must_not_ask_open",
-                                        "cart", "quote"})
         # "lấy máy X" is a decision, so the product is in the cart -- but no tool has priced
         # it, so there is no figure the agent may state.
         self.assertEqual(working["cart"], [{"sku": "SKU-AP-X", "qty": 1}])

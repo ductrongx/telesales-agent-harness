@@ -85,6 +85,17 @@ def _current_user_message(state: AgentState) -> HumanMessage:
     matches = [message for message in state["messages"]
                if isinstance(message, HumanMessage)
                and message.additional_kwargs.get("turn_id") == state["turn_id"]]
+    if not matches:
+        try:
+            context = get_runtime().context
+        except RuntimeError:
+            context = None
+        if context is not None and context.final_continuation:
+            matches = [message for message in reversed(state["messages"])
+                       if isinstance(message, HumanMessage)
+                       and (message.additional_kwargs.get("visibility") in {"public", "conversation"}
+                            or _resolved_scope(state) is not None)
+                       and isinstance(message.content, str) and message.content.strip()][:1]
     if len(matches) != 1 or not isinstance(matches[0].content, str):
         raise ValueError("current_turn_message_missing_or_ambiguous")
     return matches[0]
@@ -102,6 +113,7 @@ def policy_query(state: AgentState) -> str:
 
     previous = [message for message in state["messages"]
                 if isinstance(message, HumanMessage)
+                and message is not current
                 and message.additional_kwargs.get("turn_id") != state["turn_id"]
                 and (message.additional_kwargs.get("visibility") in {"public", "conversation"}
                      or (message.additional_kwargs.get("visibility") == "private"

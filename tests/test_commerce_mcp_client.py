@@ -135,11 +135,12 @@ class LiveCallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(recorded["args"], {"sku": SKU_AIR, "on": REF_DATE})
         self.assertIn("result", recorded)
 
-    async def test_failed_call_records_no_result_key(self):
+    async def test_failed_call_retains_error_payload_in_trace(self):
         async with client() as mcp:
-            result = await mcp.call_tool("inventory_check", {"sku": SKU_AIR})
+            result = await mcp.call_tool("inventory_check", {"sku": SKU_UNKNOWN, "on": REF_DATE})
         self.assertFalse(result.ok)
-        self.assertNotIn("result", result.as_tool_call())
+        self.assertIn("result", result.as_tool_call())
+        self.assertEqual(result.as_tool_call()["result"], result.data)
 
     async def test_two_call_dates_reach_btc_unchanged(self):
         async with client() as mcp:
@@ -203,6 +204,36 @@ class ErrorTaxonomyTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.error.code, "unknown_sku")
                 self.assertEqual(result.data["error"], "unknown_sku")
 
+    async def test_cod_business_refusal_is_retained_in_tool_call_result(self):
+        async with client() as mcp:
+            quote = await mcp.call_tool(
+                "pricing_quote_order", {"lines": [{"sku": SKU_AIR, "qty": 3}],
+                                        "on": REF_DATE, "customer_phone": SHARED_PHONE},
+                trusted_context=TrustedContext("resolved customer"),
+            )
+            prices = [unit["final_price_vnd"] for unit in quote.data["units"]]
+            result = await mcp.call_tool(
+                "order_create",
+                {"customer_phone": SHARED_PHONE, "on": REF_DATE, "payment": "COD",
+                 "lines": [{"sku": SKU_AIR, "qty": 1, "price_vnd": price}
+                           for price in prices]},
+                trusted_context=TrustedContext("resolved customer"),
+            )
+        self.assertEqual(result.error.kind, "business")
+        self.assertEqual(result.error.code, "cod_limit_exceeded")
+        self.assertEqual(result.data["error"], "cod_limit_exceeded")
+        self.assertEqual(result.as_tool_call()["result"], result.data)
+
+
+    async def test_ambiguous_legacy_and_lines_order_is_validation_not_protocol(self):
+        async with client() as mcp:
+            result = await mcp.call_tool(
+                "order_create",
+                {"customer_phone": SHARED_PHONE, "on": REF_DATE, "sku": SKU_AIR,
+                 "price_vnd": 1, "lines": [{"sku": SKU_AIR, "qty": 1, "price_vnd": 1}]},
+                trusted_context=TrustedContext("resolved customer"),
+            )
+        self.assertEqual(result.error.kind, "validation")
     async def test_empty_catalog_result_is_success_not_an_error(self):
         async with client() as mcp:
             result = await mcp.call_tool("catalog_search", {"query": "khong-ton-tai-xyz"})

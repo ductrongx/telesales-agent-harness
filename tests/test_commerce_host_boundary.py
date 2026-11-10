@@ -3,10 +3,12 @@ import json
 import unittest
 from pathlib import Path
 
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.agent.context import SessionTrust
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.nodes.tool import _same_order_already_resolved
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
@@ -51,6 +53,39 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
                             message="Tôi muốn đặt và kiểm tra đơn hàng.", channel="hotline",
                             call_date=DATE, identifiers={"phone": self.phone})
 
+
+    def test_final_guard_blocks_unknown_and_success_after_later_customer_turn(self):
+        create = {"id": "create-1", "type": "tool_call", "name": "order_create",
+                  "args": {"sku": SKU, "qty": 1, "price_vnd": 100}}
+        candidate = {"name": "order_create",
+                     "args": {"sku": SKU, "qty": 1, "price_vnd": 100}}
+        latest_customer = HumanMessage(content="Đồng ý, lên đơn chuyển khoản.",
+                                        additional_kwargs={"turn_id": "later-real-turn"})
+
+        def blocked(payload, customer=latest_customer):
+            state = {"messages": [
+                AIMessage(content="", tool_calls=[create]),
+                ToolMessage(content=json.dumps(payload), tool_call_id="create-1"),
+                customer,
+            ]}
+            return _same_order_already_resolved(state, candidate)
+
+        self.assertTrue(blocked({
+            "ok": True, "data": {"order_id": "ORD-1"},
+        }))
+        self.assertTrue(blocked({
+            "ok": False, "data": None,
+            "error": {"kind": "timeout", "code": "tool_timeout"},
+        }))
+        self.assertFalse(blocked({
+            "ok": False, "data": {"error": "cod_limit_exceeded"},
+            "error": {"kind": "business", "code": "cod_limit_exceeded"},
+        }))
+        self.assertFalse(blocked(
+            {"ok": True, "data": {"order_id": "ORD-1"}},
+            HumanMessage(content="Mua thêm một đơn nữa giúp tôi.",
+                         additional_kwargs={"turn_id": "new-order-turn"}),
+        ))
     async def test_create_status_update_are_identity_bound_and_use_host_date(self):
         quote = await self.client.call_tool("pricing_get_quote", {"sku": SKU, "on": DATE})
         self.assertTrue(quote.ok)
@@ -145,7 +180,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         response = await runtime.run(self.request("bad-price"))
         self.assertEqual(response.status, "completed", response.error)
         trace = next(t for t in response.tool_calls if t["name"] == "order.create")
-        self.assertNotIn("result", trace)
+        self.assertIn("result", trace)
+        self.assertEqual(trace["result"]["error"], "price_mismatch")
         self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
 
     async def test_unknown_address_token_never_reaches_order_backend(self):
@@ -207,7 +243,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         response = await runtime.run(self.request("incomplete-handoff"))
         self.assertEqual(response.status, "completed", response.error)
         transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
-        self.assertNotIn("result", transfer)
+        self.assertIn("result", transfer)
+        self.assertEqual(transfer["result"]["error"], "brief_invalid")
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]
                        if m["role"] == "tool")
         self.assertFalse(outcome["ok"])

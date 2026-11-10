@@ -1,10 +1,13 @@
 """Execution admission and existing control/tool authorization rules."""
 import asyncio
+from collections import Counter
 from dataclasses import dataclass
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.tools.mcp_client import TRUSTED_ARGS
+
+
 
 MAX_TOOL_ROUNDS = 4
 CONTROL_ROUTES = {
@@ -18,6 +21,63 @@ class GuardDecision:
     allowed: bool
     code: str | None = None
 
+
+def check_order_quote(call: dict, state: AgentState) -> GuardDecision:
+    """Require current order-level quote evidence for multi-unit line orders."""
+    if call.get("name") != "order_create":
+        return GuardDecision(True)
+    args = call.get("args") or {}
+    lines = args.get("lines")
+    if lines is None:
+        qty = args.get("qty", 1)
+        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
+            return GuardDecision(False, "invalid_arguments")
+        return (GuardDecision(False, "order_level_quote_requires_lines")
+                if qty >= 2 else GuardDecision(True))
+    if not isinstance(lines, list) or not lines:
+        return GuardDecision(False, "invalid_arguments")
+    quantity = 0
+    submitted: Counter = Counter()
+    for line in lines:
+        if not isinstance(line, dict):
+            return GuardDecision(False, "invalid_arguments")
+        sku, price, qty = line.get("sku"), line.get("price_vnd"), line.get("qty", 1)
+        if (not isinstance(sku, str) or not sku
+                or not isinstance(price, int) or isinstance(price, bool) or price < 0
+                or not isinstance(qty, int) or isinstance(qty, bool) or qty < 1):
+            return GuardDecision(False, "invalid_arguments")
+        quantity += qty
+        submitted[(sku, price)] += qty
+    from ecommerce_callcenter_agent.agent.working import quote_status
+    status, _ = quote_status(state)
+    snapshot = state.get("quote_snapshot") or {}
+    if status != "valid":
+        return GuardDecision(False, "quote_required")
+    if quantity >= 2 and snapshot.get("source_tool") != "pricing_quote_order":
+        return GuardDecision(False, "order_level_quote_required")
+    basket: Counter = Counter()
+    for line in snapshot.get("cart_snapshot") or []:
+        if not isinstance(line, dict) or not isinstance(line.get("sku"), str):
+            return GuardDecision(False, "quote_price_mismatch")
+        qty = line.get("qty", 1)
+        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
+            return GuardDecision(False, "quote_price_mismatch")
+        basket[line["sku"]] += qty
+    submitted_basket = Counter()
+    for line in lines:
+        submitted_basket[line["sku"]] += line.get("qty", 1)
+    if submitted_basket != basket:
+        return GuardDecision(False, "quote_price_mismatch")
+    expected: Counter = Counter()
+    for unit in snapshot.get("quotes") or []:
+        if (not isinstance(unit, dict) or not isinstance(unit.get("sku"), str)
+                or not isinstance(unit.get("final_price_vnd"), int)
+                or isinstance(unit.get("final_price_vnd"), bool)):
+            return GuardDecision(False, "quote_price_mismatch")
+        expected[(unit["sku"], unit["final_price_vnd"])] += 1
+    if submitted != expected:
+        return GuardDecision(False, "quote_price_mismatch")
+    return GuardDecision(True)
 
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
     return (context is not None and state["owner"] == "agent" and

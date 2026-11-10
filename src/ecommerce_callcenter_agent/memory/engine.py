@@ -135,7 +135,7 @@ class WriteEngine:
         try:
             quote = QuoteHistory(
                 quote_id=f"q-{source.business_session_ref}-{source.source_turn_ref}"
-                         f"-{payload['sku']}",
+                         f"-{payload['sku']}-{payload['price_quoted_vnd']}",
                 customer_ref=admitted.customer_ref,
                 episode_id=episode.episode_id,
                 sku=payload["sku"],

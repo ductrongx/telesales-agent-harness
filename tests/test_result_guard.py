@@ -57,5 +57,16 @@ class ResultGuardTests(unittest.TestCase):
             self.assertNotIn("_internal", sanitized["result"])
 
 
+    def test_quote_source_ids_survive_numeric_runs_without_exempting_quote_data(self):
+        call_id = "call_cc1455ab123456789012abe868347b1a"
+        context = LLMContext(client=None, trust=SessionTrust())
+        result = check_result({"quote_snapshot": {
+            "source_tool_call_ids": [call_id],
+            "quotes": [{"sku": "SKU-AP-X", "final_price_vnd": 4890000,
+                        "customer_phone": "0901234567", "id": call_id}],
+        }}, context)["quote_snapshot"]
+        self.assertEqual(result["source_tool_call_ids"], [call_id])
+        self.assertNotIn("0901234567", repr(result["quotes"]))
+        self.assertNotEqual(result["quotes"][0]["id"], call_id)
 if __name__ == "__main__":
     unittest.main()

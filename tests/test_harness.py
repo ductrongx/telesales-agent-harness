@@ -129,7 +129,51 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(other_history, ["other message"])
         self.assertNotIn("other message", [m["content"] for m in client.histories[3]])
 
+    async def test_trusted_continuation_reuses_customer_history_without_empty_input(self):
+        client = ScriptedClient("first reply", "final reply")
+        runtime = AgentRuntime(client)
+        await runtime.run(request("Vâng, em xác nhận đặt hàng"))
+
+        response = await runtime.continue_session(
+            "default", "trusted-final", "2026-10-20")
+
+        self.assertEqual(response.reply, "final reply")
+        self.assertEqual(response.status, "completed")
+        state = await runtime.session_state("default")
+        human_messages = [message for message in state["messages"] if message.type == "human"]
+        self.assertEqual([message.content for message in human_messages],
+                         ["Vâng, em xác nhận đặt hàng"])
+        self.assertEqual(len(client.extractions), 1)
+        self.assertEqual(len(client.histories), 2)
+        history = client.histories[-1]
+        self.assertIn("Vâng, em xác nhận đặt hàng",
+                      [message["content"] for message in history if message["role"] == "user"])
+        replay = await runtime.continue_session("default", "trusted-final", "2026-10-20")
+        self.assertEqual(replay, response)
+        self.assertEqual(len(client.histories), 2)
+
+    async def test_trusted_continuation_requires_existing_matching_session_date(self):
+        runtime = AgentRuntime(ScriptedClient())
+        with self.assertRaisesRegex(ValueError, "without a checkpoint"):
+            await runtime.continue_session("missing", "final", "2026-10-20")
+
+
+    async def test_staff_owned_final_continuation_does_not_add_empty_customer_message(self):
+        runtime = AgentRuntime(ScriptedClient("first reply"))
+        await runtime.run(request("Genuine confirmation"))
+        await runtime.set_owner("default", "staff")
+
+        response = await runtime.continue_session(
+            "default", "trusted-final", "2026-10-20")
+
+        state = await runtime.session_state("default")
+        self.assertEqual(response.status, "staff_owned")
+        self.assertEqual(
+            [message.content for message in state["messages"] if message.type == "human"],
+            ["Genuine confirmation"],
+        )
     async def test_failed_turn_does_not_leave_unanswered_input_in_history(self):
+
         client = ScriptedClient("first reply", RuntimeError("private provider token"), "recovered")
         runtime = AgentRuntime(client)
         await runtime.run(request("first message"))
@@ -148,6 +192,12 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         duplicate = await runtime.run(request("failed message", turn_id="turn-2"))
         self.assertEqual(duplicate, response)
         self.assertEqual(len(client.histories), 3)
+    async def test_trusted_continuation_validates_nonblank_host_ids(self):
+        runtime = AgentRuntime(ScriptedClient())
+        with self.assertRaises(ValueError):
+            await runtime.continue_session("", "final", "2026-10-20")
+        with self.assertRaises(ValueError):
+            await runtime.continue_session("session", "", "2026-10-20")
 
     async def test_duplicate_replays_original_response_after_a_later_turn(self):
         client = ScriptedClient("first reply", "later reply")

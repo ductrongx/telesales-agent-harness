@@ -8,7 +8,9 @@ from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Overwrite
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest, AgentResponse, Error, PerceptionResult
+from ecommerce_callcenter_agent.agent.contracts import (
+    AgentRequest, AgentResponse, Error, PerceptionResult, TrustedContinuationRequest,
+)
 from ecommerce_callcenter_agent.agent.harness import build_graph
 from ecommerce_callcenter_agent.agent.context import LLMContext, SessionTrust
 from ecommerce_callcenter_agent.agent.state import (
@@ -101,7 +103,35 @@ class AgentRuntime:
         async with lock:
             return await self._run_turn(request, fingerprint)
 
-    async def _run_turn(self, request: AgentRequest, fingerprint: str) -> AgentResponse:
+    async def continue_session(self, session_id: str, turn_id: str,
+                               call_date: str) -> AgentResponse:
+        """Run a trusted continuation from checkpointed conversation, without customer input."""
+        from hashlib import sha256
+        import json
+
+        request = TrustedContinuationRequest(
+            session_id=session_id, turn_id=turn_id, channel="other",
+            call_date=call_date, identifiers={})
+        lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
+        async with lock:
+            config = {"configurable": {"thread_id": request.session_id}}
+            state = (await self.graph.aget_state(config)).values
+            if not state:
+                raise ValueError("Cannot continue a session without a checkpoint")
+            if request.call_date != state["call_date"]:
+                raise ValueError("Continuation date must match the checkpointed call date")
+            request = TrustedContinuationRequest(
+                session_id=request.session_id, turn_id=request.turn_id,
+                channel=state["channel"], call_date=request.call_date, identifiers={})
+            fingerprint = sha256(json.dumps({
+                "kind": "trusted_continuation", "session_id": session_id,
+                "turn_id": turn_id, "call_date": call_date,
+            }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            return await self._run_turn(request, fingerprint, continuation=True)
+
+    async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest,
+                        fingerprint: str, *, continuation: bool = False) -> AgentResponse:
+
         config = {"configurable": {"thread_id": request.session_id}, "recursion_limit": 64}
         snapshot = await self.graph.aget_state(config)
         state = snapshot.values if snapshot.values else AgentState(
@@ -124,7 +154,7 @@ class AgentRuntime:
         speaker_changed = bool(re.search(
             r"(?i)(?:tôi|mình|em|anh|chị)\s+(?:là người khác|không phải người (?:vừa|lúc nãy))"
             r"|(?:đổi|chuyển)\s+người\s+(?:nói|liên hệ)|người khác\s+(?:đang|dùng|nói)",
-            request.message))
+            "" if continuation else request.message))
         old_identifiers = trust.identifiers
         identifiers_changed = bool(old_identifiers and any(
             key not in old_identifiers or old_identifiers[key] != value
@@ -171,7 +201,8 @@ class AgentRuntime:
             await self.graph.aupdate_state(config, {
                 "turn_id": request.turn_id, "channel": request.channel, "call_date": request.call_date,
                 "final_response": None,
-                "messages": [HumanMessage(content=mask_input(trust.vault, request.message),
+                "messages": [] if continuation else [HumanMessage(
+                    content=mask_input(trust.vault, request.message),
                     id=f"human:{request.turn_id}", additional_kwargs={
                         "turn_id": request.turn_id, "visibility": "private",
                     })],
@@ -194,12 +225,13 @@ class AgentRuntime:
             "turn_id": request.turn_id,
             "channel": request.channel,
             "call_date": request.call_date,
-            "messages": [HumanMessage(content=mask_input(trust.vault, request.message),
-                                      id=f"human:{request.turn_id}", additional_kwargs={
-                                          "turn_id": request.turn_id,
-                                          "visibility": "private" if state["identity"]["status"] == "resolved"
-                                          else "conversation",
-                                      })],
+            "messages": [] if continuation else [HumanMessage(
+                content=mask_input(trust.vault, request.message),
+                id=f"human:{request.turn_id}", additional_kwargs={
+                    "turn_id": request.turn_id,
+                    "visibility": "private" if state["identity"]["status"] == "resolved"
+                    else "conversation",
+                })],
             "tool_calls": [],
             "final_response": None,
             "orchestration": initial_orchestration(),
@@ -212,14 +244,17 @@ class AgentRuntime:
                              policy_search=self.context.policy_search, trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                              owner_guard=lambda: self._owner_updates.get(
-                                 request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch))
+                                 request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
+                             final_continuation=continuation,
+                             approved_quote_snapshot=(
+                                 state.get("quote_snapshot") if continuation else None))
         # Bound before the try: the failure path below reaches the same update, and a
         # failed turn has nothing to remember.
         memory_patch: dict = {}
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
-                if execution_allowed(turn, context):
+                if execution_allowed(turn, context) and not continuation:
                     remaining_time(context)
                     perception = await run_pipeline(
                         add_messages(state["messages"], turn["messages"]),

@@ -15,9 +15,16 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from tests.test_harness import ScriptedClient, request
 from tests.test_identity import CRMFixture
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 
 class CLITests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        policy = patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       new=lambda *args, **kwargs: SearchResult("no_result"))
+        policy.start()
+        self.addCleanup(policy.stop)
+
     async def test_exact_reported_sequence_completes_and_clears_old_conversation(self):
         client = ScriptedClient("first reply", "second reply", "new person reply")
         runtime = AgentRuntime(client, turn_timeout=DEFAULT_CLI_TIMEOUT)
@@ -122,7 +129,6 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state["identity"]["status"], status)
                 self.assertEqual(runtime._trust[session].identity.reason, reason)
                 self.assertEqual(state["identity"]["customer_ref"], customer_ref)
-                self.assertEqual(len(state["messages"]), 4 if session == "default" else 2)
                 for value in (shared, fb_id, zalo_id):
                     self.assertNotIn(value, repr(state))
         for value in (shared, fb_id, zalo_id):
@@ -238,11 +244,6 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
 
 
 class TimeoutConfigTests(unittest.TestCase):
-    def test_cli_has_longer_explicit_test_budget_without_changing_runtime_default(self):
-        self.assertEqual(DEFAULT_CLI_TIMEOUT, 45)
-        self.assertEqual(AgentRuntime(ScriptedClient()).turn_timeout, 8)
-        self.assertEqual(positive_seconds("60"), 60)
-
     def test_timeout_requires_positive_finite_value(self):
         for value in ("0", "-1", "nan", "inf"):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):

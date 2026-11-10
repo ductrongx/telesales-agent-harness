@@ -21,6 +21,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from litellm import ModelResponse
 
@@ -29,6 +30,7 @@ from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.memory.models import EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -107,9 +109,14 @@ class AcceptanceBase(unittest.IsolatedAsyncioTestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.db = Path(self._tmp.name) / "memory.sqlite3"
+        policy = patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       new=lambda *args, **kwargs: SearchResult("no_result"))
+        policy.start()
+        self.addCleanup(policy.stop)
 
     def open_services(self) -> MemoryServices:
         store = SqliteMemoryStore(self.db)
+        self.addCleanup(store.close)
         store.migrate()
         return MemoryServices(store=store)
 
@@ -201,6 +208,10 @@ class A2SharedPhoneTests(unittest.IsolatedAsyncioTestCase):
         cls.phone, cls.customer_ids = shared_phone()
 
     async def asyncSetUp(self):
+        policy = patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       new=lambda *args, **kwargs: SearchResult("no_result"))
+        policy.start()
+        self.addCleanup(policy.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.store = SqliteMemoryStore(Path(self._tmp.name) / "memory.sqlite3")

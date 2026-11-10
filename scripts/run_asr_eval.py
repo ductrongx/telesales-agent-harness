@@ -1,4 +1,4 @@
-"""Run the application audio pipeline, export BTC hypotheses and score normalized text."""
+"""Evaluate lexically corrected ASR before business ITN, with a raw-ASR baseline."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import date
 import json
 from pathlib import Path
+import random
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ from evals.reference_eval import wer_cer
 from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.contracts import AudioMetadata
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
+from ecommerce_callcenter_agent.audio.postprocess import POSTPROCESSING_POLICY
 from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
 from ecommerce_callcenter_agent.evaluation.asr_normalize import NORMALIZATION_POLICY, normalize_asr_text
 from ecommerce_callcenter_agent.llm.client import LLMClient
@@ -55,6 +57,15 @@ def load_inputs(args: argparse.Namespace) -> tuple[dict, dict[str, Path], str]:
                 raise ValueError(f"Ambiguous audio files for dialogue {path.stem}")
             files[path.stem] = path
     # Missing audio is recorded as a failed prediction, never silently skipped.
+    sample_size = getattr(args, "sample_size", None)
+    if sample_size is not None:
+        if args.ids is not None:
+            raise ValueError("--sample-size cannot be combined with --ids")
+        if sample_size <= 0 or sample_size > len(files):
+            raise ValueError("--sample-size must be between 1 and the number of available audio files")
+        sampled = set(random.sample(sorted(files), sample_size))
+        reference["dialogues"] = [row for row in reference["dialogues"] if row["id"] in sampled]
+        files = {identity: path for identity, path in files.items() if identity in sampled}
     return reference, files, call_date
 
 
@@ -93,28 +104,40 @@ async def run(args: argparse.Namespace) -> dict:
     # Never overwrite a previous run or the source ground truth.
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "raw").mkdir()
+    (args.out / "postprocessed").mkdir()
+    (args.out / "baseline").mkdir()
     manifest = {
         "status": "failed", "normalization": NORMALIZATION_POLICY,
+        "postprocessing": POSTPROCESSING_POLICY, "vad_filter": True,
         "ground_truth": str(args.ground_truth.resolve()), "audio_dir": str(args.audio_dir.resolve()),
+        "corrections": str(settings.asr_corrections_path.resolve()),
         "call_date": call_date, "ids": [row["id"] for row in reference["dialogues"]],
         "asr_model": recognizer.model, "device": recognizer.device,
         "compute_type": recognizer.compute_type, "model": args.model or settings.model,
-        "completed": 0, "failed": 0, "errors": [],
+        "completed": 0, "asr_completed": 0, "failed": 0, "errors": [],
         "diarization": False,
     }
-    raw, hypotheses = {}, {}
+    raw, postprocessed, hypotheses, baseline = {}, {}, {}, {}
     try:
         pipeline = AudioPipeline(recognizer, client=LLMClient(args.model_config or settings.model_config_path),
-                                 model=args.model or settings.model)
+                                 model=args.model or settings.model,
+                                 corrections_path=settings.asr_corrections_path)
         for row in reference["dialogues"]:
             dialogue_id = row["id"]
             prediction = {"text": "", "entities": {}, "turns": []}
+            raw_prediction = {"text": "", "entities": {}, "turns": []}
+            stage = "recognition"
             try:
                 if dialogue_id not in audio_files:
                     raise FileNotFoundError("Missing audio")
                 metadata = AudioMetadata(recording_id=dialogue_id, channel="hotline", call_date=call_date)
                 with audio_files[dialogue_id].open("rb") as stream:
-                    processed = await pipeline.process(stream, metadata)
+                    transcript = await pipeline.transcribe(stream, metadata)
+                raw_prediction["text"] = transcript.recognition.text
+                prediction["text"] = transcript.text
+                manifest["asr_completed"] += 1
+                stage = "perception"
+                processed = await pipeline.perceive(transcript, metadata)
                 prediction.update(processed.hypothesis.model_dump(mode="json"))
                 manifest["completed"] += 1
                 print(f"{dialogue_id}: completed", flush=True)
@@ -122,12 +145,17 @@ async def run(args: argparse.Namespace) -> dict:
                 manifest["failed"] += 1
                 # Exception messages can contain provider payloads/PII. Save only a safe code.
                 code = getattr(exc, "code", type(exc).__name__)
-                manifest["errors"].append({"id": dialogue_id, "code": code})
+                manifest["errors"].append({"id": dialogue_id, "stage": stage, "code": code})
                 print(f"{dialogue_id}: failed ({code})", file=sys.stderr, flush=True)
-            raw[dialogue_id] = prediction
-            hypotheses[dialogue_id] = {**prediction, "text": normalize_asr_text(prediction["text"])}
+            raw[dialogue_id] = raw_prediction
+            postprocessed[dialogue_id] = prediction
+            hypotheses[dialogue_id] = {
+                **prediction, "text": normalize_asr_text(prediction["text"])}
+            baseline[dialogue_id] = {
+                **raw_prediction, "text": normalize_asr_text(raw_prediction["text"])}
         write_json(args.out / "raw" / "ground_truth.json", reference)
         write_json(args.out / "raw" / "hypotheses.json", raw)
+        write_json(args.out / "postprocessed" / "hypotheses.json", postprocessed)
         normalized_reference = deepcopy(reference)
         normalized_reference["normalization_rule"] = NORMALIZATION_POLICY
         for row in normalized_reference["dialogues"]:
@@ -136,9 +164,25 @@ async def run(args: argparse.Namespace) -> dict:
                 turn["text"] = normalize_asr_text(turn["text"])
         write_json(args.out / "ground_truth.json", normalized_reference)
         write_json(args.out / "hypotheses.json", hypotheses)
+        write_json(args.out / "baseline" / "ground_truth.json", normalized_reference)
+        write_json(args.out / "baseline" / "hypotheses.json", baseline)
+        baseline_report = wer_cer(str(args.out / "baseline"))
+        if baseline_report is None:
+            raise RuntimeError("Raw ASR baseline scorer did not produce a result")
+        # Baseline has no independent extraction; compare transcript metrics only.
+        baseline_report = {key: baseline_report[key] for key in
+                           ("WER", "CER", "n_dialogues", "wer_noisy", "wer_clean", "per_dialogue")}
+        write_json(args.out / "baseline" / "report.json", baseline_report)
         report = score(args.out, normalized_reference, hypotheses)
+        report["postprocessing"] = POSTPROCESSING_POLICY
+        report["raw_asr_baseline"] = baseline_report
+        report["comparison"] = {
+            "WER_delta_points": round(report["WER"] - baseline_report["WER"], 1),
+            "CER_delta_points": round(report["CER"] - baseline_report["CER"], 1),
+            "policy": "Same scoring normalization and ID coverage; negative delta is better.",
+        }
         report["coverage"] = {"expected": len(hypotheses), "completed": manifest["completed"],
-                              "failed": manifest["failed"]}
+                              "asr_completed": manifest["asr_completed"], "failed": manifest["failed"]}
         report["status"] = "completed" if not manifest["failed"] else "failed"
         write_json(args.out / "report.json", report)
         manifest["status"] = report["status"]
@@ -155,7 +199,10 @@ def main() -> int:
     parser.add_argument("--audio-dir", type=Path, default=ROOT / "dataset/btc/asr/audio",
                         help="Flat directory of <dialogue_id>.<audio extension> files")
     parser.add_argument("--out", type=Path, required=True, help="New private output directory; must not already exist")
-    parser.add_argument("--ids", nargs="+", help="Explicit subset of ground-truth dialogue IDs")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--ids", nargs="+", help="Explicit subset of ground-truth dialogue IDs")
+    selection.add_argument("--sample-size", type=int,
+                           help="Evaluate N randomly selected available audio files; omitted means full evaluation")
     parser.add_argument("--call-date", help="Business date YYYY-MM-DD; defaults to reference_date")
     parser.add_argument("--asr-model", help="Whisper model name or local model directory")
     parser.add_argument("--device", help="Whisper device (default: API_ASR_DEVICE or cpu)")

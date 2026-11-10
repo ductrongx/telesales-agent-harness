@@ -43,10 +43,18 @@ def check_result(update: dict, context: LLMContext) -> dict:
     result = dict(update)
     for key in ("retrieval_context", "working_slots", "confirmed_slots", "pending_items",
                 "profile_update",
-                "cart", "quote_snapshot", "conversation_summary",
+                "cart", "conversation_summary",
                 "summary_meta", "final_response"):
         if key in result:
             result[key] = safe_payload(result[key], context)
+    if "quote_snapshot" in result:
+        # These host-owned links must equal AIMessage.tool_calls[].id, even with numeric runs.
+        snapshot = result["quote_snapshot"]
+        result["quote_snapshot"] = (
+            {key: item if key == "source_tool_call_ids" else safe_payload(item, context)
+             for key, item in snapshot.items() if not key.startswith("_")}
+            if snapshot is not None else None
+        )
     if "tool_calls" in result:
         result["tool_calls"] = [safe_tool_trace(trace, context) for trace in result["tool_calls"]]
     if "orchestration" in result:

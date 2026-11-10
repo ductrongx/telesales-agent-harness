@@ -39,7 +39,8 @@ async def open_services(settings: Settings):
             max_duration_seconds=settings.audio_max_duration_seconds,
         )
         resources.callback(recognizer.close)
-        audio = AudioPipeline(recognizer, client=client, model=settings.model)
+        audio = AudioPipeline(recognizer, client=client, model=settings.model,
+                              corrections_path=settings.asr_corrections_path)
         crm = CommerceMCPClient.from_config(settings.mcp_config_path)
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)

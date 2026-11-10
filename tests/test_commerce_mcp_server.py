@@ -176,6 +176,18 @@ class PricingTests(unittest.TestCase):
                          {"error": "unknown_sku"})
 
 
+    def test_quote_order_publishes_strict_line_schema(self):
+        async def discover():
+            async with Client(cs.mcp) as client:
+                return next(tool for tool in await client.list_tools()
+                            if tool.name == "pricing_quote_order")
+
+        tool = asyncio.run(discover())
+        line = tool.input_schema["properties"]["lines"]["items"]
+        self.assertEqual(set(line["required"]), {"sku", "qty"})
+        self.assertIs(line["additionalProperties"], False)
+        self.assertEqual(line["properties"]["qty"]["minimum"], 1)
+
 class CrmTests(unittest.TestCase):
     """A1-T03: the trusted path receives the record unchanged; the three shapes stay distinct."""
 

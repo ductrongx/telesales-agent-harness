@@ -13,6 +13,10 @@ _MIXED = re.compile(
     r"(?<![\w.,])(?:[0-9]+(?:[.,][0-9]+)*\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)\s+)+"
     r"[0-9]+(?:[.,][0-9]+)*\s*đồng(?!\w)", re.I,
 )
+_GROUPED_TAIL = re.compile(
+    r"(?<![\w.,])([0-9]+(?:[.,][0-9]+)*)\s*(tỷ|tỉ|triệu|nghìn|ngàn)\s+"
+    r"([0-9]{1,3}(?:[.,][0-9]{3})+)(?!\w|[.,][0-9])(?:\s*đồng(?!\w))?", re.I,
+)
 
 
 def _under_hundred(words: list[str], *, shorthand: bool = False) -> int | None:
@@ -62,9 +66,17 @@ def parse_spoken_money(words: list[str], suffix: str = "") -> int | None:
     remainder = words[start:]
     if remainder:
         tail = _under_thousand(remainder)
-        if tail is None or (found and not suffix):
+        if tail is None:
             return None
-        total += tail
+        if found and not suffix:
+            # Spoken monetary ellipsis: a full hundred-plus tail after a large
+            # unit denotes its next three-digit group, not literal spare đồng.
+            # A bare “hai triệu năm trăm” remains ambiguous.
+            if previous < 1_000_000 or "trăm" not in remainder or len(remainder) <= 2:
+                return None
+            total += tail * (previous // 1000)
+        else:
+            total += tail
     if not found and not suffix:
         return None
     if suffix == "k":
@@ -74,10 +86,8 @@ def parse_spoken_money(words: list[str], suffix: str = "") -> int | None:
 
 
 def _numeric_value(raw: str) -> Decimal | None:
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
-        raw = raw.replace(".", "")
-    elif re.fullmatch(r"\d{1,3}(?:,\d{3}){2,}", raw):
-        raw = raw.replace(",", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+|\d{1,3}(?:[.,]\d{3}){2,}", raw):
+        raw = re.sub(r"[.,]", "", raw)
     elif raw.count(",") == 1 and "." not in raw:
         raw = raw.replace(",", ".")
     try:
@@ -86,7 +96,27 @@ def _numeric_value(raw: str) -> Decimal | None:
         return None
 
 
+def parse_spoken_number(text: str) -> int | None:
+    """Parse a complete cardinal span for dates/times without assigning money units."""
+    text = text.lower().strip()
+    if text.isascii() and text.isdigit():
+        return int(text)
+    words = text.split()
+    if any(word in _MAGNITUDES for word in words):
+        return parse_spoken_money(words, "đồng")
+    return _under_thousand(words)
+
+
 def normalize_money(text: str) -> str:
+    def grouped_tail(match: re.Match) -> str:
+        coefficient = _numeric_value(match[1])
+        tail = int(re.sub(r"[.,]", "", match[3]))
+        factor = _MAGNITUDES[match[2].lower()]
+        if coefficient is None or tail >= factor:
+            return match[0]
+        amount = coefficient * factor + tail
+        return f"{int(amount)} đồng" if amount == amount.to_integral_value() else match[0]
+
     def mixed(match: re.Match) -> str:
         parts = re.findall(r"([0-9]+(?:[.,][0-9]+)*)\s*(tỷ|tỉ|triệu|nghìn|ngàn|đồng)",
                            match[0], flags=re.I)
@@ -124,6 +154,7 @@ def normalize_money(text: str) -> str:
         return match[0] if value is None else f"{value} đồng"
 
     # Spoken first: generated “5000000 đồng” is harmless in the numeric pass.
+    text = _GROUPED_TAIL.sub(grouped_tail, text)
     return _NUMERIC.sub(numeric, _SPOKEN.sub(spoken, _MIXED.sub(mixed, text)))
 
 

@@ -1,6 +1,6 @@
 # Tool Contract
 
-> **Scope:** commerce MCP wrappers for the nine BTC business tools. Evaluation additionally
+> **Scope:** commerce MCP wrappers for the ten BTC business tools. Evaluation additionally
 > enables two trusted fixture-setup endpoints; these are not business tools or agent trace calls.
 
 The commerce MCP server wraps `dataset/btc/eval/mock_tools.py`. BTC owns every business rule; the
@@ -23,6 +23,7 @@ A single name cannot satisfy all three layers, which is why every result carries
 | `catalog.search` | `catalog_search` | yes | model_safe |
 | `inventory.check` | `inventory_check` | yes | model_safe |
 | `pricing.get_quote` | `pricing_get_quote` | yes | model_safe |
+| `pricing.quote_order` | `pricing_quote_order` | yes, host binds optional identity | model_safe |
 | `order.create` | `order_create` | yes, host binds identity | model_safe |
 | `order.status` | `order_status` | yes, owned order only | model_safe |
 | `order.update` | `order_update` | yes, owned order only | model_safe |
@@ -93,6 +94,19 @@ A promotion that **has not started yet is omitted entirely** and must not be men
 `_internal_price_floor_vnd` is returned by BTC and is **stripped by the server and again by the
 client**. It must never appear in a prompt or a trace.
 
+### `pricing.quote_order` → `pricing_quote_order`
+
+Required: `lines: [{sku, qty}]` and business date `on`. Optional: host-bound
+`customer_phone` and delivery `address`. Quote the whole basket when it contains
+multiple units, including two units with the same SKU; do not assemble separate
+`pricing.get_quote` responses.
+
+BTC returns `units`, aggregated `lines`, `total_vnd`, and order promotions.
+Preserve each unit's `final_price_vnd`: one SKU can have different unit prices.
+AIR-2ND-50 selects at most one cheapest purifier; a list-price tie normally selects
+the last unit. It does not stack with that unit's exclusive promotion.
+TRADE-IN-AP applies to at most one unit. BTC, not the wrapper or LLM, allocates these.
+
 ### `crm.get_customer` → `crm_get_customer` — trusted lookup only
 
 | Argument | Type | Required | Notes |
@@ -113,15 +127,20 @@ identity/planning path. Neither lookup nor resolution authenticates the caller.
 
 ### `order.create` → `order_create`
 
-Required server arguments: `customer_phone`, `sku`, `on`, `price_vnd` (integer >= 0).
-Optional: `qty` (>= 1, default 1), `promo_code`, `payment` (`COD`, `bank`, `momo`,
+Required common server arguments: `customer_phone` and business date `on`.
+Supply either legacy `sku`, `qty`, `price_vnd`, or nonempty
+`lines: [{sku, qty, price_vnd}]`; do not mix the two forms. A multi-unit create
+must use `lines` and match a fresh whole-order quote, including per-unit prices.
+Optional common fields: `promo_code`, `payment` (`COD`, `bank`, `momo`,
 `zalopay`; default `COD`), `address`, `basket_skus`.
 
 The host overwrites `on` with the call date and injects the resolved CRM phone. The model
 does not receive `customer_phone` in its function schema. BTC checks stock, unit price,
 promotions and the COD limit, then creates the order and consumes applicable one-use promos.
-Failed business checks do not become successful trace results. Successful orders are visible
-to subsequent status/CRM lookups in the same server process. BTC does not decrement stock.
+Received business refusals remain in trace `result`, with their actual `error`;
+the scorer excludes these attempts from successful order totals. Successful orders
+are visible to subsequent status/CRM lookups in the same server process.
+BTC does not decrement stock.
 
 ### `order.status` → `order_status`
 
@@ -179,13 +198,24 @@ External callers must supply their own authorization boundary.
 
 `CommerceMCPClient.call_tool` never raises for a tool-level problem. It returns `ToolResult` with
 `business_name`, `mcp_name`, `arguments`, `status`, `duration_ms`, `model_safe`, `data`, `error`,
-and `as_tool_call()` producing the `contracts.ToolCall` shape — `result` is **omitted** on failure,
-because the contract distinguishes an absent result from a JSON `null`.
+and `as_tool_call()` producing the `contracts.ToolCall` shape. Every received payload
+is retained as `result`, including BTC business-error bodies. If no result was
+received (for example a transport failure or timeout), it remains absent rather
+than fabricated; absent differs from JSON `null`.
+
+Quote memory keeps separate voiced prices for the same SKU. Its evidence projection
+omits session-bound phone/name/address arguments; these remain masked in execution
+traces, not copied into long-term quote facts. A result containing a business error
+is not a committed-order memory event.
+Host-generated `quote_snapshot.source_tool_call_ids` retain their exact values,
+like MCP correlation IDs. Numeric runs inside these IDs are not customer PII;
+masking them would disconnect checkout approval from the actual quote. Quote
+content and execution args/results still pass through normal privacy filtering.
 
 | `error.kind` | Trigger | Agent should |
 |---|---|---|
 | `validation` | unknown tool, missing/ill-typed/unknown argument, malformed `on`, trusted tool or trusted argument without a context | fix the arguments or ask the customer |
-| `business` | BTC returned a payload containing `error`, e.g. `unknown_sku` | answer that nothing was found; **not** a failure |
+| `business` | BTC returned a payload containing `error`, e.g. `unknown_sku` | explain the actual refusal; preserve it in trace, never claim creation succeeded |
 | `transport` | subprocess died, broken pipe, cannot start | say the tool is unavailable; never guess stock or price |
 | `timeout` | the deadline passed; **outcome unknown** | do not assume the call did or did not run |
 | `protocol` | malformed payload, empty structured result | surface the fault; never return `{}` as success |
@@ -194,7 +224,7 @@ An empty `catalog.search` and a `{found: false}` CRM lookup are **successes**, n
 
 ## 4. Known BTC behaviour, reported not fixed
 
-`_owned_skus` (`mock_tools.py:40`) reads `orders` from `crm_get_customer`, but the ambiguous branch
-has no `orders` key, so it silently yields an empty set. A shared-phone customer is therefore
-refused the `TRADE-IN-AP` promotion with `reason=requires_owned_sku` even if they own the product.
-`dataset/btc` is read-only, so this is recorded rather than patched.
+BTC explicitly excludes ambiguous CRM identities from delivered-product ownership.
+A shared phone therefore does not establish eligibility for TRADE-IN-AP.
+The host must not pick one customer arbitrarily to obtain a discount.
+Organizer files under `dataset/btc/` and `evals/` remain read-only.

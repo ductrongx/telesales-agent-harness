@@ -47,6 +47,7 @@ class TurnProgress:
     turn: int
     status: Literal["running", "written"]
     completed: int
+    total: int
     turns_failed: int
 
 
@@ -105,6 +106,7 @@ class ScenarioRunner:
         plans = load_scenarios(scenarios_dir)
         if not plans:
             raise ValueError("No scenarios found")
+        self._total_turns = sum(len(call.turns) + 1 for plan in plans for call in plan.calls)
         if self.config.crm_fixtures and self.config.crm_factory is None:
             raise ValueError("CRM fixtures require a CRM client")
         if not self.config.crm_fixtures:
@@ -201,6 +203,14 @@ class ScenarioRunner:
                 row.call_brief_latency_ms = brief_latency
             writer.write(row)
             self._notify_turn(plan, call, index, "written", writer, report)
+        continuation_turn = len(call.turns) + 1
+        self._notify_turn(plan, call, continuation_turn, "running", writer, report)
+        row = await self._run_turn(
+            plan, call, continuation_turn, "", runtime, services, report,
+            prior_customer=prior_customer, prior_facts=prior_facts, history=history,
+            continuation=True)
+        writer.write(row)
+        self._notify_turn(plan, call, continuation_turn, "written", writer, report)
         await self._close(call, runtime)
 
     def _notify_turn(self, plan: ScenarioPlan, call: CallPlan, index: int,
@@ -210,7 +220,8 @@ class ScenarioRunner:
             self.config.on_progress(TurnProgress(
                 config=self.config.name, scenario_id=plan.scenario_id,
                 call=call.call, turn=index, status=status,
-                completed=writer.rows, turns_failed=report.turns_failed))
+                completed=writer.rows, total=self._total_turns,
+                turns_failed=report.turns_failed))
 
     def _brief_latency(self, plan: ScenarioPlan, call: CallPlan,
                        services: MemoryServices | None) -> int | None:
@@ -236,14 +247,19 @@ class ScenarioRunner:
                         customer_text: str, runtime: AgentRuntime,
                         services: MemoryServices | None,
                         report: RunReport, *, prior_customer: str | None,
-                        prior_facts: tuple, history: list[dict]) -> TraceRow:
-        request = AgentRequest(
-            session_id=call.session_id, turn_id=f"{call.call}-t{index}",
-            message=customer_text, channel=call.channel,
-            call_date=call.call_date.isoformat(),
-            identifiers=call.identifiers if index == 1 else {})
+                        prior_facts: tuple, history: list[dict],
+                        continuation: bool = False) -> TraceRow:
         started = time.perf_counter_ns()
-        response = await runtime.run(request)
+        if continuation:
+            response = await runtime.continue_session(
+                call.session_id, f"{call.call}-t{index}", call.call_date.isoformat())
+        else:
+            request = AgentRequest(
+                session_id=call.session_id, turn_id=f"{call.call}-t{index}",
+                message=customer_text, channel=call.channel,
+                call_date=call.call_date.isoformat(),
+                identifiers=call.identifiers if index == 1 else {})
+            response = await runtime.run(request)
         total_ms = (time.perf_counter_ns() - started) // 1_000_000
         if response.status != "completed":
             report.turns_failed += 1
@@ -291,9 +307,11 @@ class ScenarioRunner:
             "tool_calls": tool_calls, "annotation": annotation.model_dump(mode="json"),
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._audit.flush()
-        history.extend([{"role": "user", "content": row.customer_text},
-                        {"role": "assistant", "content": row.agent_text}])
+        if customer_text:
+            history.append({"role": "user", "content": row.customer_text})
+        history.append({"role": "assistant", "content": row.agent_text})
         return row
+
 
     async def _observe_identity(self, call: CallPlan, runtime: AgentRuntime) -> None:
         """Refresh identity every turn; unresolved/changed identity invalidates carry-over."""

@@ -31,13 +31,16 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_same_call_learning_never_becomes_prior_call_credit(self):
         await self.runner().run(self.scenarios, self.trace)
         rows = [json.loads(line) for line in self.trace.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(rows[0]["memory_writes"][0]["source"], "call_1#turn1")
-        self.assertEqual(rows[1]["facts_used"], [])
-        self.assertEqual(rows[2]["facts_used"], ["room_area_m2"])
+        rows_by_turn = {(row["call"], row["turn"]): row for row in rows}
+        self.assertEqual(rows_by_turn[("call_1", 1)]["memory_writes"][0]["source"],
+                         "call_1#turn1")
+        self.assertEqual(rows_by_turn[("call_1", 2)]["facts_used"], [])
+        self.assertEqual(rows_by_turn[("call_2", 1)]["facts_used"], ["room_area_m2"])
         audit = [json.loads(line) for line in self.trace.with_suffix(
             ".annotations.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(audit[1]["prior_facts"], [])
-        self.assertEqual(audit[2]["prior_facts"][0]["value"], 22)
+        audit_by_turn = {(row["call"], row["turn"]): row for row in audit}
+        self.assertEqual(audit_by_turn[("call_1", 2)]["prior_facts"], [])
+        self.assertEqual(audit_by_turn[("call_2", 1)]["prior_facts"][0]["value"], 22)
 
     async def test_existing_store_is_rejected_before_trace_is_created(self):
         await self.runner().run(self.scenarios, self.trace)
@@ -73,7 +76,9 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         await self.runner(on_progress=capture).run(self.scenarios, self.trace)
         self.assertEqual([(event.status, event.completed) for event in events],
                          [("running", 0), ("written", 1), ("running", 1),
-                          ("written", 2), ("running", 2), ("written", 3)])
+                          ("written", 2), ("running", 2), ("written", 3),
+                          ("running", 3), ("written", 4), ("running", 4),
+                          ("written", 5)])
         self.assertEqual(events[-1].call, "call_2")
 
     async def test_failed_agent_turns_are_processed_but_not_reported_as_successful(self):
@@ -86,9 +91,9 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         runner.config.client_factory = FailedClient
         report = await runner.run(self.scenarios, self.trace)
         written = [event for event in events if event.status == "written"]
-        self.assertEqual(report.turns_failed, 3)
+        self.assertEqual(report.turns_failed, 5)
         self.assertEqual([(event.completed, event.turns_failed) for event in written],
-                         [(1, 1), (2, 2), (3, 3)])
+                         [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)])
 
     async def test_seed_history_is_not_silently_dropped(self):
         path = self.scenarios / "scenario.json"

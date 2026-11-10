@@ -24,13 +24,28 @@ from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
+from typing_extensions import TypedDict
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 LOGGER = logging.getLogger(__name__)
 
+
+class QuoteOrderLine(TypedDict):
+    __pydantic_config__ = ConfigDict(extra="forbid", strict=True)
+
+    sku: Annotated[str, Field(min_length=1, pattern=r"\S", description="Product SKU")]
+    qty: Annotated[int, Field(ge=1, description="Positive integer quantity")]
+
+
+class PricedOrderLine(TypedDict):
+    __pydantic_config__ = ConfigDict(extra="forbid", strict=True)
+
+    sku: Annotated[str, Field(min_length=1, pattern=r"\S", description="Product SKU")]
+    qty: Annotated[int, Field(ge=1, description="Positive integer quantity")]
+    price_vnd: Annotated[int, Field(ge=0, description="Quoted per-unit price in VND")]
 SERVER_NAME = "commerce"
 
 #: MCP published name -> BTC business name used by the scorer and the trace.
@@ -39,6 +54,7 @@ BUSINESS: dict[str, str] = {
     "catalog_search": "catalog.search",
     "inventory_check": "inventory.check",
     "pricing_get_quote": "pricing.get_quote",
+    "pricing_quote_order": "pricing.quote_order",
     "order_create": "order.create",
     "order_status": "order.status",
     "order_update": "order.update",
@@ -301,21 +317,57 @@ def pricing_get_quote(
 
 
 @mcp.tool(
+    name="pricing_quote_order",
+    description=(
+        "Quote every unit in a multi-line order on the supplied business date. "
+        "Returns BTC's per-unit `units` and total; preserve separate unit prices, including "
+        "multiple units of the same SKU. Never calculate or merge these prices."
+    ),
+    meta={"visibility": "model_safe", "business_name": "pricing.quote_order"},
+    tags={"model_safe", "pricing"},
+)
+def pricing_quote_order(
+    lines: Annotated[
+        list[QuoteOrderLine],
+        Field(description="Order lines, each with sku and positive integer qty", min_length=1),
+    ],
+    on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
+    customer_phone: Annotated[str | None, Field(description="Trusted host-resolved customer phone")] = None,
+    address: Annotated[str | None, Field(description="Delivery address, for regional promotions")] = None,
+) -> dict[str, Any]:
+    if not lines:
+        raise ToolError("invalid_argument: lines must contain at least one item")
+    clean_lines = []
+    for line in lines:
+        if not isinstance(line, dict) or set(line) - {"sku", "qty"}:
+            raise ToolError("invalid_argument: each line must contain only sku and qty")
+        sku, qty = line.get("sku"), line.get("qty")
+        if not isinstance(sku, str) or not sku.strip():
+            raise ToolError("invalid_argument: sku must be non-blank")
+        if isinstance(qty, bool) or not isinstance(qty, int) or qty < 1:
+            raise ToolError("invalid_argument: qty must be a positive integer")
+        clean_lines.append({"sku": sku.strip(), "qty": qty})
+    return public(BTC.pricing_quote_order(
+        clean_lines, on=business_date(on), customer_phone=customer_phone, address=address,
+    ))
+
+@mcp.tool(
     name="order_create",
     description=(
-        "Create an order using the conversation call_date as 'on'. price_vnd is the quoted unit "
-        "price; qty multiplies it for the total. Business-result errors are not success. BTC owns "
-        "stock, promotions, price and COD limits; order state is process-local."
+        "Create an order from either legacy sku/price_vnd/qty arguments or explicit lines "
+        "[{sku,qty,price_vnd}]. Each line price is its quoted per-unit amount. BTC owns stock, "
+        "promotions, prices and COD limits; business errors are returned unchanged."
     ),
     meta={"visibility": "model_safe", "business_name": "order.create"},
     tags={"model_safe", "orders"},
 )
 def order_create(
     customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
-    sku: Annotated[str, Field(description="Product sku or variant_sku")],
     on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
-    price_vnd: Annotated[int, Field(description="Quoted unit price in VND", ge=0)],
-    qty: Annotated[int, Field(description="Units ordered", ge=1)] = 1,
+    sku: Annotated[str | None, Field(description="Legacy single-SKU argument")] = None,
+    price_vnd: Annotated[int | None, Field(description="Legacy quoted unit price", ge=0)] = None,
+    qty: Annotated[int, Field(description="Legacy unit count", ge=1)] = 1,
+    lines: Annotated[list[PricedOrderLine] | None, Field(description="Explicit priced order lines")] = None,
     promo_code: Annotated[str | None, Field(description="Promotion code")] = None,
     payment: Annotated[
         str, Field(description="Payment method: COD, bank, momo, or zalopay",
@@ -324,19 +376,32 @@ def order_create(
     address: Annotated[str | None, Field(description="Delivery address")] = None,
     basket_skus: Annotated[list[str] | None, Field(description="Other skus in this order")] = None,
 ) -> dict[str, Any]:
-    return public(
-        BTC.order_create(
-            customer_phone=non_blank(customer_phone, "customer_phone"),
-            sku=non_blank(sku, "sku"),
-            on=business_date(on),
-            price_vnd=price_vnd,
-            qty=qty,
-            promo_code=promo_code,
-            payment=payment,
-            address=address,
-            basket_skus=basket_skus,
-        )
-    )
+    phone = non_blank(customer_phone, "customer_phone")
+    date_value = business_date(on)
+    if lines is not None:
+        if not lines or sku is not None or price_vnd is not None:
+            raise ToolError("invalid_argument: provide non-empty lines or legacy sku and price_vnd, not both")
+        clean = []
+        for line in lines:
+            if not isinstance(line, dict) or set(line) != {"sku", "qty", "price_vnd"}:
+                raise ToolError("invalid_argument: each line requires exactly sku, qty, and price_vnd")
+            item_sku, item_qty, item_price = line["sku"], line["qty"], line["price_vnd"]
+            if not isinstance(item_sku, str) or not item_sku.strip():
+                raise ToolError("invalid_argument: sku must be non-blank")
+            if isinstance(item_qty, bool) or not isinstance(item_qty, int) or item_qty < 1:
+                raise ToolError("invalid_argument: qty must be a positive integer")
+            if isinstance(item_price, bool) or not isinstance(item_price, int) or item_price < 0:
+                raise ToolError("invalid_argument: price_vnd must be a non-negative integer")
+            clean.append({"sku": item_sku.strip(), "qty": item_qty, "price_vnd": item_price})
+        args = {"lines": clean}
+    else:
+        if sku is None or price_vnd is None:
+            raise ToolError("invalid_argument: legacy order requires sku and price_vnd")
+        args = {"sku": non_blank(sku, "sku"), "qty": qty, "price_vnd": price_vnd}
+    return public(BTC.order_create(
+        customer_phone=phone, on=date_value, promo_code=promo_code, payment=payment,
+        address=address, basket_skus=basket_skus, **args,
+    ))
 
 
 @mcp.tool(

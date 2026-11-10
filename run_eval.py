@@ -37,7 +37,7 @@ async def run_both(args) -> dict[str, Any]:
 
     out = Path(args.out)
     runs = {}
-    total = 2 * sum(len(call.turns) for plan in load_scenarios(args.scenarios)
+    total = 2 * sum(len(call.turns) + 1 for plan in load_scenarios(args.scenarios)
                     for call in plan.calls)
     console = Console(stderr=True)
     completed = {FULL: 0, BASELINE: 0}

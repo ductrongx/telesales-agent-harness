@@ -1,11 +1,14 @@
 """Execute discovered commerce and policy tools through their MCP clients."""
+import json
 from itertools import chain
 
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.state import AgentState
-from ecommerce_callcenter_agent.guardrails.action import check_tool_call, execution_allowed, remaining_time
+from ecommerce_callcenter_agent.guardrails.action import (
+    check_order_quote, check_tool_call, execution_allowed, remaining_time,
+)
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
@@ -56,6 +59,170 @@ def _order_owned(order_id, record, trust, customer_ref):
     return order_id in known or order_id in trust.created_orders.get(customer_ref, set())
 
 
+def _order_fingerprint(args):
+    if isinstance(args.get("lines"), list):
+        lines = args["lines"]
+    else:
+        lines = [{"sku": args.get("sku"), "qty": args.get("qty", 1)}]
+    quantities = {}
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        sku, qty = line.get("sku"), line.get("qty", 1)
+        if isinstance(sku, str) and isinstance(qty, int) and not isinstance(qty, bool):
+            quantities[sku] = quantities.get(sku, 0) + qty
+    return json.dumps(sorted(quantities.items()), separators=(",", ":"))
+
+def _same_order_already_resolved(state, call) -> bool:
+    """Block matching successful/unknown attempts unless a later customer asks for another order."""
+    from ecommerce_callcenter_agent.agent.working import normalise
+    import re
+
+    target = _order_fingerprint(call.get("args") or {})
+    # Failed turns roll messages back, but their actual execution receipts survive in replay state.
+    for record in (state.get("turn_results") or {}).values():
+        response = record.get("response") or {}
+        for trace in response.get("tool_calls") or []:
+            if trace.get("name") != "order.create":
+                continue
+            if _order_fingerprint(trace.get("args") or {}) != target:
+                continue
+            result = trace.get("result")
+            if isinstance(result, dict) and result.get("error"):
+                continue
+            if not isinstance(result, dict) or response.get("status") == "failed":
+                return True
+    messages = state["messages"]
+    last_customer = max(
+        (index for index, message in enumerate(messages) if message.type == "human"),
+        default=-1)
+    customer_text = normalise(messages[last_customer].content) if last_customer >= 0 else ""
+    explicit_new_order = any(marker in customer_text for marker in (
+        "mua them", "lay them", "dat them", "don moi", "don nua",
+        "another order", "new order", "place another order",
+    ))
+    if re.search(
+        r"\b(?:khong|chua)\s+(?:(?:muon|can)\s+)?(?:mua them|lay them|dat them|don moi)\b",
+        re.sub(r"[^\w\s]", " ", customer_text),
+    ) or (last_customer >= 0 and re.search(
+        r"\b(?:đừng|dừng|dung)\s+(?:mua|lấy|lay|đặt|dat)\s+thêm\b",
+        messages[last_customer].content.casefold(),
+    )):
+        explicit_new_order = False
+    observations = {
+        message.tool_call_id: message
+        for message in messages if message.type == "tool"
+    }
+    for index, message in enumerate(messages):
+        if message.type != "ai":
+            continue
+        for prior in message.tool_calls:
+            if prior.get("name") != "order_create":
+                continue
+            if call.get("id") and prior.get("id") == call["id"]:
+                continue
+            if _order_fingerprint(prior.get("args") or {}) != target:
+                continue
+            observation = observations.get(prior.get("id"))
+            if observation is None:
+                return True
+            try:
+                payload = json.loads(observation.content)
+            except (TypeError, ValueError):
+                return True
+            if not isinstance(payload, dict):
+                return True
+            data = payload.get("data")
+            if payload.get("ok") and isinstance(data, dict):
+                if isinstance(data.get("order_id"), str) and data["order_id"]:
+                    if last_customer > index and explicit_new_order:
+                        continue
+                    return True
+                if isinstance(data.get("error"), str) and data["error"]:
+                    continue
+            error = payload.get("error")
+            if (not payload.get("ok") and isinstance(error, dict)
+                    and error.get("kind") in {"validation", "business"}):
+                continue
+            return True
+    return False
+
+
+def _has_genuine_order_consent(state, context) -> bool:
+    """Require a real customer confirmation after the quoted total was read back."""
+    import re
+
+    from ecommerce_callcenter_agent.agent.working import is_affirmation, normalise
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    messages = state["messages"]
+    customer_index = max(
+        (index for index, message in enumerate(messages) if message.type == "human"),
+        default=-1)
+    if customer_index < 0:
+        return False
+    customer_message = messages[customer_index]
+    customer_text = normalise(customer_message.content)
+    negative_text = re.sub(r"\b(?:đừng|dừng|dung)\b", "không",
+                           customer_message.content.casefold())
+    consent_words = re.sub(r"[^\w\s]", " ", normalise(negative_text))
+    if re.search(
+        r"\b(?:khong|chua|huy|thoi)\s+"
+        r"(?:(?:muon|can|co|cho|giup)\s+){0,3}"
+        r"(?:len don|chot don|dat hang|tao don|dong y|xac nhan)\b",
+        consent_words,
+    ) or re.search(r"\b(?:huy|hoan)\s+don\b", consent_words):
+        return False
+    if re.search(
+        r"\b(?:do\s+not|don\s+t|dont|not\s+yet|never)\s+(?:place|create|confirm)\b",
+        consent_words,
+    ) or re.search(r"\bcancel(?:\s+the)?\s+order\b", consent_words):
+        return False
+    explicit_order = re.search(
+        r"\b(?:len don|chot don|dat hang|tao don|place(?: the)? order)\b", customer_text)
+    if not explicit_order and not is_affirmation(customer_message.content):
+        return False
+
+    current = state.get("quote_snapshot") or {}
+    approved = context.approved_quote_snapshot
+    if approved:
+        signature = lambda snapshot: json.dumps({
+            "quoted_on": snapshot.get("quoted_on"),
+            "cart_snapshot": snapshot.get("cart_snapshot"),
+            "quotes": snapshot.get("quotes"),
+        }, sort_keys=True, separators=(",", ":"))
+        if signature(current) == signature(approved):
+            current = approved
+    quote_ids = set(current.get("source_tool_call_ids") or [])
+    quote_index = next((
+        index for index, message in enumerate(messages)
+        if message.type == "ai"
+        and any(call.get("id") in quote_ids for call in message.tool_calls)
+    ), -1)
+    if quote_index < 0 or quote_index >= customer_index:
+        return False
+    total = sum(
+        quote["final_price_vnd"] for quote in current.get("quotes") or []
+        if isinstance(quote, dict) and isinstance(quote.get("final_price_vnd"), int)
+    )
+    if total <= 0:
+        return False
+    readback_found = False
+    confirmation_prompt = False
+    for message in messages[quote_index + 1:customer_index]:
+        if message.type != "ai" or not isinstance(message.content, str):
+            continue
+        amounts = re.findall(r"\d[\d.,\s]*", message.content)
+        if total in money_values(message.content) or any(
+            "".join(char for char in amount if char.isdigit()) == str(total)
+            for amount in amounts
+        ):
+            readback_found = True
+            if re.search(
+                    r"\b(?:dong y|xac nhan|len don|chot don|dat hang|tao don)\b",
+                    normalise(message.content)):
+                confirmation_prompt = True
+    return readback_found and (bool(explicit_order) or confirmation_prompt)
 def _prepare_arguments(state, context, name, args):
     record = _identity_record(state, context)
     if name in PRIVATE_TOOLS and record is None:
@@ -84,7 +251,7 @@ def _prepare_arguments(state, context, name, args):
                     }
             else:
                 args["customer_phone"] = phone
-        elif name == "pricing_get_quote" and phone:
+        elif name in {"pricing_get_quote", "pricing_quote_order"} and phone:
             args["customer_phone"] = phone
         trusted_context = TrustedContext("resolved CRM identity binding")
     if context.trust is not None:
@@ -104,17 +271,34 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     orchestration = state["orchestration"]
     outcomes = list(orchestration["tool_outcomes"])
     message = state["messages"][-1]
+    attempted_orders = set()
     for call in chain(message.tool_calls, message.invalid_tool_calls):
         if not execution_allowed(state, context):
             break
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
         decision = check_tool_call(call, specs)
+        if decision.allowed:
+            decision = check_order_quote(call, state)
         if not decision.allowed:
             outcomes.append({"id": call["id"], "name": name, "payload": {
                 "ok": False, "error": {"kind": "validation", "code": decision.code,
                 "message": "Lời gọi công cụ bị từ chối; hãy sửa tên hoặc tham số."}}})
             continue
+        if name == "order_create" and context.final_continuation:
+            fingerprint = _order_fingerprint(args)
+            if not _has_genuine_order_consent(state, context):
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation",
+                    "code": "customer_confirmation_required",
+                    "message": "Không có xác nhận thật của khách sau khi đọc lại báo giá."}}})
+                continue
+            if fingerprint in attempted_orders or _same_order_already_resolved(state, call):
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation",
+                    "code": "order_creation_already_attempted",
+                    "message": "Lời gọi trùng đơn hiện tại bị chặn; hãy kiểm tra trạng thái đơn hiện có."}}})
+                continue
         client = rag if name in rag_specs else commerce
         if name in rag_specs:
             if set(args) != {"query"} or not isinstance(args["query"], str) or not args["query"].strip():
@@ -133,7 +317,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 if value is not None:
                     args[field] = value.isoformat()
         trusted_context = None
-        if name in PRIVATE_TOOLS or name == "pricing_get_quote":
+        if name in PRIVATE_TOOLS or name in {"pricing_get_quote", "pricing_quote_order"}:
             try:
                 args, trusted_context = _prepare_arguments(state, context, name, args)
             except ValueError as error:
@@ -141,16 +325,19 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "ok": False, "error": {"kind": "validation", "code": str(error),
                     "message": "Không thể thực thi với định danh hoặc dữ liệu hiện tại."}}})
                 continue
-        if name in ("inventory_check", "pricing_get_quote", "order_create", "order_update"):
+        if name in ("inventory_check", "pricing_get_quote", "pricing_quote_order",
+                    "order_create", "order_update"):
             args["on"] = state["call_date"]
         remaining = remaining_time(context)
         trace = safe_tool_trace({"name": specs[name].business_name, "args": args}, context)
+        if name == "order_create" and context.final_continuation:
+            attempted_orders.add(fingerprint)
         # Preserve attempts if the enclosing turn cancels while awaiting MCP.
         context.executed_calls.append(trace)
         result = await client.call_tool(name, args, timeout=remaining, correlation_id=call["id"],
                                         trusted_context=trusted_context)
         data = result.data
-        if name in PRIVATE_TOOLS and result.ok:
+        if (name in PRIVATE_TOOLS or name == "pricing_quote_order") and result.ok:
             data = mask_crm(data, context.trust.vault)
             if name == "order_create" and isinstance(data, dict):
                 order_id = result.data.get("order_id")

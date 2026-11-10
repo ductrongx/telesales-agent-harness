@@ -17,16 +17,26 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.client = Client(cs.mcp)
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.__aexit__, None, None, None)
-        self.phone = self.btc.CRM[0]["phone"]
+        self.phone = next(row["phone"] for row in self.btc.CRM
+                          if row["customer_id"] == "C001")
         self.on = self.btc.REF
 
     async def call(self, name, **args):
         return (await self.client.call_tool(name, args)).data
 
     async def create(self, sku="SKU-AP-X", **overrides):
-        price = self.oracle.pricing_get_quote(sku, on=self.on)["final_price_vnd"]
-        args = {"customer_phone": self.phone, "sku": sku, "on": self.on,
-                "price_vnd": price, **overrides}
+        quote = self.oracle.pricing_quote_order(
+            [{"sku": sku, "qty": overrides.get("qty", 1)}], on=self.on,
+            customer_phone=self.phone,
+        )
+        lines = [{"sku": unit["sku"], "qty": 1, "price_vnd": unit["final_price_vnd"]}
+                 for unit in quote["units"]]
+        args = {"customer_phone": self.phone, "lines": lines, "on": self.on,
+                **overrides}
+        args.pop("qty", None)
+        if "price_vnd" in overrides:
+            args["lines"][0]["price_vnd"] = overrides["price_vnd"]
+            args.pop("price_vnd", None)
         expected = self.oracle.order_create(**args)
         actual = await self.call("order_create", **args)
         self.assertEqual(actual, expected)
@@ -38,20 +48,60 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, self.oracle.order_status(order_id=created["order_id"]))
         order = status["orders"][0]
         self.assertEqual(order["qty"], 2)
-        self.assertEqual(order["total_vnd"], order["price_vnd"] * 2)
+        self.assertEqual(order["total_vnd"], created["total_vnd"])
+        self.assertEqual([line["price_vnd"] for line in order["lines"]], [4890000, 2445000])
         self.assertEqual(order["created_on"], self.on)
         crm = await self.call("crm_get_customer", phone=self.phone)
         self.assertEqual(crm["orders"], self.oracle.crm_get_customer(phone=self.phone)["orders"])
         self.assertIn(created["order_id"], [item["order_id"] for item in crm["orders"]])
 
+
+    async def test_real_order_quote_preserves_same_sku_unit_prices_and_creates_matching_lines(self):
+        sku = next(p["sku"] for p in self.btc.PRODUCTS
+                   if p["category"].startswith("gia-dung/may-loc-khong-khi"))
+        quote = await self.call(
+            "pricing_quote_order", lines=[{"sku": sku, "qty": 2}], on=self.on,
+            customer_phone=self.phone,
+        )
+        expected_quote = self.oracle.pricing_quote_order(
+            [{"sku": sku, "qty": 2}], on=self.on, customer_phone=self.phone,
+        )
+        self.assertEqual(quote, expected_quote)
+        units = quote["units"]
+        self.assertEqual(len(units), 2)
+        self.assertEqual({unit["sku"] for unit in units}, {sku})
+        self.assertNotEqual(units[0]["final_price_vnd"], units[1]["final_price_vnd"])
+        lines = [{"sku": unit["sku"], "qty": 1, "price_vnd": unit["final_price_vnd"]}
+                 for unit in units]
+        expected = self.oracle.order_create(
+            customer_phone=self.phone, on=self.on, lines=lines, payment="bank",
+        )
+        actual = await self.call("order_create", customer_phone=self.phone, on=self.on,
+                                 lines=lines, payment="bank")
+        self.assertEqual(actual, expected)
+        order = self.btc._ORDERS[actual["order_id"]]
+        self.assertEqual(order["lines"], [{"sku": sku, "price_vnd": u["final_price_vnd"]}
+                                          for u in units])
+
+    async def test_multi_line_cod_refusal_is_returned_as_business_data_without_commit(self):
+        sku = "SKU-AP-PRO"
+        quote = await self.call("pricing_quote_order", lines=[{"sku": sku, "qty": 2}],
+                                on=self.on, customer_phone=self.phone)
+        lines = [{"sku": u["sku"], "qty": 1, "price_vnd": u["final_price_vnd"]}
+                 for u in quote["units"]]
+        before = copy.deepcopy(self.btc._ORDERS)
+        refusal = await self.call("order_create", customer_phone=self.phone, on=self.on,
+                                  lines=lines, payment="COD")
+        self.assertEqual(refusal.get("error"), "cod_limit_exceeded")
+        self.assertEqual(self.btc._ORDERS, before)
     async def test_failed_price_cod_or_stock_check_does_not_commit_order_or_promo_usage(self):
         before_orders = copy.deepcopy(self.btc._ORDERS)
         before_used = set(self.btc._ONCE_USED)
         for overrides, error in (({"price_vnd": 1}, "price_mismatch"),
-                                 ({"qty": 3, "payment": "COD"}, "cod_limit_exceeded")):
+                                 ({"sku": "SKU-AP-PRO", "qty": 2, "payment": "COD"}, "cod_limit_exceeded")):
             with self.subTest(error=error):
                 result = await self.create(**overrides)
-                self.assertEqual(result["error"], error)
+                self.assertEqual(result.get("error"), error)
                 self.assertEqual(self.btc._ORDERS, before_orders)
                 self.assertEqual(self.btc._ONCE_USED, before_used)
         result = await self.call("order_create", customer_phone=self.phone,

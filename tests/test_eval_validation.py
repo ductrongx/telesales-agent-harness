@@ -20,7 +20,7 @@ class TraceValidationTests(unittest.TestCase):
 
     def row(self, turn):
         return {"run_id": "test", "config": "full", "scenario_id": "S", "call": "call_1",
-                "turn": turn, "customer_text": "Câu đầu" if turn == 1 else "Câu sau",
+                "turn": turn, "customer_text": "" if turn == 3 else ("Câu đầu" if turn == 1 else "Câu sau"),
                 "agent_text": "Em hỗ trợ ạ.", "questions": [], "claims": [],
                 "tool_calls": [], "facts_used": [], "memory_writes": [],
                 "customer_input_mode": "clean", "latency": {"ttft_ms": 10, "total_ms": 10}}
@@ -30,7 +30,7 @@ class TraceValidationTests(unittest.TestCase):
         return validate_evaluation(self.scenarios, self.trace)
 
     def test_complete_trace_matches_schema_and_exact_input(self):
-        self.assertEqual(self.check([self.row(1), self.row(2)]), [])
+        self.assertEqual(self.check([self.row(1), self.row(2), self.row(3)]), [])
 
     def test_contiguous_prefix_is_not_complete_coverage(self):
         self.assertTrue(any("Missing trace coverage" in e for e in self.check([self.row(1)])))
@@ -46,7 +46,7 @@ class TraceValidationTests(unittest.TestCase):
         self.assertTrue(any("integer" in e for e in self.check([row, self.row(2)])))
 
     def test_baseline_must_not_claim_memory(self):
-        rows = [self.row(1), self.row(2)]
+        rows = [self.row(1), self.row(2), self.row(3)]
         for row in rows:
             row["config"] = "baseline_no_memory"
         rows[0]["facts_used"] = ["room_area_m2"]
@@ -63,10 +63,10 @@ class TraceValidationTests(unittest.TestCase):
         self.assertTrue(any("evidence" in e for e in self.check([row, self.row(2)])))
 
     def test_unknown_extra_turn_is_rejected(self):
-        errors = self.check([self.row(1), self.row(2), self.row(3)])
+        errors = self.check([self.row(1), self.row(2), self.row(3), self.row(4)])
         self.assertTrue(any("unknown scenario/call/turn" in e for e in errors))
 
     def test_empty_agent_turn_is_not_scored_as_clean_silence(self):
         row = self.row(1)
         row["agent_text"] = ""
-        self.assertTrue(any("empty agent response" in e for e in self.check([row, self.row(2)])))
+        self.assertTrue(any("empty agent response" in e for e in self.check([row, self.row(2), self.row(3)])))

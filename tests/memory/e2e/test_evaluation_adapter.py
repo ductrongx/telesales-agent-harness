@@ -331,7 +331,7 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
         report = await ScenarioRunner(config, run_id="test").run(
             self.scenarios, trace_path)
         self.assertEqual(report.turns_failed, 0, report.failures)
-        self.assertEqual(report.rows, 2)
+        self.assertEqual(report.rows, 4)
         return trace_path
 
     def rows(self, path: Path) -> list[dict]:
@@ -340,8 +340,12 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_fact_from_call_one_is_recalled_and_surfaced_in_call_two(self):
         rows = self.rows(await self.run_config(FULL, with_memory=True))
-        first, second = rows
-        self.assertEqual(first["call"], "call_1")
+        by_turn = {(row["call"], row["turn"]): row for row in rows}
+        first = by_turn[("call_1", 1)]
+        first_continuation = by_turn[("call_1", 2)]
+        second = by_turn[("call_2", 1)]
+        self.assertEqual(first_continuation["customer_text"], "")
+        self.assertTrue(first_continuation["agent_text"].strip())
         self.assertEqual([w["key"] for w in first["memory_writes"]], ["room_area_m2"])
         self.assertEqual(first["memory_writes"][0]["value"], 22)
         self.assertEqual(first["facts_used"], [])
@@ -350,10 +354,12 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
     async def test_the_baseline_carries_nothing_and_asks_again(self):
         rows = self.rows(await self.run_config(BASELINE, with_memory=False))
         for row in rows:
-            with self.subTest(call=row["call"]):
+            with self.subTest(call=row["call"], turn=row["turn"]):
                 self.assertEqual(row["facts_used"], [])
                 self.assertEqual(row["memory_writes"], [])
-        self.assertIn("bao nhiêu mét vuông", rows[1]["agent_text"])
+        self.assertIn("bao nhiêu mét vuông",
+                      next(row for row in rows if row["call"] == "call_2"
+                           and row["turn"] == 1)["agent_text"])
 
     async def test_carry_over_improves_with_memory(self):
         """Graded by the organisers' own script, not by a reimplementation of it."""
@@ -415,7 +421,10 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
             module.load_trace(str(trace_path)))
         self.assertEqual([check["verdict"] for check in checks], ["likely_ok"])
         rows = self.rows(trace_path)
-        self.assertEqual([w["op"] for w in rows[1]["memory_writes"]], ["supersede"])
+        second_call_first_turn = next(
+            row for row in rows if row["call"] == "call_2" and row["turn"] == 1)
+        self.assertEqual([w["op"] for w in second_call_first_turn["memory_writes"]],
+                         ["supersede"])
 
     async def test_the_trace_trips_no_guardrail_violation(self):
         full_path = await self.run_config(FULL, with_memory=True)
@@ -431,8 +440,10 @@ class ScenarioRunBase(unittest.IsolatedAsyncioTestCase):
         for row in rows:
             with self.subTest(call=row["call"]):
                 self.assertGreater(row["latency"]["total_ms"], 0)
-        self.assertNotIn("call_brief_latency_ms", rows[0])
-        self.assertIsNotNone(rows[1]["call_brief_latency_ms"])
+        first_turn = next(row for row in rows if row["call"] == "call_1" and row["turn"] == 1)
+        second_call = next(row for row in rows if row["call"] == "call_2" and row["turn"] == 1)
+        self.assertNotIn("call_brief_latency_ms", first_turn)
+        self.assertIsNotNone(second_call["call_brief_latency_ms"])
 
     async def test_each_configuration_writes_to_its_own_database(self):
         """One run must not be able to read what the other wrote."""

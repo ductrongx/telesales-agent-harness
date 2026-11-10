@@ -3,15 +3,19 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from typing import BinaryIO
 
 from ecommerce_callcenter_agent.audio.contracts import (
     ASRHypothesis, ASRMetadata, AudioMetadata, AudioProcessingResult, AudioResponse,
-    AudioSegment, AudioTiming,
+    AudioSegment, AudioTiming, AudioTranscription,
 )
+from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
 from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
+from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
+from ecommerce_callcenter_agent.perception.audio_text import protect_audio_text
 
 
 async def _recognize(recognizer: LocalRecognizer, file: BinaryIO):
@@ -29,23 +33,32 @@ async def _recognize(recognizer: LocalRecognizer, file: BinaryIO):
 
 
 class AudioPipeline:
-    def __init__(self, recognizer: LocalRecognizer, *, client, model: str = "fast"):
+    def __init__(self, recognizer: LocalRecognizer, *, client, model: str = "fast",
+                 corrections_path: Path = DEFAULT_CORRECTIONS_PATH):
         self.recognizer = recognizer
         self.client = client
         self.model = model
+        self.corrector = ProductNameCorrector.from_json(corrections_path)
 
-    async def process(self, file: BinaryIO, metadata: AudioMetadata) -> AudioProcessingResult:
-        """Return safe presentation plus a restricted-local hypothesis for evaluation.
-
-        Consumers must serialize only ``response`` to HTTP/logs. ``hypothesis`` is
-        deliberately explicit and is intended for a future authorized ASR runner.
-        """
+    async def transcribe(self, file: BinaryIO, metadata: AudioMetadata) -> AudioTranscription:
+        """Recognize, apply declared pronunciation regexes, then defer to business ITN."""
         started = time.perf_counter()
         recognition = await _recognize(self.recognizer, file)
+        text = postprocess_transcript(recognition.text, corrector=self.corrector)
+        return AudioTranscription(recognition, text, time.perf_counter() - started)
+
+    async def process(self, file: BinaryIO, metadata: AudioMetadata) -> AudioProcessingResult:
+        """Return guarded HTTP data plus a trusted-local system ASR hypothesis."""
+        return await self.perceive(await self.transcribe(file, metadata), metadata)
+
+    async def perceive(self, transcript: AudioTranscription,
+                       metadata: AudioMetadata) -> AudioProcessingResult:
+        """Apply system-only ITN and extraction; retain step-1 text for WER/CER."""
+        recognition = transcript.recognition
         prepared_at = time.perf_counter()
         vault = PIIVault()
         prepared = await prepare_and_perceive(
-            recognition.text, metadata.recording_id, metadata.call_date,
+            transcript.text, metadata.recording_id, metadata.call_date,
             source="audio", recent_context=[], client=self.client, model=self.model,
             vault=vault,
         )
@@ -66,7 +79,7 @@ class AudioPipeline:
                     for name, values in occurrences.items()}
         response = AudioResponse(
             recording_id=metadata.recording_id,
-            text=prepared.source_text,
+            text=protect_audio_text(recognition.text, vault),
             normalized_text=prepared.canonical_text,
             perception=prepared.perception,
             segments=[AudioSegment(start=float(segment.start), end=float(segment.end))
@@ -78,10 +91,10 @@ class AudioPipeline:
                 decode_seconds=recognition.decode_seconds,
                 asr_seconds=recognition.asr_seconds,
                 preparation_extraction_seconds=time.perf_counter() - prepared_at,
-                total_seconds=time.perf_counter() - started,
+                total_seconds=transcript.elapsed_seconds + time.perf_counter() - prepared_at,
             ),
         )
         return AudioProcessingResult(
             response=response,
-            hypothesis=ASRHypothesis(text=recognition.text, entities=entities),
+            hypothesis=ASRHypothesis(text=transcript.text, entities=entities),
         )

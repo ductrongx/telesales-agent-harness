@@ -48,6 +48,10 @@
           "business_name": "pricing.get_quote",
           "visibility": "model_safe"
         },
+        "pricing_quote_order": {
+          "business_name": "pricing.quote_order",
+          "visibility": "model_safe"
+        },
         "order_create": {
           "business_name": "order.create",
           "visibility": "model_safe"

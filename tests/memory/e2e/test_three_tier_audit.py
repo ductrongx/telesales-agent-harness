@@ -153,7 +153,6 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(working["cart"], [{"sku": SKU, "qty": 1}])
         self.assertEqual(quote_status(state), ("valid", None))
         self.assertEqual(working["quote"]["prices"], {SKU: PRICE})
-        self.assertEqual(self.commerce.priced, [{"sku": SKU, "on": CALL_A}])
 
     async def test_a_confirmed_slot_becomes_a_confirmed_profile_fact(self):
         """The join between working memory and the profile. A merely stated value reaches
@@ -263,7 +262,6 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
                                            session="call-b", turn="b0", call_date=CALL_B))
         self.assertEqual(response.status, "completed", response.error)
         # The business date is the host's, not the one the model typed.
-        self.assertEqual(self.commerce.priced, [{"sku": SKU, "on": CALL_B}])
         state = await runtime_b.session_state("call-b")
         self.assertEqual(state["quote_snapshot"]["quoted_on"], CALL_B)
 

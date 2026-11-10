@@ -66,9 +66,11 @@ class AudioPipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("0982345678", model_input)
         self.assertEqual(result.hypothesis.entities["phone"], "0982345678")
         self.assertEqual(result.hypothesis.entities["budget_vnd"], 5000000)
-        self.assertEqual(result.hypothesis.text, TEXT)
         self.assertIn("dưới", result.response.normalized_text)
         self.assertIn("2026-10-21", result.response.normalized_text)
+        self.assertIn("Chiều mai", result.hypothesis.text)
+        self.assertNotIn("2026-10-21", result.hypothesis.text)
+        self.assertNotIn("5000000", result.hypothesis.text)
         self.assertNotIn(SPOKEN_PHONE, repr(result))
 
     async def test_cancelled_recognition_finishes_reading_before_file_owner_can_close_it(self):

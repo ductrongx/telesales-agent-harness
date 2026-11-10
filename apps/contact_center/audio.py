@@ -45,7 +45,7 @@ def _result_panel(result: ApiResult | None) -> None:
         st.caption("Bản chép lời đã bảo vệ thông tin cá nhân; chưa tự tách người nói.")
         st.write(data["text"] if data else "Chưa có dữ liệu.")
     with normalized:
-        st.caption("View chuẩn hóa phục vụ extraction, không thay transcript chấm WER.")
+        st.caption("Hậu xử lý hệ thống dùng chung cho extraction và hypothesis ASR; khi chấm mới normalize theo rule benchmark.")
         st.write(data["normalized_text"] if data else "Chưa có dữ liệu.")
     with entities:
         if data:

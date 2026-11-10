@@ -84,16 +84,22 @@ class EvaluationSeedHistoryTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(result.turns_failed, 0, result.failures)
                     contexts = [context for client in clients for context in client.contexts]
                     self.assertEqual([c["call_date"] for c in contexts],
-                                     ["2026-10-15", "2026-10-16", "2026-10-15"])
+                                     ["2026-10-15", "2026-10-15", "2026-10-16",
+                                      "2026-10-16", "2026-10-15", "2026-10-15"])
                     histories = [c["identity"]["matches"][0]["customer_data"].get(
                         "sessions", []) for c in contexts]
                     self.assertEqual(histories[0], [], "future call fixture leaked backwards")
-                    self.assertEqual(histories[1], first["calls"]["call_2"]["seed_history"])
-                    self.assertEqual(histories[2], [], "fixture leaked into the next scenario")
+                    self.assertEqual(histories[1], [], "final turn saw future call fixture")
+                    self.assertEqual(histories[2:4],
+                                     [first["calls"]["call_2"]["seed_history"]] * 2)
+                    self.assertEqual(histories[4:], [[], []], "fixture leaked into the next scenario")
                     rows = [json.loads(line) for line in trace.read_text(
                         encoding="utf-8").splitlines()]
-                    self.assertEqual([row["memory_writes"] for row in rows], [[], [], []])
-                    self.assertEqual([row["facts_used"] for row in rows], [[], [], []])
+                    customer_rows = [row for row in rows if row["customer_text"]]
+                    self.assertEqual([row["memory_writes"] for row in customer_rows],
+                                     [[], [], []])
+                    self.assertEqual([row["facts_used"] for row in customer_rows],
+                                     [[], [], []])
                     self.assertFalse(any(
                         tool["name"].startswith("evaluation.")
                         for row in rows for tool in row["tool_calls"]))

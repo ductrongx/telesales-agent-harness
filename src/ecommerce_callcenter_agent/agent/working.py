@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -183,7 +184,20 @@ def observe_slots(state: dict) -> dict:
                  if "/" not in ref}
     confirmed.update({ref: {"value": slot["value"], "source_turn_id": slot["source_turn_id"]}
                       for ref, slot in slots.items() if slot["status"] == "confirmed"})
-    cart = cart_from_slots(slots)
+    cart = cart_from_evidence(
+        slots, (state.get("perception") or {}).get("entities", []), turn_id,
+        state.get("cart") or [], message)
+    named_choices = {
+        normalise(entity["value"])
+        for entity in (state.get("perception") or {}).get("entities", [])
+        if entity.get("name") == "product_name"
+        and entity.get("source_turn_id") == turn_id
+        and isinstance(entity.get("value"), str)
+        and _is_decision(entity.get("source_text") or "")
+    }
+    previous_names = set((state.get("quote_snapshot") or {}).get("product_names") or [])
+    if named_choices and named_choices != previous_names:
+        patch["quote_snapshot"] = None
     if cart != (state.get("cart") or []):
         patch["cart"] = cart
     if confirmed != (state.get("confirmed_slots") or {}):
@@ -199,7 +213,6 @@ def _slot(name: str, scope: str, value: Any, status: str, quote: str, turn_id: s
 
 DEFAULT_QTY = 1
 
-
 def cart_from_slots(slots: dict) -> list[dict]:
     """The line the customer has actually chosen, or nothing."""
     product = slots.get(PRODUCT_SLOT)
@@ -211,48 +224,193 @@ def cart_from_slots(slots: dict) -> list[dict]:
              "qty": int(qty) if isinstance(qty, int) and qty > 0 else DEFAULT_QTY}]
 
 
+def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
+                       previous_cart: list[dict] | None = None,
+                       message: str = "") -> list[dict]:
+    """Preserve a chosen basket until new evidence replaces or extends it."""
+    decisions = []
+    for entity in entities:
+        if entity.get("name") != "sku" or entity.get("source_turn_id") != turn_id:
+            continue
+        sku, quote = entity.get("value"), entity.get("source_text") or ""
+        if isinstance(sku, str) and sku and _is_decision(quote) and sku not in decisions:
+            decisions.append(sku)
+    previous_cart = list(previous_cart or [])
+    if not decisions:
+        quantity = next((entity.get("value") for entity in entities
+                         if entity.get("name") == "qty"
+                         and entity.get("source_turn_id") == turn_id
+                         and isinstance(entity.get("value"), int)
+                         and not isinstance(entity.get("value"), bool)
+                         and entity.get("value") > 0), None)
+        if previous_cart and quantity is not None:
+            product = _current_product(slots)
+            if not product and len(previous_cart) == 1:
+                product = previous_cart[0]["sku"]
+            updated = [dict(line) for line in previous_cart]
+            line = next((item for item in updated if item["sku"] == product), None)
+            if line is not None:
+                line["qty"] = quantity
+                return updated
+        if previous_cart:
+            return [] if is_rejection(message) else previous_cart
+        return cart_from_slots(slots)
+
+    def line_for(sku: str) -> dict:
+        qty = slots.get(f"product:{sku}/qty", {}).get("value")
+        return {"line_id": f"line-{sku}", "sku": sku,
+                "qty": qty if isinstance(qty, int) and not isinstance(qty, bool) and qty > 0
+                else DEFAULT_QTY}
+
+    if len(decisions) == 1 and previous_cart:
+        flat = normalise(message)
+        if re.search(r"\b(?:them|mua them|lay them|bo sung|va ca)\b", flat):
+            updated = [dict(line) for line in previous_cart]
+            for sku in decisions:
+                addition = line_for(sku)
+                existing = next((line for line in updated if line["sku"] == sku), None)
+                if existing:
+                    existing["qty"] += addition["qty"]
+                else:
+                    updated.append(addition)
+            return updated
+    return [line_for(sku) for sku in decisions]
+
+
 QUOTE_TOOL = "pricing_get_quote"
+QUOTE_ORDER_TOOL = "pricing_quote_order"
 
 
-def capture_quote(state: dict) -> dict:
-    """Snapshot a price the pricing tool actually returned, or change nothing."""
-    captured: dict[str, Any] = {}
-    ids: list[str] = []
-    quoted_on: str | None = None
+def _named_choice_cart(state: dict) -> list[dict]:
+    """Resolve a spoken product name through one unambiguous whole-name catalog match."""
+    turn_id = state.get("turn_id")
+    chosen = []
+    for entity in (state.get("perception") or {}).get("entities", []):
+        if (entity.get("name") == "product_name"
+                and entity.get("source_turn_id") == turn_id
+                and isinstance(entity.get("value"), str)):
+            name = entity["value"]
+            if name not in chosen:
+                chosen.append(name)
+    if not chosen:
+        return []
+    catalog_items = []
+    for trace in state.get("tool_calls") or []:
+        if trace.get("name") != "catalog.search":
+            continue
+        result = trace.get("result")
+        if isinstance(result, dict) and not result.get("error"):
+            catalog_items.extend(result.get("items") or [])
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
-        if outcome.get("name") != QUOTE_TOOL:
+        if outcome.get("name") != "catalog_search":
             continue
         payload = outcome.get("payload") or {}
         data = payload.get("data")
-        if not payload.get("ok") or not isinstance(data, dict):
-            continue
+        if payload.get("ok") and isinstance(data, dict):
+            catalog_items.extend(data.get("items") or [])
+    cart = []
+    for choice in chosen:
+        wanted = normalise(choice)
+        matches = {item["sku"] for item in catalog_items if isinstance(item, dict)
+                   and isinstance(item.get("name"), str)
+                   and isinstance(item.get("sku"), str)
+                   and (normalise(item["name"]) == wanted
+                        or normalise(item["name"]).endswith(" " + wanted))}
+        if len(matches) != 1:
+            return []
+        sku = next(iter(matches))
+        quantity = DEFAULT_QTY
+        for entity in (state.get("perception") or {}).get("entities", []):
+            evidence = normalise(entity.get("source_text") or "")
+            if (entity.get("name") == "qty" and entity.get("source_turn_id") == turn_id
+                    and normalise(choice) in evidence and isinstance(entity.get("value"), int)
+                    and not isinstance(entity.get("value"), bool) and entity["value"] > 0):
+                quantity = entity["value"]
+                break
+        cart.append({"line_id": f"line-{sku}", "sku": sku, "qty": quantity})
+    return cart
+
+
+def capture_quote(state: dict) -> dict:
+    """Snapshot the latest quote against its catalog-resolved offer or existing cart."""
+    turn_id = state.get("turn_id")
+    named_request = any(entity.get("name") == "product_name"
+                        and entity.get("source_turn_id") == turn_id
+                        for entity in (state.get("perception") or {}).get("entities", []))
+    named_cart = _named_choice_cart(state)
+    outcomes = (state.get("orchestration") or {}).get("tool_outcomes", [])
+    outcome = next((item for item in reversed(outcomes)
+                    if item.get("name") in {QUOTE_TOOL, QUOTE_ORDER_TOOL}), None)
+    if outcome is None:
+        return {"quote_snapshot": None} if named_request else {}
+    name = outcome.get("name")
+    payload = outcome.get("payload") or {}
+    data = payload.get("data")
+    if not payload.get("ok") or not isinstance(data, dict):
+        return {"quote_snapshot": None} if named_request else {}
+    args = (outcome.get("trace") or {}).get("args") or {}
+    on = args.get("on")
+    if not isinstance(on, str) or not on:
+        return {"quote_snapshot": None} if named_request else {}
+    existing_cart = list(state.get("cart") or [])
+    cart = named_cart or existing_cart
+    if not cart and name == QUOTE_ORDER_TOOL:
+        return {"quote_snapshot": None} if named_request else {}
+    expected_skus: Counter = Counter()
+    for line in cart:
+        expected_skus[line["sku"]] += line.get("qty", 1)
+    captured: list[dict[str, Any]] = []
+    if name == QUOTE_ORDER_TOOL:
+        units = data.get("units")
+        if not isinstance(units, list) or not units:
+            return {"quote_snapshot": None} if named_request else {}
+        actual_skus: Counter = Counter()
+        for index, unit in enumerate(units):
+            if (not isinstance(unit, dict) or not isinstance(unit.get("sku"), str)
+                    or not isinstance(unit.get("final_price_vnd"), int)
+                    or isinstance(unit.get("final_price_vnd"), bool)):
+                return {"quote_snapshot": None} if named_request else {}
+            actual_skus[unit["sku"]] += 1
+            captured.append({"sku": unit["sku"], "unit_index": index,
+                             "line": unit.get("line"),
+                             "final_price_vnd": unit["final_price_vnd"]})
+        if actual_skus != expected_skus:
+            return {"quote_snapshot": None} if named_request else {}
+    else:
         sku, price = data.get("sku"), data.get("final_price_vnd")
-        if not isinstance(sku, str) or not isinstance(price, int) or isinstance(price, bool):
-            continue
-        args = (outcome.get("trace") or {}).get("args") or {}
-        on = args.get("on")
-        if not isinstance(on, str) or not on:
-            continue
-        captured[sku] = price
-        quoted_on = on
-        if outcome.get("id"):
-            ids.append(str(outcome["id"]))
-    if not captured:
-        return {}
-    cart = list(state.get("cart") or [])
+        matches = not cart or (len(expected_skus) == 1 and expected_skus.get(sku) == 1)
+        if (not isinstance(sku, str) or not matches
+                or not isinstance(price, int) or isinstance(price, bool)):
+            return {"quote_snapshot": None} if named_request else {}
+        captured.append({"sku": sku, "final_price_vnd": price})
     previous = state.get("quote_snapshot") or {}
     snapshot = {
-        "cart_snapshot": cart,
-        "quotes": [{"sku": sku, "final_price_vnd": price}
-                   for sku, price in sorted(captured.items())],
-        "quoted_on": quoted_on,
-        "source_tool_call_ids": sorted(set(ids)),
+        "cart_snapshot": cart, "quotes": captured, "quoted_on": on,
+        "source_tool": name,
+        "source_tool_call_ids": [str(outcome["id"])] if outcome.get("id") else [],
         "revision": previous.get("revision", 0) + 1,
     }
-    if {key: snapshot[key] for key in snapshot if key != "revision"} == \
-            {key: previous.get(key) for key in snapshot if key != "revision"}:
-        return {}
-    return {"quote_snapshot": snapshot}
+    product_names = sorted({
+        normalise(entity["value"])
+        for entity in (state.get("perception") or {}).get("entities", [])
+        if entity.get("name") == "product_name"
+        and entity.get("source_turn_id") == state.get("turn_id")
+        and isinstance(entity.get("value"), str)
+    })
+    if not product_names and cart == previous.get("cart_snapshot"):
+        product_names = previous.get("product_names") or []
+    if product_names:
+        snapshot["product_names"] = product_names
+    unchanged = {key: snapshot[key] for key in snapshot if key != "revision"} == \
+        {key: previous.get(key) for key in snapshot if key != "revision"}
+    patch = {}
+    if named_cart and named_cart != existing_cart:
+        patch["cart"] = named_cart
+    elif not existing_cart and named_cart:
+        patch["cart"] = named_cart
+    if not unchanged:
+        patch["quote_snapshot"] = snapshot
+    return patch
 
 
 def quote_status(state: dict) -> tuple[str, str | None]:
@@ -264,6 +422,9 @@ def quote_status(state: dict) -> tuple[str, str | None]:
         return "stale", "quoted_on_another_business_date"
     if (snapshot.get("cart_snapshot") or []) != (state.get("cart") or []):
         return "stale", "cart_changed"
+    if snapshot.get("source_tool") != QUOTE_ORDER_TOOL and sum(
+            int(line.get("qty", 1)) for line in (state.get("cart") or [])) >= 2:
+        return "stale", "order_level_quote_required"
     return "valid", None
 
 
@@ -315,14 +476,18 @@ def _quote_projection(state: dict) -> dict:
         projection = {"status": status}
         if reason:
             projection["reason"] = reason
-            projection["needs"] = "pricing.get_quote"
+            cart = state.get("cart") or []
+            multi = sum(int(line.get("qty", 1)) for line in cart) >= 2
+            projection["needs"] = "pricing.quote_order" if multi else "pricing.get_quote"
         return projection
     snapshot = state["quote_snapshot"]
-    return {
-        "status": "valid", "quoted_on": snapshot["quoted_on"],
-        "prices": {quote["sku"]: quote["final_price_vnd"]
-                   for quote in snapshot.get("quotes", [])[:MAX_PROJECTED]},
-    }
+    prices = snapshot.get("quotes", [])[:MAX_PROJECTED]
+    if snapshot.get("source_tool") != QUOTE_ORDER_TOOL:
+        prices = {quote["sku"]: quote["final_price_vnd"] for quote in prices}
+    projection = {"status": "valid", "quoted_on": snapshot["quoted_on"], "prices": prices}
+    if snapshot.get("source_tool") == QUOTE_ORDER_TOOL:
+        projection["source_tool"] = QUOTE_ORDER_TOOL
+    return projection
 
 
 def _unscoped_names(state: dict, product: str | None) -> list[str]:

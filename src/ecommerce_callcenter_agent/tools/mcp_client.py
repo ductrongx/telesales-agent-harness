@@ -125,7 +125,9 @@ class ToolResult:
         a JSON ``null``.
         """
         call: dict[str, Any] = {"name": self.business_name, "args": dict(self.arguments)}
-        if self.status == "ok":
+        # A received business refusal is still the real tool result, not a fabricated transport
+        # failure. Preserve it for policy/agent consumers just as successful data is preserved.
+        if self.data is not None:
             call["result"] = self.data
         return call
 

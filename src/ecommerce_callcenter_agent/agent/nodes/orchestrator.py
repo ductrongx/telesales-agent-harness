@@ -89,7 +89,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     identity = state["identity"]
     if _identity_needed(state):
         return _route(state, "identity")
-    if retrieval_needed(state):
+    if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
     if orchestration["stop_reason"] == "tool_error":
         return final_update(state, context,
@@ -128,6 +128,17 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         SystemMessage(content="Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"
                       + json.dumps(data, ensure_ascii=False)),
     ]
+    if context.final_continuation:
+        history.append(SystemMessage(content=(
+            "Đây là lượt tiếp nối cuối cuộc gọi do host yêu cầu, KHÔNG có lời khách mới. "
+            "Đọc lại giỏ/báo giá hoặc đơn đã tạo từ kết quả công cụ thật. "
+            "Chỉ hoàn tất hành động khách đã xác nhận trong lời thật trước đó; "
+            "không suy diễn sự đồng ý mới, không thêm sản phẩm hay tạo đơn khác. "
+            "Nếu thiếu xác nhận/dữ kiện, nêu rõ phần còn thiếu và không tạo đơn. "
+            "Nếu tạo đơn đã thành công hoặc kết quả chưa rõ, không tạo lại; "
+            "kiểm tra đơn hiện có khi cần. Lỗi nghiệp vụ đã xác nhận không tạo đơn "
+            "có thể xử lý lại chỉ khi phù hợp lựa chọn thật của khách."
+        )))
     for index, previous in enumerate(history):
         if isinstance(previous, AIMessage) and previous.invalid_tool_calls:
             # LangChain drops invalid calls when a message also has valid calls.

@@ -125,7 +125,8 @@ class LocalRecognizer:
             asr_started = time.perf_counter()
             try:
                 backend = self._load()
-                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=False)
+                # Speech gating reduces silence/noise hallucinations; it is not diarization.
+                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True)
                 segments = tuple(RecognitionSegment(float(s.start), float(s.end), str(s.text)) for s in segments_iter)
                 for segment in segments:
                     if (not math.isfinite(segment.start) or not math.isfinite(segment.end)
@@ -147,3 +148,28 @@ class LocalRecognizer:
         with _MODEL_LOCK:
             self._backend = None
             self._closed = True
+
+
+if __name__ == "__main__":
+    import random
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    audio_dir = root / "dataset" / "generated" / "audio"
+    extensions = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm", ".mp4", ".aac"}
+    files = [path for path in audio_dir.iterdir()
+             if path.is_file() and path.suffix.lower() in extensions]
+    selected = random.sample(files, 3)
+    recognizer = LocalRecognizer()
+    output = root / "asr_samples.txt"
+    try:
+        with output.open("w", encoding="utf-8") as result:
+            for path in selected:
+                print(f"Transcribing {path.name}...", flush=True)
+                with path.open("rb") as audio:
+                    text = recognizer.transcribe(audio).text
+                result.write(f"=== {path.name} ===\n{text}\n\n")
+                result.flush()
+        print(f"Saved: {output}")
+    finally:
+        recognizer.close()

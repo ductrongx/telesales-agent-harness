@@ -276,6 +276,7 @@ hoặc startup thất bại. Không load model/kết nối backend lúc import.
 | `API_AUDIO_TIMEOUT` | `120` giây | Ngân sách xử lý recording; native inference đang chạy phải kết thúc an toàn trước khi đóng upload |
 | `API_ASR_MODEL` | `small` | Whisper multilingual model hoặc thư mục weights local; không dùng `small.en` cho tiếng Việt |
 | `API_ASR_DEVICE`, `API_ASR_COMPUTE_TYPE` | `cpu`, `int8` | Backend faster-whisper/CTranslate2 |
+| `API_ASR_CORRECTIONS_PATH` | `configs/asr_product_patterns.json` của repo | Regex phát âm cho tên sản phẩm canonical; nạp khi khởi động API |
 | `API_AUDIO_MAX_DURATION_SECONDS` | `1800` giây | Giới hạn decoded audio, độc lập giới hạn byte |
 | `API_CORS_ORIGINS` | rỗng | Origin frontend, phân tách bằng dấu phẩy, ví dụ `http://localhost:5173`; không wildcard/credentials |
 
@@ -540,17 +541,33 @@ uv sync --locked --extra audio
 uv run --extra audio python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ```
 
-Whisper `small` là model ASR duy nhất; faster-whisper là engine, PyAV là thư viện decode
-đi kèm. Không có diarization/VAD model bổ sung. Có thể đặt `API_ASR_MODEL` thành thư
-mục weights đã tải để chạy không cần truy cập Hugging Face. Model nạp lazy và tái sử
-dụng; inference được serialize. LLM extraction dùng gateway/config model hiện có.
-Không dùng Whisper để thay phần hiểu intent/entity.
+Whisper `small` mặc định chạy local qua faster-whisper; PyAV decode/resample mono
+16 kHz và VAD tích hợp lọc vùng không có tiếng nói để giảm hallucination ở khoảng
+lặng/nhiễu nền. Đây không phải diarization hoặc bảo đảm khử mọi loại nhiễu. Có thể
+đặt `API_ASR_MODEL` thành model/weights local khác. Model nạp lazy và tái sử dụng;
+inference được serialize. LLM extraction dùng gateway/config model hiện có.
 
-Luồng: multipart → decode bằng PyAV → Whisper local → preparation audio
-(số đọc bằng lời, PII, tiền/ngày) → cùng lõi Perceive/extract ở context recording.
+Debug raw ASR: chạy `uv run --extra audio python src/ecommerce_callcenter_agent/audio/recognition.py`
+để chọn ngẫu nhiên 3 file trong `dataset/generated/audio` và ghi text Whisper nguyên
+bản vào `asr_samples.txt` ở root (ghi đè mỗi lần chạy, không ITN/normalize hay gọi LLM).
+
+Hậu xử lý audio dùng `ProductNameCorrector` từ `audio/corrections.py` với
+`configs/asr_product_patterns.json`: mỗi tên sản phẩm canonical ánh xạ tới đúng
+một regex phát âm, không danh mục CSV hay fuzzy matching. Regex biểu diễn biến thể
+phonetic/khoảng trắng ở cấp ký tự và khớp transcript nguyên bản; không liệt kê
+các cụm sai hoàn chỉnh. Cùng pipeline correction được dùng bởi API và runner eval.
+Ví dụ rule `"Xiaomi": "[xs][hi]?a[ou]?\\s*m[iy]"` ghép các biến đổi âm/chữ
+và khoảng trắng trong một pattern; không cần thêm từng chuỗi sai làm key.
+Tiếp theo nhánh hệ thống bảo vệ PII rồi chạy ITN
+tiền/SĐT/ngày hẹn trong `perception/audio_text.py` trước Perceive/extract.
+Nhánh chấm WER/CER lấy text **sau bước 1, trước bước 2**: số, ngày, khoảng số
+và chữ cái trong mã được đọc thành chữ bởi `evaluation/asr_normalize.py`,
+cùng rule với reference. `AX40` → `a ích bốn mươi`, `H13` → `hát mười ba`,
+`SKU-AP-X` → `ét ca u a pê ích`; không đánh vần toàn bộ tên sản phẩm.
+Không đổi “ngày mai” thành ngày lịch, không thêm “đồng” vào text chấm.
 Chat vẫn đi qua nhánh normalize chat và Perceive trước graph, không chạy ASR.
 Upload không gọi `AgentRuntime.run`, sales graph, CRM/commerce hay memory.
-Chưa triển khai realtime voice, diarization, import memory hoặc runner ASR eval.
+Chưa triển khai realtime voice, diarization hoặc import memory từ recording.
 
 Multipart có đúng `file` và `metadata` JSON string, không nhận server path.
 Metadata là recording, **không phải session/turn tương tác**:
@@ -566,7 +583,8 @@ curl.exe -X POST http://127.0.0.1:8000/perception/audio -F "file=@sample.wav" -F
 HTTP 200 trả `AudioResponse`: `recording_id`, `status`, `text` (PII-safe),
 `normalized_text`, `perception` (intent/entities/evidence/uncertainties), `segments`
 (start/end thật, speaker `unknown`, không text để tránh lộ mảnh PII), `asr` và
-`timing`. Transcript nguồn được giữ riêng với view ITN; không bịa speaker/turn.
+`timing`. `text` là raw ASR đã bảo vệ PII để debug; `normalized_text` là bản hậu xử lý
+hệ thống đã bảo vệ PII. Model trích evidence từ bản hậu xử lý, không tự sửa theo đáp án.
 WAV đã smoke thực tế; định dạng khác phải decode thành công qua PyAV, không tin
 đuôi file hoặc Content-Type. Không bảo đảm mọi codec/container đều được hỗ trợ.
 
@@ -604,11 +622,21 @@ Giới hạn mặc định: file 10 MiB, tổng multipart 10 MiB + 64 KiB, decod
 Timeout không thể cưỡng bức dừng native inference: phải chờ worker hoàn tất trước
 khi đóng file, nên phản hồi timeout có thể muộn hơn ngân sách cấu hình.
 
-Preparation dùng parser bảo thủ, không suy đoán đơn vị thiếu: `4,89 triệu`,
-`4 triệu 890.000 đồng`, `bốn triệu tám trăm chín mươi nghìn`, `hai trăm bốn chín k`
-được canonical hóa; dạng mơ hồ giữ nguyên cho extraction/uncertainty.
-SĐT đọc từng chữ số được token hóa trước model; không tuyên bố regex bao phủ mọi
-cách đọc/PII tự do. Lỗi ASR tên sản phẩm không được tự sửa theo ground truth.
+ITN hệ thống nhận `4,89 triệu`, `4 triệu 890.000`, `bốn triệu tám trăm chín mươi`
+→ `4890000 đồng`; `hai trăm bốn chín k` → `249000 đồng`. Dạng thiếu căn cứ như
+`cao hơn 310`, `4 triệu 890`, `hai triệu năm trăm` giữ nguyên. SĐT đọc từng chữ số,
+số viết tách nhóm và tiền tố `+84` được đồng nhất trước khi bảo vệ PII. Ngày hẹn
+tương đối dùng `call_date`; ngày không hợp lệ, tên người Mai và giờ thiếu AM/PM
+không bị tự suy diễn. Patterns chỉ chứa tên/mẫu phát âm, không giá, stock, ground truth hoặc danh sách
+lỗi theo ID audio. Đổi `API_ASR_CORRECTIONS_PATH` rồi restart API; eval dùng cùng
+cấu hình. Rule chỉ sửa những span được hỗ trợ; không khôi phục mọi từ Whisper nghe
+sai hoặc thông tin bị mất.
+
+Runner: `scripts/run_asr_eval.py`; [lệnh chạy và artifact](docs/run-eval.md#5-eval-asr-offline-audio--hypotheses--điểm).
+Raw ASR là baseline/debug; text chấm chính lấy sau sửa tên/mã sản phẩm,
+**không lấy bản ITN nghiệp vụ**. Nếu perception lỗi, runner vẫn giữ raw và text
+sau bước 1 để WER không thành lỗi xóa toàn bộ lời nói; run vẫn failed và entities
+rỗng. Không tuyên bố parser bao phủ mọi PII.
 
 Chưa có API resume từ perception thành agent. Không gửi token trong kết quả
 perceive-only độc lập sang session khác để mong khôi phục PII: vault đánh giá là tạm.
@@ -885,7 +913,7 @@ batch trộn call hợp lệ/sai JSON và lỗi không bị che bởi observatio
   Mỗi request đánh giá độc lập, identifiers/message vẫn được mask trong vault tạm.
   Lỗi pipeline và timeout được raise cho caller; không tạo `AgentResponse` giả.
   Chạy mặc định trả `AgentResponse`, dùng lịch sử phiên và cùng deadline cho pipeline + graph.
-  ASR upload chạy độc lập qua AudioPipeline; runner ghi hypotheses và chấm WER/CER chưa triển khai.
+  ASR upload chạy độc lập qua AudioPipeline; `scripts/run_asr_eval.py` xuất bản hậu xử lý để chấm và raw ASR làm baseline riêng.
 
   ```python
   perception = await runtime.run(request, perceive_only=True)
@@ -945,15 +973,15 @@ không lỗi**. Live-model smoke đã qua model thật và CRM MCP thật, bao g
 Đây không phải chứng nhận hiệu năng, authentication production hoặc toàn bộ M1; regression
 commerce loop nằm ở `tests/test_agent_loop.py`.
 
-## Commerce MCP server — 9 tool nghiệp vụ BTC
+## Commerce MCP server — 10 tool nghiệp vụ BTC
 
 `fastmcp==4.1.3` đã có trong dependency và lockfile. Báo cáo A1/A2/A3 trước khi nối
 agent loop nằm tại [docs/COMMERCE_MCP_A1_A2_A3.md](docs/COMMERCE_MCP_A1_A2_A3.md);
 các số liệu/blocker trong báo cáo đó là mốc lịch sử, không phải kết quả nghiệm thu #10 hiện tại.
 
 `src/ecommerce_callcenter_agent/mcp_servers/commerce_server.py` bọc logic tham chiếu BTC
-(`dataset/btc/eval/mock_tools.py`, không sửa dataset) và công bố 9 tool qua stdio:
-CRM, catalog, inventory, pricing, order create/status/update, callback và handoff ticket.
+(`dataset/btc/eval/mock_tools.py`, không sửa dataset) và công bố 10 tool qua stdio:
+CRM, catalog, inventory, pricing đơn vị/đơn hàng, order create/status/update, callback và handoff ticket.
 Hợp đồng đầy đủ: [docs/tool_contract.md](docs/tool_contract.md).
 
 ### Cài dependency

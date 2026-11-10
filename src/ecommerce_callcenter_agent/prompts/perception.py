@@ -8,6 +8,9 @@ entities gồm name, value, source_turn_id, source_text; uncertainties nêu đi�
 Ưu tiên tên slot dùng chung: sku, category, budget_vnd, room_area_m2, qty, size,
 color, callback_at, decision_maker, phone_ref, zalo_id_ref, fb_id_ref. Không dịch các
 tên slot này sang tiếng Việt; có thể dùng tên mới khi thực sự là loại dữ kiện khác.
+Khi khách yêu cầu/tìm hiểu nhiều sản phẩm, trích riêng từng SKU theo thứ tự. Chỉ lời chọn/
+đặt rõ ràng (ví dụ “lấy cả A và B”) là quyết định; xem, so sánh, hỏi giá không phải chọn.
+Gắn qty vào sản phẩm được nêu trong cùng đoạn evidence; không áp qty của món này sang món khác.
 room_area_m2 là số (25m2 -> 25), budget_vnd là ngân sách số nguyên VND.
 source_text PHẢI là đoạn nguyên văn liên tục trong text gốc đã token hóa hoặc context;
 source_turn_id PHẢI đúng lượt nguồn. Không trích dẫn từ bản clean nếu khác bản gốc.

@@ -38,7 +38,7 @@ uv run python run_eval.py --scenarios dataset/btc/test_set/public_sample --out r
 
 Trong terminal, progress bar hiển thị tổng turn của **cả hai cấu hình**, phần trăm,
 thời gian đã chạy/ước lượng còn lại, config/scenario/call/turn hiện tại và số turn lỗi.
-Với 7 sample, tổng là 78 turn. Thanh chỉ tăng sau khi một turn đã được ghi ra trace;
+Với 7 sample, tổng là 104 lượt: 39 lượt khách + 13 lượt agent cuối mỗi cấu hình. Thanh chỉ tăng sau khi một lượt đã được ghi ra trace;
 `100%` nghĩa là đã xử lý/ghi đủ turn, không có nghĩa toàn bộ turn thành công hoặc đạt điểm BTC.
 Khi redirect output/non-TTY, dùng log từng turn thay vì animation/ANSI.
 
@@ -52,6 +52,12 @@ cũ, vì DB từ lần chạy trước sẽ làm agent biết trước hội tho
 - Mỗi scenario có runtime/store riêng; các call của cùng scenario dùng chung store.
 - Commerce process được tách giữa hai cấu hình; CRM/runtime commerce được reset trước mỗi
   scenario để overlay lịch sử hay nghiệp vụ của scenario trước không rò sang scenario sau.
+- Sau lượt khách cuối, host gọi `AgentRuntime.continue_session` trên checkpoint
+  hiện tại và ghi thêm lượt `len(customer_turns) + 1`, `customer_text: ""`.
+  Không thêm HumanMessage giả, không trích lại lời cũ như dữ kiện khách vừa nói.
+  Tool/agent events thực sự phát sinh ở lượt này vẫn có nguồn của chính lượt đó.
+- Kết quả tool đã nhận luôn được giữ trong `tool_calls[].result`, kể cả payload
+  lỗi nghiệp vụ. Không có kết quả thật thì bỏ field, không bịa result để scorer bỏ qua.
 
 Artifacts:
 

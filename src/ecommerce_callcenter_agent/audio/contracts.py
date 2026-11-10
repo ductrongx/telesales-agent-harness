@@ -10,6 +10,7 @@ from ecommerce_callcenter_agent.agent.contracts import (
     BusinessDate, Channel, ContractModel, NonBlankString, PerceptionResult,
 )
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
+from ecommerce_callcenter_agent.audio.recognition import RecognitionResult
 
 
 class AudioMetadata(ContractModel):
@@ -57,14 +58,24 @@ class AudioResponse(ContractModel):
 
 
 class ASRHypothesis(ContractModel):
-    """Trusted-local prediction for a future runner, not an HTTP response model.
+    """Trusted-local prediction, not an HTTP response model.
 
-    Text is spoken/raw ASR output; entity values are canonical after ITN. No reference,
-    scorer, filesystem export or invented speaker alignment is part of this payload.
+    Text contains step-1 lexical corrections only, before business ITN.
+    Entity values come from system preparation/extraction after ITN.
+    No reference, scorer or invented speaker alignment is part of this payload.
     """
 
     text: str = Field(repr=False)
     entities: dict[str, JsonValue] = Field(repr=False)
+
+
+@dataclass(frozen=True)
+class AudioTranscription:
+    """Trusted-local raw and lexically corrected speech, before business ITN."""
+
+    recognition: RecognitionResult = field(repr=False)
+    text: str = field(repr=False)
+    elapsed_seconds: float
 
 
 @dataclass(frozen=True)

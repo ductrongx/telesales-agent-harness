@@ -102,9 +102,10 @@ flowchart TD
 ```
 
 - Chỉ dùng file BTC và logic `eval/mock_tools.py`; không thêm operation ledger hay idempotency backend. ID gọi tool do runtime sinh, giữ trong messages/checkpoint để truy vết, không phải idempotency key được mock bảo đảm. Sau timeout, đối chiếu mã đơn/kết quả đã nhận và `order.status`; danh sách trống hoặc đơn có SKU giống nhau không đủ xác nhận thao tác. Chưa kết luận thì bàn giao, không tự tạo lại. Checkpoint agent tồn tại qua restart nhưng runtime mock có thể mất; không hứa chống trùng/khôi phục đơn exactly-once.
-- Giữ tên/tham số tool BTC, như `sku`, `qty`, `price_vnd`, `payment`, `customer_phone`, và logic tính giá/KM tham chiếu. Không bổ sung metadata thao tác vào API mock. Khi tạo nhiều dòng tuần tự, checkpoint kết quả từng dòng; lỗi giữa chừng không báo toàn giỏ thành công và không gọi lại dòng chưa rõ kết quả. Truyền các tham số ngữ cảnh giỏ mà mock hỗ trợ để tính đúng KM.
+- Giữ tên/tham số tool BTC. Đơn nhiều máy lấy giá bằng `pricing.quote_order(lines=[{sku, qty}, ...])`, rồi tạo một đơn bằng `order.create(lines=[{sku, qty, price_vnd}, ...])`. Giữ riêng các máy cùng SKU nếu giá sau KM khác nhau; không lấy một giá đơn vị nhân toàn bộ số lượng. BTC phân bổ AIR-2ND-50/TRADE-IN-AP, agent không tự tính hay cộng dồn KM. Không thêm metadata thao tác vào API mock.
 - COD >10 triệu không được tự cho qua bằng cách chia nhiều lệnh. Nếu khách chọn tách đơn, tính lại điều kiện KM theo chính sách được duyệt và xác nhận lại; điểm mâu thuẫn FL11/KM-05 nêu trong tài liệu công nghệ không được LLM tự phân xử.
 - Thành công là **đã tạo đơn**, không phải đã thanh toán/đã giao; COD >2 triệu thông báo cuộc gọi xác nhận trước giao theo kết quả nghiệp vụ.
+- Lượt agent cuối do host khởi tạo chỉ hoàn tất hành động đã được khách xác nhận sau khi đọc lại tổng báo giá. Lượt này không tạo HumanMessage hay sự đồng ý giả. Lệnh tạo trùng đơn đã thành công/chưa rõ kết quả bị chặn, kể cả lượt lỗi đã rollback messages nhưng còn execution receipt; lỗi nghiệp vụ xác nhận chưa tạo đơn có thể xử lý theo lựa chọn thật tiếp theo của khách.
 
 ## 4. Handoff tool và workflow tiếp quản mục tiêu ngoài graph
 

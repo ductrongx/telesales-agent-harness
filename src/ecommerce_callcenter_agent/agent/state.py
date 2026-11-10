@@ -173,6 +173,8 @@ class QuoteSnapshot(TypedDict):
     cart_snapshot: list[CartLine]
     quotes: list[dict[str, JsonValue]]
     quoted_on: str
+    source_tool: NotRequired[str]
+    product_names: NotRequired[list[str]]
     #: Runtime call ids from the tool messages, for reconciling a turn against its lookups.
     #: Deliberately absent from both the prompt and the BTC trace.
     source_tool_call_ids: list[str]

@@ -138,6 +138,30 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual({c.payload["sku"] for c in found}, {SKU, "SKU-AP-Y"})
 
 
+    def test_order_quote_units_are_saved_only_when_the_reply_says_each_price(self):
+        units = [
+            {"sku": "SKU-A", "final_price_vnd": 100, "applied_promos": [
+                {"promo_code": "PROMO-A"}]},
+            {"sku": "SKU-A", "final_price_vnd": 50, "applied_promos": [
+                {"promo_code": "AIR-2ND-50"}]},
+        ]
+        trace = {"name": "pricing.quote_order",
+                 "args": {"lines": [{"sku": "SKU-A", "qty": 2}], "on": CALL_A},
+                 "result": {"units": units}}
+        found = self.candidates(turn(
+            "Bản thứ nhất 100 đồng, bản thứ hai 50 đồng.", [trace]))
+        self.assertEqual([candidate.payload["price_quoted_vnd"] for candidate in found],
+                         [100, 50])
+        self.assertEqual([candidate.payload["promo_code"] for candidate in found],
+                         ["PROMO-A", "AIR-2ND-50"])
+
+    def test_unspoken_unit_prices_from_an_order_quote_are_not_saved(self):
+        trace = {"name": "pricing.quote_order", "args": {"on": CALL_A},
+                 "result": {"units": [
+                     {"sku": "SKU-A", "final_price_vnd": 100},
+                     {"sku": "SKU-B", "final_price_vnd": 200}]}}
+        self.assertEqual(self.candidates(turn("Em đã tra giá giúp chị.", [trace])), [])
+
 class PersistenceTests(unittest.IsolatedAsyncioTestCase):
     """Through the real runtime, because the wiring is where this breaks."""
 
@@ -146,8 +170,8 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         from pathlib import Path
 
         self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
         self.store = SqliteMemoryStore(Path(self._tmp.name) / "m.sqlite3")
+        self.addCleanup(self._tmp.cleanup)
         self.addCleanup(self.store.close)
         self.store.migrate()
         self.services = MemoryServices(store=self.store)

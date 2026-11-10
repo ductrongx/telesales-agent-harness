@@ -29,4 +29,6 @@ class LLMContext:
     trust: SessionTrust | None = field(default=None, repr=False)
     owner_guard: Callable[[], bool] | None = field(default=None, repr=False)
     deadline: float | None = None
+    final_continuation: bool = False
+    approved_quote_snapshot: dict | None = field(default=None, repr=False)
     executed_calls: list[dict] = field(default_factory=list, repr=False)
