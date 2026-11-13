@@ -168,8 +168,25 @@ class ExternalKeyRequest(Scoped):
 
 @app.get("/health")
 def health() -> dict:
+    """What this service is, in enough detail to pin a benchmark to it."""
+    import importlib.metadata as metadata
+
+    def version(name: str) -> str:
+        try:
+            return metadata.version(name)
+        except Exception:  # noqa: BLE001 - an unknown version is reported, not guessed
+            return "unknown"
+
     return {"ok": True, "default_collection": COLLECTION, "embedder": EMBED_MODEL,
-            "open_collections": sorted(_instances)}
+            "open_collections": sorted(_instances),
+            "mem0_version": version("mem0ai"),
+            "qdrant_client_version": version("qdrant-client"),
+            "openai_version": version("openai"),
+            "telemetry": os.environ.get("MEM0_TELEMETRY"),
+            # Stated plainly: disabling Mem0's telemetry does not make the deployment
+            # local. Embedding sends the memory text to OpenAI, so PII control upstream
+            # of this service is still load-bearing.
+            "embeddings_leave_host": True}
 
 
 @app.get("/counters", dependencies=[Depends(require_token)])

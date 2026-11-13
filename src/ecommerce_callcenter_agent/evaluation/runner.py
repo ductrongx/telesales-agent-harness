@@ -30,7 +30,7 @@ from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
-    SemanticPreconditionError, semantic_required,
+    SemanticPreconditionError, freshness, semantic_required,
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import (
     CallPlan, ScenarioPlan, load_scenarios,
@@ -119,7 +119,9 @@ class ScenarioRunner:
         self._rejections = None
         #: Every scenario's store, so the run can be asked afterwards what
         #: its semantic queues ended up holding.
-        self._stores: list = []
+        self._stores: list[Path] = []
+        #: Continuity calls that ran before their memory was synced.
+        self.semantic_freshness: list = []
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
         if self.config.annotator is None:
@@ -187,6 +189,17 @@ class ScenarioRunner:
                     await crm.seed_history(
                         scenario_id=plan.scenario_id, call_ref=call.call,
                         call_date=call.call_date.isoformat(), customer=customer, entries=entries)
+                # Before a call that is meant to remember the previous one: was the
+                # previous one's memory actually synced? Asked here, not at the end of
+                # the run, because a job that lands afterwards leaves the run looking
+                # finished while this call saw nothing.
+                if call.spec.get("must_carry_over") and semantic_required():
+                    stale = freshness(services, scenario_id=plan.scenario_id,
+                                      call=call.call)
+                    if stale is not None:
+                        self.semantic_freshness.append(stale)
+                        _log.warning("continuity call %s/%s ran with unsynced memory: %s",
+                                     plan.scenario_id, call.call, stale["outstanding"])
                 await self._run_call(plan, call, runtime, services, writer, report)
                 # End of call, after every turn of it has committed. Never inside a turn:
                 # the drain makes a network round trip and the customer must not wait for
@@ -240,8 +253,10 @@ class ScenarioRunner:
                 f"Refusing reused evaluation memory: {path}; choose a new output directory")
         store = SqliteMemoryStore(path)
         store.migrate()
-        # Kept so postflight can count what the queues ended up holding.
-        self._stores.append(store)
+        # The path, not the store: the run closes every store before the manifest is
+        # assembled, and postflight reopens these to count what the queues ended up
+        # holding.
+        self._stores.append(path)
         # A Mem0 namespace per run, arm and scenario. Separate SQLite files do not stop a
         # vector search from reaching another arm's memories, and a cross-arm hit would
         # read as a memory effect rather than as a leak.
