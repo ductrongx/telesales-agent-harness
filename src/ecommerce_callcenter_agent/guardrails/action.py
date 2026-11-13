@@ -12,7 +12,6 @@ from ecommerce_callcenter_agent.tools.mcp_client import TRUSTED_ARGS
 MAX_TOOL_ROUNDS = 4
 CONTROL_ROUTES = {
     "route_identity": "identity",
-    "route_retrieval": "retrieval",
 }
 
 

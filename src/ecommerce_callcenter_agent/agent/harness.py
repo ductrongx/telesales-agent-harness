@@ -6,12 +6,12 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime, get_runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
+from ecommerce_callcenter_agent.agent.nodes.brief import brief_node
 from ecommerce_callcenter_agent.agent.nodes.dispatch import dispatch_node, capability_result_node
 from ecommerce_callcenter_agent.agent.nodes.identity import identity_node
 from ecommerce_callcenter_agent.agent.nodes.observe import observe_node
 from ecommerce_callcenter_agent.agent.nodes.orchestrator import orchestrator_node
 from ecommerce_callcenter_agent.agent.nodes.respond import respond_node
-from ecommerce_callcenter_agent.agent.nodes.summarise import summarise_node
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_node
 from ecommerce_callcenter_agent.agent.nodes.tool import tool_node
 from ecommerce_callcenter_agent.agent.nodes.working import quote_node, working_node
@@ -80,17 +80,16 @@ def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
                        ("capability_result", capability_result_node),
                        ("tool", tool_node), ("observe", observe_node), ("respond", respond_node),
                        ("working", working_node), ("quote", quote_node),
-                       ("summarise", summarise_node)):
+                       ("brief", brief_node)):
         graph.add_node(name, _guarded_node(name, node))
     graph.add_conditional_edges(START, _next_node("working"))
-    # Fold before the orchestrator builds a prompt: a summary written after a trim
-    # summarises what is already gone.
-    graph.add_conditional_edges("working", _next_node("summarise"))
-    graph.add_conditional_edges("summarise", _next_node("orchestrator"))
+    graph.add_conditional_edges("working", _next_node("orchestrator"))
     graph.add_conditional_edges("orchestrator", _after_orchestrator)
     graph.add_conditional_edges("dispatch", _after_dispatch)
-    for name in ("identity", "retrieval"):
-        graph.add_edge(name, "capability_result")
+    graph.add_edge("identity", "capability_result")
+    # Compact what retrieval just loaded before the orchestrator can ask for a prompt.
+    graph.add_edge("retrieval", "brief")
+    graph.add_edge("brief", "capability_result")
     graph.add_conditional_edges("capability_result", _after_capability_result)
     # Between tool and observe: observe clears the outcomes a quote has to be read from.
     graph.add_conditional_edges("tool", _next_node("quote"))
