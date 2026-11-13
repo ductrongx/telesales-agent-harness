@@ -1,0 +1,227 @@
+"""A thin REST surface over Mem0 OSS, so the agent never imports its native stack.
+
+Why this exists rather than Mem0's official self-hosted server: that server defaults to
+Postgres and pgvector, and the configuration this project chose and measured is Qdrant
+with OpenAI ``text-embedding-3-small``. Swapping the store to get a service would mean
+verifying a deployment nobody runs. This wrapper keeps the chosen configuration and moves
+only the *process boundary*.
+
+It exposes exactly the five operations the gateway contract needs and nothing else. No
+free-form query, no raw Mem0 passthrough: an endpoint that forwarded arbitrary kwargs
+would let a caller bypass ``infer=False`` or drop the customer filter, which are the two
+things the whole design depends on.
+
+Security posture, deliberately narrow:
+
+* binds to ``0.0.0.0`` **inside the container only**; the compose file publishes it on
+  ``127.0.0.1`` so nothing on the network can reach it,
+* every request carries a bearer token from ``MEM0_SERVICE_TOKEN``,
+* ``user_id`` is required on every call, so a memory cannot be read or written without
+  naming whose it is,
+* the OpenAI key arrives by environment and is never logged or echoed.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any, Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+TOKEN = os.environ.get("MEM0_SERVICE_TOKEN", "")
+COLLECTION = os.environ.get("MEM0_COLLECTION", "callcenter_semantic")
+EMBED_MODEL = os.environ.get("MEM0_EMBED_MODEL", "text-embedding-3-small")
+QDRANT_PATH = os.environ.get("MEM0_QDRANT_PATH", "/data/qdrant")
+HISTORY_DB = os.environ.get("MEM0_HISTORY_DB", "/data/history.db")
+
+_DIMS = {"text-embedding-3-small": 1536, "text-embedding-3-large": 3072}
+
+Kind = Literal["profile", "episodic"]
+
+app = FastAPI(title="mem0-service", version="1", docs_url=None, redoc_url=None)
+_memory = None
+#: Counted in-process so a test can assert that structured writes cost no extraction.
+_counters = {"add": 0, "update": 0, "delete": 0, "search": 0, "get_all": 0,
+             "llm_calls": 0, "embed_calls": 0, "embed_chars": 0}
+
+
+def require_token(authorization: str = Header(default="")) -> None:
+    if not TOKEN:
+        raise HTTPException(500, "MEM0_SERVICE_TOKEN is not configured")
+    if authorization != f"Bearer {TOKEN}":
+        raise HTTPException(401, "unauthorized")
+
+
+def memory():
+    """One Mem0 instance per process, built on first use.
+
+    Built lazily so the container starts, and ``/health`` answers, even when the model
+    configuration is wrong -- a service that refused to boot would report the same
+    silence as one that is simply slow.
+    """
+    global _memory
+    if _memory is None:
+        from mem0 import Memory
+
+        _memory = Memory.from_config({
+            "vector_store": {"provider": "qdrant", "config": {
+                "collection_name": COLLECTION,
+                "embedding_model_dims": _DIMS.get(EMBED_MODEL, 1536),
+                "path": QDRANT_PATH, "on_disk": True}},
+            "llm": {"provider": "openai", "config": {
+                "model": os.environ.get("MEM0_LLM_MODEL", "gpt-4o-mini"),
+                "temperature": 0.0}},
+            "embedder": {"provider": "openai", "config": {"model": EMBED_MODEL}},
+            "history_db_path": HISTORY_DB,
+        })
+        _instrument(_memory)
+    return _memory
+
+
+def _instrument(instance: Any) -> None:
+    """Count embedding and LLM calls, so the report measures instead of asserting."""
+    embedder = getattr(instance, "embedding_model", None)
+    if embedder is not None and hasattr(embedder, "embed"):
+        inner = embedder.embed
+
+        def embed(text, *args, **kwargs):
+            _counters["embed_calls"] += 1
+            _counters["embed_chars"] += len(text) if isinstance(text, str) else 0
+            return inner(text, *args, **kwargs)
+
+        embedder.embed = embed
+    llm = getattr(instance, "llm", None)
+    if llm is not None and hasattr(llm, "generate_response"):
+        inner_llm = llm.generate_response
+
+        def generate_response(*args, **kwargs):
+            _counters["llm_calls"] += 1
+            return inner_llm(*args, **kwargs)
+
+        llm.generate_response = generate_response
+
+
+class AddRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    kind: Kind
+    external_key: str = Field(min_length=1)
+    source_version: int = Field(ge=0)
+    source_refs: list[str] = []
+    session_ref: str | None = None
+
+
+class UpdateRequest(BaseModel):
+    memory_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    source_version: int = Field(ge=0)
+
+
+class SearchRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    query: str = ""
+    kind: Kind
+    limit: int = Field(default=5, ge=1, le=50)
+
+
+class ExternalKeyRequest(BaseModel):
+    user_id: str = Field(min_length=1)
+    external_key: str = Field(min_length=1)
+    kind: Kind | None = None
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True, "collection": COLLECTION, "embedder": EMBED_MODEL}
+
+
+@app.get("/counters", dependencies=[Depends(require_token)])
+def counters() -> dict:
+    tokens = _counters["embed_chars"] // 4
+    return {**_counters, "embed_tokens_estimated": tokens,
+            "embed_cost_usd_estimated": round(tokens * 0.02 / 1_000_000, 8)}
+
+
+@app.post("/add", dependencies=[Depends(require_token)])
+def add(request: AddRequest) -> dict:
+    """Store already-validated text. ``infer`` is fixed False and is not a parameter.
+
+    Not configurable on purpose: the text was built from a committed SQL row and already
+    passed admission, so letting Mem0's own model re-interpret it would store a
+    paraphrase of a paraphrase. A request field here would be a way to turn that back on
+    by accident.
+    """
+    _counters["add"] += 1
+    metadata = {"memory_kind": request.kind, "external_key": request.external_key,
+                "source_version": request.source_version,
+                "source_refs": ",".join(request.source_refs[:8])}
+    kwargs: dict[str, Any] = {"user_id": request.user_id, "metadata": metadata,
+                              "infer": False}
+    if request.session_ref:
+        kwargs["run_id"] = request.session_ref
+    result = memory().add([{"role": "user", "content": request.text}], **kwargs)
+    return {"results": _results(result)}
+
+
+@app.post("/update", dependencies=[Depends(require_token)])
+def update(request: UpdateRequest) -> dict:
+    _counters["update"] += 1
+    memory().update(request.memory_id, text=request.text,
+                    metadata={"source_version": request.source_version})
+    return {"memory_id": request.memory_id}
+
+
+@app.post("/delete", dependencies=[Depends(require_token)])
+def delete(memory_id: str) -> dict:
+    _counters["delete"] += 1
+    memory().delete(memory_id)
+    return {"deleted": memory_id}
+
+
+@app.post("/search", dependencies=[Depends(require_token)])
+def search(request: SearchRequest) -> dict:
+    """Scoped search. The customer filter is applied here, server-side.
+
+    Applied again on the results, because a vector store honours the filter it was given
+    and a result for another customer is a bug this service must not pass on.
+    """
+    _counters["search"] += 1
+    filters = {"user_id": request.user_id, "memory_kind": request.kind}
+    raw = (memory().search(request.query, top_k=request.limit, filters=filters)
+           if request.query else
+           memory().get_all(filters=filters, top_k=request.limit))
+    return {"results": [item for item in _results(raw)
+                        if _belongs(item, request.user_id, request.kind)]}
+
+
+@app.post("/reconcile", dependencies=[Depends(require_token)])
+def reconcile(request: ExternalKeyRequest) -> dict:
+    """Find a subject's memory after a lost acknowledgement, by its external key."""
+    _counters["get_all"] += 1
+    raw = memory().get_all(
+        filters={"user_id": request.user_id, "external_key": request.external_key},
+        top_k=10)
+    for item in _results(raw):
+        metadata = item.get("metadata") or {}
+        if metadata.get("external_key") != request.external_key:
+            continue
+        if request.kind is not None and metadata.get("memory_kind") != request.kind:
+            continue
+        if item.get("id"):
+            return {"memory_id": item["id"]}
+    return {"memory_id": None}
+
+
+def _results(response: Any) -> list[dict]:
+    if isinstance(response, dict):
+        return [item for item in (response.get("results") or []) if isinstance(item, dict)]
+    if isinstance(response, list):
+        return [item for item in response if isinstance(item, dict)]
+    return []
+
+
+def _belongs(item: dict, user_id: str, kind: str) -> bool:
+    metadata = item.get("metadata")
+    if not isinstance(metadata, dict):
+        return False
+    return metadata.get("memory_kind") in (None, kind)

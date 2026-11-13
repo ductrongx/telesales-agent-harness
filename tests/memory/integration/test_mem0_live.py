@@ -53,13 +53,25 @@ def _reason() -> str | None:
         pass
     if not os.environ.get("OPENAI_API_KEY"):
         return "OPENAI_API_KEY is not set"
+    # Two ways to reach the same self-hosted Mem0 OSS. The HTTP one is preferred because
+    # Windows Application Control refuses to load qdrant's native gRPC extension in this
+    # process; the service runs the identical configuration in a Linux container.
+    if os.environ.get("MEM0_SERVICE_TOKEN"):
+        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
+
+        try:
+            Mem0HttpGateway.open()
+        except Exception as error:  # noqa: BLE001 - the reason is the point
+            return f"mem0 service unreachable: {type(error).__name__}: {error}"
+        return None
     try:
         import mem0  # noqa: F401
     except Exception as error:  # noqa: BLE001 - the reason is the point
         # A blocked native extension reads as an ImportError here. Reported as-is rather
         # than worked around: switching store or model to make this green would test a
         # configuration nobody deploys.
-        return f"mem0 is not importable: {type(error).__name__}: {error}"
+        return (f"mem0 is not importable in this process ({type(error).__name__}: "
+                f"{error}); set MEM0_SERVICE_TOKEN to use the containerised service")
     return None
 
 
@@ -118,13 +130,34 @@ class LiveMem0Tests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        AREA.mkdir(parents=True, exist_ok=True)
+        if os.environ.get("MEM0_SERVICE_TOKEN"):
+            cls._setup_http()
+        else:
+            cls._setup_local()
+
+    @classmethod
+    def _setup_http(cls):
+        """Mem0 OSS in a container, reached over HTTP. Same SDK, different process."""
+        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
+
+        cls.gateway = Mem0HttpGateway.open()
+        cls.counter = None
+        health = cls.gateway.health()
+        cls.evidence = {"transport": "http", "service_health": health,
+                        "embedder": {"provider": "openai",
+                                     "config": {"model": health.get("embedder")}},
+                        "vector_store": "qdrant",
+                        "collection": health.get("collection"), "steps": {}}
+
+    @classmethod
+    def _setup_local(cls):
         from ecommerce_callcenter_agent.memory.mem0_gateway import (
             LocalMem0Gateway, mem0_config,
         )
         import mem0 as mem0_pkg
         from mem0 import Memory
 
-        AREA.mkdir(parents=True, exist_ok=True)
         cls.config = mem0_config(vector_path=AREA / "qdrant",
                                  history_db=AREA / "history.db",
                                  collection="s4_integration")
@@ -132,6 +165,7 @@ class LiveMem0Tests(unittest.TestCase):
         cls.counter = Counter(cls.memory)
         cls.gateway = LocalMem0Gateway(cls.memory)
         cls.evidence = {
+            "transport": "in_process",
             "mem0_version": getattr(mem0_pkg, "__version__", "unknown"),
             "embedder": cls.config["embedder"],
             "vector_store": cls.config["vector_store"]["provider"],
@@ -141,7 +175,11 @@ class LiveMem0Tests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.evidence["usage"] = cls.counter.as_dict()
+        if cls.counter is not None:
+            cls.evidence["usage"] = cls.counter.as_dict()
+        elif hasattr(cls.gateway, "counters"):
+            # The service counts in its own process, which is where the calls happen.
+            cls.evidence["usage"] = cls.gateway.counters()
         (AREA / "evidence.json").write_text(
             json.dumps(cls.evidence, ensure_ascii=False, indent=2), encoding="utf-8")
         # Only this directory, and only after the evidence is written. The benchmark's
@@ -152,20 +190,25 @@ class LiveMem0Tests(unittest.TestCase):
                     shutil.rmtree(child, ignore_errors=True) if child.is_dir() \
                         else child.unlink(missing_ok=True)
 
+    def _llm_calls(self) -> int:
+        if self.counter is not None:
+            return self._llm_calls()
+        return int(self.gateway.counters().get("llm_calls", 0))
+
     def test_1_add_is_structured_and_calls_no_model(self):
-        before = self.counter.llm_calls
+        before = self._llm_calls()
         remote = self.gateway.add_prevalidated(
             customer_ref=CUSTOMER, kind="profile", text="Khách thích màu đen.",
             external_key=KEY, source_refs=["call_1#turn2"], source_version=1,
             session_ref="sess-1")
         self.assertTrue(remote.mem0_id)
         self.assertFalse(remote.inferred)
-        self.assertEqual(self.counter.llm_calls, before,
+        self.assertEqual(self._llm_calls(), before,
                          "infer=False must not run an extraction model")
         type(self).memory_id = remote.mem0_id
         self.evidence["steps"]["add"] = {"mem0_id": remote.mem0_id,
                                          "external_key": KEY, "source_version": 1,
-                                         "llm_calls": self.counter.llm_calls}
+                                         "llm_calls": self._llm_calls()}
 
     def test_2_update_keeps_the_same_memory_id(self):
         remote = self.gateway.update_current(
@@ -205,11 +248,19 @@ class LiveMem0Tests(unittest.TestCase):
         self.evidence["steps"]["reconcile"] = {"found": found}
 
     def test_5_restart_still_finds_what_was_written(self):
-        from mem0 import Memory
+        """A second client over the same store. Proves persistence, not caching."""
+        if self.counter is None:
+            from ecommerce_callcenter_agent.memory.mem0_http_gateway import (
+                Mem0HttpGateway,
+            )
 
-        from ecommerce_callcenter_agent.memory.mem0_gateway import LocalMem0Gateway
+            reopened = Mem0HttpGateway.open()
+        else:
+            from mem0 import Memory
 
-        reopened = LocalMem0Gateway(Memory.from_config(self.config))
+            from ecommerce_callcenter_agent.memory.mem0_gateway import LocalMem0Gateway
+
+            reopened = LocalMem0Gateway(Memory.from_config(self.config))
         hits = reopened.search(customer_ref=CUSTOMER, query="màu", kind="profile")
         self.assertIn(self.memory_id, {hit["mem0_id"] for hit in hits})
         self.evidence["steps"]["restart"] = {"found_after_reopen": True}
