@@ -1,6 +1,6 @@
 # Kiến trúc hệ thống
 
-> **Hiện trạng:** runtime chạy perceive pipeline ngoài graph rồi nối vào `working → summarise → orchestrator`, identity CRM và commerce tool loop, dùng `InMemorySaver`. `run(..., perceive_only=True)` trả PerceptionResult độc lập, không vào graph. Memory store có thể cung cấp profile/episodic; policy retrieval chưa nối backend. Handoff là tool MCP, không còn node riêng. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
+> **Hiện trạng:** runtime chạy perceive pipeline ngoài graph rồi nối vào `working → orchestrator`, với `brief` nén bộ nhớ khách ngay sau `retrieval`, identity CRM và commerce tool loop, dùng `InMemorySaver`. `run(..., perceive_only=True)` trả PerceptionResult độc lập, không vào graph. Memory store có thể cung cấp profile/episodic; policy retrieval chưa nối backend. Handoff là tool MCP, không còn node riêng. Xem [agent graph](agent_graph.md) và [workflow](workflow_agent.md).
 
 ## 1. Sơ đồ tổng thể
 
@@ -50,7 +50,7 @@ flowchart TB
 | Streamlit | Chat tự động cho khách; Call Brief, timeline, hàng chờ và thao tác nhận/xử lý cho nhân viên. Đa kênh mô phỏng bằng metadata, chưa cần API tổng đài thật. |
 | FastAPI / ChatService / Coordinator | Lưu chat và điều phối owner; nhận handoff từ metadata state riêng, không từ trace. Quản lý queue/accept/chat 1–1/SSE, danh sách giám sát và memory context cho sale. Một conversation ID = một session ID; chưa có auth. |
 | ASR / perception | Chuyển audio thành text local; chuẩn hóa tiếng Việt và đánh dấu dữ kiện chưa chắc. Với audio hai người, M1 dùng vai trò từ dữ liệu/ánh xạ được xác nhận; không đưa lời nhân viên thành lời khách. Diarization tự động để M2. |
-| Harness / orchestrator | Runtime load state → perceive pipeline ngoài graph → graph working/summarise/orchestrator. Code kiểm nghĩa vụ identity/retrieval và dispatch action; một LLM suy luận trung tâm. Control capabilities và commerce đều quay về orchestrator qua observe. API/eval dùng cùng runtime; perceive_only trả extraction độc lập mà không vào graph hoặc thay đổi session. |
+| Harness / orchestrator | Runtime load state → perceive pipeline ngoài graph → graph working/orchestrator, kèm node `brief` trên cạnh ra khỏi retrieval. Code kiểm nghĩa vụ identity/retrieval và dispatch action; một LLM suy luận trung tâm. Control capabilities và commerce đều quay về orchestrator qua observe. API/eval dùng cùng runtime; perceive_only trả extraction độc lập mà không vào graph hoặc thay đổi session. |
 | Guard boundaries | Input/Action/Result/Output là logic tập trung ở runtime và common harness wrappers, không phải graph nodes hay LLM calls mới. Phân công và điểm tích hợp được mô tả ở §3. |
 | mcp-memory | Chưa tích hợp; không có service hook hoặc memory write tools. |
 | mcp-commerce | Commerce MCP thật bọc BTC reference tools; CRM lookup trusted. |
@@ -81,7 +81,7 @@ AgentState
 ├── owner, version
 ├── stage: S1–S6 | H1
 ├── messages: list[BaseMessage]
-├── conversation_summary: str
+├── call_brief: dict | absent  # Bộ nhớ khách đã nén, do node brief ghi sau retrieval
 ├── final_response: str | null  # Respond chốt, reset khi bắt đầu turn/lỗi/mất quyền
 ├── perception: {intent, entities, uncertainties}
 ├── identity
@@ -137,7 +137,7 @@ Identity revisions track lookup inputs, not verification. Mandatory identity run
 | `owner`, `version` | Khởi tạo phiên và khi nhận/bàn giao quyền | Code giữ owner; tăng version sau cập nhật được chấp nhận. Serialize cập nhật, kiểm owner/version trước khi áp dụng kết quả hoặc gửi phản hồi. |
 | `stage` | Sau khi hiểu lượt và quan sát kết quả | S1–S6/H1 là giai đoạn nghiệp vụ, không phải quyền sở hữu phiên. Handoff là tool; chỉ host đổi owner khi tiếp quản. |
 | `messages` | Nhận lời khách, phản hồi LLM, kết quả tool | Code/node thêm message bằng reducer `add_messages`. Giữ cặp tool call/result hợp lệ khi chọn hoặc rút gọn lịch sử. |
-| `conversation_summary` | Khi lịch sử vượt ngân sách context | LLM đề xuất tóm tắt, code cập nhật trước khi rút gọn messages; giữ việc đang chờ, không dùng summary thay bằng chứng tool. |
+| `call_brief` | Node `brief`, sau mỗi lần retrieval | Code nén profile/episodic/commerce thành một brief có ngân sách token; không gọi LLM. `must_not_ask` và cảnh báo không bao giờ bị cắt, phần bị bỏ được nêu tên. Lịch sử hội thoại vượt ngân sách thì bị **cắt**, không còn tóm tắt. |
 | `perception` | Mỗi turn, từ message và ngữ cảnh gần nhất | Perceive trích intent/entities/điểm chưa chắc; code validate rồi thay cả nhóm. Entity chưa đồng nghĩa khách đã xác nhận hay nghiệp vụ đã thành công. |
 | `retrieval_context` | Retrieval node | Hiện chỉ ghi attempt metadata với lỗi `not_configured`, giữ nguyên context; không load hoặc đánh dấu refresh thành công. |
 | `orchestration` | Capability/tool routing | Code route nghĩa vụ và validate quyết định LLM; control capabilities và commerce cùng tính vào giới hạn vòng. Node trả last_result và partial update. |
