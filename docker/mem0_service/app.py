@@ -23,6 +23,7 @@ Security posture, deliberately narrow:
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -38,8 +39,11 @@ _DIMS = {"text-embedding-3-small": 1536, "text-embedding-3-large": 3072}
 
 Kind = Literal["profile", "episodic"]
 
-app = FastAPI(title="mem0-service", version="1", docs_url=None, redoc_url=None)
-_memory = None
+app = FastAPI(title="mem0-service", version="2", docs_url=None, redoc_url=None)
+#: One Mem0 instance per collection. Collections are the isolation boundary between
+#: evaluation arms: baseline and full must not be able to read each other's memories even
+#: by accident, and separate SQLite files do not provide that on their own.
+_instances: dict[str, Any] = {}
 #: Counted in-process so a test can assert that structured writes cost no extraction.
 _counters = {"add": 0, "update": 0, "delete": 0, "search": 0, "get_all": 0,
              "llm_calls": 0, "embed_calls": 0, "embed_chars": 0}
@@ -52,30 +56,40 @@ def require_token(authorization: str = Header(default="")) -> None:
         raise HTTPException(401, "unauthorized")
 
 
-def memory():
-    """One Mem0 instance per process, built on first use.
+_SAFE_COLLECTION = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
-    Built lazily so the container starts, and ``/health`` answers, even when the model
+
+def memory(collection: str | None = None):
+    """The Mem0 instance for one collection, built on first use.
+
+    Lazily, so the container starts and ``/health`` answers even when the model
     configuration is wrong -- a service that refused to boot would report the same
-    silence as one that is simply slow.
+    silence as one that is merely slow.
+
+    The name is validated rather than trusted: it becomes a Qdrant collection and a
+    filesystem path, and a caller that could pass ``../`` would reach another arm's data.
     """
-    global _memory
-    if _memory is None:
+    name = collection or COLLECTION
+    if not _SAFE_COLLECTION.match(name):
+        raise HTTPException(400, "collection must be [A-Za-z0-9_]{1,64}")
+    if name not in _instances:
         from mem0 import Memory
 
-        _memory = Memory.from_config({
+        _instances[name] = Memory.from_config({
             "vector_store": {"provider": "qdrant", "config": {
-                "collection_name": COLLECTION,
+                "collection_name": name,
                 "embedding_model_dims": _DIMS.get(EMBED_MODEL, 1536),
-                "path": QDRANT_PATH, "on_disk": True}},
+                # A path per collection: an embedded Qdrant owns its directory, and two
+                # instances over one path would fight for the same files.
+                "path": f"{QDRANT_PATH}/{name}", "on_disk": True}},
             "llm": {"provider": "openai", "config": {
                 "model": os.environ.get("MEM0_LLM_MODEL", "gpt-4o-mini"),
                 "temperature": 0.0}},
             "embedder": {"provider": "openai", "config": {"model": EMBED_MODEL}},
-            "history_db_path": HISTORY_DB,
+            "history_db_path": f"{HISTORY_DB}.{name}",
         })
-        _instrument(_memory)
-    return _memory
+        _instrument(_instances[name])
+    return _instances[name]
 
 
 def _instrument(instance: Any) -> None:
@@ -101,7 +115,13 @@ def _instrument(instance: Any) -> None:
         llm.generate_response = generate_response
 
 
-class AddRequest(BaseModel):
+class Scoped(BaseModel):
+    """Every request names the collection it acts on, so arms cannot share one."""
+
+    collection: str | None = None
+
+
+class AddRequest(Scoped):
     user_id: str = Field(min_length=1)
     text: str = Field(min_length=1)
     kind: Kind
@@ -111,20 +131,20 @@ class AddRequest(BaseModel):
     session_ref: str | None = None
 
 
-class UpdateRequest(BaseModel):
+class UpdateRequest(Scoped):
     memory_id: str = Field(min_length=1)
     text: str = Field(min_length=1)
     source_version: int = Field(ge=0)
 
 
-class SearchRequest(BaseModel):
+class SearchRequest(Scoped):
     user_id: str = Field(min_length=1)
     query: str = ""
     kind: Kind
     limit: int = Field(default=5, ge=1, le=50)
 
 
-class ExternalKeyRequest(BaseModel):
+class ExternalKeyRequest(Scoped):
     user_id: str = Field(min_length=1)
     external_key: str = Field(min_length=1)
     kind: Kind | None = None
@@ -132,7 +152,8 @@ class ExternalKeyRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "collection": COLLECTION, "embedder": EMBED_MODEL}
+    return {"ok": True, "default_collection": COLLECTION, "embedder": EMBED_MODEL,
+            "open_collections": sorted(_instances)}
 
 
 @app.get("/counters", dependencies=[Depends(require_token)])
@@ -159,22 +180,22 @@ def add(request: AddRequest) -> dict:
                               "infer": False}
     if request.session_ref:
         kwargs["run_id"] = request.session_ref
-    result = memory().add([{"role": "user", "content": request.text}], **kwargs)
+    result = memory(request.collection).add([{"role": "user", "content": request.text}], **kwargs)
     return {"results": _results(result)}
 
 
 @app.post("/update", dependencies=[Depends(require_token)])
 def update(request: UpdateRequest) -> dict:
     _counters["update"] += 1
-    memory().update(request.memory_id, text=request.text,
+    memory(request.collection).update(request.memory_id, text=request.text,
                     metadata={"source_version": request.source_version})
     return {"memory_id": request.memory_id}
 
 
 @app.post("/delete", dependencies=[Depends(require_token)])
-def delete(memory_id: str) -> dict:
+def delete(memory_id: str, collection: str | None = None) -> dict:
     _counters["delete"] += 1
-    memory().delete(memory_id)
+    memory(collection).delete(memory_id)
     return {"deleted": memory_id}
 
 
@@ -187,9 +208,10 @@ def search(request: SearchRequest) -> dict:
     """
     _counters["search"] += 1
     filters = {"user_id": request.user_id, "memory_kind": request.kind}
-    raw = (memory().search(request.query, top_k=request.limit, filters=filters)
+    store = memory(request.collection)
+    raw = (store.search(request.query, top_k=request.limit, filters=filters)
            if request.query else
-           memory().get_all(filters=filters, top_k=request.limit))
+           store.get_all(filters=filters, top_k=request.limit))
     return {"results": [item for item in _results(raw)
                         if _belongs(item, request.user_id, request.kind)]}
 
@@ -198,7 +220,7 @@ def search(request: SearchRequest) -> dict:
 def reconcile(request: ExternalKeyRequest) -> dict:
     """Find a subject's memory after a lost acknowledgement, by its external key."""
     _counters["get_all"] += 1
-    raw = memory().get_all(
+    raw = memory(request.collection).get_all(
         filters={"user_id": request.user_id, "external_key": request.external_key},
         top_k=10)
     for item in _results(raw):

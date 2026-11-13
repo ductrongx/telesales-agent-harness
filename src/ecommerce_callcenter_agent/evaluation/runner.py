@@ -17,6 +17,7 @@ cannot answer another's questions.
 from __future__ import annotations
 
 import logging
+import re
 
 import json
 import time
@@ -41,6 +42,15 @@ FULL = "full"
 BASELINE = "baseline_no_memory"
 
 _log = logging.getLogger(__name__)
+
+#: Qdrant collection names are restricted; anything else becomes an underscore so a
+#: scenario id with a dash cannot silently land in a differently-named namespace.
+_SAFE = re.compile(r"[^A-Za-z0-9_]")
+
+
+def _collection_name(run_id: str, config: str, scenario_id: str) -> str:
+    return _SAFE.sub("_", f"{run_id}__{config}__{scenario_id}")[:64]
+
 
 
 @dataclass(frozen=True)
@@ -182,6 +192,10 @@ class ScenarioRunner:
             if services is not None:
                 services.store.close()
 
+    @staticmethod
+    def _collection(run_id: str, config: str, scenario_id: str) -> str:
+        return _collection_name(run_id, config, scenario_id)
+
     def _drain_semantic(self, services: MemoryServices | None) -> None:
         """Sync queued memories to Mem0, if a backend is configured and reachable.
 
@@ -213,7 +227,11 @@ class ScenarioRunner:
                 f"Refusing reused evaluation memory: {path}; choose a new output directory")
         store = SqliteMemoryStore(path)
         store.migrate()
-        return MemoryServices(store=store)
+        # A Mem0 namespace per run, arm and scenario. Separate SQLite files do not stop a
+        # vector search from reaching another arm's memories, and a cross-arm hit would
+        # read as a memory effect rather than as a leak.
+        collection = _collection_name(self.run_id, self.config.name, plan.scenario_id)
+        return MemoryServices.with_mem0(store, collection=collection)
 
     async def _run_call(self, plan: ScenarioPlan, call: CallPlan, runtime: AgentRuntime,
                         services: MemoryServices | None, writer: TraceWriter,

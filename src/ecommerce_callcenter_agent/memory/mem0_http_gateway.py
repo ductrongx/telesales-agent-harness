@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 from urllib import error, request
 
@@ -54,6 +54,10 @@ class ServiceConfig:
     base_url: str = DEFAULT_URL
     token: str = ""
     timeout: float = DEFAULT_TIMEOUT
+    #: The namespace this process reads and writes. One per evaluation arm: separate
+    #: SQLite files do not stop a vector search from reaching another arm's memories, and
+    #: a cross-arm hit would read as a memory effect rather than a leak.
+    collection: str | None = None
 
     @classmethod
     def from_env(cls) -> ServiceConfig:
@@ -64,7 +68,8 @@ class ServiceConfig:
         return cls(base_url=os.environ.get("MEM0_SERVICE_URL", DEFAULT_URL).rstrip("/"),
                    token=token,
                    timeout=float(os.environ.get("MEM0_SERVICE_TIMEOUT",
-                                                DEFAULT_TIMEOUT)))
+                                                DEFAULT_TIMEOUT)),
+                   collection=os.environ.get("MEM0_COLLECTION") or None)
 
 
 class Mem0HttpGateway:
@@ -74,10 +79,20 @@ class Mem0HttpGateway:
         self._config = config or ServiceConfig.from_env()
 
     @classmethod
-    def open(cls, **_kwargs: Any) -> Mem0HttpGateway:
-        """Build and prove the service answers, so a misconfiguration surfaces here."""
-        gateway = cls()
+    def open(cls, *, collection: str | None = None,
+             **_kwargs: Any) -> Mem0HttpGateway:
+        """Build and prove the service answers *this caller*, not just that it is up.
+
+        Checked against an authenticated endpoint on purpose. ``/health`` is public, so a
+        wrong token passes it and fails later on the first real write -- by which time a
+        run is already under way and its numbers already look like Mem0 participated.
+        """
+        config = ServiceConfig.from_env()
+        if collection:
+            config = replace(config, collection=collection)
+        gateway = cls(config)
         gateway.health()
+        gateway.counters()
         return gateway
 
     # -- transport -------------------------------------------------------------------
@@ -121,7 +136,8 @@ class Mem0HttpGateway:
                          session_ref: str | None = None) -> RemoteMemory:
         payload = {"user_id": customer_ref, "text": text, "kind": kind,
                    "external_key": external_key, "source_version": int(source_version),
-                   "source_refs": list(source_refs[:8]), "session_ref": session_ref}
+                   "source_refs": list(source_refs[:8]), "session_ref": session_ref,
+                   "collection": self._config.collection}
         try:
             response = self._call("/add", payload)
         except ConnectionError as outage:
@@ -137,11 +153,14 @@ class Mem0HttpGateway:
     def update_current(self, *, mem0_id: str, text: str,
                        source_version: int) -> RemoteMemory:
         self._call("/update", {"memory_id": mem0_id, "text": text,
-                               "source_version": int(source_version)})
+                               "source_version": int(source_version),
+                               "collection": self._config.collection})
         return RemoteMemory(mem0_id, text, inferred=False)
 
     def delete_one(self, *, mem0_id: str) -> None:
-        self._call(f"/delete?memory_id={mem0_id}", {})
+        suffix = (f"&collection={self._config.collection}"
+                  if self._config.collection else "")
+        self._call(f"/delete?memory_id={mem0_id}{suffix}", {})
 
     # -- recovery --------------------------------------------------------------------
 
@@ -149,7 +168,8 @@ class Mem0HttpGateway:
                   kind: Kind | None = None) -> str | None:
         try:
             response = self._call("/reconcile", {
-                "user_id": customer_ref, "external_key": external_key, "kind": kind})
+                "user_id": customer_ref, "external_key": external_key, "kind": kind,
+                "collection": self._config.collection})
         except (ConnectionError, Mem0Unavailable) as failure:
             _log.warning("reconcile unavailable for %s: %s", external_key, failure)
             return None
@@ -161,7 +181,8 @@ class Mem0HttpGateway:
     def search(self, *, customer_ref: str, query: str, kind: Kind,
                limit: int = 5) -> list[dict[str, Any]]:
         response = self._call("/search", {"user_id": customer_ref, "query": query,
-                                          "kind": kind, "limit": int(limit)})
+                                          "kind": kind, "limit": int(limit),
+                                          "collection": self._config.collection})
         hits = []
         for item in response.get("results") or []:
             if not isinstance(item, dict) or not item.get("id"):
