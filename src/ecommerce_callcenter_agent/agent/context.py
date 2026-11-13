@@ -7,10 +7,15 @@ from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 
 @dataclass
 class SessionTrust:
+    # Kho bảo vệ thông tin cá nhân (PII): Giữ số điện thoại thật, chỉ đưa token đã che cho LLM
     vault: PIIVault = field(default_factory=PIIVault, repr=False)
+    # Lưu các thông tin dùng để nhận diện khách: Số điện thoại, mã khách hàng
     identifiers: dict[str, str] = field(default_factory=dict, repr=False)
+    # Lưu kết quả xác minh danh tính
     identity: IdentityResult | None = None
+    # Ghi nhớ khóa tra cứu đã sử dụng: Tránh tra CRM lặp lại với cùng thông tin
     lookup_key: tuple | None = field(default=None, repr=False)
+    # Theo dõi các đơn hàng được tạo trong phiên: Ngăn Agent vô tình tạo cùng đơn hàng hai lần
     created_orders: dict[str, set[str]] = field(default_factory=dict, repr=False)
 
 
