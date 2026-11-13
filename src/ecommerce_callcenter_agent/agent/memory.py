@@ -9,14 +9,14 @@ from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
 from ecommerce_callcenter_agent.memory.extraction import (
-    candidate_from_tool_outcome, candidates_from_entities,
+    candidate_from_tool_outcome, candidates_from_entities, speech_event_candidates,
 )
 from ecommerce_callcenter_agent.memory.models import (
     CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
     ToolOutcome,
 )
 from ecommerce_callcenter_agent.memory.gate import MemoryReadGate
-from ecommerce_callcenter_agent.memory.mem0_queue import Mem0Queue
+from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
 from ecommerce_callcenter_agent.memory.semantic import (
     NullSemanticMemory, SemanticMemory,
@@ -51,7 +51,7 @@ class MemoryServices:
     semantic: SemanticMemory = field(default_factory=NullSemanticMemory, repr=False)
 
     @property
-    def semantic_queue(self) -> Mem0Queue | None:
+    def semantic_queue(self) -> SyncOutbox | None:
         """The extraction queue, when the store is one that can hold it.
 
         A store without a SQLite connection -- a fake in a test, a future backend -- has
@@ -59,7 +59,7 @@ class MemoryServices:
         to nothing is a supported state; raising here would not be.
         """
         connection = getattr(self.store, "connection", None)
-        return Mem0Queue(connection) if connection is not None else None
+        return SyncOutbox(connection) if connection is not None else None
 
     def clock(self, call_date: date | str) -> BusinessClock:
         """A clock for one turn's business day."""
@@ -148,6 +148,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     entities = [_EntityView(item) for item in perception.get("entities", [])]
     entities.extend(_views_for_newly_confirmed(state, entities))
     proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    proposals.extend(speech_event_candidates(entities, source, turn_id=state["turn_id"]))
     seen: set[tuple] = set()
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
         candidate = _candidate_for_outcome(outcome, source, state["turn_id"])

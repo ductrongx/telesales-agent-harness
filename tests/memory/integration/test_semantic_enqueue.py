@@ -14,7 +14,7 @@ from datetime import date
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import WriteEngine
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
-from ecommerce_callcenter_agent.memory.mem0_queue import Mem0Queue
+from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
 from ecommerce_callcenter_agent.memory.models import (
     BusinessTime, ConfirmationStatus, EventKind, MemoryCandidate, Provenance, SourceKind,
 )
@@ -42,7 +42,7 @@ class EnqueueTestCase(unittest.TestCase):
         self.store = SqliteMemoryStore(":memory:")
         self.addCleanup(self.store.close)
         self.store.migrate()
-        self.queue = Mem0Queue(self.store.connection)
+        self.queue = SyncOutbox(self.store.connection)
         self.engine = WriteEngine(self.store, BusinessClock(CALL_DATE),
                                   semantic_queue=self.queue)
         self.subject = SessionSubject(status="resolved", customer_ref=CUSTOMER)
@@ -96,18 +96,17 @@ class IsolationTests(EnqueueTestCase):
         self.assertEqual(result.queued_semantic, ())
         self.assertTrue(result.receipts, "the SQL write still happened")
 
-    def test_a_queue_failure_does_not_fail_the_turn(self):
-        """Semantic memory is an enhancement over a brief already complete without it."""
-        class Broken:
+    def test_a_queue_failure_rolls_back_the_domain_write(self):
+        """S1.2: the runtime may recover, but memory must roll back atomically."""
+        class Broken(SyncOutbox):
             def enqueue(self, **_kwargs):
                 raise RuntimeError("disk full")
 
         engine = WriteEngine(self.store, BusinessClock(CALL_DATE),
-                             semantic_queue=Broken())
-        result = engine.write_turn(candidates=[self.fact()], subject=self.subject,
-                                   source=self.source)
-        self.assertTrue(result.receipts)
-        self.assertEqual(result.queued_semantic, ())
+                             semantic_queue=Broken(self.store.connection))
+        with self.assertRaises(RuntimeError):
+            engine.write_turn(candidates=[self.fact()], subject=self.subject, source=self.source)
+        self.assertEqual(self.store.connection.execute('SELECT count(*) FROM profile_fact').fetchone()[0], 0)
 
     def test_a_queued_observation_is_not_a_memory_write(self):
         """The one that protects the score. Nothing is in Mem0 yet when a turn ends, so
@@ -136,10 +135,11 @@ class EpisodicTests(EnqueueTestCase):
         result = self.engine.write_turn(candidates=[candidate], subject=self.subject,
                                         source=self.source, episode=episode)
         self.assertEqual(len(result.queued_semantic), 1)
-        item = self.queue.lease()[0]
-        self.assertEqual(item.scope, "episodic")
-        self.assertEqual(item.episode_id, episode.episode_id)
-        self.assertIn("phản đối", item.content.casefold())
+        job = self.queue.claim()[0]
+        self.assertEqual(job.memory_kind, "episodic")
+        self.assertIn(episode.episode_id, job.external_key)
+        self.assertIn("phản đối", job.text.casefold())
+        self.assertEqual(job.op, "set")
 
     def test_an_event_with_no_open_episode_is_not_queued(self):
         """It did not persist, so there is nothing for a memory to paraphrase."""

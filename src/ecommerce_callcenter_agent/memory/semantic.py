@@ -3,7 +3,7 @@
 Mem0 is a recall aid, never a system of record. Everything the business depends on --
 what was promised, what was quoted, what was ordered -- stays in SQLite, and this module
 exists so that boundary is a type rather than a convention. ``WriteEngine`` and
-``RecallEngine`` are written against :class:`SemanticMemory`; only ``mem0_backend`` knows
+``RecallEngine`` are written against :class:`SemanticMemory`; only ``mem0_gateway`` knows
 the vendor.
 
 The second reason for the port is evaluation. Mem0 extraction calls an LLM, so a run that
