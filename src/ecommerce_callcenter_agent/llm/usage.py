@@ -35,7 +35,7 @@ class ModelUsage:
     def as_dict(self) -> dict[str, Any]:
         return {"calls": self.calls, "input_tokens": self.input_tokens,
                 "output_tokens": self.output_tokens,
-                "cost_usd": round(self.cost_usd, 6),
+                "estimated_cost_usd": round(self.cost_usd, 6),
                 "priced_calls": self.priced_calls}
 
 
@@ -78,16 +78,22 @@ class UsageMeter:
             "calls": calls,
             "input_tokens": sum(item["input_tokens"] for item in models.values()),
             "output_tokens": sum(item["output_tokens"] for item in models.values()),
-            "cost_usd": round(sum(item["cost_usd"] for item in models.values()), 6),
-            # The two that stop a zero being misread. ``cost_complete`` false means some
-            # calls were made on a model LiteLLM cannot price, so the cost is a lower
-            # bound on what the provider will actually bill.
+            # Named "estimated" because that is what it is: LiteLLM's price table
+            # applied to the provider's token counts. It is not the amount billed. Free
+            # credits, promotional pricing, a negotiated rate or a cached-token discount
+            # all make the invoice differ, and nothing in this process can see any of
+            # them. Only the token counts here are measurements.
+            "estimated_cost_usd": round(
+                sum(item["estimated_cost_usd"] for item in models.values()), 6),
+            # ``cost_complete`` false means some calls ran on a model LiteLLM cannot
+            # price, so even the estimate is a lower bound.
             "priced_calls": priced,
             "cost_complete": calls > 0 and priced == calls,
             "by_model": models,
             # Stated because these are the provider's counts, not ours. Every other token
             # figure in this project is an estimate from a tokenizer; these are not.
-            "source": "provider_usage",
+            "tokens_source": "provider_usage",
+            "cost_source": "litellm_price_table_estimate",
         }
 
 
