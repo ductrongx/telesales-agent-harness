@@ -8,7 +8,7 @@ import yaml
 
 from .load_data import load_data
 from .model import load_model
-from .synthesizer import Synthesizer, Voice
+from .synthesizer import Synthesizer
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG = Path(__file__).with_name("config.yml")
@@ -33,19 +33,27 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--output-dir", type=str)
     parser.add_argument("--dialogue-id", action="append", help="Select an ID; repeat for multiple dialogues")
     parser.add_argument("--max-samples", type=positive_int, help="Limit pending dialogues; 0 in config means all")
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"))
-    parser.add_argument("--speed", type=float)
-    parser.add_argument("--nfe-step", type=positive_int)
     parser.add_argument("--pause-ms", type=int)
     parser.add_argument("--overwrite", action="store_true", help="Regenerate existing WAVs")
-    parser.add_argument("--dry-run", action="store_true", help="Validate input/voices and list work without loading model")
+    parser.add_argument("--voice-pack", action="append", default=[], help="Downloaded ZeroTTS voice ZIP; repeatable")
+    parser.add_argument("--dry-run", action="store_true", help="Validate inputs, routes, and pack paths without loading model")
     args = parser.parse_args(argv)
     config = yaml.safe_load(args.config.read_text(encoding="utf-8-sig"))
     dataset = config["dataset"]
     generation = config.get("generation", {})
     model_config = config["model"]
-    if model_config.get("vocoder", "vocos") != "vocos":
-        raise ValueError("This Vietnamese F5TTS_Base checkpoint requires the vocos vocoder")
+    voices_dir = resolve_path(model_config["voices_dir"]) if model_config.get("voices_dir") else None
+    configured_packs = model_config.get("voice_packs", [])
+    if not isinstance(configured_packs, list) or any(not isinstance(path, str) or not path.strip() for path in configured_packs):
+        raise ValueError("model.voice_packs must be a list of ZIP paths")
+    voice_packs = [resolve_path(path) for path in [*configured_packs, *args.voice_pack]]
+    for pack in voice_packs:
+        if not pack.is_file() or pack.suffix.lower() != ".zip":
+            raise FileNotFoundError(f"Voice pack must be an existing ZIP file: {pack}")
+    if voices_dir is not None and not (
+        voices_dir.is_dir() or (voices_dir.is_file() and voices_dir.suffix.lower() == ".zip")
+    ):
+        raise ValueError(f"model.voices_dir must be a voice directory or ZIP: {voices_dir}")
     output_dir = resolve_path(args.output_dir or dataset["output_dir"])
     dialogues = load_data(resolve_path(args.input or dataset["input_file"]), args.dialogue_id)
     resume = generation.get("resume", True) and not args.overwrite
@@ -55,36 +63,42 @@ def main(argv: list[str] | None = None) -> None:
         raise ValueError("generation.max_samples must be a nonnegative integer")
     if limit:
         pending = pending[:limit]
-    speed = args.speed if args.speed is not None else generation.get("speed", 1.0)
-    steps = args.nfe_step if args.nfe_step is not None else generation.get("nfe_step", 32)
     pause = args.pause_ms if args.pause_ms is not None else generation.get("pause_ms", 300)
     unknown = generation.get("unknown_gender")
-    if not 0 < speed <= 3 or not isinstance(steps, int) or steps < 1 or not isinstance(pause, int) or pause < 0:
-        raise ValueError("Require 0 < speed <= 3, positive nfe_step, and nonnegative integer pause_ms")
+    if not isinstance(pause, int) or pause < 0:
+        raise ValueError("Require nonnegative integer pause_ms")
     if unknown not in (None, "m", "f"):
         raise ValueError("generation.unknown_gender must be m, f, or null")
-    voices = {}
-    for name, row in config["reference"].items():
-        path = resolve_path(row["audio"])
-        text = row["text"]
-        if not path.is_file() or not isinstance(text, str) or not text.strip():
-            raise ValueError(f"Reference {name}: require an existing audio and its nonblank transcript")
-        voices[name] = Voice(path, text)
-    synthesizer = Synthesizer(None, voices, speed=speed, nfe_step=steps, pause_ms=pause, unknown_gender=unknown)
+    threads = model_config.get("num_threads", 4)
+    if not isinstance(threads, int) or threads < 1:
+        raise ValueError("model.num_threads must be a positive integer")
+    voices = config["voices"]
+    if not isinstance(voices, dict) or any(not isinstance(value, str) or not value.strip() for value in voices.values()):
+        raise ValueError("voices must map role/gender keys to nonblank ZeroTTS voice names")
+    synthesizer = Synthesizer(None, voices, pause_ms=pause, unknown_gender=unknown)
     for dialogue in pending:
         for turn in dialogue.turns:
             synthesizer.voice_for(dialogue, turn.speaker)
     print(f"Selected {len(dialogues)} dialogues; pending {len(pending)}; output: {output_dir}", flush=True)
     if args.dry_run:
         for dialogue in pending:
-            print(f"{dialogue.id}: {len(dialogue.turns)} turns; C={dialogue.customer_gender}, A={dialogue.agent_gender}")
+            customer = synthesizer.voice_for(dialogue, "C")
+            agent = synthesizer.voice_for(dialogue, "A")
+            print(f"{dialogue.id}: {len(dialogue.turns)} turns; C={customer} (gender={dialogue.customer_gender}, region={dialogue.customer_region}); A={agent} (gender=f, region=nam)")
+        print("Real voice availability is checked during generation.")
         return
-    if not pending:
+    importing = bool(voice_packs) or (voices_dir is not None and voices_dir.is_file())
+    if not pending and not importing:
         return
     synthesizer.model = load_model(
-        repo_id=model_config["repo_id"], cache_dir=resolve_path(model_config.get("cache_dir", ".cache/tts")),
-        model_type=model_config.get("model_type", "F5TTS_Base"), device=args.device or model_config.get("device", "auto"),
+        repo_id=model_config["repo_id"],
+        model_dir=resolve_path(model_config.get("model_dir", "models/zerotts")),
+        num_threads=threads,
+        voices_dir=voices_dir,
+        voice_packs=voice_packs,
     )
+    # Resolve every selected voice before creating any output.
+    synthesizer.voices = {key: synthesizer.model.load_voice(name) for key, name in voices.items()}
     for index, dialogue in enumerate(pending, start=1):
         target = output_dir / f"{dialogue.id}.wav"
         synthesizer.synthesize(dialogue, target, report=lambda message: print(message, flush=True))

@@ -20,6 +20,7 @@ class Dialogue:
     customer_gender: str
     agent_gender: str
     turns: tuple[Turn, ...]
+    customer_region: str | None = None
 
 
 def load_data(path: Path, dialogue_ids: list[str] | None = None) -> list[Dialogue]:
@@ -42,6 +43,9 @@ def load_data(path: Path, dialogue_ids: list[str] | None = None) -> list[Dialogu
         genders = [row.get("customer_gender"), row.get("agent_gender")]
         if any(gender not in ("m", "f", "u") for gender in genders):
             raise ValueError(f"{identifier}: gender must be m, f, or u")
+        region = row.get("customer_region")
+        if region not in (None, "bac", "trung", "nam"):
+            raise ValueError(f"{identifier}: customer_region must be bac, trung, nam, or null")
         turns = []
         for index, turn in enumerate(row.get("turns", []), start=1):
             text = turn.get("text")
@@ -51,7 +55,8 @@ def load_data(path: Path, dialogue_ids: list[str] | None = None) -> list[Dialogu
             turns.append(Turn(index, speaker, text))
         if not turns:
             raise ValueError(f"{identifier}: no spoken turns")
-        result.append(Dialogue(identifier, *genders, tuple(turns)))
+        result.append(Dialogue(identifier, *genders, tuple(turns), region))
     if selected is not None and selected - seen:
         raise ValueError(f"Unknown dialogue ids: {', '.join(sorted(selected - seen))}")
     return result
+

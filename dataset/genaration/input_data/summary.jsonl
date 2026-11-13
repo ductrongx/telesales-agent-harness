@@ -1,12 +1,16 @@
-{"M1 Requirement":"Số hội thoại (transcript)","Required":120.0,"Actual":120.0,"Status":"PASS"}
-{"M1 Requirement":"Cuộc có audio","Required":40.0,"Actual":81.0,"Status":"PASS"}
-{"M1 Requirement":"Tổng thời lượng audio (phút)","Required":60.0,"Actual":89.1,"Status":"PASS"}
-{"M1 Requirement":"Khách hàng đa phiên (≥2 session)","Required":30.0,"Actual":40.0,"Status":"PASS"}
-{"M1 Requirement":"Khách đa kênh (gọi + chat)","Required":10.0,"Actual":21.0,"Status":"PASS"}
-{"M1 Requirement":"SKU","Required":30.0,"Actual":40.0,"Status":"PASS"}
-{"M1 Requirement":"Giọng vùng miền","Required":2.0,"Actual":3.0,"Status":"PASS"}
-{"M1 Requirement":"Persona","Required":3.0,"Actual":12.0,"Status":"PASS"}
-{"M1 Requirement":"Kịch bản đa phiên eval (test + private)","Required":20.0,"Actual":25.0,"Status":"PASS"}
-{"M1 Requirement":"Session hotline","Required":40.0,"Actual":81.0,"Status":"PASS"}
-{"M1 Requirement":"Session Facebook","Required":10.0,"Actual":18.0,"Status":"PASS"}
-{"M1 Requirement":"Session Zalo","Required":10.0,"Actual":21.0,"Status":"PASS"}
+{"M1 Requirement":"M2 — Số phiên transcript kế hoạch","Required":250.0,"Actual":260.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"M2 — Khách duy nhất có ít nhất 2 hotline","Required":60.0,"Actual":62.0,"Status":"PLAN_COVERED_50_BTC_PLUS_12_AUTHORIZED"}
+{"M1 Requirement":"M2 — Khách có call + chat","Required":30.0,"Actual":39.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"M2 — Journey mới để chọn làm test public đa cuộc gọi","Required":40.0,"Actual":50.0,"Status":"LABEL_AFTER_GENERATION_NOT_NEW_CUSTOMERS"}
+{"M1 Requirement":"M2 — Số call audio kế hoạch","Required":100.0,"Actual":198.0,"Status":"TTS_REQUIRED"}
+{"M1 Requirement":"M2 — Thời lượng audio mục tiêu (phút)","Required":180.0,"Actual":276.3,"Status":"MEASURE_WAV_AFTER_TTS"}
+{"M1 Requirement":"M2 — Tỷ lệ call dự kiến có nhiễu (%)","Required":20.0,"Actual":25.25,"Status":"APPLY_NOISE_AFTER_TTS"}
+{"M1 Requirement":"M2 — Ngành hàng","Required":3.0,"Actual":3.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"M2 — Vùng giọng customer","Required":3.0,"Actual":3.0,"Status":"REGIONAL_REFERENCES_REQUIRED"}
+{"M1 Requirement":"M2 — Mã SKU gồm gốc và biến thể BTC","Required":100.0,"Actual":136.0,"Status":"40_BASE_PLUS_96_VARIANTS"}
+{"M1 Requirement":"M2 — Persona được dùng","Required":5.0,"Actual":12.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"M2 — Khách có ít nhất 3 hotline","Required":1.0,"Actual":36.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"Thông tin — Tổng khách: 50 BTC gốc + 12 được phép bổ sung","Required":62.0,"Actual":62.0,"Status":"ORIGINAL_50_UNCHANGED_12_SYNTHETIC_ADDED"}
+{"M1 Requirement":"Thông tin — Tổng journey (không phải số khách)","Required":100.0,"Actual":100.0,"Status":"SCENARIOS_NOT_DISTINCT_CUSTOMERS"}
+{"M1 Requirement":"Thông tin — Khách có nhiều phiên mọi kênh","Required":60.0,"Actual":62.0,"Status":"PLAN_COVERED"}
+{"M1 Requirement":"Thông tin — Call dự kiến có nhiễu","Required":40.0,"Actual":50.0,"Status":"AUDIO_PLAN_ONLY"}
