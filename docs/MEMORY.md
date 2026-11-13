@@ -44,7 +44,7 @@ flowchart TB
     subgraph WK["WORKING — trong phiên, mất khi restart"]
         SLOT["working_slots<br/>stated → pending → confirmed"]
         CART["cart + quote_snapshot"]
-        SUM["conversation_summary + summary_meta"]
+        SUM["call_brief<br/>bộ nhớ khách đã nén"]
         PROJ["working_projection<br/>cái model được thấy"]
     end
 
@@ -128,7 +128,7 @@ Năm file nhỏ bắt buộc, và hậu quả nếu hoàn nguyên:
 
 | File | Dòng | Bỏ đi thì |
 |---|---|---|
-| `identity/context.py` | 9 | `working_slots` · `summary_meta` **sống sót qua đổi người** → rò rỉ |
+| `identity/context.py` | 9 | `working_slots` · `call_brief` **sống sót qua đổi người** → rò rỉ |
 | `guardrails/result.py` | 6 | Giá trị slot vào checkpoint **chưa mask PII** |
 | `evaluation/runner.py` | 9 | Quote history **vô hình** với `facts_used` |
 | `tests/test_evidence_sanitation.py` | 8 | Chạy benchmark xong là guard PII **đỏ** |
@@ -159,7 +159,7 @@ flowchart TB
     subgraph W["WORKING — trong phiên, mất khi restart"]
         SLOT["working_slots<br/>stated · pending · confirmed"]
         CART["cart + quote_snapshot"]
-        SUM["conversation_summary<br/>+ summary_meta"]
+        SUM["call_brief<br/>bộ nhớ khách đã nén"]
         PROJ["working_projection<br/>cái model được thấy"]
         SLOT --> PROJ
         CART --> PROJ
@@ -183,8 +183,9 @@ flowchart TB
 | **Promotion** | Chỉ slot `confirmed` đi lên Profile. Một lần nhắc không phải một lần đồng ý. Giá **không bao giờ** đi lên: Episodic chỉ ghi *"đã tra giá SKU này ngày này"* |
 | **Recall** | Đưa về điều khách đã xác nhận, **không bao giờ đưa về một con số giá**. Khuyến mãi có thể đã hết giữa hai cuộc gọi |
 
-Và một ranh giới nữa: `conversation_summary` **không phải bằng chứng**. Nó giúp model hiểu lại
-ngữ cảnh đã rút gọn; thứ ghi vào Profile/Episodic vẫn phải từ phát biểu gốc hoặc sự kiện tool.
+Và một ranh giới nữa: `call_brief` **không phải bằng chứng**. Nó nhắc lại điều đã xảy ra, kèm
+ngày; thứ ghi vào Profile/Episodic vẫn phải từ phát biểu gốc hoặc sự kiện tool, và giá hiện
+hành vẫn phải hỏi pricing tool.
 
 ---
 
@@ -196,9 +197,10 @@ riêng: vòng đời của tầng này là một phiên.
 | File | Dòng | Việc |
 |---|---|---|
 | [`agent/working.py`](../src/ecommerce_callcenter_agent/agent/working.py) | 477 | Slot, cart, hiệu lực quote, và projection model được thấy |
-| [`agent/budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 332 | Gom block, kế hoạch tóm tắt, validator, dựng context, giữ lại giá cũ |
+| [`agent/budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 180 | Gom block, cắt lịch sử theo ngân sách, giữ lại giá cũ |
 | [`agent/nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 24 | `working_node` (slot+cart) và `quote_node` (chụp quote) |
-| [`agent/nodes/summarise.py`](../src/ecommerce_callcenter_agent/agent/nodes/summarise.py) | 54 | Gấp các block cũ, hoặc ghi lại lý do không gấp được |
+| [`agent/brief.py`](../src/ecommerce_callcenter_agent/agent/brief.py) | 170 | Nén profile/episodic/commerce thành Compact Call Brief trong ngân sách |
+| [`agent/nodes/brief.py`](../src/ecommerce_callcenter_agent/agent/nodes/brief.py) | 21 | Chạy brief một lần mỗi lượt, ngay sau retrieval |
 
 ### 2.1. Ba trạng thái, và không nhãn nào do LLM gán
 

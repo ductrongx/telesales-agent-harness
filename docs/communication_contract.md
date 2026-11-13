@@ -343,7 +343,7 @@ Context builder chọn system policy, metadata, messages hợp lệ, perception,
 
 ### Orchestrator native tool calls
 
-Orchestrator bind `route_identity`, `route_retrieval` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope. Dispatch kiểm call/batch, capability result được ghép ToolMessage để observe. Handoff đi qua commerce executor → MCP `handoff.transfer` → observe → orchestrator, giống các nghiệp vụ order/callback.
+Orchestrator bind `route_identity` cùng commerce tools. Code route identity theo đầu vào và retrieval theo turn/scope; retrieval không có control tool cho model. Dispatch kiểm call/batch, capability result được ghép ToolMessage để observe. Handoff đi qua commerce executor → MCP `handoff.transfer` → observe → orchestrator, giống các nghiệp vụ order/callback.
 
 Tối đa 4 vòng control/tool, 1 lần sửa schema và deadline toàn lượt mặc định 8 giây. Đây là giới hạn runtime, không phải cam kết latency.
 
@@ -438,7 +438,7 @@ Không triển khai consumer cho những payload chưa chốt bằng cách tự 
 
 Current runtime contract:
 - Producer/consumer dùng cùng schema và quy tắc lỗi, không gửi field ngầm.
-- Runtime chạy perceive pipeline trước graph working → summarise → orchestrator, capability dispatch, commerce tool/observe; control action không trộn commerce batch.
+- Runtime chạy perceive pipeline trước graph working → orchestrator (brief nén bộ nhớ sau retrieval), capability dispatch, commerce tool/observe; control action không trộn commerce batch.
 - Hỏi tiếp cùng phiên giữ đúng sản phẩm; ambiguous identity hỏi làm rõ, không tự chọn candidate và không xác thực qua evidence.
 - Retrieval/handoff hiện chỉ báo `not_configured`, không có backend/service hooks hoặc logic nghiệp vụ.
 - Giá/tồn kho theo call_date; tool lỗi/hết loop không có claim thành công giả. Trace đúng schema BTC; output chỉ phát khi còn owner/version hợp lệ.

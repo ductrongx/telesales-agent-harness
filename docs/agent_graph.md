@@ -23,7 +23,7 @@ Guards are runtime/harness boundary wrappers, not graph nodes and not new LLM ca
 |---|---|
 | **Runtime boundary** | Request validation, owner gate, dedup, PII masking, `InMemorySaver` checkpoint. Checkpoint in-memory, not durable across restart. |
 | **Perceive pipeline** | Chạy ngoài graph, lấy message/context rồi gọi normalize/extract/validate hiện có. `runtime.run(..., perceive_only=True)` trả PerceptionResult độc lập, không đọc/ghi checkpoint hoặc chạy agent. Mặc định pipeline dùng lịch sử phiên và đưa perception vào graph bắt đầu ở working. |
-| **Orchestrator** | Single reasoning LLM with native `route_identity`, `route_retrieval` control schemas and commerce tools. Code routes mandatory identity/retrieval attempts before model call. |
+| **Orchestrator** | Single reasoning LLM with the native `route_identity` control schema and commerce tools. Code routes mandatory identity/retrieval attempts before model call; retrieval has no control tool. |
 | **Identity** | CRM seed lookup only; ambiguous results remain for clarification. No authentication, OTP or evidence verification. New identifier/unattempted lookup revision can trigger lookup; attempted marker prevents a same-turn loop. |
 | **Retrieval** | Chưa cấu hình: trả `not_configured`, giữ nguyên policy/profile/episodic và ghi attempt metadata để không lặp mandatory trong turn. Không backend/LLM. |
 | **Handoff tool** | `handoff_transfer` đi qua commerce executor/MCP như order/callback. Host bind CRM identity, mask trace; BTC trả ticket queued hoặc lỗi. Không có node/nhóm state handoff; ticket không tự đổi owner. |
