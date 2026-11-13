@@ -11,6 +11,7 @@ import argparse
 import asyncio
 from datetime import datetime, timezone
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +23,23 @@ from rich.progress import (
 from rich.table import Column
 from rich.text import Text
 
+REPO_ROOT = Path(__file__).resolve().parent
+
+# This checkout's own source, ahead of anything installed. The venv holds an editable
+# install pointing at one working tree, so a second checkout -- a git worktree, a
+# reviewer's clone -- silently ran the *other* tree's code while reporting its own
+# revision. An evaluation that measures a different checkout than it names is worse than
+# one that fails to start.
+_SRC = str(REPO_ROOT / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
 from ecommerce_callcenter_agent.evaluation.runner import (
     BASELINE, FULL, RunConfig, ScenarioRunner, TurnProgress,
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 
-REPO_ROOT = Path(__file__).resolve().parent
 
 
 async def run_both(args) -> dict[str, Any]:
@@ -130,6 +141,19 @@ def _conditions(args) -> dict:
         "policy_budget_tokens": POLICY_BUDGET_TOKENS,
         "brief_budget_tokens": BRIEF_BUDGET_TOKENS,
         "policy_index": index,
+        # Recorded because a run that silently lacked semantic memory produced numbers
+        # indistinguishable from one that had it. ``source`` is the checkout actually
+        # imported, which an editable install in a shared venv can quietly make wrong.
+        "semantic_memory": {
+            "runtime": os.environ.get("SUDO_MEM0_RUNTIME", "0"),
+            "transport": os.environ.get("SUDO_MEM0_TRANSPORT", "auto"),
+            "service_token_present": bool(os.environ.get("MEM0_SERVICE_TOKEN")),
+        },
+        # Via a submodule: the top-level package is a namespace package, whose
+        # ``__file__`` is None, so asking it where it lives answers nothing.
+        "source": str(Path(
+            __import__("ecommerce_callcenter_agent.memory.outbox",
+                       fromlist=["outbox"]).__file__).parents[3]),
         "differs_between_arms": ["with_memory"],
     }
 
