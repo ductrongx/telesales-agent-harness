@@ -30,8 +30,13 @@ def validate_evaluation(scenarios: str | Path, trace: str | Path,
             vault = PIIVault()
             vault.token(plan.customer_phone, "PHONE")
             for turn, text in enumerate(call.turns, 1):
+                # ``render_audit``, not ``redact``: the runner writes the audit rendering
+                # into the trace, and a validator that rebuilt the expectation with a
+                # different masking function would reject every turn containing a masked
+                # span -- a disagreement about presentation reported as corrupted input.
                 expected[(plan.scenario_id, call.call, turn)] = (
-                    vault.redact(text), call.input_mode, bool(call.spec.get("memory_expectation")))
+                    vault.render_audit(text), call.input_mode,
+                    bool(call.spec.get("memory_expectation")))
             expected[(plan.scenario_id, call.call, len(call.turns) + 1)] = (
                 "", call.input_mode, bool(call.spec.get("memory_expectation")))
     seen, configs = set(), set()

@@ -30,6 +30,8 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable, Mapping
+from functools import lru_cache
+from pathlib import Path
 
 from ecommerce_callcenter_agent.agent.budget import count_tokens as count_message_tokens
 from ecommerce_callcenter_agent.agent.state import AgentState
@@ -400,15 +402,41 @@ def serialize_for_prompt(brief: Mapping) -> str:
     return json.dumps(prompt_brief(brief), ensure_ascii=False)
 
 
+#: The alias the agent runs under, as ``run_eval --model`` passes it. Resolved through
+#: ``configs/model.yaml`` because an alias is not a tokenizer: ``fast`` has no encoding,
+#: ``openai/gpt-4.1-mini`` does.
+AGENT_MODEL_ALIAS = "fast"
+_MODEL_CONFIG = Path(__file__).resolve().parents[3] / "configs" / "model.yaml"
+
+
 def deployed_model() -> str:
     """The model the brief is measured against: the one that will read it.
 
-    ``SALES_LLM_MODEL`` is the agent's own model. Measuring against anything else gives a
-    number that is precise and about the wrong tokenizer.
+    Not ``SALES_LLM_MODEL`` -- that names the simulated customer and judge in the
+    evaluation harness, and nothing the agent itself runs on. Measuring the brief against
+    it would be precise about the wrong tokenizer.
     """
-    return (os.environ.get("BRIEF_TOKEN_MODEL")
-            or os.environ.get("SALES_LLM_MODEL")
-            or "gpt-4o-mini")
+    override = os.environ.get("BRIEF_TOKEN_MODEL")
+    if override:
+        return override
+    alias = os.environ.get("AGENT_MODEL_ALIAS", AGENT_MODEL_ALIAS)
+    resolved = _resolve_alias(alias)
+    return resolved or "gpt-4o-mini"
+
+
+@lru_cache(maxsize=8)
+def _resolve_alias(alias: str) -> str | None:
+    """``fast`` -> ``openai/gpt-4.1-mini``, or ``None`` when the config cannot say."""
+    try:
+        import yaml
+
+        config = yaml.safe_load(_MODEL_CONFIG.read_text(encoding="utf-8"))
+        for deployment in config.get("model_list") or []:
+            if deployment.get("model_name") == alias:
+                return deployment["litellm_params"]["model"]
+    except Exception:  # noqa: BLE001 - a missing config is not worth failing a turn over
+        return None
+    return None
 
 
 def model_token_counter(model: str | None = None) -> Callable[[str], int]:

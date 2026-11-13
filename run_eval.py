@@ -33,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent
 
 async def run_both(args) -> dict[str, Any]:
     from ecommerce_callcenter_agent.llm.client import LLMClient
+    from ecommerce_callcenter_agent.llm.usage import METER
     from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
     out = Path(args.out)
@@ -66,6 +67,9 @@ async def run_both(args) -> dict[str, Any]:
 
         # Separate commerce state per configuration. Both use the same model and prompts.
         for name, with_memory in ((FULL, True), (BASELINE, False)):
+            # Per configuration, so the two arms' costs are separable. The meter counts
+            # the provider's own usage figures, not a tokenizer's estimate of them.
+            METER.reset()
             location = f"{name} | đang kết nối commerce"
             progress.update(task, location=location)
             if not console.is_terminal:
@@ -86,8 +90,44 @@ async def run_both(args) -> dict[str, Any]:
                 "trace": str(result.trace_path), "rows": result.rows,
                 "scenarios": result.scenarios, "turns_failed": result.turns_failed,
                 "failures": result.failures,
+                "usage": METER.snapshot(),
             }
     return runs
+
+
+def _conditions(args) -> dict:
+    """The experiment's fixed conditions, read from the artifacts themselves.
+
+    Read rather than declared: a manifest that states the policy index hash by repeating
+    a constant proves nothing about which index the run actually used.
+    """
+    import os
+
+    from ecommerce_callcenter_agent.agent.brief import (
+        BRIEF_BUDGET_TOKENS, deployed_model,
+    )
+    from ecommerce_callcenter_agent.agent.policy_budget import POLICY_BUDGET_TOKENS
+    from ecommerce_callcenter_agent.agent.nodes.retrieval import (
+        DEFAULT_POLICY_MODE, POLICY_MODE_ENV, _POLICY_INDEX,
+    )
+
+    index = {"path": str(_POLICY_INDEX), "exists": _POLICY_INDEX.exists()}
+    if _POLICY_INDEX.exists():
+        payload = json.loads(_POLICY_INDEX.read_text(encoding="utf-8"))
+        built = payload.get("manifest") or payload
+        index["corpus_sha256"] = built.get("corpus_sha256")
+        index["chunk_count"] = built.get("chunk_count")
+        index["parser_version"] = built.get("parser_version")
+    return {
+        "model_alias": args.model,
+        "model_resolved": deployed_model(),
+        "policy_mode": os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE),
+        "policy_top_k": 5,
+        "policy_budget_tokens": POLICY_BUDGET_TOKENS,
+        "brief_budget_tokens": BRIEF_BUDGET_TOKENS,
+        "policy_index": index,
+        "differs_between_arms": ["with_memory"],
+    }
 
 
 def main(argv=None) -> int:
@@ -110,6 +150,10 @@ def main(argv=None) -> int:
         "status": "failed", "runs": {},
         "extraction": {"method": "deterministic rules", "version": 1,
                        "extra_llm_calls": 0, "evidence": "*.annotations.jsonl"},
+        # Everything that must be identical between the two arms, recorded so a later run
+        # can be shown to be comparable rather than assumed to be. The arms differ in
+        # exactly one field: with_memory.
+        "conditions": _conditions(args),
         "limitations": [
             "Rule extraction is not exhaustive natural-language understanding; audit evidence manually.",
             "Non-streaming: ttft_ms equals measured total_ms; ttfa_ms is not measured.",

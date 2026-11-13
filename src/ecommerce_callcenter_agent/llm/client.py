@@ -8,11 +8,19 @@ import yaml
 from litellm import CustomStreamWrapper, ModelResponse, Router
 
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH, load_model_list
+from ecommerce_callcenter_agent.llm.usage import METER
 from langsmith import traceable, get_current_run_tree
 
 
 def _record_llm_usage(response: ModelResponse) -> None:
-    """Attach actual model and token usage to LangSmith."""
+    """Attach actual model and token usage to LangSmith, and to the local meter.
+
+    The local meter is recorded first and unconditionally. LangSmith may be disabled,
+    unreachable or outside a run tree; an experiment still has to be able to state what
+    it spent, from its own process.
+    """
+    METER.record(response)
+
     run = get_current_run_tree()
     if run is None:
         return
