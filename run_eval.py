@@ -38,7 +38,8 @@ from ecommerce_callcenter_agent.evaluation.runner import (
     BASELINE, FULL, RunConfig, ScenarioRunner, TurnProgress,
 )
 from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
-    PRECONDITION_FAILED, SemanticPreconditionError, SemanticReport, postflight,
+    INCOMPLETE, PRECONDITION_FAILED, SemanticPreconditionError, SemanticReport,
+    postflight,
     preflight, provenance, semantic_required, verdict,
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
@@ -49,6 +50,10 @@ from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 #: Every scenario store the run opened, so postflight can count what its semantic queues
 #: ended up holding. Module level because the manifest is assembled outside ``run_both``.
 _RUNNER_STORES: list = []
+
+#: Continuity calls that ran before their memory had synced. A freshness failure, not
+#: an agent failure, and reported as its own thing so the two are never merged.
+_FRESHNESS: list = []
 
 
 def _probe_services(args):
@@ -125,6 +130,7 @@ async def run_both(args) -> dict[str, Any]:
                 runner = ScenarioRunner(config, run_id=args.run_id)
                 result = await runner.run(args.scenarios, out / f"{name}.jsonl")
                 runner_stores = runner._stores
+                _FRESHNESS.extend(runner.semantic_freshness)
             _RUNNER_STORES.extend(runner_stores)
             runs[name] = {
                 "trace": str(result.trace_path), "rows": result.rows,
@@ -248,6 +254,11 @@ def main(argv=None) -> int:
         manifest["error"] = f"{type(error).__name__}: {error}"
     manifest["conditions"]["semantic_memory"].update(
         postflight(_RUNNER_STORES, semantic).as_dict())
+    manifest["conditions"]["semantic_memory"]["freshness_failures"] = _FRESHNESS[:20]
+    if _FRESHNESS and manifest["status"] == "completed":
+        # A call that was supposed to remember ran before its memory existed. The trace
+        # still diagnoses, but its carry-over cannot be read as the agent's doing.
+        manifest["status"] = INCOMPLETE
     manifest["status"] = verdict(semantic, manifest["status"])
     (out / "run.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")

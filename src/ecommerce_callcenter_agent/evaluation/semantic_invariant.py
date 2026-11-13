@@ -49,7 +49,17 @@ class SemanticReport:
     jobs_done: int = 0
     jobs_failed: int = 0
     jobs_pending: int = 0
+    jobs_unverified: int = 0
+    jobs_cancelled: int = 0
+    #: Refs that actually name a memory. A row whose ``mem0_id`` is NULL records that a
+    #: write was attempted and its outcome unknown -- counting it as a synced memory is
+    #: exactly how eleven unconfirmed writes once read as eleven successes.
     links: int = 0
+    links_unresolved: int = 0
+    by_status: dict[str, int] = field(default_factory=dict)
+    #: What the backend says it is: versions, embedder, telemetry. Reproducibility needs
+    #: the stack recorded, not assumed from a requirements file that may have drifted.
+    backend: dict[str, Any] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -57,12 +67,24 @@ class SemanticReport:
                 "auth_verified": self.auth_verified, "jobs_claimed": self.jobs_claimed,
                 "jobs_done": self.jobs_done, "jobs_failed": self.jobs_failed,
                 "jobs_pending": self.jobs_pending,
+                "jobs_unverified": self.jobs_unverified,
+                "jobs_cancelled": self.jobs_cancelled,
+                "job_status_counts": dict(self.by_status),
                 "links_created_or_updated": self.links,
+                "links_unresolved": self.links_unresolved,
+                "backend": self.backend,
                 "errors": self.errors[:10]}
 
     @property
     def synced_everything(self) -> bool:
-        return self.jobs_pending == 0 and self.jobs_failed == 0
+        """Only ``done`` with a resolved link counts. Everything else is unfinished.
+
+        ``cancelled`` is excluded deliberately: a job cancelled because a newer version
+        superseded it, or because the customer was erased, is a correct outcome and not
+        work left undone.
+        """
+        return (self.jobs_pending == 0 and self.jobs_failed == 0
+                and self.jobs_unverified == 0 and self.links_unresolved == 0)
 
 
 def semantic_required() -> bool:
@@ -127,6 +149,14 @@ def preflight(services_factory, *, arms: list[str]) -> SemanticReport:
             "semantic memory is required but no gateway was attached; the run would "
             "measure a system without it and report success")
     report.gateway_type = type(gateway).__name__
+    # Pinned into the manifest so a later benchmark can be shown to have run the same
+    # stack. The service answers for itself: asking the local process would report the
+    # versions of a machine that does not hold the memories.
+    if hasattr(gateway, "health"):
+        try:
+            report.backend = gateway.health()
+        except Exception:  # noqa: BLE001 - recorded as unknown rather than fatal
+            report.backend = {}
     # An authenticated call, not /health: a public endpoint answers for a wrong token
     # too, and the failure would then surface mid-run as missing memories.
     try:
@@ -142,26 +172,45 @@ def preflight(services_factory, *, arms: list[str]) -> SemanticReport:
     return report
 
 
-def postflight(stores: list[Any], report: SemanticReport) -> SemanticReport:
-    """Count what the queues ended up holding, across every scenario of the run."""
+def postflight(store_paths: list[Any], report: SemanticReport) -> SemanticReport:
+    """Count what the queues ended up holding, across every scenario of the run.
+
+    Takes paths and reopens them. The run closes its stores before the manifest is
+    assembled, so holding the live objects meant reading a closed database -- which is
+    how the first attempt at this check crashed the run it was meant to describe.
+    """
+    import sqlite3
+
     from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
 
-    for store in stores:
-        connection = getattr(store, "connection", None)
-        if connection is None:
+    # The buckets the review set out. Three of them used to collapse into "not pending",
+    # which is how a run whose every job ended in needs_reconcile still looked finished.
+    unfinished = ("pending", "retry", "leased", "extracting", "validated")
+    unverified = ("needs_reconcile", "syncing")
+
+    for path in store_paths:
+        try:
+            connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            connection.row_factory = sqlite3.Row
+        except Exception as error:  # noqa: BLE001 - an unreadable store is reported
+            report.errors.append(f"{path}: {type(error).__name__}")
             continue
-        outbox = SyncOutbox(connection)
-        counts = outbox.counts()
+        counts = SyncOutbox(connection).counts()
+        for status, count in counts.items():
+            report.by_status[status] = report.by_status.get(status, 0) + count
         report.jobs_done += counts.get("done", 0)
-        report.jobs_failed += counts.get("dead_letter", 0) + counts.get(
-            "needs_reconcile", 0)
-        report.jobs_pending += sum(
-            count for status, count in counts.items()
-            if status in ("pending", "retry", "leased", "extracting", "validated",
-                          "syncing"))
+        report.jobs_failed += counts.get("dead_letter", 0)
+        report.jobs_cancelled += counts.get("cancelled", 0)
+        report.jobs_pending += sum(counts.get(s, 0) for s in unfinished)
+        report.jobs_unverified += sum(counts.get(s, 0) for s in unverified)
         report.jobs_claimed += sum(counts.values())
-        report.links += len(connection.execute(
-            "SELECT 1 FROM mem0_sync_ref").fetchall())
+        for row in connection.execute(
+                "SELECT mem0_id, sync_status FROM mem0_sync_ref").fetchall():
+            if row["mem0_id"] and row["sync_status"] == "current":
+                report.links += 1
+            else:
+                report.links_unresolved += 1
+        connection.close()
     return report
 
 
@@ -179,3 +228,26 @@ def verdict(report: SemanticReport, manifest_status: str) -> str:
     if not report.synced_everything:
         return INCOMPLETE
     return manifest_status
+
+
+def freshness(store: Any, *, scenario_id: str, call: str) -> dict[str, Any] | None:
+    """Whether the memories a continuity call depends on were synced before it ran.
+
+    Checked at the boundary rather than at the end of the run, because the end answers a
+    different question. A job that finishes after the call that needed it leaves the run
+    looking fully synced while that call saw nothing -- and the carry-over it missed is
+    then read as the agent failing to use memory it had.
+
+    Returns ``None`` when nothing was outstanding, or a record of what was, which the run
+    reports as a freshness failure rather than silently attributing to the agent.
+    """
+    connection = getattr(store, "connection", None)
+    if connection is None:
+        return None
+    rows = connection.execute(
+        "SELECT status, count(*) AS n FROM mem0_sync_outbox "
+        "WHERE status NOT IN ('done', 'cancelled') GROUP BY status").fetchall()
+    outstanding = {row["status"]: row["n"] for row in rows}
+    if not outstanding:
+        return None
+    return {"scenario_id": scenario_id, "call": call, "outstanding": outstanding}
