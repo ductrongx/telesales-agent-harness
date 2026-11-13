@@ -1,14 +1,24 @@
 """Refresh turn policy and identity-scoped memory without adding a reasoning call."""
 from __future__ import annotations
 
+import os
 import re
+import time
 import unicodedata
 from datetime import date
+from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 from langgraph.runtime import get_runtime
 
+from ecommerce_callcenter_agent.agent.policy_budget import (
+    POLICY_BUDGET_TOKENS, pack_policy,
+)
 from ecommerce_callcenter_agent.agent.state import AgentState
+
+#: Built by ``scripts/ingest_policy.py``. Named here so the one place that opens it
+#: is the one place that knows where it lives.
+_POLICY_INDEX = Path(__file__).resolve().parents[3].parent / "outputs" / "rag" / "index.json"
 
 
 _FOLLOW_UP = re.compile(
@@ -226,6 +236,40 @@ def _policy_context(query: str, state: AgentState):
                          requested_at=dates.get("requested_at"))
 
 
+#: Retrieval mode, declared rather than discovered. ``jina-v3 hybrid`` is the configuration
+#: the benchmark chose and remains the target; ``linked`` is lexical, needs no model, and is
+#: what runs until the encoder is installed.
+#:
+#: There is deliberately no silent fallback from one to the other. A run whose retrieval
+#: mode depended on which packages happened to be importable is a run whose numbers cannot
+#: be reproduced or compared -- and the difference between the two modes is exactly the
+#: kind of thing that would be mistaken for a memory effect in an A/B.
+POLICY_MODE_ENV = "SUDO_POLICY_MODE"
+DEFAULT_POLICY_MODE = "linked"
+
+
+def _default_policy_search():
+    """The search callable and the name of the mode it implements.
+
+    Raises when the configured mode cannot be built. Falling back would hide a missing
+    encoder behind a quietly different retrieval strategy.
+    """
+    mode = os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE).strip().lower()
+    if mode == "linked":
+        from ecommerce_callcenter_agent.rag.search import PolicySearch
+
+        return PolicySearch(_POLICY_INDEX, method="linked"), "linked"
+    if mode in ("hybrid", "dense"):
+        from ecommerce_callcenter_agent.rag.selected import SELECTED_MODEL, search_rag
+
+        def search(query, **kwargs):
+            return search_rag(query, mode=mode, **kwargs)
+
+        return search, f"{SELECTED_MODEL}-{mode}"
+    raise ValueError(
+        f"{POLICY_MODE_ENV}={mode!r} is not a retrieval mode; use linked, hybrid or dense")
+
+
 def _search_policy(search, query: str, state: AgentState):
     from ecommerce_callcenter_agent.rag.schemas import AccessContext
 
@@ -293,9 +337,9 @@ async def retrieval_node(state: AgentState) -> dict:
     runtime_context = runtime.context if runtime else None
     skip_policy = _skip_automatic_policy(state)
     search = getattr(runtime_context, "policy_search", None)
+    policy_mode = "injected" if search is not None else None
     if search is None and not skip_policy:
-        from ecommerce_callcenter_agent.rag.selected import search_rag
-        search = search_rag
+        search, policy_mode = _default_policy_search()
 
     retrieval = dict(state["retrieval_context"])
     policy_status = "error"
@@ -308,13 +352,25 @@ async def retrieval_node(state: AgentState) -> dict:
     else:
         try:
             query = policy_query(state)
+            started = time.perf_counter()
             result = _search_policy(search, query, state)
+            search_ms = round((time.perf_counter() - started) * 1000, 1)
             items, sources = _public_result(result)
+            # Policy gets its own budget, separate from the Call Brief's. The two blocks
+            # sit side by side in the prompt and compete for nothing: a policy condition
+            # dropped to make room for a profile fact would be the wrong trade.
+            packed, policy_meta = pack_policy(items, budget=POLICY_BUDGET_TOKENS)
+            policy_meta["search_ms"] = search_ms
+            policy_meta["mode"] = policy_mode
             retrieval["policy"] = {
-                "items": items, "sources": sources,
+                "items": packed,
+                # Sources stay whole. They are short, and they are how the agent can name
+                # a document it was shown only part of.
+                "sources": sources,
                 "refreshed_for_turn_id": state["turn_id"],
+                "budget": policy_meta,
             }
-            policy_count = len(items)
+            policy_count = len(packed)
             policy_status = result.status
             policy_reason = result.reason
         except Exception as error:  # noqa: BLE001 - retrieval failure must not stale-feed policy
