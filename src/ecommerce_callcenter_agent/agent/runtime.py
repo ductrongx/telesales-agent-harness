@@ -1,5 +1,7 @@
 """Run the chat graph using LangGraph checkpoints keyed by session ID."""
 import asyncio
+import logging
+import os
 import re
 
 
@@ -27,6 +29,8 @@ from ecommerce_callcenter_agent.guardrails.input import (
 from ecommerce_callcenter_agent.guardrails.output import render_output, owner_decision, validate_output
 from ecommerce_callcenter_agent.guardrails.action import execution_allowed, remaining_time
 from ecommerce_callcenter_agent.guardrails.result import check_result
+
+logger = logging.getLogger("uvicorn.error")
 
 
 class AgentRuntime:
@@ -137,8 +141,7 @@ class AgentRuntime:
         state = snapshot.values if snapshot.values else AgentState(
             session_id=request.session_id, turn_id=request.turn_id, channel=request.channel,
             call_date=request.call_date, identity=initial_identity(),
-            owner="agent", version=0, stage="S1", messages=[], conversation_summary="",
-            summary_meta=None,
+            owner="agent", version=0, stage="S1", messages=[],
             retrieval_context=initial_retrieval_context(), orchestration=initial_orchestration(),
             working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
             cart=[], quote_snapshot=None,
@@ -196,6 +199,13 @@ class AgentRuntime:
         if state["owner"] != owner:
             state = {**state, "owner": owner}
         admission = admit_turn(state, request.turn_id, fingerprint, owner)
+        if os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
+            logger.info(
+                "Input Guard: admission=%s; SessionTrust: identity_status=%s, "
+                "identifier_types=%s, identifier_tokens=%s, boundary_changed=%s",
+                admission, state["identity"]["status"], sorted(supplied),
+                sorted(masked_identifiers.values()), boundary,
+            )
         if admission == "staff_owned":
             # Check before replay too: an old AI reply must not be replayed after takeover.
             await self.graph.aupdate_state(config, {
@@ -237,6 +247,9 @@ class AgentRuntime:
             "orchestration": initial_orchestration(),
             "version": state["version"] + 1,
         }
+        if not continuation and os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
+            tokens = re.findall(r"\[\[[A-Z]+_[0-9]+\]\]", turn["messages"][0].content)
+            logger.info("Input Guard: message_admitted=true, pii_tokens=%s", tokens)
         context = LLMContext(client=self.context.client, model=self.context.model,
                              crm_client=self.context.crm_client,
                              rag_client=self.context.rag_client,
@@ -349,8 +362,12 @@ class AgentRuntime:
         return response
 
     def redact_for_trace(self, session_id: str, text: str) -> str:
-        """Project customer-visible text to logs using the session's actual PII mapping."""
-        return self._trust[session_id].vault.redact(text)
+        """Project text to a human-readable BTC trace without restoring PII."""
+        return self._trust[session_id].vault.render_audit(text)
+
+    def redact_value_for_trace(self, session_id: str, value):
+        """Project a JSON-shaped diagnostic value without exposing vault tokens or PII."""
+        return self._trust[session_id].vault.render_audit_data(value)
 
     def _remember(self, result: dict) -> dict:
         """Persist the turn's facts and events, returning a state patch.

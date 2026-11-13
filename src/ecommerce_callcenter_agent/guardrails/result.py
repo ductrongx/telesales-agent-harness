@@ -1,9 +1,10 @@
 """Mask data before graph commits; never rewrite protocol/source identifiers."""
+# Thực hiện sau kết quả từ Perception LLM
 from langchain_core.messages import AIMessage, RemoveMessage
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 
-
+# duyệt dữ liệu và che thông tin cá nhân bằng vault của phiên
 def safe_payload(value, context: LLMContext):
     if isinstance(value, dict):
         return {key: safe_payload(item, context) for key, item in value.items()
@@ -14,7 +15,7 @@ def safe_payload(value, context: LLMContext):
         return context.trust.vault.redact(value)
     return value
 
-
+# che dữ liệu đầu vào/đầu ra của tool trong trace
 def safe_tool_trace(trace: dict, context: LLMContext) -> dict:
     """Tool names are registry metadata; only arguments/results are business data."""
     result = {"name": trace["name"], "args": safe_payload(trace["args"], context)}
@@ -22,7 +23,7 @@ def safe_tool_trace(trace: dict, context: LLMContext) -> dict:
         result["result"] = safe_payload(trace["result"], context)
     return result
 
-
+# che các trường như tên, SĐT, địa chỉ trong kết quả CRM.
 def mask_crm(value, vault):
     """Register structured CRM PII before exposing masked matches to state."""
     kinds = {"phone": "PHONE", "customer_phone": "PHONE", "fb_id": "FB",
@@ -37,14 +38,13 @@ def mask_crm(value, vault):
         return [mask_crm(item, vault) for item in value]
     return vault.redact(value) if isinstance(value, str) else value
 
-
+# áp dụng việc che cho các trường và message được chỉ định trước khi cập nhật graph state
 def check_result(update: dict, context: LLMContext) -> dict:
     """Sanitize model/business payloads, retaining message IDs and reducer commands."""
     result = dict(update)
     for key in ("retrieval_context", "working_slots", "confirmed_slots", "pending_items",
                 "profile_update",
-                "cart", "conversation_summary",
-                "summary_meta", "final_response"):
+                "cart", "final_response"):
         if key in result:
             result[key] = safe_payload(result[key], context)
     if "quote_snapshot" in result:

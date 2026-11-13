@@ -22,6 +22,8 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
             "identifiers": state["identity"]["identifiers"],
         },
         "retrieval_context": retrieval,
+        # The brief is the previous caller's memory, compacted. It goes with them.
+        "call_brief": None,
         "profile_update": None,
         "final_response": None,
         # Working slots are what this session heard from whoever was speaking, so a new
@@ -32,9 +34,6 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
                             if k.startswith("public:")},
         "pending_items": [p for p in state.get("pending_items", [])
                           if p["subject_ref"].startswith("public:")],
-        # The summary folds what the previous speaker said, so it goes with them. Clearing
-        # the text without the source range would leave blocks marked folded and gone.
-        "conversation_summary": "", "summary_meta": None,
         "quote_snapshot": None, "cart": [],
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])

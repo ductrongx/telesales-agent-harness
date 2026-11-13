@@ -2,7 +2,7 @@
 import json
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage, convert_to_openai_messages
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.runtime import Runtime
 from litellm import ModelResponse
 
@@ -10,9 +10,7 @@ from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
-from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
-from ecommerce_callcenter_agent.agent.budget import build_context
-from ecommerce_callcenter_agent.agent.working import working_projection
+from ecommerce_callcenter_agent.agent.request import build_request
 
 
 def _model_tool_schema(spec) -> dict:
@@ -48,7 +46,6 @@ def control_tools() -> list[dict]:
         }, "required": ["reason"], "additionalProperties": False},
     }} for name, description in (
         ("route_identity", "Tra lại CRM bằng định danh đã cung cấp; không tự chọn ứng viên."),
-        ("route_retrieval", "Làm mới policy/profile và lấy ngữ cảnh khách đã chốt định danh."),
     )]
 
 
@@ -95,61 +92,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return final_update(state, context,
             "Không thể hoàn tất tra cứu sau lỗi công cụ. Tôi chưa có kết quả được xác minh.",
             "tool_error")
-    allowed = [m for m in state["messages"] if identity["status"] == "resolved"
-               or m.additional_kwargs.get("visibility") != "private"]
-    # Summary first, then the blocks it does not cover, with superseded prices withheld.
-    # The checkpoint keeps the full history; this narrows one request.
-    plan = build_context(allowed, state)
-    pending = [p for p in state["pending_items"] if identity["status"] == "resolved"
-               or p["subject_ref"].startswith(("public:", "identity:"))]
-    retrieval = state["retrieval_context"]
-    data = {"perception": state.get("perception"),
-            "identity": {key: identity[key] for key in
-                         ("status", "customer_ref", "identifiers", "matches", "reason")},
-            "retrieval_context": {"policy": retrieval["policy"],
-                                 "episodic": retrieval["episodic"],
-                                 "profile": retrieval["profile"],
-                                 # Past quotes, labelled by the date they were given. Never
-                                 # today's price: that comes from working.quote or a tool.
-                                 "commerce": retrieval.get(
-                                     "commerce", {"quotes_history": [], "orders": [],
-                                               "journeys": []}),
-                                 "status": retrieval["status"]},
-            # A filtered view, not the state group: no identifier-named slot, nothing
-            # belonging to a product the conversation has moved off, and size-capped.
-            "working": working_projection(state),
-            "pending_items": pending, "call_date": state["call_date"],
-            "context": {"folded_messages": len(plan.dropped),
-                        "over_budget": plan.over_budget},
-            "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"]}
-    data["last_result"] = orchestration["last_result"]
-    history = [
-        SystemMessage(content=CHAT_SYSTEM_PROMPT), *plan.messages,
-        SystemMessage(content="Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"
-                      + json.dumps(data, ensure_ascii=False)),
-    ]
-    if context.final_continuation:
-        history.append(SystemMessage(content=(
-            "Đây là lượt tiếp nối cuối cuộc gọi do host yêu cầu, KHÔNG có lời khách mới. "
-            "Đọc lại giỏ/báo giá hoặc đơn đã tạo từ kết quả công cụ thật. "
-            "Chỉ hoàn tất hành động khách đã xác nhận trong lời thật trước đó; "
-            "không suy diễn sự đồng ý mới, không thêm sản phẩm hay tạo đơn khác. "
-            "Nếu thiếu xác nhận/dữ kiện, nêu rõ phần còn thiếu và không tạo đơn. "
-            "Nếu tạo đơn đã thành công hoặc kết quả chưa rõ, không tạo lại; "
-            "kiểm tra đơn hiện có khi cần. Lỗi nghiệp vụ đã xác nhận không tạo đơn "
-            "có thể xử lý lại chỉ khi phù hợp lựa chọn thật của khách."
-        )))
-    for index, previous in enumerate(history):
-        if isinstance(previous, AIMessage) and previous.invalid_tool_calls:
-            # LangChain drops invalid calls when a message also has valid calls.
-            # Export both so every rejection ToolMessage still has an assistant call.
-            history[index] = previous.model_copy(update={
-                "tool_calls": [*previous.tool_calls, *[
-                    {"id": call["id"], "name": call["name"], "args": {}, "type": "tool_call"}
-                    for call in previous.invalid_tool_calls]],
-                "invalid_tool_calls": [],
-            })
-    messages = convert_to_openai_messages(history)
+    messages = build_request(state, context)
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)

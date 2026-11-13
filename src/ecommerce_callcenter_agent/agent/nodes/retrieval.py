@@ -255,6 +255,11 @@ def _default_policy_search():
     encoder behind a quietly different retrieval strategy.
     """
     mode = os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE).strip().lower()
+    if mode == "off":
+        # A diagnostic setting, not a deployment one. The policy branch issues no query
+        # and the turn records ``policy_mode: off`` -- there is no path by which this
+        # becomes a quiet degradation that a later reader mistakes for retrieval working.
+        return None, "off"
     if mode == "linked":
         from ecommerce_callcenter_agent.rag.search import PolicySearch
 
@@ -340,6 +345,11 @@ async def retrieval_node(state: AgentState) -> dict:
     policy_mode = "injected" if search is not None else None
     if search is None and not skip_policy:
         search, policy_mode = _default_policy_search()
+        if search is None:
+            # Mode ``off``. Treated exactly like a non-policy turn so no second code path
+            # exists, but given its own status so a run can never be read as one where
+            # retrieval ran and found nothing.
+            skip_policy = True
 
     retrieval = dict(state["retrieval_context"])
     policy_status = "error"
@@ -347,8 +357,10 @@ async def retrieval_node(state: AgentState) -> dict:
     policy_count = 0
     if skip_policy:
         retrieval["policy"] = {"items": [], "sources": [],
-                               "refreshed_for_turn_id": None}
-        policy_status = "skipped_non_policy"
+                               "refreshed_for_turn_id": None,
+                               "budget": {"mode": policy_mode or "skipped", "kept": 0,
+                                          "tokens": 0, "complete": True}}
+        policy_status = "disabled" if policy_mode == "off" else "skipped_non_policy"
     else:
         try:
             query = policy_query(state)

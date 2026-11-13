@@ -1,4 +1,8 @@
 """Validation and local customer-facing rendering of agent output."""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
 
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 
@@ -36,11 +40,54 @@ def render_chat_payload(value):
     return result
 
 
-def validate_output(reply: object) -> str:
-    """Require the graph's final response to be textual, as the runtime did."""
+_ORDER_CREATED = re.compile(
+    r"(?:\b(?:đã|vừa)\s+(?:tạo|đặt)\s+(?:thành công\s+)?đơn\b|"
+    r"\bđơn\s+hàng\s+(?:đã\s+)?(?:được\s+)?(?:tạo|đặt)\b)", re.IGNORECASE)
+_CURRENT_PRICE = re.compile(r"\bgiá\s+(?:hôm nay|hiện tại)\b", re.IGNORECASE)
+_INVENTORY = re.compile(r"\b(?:còn hàng|còn tồn|hết hàng)\b", re.IGNORECASE)
+
+
+def _successful_tools(state: Mapping) -> set[str]:
+    """Names of tools that returned a usable result in this turn/session state."""
+    successful: set[str] = set()
+    for trace in state.get("tool_calls") or []:
+        if not isinstance(trace, Mapping) or not isinstance(trace.get("name"), str):
+            continue
+        result = trace.get("result")
+        if result is None:
+            continue
+        if isinstance(result, Mapping) and result.get("ok") is False:
+            continue
+        # Traces carry the stable business name (for example ``pricing.get_quote``),
+        # not the transport/MCP method name (``pricing_get_quote``).
+        successful.add(trace["name"])
+    return successful
+
+
+def grounded_output(reply: str, state: Mapping) -> str:
+    """Fail closed for live commerce claims that require a successful tool result.
+
+    This is deliberately narrow. Policy wording and ordinary product advice may be grounded
+    in the RAG/context projections; only claims of a completed order, a *current* price, or
+    live inventory are impossible to verify from those projections alone.
+    """
+    tools = _successful_tools(state)
+    if _ORDER_CREATED.search(reply) and "order.create" not in tools:
+        return "Tôi chưa có kết quả tạo đơn được xác minh. Tôi sẽ kiểm tra lại trước khi xác nhận."
+    if _CURRENT_PRICE.search(reply) and not ({"pricing.get_quote", "pricing.quote_order"} & tools):
+        return "Tôi chưa có báo giá hiện hành được xác minh. Tôi cần tra cứu lại giá trước khi xác nhận."
+    if _INVENTORY.search(reply) and "inventory.check" not in tools:
+        return "Tôi chưa có kết quả tồn kho được xác minh. Tôi cần kiểm tra lại trước khi xác nhận."
+    return reply
+
+
+def validate_output(reply: object, state: Mapping | None = None) -> str:
+    """Require final text and ground live-commerce assertions in tool evidence."""
     if not isinstance(reply, str):
         raise TypeError("Agent loop phải kết thúc bằng phản hồi text.")
-    return reply
+    if not reply.strip():
+        raise ValueError("Agent loop phải kết thúc bằng phản hồi không rỗng.")
+    return grounded_output(reply, state) if state is not None else reply
 
 
 def render_output(vault, text: str) -> str:
