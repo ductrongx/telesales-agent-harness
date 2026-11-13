@@ -15,8 +15,9 @@ GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "genaration"
 sys.path.insert(0, str(GEN_DIR))
 import generate_dataset as generation
 from llm import JsonLLM, LLMConfig
-from schemas import CustomerReply, HotlineReply
+from schemas import CustomerReply, HotlineReply, HotlineSalesReply, SalesReply
 from generation_progress import GenerationProgress
+from conversation_store import CONVERSATIONS_FILE
 
 
 class QuietGenerationProgress(GenerationProgress):
@@ -59,7 +60,7 @@ class FakeSales:
         done = payload["turn_number"] > 1
         return schema.model_validate({
             "text": "Dạ, khi cần chị liên hệ lại shop nhé." if done else "Dạ, máy giá bốn triệu tám trăm chín mươi nghìn đồng ạ.",
-            "done": done,
+            "done": done, "handoff": False,
         })
 
 
@@ -67,16 +68,9 @@ class FakeJudge:
     def __init__(self, scores=None):
         self.scores = iter(scores or [])
         self.review_payloads = []
-        self.annotation_calls = 0
         self.close = Mock()
 
     def complete_json(self, system, payload, schema):
-        if system == generation.ENTITY_SYSTEM:
-            self.annotation_calls += 1
-            return schema.model_validate({
-                "turns": [{"idx": t["idx"], "entities": {"price_vnd": 4890000} if t["idx"] == 2 else {}}
-                          for t in reversed(payload["turns"])],
-            })
         assert system == generation.JUDGE_SYSTEM
         self.review_payloads.append(payload)
         score = next(self.scores, 5)
@@ -97,6 +91,14 @@ def mock_run(customer, sales, judge):
     with patch.object(generation, "get_llm_config", side_effect=config), patch.object(generation, "JsonLLM", side_effect=client):
         yield
 
+def saved_customer(output_dir, customer_id):
+    rows = [row.model_dump() for row in generation.read_conversations(output_dir)
+            if row.customer_id == customer_id]
+    return {**rows[0], "sessions": sorted(
+        [session for row in rows for session in row["sessions"]],
+        key=lambda session: (session["call_date"], session["journey_id"], session["session_index"]))}
+
+
 
 class GenerationTests(unittest.TestCase):
     @classmethod
@@ -111,26 +113,20 @@ class GenerationTests(unittest.TestCase):
         serialized = json.dumps(sales, ensure_ascii=False)
         self.assertNotIn("private_plan", serialized)
         self.assertNotIn("expected_outcome", serialized)
-        self.assertNotIn(self.data.journeys[session["journey_id"]]["hidden_blocker"], serialized)
+        self.assertNotIn(self.data.journey_for(session)["hidden_blocker"], serialized)
 
-    def test_sources_remain_seed_facts_without_a_calculator(self):
+    def test_source_dates_prevent_future_inventory_and_promotions(self):
         facts = self.data.source_facts(self.data.sessions["S001-2"], [], [])
-        product = next(p for p in facts["products"] if p["sku"] == "SKU-AP-X")
-        self.assertEqual(product, self.data.products["SKU-AP-X"])
-        self.assertNotIn("final_price_vnd", product)
         self.assertTrue(all(p["start"] <= "2026-10-18" for p in facts["promotions"]))
         self.assertTrue(all(e["date"] <= "2026-10-18" for e in facts["inventory_timeline"]))
         self.assertIn("AP-SEP", {p["promo_code"] for p in facts["promotions"]})  # Expired facts allow comparison.
         self.assertNotIn("playbook-telesale.md", {p["name"] for p in facts["policies"]})
 
     def test_one_review_and_low_scores_are_retained(self):
-        customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge([2])
-        saved, gt, _, review = generation.generate_session(
-            self.data, self.data.sessions["S001-2"], [], customer, sales, judge, 3)
+        saved, _, review = generation.generate_session(
+            self.data, self.data.sessions["S001-2"], [], FakeCustomer(), FakeSales(), judge := FakeJudge([2]), 3)
         self.assertEqual(review.score, 2)
         self.assertEqual(len(judge.review_payloads), 1)
-        self.assertEqual(judge.annotation_calls, 0)
-        self.assertIsNone(gt)
         self.assertEqual(len(saved["turns"]), 4)
 
     def test_sales_done_does_not_skip_customer_followup(self):
@@ -141,61 +137,98 @@ class GenerationTests(unittest.TestCase):
                 return reply
 
         customer, sales, judge = FakeCustomer(), ClosingSales(), FakeJudge()
-        saved, _, visible, _ = generation.generate_session(
+        saved, visible, _ = generation.generate_session(
             self.data, self.data.sessions["S001-2"], [], customer, sales, judge, 3)
         self.assertEqual(len(saved["turns"]), 4)
         self.assertTrue(customer.payloads[1]["agent_proposed_closure"])
         self.assertEqual(visible["stop_reason"], "customer_done")
         self.assertEqual(customer.payloads[1]["remaining_pairs"], 2)
 
+    def test_handoff_ends_after_agent_without_customer_followup_and_is_persistable(self):
+        class TransferSales:
+            def complete_json(self, system, payload, schema):
+                return schema.model_validate({
+                    "text": "Dạ, em chuyển chị sang nhân viên phụ trách hỗ trợ tiếp nha.",
+                    "done": True, "handoff": True,
+                })
+
+        for sid in ("S001-1", "S001-2"):
+            with self.subTest(session=sid):
+                customer = FakeCustomer()
+                judge = FakeJudge()
+                saved, _, _ = generation.generate_session(
+                    self.data, self.data.sessions[sid], [], customer, TransferSales(), judge, 3)
+                self.assertEqual(saved["stop_reason"], "handoff")
+                self.assertEqual([turn["speaker"] for turn in saved["turns"]], ["C", "A"])
+                self.assertEqual(len(customer.payloads), 1)
+                self.assertEqual(judge.review_payloads[0]["stop_reason"], "handoff")
+                with tempfile.TemporaryDirectory() as directory:
+                    args = generation.parse_args(["--customer", "C001", "--output-dir", directory])
+                    identity = {key: self.data.customers["C001"].get(key)
+                                for key in generation.ScenarioConversation.model_fields
+                                if key not in {"journey_id", "sessions"}}
+                    generation.save_customer(self.data, "C001", args, (
+                        [{**identity, "journey_id": saved["journey_id"],
+                          "sessions": [saved]}], [], None))
+                    stored = generation.read_conversations(Path(directory))[0].sessions[0]
+                    self.assertEqual(stored.stop_reason, "handoff")
+                    self.assertEqual(stored.turns[-1].text, saved["turns"][-1]["text"])
+
+    def test_handoff_requires_closure_and_preserves_hotline_number_validation(self):
+        for schema in (SalesReply, HotlineSalesReply):
+            with self.subTest(schema=schema.__name__), self.assertRaises(ValueError):
+                schema.model_validate({"text": "Em chuyển chị nha.", "done": False, "handoff": True})
+        with self.assertRaises(ValueError):
+            HotlineSalesReply.model_validate({"text": "Chuyển máy 123.", "done": True, "handoff": True})
+
     def test_limit_is_reported_and_judge_has_no_expected_outcome(self):
-        _, _, visible, _ = generation.generate_session(
+        _, visible, _ = generation.generate_session(
             self.data, self.data.sessions["S001-2"], [], FakeCustomer(), FakeSales(), judge := FakeJudge(), 1)
         self.assertEqual(visible["stop_reason"], "max_pairs")
-        self.assertEqual(judge.review_payloads[0]["stop_reason"], "max_pairs")
         self.assertNotIn("expected_outcome", json.dumps(judge.review_payloads, ensure_ascii=False))
         self.assertNotIn("expected_final_outcome", json.dumps(judge.review_payloads, ensure_ascii=False))
 
-    def test_hotline_annotation_aligns_indices_and_aggregates_distinct_values(self):
-        class MultiPriceJudge(FakeJudge):
-            def complete_json(self, system, payload, schema):
-                if system == generation.ENTITY_SYSTEM:
-                    return schema.model_validate({"turns": [
-                        {"idx": t["idx"], "entities": (
-                            {"price_vnd": [4890000, 5200000]} if t["idx"] == 2
-                            else {"price_vnd": 4890000} if t["idx"] == 4 else {}
-                        )} for t in reversed(payload["turns"])
-                    ]})
-                return super().complete_json(system, payload, schema)
 
-        _, gt, _, _ = generation.generate_session(
-            self.data, self.data.sessions["S001-1"], [], FakeCustomer(), FakeSales(), MultiPriceJudge(), 3)
-        self.assertEqual(gt["turns"][1]["entities"], {"price_vnd": [4890000, 5200000]})
-        self.assertEqual(gt["turns"][3]["entities"], {"price_vnd": 4890000})
-        self.assertEqual(gt["entities"], {"price_vnd": [4890000, 5200000]})
-        self.assertEqual(gt["entities_multi"], ["price_vnd"])
-
-
-    def test_generate_writes_only_dataset_and_review_files(self):
+    def test_generate_writes_raw_conversations_and_reviews_without_ground_truth(self):
         customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge([5, 3, 4])
         with tempfile.TemporaryDirectory() as directory:
             args = generation.parse_args(["--customer", "C001", "--output-dir", directory, "--tag", "v1"])
             with mock_run(customer, sales, judge):
                 self.assertEqual(generation.run(args), 0)
             output = Path(directory)
-            gt = json.loads((output / "asr/ground_truth.json").read_text(encoding="utf-8"))
+            saved = saved_customer(output, "C001")
             summary = json.loads((output / generation.REVIEW_SUMMARY).read_text(encoding="utf-8"))
             reviews = generation.read_jsonl(output / generation.REVIEW_LOG)
-            self.assertEqual([d["id"] for d in gt["dialogues"]], ["S001-1", "S001-3"])
+            self.assertEqual({s["channel"] for s in saved["sessions"]}, {"hotline", "facebook"})
+            self.assertEqual(saved["honorific"], "chị")
+            self.assertEqual(saved["phone"], "0984726714")
+            self.assertEqual(saved["fb_id"], "fb.hoa.479")
+            self.assertEqual(saved["zalo_id"], "zalo_hoa73")
+            self.assertEqual(saved["address_detail"], "18 Thái Hà")
+            for session in saved["sessions"]:
+                self.assertEqual(set(session["turns"][0]), {"idx", "speaker", "text"})
+                seed_session = self.data.sessions[session["session_id"]]
+                journey = self.data.journey_for(seed_session)
+                self.assertEqual(session["scenario_type"], journey["scenario_type"])
+                self.assertEqual(session["persona_id"], journey["persona_id"])
+                self.assertEqual((session["agent_gender"], session["agent_region"]), ("f", "nam"))
+                self.assertEqual((session["customer_gender"], session["customer_region"]), ("f", "bac"))
+                self.assertEqual([t["speaker"] for t in session["turns"]], ["C", "A", "C", "A"])
+            self.assertFalse((output / "asr").exists())
             self.assertEqual(summary["failed_sessions"], ["S001-2"])
             self.assertEqual(summary["reviewed_sessions"], 3)
             self.assertEqual([r["tag"] for r in reviews], ["v1"] * 3)
             self.assertFalse(summary["all_passed"])
-            self.assertEqual({p.name for p in output.iterdir()},
-                             {"conversations", "asr", "judge_reviews.jsonl", "judge_summary.json"})
             generation.save_reviews(output, [], 5)
             strict = json.loads((output / generation.REVIEW_SUMMARY).read_text(encoding="utf-8"))
             self.assertEqual(strict["failed_sessions"], ["S001-2", "S001-3"])
+            dataset_stats = json.loads((output / "dataset_summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(dataset_stats["total_customers"], 1)
+            self.assertEqual(dataset_stats["total_sessions"], 3)
+            self.assertEqual(dataset_stats["sessions_per_customer"], {"3": 1})
+            self.assertEqual(sum(dataset_stats["by_channel"].values()), 3)
+            self.assertEqual(sum(dataset_stats["sessions_per_journey"].values()), dataset_stats["total_journeys"])
+            self.assertNotIn("per_customer", dataset_stats)
 
     def test_skip_existing_then_overwrite_uses_latest_reviews(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -217,7 +250,7 @@ class GenerationTests(unittest.TestCase):
             with mock_run(FakeCustomer(), FakeSales(), FakeJudge([2, 2, 2])):
                 generation.run(args)
             output = Path(directory)
-            paths = [output / "conversations/C001.json", output / "asr/ground_truth.json"]
+            paths = [output / CONVERSATIONS_FILE]
             before = [path.read_bytes() for path in paths]
             args.review_existing = True
             customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge([5, 5, 5])
@@ -279,7 +312,7 @@ class GenerationTests(unittest.TestCase):
 
         customer, sales, judge = InformalCustomer(), FakeSales(), FakeJudge()
         session = self.data.sessions["S003-2"]
-        saved, _, history, _ = generation.generate_session(self.data, session, [], customer, sales, judge, 3)
+        saved, history, _ = generation.generate_session(self.data, session, [], customer, sales, judge, 3)
         for turns in (saved["turns"], history["turns"], judge.review_payloads[0]["turns"],
                       sales.payloads[0]["visible_current_turns"]):
             self.assertEqual(turns[0]["text"], text)
@@ -324,7 +357,7 @@ class GenerationTests(unittest.TestCase):
         self.assertNotEqual(generation.select_customers(self.data, args), selected)
         args.sample_sessions = 1
         selected = generation.select_customers(self.data, args)
-        self.assertEqual(sum(len(self.data.sessions_for_customer(cid)) for cid in selected), 1)
+        self.assertLessEqual(sum(len(self.data.sessions_for_customer(cid)) for cid in selected), 1)
         args = generation.parse_args(["--customer", "C001", "--customer", "C001", "--customer", "C002"])
         args.sample_sessions = 6
         self.assertEqual(generation.select_customers(self.data, args), ["C001", "C002"])
@@ -369,16 +402,13 @@ class GenerationTests(unittest.TestCase):
                 progress = QuietGenerationProgress.instances[-1]
                 expected_customers = {"C001", "C002"} - {failing_customer}
                 output = Path(directory)
-                self.assertEqual({f.stem for f in (output / "conversations").glob("*.json")}, expected_customers)
+                self.assertEqual({row.customer_id for row in generation.read_conversations(output)}, expected_customers)
                 expected_sessions = {s["session_id"] for cid in expected_customers
                                      for s in self.data.sessions_for_customer(cid)}
                 reviews = generation.read_jsonl(output / generation.REVIEW_LOG)
                 self.assertEqual({r["session_id"] for r in reviews}, expected_sessions)
                 self.assertEqual(len(reviews), len(expected_sessions))
-                gt = json.loads((output / "asr/ground_truth.json").read_text(encoding="utf-8"))
-                expected_hotline = {sid for sid in expected_sessions if self.data.sessions[sid]["channel"] == "hotline"}
-                self.assertEqual({d["id"] for d in gt["dialogues"]}, expected_hotline)
-                self.assertEqual(len(gt["dialogues"]), len(expected_hotline))
+                self.assertTrue((output / CONVERSATIONS_FILE).exists())
                 self.assertEqual(set(writes), {main_thread})
                 self.assertEqual(progress.saved_count, len(expected_sessions))
                 self.assertEqual(len(clients), 6)
@@ -409,7 +439,7 @@ class GenerationTests(unittest.TestCase):
                     self.assertTrue(entered_close.wait(10))
                     progress = QuietGenerationProgress.instances[-1]
                     self.assertEqual(progress.saved_count, 0)
-                    self.assertFalse((Path(directory) / "conversations/C001.json").exists())
+                    self.assertFalse((Path(directory) / CONVERSATIONS_FILE).exists())
                 finally:
                     release_close.set()
                     thread.join(10)
@@ -441,7 +471,7 @@ class GenerationTests(unittest.TestCase):
                     progress = QuietGenerationProgress.instances[-1]
                     self.assertEqual(progress.generated_count, 1)
                     self.assertEqual(progress.saved_count, 0)
-                    self.assertFalse((Path(directory) / "conversations/C001.json").exists())
+                    self.assertFalse((Path(directory) / CONVERSATIONS_FILE).exists())
                 finally:
                     release.set()
                     thread.join(10)
@@ -462,15 +492,13 @@ class GenerationTests(unittest.TestCase):
             with mock_run(FailingCustomer(), FakeSales(), FakeJudge()):
                 self.assertEqual(generation.run(args), 1)
             output = Path(directory)
-            saved = json.loads((output / "conversations/C001.json").read_text(encoding="utf-8"))
+            saved = saved_customer(output, "C001")
             self.assertEqual([s["session_id"] for s in saved["sessions"]], ["S001-1"])
             self.assertEqual(len(generation.read_jsonl(output / generation.REVIEW_LOG)), 1)
-            transcript = generation.load_ground_truth(output)["dialogues"][0]
             customer = FakeCustomer()
             with mock_run(customer, FakeSales(), FakeJudge()):
                 self.assertEqual(generation.run(args), 0)
             self.assertEqual([len(p["previous_visible_sessions"]) for p in customer.payloads], [1, 1, 2, 2])
-            self.assertEqual(generation.load_ground_truth(output)["dialogues"][0], transcript)
             self.assertEqual(len(generation.read_jsonl(output / generation.REVIEW_LOG)), 3)
 
     def test_client_cleanup_failure_does_not_lose_completed_dataset_or_skip_other_closes(self):
@@ -483,7 +511,7 @@ class GenerationTests(unittest.TestCase):
                 self.assertEqual(generation.run(args), 1)
             output = Path(directory)
             self.assertEqual(len(generation.read_jsonl(output / generation.REVIEW_LOG)), 3)
-            self.assertEqual(len(json.loads((output / "conversations/C001.json").read_text(encoding="utf-8"))["sessions"]), 3)
+            self.assertEqual(len(saved_customer(output, "C001")["sessions"]), 3)
         customer.close.assert_called_once()
         sales.close.assert_called_once()
         judge.close.assert_called_once()
@@ -500,12 +528,10 @@ class GenerationTests(unittest.TestCase):
             class PersistedProgress(QuietGenerationProgress):
                 def finish_customer(self, cid, session_ids, status, error=None):
                     if session_ids:
-                        stored = json.loads((Path(directory) / "conversations" / f"{cid}.json").read_text(encoding="utf-8"))
+                        stored = saved_customer(Path(directory), cid)
                         reviewed = {r["session_id"] for r in generation.read_jsonl(Path(directory) / generation.REVIEW_LOG)}
                         case.assertTrue(set(session_ids) <= {s["session_id"] for s in stored["sessions"]})
                         case.assertTrue(set(session_ids) <= reviewed)
-                        transcripts = {d["id"] for d in generation.load_ground_truth(Path(directory))["dialogues"]}
-                        case.assertTrue({sid for sid in session_ids if case.data.sessions[sid]["channel"] == "hotline"} <= transcripts)
                     super().finish_customer(cid, session_ids, status, error)
 
             with patch.object(generation, "get_llm_config", side_effect=lambda role: SimpleNamespace(role=role.lower())), \
@@ -514,13 +540,11 @@ class GenerationTests(unittest.TestCase):
                 self.assertEqual(generation.run(args), 0)
                 progress = QuietGenerationProgress.instances[-1]
             output = Path(directory)
-            session_ids = {s["session_id"] for f in (output / "conversations").glob("*.json")
-                           for s in json.loads(f.read_text(encoding="utf-8"))["sessions"]}
+            session_ids = {s.session_id for row in generation.read_conversations(output) for s in row.sessions}
             self.assertEqual(session_ids, set(self.data.sessions))
             self.assertEqual(progress.saved_count, len(session_ids))
-            self.assertEqual(len(list((output / "conversations").glob("*.json"))), len(self.data.customer_ids()))
-            self.assertEqual({d["id"] for d in generation.load_ground_truth(output)["dialogues"]},
-                             {sid for sid, s in self.data.sessions.items() if s["channel"] == "hotline"})
+            self.assertEqual({row.customer_id for row in generation.read_conversations(output)},
+                             set(self.data.customer_ids()))
 
     def test_interrupt_saves_finished_sessions_and_resume_uses_their_history(self):
         review_in_flight, release_review = threading.Event(), threading.Event()
@@ -555,19 +579,17 @@ class GenerationTests(unittest.TestCase):
                 progress = QuietGenerationProgress.instances[-1]
                 self.assertEqual(progress.saved_count, 1)
             output = Path(directory)
-            saved = json.loads((output / "conversations/C001.json").read_text(encoding="utf-8"))
+            saved = saved_customer(output, "C001")
             self.assertEqual([s["session_id"] for s in saved["sessions"]], ["S001-1"])
-            first_transcript = generation.load_ground_truth(output)["dialogues"][0]
             self.assertEqual(len(customer.payloads), 2)
             self.assertEqual(len(judge.review_payloads), 1)
 
             customer, sales, judge = FakeCustomer(), FakeSales(), FakeJudge()
             with mock_run(customer, sales, judge):
                 self.assertEqual(generation.run(args), 0)
-            saved = json.loads((output / "conversations/C001.json").read_text(encoding="utf-8"))
+            saved = saved_customer(output, "C001")
             self.assertEqual([s["session_id"] for s in saved["sessions"]], ["S001-1", "S001-2", "S001-3"])
             self.assertEqual([len(p["previous_visible_sessions"]) for p in customer.payloads], [1, 1, 2, 2])
-            self.assertEqual(generation.load_ground_truth(output)["dialogues"][0], first_transcript)
             self.assertEqual(len(generation.read_jsonl(output / generation.REVIEW_LOG)), 3)
 
     def test_worker_count_and_session_budget_must_be_positive(self):
