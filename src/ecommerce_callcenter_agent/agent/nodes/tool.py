@@ -260,6 +260,31 @@ def _prepare_arguments(state, context, name, args):
 
 
 
+
+def _rejection(state: AgentState, context: LLMContext, *, business_name: str,
+               args: dict, guard: str, code: str | None, attempt: int) -> dict:
+    """One refused attempt, recorded where the refusal happens.
+
+    Refusals never reach ``state["tool_calls"]``: ``observe`` keeps only outcomes that
+    carry a ``trace``, and a refused call has none. That is correct for the BTC trace --
+    the grader matches ``order.create`` on arguments alone, so a refused attempt listed
+    there would score as a created order -- but it leaves no way to tell "the agent never
+    tried" from "the agent tried and was stopped". This record is that evidence, on its
+    own key, and nothing reads it back into a prompt.
+
+    Arguments are masked with the session vault before they are stored, because a refused
+    call carries the same identifiers an accepted one would.
+    """
+    return {
+        "turn_id": state["turn_id"],
+        "tool_name": business_name,
+        "args": safe_payload(dict(args or {}), context),
+        "guard": guard,
+        "reason_code": code or "unknown",
+        "attempt": attempt,
+    }
+
+
 async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     context = runtime.context
     commerce = context.crm_client
@@ -272,15 +297,34 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     outcomes = list(orchestration["tool_outcomes"])
     message = state["messages"][-1]
     attempted_orders = set()
+    refused: list[dict] = []
+
+    def refuse(business_name: str, args: dict, guard: str, code: str | None) -> None:
+        # Counted across the whole turn, not this visit: the orchestrator loops, and two
+        # refusals of the same tool in one turn are what "the agent kept retrying" looks
+        # like. Resetting per visit would hide exactly that.
+        earlier = [item for item in (state.get("rejected_calls") or [])
+                   if item.get("turn_id") == state["turn_id"]
+                   and item.get("tool_name") == business_name]
+        attempt = 1 + len(earlier) + sum(
+            1 for item in refused if item["tool_name"] == business_name)
+        refused.append(_rejection(state, context, business_name=business_name, args=args,
+                                  guard=guard, code=code, attempt=attempt))
     for call in chain(message.tool_calls, message.invalid_tool_calls):
-        if not execution_allowed(state, context):
-            break
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
+        if not execution_allowed(state, context):
+            # Deadline or ownership closed the window. It produced no outcome and so was
+            # the most invisible refusal of all.
+            refuse(specs[name].business_name if name in specs else name, args,
+                   "execution_window", "execution_not_allowed")
+            break
         decision = check_tool_call(call, specs)
         if decision.allowed:
             decision = check_order_quote(call, state)
         if not decision.allowed:
+            refuse(specs[name].business_name if name in specs else name, args,
+                   "action_guard", decision.code)
             outcomes.append({"id": call["id"], "name": name, "payload": {
                 "ok": False, "error": {"kind": "validation", "code": decision.code,
                 "message": "Lời gọi công cụ bị từ chối; hãy sửa tên hoặc tham số."}}})
@@ -288,12 +332,16 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         if name == "order_create" and context.final_continuation:
             fingerprint = _order_fingerprint(args)
             if not _has_genuine_order_consent(state, context):
+                refuse(specs[name].business_name, args, "order_consent",
+                       "customer_confirmation_required")
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation",
                     "code": "customer_confirmation_required",
                     "message": "Không có xác nhận thật của khách sau khi đọc lại báo giá."}}})
                 continue
             if fingerprint in attempted_orders or _same_order_already_resolved(state, call):
+                refuse(specs[name].business_name, args, "order_duplicate",
+                       "order_creation_already_attempted")
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation",
                     "code": "order_creation_already_attempted",
@@ -302,6 +350,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         client = rag if name in rag_specs else commerce
         if name in rag_specs:
             if set(args) != {"query"} or not isinstance(args["query"], str) or not args["query"].strip():
+                refuse(specs[name].business_name, args, "policy_query",
+                       "invalid_policy_query")
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation", "code": "invalid_policy_query",
                     "message": "Chỉ cung cấp query không rỗng cho policy_search."}}})
@@ -321,6 +371,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             try:
                 args, trusted_context = _prepare_arguments(state, context, name, args)
             except ValueError as error:
+                refuse(specs[name].business_name, args, "argument_preparation", str(error))
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation", "code": str(error),
                     "message": "Không thể thực thi với định danh hoặc dữ liệu hiện tại."}}})
@@ -357,10 +408,16 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             trace.update(safe_tool_trace(executed, context))
             outcome["trace"] = trace
         else:
+            refuse(specs[name].business_name, args, "mcp_validation", result.error.code)
             context.executed_calls.pop()
         outcomes.append(outcome)
     orchestration = {
         **orchestration, "step_count": orchestration["step_count"] + 1,
         "next_action": None, "tool_outcomes": outcomes,
     }
-    return {"orchestration": orchestration}
+    patch: dict = {"orchestration": orchestration}
+    if refused:
+        # Accumulated, not replaced: a turn can reach this node several times and each
+        # round's refusals are part of the same story.
+        patch["rejected_calls"] = [*(state.get("rejected_calls") or []), *refused]
+    return patch

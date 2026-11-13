@@ -99,6 +99,7 @@ class ScenarioRunner:
         # calls. Not derived from the phone number: the id belongs to the CRM, and guessing it
         # would read an empty profile and report a memory failure that never happened.
         self._customer_ref: str | None = None
+        self._rejections = None
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
         if self.config.annotator is None:
@@ -128,9 +129,11 @@ class ScenarioRunner:
         self._audit_path = Path(trace_path).with_suffix(".annotations.jsonl")
         with TraceWriter(trace_path) as writer, self._audit_path.open(
                 "w", encoding="utf-8") as audit, trace_path.with_suffix(
-                    ".raw.jsonl").open("w", encoding="utf-8") as raw:
+                    ".raw.jsonl").open("w", encoding="utf-8") as raw,                 trace_path.with_suffix(".rejections.jsonl").open(
+                    "w", encoding="utf-8") as rejections:
             self._audit = audit
             self._raw = raw
+            self._rejections = rejections
             for plan in plans:
                 await self._run_scenario(plan, writer, report)
                 report.scenarios += 1
@@ -268,11 +271,11 @@ class ScenarioRunner:
                 "status": response.status,
                 "error": response.error.code if response.error else None})
         agent_text = response.reply or ""
-        tool_calls = [dict(item) for item in response.tool_calls]
+        tool_calls = runtime.redact_value_for_trace(call.session_id, response.tool_calls)
         row = TraceRow(
             run_id=self.run_id, config=self.config.name, scenario_id=plan.scenario_id,
             call=call.call, turn=index,
-            customer_text=self._trace_vault.redact(customer_text),
+            customer_text=self._trace_vault.render_audit(customer_text),
             agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
             # One measurement, reported in both fields. The harness has no streaming, so
             # there is no first token distinct from the finished reply, and inventing a
@@ -287,7 +290,9 @@ class ScenarioRunner:
             for fact in eligible if fact.is_usable
         ]
         if services is not None:
-            row.memory_writes = self._writes_for(call, index, services)
+            row.memory_writes = runtime.redact_value_for_trace(
+                call.session_id, self._writes_for(call, index, services))
+        await self._write_rejections(plan, call, index, runtime)
         self._raw.write(json.dumps({
             "row": row.to_json(), "status": response.status,
             "prior_facts": candidates, "history": list(history),
@@ -335,6 +340,29 @@ class ScenarioRunner:
         # faithfully the agent repeated them.
         return (*recall.profile_view(self._customer_ref).facts,
                 *recall.quoted_facts(self._customer_ref))
+
+    async def _write_rejections(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                                runtime: AgentRuntime) -> None:
+        """Append this turn's refused tool attempts to the sidecar.
+
+        A sidecar rather than a trace column: the BTC grader matches ``order.create`` on
+        arguments alone, so a refused attempt inside ``tool_calls`` would score as a
+        created order. Nothing reads this file back -- not the prompt, not the annotator.
+        """
+        if self._rejections is None:
+            return
+        state = await runtime.session_state(call.session_id)
+        turn_id = f"{call.call}-t{index}"
+        refused = [item for item in (state.get("rejected_calls") or [])
+                   if item.get("turn_id") == turn_id]
+        if not refused:
+            return
+        self._rejections.write(json.dumps({
+            "run_id": self.run_id, "config": self.config.name,
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "rejected_calls": refused,
+        }, ensure_ascii=False, allow_nan=False) + chr(10))
+        self._rejections.flush()
 
     def _writes_for(self, call: CallPlan, index: int,
                     services: MemoryServices) -> list[dict]:
