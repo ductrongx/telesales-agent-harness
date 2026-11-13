@@ -80,11 +80,22 @@ class AsrNormalizeTests(unittest.TestCase):
         self.assertNotEqual(normalize_asr_text("AX40"), normalize_asr_text("AY40"))
 
     def test_ordinary_words_brands_and_pronouns_are_not_spelled_as_codes(self):
-        for text in ("Xiaomi AirPure y tế a lô", "mẫu Xiaomi", "mẫu Nova hai",
-                     "MUA HAI SẢN PHẨM", "mã em bị lỗi",
+        for text in ("mẫu Nova hai", "MUA HAI SẢN PHẨM", "mã em bị lỗi",
                      "muốn đổi size, em tra giúp đơn"):
             with self.subTest(text=text):
                 expected = text.lower().replace(",", "")
+                result = normalize_asr_text(text)
+                self.assertEqual(result, expected)
+                self.assertEqual(normalize_asr_text(result), result)
+
+    def test_english_brand_spellings_phoneticize_to_spoken_form(self):
+        for text, expected in (
+            ("mẫu Xiaomi", "mẫu xi ao mi"),
+            ("Xiaomi AirPure y tế a lô", "xi ao mi e pia y tế a lô"),
+            ("senco", "sen cô"),
+            ("runlite 2 pro", "run lai hai prô"),
+        ):
+            with self.subTest(text=text):
                 result = normalize_asr_text(text)
                 self.assertEqual(result, expected)
                 self.assertEqual(normalize_asr_text(result), result)

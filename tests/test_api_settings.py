@@ -43,6 +43,8 @@ class ApiSettingsTests(unittest.TestCase):
         for field, value in (("agent_timeout", 0), ("audio_timeout", float("inf")),
                              ("upload_max_bytes", 0), ("json_max_bytes", -1),
                              ("port", 65536), ("host", " "), ("model", ""),
-                             ("cors_origins", ["*"])):
+                             ("cors_origins", ["*"]), ("diarization_backend", "unsupported"),
+                             ("diarization_num_speakers", 0), ("diarization_num_threads", 0),
+                             ("extraction_batch_size", 0), ("diarization_device", " ")):
             with self.subTest(field=field), self.assertRaises(ValidationError):
                 Settings(**{field: value})

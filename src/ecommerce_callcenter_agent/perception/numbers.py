@@ -6,9 +6,10 @@ _DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4,
            "tư": 4, "năm": 5, "lăm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9}
 _MAGNITUDES = {"tỷ": 1_000_000_000, "tỉ": 1_000_000_000,
                "triệu": 1_000_000, "nghìn": 1000, "ngàn": 1000}
+_UNIT_ALIASES = {"trieu": "triệu", "nghin": "nghìn", "ngan": "ngàn", "dong": "đồng"}
 _WORD = "|".join((*_DIGITS, "mười", "mươi", "trăm", "linh", "lẻ", *_MAGNITUDES))
 _SPOKEN = re.compile(r"(?<!\w)((?:" + _WORD + r")(?:\s+(?:" + _WORD + r"))*)(?:\s*(đồng|k))?(?!\w)", re.I)
-_NUMERIC = re.compile(r"(?<![\w.,])([0-9]+(?:[.,][0-9]+)*)\s*(triệu|nghìn|ngàn|tỷ|tỉ|ty|tr|k|đồng|vnđ|vnd|đ)(?!\w)", re.I)
+_NUMERIC = re.compile(r"(?<![\w.,-])([0-9]+(?:[.,][0-9]+)*)\s*(triệu|trieu|nghìn|nghin|ngàn|ngan|tỷ|tỉ|ty|tr|k|đồng|dong|vnđ|vnd|đ)(?![\w-])", re.I)
 _MIXED = re.compile(
     r"(?<![\w.,])(?:[0-9]+(?:[.,][0-9]+)*\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)\s+)+"
     r"[0-9]+(?:[.,][0-9]+)*\s*đồng(?!\w)", re.I,
@@ -108,6 +109,17 @@ def parse_spoken_number(text: str) -> int | None:
 
 
 def normalize_money(text: str) -> str:
+    # Grouped amounts (one or more thousands groups) after a money cue state their
+    # magnitude completely, even when Whisper omits the spoken currency suffix:
+    # "giá 590.000" -> "giá 590000 đồng". A single group ("590.000") is six digits,
+    # so it must not be confused with a decimal; the cue disambiguates it.
+    text = re.sub(
+        r"(?P<cue>(?:giá(?: bán)?(?: là)?|ngân sách|phí|tổng(?: COD)?|gần|khoảng|tầm|chừng|đơn(?: hàng)?\s+(?:từ|trên))\s+)"
+        r"(?P<amount>[1-9]\d{0,2}(?:[.,]\d{3})+)(?!\d|[.,]\d)"
+        r"(?!\s*(?:triệu|nghìn|ngàn|tỷ|tỉ|đồng|vnđ|vnd|đ)\b)",
+        lambda m: m["cue"] + re.sub(r"[.,]", "", m["amount"]) + " đồng",
+        text, flags=re.I,
+    )
     def grouped_tail(match: re.Match) -> str:
         coefficient = _numeric_value(match[1])
         tail = int(re.sub(r"[.,]", "", match[3]))
@@ -132,12 +144,12 @@ def normalize_money(text: str) -> str:
 
     def numeric(match: re.Match) -> str:
         number = _numeric_value(match[1])
+        unit = _UNIT_ALIASES.get(match[2].lower(), match[2].lower())
         # “4 triệu 890” is incomplete: do not normalize just its leading amount
         # and make a partially interpreted value look authoritative.
-        if (match[2].lower() in _MAGNITUDES
+        if (unit in _MAGNITUDES
                 and re.match(r"\s+[0-9]", match.string[match.end():])):
             return match[0]
-        unit = match[2].lower()
         factor = (1000 if unit in {"k", "nghìn", "ngàn"} else
                   1_000_000 if unit in {"tr", "triệu"} else
                   1_000_000_000 if unit in {"tỷ", "tỉ", "ty"} else 1)

@@ -1,6 +1,6 @@
 # Kiến trúc ASR, xử lý text và đánh giá theo yêu cầu BTC
 
-> **Đã triển khai phạm vi upload offline và pipeline text trước graph.** `/perception/audio` chạy Whisper `small` local qua faster-whisper/PyAV, preparation audio và LLM extraction; trả kết quả, không chạy sales graph hoặc ghi memory. Chat vẫn đi qua preparation/Perceive rồi graph. Runner ASR eval/ghi file, diarization, import lịch sử vào memory, clip-to-agent và voice realtime **ngoài phạm vi triển khai hiện tại**; các mục tương ứng dưới đây là thiết kế mở rộng, không phải tính năng đã có.
+> **Đã triển khai upload offline có diarization local và pipeline text trước graph.** `/perception/audio` chạy Whisper → sherpa-onnx (mặc định CPU) hoặc pyannote.audio → word/speaker alignment → turns → PII/ITN → batch extraction/final guardrail. Model tải riêng vào `models/diarization/` qua `scripts/download_diarization_models.py`, không tải ngầm trong server. Agent run extract lượt hiện tại với tối đa 3 turn trước từ state. Upload/eval dùng cùng lõi, không chạy sales graph hoặc ghi memory. Realtime voice, clip-to-agent và import memory vẫn ngoài phạm vi.
 
 ## 1. Hiểu đúng trước: một file không phải một turn
 
@@ -91,11 +91,29 @@ flowchart TD
 
 `perception.pipeline.prepare_and_perceive` là block dispatch preparation theo nguồn, gọi cùng lõi extraction một lần. `run_pipeline` giữ contract chọn đúng current message/context cho chat. Runtime đã che PII chat; pipeline không tạo bộ nhận dạng PII mới cho chat. Audio dùng lại `PIIVault`, bổ sung nhận SĐT đọc bằng lời local trước LLM; không đi qua runtime chỉ để che PII.
 
-ASR chỉ tạo transcript/segments. Audio preparation không mở rộng teencode như chat; chat không chạy decode/Whisper/ghép audio. Parser tiền/SĐT là code local; intent/entities ngữ nghĩa dùng LLM qua gateway hiện có. Không có diarization, VAD model, suy đoán role hoặc tự sửa tên sản phẩm theo ground truth trong implementation hiện tại.
+ASR trả transcript/word timestamps; diarization trả khoảng speaker độc lập rồi căn chỉnh thành turn. Không đoán A/C theo thứ tự hoặc dùng ground truth để dựng turn. Audio preparation không mở rộng teencode như chat. Extraction dùng cùng schema typed-slot phẳng cho request LLM và validator: tên slot hữu hạn, tiền/count integer, flag boolean, size số dương hoặc mã clothing, PII token đúng loại. Giá/ngày/count phải dương; các phí tường minh có thể bằng 0. Output token budget tăng theo số turn thay vì cố định 2048 cho cả recording.
 
 Context extraction khác theo nguồn: chat là lời khách cùng lịch sử đã xảy ra; audio là recording A/C với role chưa biết. Đây là cùng core và validator, nhưng instruction theo context: audio được ghi nhận giá đã nói, chat vẫn cấm đưa dữ kiện do agent/tool sinh vào customer facts.
 
-AudioPipeline trả hai projection từ cùng kết quả, không extract lại: `response` đã che PII dành cho HTTP/UI; `hypothesis` có raw transcript và SĐT canonical chỉ dùng local được cấp quyền. Không tự ghi file hay đọc reference. Voice realtime, import memory và các adapter tương tác audio bên dưới chỉ là thiết kế mở rộng.
+Wire LLM trả envelope phẳng `intent/entities/uncertainties/draft_rejections` cho mỗi batch, không trả các row theo turn. Public/internal `PerceptionResult` vẫn chỉ có intent/entities/uncertainties. Evidence ưu tiên khớp literal; `perception/evidence.py` có thể khôi phục quote khác case/khoảng trắng/dấu câu hoặc dùng ITN local bằng token alignment source↔canonical. Số có dấu phân cách và PII token là đơn vị nguyên, không fuzzy sửa chữ, không cắt nửa số/date đã chuyển đổi và không nối evidence qua turn. Entity sau phục hồi luôn trích substring từ nguồn safe rồi qua validator. Quote không quy về nguồn được bị bỏ kèm index entity, không phát tán lỗi attribution sang mọi turn. Lỗi provider/JSON/envelope giữ recovery local, không ghi payload/exception raw.
+
+Hybrid chạy code trước: fallback và các model sản phẩm literal rõ ràng tạo `deterministic_entities` có draft_id/evidence, gửi vào cùng một LLM call với transcript và catalog shortlist. Draft không phải đáp án chắc chắn: LLM bổ sung mọi slot thiếu, sửa phân loại theo ngữ cảnh, không bị yêu cầu bỏ phần cơ học. LLM có thể bác bỏ draft không được khẳng định/sai context qua draft_id, reason và quote nguồn chứa fact cùng context; ID/quote sai hoặc envelope hỏng không được xóa facts local. Model vẫn là `fast`.
+
+Merge xét cùng mention/nguồn, không lấy giá trị cuối toàn recording: budget explicit có cue có thể sửa price sai; budget theo context từ model có thể thay draft price generic; size_old/new thay generic size cùng span; stock/SKU explicit xử lý xung đột cùng evidence. Các mention/turn riêng giữ độc lập, đồng thời khử trùng slot/kiểu/value. SKU lấy từ shortlist + context hoặc tên/model literal duy nhất trong catalog, không tự thêm variant từ brand trần; model nói rõ ở lượt sau vẫn được đưa vào draft dù LLM bỏ sót product_name. Các guard không đủ cơ sở phân xử vẫn phải giữ uncertainty thay vì hứa giải quyết mọi mâu thuẫn.
+
+LLM cũng trích order_id và các slot định danh `*_ref` để hỗ trợ cách nói ngoài mẫu regex. Order ID phải có đủ ký tự literal trong evidence; SĐT chỉ là token `[[PHONE_n]]` đã tạo local, không gửi số raw cho model và không đoán chữ số thiếu. Đây không phải fuzzy lookup CRM/đơn hàng/SĐT mới: prompt không khôi phục được số chưa nhận dạng/token hóa an toàn.
+
+Tên canonical do LLM nhận từ shortlist có thể backfill SKU ngay cả khi source bị đọc sai; vẫn kiểm nguồn, candidate name và không suy variant từ brand trần. Duration phải có số cùng đơn vị thời gian phù hợp trong evidence: bảo hành năm→tháng, đổi/giao tuần→ngày, giờ giao chia hết 24→ngày; không nhận warranty_months=1 từ câu “không bảo hành”. Contract tháng/ngày vẫn dương, nên GT warranty_months=0 là trường hợp cần công khai bất đồng contract, không được tự bịa một giá trị dương để vượt schema.
+
+Eval cùng 20 ID: trước sửa pattern (`outputs/asr-rand20-final3-20261113/report.json`) entity accuracy 90,2% (37/41); sau sửa pattern + exact-name resolver (`outputs/asr-rand20-patterns-20261113/report.json`) đạt 100,0% (41/41), 20/20 audio hoàn tất, 0 lỗi ASR; WER 9,1%, CER 3,9%, model vẫn `fast`. Bốn SKU từng miss S008-2, S061-1, S026-2, S063-3 đều đạt trong lần chạy mới. 126 test liên quan pass, gồm đối chứng không sửa “máy phát điện”, số lõi khác và bare RunLite. Đây là regression set đã dùng để điều chỉnh, không phải holdout/private; bộ 20 mẫu không chứa hai case có nhãn order_id/phone, nên không dùng kết quả này để khẳng định chất lượng hai slot đó hoặc khả năng tổng quát hóa.
+
+Sau sửa hybrid logic, chọn ngẫu nhiên 30 file rồi giữ nguyên 30 ID để xác minh hai guard cuối. Lần đầu đạt 75/89 (84,3%); phiên bản cuối tại `outputs/asr-rand30-hybridlogic-final-workers4-20261114/` đạt 76/89 (85,4%), 30/30 hoàn tất, 0 lỗi xử lý, WER 10,9%, CER 4,7%, wall time 675 giây với 4 worker và model fast. 14 file trùng bộ 50 trước đạt 34/45 → 37/45; không so trực tiếp hai tập khác nhau để khẳng định mức tăng toàn hệ thống. Quote mapping được dùng ở 12/30 file, còn 6/30 file có quote không quy về nguồn; không có model/JSON failure. SĐT S081-1 và size cũ/mới S065-1 đã đúng; còn 13 slot-case lỗi, gồm 4 SKU và GT warranty_months=0 bất đồng contract. Chi tiết, giới hạn scorer và paired comparison ở `analysis.md`/`analysis.json` cùng thư mục. Các bộ test tích hợp ban đầu 154 test pass; 60 test chịu ảnh hưởng pass sau guard cuối, không phải full-suite verification.
+
+Guard cụm số sau diarization chuẩn hóa PHONE đầy đủ bằng parser/vault chung trước khi xét fragment: dạng số nhóm gạch nối/dấu chấm, +84/0084 và đọc từng chữ số không bị đổi thành PRIVATE chỉ vì có 3 nhóm. Fragment thiếu chữ số vẫn PRIVATE, không nối qua speaker turns; số group tiền đầy đủ và phủ định sau tiền vẫn giữ cho ITN. Fallback bổ sung budget giới hạn có dấu phẩy, promo hết hạn ISO có cue, phí đổi miễn phí=0, quan hệ size cũ→mới, stock theo màu và chuyển khoản gần âm có context; không coi “đổi sai 7 ngày” là size=7. Tiền grouped sau “đơn từ/trên” chỉ hỗ trợ ngưỡng freeship khi có bằng chứng miễn phí giao/ship, không tự thêm magnitude cho `cao hơn 310` hay `4 triệu 890`.
+
+Tổng hợp recording hoàn toàn bằng code: `prepare_recording` nối occurrences có source theo chronology; `perception/entities.py` khôi phục token đúng loại chỉ cho trusted-local hypothesis, rồi gom per-turn entities bằng stable type-sensitive deduplication. Không có LLM call tổng hợp recording, không ghi đè giá trị khác nhau bằng “giá trị cuối cùng”. Public perception/text vẫn giữ token; token sai loại, không tồn tại hoặc unresolved không trở thành trusted entity.
+
+AudioPipeline trả hai projection từ cùng kết quả, không extract lại: `response` đã che PII dành cho HTTP/UI; `hypothesis` có raw transcript và entity đã resolve đúng loại (SĐT, địa chỉ, tên, email, social IDs; ID/bank chỉ qua slot typed tường minh), chỉ dùng local được cấp quyền. Không tự ghi file hay đọc reference. Voice realtime, import memory và các adapter tương tác audio bên dưới chỉ là thiết kế mở rộng.
 
 ### 3.1. Preparation theo nguồn và phần dùng chung
 
@@ -119,6 +137,8 @@ Runtime không đọc catalog hay fuzzy-match; khớp toàn span có boundary, t
 Chuỗi chữ số tường minh phải khớp target canonical khi source có chữ số; model không khớp
 được giữ nguyên. Rules không dùng giá, ground truth, hay đáp án benchmark và không khôi phục
 mọi lỗi ASR hoặc thông tin bị mất. ITN nghiệp vụ nằm sau nhánh text dùng để đo.
+
+Pattern phát âm hỗ trợ lệch nguyên âm, khoảng trắng và gạch nối trong cả cụm Urban Classic. “A rô/arrow” chỉ chuẩn hóa thành RO khi có brand hoặc số lõi theo sau, không tự thêm Karofi; “chín/chính lõi” chỉ chuẩn hóa 9 lõi trong cụm brand Karofi đầy đủ, không đổi các số lõi khác. “Máy phát” chỉ được hiểu là máy hâm sữa Fatz khi cùng clause có cả cue bình sữa/loại bình và nhiệt/tự ngắt; cụm “máy phát điện” và ngữ cảnh thiếu bằng chứng giữ nguyên. Lookahead ngữ cảnh không bị nuốt vào span thay thế; regex vẫn chạy một lượt, không cascade. Những trường hợp còn mơ hồ tiếp tục qua shortlist + LLM.
 
 ### 3.2. Giữ bốn biểu diễn, đừng dùng một string cho mọi việc
 
@@ -185,6 +205,24 @@ flowchart TD
 ```
 
 Sơ đồ là **lượt chat mới được phép chạy AI**; replay/owner conflict có thể kết thúc trước Perceive/graph. `perceive_only=True` gọi pipeline rồi trả `PerceptionResult`, không vào graph. `run_eval.py` bỏ qua HTTP/UI và ASR nhưng **không bỏ normalize/Perceive**, vì chúng nằm trong lời gọi runtime.
+
+#### Chat Zalo/Facebook: normalize text gõ tay
+
+`zalo_oa`, `chat_fanpage` và các kênh text khác đi qua cùng `normalize.py`; không nhân bản luật theo kênh. `channel` là metadata vận chuyển, không phải cách phân biệt text với audio.
+
+| Tin nhắn | Canonical view |
+|---|---|
+| `shop còn sp ko? ib e giá bn nhé` | `shop còn sản phẩm không? nhắn tin em giá bao nhiêu nhé` |
+| `e mún mua sp, ngan sach toi da 5trieu` | `em muốn mua sản phẩm, ngân sách tối đa 5 triệu` |
+| `hỏi ck; thanh toán ck` | `hỏi chồng; thanh toán chuyển khoản` |
+
+- Chỉ mở rộng viết tắt rõ nghĩa hoặc có cue: `k mua` → “không mua”, `giá 500k` → “giá 500 nghìn”; giữ `k`, `ck`, `bh`, `bn` đứng riêng và `TV 4K`. Không tự phục hồi dấu toàn câu.
+- Giữ URL, handle/hashtag, inline code, token PII, mã có label và chuỗi model/SKU. Không sửa dấu của tên dạng `Bao Hanh` theo cụm từ nghiệp vụ.
+- Runtime che PII **trước** normalize: nhận địa chỉ có label `dc:`, `đc:`, `đ/c:`, `dia chi:` và SĐT digits có nhiều khoảng trắng. `dc ko?` không bị hiểu thành địa chỉ. Raw PII không được đưa vào prompt.
+- LLM vẫn thấy safe source và canonical view. Code tạo draft từ cả hai view; draft/quote canonical chỉ được nhận khi mapping local khôi phục được evidence nguồn. `source_text` cuối cùng là span trong tin nhắn safe ban đầu; số tiền/thời lượng vẫn phải khớp giá trị có đơn vị trong nguồn.
+- Không thêm lượt gọi LLM để normalize. Adapter `source="audio"` không chạy từ điển chat; normalize này không triển khai transport voice realtime.
+
+Regression: `tests/test_chat_normalize.py` kiểm phủ định, viết tắt mơ hồ, số tiền, mã/Unicode/PII và đường runtime của hai kênh; contract evidence được kiểm thêm trong `tests/test_perception.py`.
 
 ### 3.5. Bên trong pipeline block: source quyết định preparation, không quyết định graph
 
@@ -335,7 +373,7 @@ Working memory cập nhật theo lượt để hỗ trợ bàn giao giữa cuộ
 | [Audio service](src/ecommerce_callcenter_agent/audio/pipeline.py) | Decode/ASR → sửa tên/mã → PII/ITN → core extraction → hai projection | Upload và runner dùng cùng correction/extraction; text WER lấy trước ITN |
 | [Audio contracts](src/ecommerce_callcenter_agent/audio/contracts.py) | `AudioMetadata`, `AudioResponse`, `AudioProcessingResult`, `ASRHypothesis` | Hypothesis text sau bước 1 + entities sau ITN chỉ trusted-local; API chỉ serialize response |
 | [Runtime](src/ecommerce_callcenter_agent/agent/runtime.py) | Mask input → pipeline block chat → graph; `perceive_only=True` vẫn độc lập | Giữ owner/replay và customer facts guardrail |
-| [Perception pipeline](src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current message; `prepare_and_perceive` dispatch chat/audio | Cùng core extract, không double-extract và không coi recording là lượt khách |
+| [Perception pipeline](src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current + 3 prior state turns; `prepare_recording` batch nhiều turn | Cùng core/guardrail, không double-extract và không coi recording là lượt khách |
 | [Normalizers](src/ecommerce_callcenter_agent/perception/audio_text.py) | Chat: `normalize.py`; audio: `audio_text.py` + `numbers.py` | Rule/parser local, giữ source evidence khác canonical view |
 | [Extractor](src/ecommerce_callcenter_agent/perception/extract.py) | Instruction theo context, cùng client/schema/validation | Chỉ recording được giữ giá/SKU/promo quan sát; không nới guard chat |
 | [Runners](scripts/run_asr_eval.py), [Agent runner](run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
@@ -660,3 +698,5 @@ Recording lịch sử có:
 - Scalar đúng một phần tử của GT list vẫn nhận **0%** trong bản gốc: xác nhận lệch implementation ở mục 9.
 
 Các số fixture trên chỉ kiểm chứng scorer, không phải benchmark ≥20 file. Implementation upload đã được smoke riêng trên WAV tổng hợp có sẵn `S001-1`: Whisper small CPU INT8 → preparation → LLM thật → HTTP 200; nhận đúng budget 5.000.000 VND. Lần chạy quan sát audio 107,83 giây, ASR 61,07 giây, preparation/extraction 7,05 giây, toàn pipeline 68,89 giây; đây là một smoke, không phải p95 hay chất lượng toàn corpus. File hỏng và PCM im lặng bị từ chối; chưa có điểm WER/CER/Entity Accuracy trên bộ audio đầy đủ.
+
+Kiểm chứng normalize chat: 124 test liên quan pass (chat normalization, perception/hybrid extraction, identity/PII, audio/speech và agent loop). Smoke `AgentRuntime.run(..., perceive_only=True)` với `LLMClient`, model `fast`, trên ba tin nhắn tổng hợp qua `zalo_oa`/`chat_fanpage`: nhận ngân sách 5.000.000 và 500.000 VND, size `M`, giữ mã `SKU-SP-01`; mọi evidence đều là span nguồn gốc. Đây là smoke preparation/extraction, không phải benchmark chất lượng toàn bộ chat hoặc phản hồi sales graph.

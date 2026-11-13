@@ -21,6 +21,9 @@ AUDIO_ERRORS = {
     "audio_too_long": "Audio vượt giới hạn thời lượng của backend.",
     "no_speech": "Không nhận dạng được lời nói trong audio.",
     "asr_unavailable": "Model ASR local chưa sẵn sàng. Kiểm tra cài đặt và model ở backend.",
+    "diarization_unavailable": "Model tách người nói chưa sẵn sàng. Chạy script tải model ở backend.",
+    "diarization_failed": "Không thể phân tách người nói trong tệp này.",
+    "alignment_failed": "Không thể căn chỉnh lời nói với người nói.",
     "audio_processing_failed": "Không hoàn tất được xử lý transcript hoặc trích xuất.",
     "audio_timeout": "Xử lý audio vượt thời gian cho phép.",
 }
@@ -38,12 +41,29 @@ def _result_panel(result: ApiResult | None) -> None:
     else:
         st.success("Đã nhận dạng và trích xuất. Không chạy sales graph hoặc ghi memory.")
         timing = result.data["timing"]
-        st.caption(f"ASR {timing['asr_seconds']:.2f}s · toàn pipeline {timing['total_seconds']:.2f}s")
-    transcript, normalized, entities, uncertainties = st.tabs(["Transcript", "Chuẩn hoá / ITN", "Thực thể", "Điểm chưa rõ"])
+        st.caption(
+            f"ASR {timing['asr_seconds']:.2f}s · "
+            f"tách người nói {timing['diarization_seconds']:.2f}s · "
+            f"toàn pipeline {timing['total_seconds']:.2f}s")
+    transcript, turns, normalized, entities, uncertainties = st.tabs(
+        ["Transcript", "Lượt thoại", "Chuẩn hoá / ITN", "Thực thể", "Điểm chưa rõ"])
     data = result.data if result is not None and result.ok else None
     with transcript:
-        st.caption("Bản chép lời đã bảo vệ thông tin cá nhân; chưa tự tách người nói.")
+        st.caption("Bản chép lời đã bảo vệ thông tin cá nhân. Speaker ID không xác minh vai trò khách/nhân viên.")
         st.write(data["text"] if data else "Chưa có dữ liệu.")
+    with turns:
+        st.caption("Các lượt theo thời gian. Vai trò chưa xác minh được giữ là unknown; không suy ra từ thứ tự nói.")
+        if data:
+            for turn in data["turns"]:
+                with st.container(border=True):
+                    st.caption(
+                        f"{turn['start']:.2f}–{turn['end']:.2f}s · "
+                        f"{turn['speaker_id']} · {turn['role']} · {turn['turn_id']}")
+                    st.write(turn["text"])
+                    with st.expander("Thực thể và điểm chưa rõ của lượt"):
+                        st.json(turn["perception"])
+        else:
+            st.write("Chưa có dữ liệu.")
     with normalized:
         st.caption("Hậu xử lý hệ thống dùng chung cho extraction và hypothesis ASR; khi chấm mới normalize theo rule benchmark.")
         st.write(data["normalized_text"] if data else "Chưa có dữ liệu.")
@@ -65,7 +85,7 @@ def _result_panel(result: ApiResult | None) -> None:
 
 def render(client: ApiClient, enabled: bool) -> None:
     page_header("Ghi âm", "Phân tích ghi âm offline · không tự chạy agent, công cụ nghiệp vụ hoặc ghi memory.", "API" if enabled else "CHỈ XEM")
-    st.caption("ASR local + xử lý transcript và trích xuất. Recording có thể gồm cả nhân viên và khách; chưa có diarization. Giới hạn tải lên 10 MiB.")
+    st.caption("ASR local + tách người nói + trích xuất theo nhóm lượt thoại. Giới hạn tải lên 10 MiB.")
     left, right = st.columns([1, 1.25], gap="large")
     with left:
         with st.container(border=True, key="audio-upload"):

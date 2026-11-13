@@ -17,10 +17,10 @@ router = APIRouter()
     response_model=AudioResponse,
     summary="Offline recording: local ASR and structured perception",
     description=("Accepts one multipart audio file and JSON metadata (recording_id, channel, "
-                 "call_date). Returns PII-safe transcript, normalized text, observed entities "
-                 "and measured timing. Does not run the sales graph, commerce tools or memory. "
-                 "No diarization or realtime voice. Raw local evaluation predictions are not "
-                 "exposed over HTTP."),
+                 "call_date). Returns PII-safe transcript, diarized turns, observed entities "
+                 "from batched extraction, and measured timing. Does not run the sales graph, "
+                 "commerce tools or memory. Speaker IDs do not establish customer/staff roles. "
+                 "Raw local evaluation predictions are not exposed over HTTP."),
     responses={status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)},
 )
 async def post_audio(request: Request,
@@ -49,6 +49,10 @@ async def post_audio(request: Request,
                 "audio_too_long": (413, "Audio vượt giới hạn thời lượng."),
                 "no_speech": (422, "Không nhận dạng được lời nói trong audio."),
                 "asr_unavailable": (503, "Model ASR local chưa sẵn sàng hoặc nhận dạng thất bại."),
+                "diarization_unavailable": (
+                    503, "Diarization chưa sẵn sàng. Cài extra và chạy scripts/download_diarization_models.py."),
+                "diarization_failed": (503, "Không thể phân tách người nói trong audio."),
+                "alignment_failed": (503, "Không thể căn chỉnh transcript với người nói."),
             }
             status, message = failures.get(error.code, (503, "Không thể nhận dạng audio."))
             raise ApiError(status, error.code, message) from None
