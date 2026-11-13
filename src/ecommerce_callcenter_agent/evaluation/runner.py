@@ -29,6 +29,9 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
+    SemanticPreconditionError, semantic_required,
+)
 from ecommerce_callcenter_agent.evaluation.scenarios import (
     CallPlan, ScenarioPlan, load_scenarios,
 )
@@ -114,6 +117,9 @@ class ScenarioRunner:
         # would read an empty profile and report a memory failure that never happened.
         self._customer_ref: str | None = None
         self._rejections = None
+        #: Every scenario's store, so the run can be asked afterwards what
+        #: its semantic queues ended up holding.
+        self._stores: list = []
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
         if self.config.annotator is None:
@@ -207,6 +213,13 @@ class ScenarioRunner:
             return
         gateway = getattr(services.semantic, "_gateway", None)
         if gateway is None:
+            if semantic_required():
+                # The switch was set, so this run claims to measure semantic memory.
+                # Continuing would produce numbers indistinguishable from a run that had
+                # it, which is the failure this invariant exists to prevent.
+                raise SemanticPreconditionError(
+                    "semantic memory is required but no gateway is attached; refusing "
+                    "to continue a run that would report success without it")
             return
         try:
             from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
@@ -227,6 +240,8 @@ class ScenarioRunner:
                 f"Refusing reused evaluation memory: {path}; choose a new output directory")
         store = SqliteMemoryStore(path)
         store.migrate()
+        # Kept so postflight can count what the queues ended up holding.
+        self._stores.append(store)
         # A Mem0 namespace per run, arm and scenario. Separate SQLite files do not stop a
         # vector search from reaching another arm's memories, and a cross-arm hit would
         # read as a memory effect rather than as a leak.

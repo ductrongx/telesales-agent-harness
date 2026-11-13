@@ -14,6 +14,9 @@ services:
       MEM0_SERVICE_TOKEN: ${MEM0_SERVICE_TOKEN:?set MEM0_SERVICE_TOKEN}
       MEM0_EMBED_MODEL: ${MEM0_EMBED_MODEL:-text-embedding-3-small}
       MEM0_COLLECTION: ${MEM0_COLLECTION:-callcenter_semantic}
+      # Belt and braces: app.py sets this before importing mem0, and the
+      # environment says so too, so a future entrypoint cannot lose it.
+      MEM0_TELEMETRY: "False"
     volumes:
       # The one mount: the vector store. No source, no host paths beyond this.
       - mem0-data:/data
