@@ -131,6 +131,15 @@ def numeric_values(text: str) -> set[int]:
     return {_amount(match.group()) for match in _MONEY_RE.finditer(text)}
 
 
+def _carries_currency(token: str) -> bool:
+    """Did the speaker attach a money unit to this figure?
+
+    ``_MONEY_RE`` also matches a bare grouped number such as ``1.234.567``, which reads the
+    same as an order reference. Only a token carrying a unit word is money on its face.
+    """
+    return bool(re.search(r"[a-z]", normalize(token)))
+
+
 def _number_words(text: str) -> str:
     # Agent wording commonly uses these small quantities; do not rewrite evidence itself.
     words = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5, "sau": 6,
@@ -157,18 +166,32 @@ def extract_claims(text: str) -> list[dict]:
         # Bind each amount to its nearest price/fee expression, not to every number nearby.
         for match in _MONEY_RE.finditer(clause):
             left = normalize(clause[:match.start()])
-            cues = list(re.finditer(r"\b(?:gia niem yet|gia goc|gia list|gia ban|tri gia|giam gia|"
+            cues = list(re.finditer(r"\b(?:gia niem yet|gia goc|gia list|gia cu|gia hom truoc|"
+                                   r"gia truoc do|gia truoc|gia ban|tri gia|giam gia|"
                                    r"giam|gia|phi doi(?: size)?|chi phi doi|phi giao|ngan sach|bao hanh)\b", left))
             if not cues:
                 continue
             cue = cues[-1].group()
-            if len(left) - cues[-1].end() > 45:
+            # Distance is a proxy for "this cue governs this amount", and a crude one. A
+            # polite clause -- "Giá máy lọc không khí mà chị hỏi trước đó vẫn giữ nguyên
+            # là 5.200.000 đồng" -- puts 57 characters between them and is still one price
+            # statement; binding by character count made politeness itself hide the figure
+            # from the grader. What separates the two cases is the currency unit: an amount
+            # that says "đồng" is money whatever stands in front of it, and the clause
+            # boundary plus the nearest-cue rule already decide which price it is. A bare
+            # grouped number could be an order id, so that one keeps the distance bound.
+            if not _carries_currency(match.group()) and len(left) - cues[-1].end() > 45:
                 continue
             value = _amount(match.group())
             if re.search(r"khong phai|khong dung", left):
                 continue
             if cue in {"gia niem yet", "gia goc", "gia list"}:
                 add("list_price_vnd", value)
+            elif cue in {"gia cu", "gia truoc", "gia truoc do", "gia hom truoc"}:
+                # What was quoted on another day is evidence of that call, not an assertion
+                # about today. Grading it against today's truth would punish an accurate
+                # recollection, and today's figure still has to come from a pricing tool.
+                add("previous_price_vnd", value)
             elif cue in {"gia", "gia ban"}:
                 add("price_vnd", value)
             elif cue.startswith("phi doi") or cue == "chi phi doi":
