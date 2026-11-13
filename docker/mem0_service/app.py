@@ -23,6 +23,22 @@ Security posture, deliberately narrow:
 from __future__ import annotations
 
 import os
+
+# Before anything imports mem0, and for two reasons at once.
+#
+# Privacy: mem0 ships PostHog analytics switched on. This service holds real customer
+# memories; it must not phone home about them. The Windows side had this switch thrown
+# and the container did not, which is the kind of gap a second deployment surface
+# quietly creates.
+#
+# Correctness: with telemetry on, every Memory instance also opens a *second* embedded
+# Qdrant at one fixed path. Embedded Qdrant allows a single client per directory, so the
+# second collection this service opened failed with "already accessed by another
+# instance" -- and the evaluation that triggered it recorded eleven unconfirmed writes.
+os.environ.setdefault("MEM0_TELEMETRY", "False")
+if os.environ.get("MEM0_TELEMETRY", "").lower() not in ("false", "0", "no"):
+    os.environ["MEM0_TELEMETRY"] = "False"
+
 import re
 from typing import Any, Literal
 

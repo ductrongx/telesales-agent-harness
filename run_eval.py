@@ -37,9 +37,32 @@ if _SRC not in sys.path:
 from ecommerce_callcenter_agent.evaluation.runner import (
     BASELINE, FULL, RunConfig, ScenarioRunner, TurnProgress,
 )
+from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
+    PRECONDITION_FAILED, SemanticPreconditionError, SemanticReport, postflight,
+    preflight, provenance, semantic_required, verdict,
+)
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 
+
+
+#: Every scenario store the run opened, so postflight can count what its semantic queues
+#: ended up holding. Module level because the manifest is assembled outside ``run_both``.
+_RUNNER_STORES: list = []
+
+
+def _probe_services(args):
+    """Build services the way the run will, to prove the gateway before any turn.
+
+    A throwaway in-memory store: the point is the gateway, and creating one of the real
+    scenario databases here would make the run refuse its own output directory.
+    """
+    from ecommerce_callcenter_agent.agent.memory import MemoryServices
+    from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+
+    store = SqliteMemoryStore(":memory:")
+    store.migrate()
+    return MemoryServices.with_mem0(store, collection="preflight_probe")
 
 
 async def run_both(args) -> dict[str, Any]:
@@ -99,8 +122,10 @@ async def run_both(args) -> dict[str, Any]:
                     model=args.model, with_memory=with_memory,
                     db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
                     on_progress=on_progress, crm_fixtures=True)
-                result = await ScenarioRunner(config, run_id=args.run_id).run(
-                    args.scenarios, out / f"{name}.jsonl")
+                runner = ScenarioRunner(config, run_id=args.run_id)
+                result = await runner.run(args.scenarios, out / f"{name}.jsonl")
+                runner_stores = runner._stores
+            _RUNNER_STORES.extend(runner_stores)
             runs[name] = {
                 "trace": str(result.trace_path), "rows": result.rows,
                 "scenarios": result.scenarios, "turns_failed": result.turns_failed,
@@ -193,7 +218,16 @@ def main(argv=None) -> int:
             "Call brief timing measures separate brief construction, not full identity-to-UI latency.",
         ],
     }
+    # Declared before the try so a precondition failure still reports a semantic block,
+    # rather than crashing while assembling the manifest that explains it.
+    semantic = SemanticReport(required=semantic_required())
     try:
+        # Before the first turn: the code is the code, and the gateway authenticates.
+        # Both are checked by building them, because the switch being set is exactly
+        # what the run that measured nothing already had.
+        manifest["conditions"].update(provenance())
+        semantic = preflight(lambda: _probe_services(args),
+                             arms=list(args.configs))
         manifest["runs"] = asyncio.run(run_both(args))
         errors = []
         for name, info in manifest["runs"].items():
@@ -205,8 +239,16 @@ def main(argv=None) -> int:
         if errors:
             raise ValueError("; ".join(errors))
         manifest["status"] = "completed"
+    except SemanticPreconditionError as error:
+        # Distinct from a crash: the turns never ran, and the reason is a precondition
+        # this run could not honour rather than a failure inside it.
+        manifest["status"] = PRECONDITION_FAILED
+        manifest["error"] = str(error)
     except Exception as error:
         manifest["error"] = f"{type(error).__name__}: {error}"
+    manifest["conditions"]["semantic_memory"].update(
+        postflight(_RUNNER_STORES, semantic).as_dict())
+    manifest["status"] = verdict(semantic, manifest["status"])
     (out / "run.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     if manifest["status"] != "completed":
