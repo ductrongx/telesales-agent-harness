@@ -1,0 +1,102 @@
+{
+  "S015-2": {
+    "text": "khi gọi lại vụ chọn nội chiên cho gia đình lần trước em nói không xem được nội dung hai cuộc gọi cũ giờ em giúp chị xử lý tiếp được không đừng bắt chị khai lại từ đầu nha dạ được chị vi em xin lỗi vì chưa xác minh được số người trong nhà và ngân sách chị đã trao đổi trước đó để chị khỏi phải nói lại từ đầu em chuyển chị qua nhân viên hỗ trợ trực tiếp nha",
+    "entities": {
+      "blocker": "khong muon lap lai",
+      "sku": "SKU-AF-6L"
+    },
+    "turns": []
+  },
+  "S016-2": {
+    "text": "anh gọi lại hỏi tình trạng đổi đôi dùn lai bên kho đã nhận và kiểm tra đôi cũ chưa dự kiến khi nào gửi đôi sai bốn mươi hai màu đen cho anh anh ơi hiện sớp chưa xác minh được kho đã nhận và kiểm tra đôi cũ chưa thời gian gửi đôi sai bốn mươi hai màu đen cũng chưa có thông tin xác nhận anh đã được đơn vị vận chuyển đến lấy dày chưa chưa em ạ bên vận chuyển chưa đến lấy và cũng chưa liên hệ với anh em kiểm tra giúp anh lịch lấy đôi cũ được không em chưa xác minh được lịch lấy riêng của bên vận chuyển theo chính sách thời gian lấy là một đến hai ngày làm việc từ lúc tiếp nhận ngày mười sáu chủ nhật không tính nên hàng dự kiến là hết thứ hai ngày mười chín tháng mười ạ vậy anh chờ đến hết thứ hai nếu vẫn chưa có ai đến lấy thì anh gọi lại hotline để xử lý tiếp đúng không em dạ đúng anh nếu đến hết thứ hai ngày mười chín tháng mười bên vận chuyển vẫn chưa đến lấy anh gọi lại hotline để bên em tiếp nhận và kiểm tra hướng xử lý tiếp nhét vâng anh sẽ chờ hết thứ hai nếu chưa được lấy thì anh gọi lại hotline để nhờ kiểm tra tiếp dạ em ghi nhận rồi ạ chúc anh một ngày tốt lạnh",
+    "entities": {
+      "color": "den",
+      "size_old": 42,
+      "delivery_days": 4,
+      "sku": "SKU-MB-PUMP1"
+    },
+    "turns": []
+  },
+  "S064-1": {
+    "text": "em ơi chị xem bản chính sách cụ ghi đổi trong mười bốn ngày mà hôm trước bên mình báo đơn chị chỉ được bảy ngày chính sách nào áp dụng cho đơn chị nhận ngày mười sáu tháng mười về em dạ đơn hai capro của chị tạo ngày mười bốn tháng mười sau ngày một tháng mười nên áp dụng chính sách mới đổi trả trong vòng bảy ngày kể từ ngày nhận hàng chính sách cụ mười bốn ngày chỉ áp dụng cho đơn tạo trước ngày một tháng mười dạ dạy chị hiểu đơn tạo ngày mười bốn tháng mười nên áp dụng hàng bảy ngày nhưng ngày mười chín chị đã gọi hỏi đổi sai khi còn hạn bên mình nói chuyển nhân viên kiểm tra cuộc gọi đó có được tính là chị yêu cầu đổi đúng hạn không em dạ cuộc gọi ngày mười chín tháng mười của chị là trong hàng bảy ngày nhưng em chưa xác minh được lúc đó nhân viên đã tạo yêu cầu đổi chính thức chưa em chuyển chị qua nhân viên kiểm tra ghi nhận của cuộc gọi và xác nhận giúp chị nhé",
+    "entities": {
+      "return_days": 7,
+      "sku": "SKU-AP-FLT-P"
+    },
+    "turns": []
+  },
+  "S065-1": {
+    "text": "anh gọi lại về áo winbridge nhận ngày mười hai tháng mười muốn đổi sai em sang eo giữ nguyên màu lần trước chưa tra được đơn giờ đã qua bảy ngày bên mình còn hỗ trợ đổi không anh dạ anh sơn áo nhận ngày mười hai tháng mười nay đã hai mươi bảy tháng mười nên quá hạn đổi sai bảy ngày rồi anh em chuyển anh qua nhân viên để ra xót trường hợp này và tư vấn hướng xử lý phù hợp nha",
+    "entities": {
+      "return_days": 7,
+      "sku": "SKU-JK-WND"
+    },
+    "turns": []
+  },
+  "S057-3": {
+    "text": "alo em chị gọi lại hỏi máy lọc không khí epipro hôm nay chương trình mười một tháng mười một đã có hiệu lực chưa em kiểm tra giúp chị giá áp dụng con hàng và phí giao về hai bà trương nhé dạ chị thu chương trình hôm nay đang áp dụng giảm mười lăm phần trăm epipro còn sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng tồn kho ghi nhận còn tám máy giao về hai bà trương được miễn phí vì đơn trên hai triệu chị muốn đặt máy không ạ giá này trong mức chị tính giao hàng cũng miễn phí trước khi đặt em xác nhận giúp chị máy được bảo hành bao lâu và nếu có lỗi thì đổi trả thế nào nhé dạ epipro báo hành hai mươi bốn tháng nếu lỗi kỹ thuật do nhà sản xuất và được trung tâm báo hành xác nhận máy được đổi mới một đổi một trong ba mươi ngày sau thời hạn đó áp dụng báo hành chỉ nhé vậy chị chốt một máy epipro giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng giao về hai mươi bảy bạch máy nhé em tạo đơn giúp chị rồi cho chị chọn hình cực thanh toán với dạ em sẽ tạo đơn một máy epipro giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng giao miễn phí về hai mươi bảy bạch máy dự kiến một đến hai ngày làm việc chỉ chọn cod miễn phí thu hộ hay thanh toán online bằng chuyển khoảng mô mô gia lô bay hoặc thể chị chọn cod miễn phí thu hộ nhé em em tạo đơn giúp chị dạ em đã ghi nhận đơn một máy epipro giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng giao miễn phí về hai mươi bảy bạch máy thanh toán cod đơn cod trên hai triệu cần nhân viên gọi xác nhận trước khi giao nội thanh hà nội dự kiến giao trong một đến hai ngày làm việc à vâng chị nắm rồi chị chờ nhân viên gọi xác nhận đơn nhé em dạ em cảm ơn chị thu nha bên em sẽ gọi xác nhận đơn trước khi giao à",
+    "entities": {
+      "price_vnd": 6791500,
+      "promo_expiry": "2026-11-11",
+      "in_stock": true,
+      "min_free_ship_vnd": 2000000,
+      "exchange_fee_vnd": 0,
+      "warranty_months": 24,
+      "return_days": 30,
+      "delivery_days": 2,
+      "payment": "COD",
+      "blocker": "can can nhac them",
+      "sku": "SKU-SN-TRK"
+    },
+    "turns": []
+  },
+  "S024-1": {
+    "text": "dạ anh muốn hỏi xe đầy gấp gọn dòpac với xe kombisu gokan thì mẫu nào bình dùng có an toàn cho bé không em giá hai mẫu hiện giờ bao nhiêu ạ dạ dòpac giá ba triệu bốn trăm chín mươi nghìn gấp gọn một tay và chiều tải hai mươi hai ký kombisu gokan giá sáu triệu bảy trăm chín mươi nghìn dùng hai triệu và chiều tải mười lăm ký con có hỏi về đồ an toàn cho bé em xin chuyển máy cho nhân viên phụ trách từ vấn kỷ hơn nhanh",
+    "entities": {
+      "price_vnd": [
+        3490000,
+        6790000
+      ]
+    },
+    "turns": []
+  },
+  "S072-3": {
+    "text": "em ơi chị hỏi lại về máy spek tra ét một nhé bên mình đã xác minh được những vật liệu nào tiếp xúc với sữa có chứng nhận bpa free chưa em dạ chỉ nhung bên em vẫn chưa sát minh được cụ thể vật liệu nào tiếp xúc với sữa có chứng nhận bpa free em chuyển chỉ sang nhân viên kiểm tra rõ thông tin này nha chịu",
+    "entities": {
+      "sku": "SKU-MB-PUMP1"
+    },
+    "turns": []
+  },
+  "S028-1": {
+    "text": "chào em anh đã liên hệ hai lần rồi đây là lần thứ ba anh cần tư vấn sản phẩm mẹ và bé an toàn trong ngân sách tối đa ba trăm hai mươi ba nghìn sáu trăm tám mươi đồng em hỗ trợ thẳng giúp anh nhé em xin lỗi anh đã phải liên hệ nhiều lần em hỗ trợ thẳng nha anh cần bình sửa túi trữ sửa hay món nào khác cho mẹ và bé chứng nhận an toàn cụ thể hiện shop chưa xác minh anh đang cần bình sửa pi giôn ppssu dùng tích hai trăm bốn mươi mi li lít em kiểm tra giúp giá và thông tin an toàn của bình này nhé dạ bình sửa pi giôn ppssu dùng tích hai trăm bốn mươi mi li lít giá niêm íc hai trăm tám mươi chín nghìn đồng trong ngân sách an đưa shop chưa xác minh chứng nhận hay thông tin an toàn cụ thể của bình hiện chỉ có thông tin tên sản phẩm và chất liệu ppssu thôi anh giá thì phù hợp nhưng chỉ biết chất liệu ppssu thì chưa đủ để anh yên tâm em kiểm tra giúp thông tin từ nhà sản xuất vbpa và tiêu chuẩn an toàn tiếp xúc thực phẩm được không dạ shop chưa có thông tin đã xác minh từ nhà sản xuất vbpa hay tiêu chuẩn an toàn tiếp xúc thực phẩm của bình em chuyển anh xa nhân viên phụ trách để hỗ trợ kiểm tra trực tiếp nha",
+    "entities": {
+      "budget_vnd": 323680,
+      "price_vnd": 289000,
+      "blocker": "can can nhac them",
+      "sku": "SKU-MB-BOT"
+    },
+    "turns": []
+  },
+  "S028-2": {
+    "text": "chào em anh gọi lại lần thứ ba về bình sửa pison ppsu hai trăm bốn mươi mi li lít lần trước em nói chuyển nhân viên kiểm tra thông tin bpa và tiêu chuẩn an toàn có kết quả chưa dạ anh tu em xin lỗi hiện shop chưa sắc mình được kết quả kiểm tra bpa và tiêu chuẩn an toàn tiếp xúc thực phẩm em chuyển anh trực tiếp cho nhân viên phủ trách để kiểm tra tiếp nha",
+    "entities": {
+      "sku": "SKU-MB-BOT"
+    },
+    "turns": []
+  },
+  "S008-1": {
+    "text": "dạ anh đang tìm máy lọc nước cho gia đình em tư vấn giúp anh loài phù hợp với nguồn nước nhà anh được không dạ được anh nguồn nước nhà mình là nước máy thành phố hay nước diễn khoan có bị nhiễm phèn hoặc đá voi không anh dạ nhà anh dùng nước máy thành phố nhìn nước cũng bình thường anh không rõ có bị đá voi không em dạ nước máy thành phố thì máy u ép sân hào hoặc rơ ô carofi chính lõi đều phù hợp u ép giá ba triệu hai trăm chín mươi nghìn không cần điện và không thải nước rơ ô giá năm triệu chín trăm chín mươi nghìn anh dự trù ngân sách khoảng bao nhiêu để em chọn giúp mình ạ dạ anh dự trù khoảng bảy triệu bảy trăm mười sáu nghìn tám trăm trợ xuống giá máy rơ ô chính lõi đã gồm lắp đặt cho em dạ giá máy rơ ô carofi chính lõi là năm triệu chín trăm chín mươi nghìn phần lắp đặt có bao gồm hay không thì sóp chưa xác minh được em chuyển anh gặp nhân viên để xác nhận giúp mình nha",
+    "entities": {
+      "price_vnd": [
+        3290000,
+        5990000
+      ],
+      "budget_vnd": 7716800,
+      "sku": [
+        "SKU-WF-UF",
+        "SKU-WF-RO9"
+      ]
+    },
+    "turns": []
+  }
+}

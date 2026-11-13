@@ -1,0 +1,551 @@
+{
+  "total_customers": 62,
+  "total_journeys": 100,
+  "total_sessions": 260,
+  "total_turns": 1400,
+  "single_session_journeys": 10,
+  "multi_session_journeys": 90,
+  "by_channel": {
+    "facebook": 27,
+    "hotline": 198,
+    "zalo": 35
+  },
+  "by_scenario_type": {
+    "after_sales_exchange_or_complaint": {
+      "customers": 6,
+      "journeys": 6,
+      "sessions": 18,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 6,
+      "sessions_per_journey": {
+        "3": 6
+      }
+    },
+    "after_sales_policy_followup": {
+      "customers": 5,
+      "journeys": 5,
+      "sessions": 15,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 5,
+      "sessions_per_journey": {
+        "3": 5
+      }
+    },
+    "after_sales_trade_in_reconfirm": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "contradictory_prior_information": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "cross_channel_address_change": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "cross_channel_continuation": {
+      "customers": 3,
+      "journeys": 3,
+      "sessions": 9,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 3,
+      "sessions_per_journey": {
+        "3": 3
+      }
+    },
+    "cross_channel_offer_clarification": {
+      "customers": 5,
+      "journeys": 5,
+      "sessions": 15,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 5,
+      "sessions_per_journey": {
+        "3": 5
+      }
+    },
+    "deferred_purchase_ask_family": {
+      "customers": 13,
+      "journeys": 13,
+      "sessions": 39,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 13,
+      "sessions_per_journey": {
+        "3": 13
+      }
+    },
+    "expired_offer_challenge": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "future_promotion_nondisclosure": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "holiday_callback_date_normalization": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "immediate_purchase": {
+      "customers": 5,
+      "journeys": 5,
+      "sessions": 5,
+      "single_session_journeys": 5,
+      "multi_session_journeys": 0,
+      "sessions_per_journey": {
+        "1": 5
+      }
+    },
+    "impatient_changed_info": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "impatient_delivery_wait": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "impatient_inventory_followup": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "impatient_missing_callback": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "impatient_payment_limit": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "impatient_repeat_contact": {
+      "customers": 5,
+      "journeys": 5,
+      "sessions": 15,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 5,
+      "sessions_per_journey": {
+        "3": 5
+      }
+    },
+    "inventory_change_followup": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "legacy_order_policy_boundary": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "many_questions_no_purchase": {
+      "customers": 8,
+      "journeys": 10,
+      "sessions": 28,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 10,
+      "sessions_per_journey": {
+        "2": 2,
+        "3": 8
+      }
+    },
+    "medical_advice_boundary": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "multi_item_offer_comparison": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "multi_item_purchase": {
+      "customers": 2,
+      "journeys": 2,
+      "sessions": 3,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "1": 1,
+        "2": 1
+      }
+    },
+    "out_of_scope_transfer": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "out_of_stock_alternative": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 1,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 0,
+      "sessions_per_journey": {
+        "1": 1
+      }
+    },
+    "payment_policy_threshold": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "price_comparison": {
+      "customers": 11,
+      "journeys": 11,
+      "sessions": 30,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 11,
+      "sessions_per_journey": {
+        "2": 3,
+        "3": 8
+      }
+    },
+    "privacy_context_verification": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "privacy_deletion_request": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "promotion_exclusion_check": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "restricted_internal_information": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "retired_sku_successor_check": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 3,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "3": 1
+      }
+    },
+    "shared_phone_identity": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "shared_phone_identity_privacy": {
+      "customers": 2,
+      "journeys": 2,
+      "sessions": 6,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 2,
+      "sessions_per_journey": {
+        "3": 2
+      }
+    },
+    "trade_in_returning_customer": {
+      "customers": 1,
+      "journeys": 1,
+      "sessions": 2,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "2": 1
+      }
+    },
+    "unknown_out_of_document": {
+      "customers": 4,
+      "journeys": 4,
+      "sessions": 5,
+      "single_session_journeys": 3,
+      "multi_session_journeys": 1,
+      "sessions_per_journey": {
+        "1": 3,
+        "2": 1
+      }
+    },
+    "unsupported_product_fact": {
+      "customers": 4,
+      "journeys": 4,
+      "sessions": 8,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 4,
+      "sessions_per_journey": {
+        "2": 4
+      }
+    }
+  },
+  "by_persona": {
+    "hai_nguoi_chung_sdt": {
+      "customers": 3,
+      "journeys": 5,
+      "sessions": 14,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 5,
+      "sessions_per_journey": {
+        "2": 1,
+        "3": 4
+      }
+    },
+    "khach_da_kenh_fb_hotline": {
+      "customers": 3,
+      "journeys": 4,
+      "sessions": 9,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 3,
+      "sessions_per_journey": {
+        "1": 1,
+        "2": 1,
+        "3": 2
+      }
+    },
+    "khach_da_kenh_mau_thuan": {
+      "customers": 8,
+      "journeys": 8,
+      "sessions": 22,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 7,
+      "sessions_per_journey": {
+        "1": 1,
+        "3": 7
+      }
+    },
+    "khach_da_mua_doi_size": {
+      "customers": 7,
+      "journeys": 12,
+      "sessions": 36,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 12,
+      "sessions_per_journey": {
+        "3": 12
+      }
+    },
+    "khach_do_du_hoi_nguoi_nha": {
+      "customers": 14,
+      "journeys": 14,
+      "sessions": 40,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 13,
+      "sessions_per_journey": {
+        "1": 1,
+        "3": 13
+      }
+    },
+    "khach_goi_lan_3_het_kien_nhan": {
+      "customers": 10,
+      "journeys": 12,
+      "sessions": 36,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 12,
+      "sessions_per_journey": {
+        "3": 12
+      }
+    },
+    "khach_hoi_ngoai_tai_lieu": {
+      "customers": 8,
+      "journeys": 8,
+      "sessions": 15,
+      "single_session_journeys": 2,
+      "multi_session_journeys": 6,
+      "sessions_per_journey": {
+        "1": 2,
+        "2": 5,
+        "3": 1
+      }
+    },
+    "khach_hoi_nhieu_khong_mua": {
+      "customers": 10,
+      "journeys": 12,
+      "sessions": 31,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 11,
+      "sessions_per_journey": {
+        "1": 1,
+        "2": 3,
+        "3": 8
+      }
+    },
+    "khach_mua_nhieu_mon": {
+      "customers": 5,
+      "journeys": 5,
+      "sessions": 8,
+      "single_session_journeys": 2,
+      "multi_session_journeys": 3,
+      "sessions_per_journey": {
+        "1": 2,
+        "2": 3
+      }
+    },
+    "khach_ngoai_pham_vi_chuyen_may": {
+      "customers": 3,
+      "journeys": 3,
+      "sessions": 5,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 2,
+      "sessions_per_journey": {
+        "1": 1,
+        "2": 2
+      }
+    },
+    "khach_quay_lai_sau_8_thang": {
+      "customers": 1,
+      "journeys": 2,
+      "sessions": 5,
+      "single_session_journeys": 0,
+      "multi_session_journeys": 2,
+      "sessions_per_journey": {
+        "2": 1,
+        "3": 1
+      }
+    },
+    "khach_so_gia": {
+      "customers": 15,
+      "journeys": 15,
+      "sessions": 39,
+      "single_session_journeys": 1,
+      "multi_session_journeys": 14,
+      "sessions_per_journey": {
+        "1": 1,
+        "2": 4,
+        "3": 10
+      }
+    }
+  },
+  "sessions_per_customer": {
+    "2": 1,
+    "3": 30,
+    "4": 6,
+    "5": 6,
+    "6": 19
+  },
+  "sessions_per_journey": {
+    "1": 10,
+    "2": 20,
+    "3": 70
+  },
+  "turns_per_speaker": {
+    "A": 700,
+    "C": 700
+  }
+}

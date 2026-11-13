@@ -1,0 +1,31 @@
+{
+  "status": "completed",
+  "normalization": "Symmetric NFC/lowercase and representation-only Vietnamese number/code verbalization; read Latin letters in identifiable codes using fixed Vietnamese letter names, expand numeric calendar/time/unit notation, preserve relative dates and ordinary words, then remove punctuation and collapse whitespace. No business ITN, reference-derived substitutions, or lexical error repair.",
+  "postprocessing": "Step 1: canonical-name to pronunciation-regex patterns, matched against original text with whole-word boundaries; leftmost-longest nonoverlapping corrections only, no cascading. No catalog lookup or fuzzy matching. Step 2: monetary/phone/calendar ITN only for system perception, never WER/CER.",
+  "vad_filter": true,
+  "ground_truth": "D:\\Workspaces\\Personal\\SudoCode\\ecommerce-callcenter-agent\\dataset\\generated\\asr\\ground_truth.json",
+  "audio_dir": "D:\\Workspaces\\Personal\\SudoCode\\ecommerce-callcenter-agent\\dataset\\generated\\audio_zerotts\\cloned",
+  "corrections": "D:\\Workspaces\\Personal\\SudoCode\\ecommerce-callcenter-agent\\configs\\asr_product_patterns.json",
+  "call_date": "2026-10-15",
+  "ids": [
+    "S015-2",
+    "S016-2",
+    "S064-1",
+    "S065-1",
+    "S057-3",
+    "S024-1",
+    "S072-3",
+    "S028-1",
+    "S028-2",
+    "S008-1"
+  ],
+  "asr_model": "small",
+  "device": "cpu",
+  "compute_type": "int8",
+  "model": "fast",
+  "completed": 10,
+  "asr_completed": 10,
+  "failed": 0,
+  "errors": [],
+  "diarization": false
+}

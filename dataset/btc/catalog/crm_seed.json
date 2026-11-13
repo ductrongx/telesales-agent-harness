@@ -545,7 +545,127 @@
       "fb_id": null,
       "region": "trung",
       "orders": []
+    },
+    {
+      "customer_id": "C051",
+      "name": "Mai Anh",
+      "honorific": "chị",
+      "phone": "0997000051",
+      "zalo_id": "zalo_m2_c051",
+      "fb_id": "fb_m2_c051",
+      "region": "bac",
+      "orders": []
+    },
+    {
+      "customer_id": "C052",
+      "name": "Thiện",
+      "honorific": "anh",
+      "phone": "0997000052",
+      "zalo_id": "zalo_m2_c052",
+      "fb_id": "fb_m2_c052",
+      "region": "nam",
+      "orders": []
+    },
+    {
+      "customer_id": "C053",
+      "name": "Quang",
+      "honorific": "anh",
+      "phone": "0997000053",
+      "zalo_id": "zalo_m2_c053",
+      "fb_id": "fb_m2_c053",
+      "region": "bac",
+      "orders": []
+    },
+    {
+      "customer_id": "C054",
+      "name": "Hải",
+      "honorific": "anh",
+      "phone": "0997000054",
+      "zalo_id": "zalo_m2_c054",
+      "fb_id": "fb_m2_c054",
+      "region": "bac",
+      "orders": []
+    },
+    {
+      "customer_id": "C055",
+      "name": "Ngọc Anh",
+      "honorific": "chị",
+      "phone": "0997000055",
+      "zalo_id": "zalo_m2_c055",
+      "fb_id": "fb_m2_c055",
+      "region": "nam",
+      "orders": []
+    },
+    {
+      "customer_id": "C056",
+      "name": "Bình",
+      "honorific": "anh",
+      "phone": "0997000056",
+      "zalo_id": "zalo_m2_c056",
+      "fb_id": "fb_m2_c056",
+      "region": "nam",
+      "orders": []
+    },
+    {
+      "customer_id": "C057",
+      "name": "Thu Hà",
+      "honorific": "chị",
+      "phone": "0997000057",
+      "zalo_id": "zalo_m2_c057",
+      "fb_id": "fb_m2_c057",
+      "region": "trung",
+      "orders": []
+    },
+    {
+      "customer_id": "C058",
+      "name": "Hoàng",
+      "honorific": "anh",
+      "phone": "0997000058",
+      "zalo_id": "zalo_m2_c058",
+      "fb_id": "fb_m2_c058",
+      "region": "nam",
+      "orders": []
+    },
+    {
+      "customer_id": "C059",
+      "name": "Thanh Mai",
+      "honorific": "chị",
+      "phone": "0997000059",
+      "zalo_id": "zalo_m2_c059",
+      "fb_id": "fb_m2_c059",
+      "region": "nam",
+      "orders": []
+    },
+    {
+      "customer_id": "C060",
+      "name": "Đăng",
+      "honorific": "anh",
+      "phone": "0997000060",
+      "zalo_id": "zalo_m2_c060",
+      "fb_id": "fb_m2_c060",
+      "region": "bac",
+      "orders": []
+    },
+    {
+      "customer_id": "C061",
+      "name": "Khánh",
+      "honorific": "anh",
+      "phone": "0997000061",
+      "zalo_id": "zalo_m2_c061",
+      "fb_id": "fb_m2_c061",
+      "region": "trung",
+      "orders": []
+    },
+    {
+      "customer_id": "C062",
+      "name": "Bích Vân",
+      "honorific": "chị",
+      "phone": "0997000062",
+      "zalo_id": "zalo_m2_c062",
+      "fb_id": "fb_m2_c062",
+      "region": "nam",
+      "orders": []
     }
   ],
-  "notes": "customers[30..34] có lịch sử/đặc thù dùng cho ca khó: sessions cũ >6 tháng (TTL), đơn đang giao, 2 người chung SĐT"
+  "notes": "customers[30..34] có lịch sử/đặc thù dùng cho ca khó: sessions cũ >6 tháng (TTL), đơn đang giao, 2 người chung SĐT; C051–C062 là 12 khách hư cấu do nhóm bổ sung theo cho phép của người dùng để đáp ứng độ phủ M2, không phải dữ liệu BTC phát gốc. Giữ nguyên customers[0..49]."
 }

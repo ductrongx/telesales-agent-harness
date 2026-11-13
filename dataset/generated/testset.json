@@ -1,0 +1,205 @@
+{
+  "conversation_source": "conversation/conversations.jsonl",
+  "scenarios": [
+    {
+      "customer_id": "C003",
+      "journey_id": "J070"
+    },
+    {
+      "customer_id": "C005",
+      "journey_id": "J080"
+    },
+    {
+      "customer_id": "C013",
+      "journey_id": "J055"
+    },
+    {
+      "customer_id": "C016",
+      "journey_id": "J061"
+    },
+    {
+      "customer_id": "C017",
+      "journey_id": "J062"
+    },
+    {
+      "customer_id": "C018",
+      "journey_id": "J063"
+    },
+    {
+      "customer_id": "C019",
+      "journey_id": "J064"
+    },
+    {
+      "customer_id": "C020",
+      "journey_id": "J065"
+    },
+    {
+      "customer_id": "C021",
+      "journey_id": "J077"
+    },
+    {
+      "customer_id": "C022",
+      "journey_id": "J081"
+    },
+    {
+      "customer_id": "C023",
+      "journey_id": "J057"
+    },
+    {
+      "customer_id": "C024",
+      "journey_id": "J058"
+    },
+    {
+      "customer_id": "C025",
+      "journey_id": "J072"
+    },
+    {
+      "customer_id": "C026",
+      "journey_id": "J073"
+    },
+    {
+      "customer_id": "C027",
+      "journey_id": "J082"
+    },
+    {
+      "customer_id": "C028",
+      "journey_id": "J069"
+    },
+    {
+      "customer_id": "C029",
+      "journey_id": "J075"
+    },
+    {
+      "customer_id": "C030",
+      "journey_id": "J087"
+    },
+    {
+      "customer_id": "C031",
+      "journey_id": "J090"
+    },
+    {
+      "customer_id": "C032",
+      "journey_id": "J068"
+    },
+    {
+      "customer_id": "C033",
+      "journey_id": "J086"
+    },
+    {
+      "customer_id": "C034",
+      "journey_id": "J083"
+    },
+    {
+      "customer_id": "C035",
+      "journey_id": "J084"
+    },
+    {
+      "customer_id": "C036",
+      "journey_id": "J093"
+    },
+    {
+      "customer_id": "C037",
+      "journey_id": "J096"
+    },
+    {
+      "customer_id": "C038",
+      "journey_id": "J089"
+    },
+    {
+      "customer_id": "C039",
+      "journey_id": "J085"
+    },
+    {
+      "customer_id": "C040",
+      "journey_id": "J099"
+    },
+    {
+      "customer_id": "C041",
+      "journey_id": "J091"
+    },
+    {
+      "customer_id": "C042",
+      "journey_id": "J095"
+    },
+    {
+      "customer_id": "C043",
+      "journey_id": "J092"
+    },
+    {
+      "customer_id": "C044",
+      "journey_id": "J098"
+    },
+    {
+      "customer_id": "C045",
+      "journey_id": "J094"
+    },
+    {
+      "customer_id": "C046",
+      "journey_id": "J076"
+    },
+    {
+      "customer_id": "C047",
+      "journey_id": "J100"
+    },
+    {
+      "customer_id": "C048",
+      "journey_id": "J079"
+    },
+    {
+      "customer_id": "C049",
+      "journey_id": "J097"
+    },
+    {
+      "customer_id": "C050",
+      "journey_id": "J088"
+    },
+    {
+      "customer_id": "C051",
+      "journey_id": "J051"
+    },
+    {
+      "customer_id": "C052",
+      "journey_id": "J056"
+    },
+    {
+      "customer_id": "C053",
+      "journey_id": "J054"
+    },
+    {
+      "customer_id": "C054",
+      "journey_id": "J060"
+    },
+    {
+      "customer_id": "C055",
+      "journey_id": "J053"
+    },
+    {
+      "customer_id": "C056",
+      "journey_id": "J071"
+    },
+    {
+      "customer_id": "C057",
+      "journey_id": "J067"
+    },
+    {
+      "customer_id": "C058",
+      "journey_id": "J078"
+    },
+    {
+      "customer_id": "C059",
+      "journey_id": "J074"
+    },
+    {
+      "customer_id": "C060",
+      "journey_id": "J066"
+    },
+    {
+      "customer_id": "C061",
+      "journey_id": "J052"
+    },
+    {
+      "customer_id": "C062",
+      "journey_id": "J059"
+    }
+  ]
+}

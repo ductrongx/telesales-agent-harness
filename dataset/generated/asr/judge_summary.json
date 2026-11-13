@@ -1,0 +1,13 @@
+{
+  "rubric_version": "asr-spoken-v1",
+  "min_score": 4,
+  "total_sessions": 100,
+  "reviewed_sessions": 100,
+  "passed_sessions": 100,
+  "failed_sessions": [],
+  "unreviewed_sessions": [],
+  "stale_sessions": [],
+  "missing_sessions": [],
+  "average_score": 5.0,
+  "all_passed": true
+}

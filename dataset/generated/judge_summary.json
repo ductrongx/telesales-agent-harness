@@ -1,27 +1,10 @@
 {
   "min_score": 4,
-  "total_sessions": 120,
-  "reviewed_sessions": 120,
-  "passed_sessions": 104,
-  "failed_sessions": [
-    "S007-1",
-    "S015-1",
-    "S016-2",
-    "S016-3",
-    "S018-3",
-    "S019-2",
-    "S019-3",
-    "S023-2",
-    "S027-3",
-    "S029-1",
-    "S030-2",
-    "S032-1",
-    "S038-2",
-    "S040-1",
-    "S048-1",
-    "S050-1"
-  ],
+  "total_sessions": 260,
+  "reviewed_sessions": 260,
+  "passed_sessions": 260,
+  "failed_sessions": [],
   "unreviewed_sessions": [],
-  "average_score": 4.14,
-  "all_passed": false
+  "average_score": 4.49,
+  "all_passed": true
 }
