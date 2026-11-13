@@ -120,9 +120,14 @@ class LocalMem0Gateway:
     def open(cls, **kwargs: Any) -> LocalMem0Gateway:
         try:
             from mem0 import Memory
-        except ImportError as error:  # pragma: no cover - depends on the install extra
+        except ImportError as error:  # pragma: no cover - depends on the environment
+            # The cause is carried, not replaced. "mem0ai is not installed" and "the
+            # machine blocks qdrant's native gRPC extension" need different fixes, and
+            # flattening both into the first sends the reader to the wrong one.
             raise Mem0Unavailable(
-                "mem0ai is not installed; install the 'mem0' extra") from error
+                f"mem0 could not be imported ({type(error).__name__}: {error}); "
+                "install the 'mem0' extra, or check that its native dependencies are "
+                "permitted to load") from error
         if not os.environ.get("OPENAI_API_KEY"):
             raise Mem0Unavailable("Mem0 embedding needs OPENAI_API_KEY")
         return cls(Memory.from_config(mem0_config(**kwargs)))

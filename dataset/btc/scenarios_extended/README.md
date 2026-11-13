@@ -35,7 +35,7 @@ boundary.
 
 What the run must show: three revisions in `profile_fact` with exactly one active, two
 `supersede` entries in `memory_writes`, one row in `mem0_sync_ref` at `source_version` 3,
-and no mention of black or white in the fourth call's brief.
+and no mention of black or white in the answer.
 
 ## Conventions
 

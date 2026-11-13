@@ -1,6 +1,8 @@
 """The agent's side of the memory boundary: graph state in, memory calls out."""
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Protocol
@@ -22,6 +24,8 @@ from ecommerce_callcenter_agent.memory.semantic import (
 )
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore
+
+_log = logging.getLogger(__name__)
 
 _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
 _PRIVATE_TOOL_ARGUMENTS = frozenset({"customer_phone", "customer_name", "address"})
@@ -48,6 +52,37 @@ class MemoryServices:
     #: Semantic recall. Defaults to the backend that holds nothing, so an install without
     #: Mem0, and the ``baseline_no_memory`` arm, behave exactly as they did before.
     semantic: SemanticMemory = field(default_factory=NullSemanticMemory, repr=False)
+
+    @classmethod
+    def with_mem0(cls, store: MemoryStore, **kwargs) -> "MemoryServices":
+        """Services whose semantic recall reads live Mem0, or the null backend.
+
+        Opt-in through ``SUDO_MEM0_RUNTIME=1``. Default-off for one reason: an
+        evaluation arm that silently acquired a vector store would stop being comparable
+        with the runs beside it, and the difference would look like a memory effect.
+
+        A backend that cannot be built is reported and then declined. Degrading to the
+        null backend is the right behaviour -- the brief is complete without semantic
+        recall -- but doing it quietly would hide a misconfigured deployment behind an
+        agent that merely seems forgetful.
+        """
+        services = cls(store, **kwargs)
+        if os.environ.get("SUDO_MEM0_RUNTIME") != "1":
+            return services
+        try:
+            from ecommerce_callcenter_agent.memory.mem0_gateway import (
+                GatewaySemanticMemory, LocalMem0Gateway,
+            )
+            gateway = LocalMem0Gateway.open()
+        except Exception as error:  # noqa: BLE001 - the reason must reach a human
+            _log.warning("semantic recall unavailable, continuing without it: %s: %s",
+                         type(error).__name__, error)
+            services.last_error = f"mem0_runtime:{type(error).__name__}"
+            return services
+        # The outbox is passed so a recalled memory is cross-checked against SQL before
+        # it can reach a brief: Mem0's word alone is not enough to call one current.
+        services.semantic = GatewaySemanticMemory(gateway, services.semantic_queue)
+        return services
 
     @property
     def semantic_queue(self) -> SyncOutbox | None:

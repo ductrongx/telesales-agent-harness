@@ -16,6 +16,8 @@ cannot answer another's questions.
 """
 from __future__ import annotations
 
+import logging
+
 import json
 import time
 from dataclasses import dataclass, field
@@ -37,6 +39,8 @@ from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
 FULL = "full"
 BASELINE = "baseline_no_memory"
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -168,9 +172,34 @@ class ScenarioRunner:
                         scenario_id=plan.scenario_id, call_ref=call.call,
                         call_date=call.call_date.isoformat(), customer=customer, entries=entries)
                 await self._run_call(plan, call, runtime, services, writer, report)
+                # End of call, after every turn of it has committed. Never inside a turn:
+                # the drain makes a network round trip and the customer must not wait for
+                # it. Production runs the same work from the batch_worker CLI on a timer;
+                # here it runs at this boundary so an evaluation can measure a system in
+                # which semantic memory was actually synced between calls.
+                self._drain_semantic(services)
         finally:
             if services is not None:
                 services.store.close()
+
+    def _drain_semantic(self, services: MemoryServices | None) -> None:
+        """Sync queued memories to Mem0, if a backend is configured and reachable.
+
+        Silent and harmless when it is not: the queue simply keeps its jobs, which is the
+        state every evaluation so far has ended in. Never raises -- a background sync is
+        not worth failing a scenario over, and the queue's own counters say what happened.
+        """
+        if services is None or services.semantic_queue is None:
+            return
+        gateway = getattr(services.semantic, "_gateway", None)
+        if gateway is None:
+            return
+        try:
+            from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
+
+            BatchWorker(services.semantic_queue, gateway).drain()
+        except Exception:  # noqa: BLE001 - measured by the queue, never fatal here
+            _log.warning("semantic drain failed; jobs stay queued", exc_info=True)
 
     def _services(self, plan: ScenarioPlan) -> MemoryServices | None:
         """A fresh store per scenario, or none at all for the baseline."""
