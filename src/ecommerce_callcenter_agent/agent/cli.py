@@ -131,11 +131,14 @@ async def _inspect_command(console: Console, runtime: AgentRuntime,
                                style="yellow"))
             return
         _print_json(console, f"State · {session_id}" + (f" · {argument}" if argument else ""),
-                    state[argument] if argument else state)
+                    runtime.redact_value_for_trace(
+                        session_id, state[argument] if argument else state))
     elif command == "/working":
-        _print_json(console, f"Working projection · {session_id}", working_projection(state))
+        _print_json(console, f"Working projection · {session_id}",
+                    runtime.redact_value_for_trace(session_id, working_projection(state)))
     elif command == "/tools":
-        _print_json(console, f"Tools · lượt {state['turn_id']}", state.get("tool_calls", []))
+        _print_json(console, f"Tools · lượt {state['turn_id']}",
+                    runtime.redact_value_for_trace(session_id, state.get("tool_calls", [])))
     else:
         services = runtime.context.memory
         identity = state.get("identity") or {}
