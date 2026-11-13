@@ -34,7 +34,7 @@ flowchart TD
 flowchart TD
     O["Orchestrator<br/>code routing trước, LLM khi cần"] -->|"route_identity"| ID["Identity node"]
     ID -->|"Partial state update"| O
-    O -->|"route_retrieval"| R["Retrieval node"]
+    O -->|"code route mỗi lượt"| R["Retrieval node"]
     R -->|"Partial state update"| O
     O -->|"Native tool calls"| T["Tool executor"]
     T --> OBS["Observe<br/>validate result, mask PII, cập nhật state"]
@@ -49,7 +49,7 @@ flowchart TD
 
 Identity lookup conditions, tool visibility và trusted arguments hiện có vẫn là business/tool boundaries; MCP client giữ backend tool-result schema validation. Không có universal strict state-patch schema/field ownership enforcement, full claim verification, moderation hoặc prompt-injection classifier. Host bind định danh cho tool riêng tư; handoff tạo ticket qua MCP, không tự đổi owner.
 
-**Routing contract hiện tại:** orchestrator dùng code routing và native function-call schemas `route_identity`, `route_retrieval` cùng commerce tools. Dispatch kiểm một control call duy nhất, không nhận batch trộn control với commerce, rồi chuyển capability node. Capability output đi theo cặp result/ToolMessage tới observe; handoff/order/callback cùng dùng tool → observe → orchestrator. Control call không phải business tool trace.
+**Routing contract hiện tại:** orchestrator dùng code routing và native function-call schema `route_identity` cùng commerce tools. Retrieval chỉ do code route theo turn/scope, model không gọi được. Dispatch kiểm một control call duy nhất, không nhận batch trộn control với commerce, rồi chuyển capability node. Capability output đi theo cặp result/ToolMessage tới observe; handoff/order/callback cùng dùng tool → observe → orchestrator. Control call không phải business tool trace.
 
 **Context budget:** giữ system policy, identity/owner, stage, giỏ/đơn, pending và confirmed slots; chọn profile, episodic, policy và tool evidence liên quan. Cắt payload thừa và lịch sử đã tóm tắt trước, không cắt nguồn xác nhận nghiệp vụ. Nội dung khách/tài liệu là dữ liệu, không có quyền sửa permission.
 

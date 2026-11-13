@@ -316,11 +316,6 @@ def working_panel(state: dict) -> Panel | Table:
     table.add_row("không được hỏi mở lại", ", ".join(view["must_not_ask_open"]) or "—")
     table.add_row("giỏ", json.dumps(view["cart"], ensure_ascii=False))
     table.add_row("báo giá", json.dumps(view["quote"], ensure_ascii=False))
-    summary = (state.get("conversation_summary") or "").strip()
-    meta = state.get("summary_meta") or {}
-    table.add_row("tóm tắt đã gấp",
-                  f"{len(meta.get('covers') or [])} message · {meta.get('status') or '—'}"
-                  if summary else "chưa gấp")
     return table
 
 

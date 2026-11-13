@@ -38,8 +38,12 @@ async def run_both(args) -> dict[str, Any]:
 
     out = Path(args.out)
     runs = {}
-    total = 2 * sum(len(call.turns) + 1 for plan in load_scenarios(args.scenarios)
-                    for call in plan.calls)
+    wanted = set(getattr(args, "configs", None) or (FULL, BASELINE))
+    arms = [(name, memory) for name, memory in ((FULL, True), (BASELINE, False))
+            if name in wanted]
+    total = len(arms) * sum(len(call.turns) + 1
+                            for plan in load_scenarios(args.scenarios)
+                            for call in plan.calls)
     console = Console(stderr=True)
     completed = {FULL: 0, BASELINE: 0}
     failed = {FULL: 0, BASELINE: 0}
@@ -66,7 +70,7 @@ async def run_both(args) -> dict[str, Any]:
                     f"[{sum(completed.values())}/{total}] {location} | lỗi={sum(failed.values())}"))
 
         # Separate commerce state per configuration. Both use the same model and prompts.
-        for name, with_memory in ((FULL, True), (BASELINE, False)):
+        for name, with_memory in arms:
             # Per configuration, so the two arms' costs are separable. The meter counts
             # the provider's own usage figures, not a tokenizer's estimate of them.
             METER.reset()
@@ -138,6 +142,11 @@ def main(argv=None) -> int:
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=120.0)
+    # A diagnostic ablation compares one arm against an earlier run of the same arm, and
+    # paying for the other arm again would buy nothing.
+    parser.add_argument("--configs", nargs="+", choices=[FULL, BASELINE],
+                        default=[FULL, BASELINE],
+                        help="which arms to run (default: both)")
     args = parser.parse_args(argv)
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
