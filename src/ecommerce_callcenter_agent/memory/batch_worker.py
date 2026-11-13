@@ -195,9 +195,14 @@ class BatchWorker:
             self._outbox.record_ref(job=job, mem0_id=None, sync_status="deleted")
             result.deleted += 1
             return
-        if ref is not None and ref.mem0_id:
+        if ref is not None and ref.mem0_id and ref.sync_status == "current":
             # The subject already has a memory. Updating it in place is what keeps a
             # supersede from leaving two memories that both read as current.
+            #
+            # ``current`` is required, not just an id: a ref left at ``deleted`` points
+            # at a memory an erasure removed, and a ref at ``unknown`` points at one
+            # whose existence was never confirmed. Updating either would resurrect
+            # something, so both fall through to a fresh, confirmed write.
             remote = self._gateway.update_current(
                 mem0_id=ref.mem0_id, text=job.text, source_version=job.source_version)
             result.updated += 1
@@ -211,14 +216,26 @@ class BatchWorker:
 
     def _recover(self, job: SyncJob, result: BatchResult, error: str,
                  moment: datetime) -> None:
-        """Resolve an unknown remote outcome by looking the subject up."""
+        """Resolve an unknown remote outcome by looking the subject up.
+
+        Adoption is permanent, so every condition is checked before it. Matching the
+        external key alone would be enough to attach another customer's memory on a
+        filter bug, or to bring back one an erasure had just removed.
+        """
+        # An erasure that arrived during the remote call wins. Adopting here would
+        # resurrect exactly what the tombstone was written to remove.
+        if self._outbox.tombstoned(job.customer_ref):
+            self._outbox.cancel([job.job_id], _TOMBSTONED, now=moment)
+            result.cancelled[_TOMBSTONED] = result.cancelled.get(_TOMBSTONED, 0) + 1
+            return
         found = None
         try:
             found = self._gateway.reconcile(customer_ref=job.customer_ref,
-                                            external_key=job.external_key)
+                                            external_key=job.external_key,
+                                            kind=job.memory_kind)
         except Exception:  # noqa: BLE001 - reconcile failing leaves the job unresolved
             _log.warning("reconcile unavailable for %s", job.external_key, exc_info=True)
-        if found:
+        if found and self._adoptable(job, found):
             self._outbox.record_ref(job=job, mem0_id=found, sync_status="current")
             self._outbox.finish([job.job_id], now=moment)
             result.added += 1
@@ -226,6 +243,30 @@ class BatchWorker:
         self._outbox.record_ref(job=job, mem0_id=None, sync_status="unknown")
         self._outbox.needs_reconcile([job.job_id], error[:120], now=moment)
         result.unconfirmed += 1
+
+    def _adoptable(self, job: SyncJob, mem0_id: str) -> bool:
+        """Whether this orphan may be claimed as the subject's current memory.
+
+        Two refusals, both about a memory that already belongs to something else. A
+        remote id already linked to a *different* subject would otherwise be pointed at
+        two subjects at once -- the partial unique index would reject the write, but
+        reaching it means the lookup matched something it should not have. A ref already
+        at a newer version means the subject moved on while this job was in flight.
+        """
+        row = self._outbox._conn.execute(  # noqa: SLF001 - same package's own table
+            "SELECT semantic_key, source_version, sync_status FROM mem0_sync_ref "
+            "WHERE customer_ref = ? AND mem0_id = ?",
+            (job.customer_ref, mem0_id)).fetchone()
+        if row is None:
+            return True
+        if row["semantic_key"] != job.semantic_key:
+            _log.warning("refusing to adopt %s: already linked to another subject",
+                         mem0_id)
+            return False
+        if row["sync_status"] == "deleted":
+            _log.warning("refusing to adopt %s: the subject was erased", mem0_id)
+            return False
+        return int(row["source_version"]) <= int(job.source_version)
 
     # -- erasure ---------------------------------------------------------------------
 

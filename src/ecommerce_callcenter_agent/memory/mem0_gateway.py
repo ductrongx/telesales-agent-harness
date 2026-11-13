@@ -83,7 +83,8 @@ class Mem0Gateway(Protocol):
 
     def delete_one(self, *, mem0_id: str) -> None: ...
 
-    def reconcile(self, *, customer_ref: str, external_key: str) -> str | None: ...
+    def reconcile(self, *, customer_ref: str, external_key: str,
+                  kind: Kind | None = None) -> str | None: ...
 
     def search(self, *, customer_ref: str, query: str, kind: Kind,
                limit: int = 5) -> list[dict[str, Any]]: ...
@@ -163,7 +164,8 @@ class LocalMem0Gateway:
 
     # -- recovery --------------------------------------------------------------------
 
-    def reconcile(self, *, customer_ref: str, external_key: str) -> str | None:
+    def reconcile(self, *, customer_ref: str, external_key: str,
+                  kind: Kind | None = None) -> str | None:
         """Find the memory for a subject after a lost acknowledgement.
 
         This is why ``external_key`` is stored in metadata and why it is readable: after
@@ -179,9 +181,17 @@ class LocalMem0Gateway:
             return None
         for item in _results(response):
             metadata = item.get("metadata")
-            if isinstance(metadata, dict) and metadata.get("external_key") != external_key:
+            # Every component is re-checked against the metadata the write carried, not
+            # inferred from the filter having been applied. A vector store honours the
+            # filter it was given; a reconcile that trusted that could adopt another
+            # customer's memory on a filter bug, and adoption is permanent.
+            if not isinstance(metadata, dict):
                 continue
-            if isinstance(item.get("id"), str):
+            if metadata.get("external_key") != external_key:
+                continue
+            if kind is not None and metadata.get("memory_kind") != kind:
+                continue
+            if isinstance(item.get("id"), str) and item["id"]:
                 return item["id"]
         return None
 

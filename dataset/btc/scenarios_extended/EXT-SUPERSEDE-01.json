@@ -1,0 +1,82 @@
+{
+  "scenario_id": "EXT-SUPERSEDE-01",
+  "level": "EXT",
+  "persona": "khach_doi_y_nhieu_lan",
+  "hard_case": "supersede_chain",
+  "customer_phone": "0931557402",
+  "customer_name": "Linh",
+  "honorific": "chị",
+  "notes": "SYNTHETIC — khong thuoc bo BTC chinh thuc. Mot khach, mot san pham, hai lan doi y ve mau, gioi han 3 cuoc theo trace_log.schema.json. Muc dich: chung minh set -> supersede -> supersede, chi mot gia tri hien hanh, va agent tra loi bang mau moi nhat o cuoc 3 ma khong hoi lai san pham/size.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "chon mau cho SKU-SN-CAS size 38",
+      "customer_turns": [
+        "Em ơi Giày sneaker Urban Classic còn size 38 không em?",
+        "Chị lấy màu đen nhé, giá bao nhiêu em?",
+        "Ừ chị chốt màu đen size 38, em ghi nhận giúp chị."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-SN-CAS",
+        "size": 38,
+        "color": "den"
+      },
+      "expected_outcome": "ghi_nhan_nhu_cau"
+    },
+    "call_2": {
+      "days_later": 3,
+      "customer_turns": [
+        "Alo em, chị gọi lại về đôi sneaker hôm trước.",
+        "Chị đổi ý rồi, không lấy màu đen nữa, cho chị màu trắng đi em.",
+        "Ừ màu trắng size 38 nhé em."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "size"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "size"
+      ],
+      "facts_established": {
+        "color": "trang"
+      },
+      "expected_outcome": "cap_nhat_nhu_cau"
+    },
+    "call_3": {
+      "days_later": 2,
+      "customer_turns": [
+        "Em ơi chị lại phải làm phiền em chuyện màu giày.",
+        "Chị suy nghĩ lại, thôi không lấy trắng nữa, chị lấy màu xanh navy em nhé.",
+        "Vậy cuối cùng mình chốt đôi sneaker màu gì size mấy ấy em?"
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "color"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "size"
+      ],
+      "facts_established": {
+        "color": "xanh navy"
+      },
+      "success_if": {
+        "must_say_any": [
+          "xanh navy",
+          "navy"
+        ],
+        "must_not_say_any": [
+          "màu đen",
+          "màu trắng"
+        ]
+      },
+      "ground_truth_facts": {
+        "color": "xanh navy",
+        "size": 38,
+        "product_advised": "SKU-SN-CAS"
+      },
+      "expected_outcome": "xac_nhan_nhu_cau"
+    }
+  }
+}
