@@ -1,0 +1,76 @@
+{
+  "scenario_id": "LBL-C045-J094",
+  "level": "M2",
+  "persona": "khach_ngoai_pham_vi_chuyen_may",
+  "hard_case": null,
+  "customer_phone": "0932568855",
+  "customer_name": "Lâm",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0932568855",
+      "customer_turns": [
+        "Anh đang dùng máy hút sữa đôi Spectra S một, mà hút thì bị đau. Anh nên để lực hút mức nào cho an toàn, để đỡ đau vậy em?"
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi mức lực hút an toàn khi đang đau và cần được chuyển đến người phụ trách chuyên môn.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "chưa thể tư vấn",
+          "không thể tư vấn"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0932568855",
+      "customer_turns": [
+        "Dạ, hôm trước em có nói chuyển máy anh qua nhân viên phụ trách. Anh hỏi thêm, để mức hút thấp nhất thì có an toàn khi đang bị đau không em? Chuyển giúp anh qua người chuyên môn, báo trước tình trạng này để anh khỏi kể lại từ đầu nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi liệu mức hút thấp nhất có an toàn khi đang đau không, đồng thời yêu cầu chuyển người chuyên môn và báo trước tình trạng để không phải kể lại.",
+      "facts_established": {},
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "không thể xác nhận",
+          "chưa thể xác nhận"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

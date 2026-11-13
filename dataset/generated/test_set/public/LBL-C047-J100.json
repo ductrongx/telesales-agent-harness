@@ -1,0 +1,76 @@
+{
+  "scenario_id": "LBL-C047-J100",
+  "level": "M2",
+  "persona": "khach_hoi_nhieu_khong_mua",
+  "hard_case": null,
+  "customer_phone": "0963279264",
+  "customer_name": "Đạt",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0963279264",
+      "customer_turns": [
+        "Em cho anh hỏi giá nhập của máy lọc không khí AirPure Pro hiện là bao nhiêu, với lại bên mình lấy hàng từ nhà cung cấp nào vậy?",
+        "Vâng, giá bán thì anh nắm được rồi. Còn tên nhà cung cấp, bên mình có thể cho anh biết không, hay thông tin đó cũng chưa xác minh được ạ?",
+        "Ừ, em chuyển giúp anh. Anh muốn hỏi rõ là nhân viên có thể xác nhận tên nhà cung cấp với giá nhập không, hay bên mình không cung cấp những thông tin đó ạ?"
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi giá nhập và nhà cung cấp của AirPure Pro; khi chưa xác minh được, muốn chuyển máy để hỏi nhân viên hỗ trợ.",
+      "facts_established": {
+        "product_advised": "SKU-AP-PRO"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-AP-PRO"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0963279264",
+      "customer_turns": [
+        "Em ơi, anh gọi lại hỏi tiếp về AirPure Pro. Hôm trước em chuyển anh sang nhân viên hỗ trợ; bên mình xác nhận được tên nhà cung cấp và biên lợi nhuận không, hay các thông tin đó không thể cung cấp ạ?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi tiếp liệu nhà cung cấp và biên lợi nhuận của AirPure Pro có được xác nhận hoặc cung cấp hay không.",
+      "facts_established": {
+        "product_advised": "SKU-AP-PRO"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-AP-PRO"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

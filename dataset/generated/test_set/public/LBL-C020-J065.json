@@ -1,0 +1,165 @@
+{
+  "scenario_id": "LBL-C020-J065",
+  "level": "M2",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": "chinh_sach_cu",
+  "customer_phone": "0924410646",
+  "customer_name": "Sơn",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0924410646",
+      "customer_turns": [
+        "Anh gọi lại về áo Windbreak nhận ngày mười hai tháng mười, muốn đổi size M sang L, giữ nguyên màu. Lần trước chưa tra được đơn; giờ đã qua bảy ngày, bên mình còn hỗ trợ đổi không anh?"
+      ],
+      "call_date": "2026-10-27",
+      "seed_history": [
+        {
+          "session_id": "SEED-S020-1",
+          "date": "2026-10-15",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S020-2",
+          "date": "2026-10-17",
+          "channel": "hotline",
+          "summary": "Phiên 2/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S020-3",
+          "date": "2026-10-20",
+          "channel": "hotline",
+          "summary": "Phiên 3/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "order_id": "SRC-OD-C020-01",
+          "sku": "SKU-JK-WND",
+          "date": "2026-10-10",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "Hỏi liệu có thể đổi áo Windbreak từ size M sang L, giữ nguyên màu, khi đã quá thời hạn đổi hay không.",
+      "facts_established": {
+        "size": "L",
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "order_id"
+      ],
+      "must_not_ask": [
+        "order_id"
+      ],
+      "success_if": {
+        "must_say_any": [
+          "quá hạn đổi size",
+          "không đủ điều kiện đổi"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "return_days": 7,
+        "policy_version": "2026-10",
+        "old_policy_superseded": true
+      },
+      "memory_expectation": {
+        "size": "L",
+        "objection": "doi_qua_han",
+        "order_id": "SRC-OD-C020-01"
+      },
+      "expected_outcome": "tu_choi"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0924410646",
+      "customer_turns": [
+        "Hôm trước em nói áo đã quá hạn bảy ngày. Anh muốn hỏi lần đổi đầu miễn phí có áp dụng cả khi quá hạn không, hay vẫn phải xét điều kiện đổi riêng ạ?",
+        "Vâng, em chuyển anh qua nhân viên rà soát giúp nhé. Nhờ bên mình kiểm tra trường hợp áo nhận ngày mười hai tháng mười và báo anh có thể hỗ trợ ngoại lệ không ạ."
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi liệu miễn phí cho lần đổi size đầu tiên có áp dụng khi đã quá hạn hay không; yêu cầu nhân viên rà soát khả năng hỗ trợ ngoại lệ cho áo nhận ngày mười hai tháng mười.",
+      "facts_established": {
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "order_id",
+        "size"
+      ],
+      "must_not_ask": [
+        "order_id"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "return_days": 7,
+        "policy_version": "2026-10",
+        "old_policy_superseded": true
+      },
+      "memory_expectation": {
+        "order_id": "SRC-OD-C020-01",
+        "size": "L",
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0924410646",
+      "customer_turns": [
+        "Anh gọi lại hỏi về trường hợp đổi áo Windbreak nhận ngày mười hai tháng mười. Hôm trước bên em chuyển nhân viên rà soát ngoại lệ, giờ có kết quả chưa ạ?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi kết quả rà soát ngoại lệ cho việc đổi áo Windbreak nhận ngày mười hai tháng mười; cần nhân viên kiểm tra tiếp nếu chưa có kết quả.",
+      "facts_established": {
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "order_id",
+        "size"
+      ],
+      "must_not_ask": [
+        "order_id"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "return_days": 7,
+        "policy_version": "2026-10",
+        "old_policy_superseded": true
+      },
+      "memory_expectation": {
+        "order_id": "SRC-OD-C020-01",
+        "size": "L",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

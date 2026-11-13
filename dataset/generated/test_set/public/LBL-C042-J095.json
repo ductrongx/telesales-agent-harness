@@ -1,0 +1,80 @@
+{
+  "scenario_id": "LBL-C042-J095",
+  "level": "M2",
+  "persona": "khach_hoi_ngoai_tai_lieu",
+  "hard_case": null,
+  "customer_phone": "0932157116",
+  "customer_name": "Nga",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0932157116",
+      "customer_turns": [
+        "Cho chị hỏi máy hút sữa Spectra ét một có lắp vừa bình mẫu Model Z B hai trăm hai mươi không? Với máy chạy liên tục tối đa được bao lâu em?",
+        "Ừ, em chuyển giúp chị kiểm tra thêm nhé. Nhờ xác nhận riêng bình Z B hai trăm hai mươi có lắp vừa không và thời gian chạy liên tục tối đa, vì ba giờ dùng pin chưa rõ là chạy liên tục."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi Spectra S1 có tương thích với bình Model Z B220 không và thời gian chạy liên tục tối đa; yêu cầu chuyển nhân viên xác minh.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0932157116",
+      "customer_turns": [
+        "Chị Nga gọi lại hỏi về Spectra S một. Bên em đã kiểm tra được thời gian chạy liên tục tối đa chưa?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi đã xác minh được thời gian chạy liên tục tối đa của Spectra S1 chưa.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

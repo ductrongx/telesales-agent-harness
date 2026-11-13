@@ -1,0 +1,125 @@
+{
+  "scenario_id": "LBL-C024-J024",
+  "level": "M2",
+  "persona": "khach_hoi_nhieu_khong_mua",
+  "hard_case": null,
+  "customer_phone": "0960454146",
+  "customer_name": "Kiên",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh muốn hỏi xe đẩy gấp gọn Joie Pact với xe Combi Sugocal thì mẫu nào bền, dùng có an toàn cho bé không em? Giá hai mẫu hiện giờ bao nhiêu ạ?"
+      ],
+      "call_date": "2026-10-23",
+      "seed_history": [
+        {
+          "session_id": "SEED-S058-1",
+          "date": "2026-10-22",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Khách chọn size 43; cần nêu rõ ngoại lệ size và phụ thu.",
+          "outcome": "hen_goi_lai"
+        }
+      ],
+      "customer_goal": "So sánh độ bền, mức độ an toàn cho bé và giá hiện tại của Joie Pact với Combi Sugocal; chưa yêu cầu mua hàng.",
+      "facts_established": {
+        "product_advised": "SKU-MB-STR2"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "không có thông tin",
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-STR2"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh gọi hỏi tiếp xe đẩy Joie Pact. Mẫu này dùng được cho bé từ mấy tháng tuổi, với khung xe và bánh xe có bền không em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi tiếp về độ tuổi sử dụng Joie Pact và độ bền riêng của khung, bánh xe; cần chuyển câu hỏi chưa có tài liệu xác nhận cho người phụ trách.",
+      "facts_established": {
+        "product_advised": "SKU-MB-STR1"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "không có thông tin",
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-MB-STR1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh hỏi tiếp về xe đẩy Joie Pact với Combi Sugocal. Bên mình có thông tin cụ thể nào về tiêu chuẩn an toàn của hai mẫu này chưa em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi tiếp xem đã có thông tin xác nhận cụ thể về tiêu chuẩn an toàn của Joie Pact và Combi Sugocal hay chưa; không yêu cầu đặt hàng.",
+      "facts_established": {
+        "product_advised": "SKU-MB-STR2"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "không có thông tin",
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-STR2"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

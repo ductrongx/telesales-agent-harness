@@ -1,0 +1,27 @@
+{
+  "rubric_version": "btc-label-v7",
+  "references": "D:\\Workspaces\\Personal\\SudoCode\\ecommerce-callcenter-agent\\dataset\\generated\\private_test.json",
+  "split": "private",
+  "min_score": 4,
+  "total_scenarios": 12,
+  "reviewed_scenarios": 12,
+  "passed_scenarios": 1,
+  "failed_scenarios": [],
+  "unreviewed_scenarios": [],
+  "stale_scenarios": [
+    "LBL-C001-J001",
+    "LBL-C004-J004",
+    "LBL-C010-J010",
+    "LBL-C015-J015",
+    "LBL-C017-J017",
+    "LBL-C024-J024",
+    "LBL-C029-J029",
+    "LBL-C032-J032",
+    "LBL-C034-J034",
+    "LBL-C035-J035",
+    "LBL-C038-J038"
+  ],
+  "missing_scenarios": [],
+  "average_score": 5.0,
+  "all_passed": false
+}

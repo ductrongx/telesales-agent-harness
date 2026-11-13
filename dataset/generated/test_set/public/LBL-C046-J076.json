@@ -1,0 +1,154 @@
+{
+  "scenario_id": "LBL-C046-J076",
+  "level": "M2",
+  "persona": "khach_da_kenh_mau_thuan",
+  "hard_case": null,
+  "customer_phone": "0965237355",
+  "customer_name": "Xuân",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0965237355",
+      "customer_turns": [
+        "Chị gọi hỏi máy lọc không khí AirPure X. Nhân viên trước báo giá cuối cùng bốn triệu năm trăm ngàn, em kiểm tra giúp giá niêm yết hôm nay, ngày mười sáu tháng mười, với quà tặng bộ lọc nha.",
+        "Vậy em kiểm tra giúp chị có chương trình nào làm giá còn bốn triệu năm trăm ngàn không nha? Chị chưa xem mức đó là giá đã chốt đâu.",
+        "Chị chưa mua bản đó bên em. Vậy còn chương trình nào khác áp dụng để giá xuống bốn triệu năm trăm ngàn không em?",
+        "Chị chỉ cần mua một máy thôi. Vậy bốn triệu tám trăm chín mươi ngàn kèm một màng lọc là mức tốt nhất hiện tại hả em?",
+        "Vậy em tra lại giúp chị báo giá bốn triệu năm trăm ngàn trước đó được không? Chị muốn biết có điều kiện gì đi kèm, chứ chưa chốt mua nha."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Kiểm tra giá niêm yết và quà tặng hiện hành của AirPure X, đồng thời xác minh điều kiện của mức giá 4.500.000đ từng được báo; chưa chốt mua.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 4890000,
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.xuân.519",
+      "customer_turns": [
+        "Chị chưa có mã đơn nha, hôm nay 18/10 chị mới tính đặt. Em cho chị biết giá niêm yết AirPure X và ưu đãi tặng màng lọc hiện còn áp dụng không, tách riêng từng khoản giúp chị.",
+        "Vậy hiện mua một máy chỉ có quà tặng, không giảm thêm trên giá 4.890.000đ đúng không em? Còn mức 4.500.000đ chị được báo trước đó, em kiểm tra được điều kiện áp dụng chưa?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi giá niêm yết và tình trạng ưu đãi tặng màng lọc của AirPure X, đồng thời hỏi điều kiện mức 4.500.000đ đã được báo trước.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 4890000,
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0965237355",
+      "customer_turns": [
+        "Chị gọi lại vụ AirPure X. Hôm mười sáu tháng mười chị được báo bốn triệu năm trăm ngàn, em cứ giữ mức đó cho chị nha. Hôm đó có tặng màng lọc không?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi liệu AirPure X được tặng màng lọc vào ngày 16/10 và yêu cầu giữ mức 4.500.000đ đã được báo, dù chưa có đơn; cần giải thích đúng giá/khuyến mãi và xác minh mức báo cũ.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 4890000,
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4500000,
+        "promo_code": "GIFT-FILTER",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

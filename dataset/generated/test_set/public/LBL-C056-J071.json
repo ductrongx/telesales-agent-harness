@@ -1,0 +1,113 @@
+{
+  "scenario_id": "LBL-C056-J071",
+  "level": "M2",
+  "persona": "khach_hoi_nhieu_khong_mua",
+  "hard_case": null,
+  "customer_phone": "0997000056",
+  "customer_name": "Bình",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000056",
+      "customer_turns": [
+        "Anh đang tìm hiểu máy lọc nước RO Karofi chín lõi. Máy có chứng nhận cụ thể về khả năng loại bỏ vi nhựa không em?",
+        "Dạ, em chuyển anh qua bộ phận phụ trách kiểm tra giúp nha. Nhờ bên đó xác nhận rõ có tài liệu chứng nhận hay không."
+      ],
+      "call_date": "2026-10-21",
+      "customer_goal": "Tìm hiểu máy lọc nước RO Karofi 9 lõi có tài liệu chứng nhận cụ thể về khả năng loại bỏ vi nhựa hay không và yêu cầu bộ phận phụ trách xác nhận.",
+      "facts_established": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0997000056",
+      "customer_turns": [
+        "Dạ, hôm qua bên em có chuyển anh qua bộ phận phụ trách kiểm tra. Bên mình đã xác nhận được tài liệu chứng nhận vi nhựa của máy chưa em?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Theo dõi việc xác minh tài liệu chứng nhận vi nhựa của máy Karofi 9 lõi và hỏi đã có kết quả chưa.",
+      "facts_established": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000056",
+      "customer_turns": [
+        "Dạ em, hôm qua bên mình nói sẽ kiểm tra tài liệu chứng nhận vi nhựa của máy Karofi chín lõi. Giờ đã xác nhận được chưa em?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Tiếp tục hỏi kết quả xác minh tài liệu chứng nhận vi nhựa của máy Karofi 9 lõi.",
+      "facts_established": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-WF-RO9",
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

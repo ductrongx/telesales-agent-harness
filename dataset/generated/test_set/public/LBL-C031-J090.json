@@ -1,0 +1,174 @@
+{
+  "scenario_id": "LBL-C031-J090",
+  "level": "M2",
+  "persona": "khach_quay_lai_sau_8_thang",
+  "hard_case": "thu_cu_doi_moi",
+  "customer_phone": "0985003703",
+  "customer_name": "Oanh",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0985003703",
+      "customer_turns": [
+        "Chị gọi tiếp về AirPure Y nhé. Đơn AirPure X bản hai nghìn không trăm hai mươi tư, mã ô đê một tám tám hai một ba, ghi nhận giao ngày mười bảy tháng hai; chị xác nhận địa chỉ vẫn là mười hai ngõ ba mươi tám Hoàng Cầu, Đống Đa chứ em?",
+        "Đúng rồi em, địa chỉ vẫn là mười hai ngõ ba mươi tám Hoàng Cầu, Đống Đa. Chị vẫn muốn lấy AirPure Y theo giá bốn triệu tám sau ưu đãi, em hướng dẫn chị bước xác nhận đặt hàng nhé?"
+      ],
+      "call_date": "2026-10-27",
+      "seed_history": [
+        {
+          "session_id": "SEED-S031-1",
+          "date": "2026-10-23",
+          "channel": "chat_fanpage",
+          "summary": "Phiên 1/2: Xác minh đơn cũ và điều kiện trade-in",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S031-2",
+          "date": "2026-10-25",
+          "channel": "zalo_oa",
+          "summary": "Phiên 2/2: Xác minh đơn cũ và điều kiện trade-in",
+          "outcome": "chuyen_may"
+        },
+        {
+          "order_id": "OD188213",
+          "sku": "SKU-AP-X-2024",
+          "price_vnd": 4290000,
+          "date": "2026-02-17",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "Xác nhận địa chỉ giao của đơn AirPure X cũ và tiếp tục mua AirPure Y với giá sau ưu đãi.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Đống Đa"
+        },
+        "order_id": "OD188213",
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "delivery_area",
+        "order_id",
+        "product_advised"
+      ],
+      "ground_truth_facts": {
+        "price_vnd": 4800000,
+        "promo_discount_vnd": 400000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Đống Đa"
+        },
+        "order_id": "OD188213",
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      }
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_oanh96",
+      "customer_turns": [
+        "Chị nhắn tiếp về AirPure Y nhé. Địa chỉ Hoàng Cầu trong hồ sơ cũ rồi, chị muốn giao về 26 Trần Duy Hưng, Cầu Giấy, Hà Nội; em xác nhận giúp chị địa chỉ mới này và máy AirPure X cũ vẫn được thu lúc giao máy mới theo chương trình chứ?",
+        "Đúng rồi em, địa chỉ giao mới của chị là 26 Trần Duy Hưng, Cầu Giấy, Hà Nội nhé. Giá AirPure Y vẫn là 4,8 triệu sau ưu đãi thu cũ chứ em, nếu đúng thì hướng dẫn chị bước xác nhận đơn và thanh toán với nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Cập nhật địa chỉ giao, xác nhận điều kiện thu cũ đổi mới và giá AirPure Y, rồi được hướng dẫn xác nhận đơn và thanh toán.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Cầu Giấy"
+        },
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      },
+      "must_carry_over": [
+        "order_id",
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "delivery_area",
+        "order_id",
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "ground_truth_facts": {
+        "price_vnd": 4800000,
+        "promo_discount_vnd": 400000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Cầu Giấy"
+        },
+        "order_id": "OD188213",
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0985003703",
+      "customer_turns": [
+        "Chị gọi tiếp về AirPure Y nhé. Chị muốn hỏi dùng đơn AirPure X cũ, mã đơn ô đê một tám tám hai một ba, thì được giảm bao nhiêu tiền? Địa chỉ giao hiện tại của chị là hai sáu Trần Duy Hưng, Cầu Giấy, Hà Nội nhé.",
+        "Vâng, vậy AirPure Y được giảm bốn trăm nghìn, còn bốn triệu tám trăm nghìn. Chị muốn xác nhận đặt máy, giao về hai sáu Trần Duy Hưng và nhờ bên em hướng dẫn thanh toán chuyển khoản nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận đặt một máy AirPure Y theo giá thu cũ đổi mới, giao đến địa chỉ mới và thanh toán chuyển khoản.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Cầu Giấy"
+        },
+        "order_id": "OD188213",
+        "payment": "bank",
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      },
+      "must_carry_over": [
+        "order_id",
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "delivery_area",
+        "order_id",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-Y",
+          "qty": 1,
+          "price_vnd": 4800000,
+          "payment": "bank",
+          "address": "26 Trần Duy Hưng, Cầu Giấy, Hà Nội",
+          "promo_code": "TRADE-IN-AP"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4800000,
+        "promo_discount_vnd": 400000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "delivery_area": {
+          "province": "Hà Nội",
+          "district": "Cầu Giấy"
+        },
+        "order_id": "OD188213",
+        "payment": "bank",
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 4800000
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

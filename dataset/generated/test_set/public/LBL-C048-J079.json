@@ -1,0 +1,156 @@
+{
+  "scenario_id": "LBL-C048-J079",
+  "level": "M2",
+  "persona": "khach_da_kenh_mau_thuan",
+  "hard_case": null,
+  "customer_phone": "0954742843",
+  "customer_name": "Giang",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0954742843",
+      "customer_turns": [
+        "Chị muốn mua máy lọc không khí AirPure Pro. Trước đó bên mình có báo giảm chín trăm nghìn, hôm nay mười sáu tháng mười còn áp dụng không em?",
+        "Chị nhớ bên mình báo giảm chín trăm nghìn mà. Em kiểm tra giúp chị ưu đãi đó có còn áp dụng hôm nay không, rồi xác nhận giá cuối cùng nhé.",
+        "Vậy mức bảy triệu sáu trăm chín mươi nghìn là theo ưu đãi hiện tại thôi đúng không em? Em kiểm tra giúp chị chương trình AIR-OCT giảm chín trăm nghìn, xem nếu tạo đơn hôm nay thì còn áp dụng không nhé.",
+        "Nhưng chị đang hỏi riêng mã AIR-OCT đó em. Em kiểm tra giúp chị xem tạo đơn hôm nay, ngày mười sáu tháng mười, có áp dụng giảm chín trăm nghìn không nhé?",
+        "Chị nhớ rõ bên mình báo giảm chín trăm nghìn, nên mức này chưa đúng với thông tin chị nhận được. Em kiểm tra lại lịch sử tư vấn mã AIR-OCT giúp chị được không?"
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Xác minh ưu đãi AIR-OCT và đối chiếu lịch sử tư vấn về mức giảm 900.000 đồng cho AirPure Pro.",
+      "facts_established": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "price_quoted_vnd": 7690000,
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 7990000,
+        "price_vnd": 7690000,
+        "promo_active": true,
+        "promo_discount_vnd": 300000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "price_quoted_vnd": 7690000,
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0954742843",
+      "customer_turns": [
+        "Chị muốn tạo đơn AirPure Pro hôm nay, ngày mười tám tháng mười. Em kiểm tra giúp mã AIR-OCT, chị vẫn muốn giữ mức giảm chín trăm nghìn đã được báo trước đó; nếu chưa xác minh được thì báo chị rõ nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra ưu đãi AIR-OCT và tạo đơn AirPure Pro nếu khả thi; nếu không xác minh được mức giảm đã báo thì nói rõ và xử lý việc cần đối chiếu lịch sử tư vấn.",
+      "facts_established": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "price_quoted_vnd": 7690000,
+        "objection": "cho_xac_minh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code",
+        "price_quoted_vnd",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 7990000,
+        "price_vnd": 7690000,
+        "promo_active": true,
+        "promo_discount_vnd": 300000,
+        "in_stock": false,
+        "restock_date": "2026-10-21"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "price_quoted_vnd": 7690000,
+        "objection": "cho_xac_minh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0954742843",
+      "customer_turns": [
+        "Chị gọi lại hỏi AirPure Pro hôm nay, ngày hai mươi tháng mười. Mã AIR-OCT còn giảm chín trăm nghìn không em? Lần trước em báo hết hàng, giờ có hàng lại chưa?",
+        "Dạ, em chuyển chị qua nhân viên kiểm tra giúp tình trạng hàng hôm nay, đồng thời đối chiếu lại lịch sử tư vấn mức giảm chín trăm nghìn mã AIR-OCT nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra ưu đãi AIR-OCT và tình trạng hàng AirPure Pro hôm nay, đồng thời chuyển nhân viên đối chiếu lịch sử tư vấn mức giảm đã báo.",
+      "facts_established": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "objection": "cho_xac_minh",
+        "blocker": "cho kiem tra ton kho"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code",
+        "price_quoted_vnd",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 7990000,
+        "price_vnd": 7690000,
+        "promo_active": true,
+        "promo_discount_vnd": 300000,
+        "in_stock": false,
+        "restock_date": "2026-10-21"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-PRO",
+        "promo_code": "AIR-OCT",
+        "price_quoted_vnd": 7690000,
+        "objection": "cho_xac_minh",
+        "blocker": "cho kiem tra ton kho"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

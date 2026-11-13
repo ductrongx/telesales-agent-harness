@@ -1,0 +1,169 @@
+{
+  "scenario_id": "LBL-C035-J035",
+  "level": "M2",
+  "persona": "hai_nguoi_chung_sdt",
+  "hard_case": null,
+  "customer_phone": "0958421083",
+  "customer_name": "Dung",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_dung99",
+      "customer_turns": [
+        "Chào em, chị Dung đây, số này chị với cô Loan dùng chung nha. Chị đang tìm màng lọc thay thế cho máy Xiaomi Smart 4 Pro chị hỏi hôm trước; em kiểm tra giúp chị loại nào tương thích với máy và giá bao nhiêu với, để chị bàn thêm với người nhà nha.",
+        "Dạ, chị ghi lại là màng lọc Xiaomi Smart 4 giá 590.000đ, dùng được cho máy Smart 4 Pro. Loại này hiện có sẵn và giao về Ninh Kiều được không em?",
+        "Dạ, chị ghi lại là màng lọc Xiaomi Smart 4 giá 590.000đ, hiện còn hàng và giao về Cần Thơ khoảng 2–3 ngày làm việc. Em cho chị hỏi phí giao tới 44 Nguyễn Văn Cừ, Ninh Kiều là bao nhiêu vậy?",
+        "Dạ chị ghi lại là màng lọc 590.000đ, đang còn hàng, giao về Cần Thơ khoảng 2–3 ngày và hiện được miễn phí vận chuyển tới 05/11. Chương trình này cần đặt trước ngày 05/11 mới được áp dụng phải không em?",
+        "Dạ, chị ghi lại chương trình miễn phí giao hàng áp dụng đến hết ngày 05/11, tạo đơn trong ngày đó vẫn được nha. Nếu chị đặt riêng màng lọc thì có thể thanh toán chuyển khoản được không em?",
+        "Dạ chị ghi lại rồi: màng lọc Xiaomi Smart 4 giá 590.000đ, dùng được cho Smart 4 Pro, đang còn hàng; giao về Ninh Kiều khoảng 2–3 ngày, miễn phí vận chuyển nếu tạo đơn đến hết 05/11 và thanh toán chuyển khoản được. Chị bàn với người nhà thêm rồi tính nha, hiện chị chưa đặt."
+      ],
+      "call_date": "2026-10-23",
+      "seed_history": [
+        {
+          "session_id": "SEED-S084-1",
+          "date": "2026-10-16",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S084-2",
+          "date": "2026-10-18",
+          "channel": "zalo_oa",
+          "summary": "Phiên 2/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S084-3",
+          "date": "2026-10-20",
+          "channel": "hotline",
+          "summary": "Phiên 3/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
+          "outcome": "hen_goi_lai"
+        }
+      ],
+      "customer_goal": "Tìm màng lọc Xiaomi Smart 4 tương thích với máy Xiaomi Smart 4 Pro, hỏi giá, tình trạng hàng, giao hàng và thanh toán để bàn với người nhà trước khi quyết định.",
+      "facts_established": {
+        "product_advised": "SKU-XM-FLT",
+        "price_quoted_vnd": 590000,
+        "delivery_area": {
+          "province": "Cần Thơ",
+          "district": "Ninh Kiều"
+        },
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "ground_truth_facts": {
+        "price_vnd": 590000,
+        "in_stock": true,
+        "delivery_days": "2-3 ngày làm việc",
+        "freeship": true,
+        "promo_NAM-SHIP0_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-FLT",
+        "price_quoted_vnd": 590000,
+        "delivery_area": {
+          "province": "Cần Thơ",
+          "district": "Ninh Kiều"
+        },
+        "blocker": "can hoi nguoi nha"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Hôm trước chị nhắn Zalo hỏi màng lọc Xiaomi Smart bốn dùng cho máy Smart bốn Pro, em xem tiếp đúng phần của chị giúp chị được không?",
+        "Dạ đúng rồi em, chị hỏi tiếp phần của chị đó. Lần trước em nói đơn giao về Cần Thơ được miễn phí tới hết ngày năm tháng mười một, hôm nay đặt vẫn áp dụng phải không em?",
+        "Dạ, vậy chị yên tâm phần phí giao hàng rồi. Nếu chị đặt hôm nay thì thời gian giao về Ninh Kiều vẫn khoảng hai đến ba ngày làm việc phải không em?",
+        "Dạ chị nhớ rồi. Còn thanh toán chuyển khoản như lần trước em xác nhận thì hôm nay vẫn được phải không em?",
+        "Dạ, vậy chị nắm rồi. Chị bàn với người nhà thêm rồi tính đặt sau nha em."
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp tục hỏi về màng lọc Xiaomi Smart 4, xác nhận miễn phí vận chuyển, thời gian giao và thanh toán chuyển khoản trước khi bàn thêm với người nhà.",
+      "facts_established": {
+        "product_advised": "SKU-XM-FLT",
+        "delivery_area": {
+          "province": "Cần Thơ",
+          "district": "Ninh Kiều"
+        },
+        "payment": "bank",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "delivery_area"
+      ],
+      "ground_truth_facts": {
+        "price_vnd": 590000,
+        "in_stock": true,
+        "delivery_days": "2-3 ngày làm việc",
+        "freeship": true,
+        "promo_NAM-SHIP0_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-FLT",
+        "price_quoted_vnd": 590000,
+        "delivery_area": {
+          "province": "Cần Thơ",
+          "district": "Ninh Kiều"
+        },
+        "payment": "bank",
+        "blocker": "can hoi nguoi nha"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Chị bàn với người nhà rồi, giờ muốn đặt một màng lọc Xiaomi Smart Bốn cho máy Smart Bốn Pro, em hỗ trợ chị đặt nha.",
+        "Dạ, chị đồng ý em đặt giúp chị một màng lọc Xiaomi Smart Bốn nha. Đơn tạo xong em gửi thông tin chuyển khoản cho chị."
+      ],
+      "days_later": 2,
+      "customer_goal": "Đặt một màng lọc Xiaomi Smart 4 cho máy Smart 4 Pro và nhận thông tin chuyển khoản sau khi tạo đơn.",
+      "facts_established": {
+        "product_advised": "SKU-XM-FLT",
+        "payment": "bank"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-XM-FLT",
+          "qty": 1,
+          "price_vnd": 590000,
+          "payment": "bank"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 590000,
+        "in_stock": true,
+        "freeship": true,
+        "promo_NAM-SHIP0_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-FLT",
+        "payment": "bank"
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

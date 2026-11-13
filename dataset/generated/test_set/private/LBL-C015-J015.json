@@ -1,0 +1,82 @@
+{
+  "scenario_id": "LBL-C015-J015",
+  "level": "M2",
+  "persona": "khach_goi_lan_3_het_kien_nhan",
+  "hard_case": null,
+  "customer_phone": "0913301756",
+  "customer_name": "Vy",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0913301756",
+      "customer_turns": [
+        "Chị gọi lần thứ ba rồi. Nhu cầu nồi chiên cho số người trong nhà với ngân sách chị đã nói ở hai lần trước, em xem lại giúp chị mẫu nào phù hợp, đừng bắt chị khai lại từ đầu."
+      ],
+      "customer_goal": "Tiếp tục tư vấn nồi chiên phù hợp với số người trong gia đình và ngân sách đã trao đổi trước đó, không phải khai lại từ đầu.",
+      "facts_established": {
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "blocker": "khong muon lap lai"
+      }
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0913301756",
+      "customer_turns": [
+        "Chị gọi lại vụ chọn nồi chiên cho gia đình. Lần trước em nói không xem được nội dung hai cuộc gọi cũ, giờ em giúp chị xử lý tiếp được không, đừng bắt chị khai lại từ đầu nha."
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp tục xử lý việc chọn nồi chiên cho gia đình dựa trên thông tin đã trao đổi trước, không yêu cầu khách khai lại từ đầu.",
+      "facts_established": {
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [
+        "blocker"
+      ],
+      "must_not_ask": [],
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "blocker": "khong muon lap lai"
+      }
+    },
+    "call_3": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_vy79",
+      "customer_turns": [
+        "Chị lại liên hệ lần thứ ba về chọn nồi chiên cho gia đình. Hai lần trước em đều nói chuyển nhân viên hỗ trợ trực tiếp mà chị vẫn chưa được giải quyết; em kiểm tra và kết nối đúng người xử lý giúp chị, đừng bắt chị khai lại từ đầu nha."
+      ],
+      "days_later": 3,
+      "customer_goal": "Kết nối khách với đúng nhân viên xử lý việc chọn nồi chiên, đồng thời tiếp nối thông tin đã cung cấp để khách không phải khai lại.",
+      "facts_established": {
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [
+        "blocker"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "blocker": "khong muon lap lai"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

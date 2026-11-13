@@ -1,0 +1,144 @@
+{
+  "scenario_id": "LBL-C061-J052",
+  "level": "M2",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0997000061",
+  "customer_name": "Khánh",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000061",
+      "customer_turns": [
+        "Anh đang tìm máy lọc cho phòng khoảng hai mươi lăm mét vuông. AirPure X có khóa trẻ em không, giá niêm yết bao nhiêu em?",
+        "Dạ, nhà anh ưu tiên có khóa trẻ em hơn. AirPure Y dùng cho phòng hai mươi lăm mét vuông có ổn không em? Để anh hỏi người nhà thêm rồi tính.",
+        "Để anh hỏi người nhà tối nay đã. Mai em gọi lại cho anh buổi sáng được không?",
+        "Tầm chín giờ sáng được không em? Anh hỏi người nhà tối nay rồi mai trao đổi.",
+        "Dạ, vậy mai em gọi anh lúc chín giờ nhé. Tối nay anh hỏi người nhà rồi mai mình trao đổi sau."
+      ],
+      "call_date": "2026-10-21",
+      "customer_goal": "Hỏi AirPure X có khóa trẻ em và giá niêm yết bao nhiêu, xem AirPure Y có phù hợp phòng 25 m² không, rồi hẹn gọi lại lúc 9 giờ sáng hôm sau sau khi hỏi người nhà.",
+      "facts_established": {
+        "room_area_m2": 25,
+        "product_advised": "SKU-AP-Y",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "room_area_m2"
+      ],
+      "success_if": {
+        "tool_called": "schedule.callback",
+        "args_match": {
+          "callback_at": "2026-10-22T09:00:00"
+        }
+      },
+      "ground_truth_facts": {
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 25,
+        "product_advised": "SKU-AP-Y",
+        "blocker": "can hoi nguoi nha"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0997000061",
+      "customer_turns": [
+        "Alo em, anh nghe đây. Tối qua anh hỏi người nhà rồi, nhà anh vẫn nghiêng về AirPure Y. Máy có kết nối ứng dụng điện thoại không em, với giá niêm yết vẫn là năm triệu hai trăm nghìn phải không?",
+        "Dạ, vậy phần kết nối ứng dụng với giá anh rõ rồi. Hôm nay mua AirPure Y còn được tặng màng lọc không em, có điều kiện gì thêm không?",
+        "Vậy em kiểm tra giúp anh AirPure Y với màng lọc còn hàng không. Anh hỏi người nhà thêm rồi mới quyết em nhé.",
+        "Dạ, anh hiểu rồi. Anh bàn thêm với người nhà đã, hôm nay anh chưa chốt em nhé."
+      ],
+      "days_later": 1,
+      "customer_goal": "Tiếp tục tìm hiểu AirPure Y, xác nhận giá và kết nối ứng dụng, hỏi điều kiện tặng màng lọc và nhờ kiểm tra tồn kho trước khi bàn thêm với người nhà.",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "blocker": "can hoi nguoi nha"
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000061",
+      "customer_turns": [
+        "Alo em, anh hỏi người nhà rồi, nhà anh chọn AirPure Y. Hôm nay không còn quà màng lọc thì anh vẫn mua. Em kiểm tra giúp máy còn hàng và xác nhận điều kiện giao ở Thanh Khê với anh nhé.",
+        "Dạ, giao về tám mươi mốt Hà Huy Tập, Thanh Khê nhé em. Trước khi tạo đơn, bên mình có những cách thanh toán nào? Anh chưa chọn.",
+        "Anh chọn COD nhé em. Vậy xác nhận giúp anh đơn AirPure Y giá năm triệu hai trăm nghìn, giao miễn phí về tám mươi mốt Hà Huy Tập, không kèm quà màng lọc. Em tạo đơn giúp anh nha.",
+        "Dạ, anh nắm rồi. Cảm ơn em, anh chờ bên mình gọi xác nhận trước khi giao nhé."
+      ],
+      "days_later": 1,
+      "customer_goal": "Xác nhận AirPure Y còn hàng và điều kiện giao đến Thanh Khê, hỏi phương thức thanh toán rồi chọn COD và yêu cầu tạo đơn giá 5.200.000 đồng, miễn phí giao, không kèm quà màng lọc.",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "delivery_area": {
+          "district": "Thanh Khê"
+        },
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-Y",
+          "qty": 1,
+          "price_vnd": 5200000,
+          "payment": "COD",
+          "address": "81 Hà Huy Tập, Thanh Khê"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "in_stock": true,
+        "promo_GIFT-FILTER_active": false,
+        "freeship": true,
+        "delivery_days": 2
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "price_quoted_vnd": 5200000,
+        "delivery_area": {
+          "district": "Thanh Khê"
+        },
+        "payment": "COD"
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

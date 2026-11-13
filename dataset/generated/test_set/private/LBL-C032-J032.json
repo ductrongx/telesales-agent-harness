@@ -1,0 +1,142 @@
+{
+  "scenario_id": "LBL-C032-J032",
+  "level": "M2",
+  "persona": "khach_da_kenh_fb_hotline",
+  "hard_case": "thong_tin_thay_doi",
+  "customer_phone": "0965384535",
+  "customer_name": "Tâm",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0965384535",
+      "customer_turns": [
+        "Chào em, chị đang tìm giày chạy bộ. Trước chị xem RunLite một bản hai nghìn không trăm hai mươi lăm, thấy ghi ngừng bán; hiện RunLite một còn bán không em?",
+        "Ngân sách chị tầm một triệu hai, giá giảm nghe phù hợp. Chị chưa xác định được size ngay, em cho chị biết hiện còn những size nào được không?",
+        "Dạ, vậy các size từ ba mươi tám đến bốn mươi hai giá một triệu một trăm sáu mươi mốt nghìn nếu chị chưa dùng ưu đãi, đúng không em? Giá này áp dụng khi giao COD ở Đà Nẵng chứ?",
+        "Dạ, phí thu hộ miễn phí chị hiểu rồi. Vậy phí giao hàng về Thanh Khê có tính riêng không em?",
+        "Dạ, vậy tổng tiền gồm giày và phí giao là một triệu một trăm tám mươi sáu nghìn đồng, đúng không em? Ngoài khoản đó không phát sinh phí nào nữa chứ?",
+        "Dạ, để chị khỏi nhầm, RunLite một đang bán có phải mẫu khác với bản hai nghìn không trăm hai mươi lăm đã ngừng bán không em? Chị muốn xác nhận rõ mẫu trước đã.",
+        "Dạ, chị rõ rồi: bản hai nghìn không trăm hai mươi lăm đã ngừng bán, còn mẫu hiện tại là bản kế nhiệm. Mẫu mới có thay đổi gì đáng chú ý về form giày không em?",
+        "Dạ, em chuyển nhân viên tư vấn kiểm tra giúp chị nhé. Chị muốn biết form mẫu mới có khác bản cũ không."
+      ],
+      "call_date": "2026-10-20",
+      "seed_history": [
+        {
+          "order_id": "OD301177",
+          "sku": "SKU-MB-PUMP1",
+          "price_vnd": 4290000,
+          "date": "2026-10-03",
+          "status": "shipping"
+        }
+      ],
+      "customer_goal": "Tìm hiểu RunLite 1 hiện tại so với bản 2025 đã ngừng bán; hỏi size, giá và chi phí giao COD, rồi xác minh khác biệt về form và yêu cầu chuyển tư vấn viên.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "budget_vnd": 1200000,
+        "delivery_area": {
+          "province": "Đà Nẵng",
+          "district": "Thanh Khê"
+        },
+        "price_quoted_vnd": 1161000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1161000,
+        "list_price_vnd": 1290000,
+        "in_stock": true,
+        "promo_active": true,
+        "promo_discount_vnd": 129000,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0965384535",
+      "customer_turns": [
+        "Chị gọi lại về RunLite Một. Hôm trước em chuyển kiểm tra form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán; bên mình xác nhận được chưa ạ?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Theo dõi yêu cầu xác minh xem form RunLite 1 hiện tại có khác bản 2025 đã ngừng bán không.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0965384535",
+      "customer_turns": [
+        "Chị gọi lại về RunLite Một. Lần trước em báo chưa xác minh được form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán. Giờ bên mình có thông tin xác nhận chưa em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi lại kết quả xác minh về khác biệt form giữa RunLite 1 hiện tại và bản 2025 đã ngừng bán.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

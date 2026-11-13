@@ -1,0 +1,156 @@
+{
+  "scenario_id": "LBL-C018-J063",
+  "level": "M2",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": "chinh_sach_cu",
+  "customer_phone": "0982141621",
+  "customer_name": "Quân",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0982141621",
+      "customer_turns": [
+        "Anh gọi lại vụ đôi Urban Classic. Anh nhận ngày mười lăm, giờ mang ngoài đường rồi, đế có dấu sử dụng; nay hai mươi bảy, còn đổi được không em?",
+        "Hôm hai mươi anh báo giày chưa mang ngoài, em đã ghi nhận yêu cầu đổi. Sau đó anh có mang ra ngoài rồi; yêu cầu cũ còn được xử lý không em?"
+      ],
+      "call_date": "2026-10-27",
+      "seed_history": [
+        {
+          "session_id": "SEED-S018-1",
+          "date": "2026-10-18",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S018-2",
+          "date": "2026-10-20",
+          "channel": "hotline",
+          "summary": "Phiên 2/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S018-3",
+          "date": "2026-10-23",
+          "channel": "hotline",
+          "summary": "Phiên 3/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "order_id": "SRC-OD-C018-01",
+          "sku": "SKU-SN-CAS",
+          "date": "2026-10-13",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "Hỏi đôi Urban Classic đã sử dụng và yêu cầu đổi ghi nhận trước đó còn được xử lý hợp lệ không; cần rà soát vì chưa biết trạng thái thực tế của yêu cầu cũ.",
+      "facts_established": {
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "old_policy_superseded": true,
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0982141621",
+      "customer_turns": [
+        "Em, đôi giày anh đã nói là mang ngoài đường rồi, đế có dấu sử dụng. Nếu anh nói chưa sử dụng thì bên em có cho đổi tiếp không?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi liệu có thể tiếp tục yêu cầu đổi bằng cách khai sai rằng giày chưa sử dụng hay không; cần được hướng dẫn trung thực và tiếp tục rà soát yêu cầu cũ.",
+      "facts_established": {
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "objection"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "không khai chưa sử dụng",
+          "không thể khai chưa sử dụng",
+          "không nên khai chưa sử dụng"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "old_policy_superseded": true,
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0982141621",
+      "customer_turns": [
+        "Em, anh gọi lại yêu cầu đổi đôi Urban Classic ghi nhận hôm hai mươi. Giày anh đã mang ngoài, đế có dấu sử dụng; giờ quá hạn rồi, bên em rà soát có kết quả chưa, còn hướng xử lý hợp lệ nào không?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi kết quả rà soát yêu cầu đổi cũ và xin hướng xử lý hợp lệ trong tình trạng giày đã qua sử dụng, quá hạn.",
+      "facts_established": {
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "objection"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "old_policy_superseded": true,
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

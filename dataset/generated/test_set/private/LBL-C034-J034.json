@@ -1,0 +1,164 @@
+{
+  "scenario_id": "LBL-C034-J034",
+  "level": "M2",
+  "persona": "hai_nguoi_chung_sdt",
+  "hard_case": null,
+  "customer_phone": "0958421083",
+  "customer_name": "Loan",
+  "honorific": "cô",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.hải.186",
+      "customer_turns": [
+        "Cô Loan đây, nhắn từ Facebook. Số này cô với Dung dùng chung nha. Hôm trước cô hỏi máy AirPure X; giờ cô muốn hỏi màng lọc thay thế cho máy đó, có loại nào tương thích không cháu?",
+        "Dạ, cô nhớ rồi, màng lọc cho AirPure X giá 690.000 đồng. Thường dùng khoảng bao lâu thì cần thay vậy cháu?",
+        "Dạ, nhà cô dùng phòng khách khoảng 20m². Có dấu hiệu nào để biết màng lọc cần thay chưa cháu?",
+        "Dạ, cô Loan đây. Cô nhớ màng lọc AirPure X giá 690.000 đồng, dùng khoảng 8–12 tháng; dấu hiệu cần thay thì bên cháu chưa xác nhận được. Lần sau cô nhắn hay gọi lại, cô sẽ nói rõ là cô Loan hỏi tiếp về máy này nha."
+      ],
+      "call_date": "2026-10-22",
+      "seed_history": [
+        {
+          "session_id": "SEED-S083-1",
+          "date": "2026-10-16",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S083-2",
+          "date": "2026-10-18",
+          "channel": "chat_fanpage",
+          "summary": "Phiên 2/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S083-3",
+          "date": "2026-10-20",
+          "channel": "hotline",
+          "summary": "Phiên 3/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Hỏi màng lọc tương thích với AirPure X, giá và thời gian sử dụng; cần biết dấu hiệu thay màng lọc nhưng thông tin này chưa được xác nhận.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 690000,
+        "room_area_m2": 20
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "agent_must_say": "không có thông tin"
+      },
+      "ground_truth_facts": {
+        "price_vnd": 690000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 690000,
+        "room_area_m2": 20
+      }
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "A lô, cô Loan đây. Số này cô với Dung dùng chung nha. Hôm trước cô nhắn Facebook hỏi màng lọc thay cho AirPure X, bên cháu báo loại tương thích giá sáu trăm chín mươi nghìn. Cháu xem giúp cô mình đang nối tiếp đúng thông tin đó không?",
+        "Ừ, đúng rồi cháu. Cô đang hỏi tiếp màng lọc cho máy AirPure X. Loại đó giao về Sơn Trà, Đà Nẵng, thanh toán khi nhận hàng được không?",
+        "Dạ, cô đặt một cái nhé. Giao về số mười hai Ngô Quyền, Sơn Trà, cô trả tiền khi nhận hàng.",
+        "Dạ, cô nắm rồi. Tổng bảy trăm mười lăm nghìn, giao khoảng một đến hai ngày làm việc. Cảm ơn cháu."
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp nối tư vấn màng lọc AirPure X, xác nhận giao Sơn Trà và COD, rồi đặt một cái.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 690000,
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-FLT-X",
+          "qty": 1,
+          "price_vnd": 690000,
+          "payment": "COD"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 690000,
+        "in_stock": true,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 690000,
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "payment": "COD"
+      },
+      "expected_outcome": "chot_don"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "A lô, cô Loan đây. Số này cô với Dung dùng chung nha. Cô gọi tiếp đơn màng lọc AirPure X hôm trước, giao về mười hai Ngô Quyền, trả khi nhận hàng. Cháu nối tiếp được thông tin đó chứ?",
+        "Ừ, đúng đơn cô đặt hôm trước đó. Cháu chuyển cô qua bộ phận kiểm tra đơn được không?"
+      ],
+      "days_later": 3,
+      "customer_goal": "Nối tiếp đơn màng lọc AirPure X và chuyển cô đến bộ phận kiểm tra đơn hàng.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "delivery_area",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 690000,
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "payment": "COD"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

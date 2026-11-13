@@ -1,0 +1,148 @@
+{
+  "scenario_id": "LBL-C055-J053",
+  "level": "M2",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0997000055",
+  "customer_name": "Ngọc Anh",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000055",
+      "customer_turns": [
+        "Dạ, chị đang tìm máy lọc không khí cho phòng khoảng hai mươi lăm mét vuông. AirPure X có đủ dùng cho diện tích đó không em?",
+        "Dạ, vậy phòng chị đúng hai mươi lăm mét vuông là sát mức tối đa của máy rồi hả em? Phòng có cửa mở ra hành lang thì máy còn lọc hiệu quả không?",
+        "Phòng chị thường mở cửa ra hành lang nên nghe X sát mức tối đa, chị hơi lo. Nếu chọn Y thì có cải thiện đáng kể không em, hay vẫn nên đóng cửa khi máy chạy?",
+        "Dạ, em chuyển giúp chị tư vấn thêm nha. Chị đo lại thì phòng khoảng ba mươi lăm mét vuông, AirPure Y chắc không đủ rồi; có mẫu nào phù hợp trong tầm sáu triệu không em?"
+      ],
+      "call_date": "2026-10-21",
+      "customer_goal": "Tìm máy lọc không khí phù hợp phòng đã đo lại khoảng 35m², trong ngân sách 6 triệu; hỏi thêm về hiệu quả khi cửa mở ra hành lang và được chuyển tư vấn viên theo yêu cầu.",
+      "facts_established": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5490000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb_m2_c055",
+      "customer_turns": [
+        "Dạ chị đo lại thì phòng khoảng 35m² thật, nên AirPure Y chắc không đủ rồi. Xiaomi Smart 4 Pro giá 5.490.000đ còn hàng giao ở Bình Thạnh không em, với máy được bảo hành bao lâu vậy?",
+        "Dạ, giá này vẫn trong tầm chị dự tính. Cho chị hỏi giao tới Bình Thạnh có tính phí không em? Chị hỏi người nhà thêm rồi mới quyết định nha.",
+        "Dạ chị nắm rồi. Chị hỏi người nhà thêm rồi mới quyết định, trước mắt chưa đặt nha em."
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi tình trạng hàng, thời hạn bảo hành và phí giao Xiaomi Smart 4 Pro tới Bình Thạnh; chưa đặt vì muốn hỏi ý kiến người nhà.",
+      "facts_established": {
+        "room_area_m2": 35,
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "room_area_m2",
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "product_advised",
+        "price_quoted_vnd",
+        "budget_vnd"
+      ],
+      "success_if": {
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5490000,
+        "in_stock": true,
+        "warranty_months": 24,
+        "freeship": true,
+        "promo_NAM-SHIP0_active": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi nguoi nha"
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000055",
+      "customer_turns": [
+        "Dạ chị hỏi thêm chút, phòng chị khoảng ba mươi lăm mét vuông nên mấy mẫu chỉ tới ba mươi mét vuông chắc không đủ rồi. AirPure Pro với Samsung AX bốn mươi có phù hợp diện tích này không, giá khoảng bao nhiêu em? Ngân sách chị tầm sáu triệu thôi.",
+        "Dạ, vậy Xiaomi Smart bốn Lite vừa diện tích mà giá cũng nhẹ hơn ngân sách chị. Mẫu này còn hàng không, bảo hành bao lâu em?",
+        "Dạ, vậy bảo hành hai năm, còn hàng chị nắm rồi. Phòng chị hay mở cửa ra hành lang, máy này chạy vậy có ảnh hưởng nhiều tới hiệu quả lọc không em?",
+        "Dạ, em chuyển chị qua nhân viên tư vấn thêm nha. Chị muốn hỏi riêng chuyện mở cửa thông ra hành lang thì hiệu quả lọc của Xiaomi Smart bốn Lite có giảm nhiều không thôi, chứ chị chưa quyết định mua đâu em."
+      ],
+      "days_later": 1,
+      "customer_goal": "Tiếp tục tìm máy phù hợp phòng khoảng 35m² trong ngân sách 6 triệu; hỏi Xiaomi Smart 4 Lite về hàng, bảo hành và hiệu quả lọc khi cửa mở ra hành lang, rồi yêu cầu chuyển tư vấn viên riêng về câu hỏi này mà chưa quyết định mua.",
+      "facts_established": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000
+      },
+      "must_carry_over": [
+        "room_area_m2"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "budget_vnd"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 2990000,
+        "in_stock": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

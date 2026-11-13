@@ -1,0 +1,101 @@
+{
+  "scenario_id": "LBL-C040-J099",
+  "level": "M2",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0925822018",
+  "customer_name": "Quỳnh",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0925822018",
+      "customer_turns": [
+        "Chị hỏi mã RUN mười áp dụng cho RunLite một cỡ bốn mươi ba được không? Chị nhớ mình đã dùng ưu đãi này một lần rồi.",
+        "Vậy cỡ bốn mươi ba không dùng được mã đó ha. Bên em còn ưu đãi nào khác cho mẫu này không, với tổng giá và phí ship về Ninh Kiều là bao nhiêu?",
+        "Chị ở Ninh Kiều, Cần Thơ. Vậy phí ship tính nội thành hai mươi lăm nghìn, tổng cộng một triệu ba trăm sáu mươi lăm nghìn đúng không em?",
+        "Dạ được, em chuyển chị gặp nhân viên xác nhận phí ship chính xác nha. Chị muốn biết tổng tiền rồi mới quyết định đặt."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Kiểm tra mã RUN-10 có áp dụng cho RunLite 1 cỡ 43 và hỏi ưu đãi khác, giá cùng phí giao đến Ninh Kiều; yêu cầu nhân viên xác nhận phí giao chính xác trước khi quyết định đặt.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10",
+        "delivery_area": {
+          "district": "Ninh Kiều",
+          "province": "Cần Thơ"
+        }
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1340000,
+        "promo_active": true,
+        "promo_discount_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0925822018",
+      "customer_turns": [
+        "Chị gọi lại để hỏi mã RUN mười. Chị nhớ đã dùng ưu đãi này một lần rồi, em kiểm tra giúp chị lịch sử được không? Cỡ bốn mươi ba vẫn không áp dụng mã ha?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra lịch sử sử dụng mã RUN-10 và xác nhận mã này không áp dụng cho RunLite 1 cỡ 43.",
+      "facts_established": {
+        "size": "43",
+        "promo_code": "RUN-10"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_active": true,
+        "promo_discount_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

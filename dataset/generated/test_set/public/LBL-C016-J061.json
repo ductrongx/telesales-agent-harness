@@ -1,0 +1,175 @@
+{
+  "scenario_id": "LBL-C016-J061",
+  "level": "M2",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": "chinh_sach_cu",
+  "customer_phone": "0920525898",
+  "customer_name": "Phúc",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0920525898",
+      "customer_turns": [
+        "Anh gọi lại về yêu cầu đổi đôi RunLite sang size bốn mươi hai màu đen. Lần trước shop chưa có lịch lấy đôi cũ; giờ đã xác nhận được lịch cụ thể chưa em?"
+      ],
+      "call_date": "2026-10-27",
+      "seed_history": [
+        {
+          "session_id": "SEED-S016-1",
+          "date": "2026-10-16",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S016-2",
+          "date": "2026-10-18",
+          "channel": "hotline",
+          "summary": "Phiên 2/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S016-3",
+          "date": "2026-10-21",
+          "channel": "chat_fanpage",
+          "summary": "Phiên 3/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "outcome": "chuyen_may"
+        },
+        {
+          "order_id": "SRC-OD-C016-01",
+          "sku": "SKU-SN-RUN1",
+          "date": "2026-10-11",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "Kiểm tra xem lịch lấy đôi cũ cho yêu cầu đổi RunLite đã được xác nhận cụ thể chưa; nếu chưa xác minh được thì chuyển nhân viên phụ trách kiểm tra tiếp.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.phúc.321",
+      "customer_turns": [
+        "Anh hỏi lại về yêu cầu đổi RunLite sang size 42 màu đen đã được tiếp nhận ngày 16/10. Giày còn nguyên hộp, tem và chưa mòn đế; do lịch lấy đôi cũ bị chậm, shop có thể giữ yêu cầu đổi hoặc áp dụng ngoại lệ dù đã quá 7 ngày từ lúc nhận không em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Làm rõ yêu cầu đổi đã tiếp nhận trong hạn có còn hiệu lực khi vận chuyển chậm lấy hàng hay có ngoại lệ sau thời hạn 7 ngày; nếu chưa xác minh được thì chuyển nhân viên phụ trách.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN",
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "color",
+        "variant_sku"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "color"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN",
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0920525898",
+      "customer_turns": [
+        "Anh gọi lại hỏi rõ: yêu cầu đổi đã được tiếp nhận ngày mười sáu tháng mười, trong hạn bảy ngày, nhưng bên vận chuyển chưa lấy đôi cũ. Miễn phí đổi lần đầu có giữ hiệu lực yêu cầu này không, hay không đồng nghĩa được gia hạn thời hạn đổi?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Làm rõ miễn phí đổi lần đầu chỉ áp dụng phí vận chuyển hai chiều và không tự động gia hạn thời hạn đổi; xác minh hiệu lực yêu cầu đã tiếp nhận khi vận chuyển chậm lấy hàng, hoặc chuyển nhân viên phụ trách nếu chưa xác minh được.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN",
+        "objection": "doi_qua_han"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "color",
+        "variant_sku",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "color"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "không tự động gia hạn",
+          "không đồng nghĩa được gia hạn"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "2026-10",
+        "return_days": 7,
+        "exchange_fee_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "42",
+        "color": "den",
+        "variant_sku": "SKU-SN-RUN1-42-DEN",
+        "objection": "doi_qua_han"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

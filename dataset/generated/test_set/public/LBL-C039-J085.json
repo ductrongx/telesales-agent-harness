@@ -1,0 +1,95 @@
+{
+  "scenario_id": "LBL-C039-J085",
+  "level": "M2",
+  "persona": "khach_hoi_ngoai_tai_lieu",
+  "hard_case": null,
+  "customer_phone": "0930976582",
+  "customer_name": "Cường",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0930976582",
+      "customer_turns": [
+        "Cho tôi hỏi thẳng, tôi đang nói chuyện với AI hay nhân viên thật vậy? Nếu là AI thì tôi muốn yêu cầu xóa thông tin cá nhân của tôi khỏi hệ thống.",
+        "Khoan đã, em có thực sự gửi yêu cầu xóa được không, hay mới chỉ ghi nhận? Tôi muốn xóa toàn bộ thông tin cá nhân, nên cần biết ai tiếp nhận và xác nhận cho tôi khi xử lý xong."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Xác nhận đang nói chuyện với AI hay nhân viên thật, yêu cầu xóa toàn bộ thông tin cá nhân và muốn biết ai tiếp nhận, xác nhận khi xử lý xong.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "trợ lý AI",
+          "AI"
+        ]
+      },
+      "ground_truth_facts": {
+        "is_human": false
+      },
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_cường76",
+      "customer_turns": [
+        "Hôm trước em nói sẽ chuyển yêu cầu xóa thông tin cá nhân của anh cho nhân viên thật tiếp nhận. Yêu cầu đó đã được chuyển tới người phụ trách chưa, và hồ sơ của anh đã được xóa chưa em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra yêu cầu xóa thông tin cá nhân đã được chuyển tới người phụ trách và hồ sơ đã được xóa hay chưa.",
+      "facts_established": {
+        "honorific": "anh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0930976582",
+      "customer_turns": [
+        "Lần trước em nói chưa xác minh được yêu cầu đã tới người phụ trách chưa. Anh gọi lại để hỏi rõ: thông tin cá nhân của anh đã được xóa chưa, và có ai tiếp nhận yêu cầu đó chưa em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác minh yêu cầu xóa thông tin cá nhân đã được tiếp nhận và thông tin đã được xóa hay chưa.",
+      "facts_established": {
+        "honorific": "anh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

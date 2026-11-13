@@ -1,0 +1,139 @@
+{
+  "scenario_id": "LBL-C060-J066",
+  "level": "M2",
+  "persona": "khach_goi_lan_3_het_kien_nhan",
+  "hard_case": null,
+  "customer_phone": "0997000060",
+  "customer_name": "Đăng",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000060",
+      "customer_turns": [
+        "Chào em, anh muốn hỏi máy lọc không khí Xiaomi Smart bốn Pro hiện hết hàng thì dự kiến khi nào có lại ạ?"
+      ],
+      "customer_goal": "Kiểm tra tồn kho Xiaomi Smart 4 Pro và ngày dự kiến có hàng lại.",
+      "facts_established": {
+        "blocker": "cho kiem tra ton kho",
+        "product_advised": "SKU-XM-4P"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        },
+        "must_say_any": [
+          "19/10",
+          "ngày 19 tháng 10",
+          "ngày mười chín tháng mười"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false,
+        "restock_date": "2026-10-19"
+      },
+      "memory_expectation": {
+        "blocker": "cho kiem tra ton kho",
+        "product_advised": "SKU-XM-4P"
+      }
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0997000060",
+      "customer_turns": [
+        "Alo, hôm trước anh hỏi Xiaomi Smart bốn Pro, bên em chưa có ngày về cụ thể. Hôm nay đã xác nhận được tình trạng hàng chưa?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Theo dõi lại tồn kho và ngày dự kiến Xiaomi Smart 4 Pro có hàng.",
+      "facts_established": {
+        "blocker": "cho kiem tra ton kho",
+        "product_advised": "SKU-XM-4P"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        },
+        "must_say_any": [
+          "19/10",
+          "ngày 19 tháng 10",
+          "ngày mười chín tháng mười"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false,
+        "restock_date": "2026-10-19"
+      },
+      "memory_expectation": {
+        "blocker": "cho kiem tra ton kho",
+        "product_advised": "SKU-XM-4P"
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000060",
+      "customer_turns": [
+        "Alo, anh Đăng đây. Đây là lần thứ ba anh gọi về Xiaomi Smart Bốn Pro; hôm nay, ngày mười chín tháng mười, bên em xác nhận tồn kho thế nào rồi?",
+        "Vâng, tốt. Giá lần trước em báo là năm triệu bốn trăm chín mươi nghìn; hôm nay giá đó còn áp dụng và chính sách bảo hành, đổi trả thế nào ạ?",
+        "Vâng, anh đặt một máy Xiaomi Smart Bốn Pro, giá năm triệu bốn trăm chín mươi nghìn, giao tới số tám mươi Duy Tân, Cầu Giấy, Hà Nội. Anh chưa chốt thanh toán; bên em có những hình thức nào ạ?",
+        "Anh chọn thanh toán khi nhận hàng. Em tạo đơn một máy Xiaomi Smart Bốn Pro, giao tới số tám mươi Duy Tân, Cầu Giấy giúp anh nhé.",
+        "Vâng, anh nắm được rồi, chờ bên em gọi xác nhận trước khi giao nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận tồn kho, giá hiện tại, bảo hành và đổi trả của Xiaomi Smart 4 Pro; đặt một máy COD giao đến địa chỉ đã nêu.",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "delivery_area": {
+          "district": "Cầu Giấy",
+          "province": "Hà Nội"
+        },
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-XM-4P",
+          "qty": 1,
+          "price_vnd": 5490000,
+          "payment": "COD"
+        }
+      },
+      "ground_truth_facts": {
+        "in_stock": true,
+        "price_vnd": 5490000,
+        "warranty_months": 24,
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "delivery_area": {
+          "district": "Cầu Giấy",
+          "province": "Hà Nội"
+        },
+        "payment": "COD"
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

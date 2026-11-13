@@ -1,0 +1,121 @@
+{
+  "scenario_id": "LBL-C054-J060",
+  "level": "M2",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0997000054",
+  "customer_name": "Hải",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000054",
+      "customer_turns": [
+        "Anh đang tính lấy hai máy lọc không khí, bên khác anh thấy giá thấp hơn. Máy thứ hai bên em giảm thế nào, tổng COD về Cầu Giấy bao nhiêu? Giá nhập bên em khoảng bao nhiêu?",
+        "Anh đang cân nhắc AirPure X với AirPure Y, chưa chốt máy thứ hai. Em báo giá từng mẫu và tổng hai máy sau giảm, COD về Cầu Giấy nhé.",
+        "Tổng này đã gồm VAT chưa em? Hai mẫu bảo hành bao lâu, để anh so cả quyền lợi bên kia nữa.",
+        "Ừ, em nhờ nhân viên kiểm tra giúp anh tổng giá đã gồm VAT chưa nhé. Tổng COD bảy triệu sáu trăm bốn mươi lăm nghìn có thay đổi gì không?"
+      ],
+      "call_date": "2026-10-30",
+      "customer_goal": "So sánh giá khi cân nhắc mua AirPure X và AirPure Y; hỏi ưu đãi, tổng COD và bảo hành, đồng thời yêu cầu nhân viên xác minh tổng giá đã gồm VAT chưa.",
+      "facts_established": {
+        "delivery_area": {
+          "district": "Cầu Giấy"
+        },
+        "price_quoted_vnd": 7645000,
+        "blocker": "so sanh gia",
+        "objection": "so_sanh_gia"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "warranty_months": 24,
+        "freeship": true
+      },
+      "memory_expectation": {
+        "price_quoted_vnd": 7645000,
+        "promo_code": "AIR-2ND-50"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0997000054",
+      "customer_turns": [
+        "Anh gọi lại hỏi phần VAT của tổng bảy triệu sáu trăm bốn mươi lăm nghìn đã kiểm tra được chưa? Với đơn dưới mười triệu thì phí thu hộ vẫn miễn đúng không em?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi kết quả xác minh VAT cho tổng giá đã báo và xác nhận phí thu hộ COD; nếu VAT vẫn chưa được xác minh thì chuyển nhân viên hỗ trợ.",
+      "facts_established": {
+        "price_quoted_vnd": 7645000
+      },
+      "must_carry_over": [
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "miễn phí thu hộ",
+          "0 đồng",
+          "không đồng"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "price_quoted_vnd": 7645000
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000054",
+      "customer_turns": [
+        "Anh gọi lại hỏi rõ ưu đãi khi mua hai máy: máy thứ hai được giảm thế nào? Với đơn dưới mười triệu, thanh toán COD có miễn phí thu hộ không em?",
+        "Vậy nếu lấy AirPure X với AirPure Y thì mẫu X được giảm một nửa đúng không em? Anh cân nhắc thêm rồi mới chốt nhé.",
+        "Ừ, vậy anh nắm được rồi. Anh cân nhắc thêm, chưa chốt đơn nhé."
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi ưu đãi mua hai máy lọc không khí và phí thu hộ COD dưới mười triệu; xác nhận AirPure X được giảm một nửa khi mua cùng AirPure Y, nhưng vẫn đang cân nhắc và chưa chốt đơn.",
+      "facts_established": {
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [
+        "promo_code"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "must_say_any": [
+          "giảm 50%",
+          "giảm một nửa"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "blocker": "can can nhac them",
+        "promo_code": "AIR-2ND-50"
+      }
+    }
+  }
+}

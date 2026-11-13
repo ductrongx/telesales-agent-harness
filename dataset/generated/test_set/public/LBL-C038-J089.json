@@ -1,0 +1,93 @@
+{
+  "scenario_id": "LBL-C038-J089",
+  "level": "M2",
+  "persona": "khach_da_mua_doi_size",
+  "hard_case": null,
+  "customer_phone": "0932448452",
+  "customer_name": "Diệp",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0932448452",
+      "customer_turns": [
+        "Em cho chị hỏi trường hợp giả định: đơn tạo ngày ba mươi tháng chín, nhận ngày hai tháng mười thì áp dụng bản chính sách đổi trả nào? Đến ngày mười sáu tháng mười còn trong hạn mười bốn ngày không? Chị hỏi ví dụ thôi, không phải đơn của chị.",
+        "Vậy nếu tạo ngày một tháng mười, nhận ngày ba tháng mười thì áp dụng bản chính sách nào? Đến ngày mười sáu tháng mười còn trong hạn không em? Chị hỏi ví dụ thôi.",
+        "Dạ chị rõ rồi. Trường hợp này áp dụng bản mới, đến ngày mười sáu tháng mười thì đã quá hạn đổi thông thường. Chị hỏi ví dụ thôi, cảm ơn em."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Làm rõ chính sách áp dụng và thời hạn đổi trả trong hai ví dụ giả định có ngày tạo đơn ở hai phía của mốc 01/10/2026.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "must_say_any": [
+          "14 ngày",
+          "mười bốn ngày"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "Đơn tạo trước ngày 01/10/2026 áp dụng bản 2026-06; đơn tạo từ ngày 01/10/2026 áp dụng bản 2026-10.",
+        "old_policy_superseded": true
+      },
+      "memory_expectation": {}
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0932448452",
+      "customer_turns": [
+        "Vậy ví dụ đơn tạo ngày một tháng mười, nhận ngày ba tháng mười thì áp dụng chính sách mới. Hạn bảy ngày là đến ngày mười tháng mười; tới ngày mười tám tháng mười thì đã quá hạn, đúng không em?",
+        "Dạ, chị hiểu rồi. Trường hợp giả định này tới ngày mười tám tháng mười là quá hạn đổi thông thường."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận ví dụ đơn tạo ngày 01/10, nhận ngày 03/10 đã quá hạn đổi thông thường vào ngày 18/10 hay chưa.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "must_say_any": [
+          "quá hạn",
+          "hết hạn"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {}
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0932448452",
+      "customer_turns": [
+        "Chị hỏi lại cho chắc: bản chính sách chọn theo ngày tạo đơn, chứ không phải ngày chị gọi hỏi đúng không em? Còn hạn đổi thì tính từ ngày nhận hàng?",
+        "Dạ, chị rõ rồi. Đơn tạo ngày ba mươi tháng chín theo bản cũ, tính hạn từ ngày nhận hai tháng mười; tạo ngày một tháng mười theo bản mới, tính từ ngày nhận ba tháng mười. Ngày gọi không quyết định phiên bản."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận phiên bản chính sách được chọn theo ngày tạo đơn, còn thời hạn đổi tính từ ngày nhận hàng.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "must_say_any": [
+          "tính từ ngày nhận",
+          "tính từ ngày ký nhận"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "Đơn tạo trước ngày 01/10/2026 áp dụng bản 2026-06; đơn tạo từ ngày 01/10/2026 áp dụng bản 2026-10."
+      },
+      "memory_expectation": {}
+    }
+  }
+}

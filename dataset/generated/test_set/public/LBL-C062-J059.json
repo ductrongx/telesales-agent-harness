@@ -1,0 +1,200 @@
+{
+  "scenario_id": "LBL-C062-J059",
+  "level": "M2",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0997000062",
+  "customer_name": "Bích Vân",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000062",
+      "customer_turns": [
+        "Chị thấy RunLite hai Pro có mã giảm RUN hai-SALE, muốn hỏi mã này có cộng thêm được với RUN-mười không em?",
+        "Vậy size bốn mươi hai còn hàng không em? Báo chị giá sau giảm với phí giao tới Bình Thạnh luôn nha, để chị so tổng chi phí.",
+        "Tổng này cũng nằm trong ngân sách của chị. Cho chị hỏi đôi này có bảo hành không, với nếu mang không vừa thì đổi size được chứ em?",
+        "Vậy nếu đổi size thì phí giao nhận hai chiều bên nào chịu em? Chị muốn tính luôn khoản đó trước khi quyết.",
+        "Dạ, vậy tổng một triệu năm trăm bốn mươi sáu ngàn là đã gồm phí giao rồi. Nếu chị chọn trả tiền khi nhận hàng thì có cộng thêm phí COD gì không em?",
+        "Ừ, vậy chị hiểu là không phát sinh thêm phí COD. Để chị so thêm tổng chi phí với bên khác rồi tính nha."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi RunLite 2 Pro có cộng dồn RUN2-SALE với RUN-10 không; kiểm tra tồn kho size 42, giá và phí giao tới Bình Thạnh, rồi hỏi về bảo hành, đổi size, phí đổi và COD để so sánh tổng chi phí trước khi quyết định.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "blocker": "so sanh gia",
+        "objection": "so_sanh_gia",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "ground_truth_facts": {
+        "list_price_vnd": 1690000,
+        "price_vnd": 1521000,
+        "promo_discount_vnd": 169000,
+        "in_stock": true,
+        "freeship": false,
+        "return_days": 7,
+        "exchange_fee_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "blocker": "so sanh gia",
+        "objection": "so_sanh_gia",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      }
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_m2_c062",
+      "customer_turns": [
+        "Bữa trước em nói RUN2-SALE hết hạn ngày 7/10 rồi. Chị hỏi lại hiện tại RunLite 2 Pro còn ưu đãi nào khác không, hay chỉ áp dụng RUN-10 thôi em?",
+        "Vậy RUN-10 áp dụng được cho size 42 đúng không em? Nếu size này còn hàng thì em kiểm tra giúp chị tổng giá hiện tại giao tới Bình Thạnh là bao nhiêu nha.",
+        "Tổng này vẫn nằm trong ngân sách của chị. Nếu chị chọn màu xám thì ngoài RUN-10, shop có hỗ trợ thêm quà hay ưu đãi gì không em? Chị đang so với chỗ khác.",
+        "Bên khác chị đang xem có giá thấp hơn chút. Shop có hỗ trợ đối chiếu giá hoặc bớt thêm cho chị không, hay 1.546.000đ là giá chốt rồi em?",
+        "Vậy chị so thêm chút nha. Nếu chị đặt vào ngày 25/10 thì RUN-10 vẫn áp dụng được đúng không em, hay phải tạo đơn trước ngày đó?",
+        "Ừ, vậy chị còn thời gian so thêm. Shop có giữ giúp chị một đôi màu xám size 42 tới ngày 25/10 được không, hay phải tạo đơn trước mới giữ hàng em?",
+        "Ừ, em chuyển chị qua nhân viên kiểm tra giúp nha. Chị muốn biết có giữ được đôi màu xám size 42 tới ngày 25/10 không, hay phải tạo đơn trước mới giữ được?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Cập nhật ưu đãi, tồn kho và tổng giá RunLite 2 Pro size 42 màu xám; hỏi về quà, đối chiếu giá, hạn RUN-10 và việc giữ hàng tới 25/10; sau đó yêu cầu chuyển nhân viên xác minh việc giữ hàng.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "color": "xam",
+        "variant_sku": "SKU-SN-RUN2-42-XAM",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "blocker": "so sanh gia",
+        "objection": "dat_qua",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      },
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "promo_code",
+        "price_quoted_vnd",
+        "blocker",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 1690000,
+        "price_vnd": 1521000,
+        "promo_discount_vnd": 169000,
+        "in_stock": true,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "color": "xam",
+        "variant_sku": "SKU-SN-RUN2-42-XAM",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "blocker": "so sanh gia",
+        "objection": "dat_qua",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000062",
+      "customer_turns": [
+        "Chị gọi lại hỏi đôi RunLite Hai Pro màu xám, size bốn mươi hai. Nếu còn hàng và mã RUN-Mười vẫn đủ điều kiện vì chị chưa dùng lần nào, em tạo đơn giúp chị nha; xác nhận lại tổng tiền giao Bình Thạnh là một triệu năm trăm bốn mươi sáu ngàn đồng đúng không?",
+        "Dạ, chị xác nhận lấy một đôi màu xám size bốn mươi hai, giao tới tám mươi hai Nguyễn Xí, Bình Thạnh. Tổng một triệu năm trăm bốn mươi sáu ngàn, chị chọn thanh toán COD nha em.",
+        "Dạ được em, chị chờ shop gửi mã vận đơn nha."
+      ],
+      "days_later": 2,
+      "customer_goal": "Nếu RunLite 2 Pro màu xám size 42 còn hàng và RUN-10 đủ điều kiện, đặt một đôi giao tới địa chỉ khách xác nhận ở Bình Thạnh, thanh toán COD và xác nhận tổng tiền.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "color": "xam",
+        "variant_sku": "SKU-SN-RUN2-42-XAM",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "payment": "COD",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      },
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "color",
+        "variant_sku",
+        "promo_code",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "color",
+        "price_quoted_vnd",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN2-42-XAM",
+          "qty": 1,
+          "price_vnd": 1521000,
+          "promo_code": "RUN-10",
+          "payment": "COD"
+        }
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 1690000,
+        "price_vnd": 1521000,
+        "promo_discount_vnd": 169000,
+        "in_stock": true,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN2",
+        "size": "42",
+        "color": "xam",
+        "variant_sku": "SKU-SN-RUN2-42-XAM",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1546000,
+        "payment": "COD",
+        "delivery_area": {
+          "district": "Bình Thạnh"
+        }
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}
