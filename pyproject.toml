@@ -36,6 +36,12 @@ dependencies = [
     "typing-extensions>=4.16.0",
 ]
 [project.optional-dependencies]
+# Semantic memory. Optional because extraction calls an LLM: without this extra the
+# system runs on NullSemanticMemory and behaves exactly as it did before Mem0, which is
+# also what the reproducible evaluation arms depend on.
+mem0 = [
+    "mem0ai>=2.2,<3",
+]
 audio = [
     "faster-whisper>=1.1,<2",
 ]

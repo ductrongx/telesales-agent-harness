@@ -15,7 +15,12 @@ from ecommerce_callcenter_agent.memory.models import (
     CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
     ToolOutcome,
 )
+from ecommerce_callcenter_agent.memory.gate import MemoryReadGate
+from ecommerce_callcenter_agent.memory.mem0_queue import Mem0Queue
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
+from ecommerce_callcenter_agent.memory.semantic import (
+    NullSemanticMemory, SemanticMemory,
+)
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore
 
@@ -41,6 +46,20 @@ class MemoryServices:
     store: MemoryStore
     enabled: bool = True
     last_error: str | None = field(default=None, repr=False)
+    #: Semantic recall. Defaults to the backend that holds nothing, so an install without
+    #: Mem0, and the ``baseline_no_memory`` arm, behave exactly as they did before.
+    semantic: SemanticMemory = field(default_factory=NullSemanticMemory, repr=False)
+
+    @property
+    def semantic_queue(self) -> Mem0Queue | None:
+        """The extraction queue, when the store is one that can hold it.
+
+        A store without a SQLite connection -- a fake in a test, a future backend -- has
+        no queue, and the write path simply does not enqueue. Semantic memory degrading
+        to nothing is a supported state; raising here would not be.
+        """
+        connection = getattr(self.store, "connection", None)
+        return Mem0Queue(connection) if connection is not None else None
 
     def clock(self, call_date: date | str) -> BusinessClock:
         """A clock for one turn's business day."""
@@ -49,7 +68,8 @@ class MemoryServices:
         return BusinessClock(call_date)
 
     def write_engine(self, call_date: date | str) -> WriteEngine:
-        return WriteEngine(self.store, self.clock(call_date))
+        return WriteEngine(self.store, self.clock(call_date),
+                           semantic_queue=self.semantic_queue)
 
     def recall_engine(self, call_date: date | str) -> RecallEngine:
         return RecallEngine(self.store, self.clock(call_date))
@@ -413,6 +433,65 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
             } for journey in recall.open_journeys(customer_ref)],
         },
     }
+
+
+#: How many semantic memories reach one turn. Small deliberately: these compete with the
+#: structured brief for the same token budget, and a structured fact is always the better
+#: use of the room because it carries a status and a source.
+SEMANTIC_RECALL_LIMIT = 4
+
+#: Ranks memory for the turn. Instantiated once: it holds only limits, no state.
+READ_GATE = MemoryReadGate()
+
+
+def recall_semantic_patch(state: dict, services: MemoryServices) -> dict | None:
+    """Mem0 memories for this customer, or ``None`` when none may be read.
+
+    The identity check is in ``_resolved_recall`` and is not duplicated here: an
+    unresolved caller gets ``None``, which is the read gate doing its job. What this
+    function adds is the second half of the gate -- a *bounded* projection, queried by
+    what the turn is actually about rather than dumped wholesale.
+    """
+    resolved = _resolved_recall(state, services)
+    if resolved is None:
+        return None
+    customer_ref, _ = resolved
+    query = _semantic_query(state)
+    items: list[dict[str, Any]] = []
+    for scope in ("profile", "episodic"):
+        try:
+            hits = (services.semantic.search(
+                        customer_ref=customer_ref, query=query, scope=scope,
+                        limit=SEMANTIC_RECALL_LIMIT)
+                    if query else
+                    services.semantic.all_for(customer_ref=customer_ref, scope=scope,
+                                              limit=SEMANTIC_RECALL_LIMIT))
+        except Exception as error:
+            # Recall is an enhancement over a brief that is already complete without it.
+            # A vector store that is down must not take the turn with it.
+            services.last_error = f"semantic_recall:{error}"
+            continue
+        items.extend({"text": hit.content, "scope": hit.scope,
+                      "source_turn_ref": hit.source_turn_ref,
+                      "memory_id": hit.memory_id} for hit in hits)
+    if not items:
+        return None
+    return {"items": items[:SEMANTIC_RECALL_LIMIT * 2], "customer_ref": customer_ref,
+            "query": query}
+
+
+def _semantic_query(state: dict) -> str:
+    """What this turn is about, in the words the turn itself used.
+
+    Built from perception rather than from the raw utterance: the intent and the entity
+    names are already the turn's own summary of itself, and sending the utterance would
+    make the query carry whatever identifier the customer happened to say.
+    """
+    perception = state.get("perception") or {}
+    parts = [str(perception.get("intent") or "")]
+    parts.extend(str(entity.get("name") or "")
+                 for entity in perception.get("entities") or [])
+    return " ".join(part for part in parts if part).strip()
 
 
 def recall_patch(state: dict, services: MemoryServices) -> dict | None:

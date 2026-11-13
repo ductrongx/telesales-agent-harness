@@ -82,7 +82,7 @@ class EpisodeTestCase(unittest.TestCase):
 
 class MigrationTests(EpisodeTestCase):
     def test_the_schema_is_at_the_version_this_build_expects(self):
-        self.assertEqual(self.store.schema_version(), 3)
+        self.assertEqual(self.store.schema_version(), 4)
 
     def test_a_version_one_database_migrates_forward_without_losing_rows(self):
         """A migration that discarded data would be a migration nobody dares run.
@@ -104,7 +104,7 @@ class MigrationTests(EpisodeTestCase):
 
         upgraded = SqliteMemoryStore(legacy_path)
         self.addCleanup(upgraded.close)
-        self.assertEqual(upgraded.migrate(), 3)
+        self.assertEqual(upgraded.migrate(), 4)
         self.assertIsNotNone(upgraded.load_episode_by_session("sess-old"))
         self.assertIsNone(upgraded.load_orphan("sess-old"))
         # Migration 003 rebuilds operation_ledger; losing its rows loses the only record
@@ -120,7 +120,7 @@ class MigrationTests(EpisodeTestCase):
     def test_each_migration_is_recorded_separately(self):
         applied = [row[0] for row in self.store._conn.execute(
             "SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(applied, [1, 2, 3])
+        self.assertEqual(applied, [1, 2, 3, 4])
 
 
 class SessionIdentityTests(EpisodeTestCase):

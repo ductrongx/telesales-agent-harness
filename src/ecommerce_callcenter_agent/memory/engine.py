@@ -1,12 +1,15 @@
 """The write engine: one turn in, receipts out, five layers in between."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Iterable
 
 from ecommerce_callcenter_agent.memory.admission import AdmissionGuard, SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.episode import AppendResult, EpisodeService
+from ecommerce_callcenter_agent.memory.mem0_queue import Mem0Queue
+from ecommerce_callcenter_agent.memory.semantic_capture import enqueue_candidate
 from ecommerce_callcenter_agent.memory.models import (
     AdmissionDecision, AdmissionResult, CommitStatus, Episode, EventKind, MemoryCandidate,
     QuoteHistory, WriteOp, WriteReceipt,
@@ -14,6 +17,8 @@ from ecommerce_callcenter_agent.memory.models import (
 from ecommerce_callcenter_agent.memory.profile import ProfileDecision, ProfileService
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore, WriteCommand
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,9 @@ class TurnWriteResult:
 
     outcomes: tuple[CandidateOutcome, ...]
     events: tuple[AppendResult, ...] = ()
+    #: Queue ids handed to batch extraction. Not writes: nothing is in Mem0 yet, and a
+    #: BTC ``memory_writes`` entry must never be built from one.
+    queued_semantic: tuple[str, ...] = ()
 
     @property
     def receipts(self) -> tuple[WriteReceipt, ...]:
@@ -74,9 +82,13 @@ class TurnWriteResult:
 class WriteEngine:
     """Runs L1..L5 for a turn's candidates."""
 
-    def __init__(self, store: MemoryStore, clock: BusinessClock) -> None:
+    def __init__(self, store: MemoryStore, clock: BusinessClock, *,
+                 semantic_queue: Mem0Queue | None = None) -> None:
         self._store = store
         self._clock = clock
+        # Optional on purpose. Without a queue the engine behaves exactly as before, which
+        # is what ``baseline_no_memory`` and every test that predates Mem0 depend on.
+        self._queue = semantic_queue
         self.admission = AdmissionGuard(store, clock)
         self.profile = ProfileService(store, clock)
         self.episodes = EpisodeService(store, clock)
@@ -87,25 +99,58 @@ class WriteEngine:
         """Admit, decide and persist every candidate this turn produced."""
         outcomes: list[CandidateOutcome] = []
         events: list[AppendResult] = []
+        queued: list[str] = []
         for index, candidate in enumerate(candidates):
             admitted = self.admission.admit(candidate, subject)
             if admitted.decision is not AdmissionDecision.ACCEPT:
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
                 continue
             operation_id = f"{source.business_session_ref}|{source.source_turn_ref}|{index}"
+            persisted = True
             if candidate.target == "profile_fact":
-                outcomes.append(self._write_fact(candidate, admitted, source, operation_id))
+                outcome = self._write_fact(candidate, admitted, source, operation_id)
+                outcomes.append(outcome)
+                persisted = outcome.committed
             elif candidate.target == "episode_event":
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
-                events.append(self._append_event(candidate, episode, operation_id))
+                appended = self._append_event(candidate, episode, operation_id)
+                events.append(appended)
+                persisted = appended.appended
             elif candidate.target == "quote":
                 outcomes.append(self._write_quote(candidate, admitted, episode, source,
                                                   operation_id))
+                persisted = False  # a price is a lookup, never a semantic memory
             else:
                 outcomes.append(CandidateOutcome(
                     candidate.candidate_id,
                     admitted.model_copy(update={"reason_code": "target_not_supported"})))
-        return TurnWriteResult(tuple(outcomes), tuple(events))
+                persisted = False
+            # Only after the business write landed: Mem0 must never hold a claim that
+            # admission refused, or one whose SQL row never committed.
+            if persisted:
+                queued.extend(self._enqueue_semantic(candidate, admitted, source, episode))
+        return TurnWriteResult(tuple(outcomes), tuple(events), tuple(queued))
+
+    def _enqueue_semantic(self, candidate: MemoryCandidate, admitted: AdmissionResult,
+                          source: TurnSource, episode: Episode | None) -> list[str]:
+        """Offer one committed candidate to the Mem0 queue. Never raises into the turn.
+
+        Semantic memory is an enhancement; the structured write has already succeeded by
+        the time this runs. A queue that is unavailable, full or broken must cost the
+        customer nothing, so the failure is logged and the turn continues.
+        """
+        if self._queue is None or not admitted.customer_ref:
+            return []
+        try:
+            queue_id = enqueue_candidate(
+                self._queue, candidate=candidate, customer_ref=admitted.customer_ref,
+                episode_id=episode.episode_id if episode else None,
+                btc_call_ref=source.btc_call_ref)
+        except Exception:
+            _log.warning("could not queue %s for semantic extraction",
+                         candidate.candidate_id, exc_info=True)
+            return []
+        return [queue_id] if queue_id else []
 
 
     def _write_fact(self, candidate: MemoryCandidate, admitted: AdmissionResult,

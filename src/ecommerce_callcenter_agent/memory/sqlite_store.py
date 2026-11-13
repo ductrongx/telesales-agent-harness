@@ -18,7 +18,7 @@ from ecommerce_callcenter_agent.memory.store import (
     WriteCommand,
 )
 
-SUPPORTED_SCHEMA_VERSION = 3
+SUPPORTED_SCHEMA_VERSION = 4
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 DEFAULT_BUSY_TIMEOUT_MS = 5_000
 _PROVENANCE_COLUMNS = ("source_kind", "source_session_ref", "source_turn_ref",
@@ -65,6 +65,16 @@ class SqliteMemoryStore:
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.execute("PRAGMA synchronous = FULL")
 
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """The open connection, for tables this class does not own.
+
+        The Mem0 queue lives in the same file so that enqueueing and the business write
+        that justified it commit or roll back together, but it is not business data and
+        does not belong in this class's vocabulary. :mod:`.mem0_queue` owns those two
+        tables and borrows the connection through here.
+        """
+        return self._conn
 
     def close(self) -> None:
         self._conn.close()

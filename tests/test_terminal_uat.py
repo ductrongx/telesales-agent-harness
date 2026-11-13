@@ -56,7 +56,7 @@ def state(**extra):
                                           "evidence": ["phòng 25 mét vuông"],
                                           "source_turn_id": "t1"}},
         "confirmed_slots": {}, "cart": [], "quote_snapshot": None,
-        "conversation_summary": "", "summary_meta": None, "call_date": CALL_A,
+        "call_date": CALL_A,
     }
     return {**base, **extra}
 

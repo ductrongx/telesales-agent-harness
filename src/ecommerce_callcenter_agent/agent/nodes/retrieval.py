@@ -135,10 +135,9 @@ def policy_query(state: AgentState) -> str:
 def _skip_automatic_policy(state: AgentState) -> bool:
     """Avoid a policy lookup for a standalone order confirmation.
 
-    Explicit route_retrieval always searches, even after this conservative skip.
+    No control route overrides this: the escape hatch is the ``policy_search`` tool, which
+    takes a query and so asks a better question than a blanket refresh would.
     """
-    if (state["orchestration"].get("task") or {}).get("action") == "route_retrieval":
-        return False
     return bool(_ORDER_CONFIRMATION.fullmatch(_fold(_current_user_message(state).content.strip())))
 
 
@@ -150,8 +149,24 @@ def _resolved_scope(state: AgentState) -> dict | None:
     return {"session_id": state["session_id"], "customer_ref": customer_ref}
 
 
+def retrieval_projection(state: AgentState) -> dict:
+    """What the model may see of the context this node loaded, minus customer memory.
+
+    It lives here, beside the node that writes the group, so that the shape the prompt
+    receives and the shape retrieval produces cannot drift apart: a branch added to the
+    state group is not in the prompt until this function says so.
+
+    Policy is public: it is the same for every caller, so it goes to the prompt whole.
+    The three private branches -- profile, episodic, commerce -- do not: they are composed
+    and budgeted by ``agent.brief.compact_call_brief``. ``status`` stays here because the
+    model has to be able to tell "nothing recalled" from "the lookup failed".
+    """
+    retrieval = state["retrieval_context"]
+    return {"policy": retrieval["policy"], "status": retrieval["status"]}
+
+
 def retrieval_needed(state: AgentState) -> bool:
-    """Route once per user turn; explicit route_retrieval still refreshes on demand."""
+    """Route once per user turn. Nothing the model can call refreshes this on demand."""
     retrieval = state["retrieval_context"]
     status = retrieval["status"]
     if status.get("policy_turn_id") != state["turn_id"]:
@@ -248,6 +263,7 @@ def _empty_private_context(retrieval: dict) -> dict:
     context["profile"] = {"data": {}, "customer_ref": None, "version": None,
                           "must_not_ask": [], "stale_warnings": []}
     context["commerce"] = {"quotes_history": [], "orders": [], "journeys": []}
+    context["semantic"] = {"items": []}
     return context
 
 
@@ -389,6 +405,23 @@ async def retrieval_node(state: AgentState) -> dict:
                 branch_results["profile"] = {"status": "error",
                                               "reason": type(error).__name__}
                 errors.append(f"profile:{type(error).__name__}")
+            # Semantic recall is its own branch for the same reason the others are: it
+            # reaches a different store, over the network, and a failure there must cost
+            # the turn nothing beyond an empty list.
+            try:
+                from ecommerce_callcenter_agent.agent.memory import (
+                    recall_semantic_patch,
+                )
+                patch = recall_semantic_patch(state, memory)
+                retrieval["semantic"] = patch or {"items": []}
+                branch_results["semantic"] = {
+                    "status": "loaded" if patch else "empty",
+                    "count": len((patch or {}).get("items", []))}
+            except Exception as error:  # noqa: BLE001 - independent branch degradation
+                retrieval["semantic"] = {"items": []}
+                branch_results["semantic"] = {"status": "error",
+                                              "reason": type(error).__name__}
+                errors.append(f"semantic:{type(error).__name__}")
         elif episodic_already_loaded:
             branch_results["episodic"] = {
                 "status": "snapshot_reused", "source": "previous_snapshot",
@@ -400,6 +433,7 @@ async def retrieval_node(state: AgentState) -> dict:
         if memory is None:
             retrieval["profile"] = _empty_private_context(retrieval)["profile"]
             retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
+            retrieval["semantic"] = {"items": []}
 
     if policy_status == "error":
         errors.append(f"policy:{policy_reason or 'unknown'}")
