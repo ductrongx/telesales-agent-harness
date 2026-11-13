@@ -28,6 +28,7 @@ raw identifiers are exactly what must not reach a model.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Mapping
 
 from ecommerce_callcenter_agent.agent.budget import count_tokens as count_message_tokens
@@ -60,19 +61,30 @@ _SHEDDABLE = ("recalled", "orders", "products_advised", "profile_facts", "last_s
 #: reports on exactly this set.
 MANDATORY_FIELDS = ("identity_status", "must_not_ask", "open_blockers", "stale_warnings")
 
+#: How many shed groups are named in the prompt before the rest become a count. Without a
+#: cap, the note about shedding grows every time something is shed -- so the tighter the
+#: budget, the more of it the bookkeeping takes.
+_MAX_OMITTED_NAMED = 3
+
 #: These mean the authoritative projection has explicitly withdrawn the record. Anything
 #: else -- including ``stale`` -- is carried: stale is labelled upstream and remains
 #: useful, and dropping it silently would turn an uncertain preference into no
 #: information at all.
 _WITHDRAWN_STATUSES = frozenset({"deleted", "rejected", "superseded", "revoked"})
 
-#: Keys the sources spell differently for one subject. Applied before the typed dedup so
-#: an SQL fact and a semantic memory about the same thing collide instead of both being
-#: carried. Aliasing is a rename, never a merge of two values.
+#: Keys the sources spell differently for *one and the same relation*. Applied before the
+#: typed dedup so an SQL fact and a semantic memory about the same thing collide instead
+#: of both being carried. Aliasing is a rename, never a merge of two values.
+#:
+#: The bar for entry is deliberately high: two keys may be aliased only when the business
+#: contract says they denote the same relation between the same two things. Spelling,
+#: language and units may differ; the relation may not.
+#:
+#: ``product_interest`` and ``product_advised`` are **not** here, and must not be added.
+#: "the customer asked about X" and "the agent recommended Y" are different relations with
+#: different subjects, and merging them would let a recommendation be graded as a thing
+#: the customer wanted -- wrong in the episode history and wrong in CCR.
 _ALIASES = {
-    "product_interest": "product_advised",
-    "product": "product_advised",
-    "san_pham": "product_advised",
     "budget": "budget_vnd",
     "ngan_sach": "budget_vnd",
     "room_area": "room_area_m2",
@@ -239,18 +251,39 @@ def _orders(commerce: dict, customer_ref: str | None) -> list[dict]:
     return entries
 
 
-def _typed_key(item: Mapping) -> tuple[str, str] | None:
+#: Where a fact is true. ``room_area_m2 = 25`` of the bedroom and of the living room are
+#: two facts, and a dedup key that ignored the subject would keep whichever came first.
+_SUBJECT_FIELDS = ("subject_ref", "subject", "scope_ref", "product_ref", "sku",
+                   "variant_sku", "room", "episode_id")
+
+
+def _subject_of(item: Mapping) -> str:
+    """What this fact is about, beyond its name. Empty when the source does not say."""
+    for field in _SUBJECT_FIELDS:
+        value = item.get(field)
+        if value:
+            return f"{field}={' '.join(str(value).casefold().split())}"
+    return ""
+
+
+def _typed_key(item: Mapping, customer_ref: str | None) -> tuple | None:
     """A strict duplicate key. Never fuzzy text similarity for a customer fact.
 
     Text similarity would call "có trẻ nhỏ" and "không có trẻ nhỏ" the same memory, and
-    two different amounts or dates near-identical. Only an exact match on canonical name
-    plus normalised value counts as a duplicate.
+    two different amounts or dates near-identical. Two records are the same record only
+    when they agree on every component below.
+
+    Polarity is not a separate component because it is already inside the normalised
+    value -- "không có trẻ nhỏ" and "có trẻ nhỏ" normalise differently and therefore do
+    not collide. Making it its own field would mean parsing Vietnamese negation here,
+    which is a worse way to get the same answer.
     """
     name = item.get("canonical_key") or item.get("key")
     value = item.get("value")
     if not name or value is None:
         return None
-    return canonical_name(name), _normalised_value(value)
+    return (str(customer_ref or ""), str(item.get("scope") or ""), _subject_of(item),
+            canonical_name(name), _normalised_value(value))
 
 
 def _normalised_value(value: object) -> str:
@@ -267,8 +300,11 @@ def _recalled(semantic: dict, facts: Mapping, customer_ref: str | None,
     copy of it -- no status, no TTL, no evidence row -- and must not compete for either
     the model's attention or the token budget.
     """
-    sql_typed = {(canonical_name(key), _normalised_value(value))
-                 for key, value in facts.items()}
+    sql_typed = {
+        _typed_key({"key": key, **(value if isinstance(value, Mapping)
+                                   else {"value": value})}, customer_ref)
+        for key, value in facts.items()}
+    sql_typed.discard(None)
     seen: set[str] = set()
     ranked = sorted(
         (item for item in (semantic.get("items") or []) if isinstance(item, Mapping)),
@@ -277,7 +313,14 @@ def _recalled(semantic: dict, facts: Mapping, customer_ref: str | None,
     for item in ranked:
         if not _admissible(item, customer_ref):
             continue
-        typed = _typed_key(item)
+        # The SQL projection *is* the profile scope, so a profile-scoped memory is
+        # compared against it under the same scope component. An episodic memory is not:
+        # something said in one call is not the same record as a standing profile fact,
+        # even when the words match.
+        typed = _typed_key(
+            {**item, "scope": "" if item.get("scope") in (None, "", "profile")
+             else item["scope"]},
+            customer_ref)
         if typed and typed in sql_typed:
             continue
         text = str(item.get("text") or "").strip()
@@ -357,27 +400,80 @@ def serialize_for_prompt(brief: Mapping) -> str:
     return json.dumps(prompt_brief(brief), ensure_ascii=False)
 
 
+def deployed_model() -> str:
+    """The model the brief is measured against: the one that will read it.
+
+    ``SALES_LLM_MODEL`` is the agent's own model. Measuring against anything else gives a
+    number that is precise and about the wrong tokenizer.
+    """
+    return (os.environ.get("BRIEF_TOKEN_MODEL")
+            or os.environ.get("SALES_LLM_MODEL")
+            or "gpt-4o-mini")
+
+
+def model_token_counter(model: str | None = None) -> Callable[[str], int]:
+    """A counter for one model, to pass as ``count_tokens``.
+
+    Still a measurement of the brief alone. A hard guarantee on what the model receives
+    has to be taken on the fully assembled request -- system prompt, history, tool
+    definitions and all -- which this module cannot see and must not pretend to bound.
+    """
+    name = model or deployed_model()
+
+    def count(text: str) -> int:
+        return count_message_tokens([{"role": "system", "content": text}], model=name)
+
+    return count
+
+
 def _tokens(brief: Mapping, token_counter: Callable[[str], int] | None) -> int:
     serialized = serialize_for_prompt(brief)
     if token_counter is not None:
         return int(token_counter(serialized))
-    return count_message_tokens([{"role": "system", "content": serialized}])
+    return count_message_tokens([{"role": "system", "content": serialized}],
+                                model=deployed_model())
 
 
 def _mandatory_only(brief: Mapping) -> dict:
     return {key: value for key, value in brief.items() if key in MANDATORY_FIELDS}
 
 
-def _shed(brief: dict, field: str) -> bool:
-    """Give up one field's contents. False when there was nothing there to give up."""
-    if field == "last_session":
-        if not brief.get("last_session"):
-            return False
-        brief["last_session"] = None
-        return True
-    if not brief.get(field):
+#: Each group is halved before it is emptied. Emptying a group outright overshoots -- a
+#: brief needing 286 fewer tokens would drop 373 and lose the ranked fact the turn is
+#: about along with the rest. Halving first spends only as much of the group as the
+#: budget actually needs, and ranking has already put the most relevant entries first.
+_SHED_STEPS = (0.5, 0.25, 0.0)
+
+
+def _shed_plan() -> list[tuple[str, float]]:
+    """Every (group, keep-fraction) step, in the order they are taken.
+
+    Each group is trimmed through all its steps before the next group is touched, so the
+    shedding order the comment on ``_SHEDDABLE`` describes still holds: a record is never
+    given up while a paraphrase is still there to give.
+    """
+    return [(field, keep) for field in _SHEDDABLE for keep in _SHED_STEPS]
+
+
+def _trim(group: object, keep: float) -> object:
+    """A group reduced to its first ``keep`` share, keeping at least one while above 0."""
+    if isinstance(group, Mapping):
+        items = list(group.items())
+        return dict(items[:max(1, int(len(items) * keep))]) if keep else {}
+    if isinstance(group, list):
+        return group[:max(1, int(len(group) * keep))] if keep else []
+    return None if keep == 0 else group
+
+
+def _shed(brief: dict, field: str, keep: float = 0.0) -> bool:
+    """Reduce one group. False when the step would change nothing."""
+    current = brief.get(field)
+    if not current:
         return False
-    brief[field] = {} if isinstance(brief[field], dict) else []
+    reduced = _trim(current, keep)
+    if reduced == current:
+        return False
+    brief[field] = reduced
     return True
 
 
@@ -411,15 +507,26 @@ def compact_call_brief(state: AgentState, *, budget: int | None = None,
     before = _tokens(brief, count_tokens)
 
     shed: list[str] = []
-    for field in _SHEDDABLE:
+    for field, keep in _shed_plan():
         if _tokens(brief, count_tokens) <= limit:
             break
-        if not _shed(brief, field):
+        if not _shed(brief, field, keep):
             continue
-        # Named, not counted: "profile_facts was dropped" is actionable, "3 fields were
-        # dropped" is not, and the agent can ask or call a tool for what is missing.
-        shed.append(field)
-        brief["omitted_for_budget"] = list(shed)
+        # Named once however many steps it took. "profile_facts was reduced" and
+        # "profile_facts was reduced three times" are the same fact to the agent.
+        if field not in shed:
+            shed.append(field)
+        # Only the groups that ended up *empty* are named. A trimmed group is visibly
+        # shorter and still answers; calling it omitted would tell the agent to ask for
+        # something it already has. The list is capped because one that grows with every
+        # cut means the tighter the budget, the larger the share of it spent saying what
+        # the budget made us drop. ``_budget_meta`` keeps the full detail for the trace.
+        gone = [name for name in shed if not brief.get(name)]
+        brief["omitted_for_budget"] = (
+            gone[:_MAX_OMITTED_NAMED] if len(gone) <= _MAX_OMITTED_NAMED
+            else [*gone[:_MAX_OMITTED_NAMED], f"+{len(gone) - _MAX_OMITTED_NAMED}"])
+        if not gone:
+            brief.pop("omitted_for_budget", None)
 
     after = _tokens(brief, count_tokens)
     if after > limit:
@@ -433,5 +540,10 @@ def compact_call_brief(state: AgentState, *, budget: int | None = None,
         "limit": limit, "tokens_before": before, "tokens_after": after,
         "shed": shed, "mandatory_tokens": _tokens(_mandatory_only(brief), count_tokens),
         "counter": "injected" if count_tokens is not None else "default",
+        # Named so a number is never read as more than it is. ``litellm`` returns a count
+        # for a model it does not know rather than refusing, so a figure measured against
+        # an unrecognised name is an estimate under some other model's encoding -- usually
+        # a larger one, which errs the safe way for a budget but is not a measurement.
+        "model": None if count_tokens is not None else deployed_model(),
     }
     return brief

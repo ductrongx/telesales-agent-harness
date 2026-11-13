@@ -95,16 +95,57 @@ class DeduplicationTests(unittest.TestCase):
         self.assertIn("room_area_m2", brief["profile_facts"])
         self.assertEqual(brief["recalled"], [])
 
-    def test_an_alias_counts_as_the_same_subject(self):
-        """``product_interest`` and ``product_advised`` are one thing spelled two ways;
-        carrying both spends budget twice on one fact.
+    def test_an_alias_of_the_same_relation_counts_as_one_subject(self):
+        """``ngan_sach`` and ``budget_vnd`` are one relation spelled two ways; carrying
+        both spends the budget twice on one fact.
         """
-        self.assertEqual(canonical_name("product_interest"), "product_advised")
+        self.assertEqual(canonical_name("ngan_sach"), "budget_vnd")
         brief = compact_call_brief(state(
-            facts={"product_advised": {"value": "SKU-AP-X"}},
-            semantic=[memory("Quan tâm SKU-AP-X", key="product_interest",
-                             value="SKU-AP-X")]))
+            facts={"budget_vnd": {"value": 5000000}},
+            semantic=[memory("Ngân sách 5 triệu", key="ngan_sach", value=5000000)]))
         self.assertEqual(brief["recalled"], [])
+
+    def test_what_the_customer_wanted_is_not_what_the_agent_recommended(self):
+        """Two different relations between two different pairs of things. Aliasing them
+        would let a recommendation be graded as something the customer asked for --
+        wrong in the episode history and wrong in CCR.
+        """
+        self.assertNotEqual(canonical_name("product_interest"),
+                            canonical_name("product_advised"))
+        brief = compact_call_brief(state(
+            facts={"product_advised": {"value": "SKU-AP-Y"}},
+            semantic=[memory("Khách hỏi về SKU-AP-X", key="product_interest",
+                             value="SKU-AP-X")]))
+        self.assertEqual(len(brief["recalled"]), 1)
+        self.assertIn("SKU-AP-X", brief["recalled"][0]["text"])
+
+    def test_the_same_value_about_two_different_subjects_is_two_facts(self):
+        """``room_area_m2 = 25`` of the bedroom and of the living room are not one fact.
+        A dedup key that ignored the subject would keep whichever arrived first.
+        """
+        brief = compact_call_brief(state(
+            facts={"room_area_m2": {"value": 25, "subject_ref": "phong_ngu"}},
+            semantic=[memory("Phòng khách 25m2", key="room_area_m2", value=25,
+                             subject_ref="phong_khach")]))
+        self.assertEqual(len(brief["recalled"]), 1)
+
+    def test_the_same_value_about_the_same_subject_is_one_fact(self):
+        brief = compact_call_brief(state(
+            facts={"room_area_m2": {"value": 25, "subject_ref": "phong_ngu"}},
+            semantic=[memory("Phòng ngủ 25m2", key="room_area_m2", value=25,
+                             subject_ref="phong_ngu")]))
+        self.assertEqual(brief["recalled"], [])
+
+    def test_an_episodic_memory_is_not_deduplicated_against_a_profile_fact(self):
+        """Something said in one call is not the same record as a standing profile fact,
+        even when the words match -- the episode is evidence of when it was said.
+        """
+        brief = compact_call_brief(state(
+            facts={"budget_vnd": {"value": 5000000}},
+            semantic=[{"text": "Lần trước khách nói ngân sách 5 triệu",
+                       "scope": "episodic", "source_turn_ref": "t1",
+                       "key": "budget_vnd", "value": 5000000}]))
+        self.assertEqual(len(brief["recalled"]), 1)
 
     def test_a_negated_value_is_not_a_duplicate_of_the_positive_one(self):
         """The decisive refusal. Text similarity would merge these and silently keep
