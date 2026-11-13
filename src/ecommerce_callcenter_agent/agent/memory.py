@@ -27,6 +27,39 @@ from ecommerce_callcenter_agent.memory.store import MemoryStore
 
 _log = logging.getLogger(__name__)
 
+def _semantic_backend(services: "MemoryServices", collection: str | None = None):
+    """The gateway this process should use, wrapped for reading.
+
+    The outbox is handed to the read adapter so a memory Mem0 returns reaches a brief
+    only if SQL still lists it current: the vector store's word alone is not enough.
+    """
+    from ecommerce_callcenter_agent.memory.mem0_gateway import (
+        GatewaySemanticMemory, Mem0Unavailable,
+    )
+
+    transport = os.environ.get("SUDO_MEM0_TRANSPORT", "auto").strip().lower()
+    has_token = bool(os.environ.get("MEM0_SERVICE_TOKEN"))
+    if transport not in ("auto", "http", "local"):
+        raise Mem0Unavailable(
+            f"SUDO_MEM0_TRANSPORT={transport!r} is not http, local or auto")
+    if transport == "http" and not has_token:
+        raise Mem0Unavailable(
+            "SUDO_MEM0_TRANSPORT=http requires MEM0_SERVICE_TOKEN; refusing to fall "
+            "back to a different backend")
+    if transport == "http" or (transport == "auto" and has_token):
+        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
+
+        # The namespace is passed, never left to a process-wide variable: the
+        # evaluation runs both arms in one process, and an env var could only give them
+        # the same collection.
+        gateway = Mem0HttpGateway.open(collection=collection)
+    else:
+        from ecommerce_callcenter_agent.memory.mem0_gateway import LocalMem0Gateway
+
+        gateway = LocalMem0Gateway.open()
+    return GatewaySemanticMemory(gateway, services.semantic_queue)
+
+
 _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
 _PRIVATE_TOOL_ARGUMENTS = frozenset({"customer_phone", "customer_name", "address"})
 
@@ -54,34 +87,38 @@ class MemoryServices:
     semantic: SemanticMemory = field(default_factory=NullSemanticMemory, repr=False)
 
     @classmethod
-    def with_mem0(cls, store: MemoryStore, **kwargs) -> "MemoryServices":
+    def with_mem0(cls, store: MemoryStore, *, collection: str | None = None,
+                  **kwargs) -> "MemoryServices":
         """Services whose semantic recall reads live Mem0, or the null backend.
 
-        Opt-in through ``SUDO_MEM0_RUNTIME=1``. Default-off for one reason: an
-        evaluation arm that silently acquired a vector store would stop being comparable
-        with the runs beside it, and the difference would look like a memory effect.
+        Opt-in through ``SUDO_MEM0_RUNTIME=1``. Default-off is the point: an evaluation
+        arm that quietly acquired a vector store would stop being comparable with the
+        runs beside it, and the difference would read as a memory effect rather than a
+        configuration change.
 
-        A backend that cannot be built is reported and then declined. Degrading to the
-        null backend is the right behaviour -- the brief is complete without semantic
-        recall -- but doing it quietly would hide a misconfigured deployment behind an
-        agent that merely seems forgetful.
+        When it *is* asked for, a backend that cannot be built raises. Degrading quietly
+        would hand back numbers that look like Mem0 ran -- the one failure mode an
+        experiment cannot afford, because nothing downstream could tell the difference.
+        Callers that genuinely want best-effort pass ``SUDO_MEM0_OPTIONAL=1``.
+
+        Transport follows ``SUDO_MEM0_TRANSPORT``: ``http`` for the containerised
+        service, ``local`` for the in-process SDK, ``auto`` (the default) for http when a
+        service token is present and local otherwise. ``http`` without a token fails
+        closed rather than falling back -- a silent downgrade to a different store is how
+        two arms end up measured against different systems.
         """
         services = cls(store, **kwargs)
         if os.environ.get("SUDO_MEM0_RUNTIME") != "1":
             return services
+        optional = os.environ.get("SUDO_MEM0_OPTIONAL") == "1"
         try:
-            from ecommerce_callcenter_agent.memory.mem0_gateway import (
-                GatewaySemanticMemory, LocalMem0Gateway,
-            )
-            gateway = LocalMem0Gateway.open()
-        except Exception as error:  # noqa: BLE001 - the reason must reach a human
-            _log.warning("semantic recall unavailable, continuing without it: %s: %s",
-                         type(error).__name__, error)
+            services.semantic = _semantic_backend(services, collection)
+        except Exception as error:  # noqa: BLE001 - re-raised unless explicitly optional
             services.last_error = f"mem0_runtime:{type(error).__name__}"
-            return services
-        # The outbox is passed so a recalled memory is cross-checked against SQL before
-        # it can reach a brief: Mem0's word alone is not enough to call one current.
-        services.semantic = GatewaySemanticMemory(gateway, services.semantic_queue)
+            _log.warning("semantic recall unavailable: %s: %s",
+                         type(error).__name__, error)
+            if not optional:
+                raise
         return services
 
     @property

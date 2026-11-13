@@ -59,19 +59,48 @@ class DefaultOffTests(WiringTestCase):
         self.assertIsNone(services.last_error)
 
     def test_the_switch_must_say_exactly_one(self):
-        for value in ("0", "true", "yes", ""):
+        for value in ("0", "true", "yes", ""):  # only "1" turns it on
             with self.subTest(value=value), self._env(value):
                 services = MemoryServices.with_mem0(self.store)
                 self.assertIsInstance(services.semantic, NullSemanticMemory)
 
-    def test_a_backend_that_cannot_be_built_is_reported_then_declined(self):
-        """Silence here would look like an agent that forgot, not a broken config."""
+    def test_a_backend_that_cannot_be_built_raises_when_it_was_asked_for(self):
+        """Degrading quietly would hand back numbers that look like Mem0 ran.
+
+        That is the one failure an experiment cannot afford: nothing downstream could
+        tell a run with semantic memory from one without it.
+        """
+        from ecommerce_callcenter_agent.memory.mem0_gateway import Mem0Unavailable
+
         with self._env("1"), self.assertLogs(
                 "ecommerce_callcenter_agent.agent.memory", level=logging.WARNING) as logs:
+            with self.assertRaises(Mem0Unavailable):
+                MemoryServices.with_mem0(self.store)
+        self.assertTrue(any("semantic recall unavailable" in line for line in logs.output))
+
+    def test_best_effort_is_available_but_must_be_asked_for(self):
+        env = dict(os.environ)
+        env.update({"SUDO_MEM0_RUNTIME": "1", "SUDO_MEM0_OPTIONAL": "1"})
+        env.pop("MEM0_SERVICE_TOKEN", None)
+        env["SUDO_MEM0_TRANSPORT"] = "local"
+        with patch.dict(os.environ, env, clear=True):
             services = MemoryServices.with_mem0(self.store)
         self.assertIsInstance(services.semantic, NullSemanticMemory)
         self.assertTrue(services.last_error.startswith("mem0_runtime:"))
-        self.assertTrue(any("semantic recall unavailable" in line for line in logs.output))
+
+    def test_http_without_a_token_fails_closed_instead_of_falling_back(self):
+        """A silent downgrade to a different store is how two arms end up measured
+        against different systems.
+        """
+        from ecommerce_callcenter_agent.memory.mem0_gateway import Mem0Unavailable
+
+        env = dict(os.environ)
+        env.update({"SUDO_MEM0_RUNTIME": "1", "SUDO_MEM0_TRANSPORT": "http"})
+        env.pop("MEM0_SERVICE_TOKEN", None)
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(Mem0Unavailable) as caught:
+                MemoryServices.with_mem0(self.store)
+        self.assertIn("MEM0_SERVICE_TOKEN", str(caught.exception))
 
     def test_the_reported_reason_carries_the_real_cause(self):
         """"not installed" and "the machine blocks its native library" need different
