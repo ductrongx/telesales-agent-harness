@@ -1,77 +1,16 @@
-"""The read half: the gate that bounds a recall, and the brief that merges three sources.
+"""The read half: what comes back from Mem0, and how the brief merges it.
 
 The write tests prove nothing unjustified reaches Mem0. These prove the other direction --
 that what comes back is bounded, attributed, and never confused with a fact the store
 stands behind.
 
-``MemoryReadGate`` is covered here rather than in its own file because its only caller is
-this path, and because the behaviour worth pinning is the ranking it produces for a real
-turn, not the method in isolation.
+Ranking and bounding are asserted in ``test_brief_semantics`` and ``test_brief_retention``,
+where they now live: the brief does that work itself, so a separate gate ranking the same
+facts under the same cap was a second answer to one question.
 """
 import unittest
-from dataclasses import dataclass
 
 from ecommerce_callcenter_agent.agent.brief import MAX_RECALLED, compact_call_brief
-from ecommerce_callcenter_agent.memory.gate import MemoryReadGate
-
-
-@dataclass(frozen=True)
-class Fact:
-    canonical_key: str
-    btc_export_key: str
-    status: str
-
-
-FACTS = (
-    Fact("commerce.order_id", "order_id", "usable"),
-    Fact("need.budget_vnd", "budget_vnd", "stale"),
-    Fact("trait.room_area_m2", "room_area_m2", "usable"),
-    Fact("need.product_interest", "product_advised", "usable"),
-)
-
-
-class ReadGateTests(unittest.TestCase):
-    def setUp(self):
-        self.gate = MemoryReadGate()
-
-    def select(self, **kwargs):
-        defaults = {"intent": None, "entity_names": (), "facts": FACTS,
-                    "episodes": (), "quotes": (), "journeys": ()}
-        return self.gate.select(**{**defaults, **kwargs})
-
-    def test_a_fact_the_turn_named_outranks_one_the_intent_merely_implies(self):
-        selection = self.select(intent="hoi ve gia", entity_names=["room_area_m2"])
-        self.assertEqual(selection.facts[0].canonical_key, "trait.room_area_m2")
-
-    def test_a_stale_fact_is_carried_but_never_ahead_of_a_usable_one(self):
-        """Stale is still worth having -- the brief marks it -- but it must not take the
-        place of something the agent can rely on.
-        """
-        ranked = [fact.canonical_key for fact in self.select(intent="tu van san pham").facts]
-        self.assertLess(ranked.index("need.product_interest"),
-                        ranked.index("need.budget_vnd"))
-
-    def test_prices_are_withheld_unless_the_turn_is_about_commerce(self):
-        """A historical price offered unprompted is the single likeliest thing for the
-        agent to quote as if it were current.
-        """
-        self.assertEqual(self.select(intent="chao hoi", quotes=(1, 2)).quotes, ())
-        self.assertEqual(len(self.select(intent="hoi gia", quotes=(1, 2)).quotes), 2)
-
-    def test_every_group_is_bounded_even_when_the_customer_has_a_long_history(self):
-        selection = self.select(intent="hoi gia", episodes=tuple(range(20)),
-                                quotes=tuple(range(20)), journeys=tuple(range(20)))
-        self.assertEqual(len(selection.facts), min(len(FACTS), self.gate.max_profile_facts))
-        self.assertEqual(len(selection.episodes), self.gate.max_episodes)
-        self.assertEqual(len(selection.quotes), self.gate.max_quotes)
-        self.assertEqual(len(selection.journeys), self.gate.max_journeys)
-
-    def test_the_same_inputs_always_produce_the_same_projection(self):
-        """A brief that reorders between runs makes an evaluation difference unreadable."""
-        first = self.select(intent="tu van", entity_names=["budget_vnd"])
-        second = self.select(intent="tu van", entity_names=["budget_vnd"])
-        self.assertEqual([fact.canonical_key for fact in first.facts],
-                         [fact.canonical_key for fact in second.facts])
 
 
 def state(*, resolved=True, semantic=None, profile=None):

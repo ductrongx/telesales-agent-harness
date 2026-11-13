@@ -81,7 +81,7 @@ class RecordingGateway:
         self.deletes.append(mem0_id)
         self.memories.pop(mem0_id, None)
 
-    def reconcile(self, *, customer_ref, external_key):
+    def reconcile(self, *, customer_ref, external_key, kind=None):
         for memory_id, row in self.memories.items():
             if row.get("external_key") == external_key:
                 return memory_id

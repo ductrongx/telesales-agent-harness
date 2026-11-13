@@ -68,7 +68,7 @@ class FakeGateway:
         self.deletes.append(mem0_id)
         self.memories.pop(mem0_id, None)
 
-    def reconcile(self, *, customer_ref, external_key):
+    def reconcile(self, *, customer_ref, external_key, kind=None):
         self.reconciles.append(external_key)
         return self._found
 

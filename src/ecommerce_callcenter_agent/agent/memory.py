@@ -15,7 +15,6 @@ from ecommerce_callcenter_agent.memory.models import (
     CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
     ToolOutcome,
 )
-from ecommerce_callcenter_agent.memory.gate import MemoryReadGate
 from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
 from ecommerce_callcenter_agent.memory.semantic import (
@@ -440,10 +439,6 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
 #: structured brief for the same token budget, and a structured fact is always the better
 #: use of the room because it carries a status and a source.
 SEMANTIC_RECALL_LIMIT = 4
-
-#: Ranks memory for the turn. Instantiated once: it holds only limits, no state.
-READ_GATE = MemoryReadGate()
-
 
 def recall_semantic_patch(state: dict, services: MemoryServices) -> dict | None:
     """Mem0 memories for this customer, or ``None`` when none may be read.
