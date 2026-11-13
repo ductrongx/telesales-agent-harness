@@ -140,6 +140,35 @@ class PIIVault:
             return mask_sensitive_identifiers(TOKEN.sub("[thông tin đã ẩn]", value))
         return TOKEN.sub(render_token, redacted)
 
+    def render_audit(self, text: str) -> str:
+        """Render a safe public/audit view without restoring personal data.
+
+        Checkpoints and model context use opaque tokens. A trace supplied to BTC or a
+        diagnostic screen should instead make the redaction obvious to a human while
+        never exposing a value from this session's vault.
+        """
+        redacted = self.redact(text)
+
+        def render_token(match: re.Match) -> str:
+            token = match.group()
+            kind = token[2:].split("_", 1)[0]
+            value = self.resolve(token, kind)
+            if value is None:
+                return "[thông tin đã ẩn]"
+            if kind in {"PHONE", "ID", "BANK"}:
+                return _masked_identifier(value)
+            return "****"
+
+        return TOKEN.sub(render_token, redacted)
+
+    def render_audit_data(self, value):
+        """Apply :meth:`render_audit` recursively to an exported JSON value."""
+        if isinstance(value, dict):
+            return {key: self.render_audit_data(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.render_audit_data(item) for item in value]
+        return self.render_audit(value) if isinstance(value, str) else value
+
     def retain(self, tokens: set[str]) -> None:
         """Retain only current-input tokens, dropping aliases to all other values."""
         keep = set(tokens)
