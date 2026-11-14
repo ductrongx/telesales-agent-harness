@@ -42,12 +42,20 @@ class WiringTestCase(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.store.migrate()
 
-    @staticmethod
-    def _env(value: str | None):
-        env = dict(os.environ)
-        env.pop("SUDO_MEM0_RUNTIME", None)
+    #: Everything that can steer the backend choice. Stripped by default, because a test
+    #: about what the environment does must not inherit one -- these failed in a full run
+    #: and passed alone, purely because an earlier test had loaded .env and a Mem0
+    #: service happened to be up.
+    _STEERING = ("SUDO_MEM0_RUNTIME", "SUDO_MEM0_TRANSPORT", "SUDO_MEM0_OPTIONAL",
+                 "MEM0_SERVICE_TOKEN", "MEM0_SERVICE_URL", "MEM0_COLLECTION")
+
+    @classmethod
+    def _env(cls, value: str | None, **extra: str):
+        env = {key: item for key, item in os.environ.items()
+               if key not in cls._STEERING}
         if value is not None:
             env["SUDO_MEM0_RUNTIME"] = value
+        env.update(extra)
         return patch.dict(os.environ, env, clear=True)
 
 
@@ -70,20 +78,29 @@ class DefaultOffTests(WiringTestCase):
         That is the one failure an experiment cannot afford: nothing downstream could
         tell a run with semantic memory from one without it.
         """
+        from ecommerce_callcenter_agent.memory import mem0_gateway
         from ecommerce_callcenter_agent.memory.mem0_gateway import Mem0Unavailable
 
-        with self._env("1"), self.assertLogs(
-                "ecommerce_callcenter_agent.agent.memory", level=logging.WARNING) as logs:
+        # The failure is simulated, not borrowed from the machine. These two tests used
+        # to rely on this host being unable to import mem0; when that stopped being true
+        # they failed while asserting nothing about the code.
+        def refuse(**_kwargs):
+            raise Mem0Unavailable("simulated: backend cannot be built")
+
+        with self._env("1", SUDO_MEM0_TRANSPORT="local"),                 patch.object(mem0_gateway.LocalMem0Gateway, "open", refuse),                 self.assertLogs("ecommerce_callcenter_agent.agent.memory",
+                                level=logging.WARNING) as logs:
             with self.assertRaises(Mem0Unavailable):
                 MemoryServices.with_mem0(self.store)
         self.assertTrue(any("semantic recall unavailable" in line for line in logs.output))
 
     def test_best_effort_is_available_but_must_be_asked_for(self):
-        env = dict(os.environ)
-        env.update({"SUDO_MEM0_RUNTIME": "1", "SUDO_MEM0_OPTIONAL": "1"})
-        env.pop("MEM0_SERVICE_TOKEN", None)
-        env["SUDO_MEM0_TRANSPORT"] = "local"
-        with patch.dict(os.environ, env, clear=True):
+        from ecommerce_callcenter_agent.memory import mem0_gateway
+        from ecommerce_callcenter_agent.memory.mem0_gateway import Mem0Unavailable
+
+        def refuse(**_kwargs):
+            raise Mem0Unavailable("simulated: backend cannot be built")
+
+        with self._env("1", SUDO_MEM0_OPTIONAL="1", SUDO_MEM0_TRANSPORT="local"),                 patch.object(mem0_gateway.LocalMem0Gateway, "open", refuse):
             services = MemoryServices.with_mem0(self.store)
         self.assertIsInstance(services.semantic, NullSemanticMemory)
         self.assertTrue(services.last_error.startswith("mem0_runtime:"))
@@ -94,10 +111,7 @@ class DefaultOffTests(WiringTestCase):
         """
         from ecommerce_callcenter_agent.memory.mem0_gateway import Mem0Unavailable
 
-        env = dict(os.environ)
-        env.update({"SUDO_MEM0_RUNTIME": "1", "SUDO_MEM0_TRANSPORT": "http"})
-        env.pop("MEM0_SERVICE_TOKEN", None)
-        with patch.dict(os.environ, env, clear=True):
+        with self._env("1", SUDO_MEM0_TRANSPORT="http"):
             with self.assertRaises(Mem0Unavailable) as caught:
                 MemoryServices.with_mem0(self.store)
         self.assertIn("MEM0_SERVICE_TOKEN", str(caught.exception))

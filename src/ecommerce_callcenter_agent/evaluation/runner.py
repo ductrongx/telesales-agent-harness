@@ -51,8 +51,17 @@ _log = logging.getLogger(__name__)
 _SAFE = re.compile(r"[^A-Za-z0-9_]")
 
 
-def _collection_name(run_id: str, config: str, scenario_id: str) -> str:
-    return _SAFE.sub("_", f"{run_id}__{config}__{scenario_id}")[:64]
+def _collection_name(run_id: str, config: str, scenario_id: str,
+                     nonce: str = "") -> str:
+    """A namespace that cannot collide with a previous run of the same name.
+
+    ``run_id`` is chosen by whoever launches the evaluation, and the same one gets
+    reused -- so without a nonce, a re-run writes into collections that already hold the
+    previous attempt's memories. A report would then find a valid memory for the right
+    customer and scenario that this run never created.
+    """
+    parts = f"{run_id}__{nonce}__{config}__{scenario_id}" if nonce else         f"{run_id}__{config}__{scenario_id}"
+    return _SAFE.sub("_", parts)[:64]
 
 
 
@@ -109,14 +118,19 @@ class RunReport:
 class ScenarioRunner:
     """Runs one configuration over a scenario directory."""
 
-    def __init__(self, config: RunConfig, *, run_id: str = "local") -> None:
+    def __init__(self, config: RunConfig, *, run_id: str = "local",
+                 run_nonce: str = "") -> None:
         self.config = config
         self.run_id = run_id
+        #: Distinguishes this attempt from an earlier one with the same run_id, so a
+        #: re-run cannot read the memories a previous attempt left behind.
+        self.run_nonce = run_nonce
         # Learnt from the first turn that resolves, then reused across the scenario's later
         # calls. Not derived from the phone number: the id belongs to the CRM, and guessing it
         # would read an empty profile and report a memory failure that never happened.
         self._customer_ref: str | None = None
         self._rejections = None
+        self._briefs = None
         #: Every scenario's store, so the run can be asked afterwards what
         #: its semantic queues ended up holding.
         self._stores: list[Path] = []
@@ -152,10 +166,12 @@ class ScenarioRunner:
         with TraceWriter(trace_path) as writer, self._audit_path.open(
                 "w", encoding="utf-8") as audit, trace_path.with_suffix(
                     ".raw.jsonl").open("w", encoding="utf-8") as raw,                 trace_path.with_suffix(".rejections.jsonl").open(
-                    "w", encoding="utf-8") as rejections:
+                    "w", encoding="utf-8") as rejections,                 trace_path.with_suffix(".brief.jsonl").open(
+                    "w", encoding="utf-8") as briefs:
             self._audit = audit
             self._raw = raw
             self._rejections = rejections
+            self._briefs = briefs
             for plan in plans:
                 await self._run_scenario(plan, writer, report)
                 report.scenarios += 1
@@ -212,8 +228,9 @@ class ScenarioRunner:
                 services.store.close()
 
     @staticmethod
-    def _collection(run_id: str, config: str, scenario_id: str) -> str:
-        return _collection_name(run_id, config, scenario_id)
+    def _collection(run_id: str, config: str, scenario_id: str,
+                    nonce: str = "") -> str:
+        return _collection_name(run_id, config, scenario_id, nonce)
 
     def _drain_semantic(self, services: MemoryServices | None) -> None:
         """Sync queued memories to Mem0, if a backend is configured and reachable.
@@ -260,7 +277,8 @@ class ScenarioRunner:
         # A Mem0 namespace per run, arm and scenario. Separate SQLite files do not stop a
         # vector search from reaching another arm's memories, and a cross-arm hit would
         # read as a memory effect rather than as a leak.
-        collection = _collection_name(self.run_id, self.config.name, plan.scenario_id)
+        collection = _collection_name(self.run_id, self.config.name, plan.scenario_id,
+                                      self.run_nonce)
         return MemoryServices.with_mem0(store, collection=collection)
 
     async def _run_call(self, plan: ScenarioPlan, call: CallPlan, runtime: AgentRuntime,
@@ -370,6 +388,7 @@ class ScenarioRunner:
             row.memory_writes = runtime.redact_value_for_trace(
                 call.session_id, self._writes_for(call, index, services))
         await self._write_rejections(plan, call, index, runtime)
+        await self._write_brief(plan, call, index, runtime)
         self._raw.write(json.dumps({
             "row": row.to_json(), "status": response.status,
             "prior_facts": candidates, "history": list(history),
@@ -440,6 +459,38 @@ class ScenarioRunner:
             "rejected_calls": refused,
         }, ensure_ascii=False, allow_nan=False) + chr(10))
         self._rejections.flush()
+
+    async def _write_brief(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                           runtime: AgentRuntime) -> None:
+        """Record what the brief actually carried into this turn's prompt.
+
+        A sidecar, never a trace column: the BTC schema has no field for it and inventing
+        one would change the canonical artifact.
+
+        It exists because ``facts_used`` cannot answer the question it looks like it
+        answers. A fact the agent used may have come from the SQL profile, from CRM, or
+        from semantic recall, and the trace does not say which. ``recalled`` is the one
+        group in the brief that can only have come from Mem0, so writing it down is what
+        turns "memory was synced" and "the agent remembered" into a chain rather than two
+        facts side by side.
+        """
+        if self._briefs is None:
+            return
+        state = await runtime.session_state(call.session_id)
+        brief = state.get("call_brief") or {}
+        meta = brief.get("_budget_meta") or {}
+        self._briefs.write(json.dumps({
+            "run_id": self.run_id, "config": self.config.name,
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "available": brief.get("available"),
+            "recalled": brief.get("recalled") or [],
+            "profile_facts": sorted(brief.get("profile_facts") or {}),
+            "must_not_ask": brief.get("must_not_ask") or [],
+            "omitted_for_budget": brief.get("omitted_for_budget") or [],
+            "budget_status": brief.get("budget_status"),
+            "brief_tokens": meta.get("tokens_after"),
+        }, ensure_ascii=False, allow_nan=False) + chr(10))
+        self._briefs.flush()
 
     def _writes_for(self, call: CallPlan, index: int,
                     services: MemoryServices) -> list[dict]:
