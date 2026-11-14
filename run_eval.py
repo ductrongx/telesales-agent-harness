@@ -55,6 +55,10 @@ _RUNNER_STORES: list = []
 #: an agent failure, and reported as its own thing so the two are never merged.
 _FRESHNESS: list = []
 
+#: One per invocation. Recorded in the manifest, and part of every Mem0 namespace, so a
+#: report can prove the memories it found belong to the run it is describing.
+_RUN_NONCE = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
 
 def _probe_services(args):
     """Build services the way the run will, to prove the gateway before any turn.
@@ -67,7 +71,7 @@ def _probe_services(args):
 
     store = SqliteMemoryStore(":memory:")
     store.migrate()
-    return MemoryServices.with_mem0(store, collection="preflight_probe")
+    return MemoryServices.with_mem0(store, collection=f"preflight_{_RUN_NONCE}")
 
 
 async def run_both(args) -> dict[str, Any]:
@@ -127,7 +131,8 @@ async def run_both(args) -> dict[str, Any]:
                     model=args.model, with_memory=with_memory,
                     db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
                     on_progress=on_progress, crm_fixtures=True)
-                runner = ScenarioRunner(config, run_id=args.run_id)
+                runner = ScenarioRunner(config, run_id=args.run_id,
+                                        run_nonce=_RUN_NONCE)
                 result = await runner.run(args.scenarios, out / f"{name}.jsonl")
                 runner_stores = runner._stores
                 _FRESHNESS.extend(runner.semantic_freshness)
@@ -210,7 +215,8 @@ def main(argv=None) -> int:
     if (out / "run.json").exists():
         parser.error(f"Output already contains run.json: {out}; choose a new directory")
     manifest = {
-        "run_id": args.run_id, "scenarios": str(args.scenarios), "model": args.model,
+        "run_id": args.run_id, "run_nonce": _RUN_NONCE,
+        "scenarios": str(args.scenarios), "model": args.model,
         "status": "failed", "runs": {},
         "extraction": {"method": "deterministic rules", "version": 1,
                        "extra_llm_calls": 0, "evidence": "*.annotations.jsonl"},
