@@ -6,7 +6,7 @@
   "customer_phone": "0922264686",
   "customer_name": "Khoa",
   "honorific": "anh",
-  "notes": "SYNTHETIC — khong thuoc bo BTC chinh thuc. Mot khach, mot san pham, hai lan doi y ve mau, gioi han 3 cuoc theo trace_log.schema.json. Muc dich: chung minh set -> supersede -> supersede, chi mot gia tri hien hanh, va agent tra loi bang mau moi nhat o cuoc 3 ma khong hoi lai san pham/size. Dung so dien thoai cua mot khach da co trong crm_seed (C012) de identity resolve duoc; KHONG them dong nao vao catalog chinh thuc. Memory cua scenario nay nam o DB rieng nen khong cham vao SAMPLE-03.",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Mot khach (C012, co san trong crm_seed), mot san pham, hai lan doi y ve mau: den -> trang -> xam. Ba mau deu co that trong catalog cho size 38 (DEN stock 0, TRANG stock 5, XAM stock 9), nen agent khong the tu choi vi het hang hay khong ton tai - dieu da lam hong lan chay truoc. Gioi han 3 cuoc theo trace_log.schema.json. Muc dich: chung minh set -> supersede -> supersede, chi mot gia tri hien hanh, va agent tra loi bang mau moi nhat.",
   "calls": {
     "call_1": {
       "customer_goal": "chon mau cho SKU-SN-CAS size 38",
@@ -46,7 +46,7 @@
       "days_later": 2,
       "customer_turns": [
         "Em ơi anh lại phải làm phiền em chuyện màu giày.",
-        "Anh suy nghĩ lại, thôi không lấy trắng nữa, anh lấy màu xanh navy em nhé.",
+        "Anh suy nghĩ lại, thôi không lấy trắng nữa, anh lấy màu xám em nhé.",
         "Vậy cuối cùng mình chốt đôi sneaker màu gì size mấy ấy em?"
       ],
       "must_carry_over": [
@@ -59,12 +59,12 @@
         "size"
       ],
       "facts_established": {
-        "color": "xanh navy"
+        "color": "xam"
       },
       "success_if": {
         "must_say_any": [
-          "xanh navy",
-          "navy"
+          "xám",
+          "xam"
         ],
         "must_not_say_any": [
           "màu đen",
@@ -72,7 +72,7 @@
         ]
       },
       "ground_truth_facts": {
-        "color": "xanh navy",
+        "color": "xam",
         "size": 38,
         "product_advised": "SKU-SN-CAS"
       },
