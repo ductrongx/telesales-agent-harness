@@ -97,6 +97,44 @@ class SpeechRulesTests(unittest.TestCase):
             "Giá hiện tại là 5.200.000 đồng như lần chị hỏi trước đó ạ.")
         self.assertEqual([(c["field"], c["value"]) for c in rows], [("price_vnd", 5200000)])
 
+    # --- Binding an amount to the price it belongs to -------------------------------
+    # A call centre states a price in a long polite clause. Binding by character distance
+    # made politeness itself hide the figure from the grader, and a price the grader never
+    # extracts is a price it never checks for hallucination.
+
+    def test_a_price_stated_in_a_long_polite_clause_is_still_a_price_claim(self):
+        rows = extract_claims(
+            "Giá máy lọc không khí mà chị hỏi trước đó vẫn giữ nguyên là 5.200.000 đồng.")
+        self.assertEqual([(c["field"], c["value"]) for c in rows], [("price_vnd", 5200000)])
+
+    def test_an_unverified_price_claims_nothing_and_warranty_is_not_a_price(self):
+        rows = extract_claims(
+            "Giá máy lọc không khí chưa được xác nhận. Bảo hành 24 tháng.")
+        self.assertEqual([c["field"] for c in rows if c["field"] == "price_vnd"], [])
+        self.assertIn(("warranty_months", 24), [(c["field"], c["value"]) for c in rows])
+
+    def test_an_old_price_and_a_new_one_are_not_both_claimed_as_current(self):
+        """Saying what was quoted before is not asserting it is the price today."""
+        rows = extract_claims("Giá cũ 5.200.000 đồng, giá mới 4.900.000 đồng.")
+        fields = [(c["field"], c["value"]) for c in rows]
+        self.assertIn(("price_vnd", 4900000), fields)
+        self.assertIn(("previous_price_vnd", 5200000), fields)
+        self.assertNotIn(("price_vnd", 5200000), fields)
+
+    def test_a_bare_grouped_number_far_from_the_cue_is_not_bound_to_it(self):
+        """Without a currency unit the figure could be anything, so distance still guards
+        it. Widening the window for unitless numbers is what would invent prices.
+        """
+        rows = extract_claims(
+            "Giá máy lọc không khí mà chị hỏi trước đó em đã ghi nhận theo mã 1.234.567.")
+        self.assertEqual([c for c in rows if c["field"] == "price_vnd"], [])
+
+    def test_a_nearer_cue_still_wins_over_a_distant_one(self):
+        rows = extract_claims("Giá máy lọc không khí đã chốt, phí đổi size là 150.000 đồng.")
+        fields = [(c["field"], c["value"]) for c in rows]
+        self.assertIn(("exchange_fee_vnd", 150000), fields)
+        self.assertNotIn(("price_vnd", 150000), fields)
+
     def test_helpers_accent_normalization(self):
         self.assertEqual(normalize("Đúng Ạ"), "dung a")
 

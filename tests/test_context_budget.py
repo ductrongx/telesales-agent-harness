@@ -11,8 +11,8 @@ import unittest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent.budget import (
-    CONVERSATION_BUDGET_TOKENS, SUMMARY_MAX_CHARS, blocks, build_context, count_tokens,
-    summary_plan, summary_rejection, withhold_stale_prices,
+    CONVERSATION_BUDGET_TOKENS, blocks, build_context, count_tokens,
+    withhold_stale_prices,
 )
 
 
@@ -91,175 +91,43 @@ class BlockingTests(unittest.TestCase):
         self.assertTrue(grouped[0].complete)
 
 
-class SummaryPlanTests(unittest.TestCase):
-    def test_a_short_history_is_not_folded_at_all(self):
-        self.assertEqual(summary_plan(conversation(2), []).foldable, ())
-
-    def test_a_long_history_folds_the_oldest_blocks_and_keeps_the_recent_ones(self):
-        messages = conversation(14)
-        plan = summary_plan(messages, [])
-        self.assertTrue(plan.foldable)
-        folded = set(plan.covers)
-        # The last four blocks are the turn being answered and are never folded.
-        self.assertEqual(folded & {m.id for m in messages[-4:]}, set())
-        self.assertIn("Khách nói câu thứ 0", plan.source_text)
-
-    def test_blocks_already_folded_are_not_folded_again(self):
-        messages = conversation(14)
-        first = summary_plan(messages, [])
-        second = summary_plan(messages, first.covers)
-        self.assertEqual(set(first.covers) & set(second.covers), set())
-
-    def test_an_unanswered_call_is_left_out_of_the_fold(self):
-        """Placed in the middle on purpose: in the recent tail it would be spared anyway,
-        and the rule being checked is that an incomplete block is never folded.
-        """
-        messages = [*conversation(8), ai_call("c9", turn="t50", mid="ac9"),
-                    *conversation(8)]
-        plan = summary_plan(messages, [])
-        self.assertTrue(plan.foldable)
-        self.assertNotIn("ac9", plan.covers)
-
-
-class SummaryValidationTests(unittest.TestCase):
-    def _plan(self):
-        return summary_plan(conversation(14), [])
-
-    def test_a_faithful_summary_is_accepted(self):
-        plan = self._plan()
-        self.assertIsNone(summary_rejection(
-            "Khách trao đổi về sản phẩm trong nhiều lượt, chưa chốt điều gì cụ thể.", plan))
-
-    def test_a_summary_that_invents_a_number_is_refused(self):
-        """The one place a model folding a conversation could launder a figure nobody
-        quoted into something the agent later treats as established.
-        """
-        plan = self._plan()
-        self.assertEqual(
-            summary_rejection("Khách đã đồng ý mức giá 4.890.000đ cho máy lọc.", plan),
-            "summary_has_unsourced_numbers")
-
-    def test_a_number_that_was_said_may_be_repeated(self):
-        plan = summary_plan([*conversation(14),
-                             human("Ngân sách của chị 5000000 đồng", turn="tx", mid="hx")],
-                            [])
-        self.assertIsNone(summary_rejection(
-            "Khách cho biết ngân sách khoảng 5000000 đồng và vẫn đang cân nhắc.", plan))
-
-    def test_a_summary_outside_the_episode_bound_is_refused(self):
-        plan = self._plan()
-        self.assertEqual(summary_rejection("Ngắn", plan), "summary_too_short")
-        self.assertEqual(summary_rejection("dài " * SUMMARY_MAX_CHARS, plan),
-                         "summary_too_long")
-
-
-class SummariseNodeTests(unittest.IsolatedAsyncioTestCase):
-    """What the node records when a fold does not work out."""
-
-    @staticmethod
-    def _runtime(behaviour):
-        from types import SimpleNamespace
-
-        from litellm import ModelResponse
-
-        class Client:
-            async def acompletion(self, **kwargs):
-                if isinstance(behaviour, Exception):
-                    raise behaviour
-                return ModelResponse(choices=[{"message": {
-                    "role": "assistant", "content": behaviour}}])
-
-        return SimpleNamespace(context=SimpleNamespace(client=Client(), model="fast"))
-
-    async def _run(self, behaviour, covers=()):
-        from ecommerce_callcenter_agent.agent.nodes.summarise import summarise_node
-
-        state = {"turn_id": "t20", "messages": conversation(14),
-                 "summary_meta": {"covers": list(covers), "updated_at_turn_id": "t19",
-                                  "status": "current"}}
-        return await summarise_node(state, self._runtime(behaviour))
-
-    async def test_a_sound_summary_records_the_text_and_its_source_range(self):
-        patch = await self._run("Khách trao đổi qua nhiều lượt và vẫn đang cân nhắc.")
-        self.assertEqual(patch["summary_meta"]["status"], "current")
-        self.assertTrue(patch["summary_meta"]["covers"])
-        self.assertIn("cân nhắc", patch["conversation_summary"])
-
-    async def test_a_model_failure_marks_nothing_as_folded(self):
-        """The decisive one. If a failed fold still marked blocks covered, the context
-        builder would drop turns that no summary preserved.
-        """
-        patch = await self._run(RuntimeError("provider down"), covers=["h0"])
-        self.assertNotIn("conversation_summary", patch)
-        self.assertEqual(patch["summary_meta"]["covers"], ["h0"])
-        self.assertEqual(patch["summary_meta"]["status"], "failed")
-        self.assertIn("summary_call_failed", patch["summary_meta"]["reason"])
-
-    async def test_an_invented_number_marks_nothing_as_folded_either(self):
-        patch = await self._run("Khách đã đồng ý mua với giá 7.777.777đ ngay trong cuộc gọi.")
-        self.assertNotIn("conversation_summary", patch)
-        self.assertEqual(patch["summary_meta"]["covers"], [])
-        self.assertEqual(patch["summary_meta"]["reason"],
-                         "summary_has_unsourced_numbers")
-
-    async def test_a_short_history_asks_the_model_for_nothing(self):
-        from ecommerce_callcenter_agent.agent.nodes.summarise import summarise_node
-
-        state = {"turn_id": "t2", "messages": conversation(2), "summary_meta": None}
-        self.assertEqual(await summarise_node(state, self._runtime("khong duoc goi")), {})
-
-
 class BuildContextTests(unittest.TestCase):
     def test_a_short_conversation_is_passed_through_untouched(self):
         messages = conversation(2)
         plan = build_context(messages, {"cart": []})
         self.assertEqual(plan.messages, messages)
-        self.assertEqual(plan.dropped, [])
+        self.assertEqual(plan.trimmed, [])
         self.assertFalse(plan.over_budget)
 
-    def test_folded_blocks_are_replaced_by_the_summary(self):
-        messages = conversation(14)
-        covers = summary_plan(messages, []).covers
-        state = {"cart": [], "conversation_summary": "Khách đã trao đổi nhiều lượt.",
-                 "summary_meta": {"covers": covers, "updated_at_turn_id": "t13",
-                                  "status": "current"}}
-        plan = build_context(messages, state)
-        self.assertEqual(sorted(plan.dropped), sorted(covers))
-        self.assertIsInstance(plan.messages[0], SystemMessage)
-        self.assertIn("Khách đã trao đổi nhiều lượt.", plan.messages[0].content)
-        self.assertEqual({m.id for m in plan.messages[1:]} & set(covers), set())
-        self.assertLess(plan.tokens, count_tokens(
-            [{"role": "user", "content": " ".join(str(m.content) for m in messages)}]))
-
-    def test_a_failed_summary_keeps_every_turn_and_reports_the_overflow(self):
-        """Nothing is marked folded, so nothing may be dropped. The request goes out long
-        and the overflow is stated rather than paid for with lost turns.
+    def test_an_over_budget_history_is_trimmed_from_the_oldest_end(self):
+        """Nothing stands in for what goes, so the count is reported: the prompt is told
+        the history is incomplete rather than left to read a gap as the whole call.
         """
         messages = conversation(40)
-        state = {"cart": [], "conversation_summary": "",
-                 "summary_meta": {"covers": [], "updated_at_turn_id": "t1",
-                                  "status": "failed", "reason": "summary_call_failed"}}
-        plan = build_context(messages, state)
-        self.assertEqual(plan.dropped, [])
-        self.assertEqual(len(plan.messages), len(messages))
-        self.assertTrue(plan.over_budget)
-        self.assertGreater(plan.tokens, CONVERSATION_BUDGET_TOKENS)
+        plan = build_context(messages, {"cart": []})
+        self.assertTrue(plan.trimmed, "an over-budget request must shed something")
+        self.assertLess(len(plan.messages), len(messages))
+        self.assertFalse(plan.over_budget)
+        self.assertLessEqual(plan.tokens, CONVERSATION_BUDGET_TOKENS)
+        # The tail survives: a conversation with no recent turns cannot be answered.
+        self.assertEqual([m.id for m in plan.messages[-4:]],
+                         [m.id for m in messages[-4:]])
 
-    def test_a_summary_with_no_source_range_is_not_shown_as_context(self):
-        messages = conversation(2)
-        plan = build_context(messages, {"cart": [], "conversation_summary": "Có tóm tắt.",
-                                        "summary_meta": {"covers": []}})
-        self.assertNotIn("Có tóm tắt.", repr(plan.messages))
+    def test_the_turn_being_answered_is_never_trimmed(self):
+        """Even a turn old enough to be at the front of a long history stays if it is this
+        one, because trimming it would ask the model to answer a message it cannot see.
+        """
+        messages = conversation(40)
+        state = {"cart": [], "turn_id": messages[0].additional_kwargs.get("turn_id")}
+        plan = build_context(messages, state)
+        self.assertIn(messages[0].id, {m.id for m in plan.messages})
+        self.assertEqual(plan.trimmed, [])
 
     def test_no_surviving_block_is_ever_half_a_tool_pair(self):
         messages = [*conversation(14), ai_call("c1", turn="t20", mid="ac1"),
                     tool_result("c1", {"ok": True}, mid="tr1"), ai("Xong.", turn="t20",
                                                                    mid="a20")]
-        covers = summary_plan(messages, []).covers
-        state = {"cart": [], "conversation_summary": "Đã trao đổi nhiều lượt.",
-                 "summary_meta": {"covers": covers, "status": "current",
-                                  "updated_at_turn_id": "t20"}}
-        kept = build_context(messages, state).messages
+        kept = build_context(messages, {"cart": []}, budget=200).messages
         for block in blocks([m for m in kept if not isinstance(m, SystemMessage)]):
             self.assertTrue(block.complete, f"block split: {block.ids}")
 
@@ -346,7 +214,7 @@ class StalePriceTests(unittest.TestCase):
 class SurvivalTests(unittest.TestCase):
     """What a trim must not be able to lose."""
 
-    def _folded_state(self):
+    def _trimmed_state(self):
         from ecommerce_callcenter_agent.agent.working import observe_slots
 
         messages = conversation(14)
@@ -359,35 +227,21 @@ class SurvivalTests(unittest.TestCase):
                                          "source_turn_id": "t20",
                                          "source_text": "25 mét vuông"}]},
             "working_slots": {}, "confirmed_slots": {}, "cart": []}
-        state = {**turn, **observe_slots(turn)}
-        state["conversation_summary"] = "Khách đã trao đổi nhiều lượt về sản phẩm."
-        state["summary_meta"] = {"covers": summary_plan(messages, []).covers,
-                                 "updated_at_turn_id": "t20", "status": "current"}
-        return state
+        return {**turn, **observe_slots(turn)}
 
-    def test_a_heavy_fold_does_not_touch_the_working_projection(self):
+    def test_a_heavy_trim_does_not_touch_the_working_projection(self):
         """Slots, cart and pending questions are state, not history. They are the reason a
         trim is survivable at all, and they must still be there after one.
         """
         from ecommerce_callcenter_agent.agent.working import working_projection
 
-        state = self._folded_state()
-        plan = build_context(state["messages"], state)
-        self.assertTrue(plan.dropped)
+        state = self._trimmed_state()
+        plan = build_context(state["messages"], state, budget=120)
+        self.assertTrue(plan.trimmed)
         projection = working_projection(state)
         self.assertEqual(projection["current_product"], "SKU-AP-X")
         self.assertEqual(projection["cart"], [{"sku": "SKU-AP-X", "qty": 1}])
         self.assertIn("room_area_m2", projection["must_not_ask_open"])
-
-    def test_the_summary_is_labelled_as_context_and_not_as_evidence(self):
-        """The current choice lives in the projection, which the summary cannot overrule.
-        Saying so in the one message that carries folded text is what keeps a paraphrase
-        from being read as a confirmation or a tool result.
-        """
-        state = self._folded_state()
-        head = build_context(state["messages"], state).messages[0]
-        self.assertIn("không phải bằng chứng", head.content)
-        self.assertIn("không thay thế kết quả công cụ", head.content)
 
     def test_a_message_the_identity_filter_removed_is_not_put_back(self):
         """Ambiguous identity hides private turns before the budget sees them. The builder
@@ -404,25 +258,12 @@ class SurvivalTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
-    def test_the_folded_text_is_masked_before_it_reaches_a_checkpoint(self):
-        from ecommerce_callcenter_agent.agent.context import LLMContext, SessionTrust
-        from ecommerce_callcenter_agent.guardrails.result import check_result
-
-        context = LLMContext(client=None, trust=SessionTrust())
-        result = check_result({
-            "conversation_summary": "Khách gọi từ số 0901234567 và hỏi về máy lọc.",
-            "summary_meta": {"covers": ["h0"], "updated_at_turn_id": "t1",
-                             "status": "current"}}, context)
-        self.assertNotIn("0901234567", result["conversation_summary"])
-        self.assertEqual(result["summary_meta"]["covers"], ["h0"])
-
-    def test_a_speaker_change_takes_the_summary_and_its_source_range(self):
+    def test_a_speaker_change_takes_the_brief_with_it(self):
         from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 
         state = {
-            "messages": [], "conversation_summary": "Tóm tắt của người gọi trước.",
-            "summary_meta": {"covers": ["h0", "a0"], "updated_at_turn_id": "t3",
-                             "status": "current"},
+            "messages": [],
+            "call_brief": {"available": True, "profile_facts": {"budget_vnd": 5000000}},
             "identity": {"status": "resolved", "customer_ref": "C001", "identifiers": {},
                          "input_revision": 1, "checked_revision": 1, "matches": [],
                          "reason": ""},
@@ -431,16 +272,15 @@ class GuardTests(unittest.TestCase):
             "confirmed_slots": {}, "working_slots": {}, "pending_items": [],
         }
         update = invalidate_private_context(state, "t4")
-        self.assertEqual(update["conversation_summary"], "")
-        self.assertIsNone(update["summary_meta"])
-        # Clearing the text but keeping the range would leave blocks marked folded and gone.
-        self.assertNotIn("h0", repr(build_context([], update).dropped))
+        # The brief is the previous caller's memory compacted, so it cannot survive them.
+        self.assertIsNone(update["call_brief"])
+        self.assertNotIn("5000000", repr(update))
 
 
 class RequestBudgetTests(unittest.IsolatedAsyncioTestCase):
     """The budget is checked on the request that is actually sent."""
 
-    async def test_a_long_session_sends_a_request_within_budget_once_folded(self):
+    async def test_a_long_session_trims_instead_of_summarising(self):
         from litellm import ModelResponse
 
         from ecommerce_callcenter_agent.agent.contracts import AgentRequest
@@ -476,23 +316,18 @@ class RequestBudgetTests(unittest.IsolatedAsyncioTestCase):
                 channel="web_chat", call_date="2026-10-20", identifiers={}))
             self.assertEqual(response.status, "completed")
 
-        self.assertTrue(client.summaries, "a long session never folded anything")
+        self.assertFalse(client.summaries, "no node summarises a conversation any more")
         state = (await runtime.graph.aget_state(
             {"configurable": {"thread_id": "long"}})).values
-        self.assertEqual(state["summary_meta"]["status"], "current")
-        self.assertTrue(state["summary_meta"]["covers"])
-        self.assertEqual(state["conversation_summary"], folded)
+        self.assertNotIn("conversation_summary", state)
 
         last = client.histories[-1]
-        self.assertIn(folded, "".join(m["content"] for m in last
-                                      if m["role"] == "system"))
-        # The whole request, not the history alone: the system prompt and the
-        # application-data block are charged against the same window.
-        self.assertLess(count_tokens(last), 12000)
-        # And it is smaller than sending every turn would have been.
-        self.assertLess(
-            len("".join(str(m["content"]) for m in last)),
-            sum(len(str(m.content)) for m in state["messages"]))
+        self.assertNotIn(folded, "".join(m["content"] for m in last
+                                         if m["role"] == "system"))
+        # The conversation part is trimmed to fit; the whole request is larger than that
+        # budget because the system prompt and the data block are charged separately.
+        conversation_part = [m for m in last if m["role"] != "system"]
+        self.assertLessEqual(count_tokens(conversation_part), CONVERSATION_BUDGET_TOKENS)
 
 
 if __name__ == "__main__":

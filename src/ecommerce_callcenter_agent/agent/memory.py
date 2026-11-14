@@ -1,6 +1,8 @@
 """The agent's side of the memory boundary: graph state in, memory calls out."""
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Protocol
@@ -9,15 +11,54 @@ from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
 from ecommerce_callcenter_agent.memory.extraction import (
-    candidate_from_tool_outcome, candidates_from_entities,
+    candidate_from_tool_outcome, candidates_from_entities, speech_event_candidates,
 )
 from ecommerce_callcenter_agent.memory.models import (
     CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
     ToolOutcome,
 )
+from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
+from ecommerce_callcenter_agent.memory.semantic import (
+    NullSemanticMemory, SemanticMemory,
+)
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore
+
+_log = logging.getLogger(__name__)
+
+def _semantic_backend(services: "MemoryServices", collection: str | None = None):
+    """The gateway this process should use, wrapped for reading.
+
+    The outbox is handed to the read adapter so a memory Mem0 returns reaches a brief
+    only if SQL still lists it current: the vector store's word alone is not enough.
+    """
+    from ecommerce_callcenter_agent.memory.mem0_gateway import (
+        GatewaySemanticMemory, Mem0Unavailable,
+    )
+
+    transport = os.environ.get("SUDO_MEM0_TRANSPORT", "auto").strip().lower()
+    has_token = bool(os.environ.get("MEM0_SERVICE_TOKEN"))
+    if transport not in ("auto", "http", "local"):
+        raise Mem0Unavailable(
+            f"SUDO_MEM0_TRANSPORT={transport!r} is not http, local or auto")
+    if transport == "http" and not has_token:
+        raise Mem0Unavailable(
+            "SUDO_MEM0_TRANSPORT=http requires MEM0_SERVICE_TOKEN; refusing to fall "
+            "back to a different backend")
+    if transport == "http" or (transport == "auto" and has_token):
+        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
+
+        # The namespace is passed, never left to a process-wide variable: the
+        # evaluation runs both arms in one process, and an env var could only give them
+        # the same collection.
+        gateway = Mem0HttpGateway.open(collection=collection)
+    else:
+        from ecommerce_callcenter_agent.memory.mem0_gateway import LocalMem0Gateway
+
+        gateway = LocalMem0Gateway.open()
+    return GatewaySemanticMemory(gateway, services.semantic_queue)
+
 
 _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
 _PRIVATE_TOOL_ARGUMENTS = frozenset({"customer_phone", "customer_name", "address"})
@@ -41,6 +82,55 @@ class MemoryServices:
     store: MemoryStore
     enabled: bool = True
     last_error: str | None = field(default=None, repr=False)
+    #: Semantic recall. Defaults to the backend that holds nothing, so an install without
+    #: Mem0, and the ``baseline_no_memory`` arm, behave exactly as they did before.
+    semantic: SemanticMemory = field(default_factory=NullSemanticMemory, repr=False)
+
+    @classmethod
+    def with_mem0(cls, store: MemoryStore, *, collection: str | None = None,
+                  **kwargs) -> "MemoryServices":
+        """Services whose semantic recall reads live Mem0, or the null backend.
+
+        Opt-in through ``SUDO_MEM0_RUNTIME=1``. Default-off is the point: an evaluation
+        arm that quietly acquired a vector store would stop being comparable with the
+        runs beside it, and the difference would read as a memory effect rather than a
+        configuration change.
+
+        When it *is* asked for, a backend that cannot be built raises. Degrading quietly
+        would hand back numbers that look like Mem0 ran -- the one failure mode an
+        experiment cannot afford, because nothing downstream could tell the difference.
+        Callers that genuinely want best-effort pass ``SUDO_MEM0_OPTIONAL=1``.
+
+        Transport follows ``SUDO_MEM0_TRANSPORT``: ``http`` for the containerised
+        service, ``local`` for the in-process SDK, ``auto`` (the default) for http when a
+        service token is present and local otherwise. ``http`` without a token fails
+        closed rather than falling back -- a silent downgrade to a different store is how
+        two arms end up measured against different systems.
+        """
+        services = cls(store, **kwargs)
+        if os.environ.get("SUDO_MEM0_RUNTIME") != "1":
+            return services
+        optional = os.environ.get("SUDO_MEM0_OPTIONAL") == "1"
+        try:
+            services.semantic = _semantic_backend(services, collection)
+        except Exception as error:  # noqa: BLE001 - re-raised unless explicitly optional
+            services.last_error = f"mem0_runtime:{type(error).__name__}"
+            _log.warning("semantic recall unavailable: %s: %s",
+                         type(error).__name__, error)
+            if not optional:
+                raise
+        return services
+
+    @property
+    def semantic_queue(self) -> SyncOutbox | None:
+        """The extraction queue, when the store is one that can hold it.
+
+        A store without a SQLite connection -- a fake in a test, a future backend -- has
+        no queue, and the write path simply does not enqueue. Semantic memory degrading
+        to nothing is a supported state; raising here would not be.
+        """
+        connection = getattr(self.store, "connection", None)
+        return SyncOutbox(connection) if connection is not None else None
 
     def clock(self, call_date: date | str) -> BusinessClock:
         """A clock for one turn's business day."""
@@ -49,7 +139,8 @@ class MemoryServices:
         return BusinessClock(call_date)
 
     def write_engine(self, call_date: date | str) -> WriteEngine:
-        return WriteEngine(self.store, self.clock(call_date))
+        return WriteEngine(self.store, self.clock(call_date),
+                           semantic_queue=self.semantic_queue)
 
     def recall_engine(self, call_date: date | str) -> RecallEngine:
         return RecallEngine(self.store, self.clock(call_date))
@@ -128,6 +219,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     entities = [_EntityView(item) for item in perception.get("entities", [])]
     entities.extend(_views_for_newly_confirmed(state, entities))
     proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    proposals.extend(speech_event_candidates(entities, source, turn_id=state["turn_id"]))
     seen: set[tuple] = set()
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
         candidate = _candidate_for_outcome(outcome, source, state["turn_id"])
@@ -413,6 +505,61 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
             } for journey in recall.open_journeys(customer_ref)],
         },
     }
+
+
+#: How many semantic memories reach one turn. Small deliberately: these compete with the
+#: structured brief for the same token budget, and a structured fact is always the better
+#: use of the room because it carries a status and a source.
+SEMANTIC_RECALL_LIMIT = 4
+
+def recall_semantic_patch(state: dict, services: MemoryServices) -> dict | None:
+    """Mem0 memories for this customer, or ``None`` when none may be read.
+
+    The identity check is in ``_resolved_recall`` and is not duplicated here: an
+    unresolved caller gets ``None``, which is the read gate doing its job. What this
+    function adds is the second half of the gate -- a *bounded* projection, queried by
+    what the turn is actually about rather than dumped wholesale.
+    """
+    resolved = _resolved_recall(state, services)
+    if resolved is None:
+        return None
+    customer_ref, _ = resolved
+    query = _semantic_query(state)
+    items: list[dict[str, Any]] = []
+    for scope in ("profile", "episodic"):
+        try:
+            hits = (services.semantic.search(
+                        customer_ref=customer_ref, query=query, scope=scope,
+                        limit=SEMANTIC_RECALL_LIMIT)
+                    if query else
+                    services.semantic.all_for(customer_ref=customer_ref, scope=scope,
+                                              limit=SEMANTIC_RECALL_LIMIT))
+        except Exception as error:
+            # Recall is an enhancement over a brief that is already complete without it.
+            # A vector store that is down must not take the turn with it.
+            services.last_error = f"semantic_recall:{error}"
+            continue
+        items.extend({"text": hit.content, "scope": hit.scope,
+                      "source_turn_ref": hit.source_turn_ref,
+                      "memory_id": hit.memory_id} for hit in hits)
+    if not items:
+        return None
+    return {"items": items[:SEMANTIC_RECALL_LIMIT * 2], "customer_ref": customer_ref,
+            "query": query}
+
+
+def _semantic_query(state: dict) -> str:
+    """What this turn is about, in the words the turn itself used.
+
+    Built from perception rather than from the raw utterance: the intent and the entity
+    names are already the turn's own summary of itself, and sending the utterance would
+    make the query carry whatever identifier the customer happened to say.
+    """
+    perception = state.get("perception") or {}
+    parts = [str(perception.get("intent") or "")]
+    parts.extend(str(entity.get("name") or "")
+                 for entity in perception.get("entities") or [])
+    return " ".join(part for part in parts if part).strip()
 
 
 def recall_patch(state: dict, services: MemoryServices) -> dict | None:

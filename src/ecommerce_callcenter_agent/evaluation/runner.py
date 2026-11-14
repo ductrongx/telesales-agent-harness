@@ -16,6 +16,9 @@ cannot answer another's questions.
 """
 from __future__ import annotations
 
+import logging
+import re
+
 import json
 import time
 from dataclasses import dataclass, field
@@ -26,6 +29,9 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
+    SemanticPreconditionError, freshness, semantic_required,
+)
 from ecommerce_callcenter_agent.evaluation.scenarios import (
     CallPlan, ScenarioPlan, load_scenarios,
 )
@@ -37,6 +43,26 @@ from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
 FULL = "full"
 BASELINE = "baseline_no_memory"
+
+_log = logging.getLogger(__name__)
+
+#: Qdrant collection names are restricted; anything else becomes an underscore so a
+#: scenario id with a dash cannot silently land in a differently-named namespace.
+_SAFE = re.compile(r"[^A-Za-z0-9_]")
+
+
+def _collection_name(run_id: str, config: str, scenario_id: str,
+                     nonce: str = "") -> str:
+    """A namespace that cannot collide with a previous run of the same name.
+
+    ``run_id`` is chosen by whoever launches the evaluation, and the same one gets
+    reused -- so without a nonce, a re-run writes into collections that already hold the
+    previous attempt's memories. A report would then find a valid memory for the right
+    customer and scenario that this run never created.
+    """
+    parts = f"{run_id}__{nonce}__{config}__{scenario_id}" if nonce else         f"{run_id}__{config}__{scenario_id}"
+    return _SAFE.sub("_", parts)[:64]
+
 
 
 @dataclass(frozen=True)
@@ -92,13 +118,24 @@ class RunReport:
 class ScenarioRunner:
     """Runs one configuration over a scenario directory."""
 
-    def __init__(self, config: RunConfig, *, run_id: str = "local") -> None:
+    def __init__(self, config: RunConfig, *, run_id: str = "local",
+                 run_nonce: str = "") -> None:
         self.config = config
         self.run_id = run_id
+        #: Distinguishes this attempt from an earlier one with the same run_id, so a
+        #: re-run cannot read the memories a previous attempt left behind.
+        self.run_nonce = run_nonce
         # Learnt from the first turn that resolves, then reused across the scenario's later
         # calls. Not derived from the phone number: the id belongs to the CRM, and guessing it
         # would read an empty profile and report a memory failure that never happened.
         self._customer_ref: str | None = None
+        self._rejections = None
+        self._briefs = None
+        #: Every scenario's store, so the run can be asked afterwards what
+        #: its semantic queues ended up holding.
+        self._stores: list[Path] = []
+        #: Continuity calls that ran before their memory was synced.
+        self.semantic_freshness: list = []
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
         if self.config.annotator is None:
@@ -128,9 +165,13 @@ class ScenarioRunner:
         self._audit_path = Path(trace_path).with_suffix(".annotations.jsonl")
         with TraceWriter(trace_path) as writer, self._audit_path.open(
                 "w", encoding="utf-8") as audit, trace_path.with_suffix(
-                    ".raw.jsonl").open("w", encoding="utf-8") as raw:
+                    ".raw.jsonl").open("w", encoding="utf-8") as raw,                 trace_path.with_suffix(".rejections.jsonl").open(
+                    "w", encoding="utf-8") as rejections,                 trace_path.with_suffix(".brief.jsonl").open(
+                    "w", encoding="utf-8") as briefs:
             self._audit = audit
             self._raw = raw
+            self._rejections = rejections
+            self._briefs = briefs
             for plan in plans:
                 await self._run_scenario(plan, writer, report)
                 report.scenarios += 1
@@ -164,10 +205,58 @@ class ScenarioRunner:
                     await crm.seed_history(
                         scenario_id=plan.scenario_id, call_ref=call.call,
                         call_date=call.call_date.isoformat(), customer=customer, entries=entries)
+                # Before a call that is meant to remember the previous one: was the
+                # previous one's memory actually synced? Asked here, not at the end of
+                # the run, because a job that lands afterwards leaves the run looking
+                # finished while this call saw nothing.
+                if call.spec.get("must_carry_over") and semantic_required():
+                    stale = freshness(services, scenario_id=plan.scenario_id,
+                                      call=call.call)
+                    if stale is not None:
+                        self.semantic_freshness.append(stale)
+                        _log.warning("continuity call %s/%s ran with unsynced memory: %s",
+                                     plan.scenario_id, call.call, stale["outstanding"])
                 await self._run_call(plan, call, runtime, services, writer, report)
+                # End of call, after every turn of it has committed. Never inside a turn:
+                # the drain makes a network round trip and the customer must not wait for
+                # it. Production runs the same work from the batch_worker CLI on a timer;
+                # here it runs at this boundary so an evaluation can measure a system in
+                # which semantic memory was actually synced between calls.
+                self._drain_semantic(services)
         finally:
             if services is not None:
                 services.store.close()
+
+    @staticmethod
+    def _collection(run_id: str, config: str, scenario_id: str,
+                    nonce: str = "") -> str:
+        return _collection_name(run_id, config, scenario_id, nonce)
+
+    def _drain_semantic(self, services: MemoryServices | None) -> None:
+        """Sync queued memories to Mem0, if a backend is configured and reachable.
+
+        Silent and harmless when it is not: the queue simply keeps its jobs, which is the
+        state every evaluation so far has ended in. Never raises -- a background sync is
+        not worth failing a scenario over, and the queue's own counters say what happened.
+        """
+        if services is None or services.semantic_queue is None:
+            return
+        gateway = getattr(services.semantic, "_gateway", None)
+        if gateway is None:
+            if semantic_required():
+                # The switch was set, so this run claims to measure semantic memory.
+                # Continuing would produce numbers indistinguishable from a run that had
+                # it, which is the failure this invariant exists to prevent.
+                raise SemanticPreconditionError(
+                    "semantic memory is required but no gateway is attached; refusing "
+                    "to continue a run that would report success without it")
+            return
+        try:
+            from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
+
+            BatchWorker(services.semantic_queue, gateway).drain()
+        except Exception:  # noqa: BLE001 - measured by the queue, never fatal here
+            _log.warning("semantic drain failed; jobs stay queued", exc_info=True)
 
     def _services(self, plan: ScenarioPlan) -> MemoryServices | None:
         """A fresh store per scenario, or none at all for the baseline."""
@@ -181,7 +270,16 @@ class ScenarioRunner:
                 f"Refusing reused evaluation memory: {path}; choose a new output directory")
         store = SqliteMemoryStore(path)
         store.migrate()
-        return MemoryServices(store=store)
+        # The path, not the store: the run closes every store before the manifest is
+        # assembled, and postflight reopens these to count what the queues ended up
+        # holding.
+        self._stores.append(path)
+        # A Mem0 namespace per run, arm and scenario. Separate SQLite files do not stop a
+        # vector search from reaching another arm's memories, and a cross-arm hit would
+        # read as a memory effect rather than as a leak.
+        collection = _collection_name(self.run_id, self.config.name, plan.scenario_id,
+                                      self.run_nonce)
+        return MemoryServices.with_mem0(store, collection=collection)
 
     async def _run_call(self, plan: ScenarioPlan, call: CallPlan, runtime: AgentRuntime,
                         services: MemoryServices | None, writer: TraceWriter,
@@ -268,11 +366,11 @@ class ScenarioRunner:
                 "status": response.status,
                 "error": response.error.code if response.error else None})
         agent_text = response.reply or ""
-        tool_calls = [dict(item) for item in response.tool_calls]
+        tool_calls = runtime.redact_value_for_trace(call.session_id, response.tool_calls)
         row = TraceRow(
             run_id=self.run_id, config=self.config.name, scenario_id=plan.scenario_id,
             call=call.call, turn=index,
-            customer_text=self._trace_vault.redact(customer_text),
+            customer_text=self._trace_vault.render_audit(customer_text),
             agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
             # One measurement, reported in both fields. The harness has no streaming, so
             # there is no first token distinct from the finished reply, and inventing a
@@ -287,7 +385,10 @@ class ScenarioRunner:
             for fact in eligible if fact.is_usable
         ]
         if services is not None:
-            row.memory_writes = self._writes_for(call, index, services)
+            row.memory_writes = runtime.redact_value_for_trace(
+                call.session_id, self._writes_for(call, index, services))
+        await self._write_rejections(plan, call, index, runtime)
+        await self._write_brief(plan, call, index, runtime)
         self._raw.write(json.dumps({
             "row": row.to_json(), "status": response.status,
             "prior_facts": candidates, "history": list(history),
@@ -335,6 +436,61 @@ class ScenarioRunner:
         # faithfully the agent repeated them.
         return (*recall.profile_view(self._customer_ref).facts,
                 *recall.quoted_facts(self._customer_ref))
+
+    async def _write_rejections(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                                runtime: AgentRuntime) -> None:
+        """Append this turn's refused tool attempts to the sidecar.
+
+        A sidecar rather than a trace column: the BTC grader matches ``order.create`` on
+        arguments alone, so a refused attempt inside ``tool_calls`` would score as a
+        created order. Nothing reads this file back -- not the prompt, not the annotator.
+        """
+        if self._rejections is None:
+            return
+        state = await runtime.session_state(call.session_id)
+        turn_id = f"{call.call}-t{index}"
+        refused = [item for item in (state.get("rejected_calls") or [])
+                   if item.get("turn_id") == turn_id]
+        if not refused:
+            return
+        self._rejections.write(json.dumps({
+            "run_id": self.run_id, "config": self.config.name,
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "rejected_calls": refused,
+        }, ensure_ascii=False, allow_nan=False) + chr(10))
+        self._rejections.flush()
+
+    async def _write_brief(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                           runtime: AgentRuntime) -> None:
+        """Record what the brief actually carried into this turn's prompt.
+
+        A sidecar, never a trace column: the BTC schema has no field for it and inventing
+        one would change the canonical artifact.
+
+        It exists because ``facts_used`` cannot answer the question it looks like it
+        answers. A fact the agent used may have come from the SQL profile, from CRM, or
+        from semantic recall, and the trace does not say which. ``recalled`` is the one
+        group in the brief that can only have come from Mem0, so writing it down is what
+        turns "memory was synced" and "the agent remembered" into a chain rather than two
+        facts side by side.
+        """
+        if self._briefs is None:
+            return
+        state = await runtime.session_state(call.session_id)
+        brief = state.get("call_brief") or {}
+        meta = brief.get("_budget_meta") or {}
+        self._briefs.write(json.dumps({
+            "run_id": self.run_id, "config": self.config.name,
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "available": brief.get("available"),
+            "recalled": brief.get("recalled") or [],
+            "profile_facts": sorted(brief.get("profile_facts") or {}),
+            "must_not_ask": brief.get("must_not_ask") or [],
+            "omitted_for_budget": brief.get("omitted_for_budget") or [],
+            "budget_status": brief.get("budget_status"),
+            "brief_tokens": meta.get("tokens_after"),
+        }, ensure_ascii=False, allow_nan=False) + chr(10))
+        self._briefs.flush()
 
     def _writes_for(self, call: CallPlan, index: int,
                     services: MemoryServices) -> list[dict]:

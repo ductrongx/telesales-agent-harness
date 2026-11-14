@@ -179,11 +179,12 @@ class ReconciliationTests(unittest.TestCase):
         """Whatever order they arrive in, the partial unique index allows one current row
         and the specific value is the one that remains.
         """
-        for order in ((SPECIFIC, GENERIC), (GENERIC, SPECIFIC)):
+        for index, order in enumerate(((SPECIFIC, GENERIC), (GENERIC, SPECIFIC))):
             with self.subTest(order=order):
                 self.store.erase_customer(CUSTOMER, reason="test")
-                self.write(order[0], turn="a1")
-                self.write(order[1], session="SAMPLE-03:call_2", turn="a2",
+                # Erasure retains the operation ledger; each case is a new operation.
+                self.write(order[0], turn=f"a1-{index}")
+                self.write(order[1], session="SAMPLE-03:call_2", turn=f"a2-{index}",
                            call_date=CALL_2)
                 active = self.store._conn.execute(
                     "SELECT count(*) FROM profile_fact WHERE btc_export_key = "

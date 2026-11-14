@@ -1,12 +1,15 @@
 """The write engine: one turn in, receipts out, five layers in between."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Iterable
 
 from ecommerce_callcenter_agent.memory.admission import AdmissionGuard, SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.episode import AppendResult, EpisodeService
+from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
+from ecommerce_callcenter_agent.memory.semantic_capture import enqueue_committed
 from ecommerce_callcenter_agent.memory.models import (
     AdmissionDecision, AdmissionResult, CommitStatus, Episode, EventKind, MemoryCandidate,
     QuoteHistory, WriteOp, WriteReceipt,
@@ -14,7 +17,6 @@ from ecommerce_callcenter_agent.memory.models import (
 from ecommerce_callcenter_agent.memory.profile import ProfileDecision, ProfileService
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 from ecommerce_callcenter_agent.memory.store import MemoryStore, WriteCommand
-
 
 @dataclass(frozen=True)
 class CandidateOutcome:
@@ -24,6 +26,7 @@ class CandidateOutcome:
     admission: AdmissionResult
     decision: ProfileDecision | None = None
     receipt: WriteReceipt | None = None
+    replayed: bool = False
 
     @property
     def committed(self) -> bool:
@@ -51,12 +54,16 @@ class TurnWriteResult:
 
     outcomes: tuple[CandidateOutcome, ...]
     events: tuple[AppendResult, ...] = ()
+    #: Queue ids handed to batch extraction. Not writes: nothing is in Mem0 yet, and a
+    #: BTC ``memory_writes`` entry must never be built from one.
+    queued_semantic: tuple[str, ...] = ()
 
     @property
     def receipts(self) -> tuple[WriteReceipt, ...]:
         """Committed receipts only, which is all a trace entry may be built from."""
         from_facts = tuple(outcome.receipt for outcome in self.outcomes
-                           if outcome.committed and outcome.receipt is not None)
+                           if outcome.committed and outcome.receipt is not None
+                           and not outcome.replayed)
         from_events = tuple(event.receipt for event in self.events
                             if event.appended and event.receipt is not None)
         return from_facts + from_events
@@ -74,9 +81,12 @@ class TurnWriteResult:
 class WriteEngine:
     """Runs L1..L5 for a turn's candidates."""
 
-    def __init__(self, store: MemoryStore, clock: BusinessClock) -> None:
+    def __init__(self, store: MemoryStore, clock: BusinessClock, *,
+                 semantic_queue: SyncOutbox | None = None) -> None:
         self._store = store
         self._clock = clock
+        # Optional: SQL-only deployments still commit the turn atomically.
+        self._queue = semantic_queue
         self.admission = AdmissionGuard(store, clock)
         self.profile = ProfileService(store, clock)
         self.episodes = EpisodeService(store, clock)
@@ -84,28 +94,113 @@ class WriteEngine:
     def write_turn(self, *, candidates: Iterable[MemoryCandidate],
                    subject: SessionSubject, source: TurnSource,
                    episode: Episode | None = None) -> TurnWriteResult:
+        candidates = tuple(candidates)
+        if (subject.is_resolved and episode is not None
+                and episode.customer_ref != subject.customer_ref):
+            raise ValueError('Episode and verified subject must belong to the same customer')
+        transaction = getattr(self._store, 'transaction', None)
+        if transaction is None:
+            raise ValueError('WriteEngine requires a transactional store')
+        if self._queue is not None:
+            self._queue.require_connection(self._store.connection)
+        with ExitStack() as stack:
+            stack.enter_context(transaction())
+            fingerprints = {}
+            from ecommerce_callcenter_agent.memory.sqlite_store import payload_fingerprint
+            for index, candidate in enumerate(candidates):
+                operation_id = f'{source.business_session_ref}|{source.source_turn_ref}|{index}'
+                fingerprint = payload_fingerprint({
+                    'candidate': candidate.model_dump(
+                        mode='json', exclude={'times': {'recorded_at'}}),
+                    'customer_ref': subject.customer_ref,
+                    'session': source.business_session_ref,
+                    'turn': source.source_turn_ref,
+                    'call_date': source.call_date,
+                    'btc_call_ref': source.btc_call_ref,
+                    'btc_turn_ordinal': source.btc_turn_ordinal,
+                    'episode_id': episode.episode_id if episode else None,
+                    'confirmed_slots': sorted(subject.confirmed_slots),
+                })
+                fingerprints[operation_id] = fingerprint
+                stack.enter_context(self._store.operation_payload(operation_id, fingerprint))
+            result = self._write_turn(candidates=candidates, subject=subject,
+                                      source=source, episode=episode,
+                                      fingerprints=fingerprints)
+        return result
+
+    def _write_turn(self, *, candidates: tuple[MemoryCandidate, ...],
+                    subject: SessionSubject, source: TurnSource, episode: Episode | None,
+                    fingerprints: dict[str, str]) -> TurnWriteResult:
         """Admit, decide and persist every candidate this turn produced."""
         outcomes: list[CandidateOutcome] = []
         events: list[AppendResult] = []
+        queued: list[str] = []
         for index, candidate in enumerate(candidates):
+            operation_id = f"{source.business_session_ref}|{source.source_turn_ref}|{index}"
+            prior = None
+            # Identity is checked before reading any private receipt. Check the key before
+            # admission so even an invalid replacement payload cannot reuse a committed ID.
+            if subject.is_resolved and operation_id in fingerprints:
+                prior = self._store.reconcile_operation(operation_id, fingerprints[operation_id])
             admitted = self.admission.admit(candidate, subject)
             if admitted.decision is not AdmissionDecision.ACCEPT:
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
                 continue
-            operation_id = f"{source.business_session_ref}|{source.source_turn_ref}|{index}"
+            if prior is not None:
+                outcomes.append(CandidateOutcome(candidate.candidate_id, admitted,
+                                                 receipt=prior, replayed=True))
+                continue
+            # The receipt of the write just made, or None when nothing was written.
+            # It is what the outbox key is derived from, so it is tracked per branch
+            # rather than guessed afterwards from the outcome list.
+            receipt = None
             if candidate.target == "profile_fact":
-                outcomes.append(self._write_fact(candidate, admitted, source, operation_id))
+                outcome = self._write_fact(candidate, admitted, source, operation_id)
+                outcomes.append(outcome)
+                receipt = outcome.receipt if outcome.committed else None
             elif candidate.target == "episode_event":
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
-                events.append(self._append_event(candidate, episode, operation_id))
+                appended = self._append_event(candidate, episode, operation_id)
+                events.append(appended)
+                receipt = appended.receipt if appended.appended else None
             elif candidate.target == "quote":
                 outcomes.append(self._write_quote(candidate, admitted, episode, source,
                                                   operation_id))
+                # A price is a lookup, never a semantic memory, so it is written to SQL
+                # and deliberately not queued.
             else:
                 outcomes.append(CandidateOutcome(
                     candidate.candidate_id,
                     admitted.model_copy(update={"reason_code": "target_not_supported"})))
-        return TurnWriteResult(tuple(outcomes), tuple(events))
+            # Both writes are provisional until the outer write_turn COMMIT succeeds.
+            if receipt is not None:
+                queued.extend(self._enqueue_semantic(
+                    candidate, receipt, admitted, source, episode))
+            receipts = [outcome.receipt for outcome in outcomes if outcome.receipt]
+            receipts.extend(event.receipt for event in events if event.receipt)
+            if any(r.commit_status is not CommitStatus.COMMITTED for r in receipts):
+                raise RuntimeError('Domain write failed; rolling back turn')
+        return TurnWriteResult(tuple(outcomes), tuple(events), tuple(queued))
+
+    def _enqueue_semantic(self, candidate: MemoryCandidate, receipt: WriteReceipt,
+                          admitted: AdmissionResult, source: TurnSource,
+                          episode: Episode | None) -> list[str]:
+        """Enqueue in the domain transaction; failures must roll back the whole turn.
+
+        The receipt, not the candidate, supplies the outbox key's source event and
+        version. A job keyed from a proposal would describe a write that may not have
+        happened and could not be compared against SQL later.
+        """
+        if self._queue is None or not admitted.customer_ref:
+            return []
+        job = enqueue_committed(
+            self._queue, candidate=candidate, receipt=receipt,
+            customer_ref=admitted.customer_ref,
+            episode_id=episode.episode_id if episode else None,
+            btc_call_ref=source.btc_call_ref,
+            session_ref=source.business_session_ref,
+            tx=self._store.connection)
+        return [job] if job else []
 
 
     def _write_fact(self, candidate: MemoryCandidate, admitted: AdmissionResult,

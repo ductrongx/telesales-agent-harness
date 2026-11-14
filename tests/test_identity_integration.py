@@ -94,7 +94,9 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "customer_ref": "fixture-customer", "version": 1}},
             "profile_update": {"patch": {"marker": "PRIVATE_PROFILE_MARKER"},
                 "source_turn_id": "turn-1", "status": "pending"},
-            "conversation_summary": "PRIVATE_SUMMARY_MARKER",
+            # The brief is this caller's memory, compacted; a new speaker keeps none of it.
+            "call_brief": {"available": True, "identity_status": "resolved",
+                           "profile_facts": {"marker": "PRIVATE_BRIEF_MARKER"}},
             "confirmed_slots": {"private:size": {"value": "PRIVATE_SLOT_MARKER", "source_turn_id": "turn-1"},
                                 "public:catalog": {"value": "SKU-AP-X", "source_turn_id": "turn-1"}},
             "pending_items": [{"id": "p1", "kind": "private", "subject_ref": "private:customer",
@@ -112,10 +114,12 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["retrieval_context"]["episodic"]["items"], [])
         self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
         self.assertIsNone(state["profile_update"])
-        self.assertEqual(state["conversation_summary"], "")
+        # Purged, then rebuilt by the brief node for the new speaker: present but
+        # withholding, which is not the same as the previous caller's brief surviving.
+        self.assertFalse(state["call_brief"]["available"])
         self.assertEqual(set(state["confirmed_slots"]), {"public:catalog"})
         combined = repr(client.extractions[-1]) + repr(client.histories[-1]) + repr(state)
-        for marker in ("PRIVATE_PROFILE_MARKER", "PRIVATE_MEMORY_MARKER", "PRIVATE_SUMMARY_MARKER",
+        for marker in ("PRIVATE_PROFILE_MARKER", "PRIVATE_MEMORY_MARKER", "PRIVATE_BRIEF_MARKER",
                        "PRIVATE_SLOT_MARKER", "PRIVATE_PENDING_MARKER"):
             self.assertNotIn(marker, combined)
 

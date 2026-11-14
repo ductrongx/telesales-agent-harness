@@ -1,6 +1,8 @@
 """L2: propose candidates."""
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Iterable
 
 from ecommerce_callcenter_agent.memory import keys
@@ -17,6 +19,14 @@ _OUTCOME_EVENTS: dict[ToolOutcome, EventKind | None] = {
     ToolOutcome.COMMITTED: EventKind.TOOL_CONFIRMED,
     ToolOutcome.UNKNOWN: EventKind.TOOL_UNKNOWN,
     ToolOutcome.FAILED: None,
+}
+
+# These names are produced by the Perception contract.  Only events with a sourced
+# customer utterance are captured here; this is deliberately not a keyword scan over raw
+# conversation history.
+_SPEECH_EVENTS: dict[str, EventKind] = {
+    "objection": EventKind.OBJECTION,
+    "callback_at": EventKind.FOLLOW_UP,
 }
 
 
@@ -42,6 +52,29 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
             provenance=source.speech(getattr(entity, "source_text", None)),
             times=source.times(),
             actor_kind="customer"))
+    return tuple(proposals)
+
+
+def speech_event_candidates(entities: Iterable[Any], source: TurnSource, *,
+                            turn_id: str) -> tuple[MemoryCandidate, ...]:
+    """Capture sourced customer events without putting an LLM on the write path.
+
+    Profile facts and episodic events intentionally remain separate candidates: an
+    objection can be useful history even where its structured fact is later deferred.
+    """
+    proposals: list[MemoryCandidate] = []
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if (name not in _SPEECH_EVENTS
+                or getattr(entity, "source_turn_id", None) != turn_id):
+            continue
+        value = getattr(entity, "value", None)
+        text = getattr(entity, "source_text", None) or (str(value) if value is not None else None)
+        payload = ({"statement": str(value)} if name == "objection" and value is not None
+                   else {"callback_at": value} if name == "callback_at" else {})
+        proposals.append(candidate_from_speech_event(
+            kind=_SPEECH_EVENTS[name], text=text, source=source, turn_id=turn_id,
+            payload=payload))
     return tuple(proposals)
 
 
@@ -77,8 +110,12 @@ def candidate_from_speech_event(*, kind: EventKind, text: str | None,
     """Propose an event the conversation produced, such as an objection or a commitment."""
     provenance: Provenance = (source.agent_claim(text) if actor_kind == "agent"
                               else source.speech(text))
+    fingerprint = hashlib.sha256(json.dumps(
+        {"turn": turn_id, "kind": str(kind), "payload": payload or {}, "text": text or ""},
+        ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:20]
     return MemoryCandidate(
-        candidate_id=f"cand-{turn_id}-{kind}",
+        # Stable across a retry, distinct for two events of the same kind in one turn.
+        candidate_id=f"cand-{turn_id}-{kind}-{fingerprint}",
         target="episode_event",
         event_kind=kind,
         proposed_confirmation=ConfirmationStatus.STATED,

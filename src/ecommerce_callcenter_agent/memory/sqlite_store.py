@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+from dataclasses import asdict
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -18,7 +20,7 @@ from ecommerce_callcenter_agent.memory.store import (
     WriteCommand,
 )
 
-SUPPORTED_SCHEMA_VERSION = 3
+SUPPORTED_SCHEMA_VERSION = 6
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 DEFAULT_BUSY_TIMEOUT_MS = 5_000
 _PROVENANCE_COLUMNS = ("source_kind", "source_session_ref", "source_turn_ref",
@@ -48,6 +50,34 @@ def _times_from_row(row: sqlite3.Row) -> BusinessTime:
     return BusinessTime.model_validate({c: row[c] for c in _TIME_COLUMNS})
 
 
+class IdempotencyConflict(MemoryStoreError):
+    """An operation key was reused with another logical payload."""
+
+
+class ReconciliationRequired(MemoryStoreError):
+    """A legacy operation cannot safely be compared with this request."""
+
+
+class CommitOutcomeUnknown(MemoryStoreError):
+    """No success receipt may escape; reopen and reconcile before retrying."""
+
+
+def payload_fingerprint(payload: dict) -> str:
+    """Hash canonical logical input; callers remove only known audit timestamps."""
+    def clean(value):
+        if hasattr(value, 'model_dump'):
+            value = value.model_dump(mode='json')
+        if isinstance(value, dict):
+            return {k: clean(v) for k, v in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [clean(v) for v in value]
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        return value
+    return hashlib.sha256(json.dumps(clean(payload), ensure_ascii=False,
+        sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+
+
 class SqliteMemoryStore:
     """A memory store backed by one SQLite file."""
 
@@ -64,7 +94,19 @@ class SqliteMemoryStore:
         if str(self._path) != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.execute("PRAGMA synchronous = FULL")
+        self._operation_fingerprints: dict[str, str] = {}
+        self._commit_unknown = False
 
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """The open connection, for tables this class does not own.
+
+        The Mem0 queue lives in the same file so that enqueueing and the business write
+        that justified it commit or roll back together, but it is not business data and
+        does not belong in this class's vocabulary. :mod:`.mem0_queue` owns those two
+        tables and borrows the connection through here.
+        """
+        return self._conn
 
     def close(self) -> None:
         self._conn.close()
@@ -116,20 +158,95 @@ class SqliteMemoryStore:
         return scripts
 
     @contextmanager
-    def _write_transaction(self) -> Iterator[sqlite3.Connection]:
-        """One write, one transaction, taken immediately."""
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Own the durable boundary; inner domain writes use savepoints only."""
+        if self._commit_unknown:
+            raise CommitOutcomeUnknown('Reopen database and reconcile operation keys')
+        if self._conn.in_transaction:
+            raise MemoryStoreError('Public transaction must own COMMIT')
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             yield self._conn
-            self._conn.execute("COMMIT")
         except BaseException:
-            self._conn.execute("ROLLBACK")
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
             raise
+        else:
+            try:
+                self._commit_transaction()
+            except BaseException as error:
+                self._commit_unknown = True
+                # Closing rolls back if still open, but may follow a successful COMMIT.
+                # Do not claim either outcome until a new connection reads the ledger.
+                self._conn.close()
+                raise CommitOutcomeUnknown('COMMIT acknowledgement unavailable') from error
 
+    def _commit_transaction(self) -> None:
+        self._conn.execute('COMMIT')
+
+    @contextmanager
+    def _write_transaction(self) -> Iterator[sqlite3.Connection]:
+        if not self._conn.in_transaction:
+            with self.transaction() as tx:
+                yield tx
+            return
+        name = 'write_' + uuid4().hex
+        self._conn.execute(f'SAVEPOINT {name}')
+        try:
+            yield self._conn
+        except BaseException:
+            self._conn.execute(f'ROLLBACK TO {name}')
+            self._conn.execute(f'RELEASE {name}')
+            raise
+        else:
+            self._conn.execute(f'RELEASE {name}')
+
+    def reconcile_operation(self, operation_id: str, fingerprint: str) -> WriteReceipt | None:
+        """Only a readable, matching ledger proves an operation's durable outcome."""
+        try:
+            row = self._conn.execute('SELECT payload_fingerprint FROM operation_ledger '
+                                     'WHERE operation_id = ?', (operation_id,)).fetchone()
+            if row is None:
+                return None
+            if row['payload_fingerprint'] is None:
+                raise ReconciliationRequired('Legacy operation has no fingerprint')
+            if row['payload_fingerprint'] != fingerprint:
+                raise IdempotencyConflict('Operation payload differs')
+            return self.receipt_for(operation_id)
+        except sqlite3.Error as error:
+            raise CommitOutcomeUnknown('Cannot read operation ledger; reconcile before retry') from error
+
+    @contextmanager
+    def operation_payload(self, operation_id: str, fingerprint: str) -> Iterator[None]:
+        self._operation_fingerprints[operation_id] = fingerprint
+        try:
+            yield
+        finally:
+            self._operation_fingerprints.pop(operation_id, None)
+
+    def _fingerprint(self, command: WriteCommand) -> str:
+        bound = self._operation_fingerprints.get(command.operation_id)
+        if bound is not None:
+            return bound
+        payload = asdict(command)
+        for name in ('profile_fact', 'event'):
+            record = payload[name]
+            if record is not None:
+                payload[name] = record.model_dump(mode='json', exclude={'times': {'recorded_at'}})
+        payload['evidence'] = [
+            {key: value for key, value in item.items() if key != 'recorded_at'}
+            for item in payload['evidence']]
+        return payload_fingerprint(payload)
 
     def apply(self, command: WriteCommand) -> WriteReceipt:
-        """Persist one command, or report why nothing was written."""
-        existing = self.receipt_for(command.operation_id)
+        """Persist one command; receipts inside an outer transaction are provisional."""
+        if self._commit_unknown:
+            raise CommitOutcomeUnknown('Reopen database and reconcile operation keys')
+        if not self._conn.in_transaction:
+            with self.transaction():
+                result = self.apply(command)
+            return result
+        existing = self.reconcile_operation(command.operation_id, self._fingerprint(command))
         if existing is not None:
             return existing
         if command.write_key:
@@ -383,13 +500,13 @@ class SqliteMemoryStore:
             """INSERT INTO operation_ledger (
                    operation_id, write_key, customer_ref, op, commit_status, record_id,
                    revision, superseded_id, reason_code, btc_call_ref, btc_turn_ordinal,
-                   authorized_actor, recorded_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   authorized_actor, recorded_at, payload_fingerprint)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (receipt.operation_id, receipt.write_key, receipt.customer_ref,
              receipt.op.value, receipt.commit_status.value, receipt.record_id,
              receipt.revision, receipt.superseded_id, receipt.reason_code,
              command.btc_call_ref, command.btc_turn_ordinal, "harness",
-             datetime.now().isoformat(timespec="seconds")))
+             datetime.now().isoformat(timespec="seconds"), self._fingerprint(command)))
 
     def _record_receipt(self, receipt: WriteReceipt,
                         command: WriteCommand) -> WriteReceipt:

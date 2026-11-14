@@ -53,3 +53,4 @@ access_token
 
 # Evaluation output: traces, per-scenario SQLite stores, graded reports.
 runs/
+.mem0_token

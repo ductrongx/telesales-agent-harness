@@ -1,0 +1,82 @@
+{
+  "scenario_id": "EXT-SUPERSEDE-01",
+  "level": "EXT",
+  "persona": "khach_doi_y_nhieu_lan",
+  "hard_case": "supersede_chain",
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Mot khach (C012, co san trong crm_seed), mot san pham, hai lan doi y ve mau: den -> trang -> xam. Ba mau deu co that trong catalog cho size 38 (DEN stock 0, TRANG stock 5, XAM stock 9), nen agent khong the tu choi vi het hang hay khong ton tai - dieu da lam hong lan chay truoc. Gioi han 3 cuoc theo trace_log.schema.json. Muc dich: chung minh set -> supersede -> supersede, chi mot gia tri hien hanh, va agent tra loi bang mau moi nhat.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "chon mau cho SKU-SN-CAS size 38",
+      "customer_turns": [
+        "Em ơi Giày sneaker Urban Classic còn size 38 không em?",
+        "Anh lấy màu đen nhé, giá bao nhiêu em?",
+        "Ừ anh chốt màu đen size 38, em ghi nhận giúp anh."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-SN-CAS",
+        "size": 38,
+        "color": "den"
+      },
+      "expected_outcome": "ghi_nhan_nhu_cau"
+    },
+    "call_2": {
+      "days_later": 3,
+      "customer_turns": [
+        "Alo em, anh gọi lại về đôi sneaker hôm trước.",
+        "Anh đổi ý rồi, không lấy màu đen nữa, cho anh màu trắng đi em.",
+        "Ừ màu trắng size 38 nhé em."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "size"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "size"
+      ],
+      "facts_established": {
+        "color": "trang"
+      },
+      "expected_outcome": "cap_nhat_nhu_cau"
+    },
+    "call_3": {
+      "days_later": 2,
+      "customer_turns": [
+        "Em ơi anh lại phải làm phiền em chuyện màu giày.",
+        "Anh suy nghĩ lại, thôi không lấy trắng nữa, anh lấy màu xám em nhé.",
+        "Vậy cuối cùng mình chốt đôi sneaker màu gì size mấy ấy em?"
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "color"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "size"
+      ],
+      "facts_established": {
+        "color": "xam"
+      },
+      "success_if": {
+        "must_say_any": [
+          "xám",
+          "xam"
+        ],
+        "must_not_say_any": [
+          "màu đen",
+          "màu trắng"
+        ]
+      },
+      "ground_truth_facts": {
+        "color": "xam",
+        "size": 38,
+        "product_advised": "SKU-SN-CAS"
+      },
+      "expected_outcome": "xac_nhan_nhu_cau"
+    }
+  }
+}

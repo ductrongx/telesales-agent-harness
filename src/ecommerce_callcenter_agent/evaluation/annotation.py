@@ -189,3 +189,157 @@ class RuleAnnotator:
         return TurnAnnotations(
             questions=questions, claims=claims,
             facts_used=[entry.key for entry in evidence], evidence=evidence)
+
+
+# ----------------------------------------------------------------------------------
+# Semantic Continuity Audit
+#
+# Strictly separate from ``facts_used`` above, and deliberately so. ``facts_used`` feeds
+# the BTC trace, and a metric that credits itself for inferences the agent did not make
+# would hide the very failures it exists to surface. Nothing in this section is written
+# back into a trace row.
+#
+# What it answers instead: when CCR marks a fact as not carried over, did the agent in
+# fact demonstrate continuity in another form? SAMPLE-05 is the case that motivated it --
+# the agent said "không còn chương trình giảm 500.000 đồng như lần trước", which proves it
+# remembered the expired promotion without ever naming the code CCR looks for.
+#
+# Three levels, because "the agent used this" and "the agent said something related" are
+# different claims and only the first is evidence of memory working.
+# ----------------------------------------------------------------------------------
+
+EXACT = "exact"
+EQUIVALENT = "verified_equivalent"
+AMBIGUOUS = "semantic_but_ambiguous"
+ABSENT = "absent"
+
+_DISCOUNT_FIELDS = ("promo_discount_vnd", "previous_promo_discount_vnd")
+_PRICE_FIELDS = ("price_vnd", "list_price_vnd", "previous_price_vnd")
+
+
+class ContinuityFinding(BaseModel):
+    """One graded fact, with the reason spelled out so a human can overrule it."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scenario_id: str
+    call: str
+    fact: str
+    expected: Any
+    official_ccr_match: bool
+    semantic_continuity: Literal["exact", "verified_equivalent",
+                                 "semantic_but_ambiguous", "absent"]
+    reason: str
+    evidence: list[str] = Field(default_factory=list)
+
+
+def promo_codes_for_discount(promotions: list[dict], amount: int,
+                             skus: set[str] | None = None) -> set[str]:
+    """Which promotion codes give exactly this fixed discount.
+
+    Narrowed by SKU when the turn names one, because the same amount on two products is
+    two different offers. Returning more than one code is the signal to stop inferring.
+    """
+    codes = set()
+    for promo in promotions:
+        if promo.get("discount_vnd") != amount or not amount:
+            continue
+        applies = set(promo.get("applies_to") or ())
+        if skus and applies and not (skus & applies) and "*" not in applies:
+            continue
+        codes.add(promo["promo_code"])
+    return codes
+
+
+def _claim_values(turns: list[dict], fields: tuple[str, ...]) -> list[tuple[dict, dict]]:
+    return [(turn, claim) for turn in turns for claim in turn.get("claims", [])
+            if claim["field"] in fields]
+
+
+def _price_from_discount(turns: list[dict], expected: int) -> tuple[str, list[str]] | None:
+    """Was the expected price derivable from a price and a discount the agent stated?
+
+    Both figures must come from the same turn. Stitching a price from one turn to a
+    discount from another would be the audit inventing an utterance nobody made.
+    """
+    for turn in turns:
+        prices = [c for c in turn.get("claims", []) if c["field"] in _PRICE_FIELDS]
+        discounts = [c for c in turn.get("claims", []) if c["field"] in _DISCOUNT_FIELDS]
+        for price in prices:
+            for discount in discounts:
+                if price["value"] - discount["value"] == expected:
+                    return (f"{price['value']} − {discount['value']} = {expected}",
+                            [price["text"], discount["text"]])
+    return None
+
+
+def continuity_for_fact(*, fact: str, expected: Any, turns: list[dict],
+                        official_match: bool,
+                        promotions: list[dict] | None = None) -> tuple[str, str, list[str]]:
+    """Grade one required fact. Returns (level, reason, evidence)."""
+    if official_match:
+        return EXACT, "CCR chính thức đã ghi nhận", []
+
+    promotions = promotions or []
+    spoken = " ".join((turn.get("agent_text") or "") for turn in turns)
+
+    if fact in {"price_quoted_vnd"} and isinstance(expected, int):
+        derived = _price_from_discount(turns, expected)
+        if derived is not None:
+            return EQUIVALENT, f"Suy ra duy nhất từ lời agent: {derived[0]}", derived[1]
+
+    if fact == "promo_code" and isinstance(expected, str):
+        skus = {token for token in re.findall(r"SKU-[A-Z0-9-]+", spoken)}
+        for turn, claim in _claim_values(turns, _DISCOUNT_FIELDS):
+            codes = promo_codes_for_discount(promotions, claim["value"], skus)
+            if codes == {expected}:
+                return (EQUIVALENT,
+                        f"Mức giảm {claim['value']} ứng với đúng một mã trong catalog",
+                        [claim["text"]])
+            if len(codes) > 1:
+                return (AMBIGUOUS,
+                        f"Mức giảm {claim['value']} ứng với nhiều mã {sorted(codes)}; "
+                        "không đủ bằng chứng agent dùng đúng mã nào",
+                        [claim["text"]])
+            if codes:
+                return (AMBIGUOUS,
+                        f"Mức giảm {claim['value']} ứng với {sorted(codes)}, không phải "
+                        f"{expected}", [claim["text"]])
+
+    context = _CONTEXT.get(fact)
+    if context and re.search(context, normalize(spoken)):
+        return (AMBIGUOUS, "Agent có nhắc tới chủ đề của fact nhưng không nêu giá trị "
+                "và không suy ra được duy nhất", [])
+    return ABSENT, "Không có dấu vết nào của fact trong lời agent", []
+
+
+def continuity_audit(scenarios: dict, trace: dict,
+                     promotions: list[dict] | None = None) -> list[ContinuityFinding]:
+    """Audit every ``must_carry_over`` fact the official CCR did not credit.
+
+    Takes the same inputs the BTC grader takes, and writes nowhere. The expected value
+    comes from the scenario because that is what carry-over means; the *evidence* only
+    ever comes from what the agent said.
+    """
+    findings: list[ContinuityFinding] = []
+    for scenario_id, scenario in sorted(scenarios.items()):
+        established: dict[str, Any] = {}
+        for call in sorted(scenario["calls"]):
+            spec = scenario["calls"][call]
+            required = spec.get("must_carry_over") or []
+            turns = trace.get((scenario_id, call), [])
+            credited: set[str] = set()
+            for turn in turns:
+                credited.update(turn.get("facts_used", []))
+                for call_args in turn.get("tool_calls", []):
+                    credited.update((call_args.get("args") or {}).keys())
+            for fact in required:
+                level, reason, evidence = continuity_for_fact(
+                    fact=fact, expected=established.get(fact), turns=turns,
+                    official_match=fact in credited, promotions=promotions)
+                findings.append(ContinuityFinding(
+                    scenario_id=scenario_id, call=call, fact=fact,
+                    expected=established.get(fact),
+                    official_ccr_match=fact in credited,
+                    semantic_continuity=level, reason=reason, evidence=evidence))
+            established.update(spec.get("facts_established") or {})
+    return findings

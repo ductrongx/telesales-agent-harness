@@ -149,20 +149,6 @@ class CartLine(TypedDict):
     qty: int
 
 
-class SummaryMeta(TypedDict):
-    """Which messages ``conversation_summary`` has folded, and whether it is trustworthy.
-
-    ``covers`` is the source range, and it is the field that makes the summary usable: it
-    tells the context builder which blocks it may leave out and stops a later fold restating
-    an earlier one. ``status`` is ``failed`` when a fold was attempted and refused, which
-    leaves ``covers`` unchanged -- nothing is marked folded without a summary that passed.
-    """
-    covers: list[str]
-    updated_at_turn_id: str
-    status: Literal["current", "failed"]
-    reason: NotRequired[str]
-
-
 class QuoteSnapshot(TypedDict):
     """Evidence of what pricing answered for one cart on one business date.
 
@@ -197,13 +183,14 @@ class AgentState(TypedDict):
     version: int
     stage: Stage
     messages: Annotated[list[BaseMessage], add_messages]
-    conversation_summary: str
-    summary_meta: SummaryMeta | None
     final_response: str | None
     # Absent until Perceive succeeds; do not invent an extraction at bootstrap.
     perception: NotRequired[dict[str, JsonValue]]
     identity: IdentityState
     retrieval_context: RetrievalContext
+    # Written by the brief node after retrieval; absent until then, which is a different
+    # thing from a brief that found nothing. See agent.brief.
+    call_brief: NotRequired[dict[str, JsonValue]]
     orchestration: OrchestrationState
     # Keyed "<scope>/<name>", e.g. "product:SKU-AP-X/color" or "session:self/room_area_m2".
     working_slots: dict[str, WorkingSlot]
@@ -213,6 +200,11 @@ class AgentState(TypedDict):
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
     tool_calls: list[ToolCall]
+    # Tool attempts a guard refused, which never reach ``tool_calls`` because they have no
+    # trace. Runtime diagnostics, not customer memory: never projected into a prompt, and
+    # deliberately kept out of the BTC trace, whose grader matches order.create on
+    # arguments alone and would read a refused attempt as a created order.
+    rejected_calls: NotRequired[list[dict[str, JsonValue]]]
     # Runtime coordination metadata, never included in model context.
     turn_results: dict[str, TurnResult]
     # Optional host coordination metadata. No producer or routing behavior is implied.
@@ -222,7 +214,7 @@ class AgentState(TypedDict):
     handoff_status: NotRequired[Literal["none", "queued", "unknown", "failed", "accepted", "closed"]]
     handoff_ticket_id: NotRequired[str | None]
     handoff_turn_id: NotRequired[str | None]
-    assigned_staff_id: NotRequired[str | None]
+    assigned_staff_id: NotRequired[str | None] 
 
 
 def initial_identity(input_revision: int = 0) -> IdentityState:

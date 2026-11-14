@@ -245,9 +245,10 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
                                and "Dữ liệu do ứng dụng cung cấp" in m["content"]
                                ][-1].split("\n", 1)[1])
         self.assertEqual(app_data["working"]["quote"], {"status": "none"})
+        # Customer memory reaches the prompt through the brief now, not as a raw group.
         self.assertFalse(
-            app_data["retrieval_context"]["commerce"]["quotes_history"][0]
-            ["is_current_price"])
+            app_data["call_brief"]["products_advised"][0]["is_current_price"])
+        self.assertNotIn("commerce", app_data["retrieval_context"])
 
     async def test_call_b_still_asks_commerce_for_todays_price(self):
         runtime_a, _ = await self._call_a()

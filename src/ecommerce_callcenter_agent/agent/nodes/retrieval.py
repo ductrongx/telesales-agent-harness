@@ -1,14 +1,24 @@
 """Refresh turn policy and identity-scoped memory without adding a reasoning call."""
 from __future__ import annotations
 
+import os
 import re
+import time
 import unicodedata
 from datetime import date
+from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 from langgraph.runtime import get_runtime
 
+from ecommerce_callcenter_agent.agent.policy_budget import (
+    POLICY_BUDGET_TOKENS, pack_policy,
+)
 from ecommerce_callcenter_agent.agent.state import AgentState
+
+#: Built by ``scripts/ingest_policy.py``. Named here so the one place that opens it
+#: is the one place that knows where it lives.
+_POLICY_INDEX = Path(__file__).resolve().parents[3].parent / "outputs" / "rag" / "index.json"
 
 
 _FOLLOW_UP = re.compile(
@@ -135,10 +145,9 @@ def policy_query(state: AgentState) -> str:
 def _skip_automatic_policy(state: AgentState) -> bool:
     """Avoid a policy lookup for a standalone order confirmation.
 
-    Explicit route_retrieval always searches, even after this conservative skip.
+    No control route overrides this: the escape hatch is the ``policy_search`` tool, which
+    takes a query and so asks a better question than a blanket refresh would.
     """
-    if (state["orchestration"].get("task") or {}).get("action") == "route_retrieval":
-        return False
     return bool(_ORDER_CONFIRMATION.fullmatch(_fold(_current_user_message(state).content.strip())))
 
 
@@ -150,8 +159,24 @@ def _resolved_scope(state: AgentState) -> dict | None:
     return {"session_id": state["session_id"], "customer_ref": customer_ref}
 
 
+def retrieval_projection(state: AgentState) -> dict:
+    """What the model may see of the context this node loaded, minus customer memory.
+
+    It lives here, beside the node that writes the group, so that the shape the prompt
+    receives and the shape retrieval produces cannot drift apart: a branch added to the
+    state group is not in the prompt until this function says so.
+
+    Policy is public: it is the same for every caller, so it goes to the prompt whole.
+    The three private branches -- profile, episodic, commerce -- do not: they are composed
+    and budgeted by ``agent.brief.compact_call_brief``. ``status`` stays here because the
+    model has to be able to tell "nothing recalled" from "the lookup failed".
+    """
+    retrieval = state["retrieval_context"]
+    return {"policy": retrieval["policy"], "status": retrieval["status"]}
+
+
 def retrieval_needed(state: AgentState) -> bool:
-    """Route once per user turn; explicit route_retrieval still refreshes on demand."""
+    """Route once per user turn. Nothing the model can call refreshes this on demand."""
     retrieval = state["retrieval_context"]
     status = retrieval["status"]
     if status.get("policy_turn_id") != state["turn_id"]:
@@ -211,6 +236,45 @@ def _policy_context(query: str, state: AgentState):
                          requested_at=dates.get("requested_at"))
 
 
+#: Retrieval mode, declared rather than discovered. ``jina-v3 hybrid`` is the configuration
+#: the benchmark chose and remains the target; ``linked`` is lexical, needs no model, and is
+#: what runs until the encoder is installed.
+#:
+#: There is deliberately no silent fallback from one to the other. A run whose retrieval
+#: mode depended on which packages happened to be importable is a run whose numbers cannot
+#: be reproduced or compared -- and the difference between the two modes is exactly the
+#: kind of thing that would be mistaken for a memory effect in an A/B.
+POLICY_MODE_ENV = "SUDO_POLICY_MODE"
+DEFAULT_POLICY_MODE = "linked"
+
+
+def _default_policy_search():
+    """The search callable and the name of the mode it implements.
+
+    Raises when the configured mode cannot be built. Falling back would hide a missing
+    encoder behind a quietly different retrieval strategy.
+    """
+    mode = os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE).strip().lower()
+    if mode == "off":
+        # A diagnostic setting, not a deployment one. The policy branch issues no query
+        # and the turn records ``policy_mode: off`` -- there is no path by which this
+        # becomes a quiet degradation that a later reader mistakes for retrieval working.
+        return None, "off"
+    if mode == "linked":
+        from ecommerce_callcenter_agent.rag.search import PolicySearch
+
+        return PolicySearch(_POLICY_INDEX, method="linked"), "linked"
+    if mode in ("hybrid", "dense"):
+        from ecommerce_callcenter_agent.rag.selected import SELECTED_MODEL, search_rag
+
+        def search(query, **kwargs):
+            return search_rag(query, mode=mode, **kwargs)
+
+        return search, f"{SELECTED_MODEL}-{mode}"
+    raise ValueError(
+        f"{POLICY_MODE_ENV}={mode!r} is not a retrieval mode; use linked, hybrid or dense")
+
+
 def _search_policy(search, query: str, state: AgentState):
     from ecommerce_callcenter_agent.rag.schemas import AccessContext
 
@@ -248,6 +312,7 @@ def _empty_private_context(retrieval: dict) -> dict:
     context["profile"] = {"data": {}, "customer_ref": None, "version": None,
                           "must_not_ask": [], "stale_warnings": []}
     context["commerce"] = {"quotes_history": [], "orders": [], "journeys": []}
+    context["semantic"] = {"items": []}
     return context
 
 
@@ -277,9 +342,14 @@ async def retrieval_node(state: AgentState) -> dict:
     runtime_context = runtime.context if runtime else None
     skip_policy = _skip_automatic_policy(state)
     search = getattr(runtime_context, "policy_search", None)
+    policy_mode = "injected" if search is not None else None
     if search is None and not skip_policy:
-        from ecommerce_callcenter_agent.rag.selected import search_rag
-        search = search_rag
+        search, policy_mode = _default_policy_search()
+        if search is None:
+            # Mode ``off``. Treated exactly like a non-policy turn so no second code path
+            # exists, but given its own status so a run can never be read as one where
+            # retrieval ran and found nothing.
+            skip_policy = True
 
     retrieval = dict(state["retrieval_context"])
     policy_status = "error"
@@ -287,18 +357,32 @@ async def retrieval_node(state: AgentState) -> dict:
     policy_count = 0
     if skip_policy:
         retrieval["policy"] = {"items": [], "sources": [],
-                               "refreshed_for_turn_id": None}
-        policy_status = "skipped_non_policy"
+                               "refreshed_for_turn_id": None,
+                               "budget": {"mode": policy_mode or "skipped", "kept": 0,
+                                          "tokens": 0, "complete": True}}
+        policy_status = "disabled" if policy_mode == "off" else "skipped_non_policy"
     else:
         try:
             query = policy_query(state)
+            started = time.perf_counter()
             result = _search_policy(search, query, state)
+            search_ms = round((time.perf_counter() - started) * 1000, 1)
             items, sources = _public_result(result)
+            # Policy gets its own budget, separate from the Call Brief's. The two blocks
+            # sit side by side in the prompt and compete for nothing: a policy condition
+            # dropped to make room for a profile fact would be the wrong trade.
+            packed, policy_meta = pack_policy(items, budget=POLICY_BUDGET_TOKENS)
+            policy_meta["search_ms"] = search_ms
+            policy_meta["mode"] = policy_mode
             retrieval["policy"] = {
-                "items": items, "sources": sources,
+                "items": packed,
+                # Sources stay whole. They are short, and they are how the agent can name
+                # a document it was shown only part of.
+                "sources": sources,
                 "refreshed_for_turn_id": state["turn_id"],
+                "budget": policy_meta,
             }
-            policy_count = len(items)
+            policy_count = len(packed)
             policy_status = result.status
             policy_reason = result.reason
         except Exception as error:  # noqa: BLE001 - retrieval failure must not stale-feed policy
@@ -389,6 +473,23 @@ async def retrieval_node(state: AgentState) -> dict:
                 branch_results["profile"] = {"status": "error",
                                               "reason": type(error).__name__}
                 errors.append(f"profile:{type(error).__name__}")
+            # Semantic recall is its own branch for the same reason the others are: it
+            # reaches a different store, over the network, and a failure there must cost
+            # the turn nothing beyond an empty list.
+            try:
+                from ecommerce_callcenter_agent.agent.memory import (
+                    recall_semantic_patch,
+                )
+                patch = recall_semantic_patch(state, memory)
+                retrieval["semantic"] = patch or {"items": []}
+                branch_results["semantic"] = {
+                    "status": "loaded" if patch else "empty",
+                    "count": len((patch or {}).get("items", []))}
+            except Exception as error:  # noqa: BLE001 - independent branch degradation
+                retrieval["semantic"] = {"items": []}
+                branch_results["semantic"] = {"status": "error",
+                                              "reason": type(error).__name__}
+                errors.append(f"semantic:{type(error).__name__}")
         elif episodic_already_loaded:
             branch_results["episodic"] = {
                 "status": "snapshot_reused", "source": "previous_snapshot",
@@ -400,6 +501,7 @@ async def retrieval_node(state: AgentState) -> dict:
         if memory is None:
             retrieval["profile"] = _empty_private_context(retrieval)["profile"]
             retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
+            retrieval["semantic"] = {"items": []}
 
     if policy_status == "error":
         errors.append(f"policy:{policy_reason or 'unknown'}")
