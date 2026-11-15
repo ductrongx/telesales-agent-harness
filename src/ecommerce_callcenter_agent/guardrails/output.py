@@ -44,12 +44,39 @@ _ORDER_CREATED = re.compile(
     r"(?:\b(?:đã|vừa)\s+(?:tạo|đặt)\s+(?:thành công\s+)?đơn\b|"
     r"\bđơn\s+hàng\s+(?:đã\s+)?(?:được\s+)?(?:tạo|đặt)\b)", re.IGNORECASE)
 _CURRENT_PRICE = re.compile(r"\bgiá\s+(?:hôm nay|hiện tại)\b", re.IGNORECASE)
-_INVENTORY = re.compile(r"\b(?:còn hàng|còn tồn|hết hàng)\b", re.IGNORECASE)
+#: Any claim about whether stock exists, positive or negative. The negative half was
+#: missing, and that is the whole of the defect: the agent said "không có sẵn ... trong
+#: catalog" and "không có ... trong kho" about variants holding 5 and 9 units, and both
+#: sentences passed a guard watching only for "còn hàng" and "hết hàng". A guard whose
+#: coverage depends on which synonym the model reached for is not a guard.
+#:
+#: Every alternative is anchored on a word that makes the sentence about availability,
+#: which a first attempt was not, and five recorded replies showed why. A bare "không
+#: còn" caught "không còn chương trình giảm 500k" and "không còn phí 20.000đ" -- a promo
+#: and a fee, neither of them stock. A negation allowed to sit several tokens from "tồn
+#: kho" caught "chưa thể kiểm tra giá và tồn kho", where the agent was saying it had
+#: *not* checked, and also "máy lọc không khí ... giá, tồn kho", because this catalog
+#: sells an air purifier and "không" is inside its name. Hence "không/chưa có", never a
+#: bare "không", and a named subject after "hết".
+_INVENTORY = re.compile(
+    r"\b(?:còn hàng|còn tồn|hết hàng|không còn hàng|không có hàng|chưa có hàng"
+    r"|không có sẵn|chưa có sẵn|đang hết)\b"
+    r"|\bhết\s+(?:hàng|size|màu|mẫu|rồi)\b"
+    r"|(?:không|chưa)\s+có\s+(?:\S+\s+){0,8}?(?:trong\s+kho|tồn\s+kho)",
+    re.IGNORECASE)
+
+#: A claim that the product is not carried at all, which is a different assertion from
+#: stock and takes different evidence. Same anchoring rule: "không/chưa có", so that a
+#: sentence merely mentioning the catalog is not read as denying something is in it.
+_NOT_IN_CATALOG = re.compile(
+    r"(?:không|chưa|chẳng)\s+có\s+(?:\S+\s+){0,8}?"
+    r"(?:catalog|danh\s+mục|danh\s+sách\s+sản\s+phẩm)",
+    re.IGNORECASE)
 
 
-def _successful_tools(state: Mapping) -> set[str]:
-    """Names of tools that returned a usable result in this turn/session state."""
-    successful: set[str] = set()
+def _traces(state: Mapping) -> list[Mapping]:
+    """Tool traces from this turn that returned a usable result."""
+    usable: list[Mapping] = []
     for trace in state.get("tool_calls") or []:
         if not isinstance(trace, Mapping) or not isinstance(trace.get("name"), str):
             continue
@@ -58,10 +85,40 @@ def _successful_tools(state: Mapping) -> set[str]:
             continue
         if isinstance(result, Mapping) and result.get("ok") is False:
             continue
-        # Traces carry the stable business name (for example ``pricing.get_quote``),
-        # not the transport/MCP method name (``pricing_get_quote``).
-        successful.add(trace["name"])
-    return successful
+        usable.append(trace)
+    return usable
+
+
+def _successful_tools(state: Mapping) -> set[str]:
+    """Names of tools that returned a usable result in this turn/session state."""
+    # Traces carry the stable business name (for example ``pricing.get_quote``), not the
+    # transport/MCP method name (``pricing_get_quote``).
+    return {trace["name"] for trace in _traces(state)}
+
+
+def _proves_absence(state: Mapping) -> bool:
+    """Whether anything here actually shows the product is not carried.
+
+    A free-text ``catalog.search`` miss does not. Matching is token-AND substring over
+    name, brand, category and SKU with no accent folding, so "urban classic trắng 38"
+    returns nothing for a product that exists in three colours -- the catalog stores
+    "trang", and 38 is in no parent SKU. Treating that as proof of absence is the bug
+    this function prevents; without it, widening the stock pattern would only move the
+    ungrounded claim from "trong kho" to "trong catalog".
+
+    What does prove it: a search for an exact sku that came back empty, or an
+    ``inventory.check`` that did not recognise the sku.
+    """
+    for trace in _traces(state):
+        result = trace.get("result")
+        if not isinstance(result, Mapping):
+            continue
+        args = trace.get("args") if isinstance(trace.get("args"), Mapping) else {}
+        if trace["name"] == "catalog.search" and args.get("sku") and not result.get("items"):
+            return True
+        if trace["name"] == "inventory.check" and result.get("error") == "unknown_sku":
+            return True
+    return False
 
 
 def grounded_output(reply: str, state: Mapping) -> str:
@@ -76,7 +133,13 @@ def grounded_output(reply: str, state: Mapping) -> str:
         return "Tôi chưa có kết quả tạo đơn được xác minh. Tôi sẽ kiểm tra lại trước khi xác nhận."
     if _CURRENT_PRICE.search(reply) and not ({"pricing.get_quote", "pricing.quote_order"} & tools):
         return "Tôi chưa có báo giá hiện hành được xác minh. Tôi cần tra cứu lại giá trước khi xác nhận."
-    if _INVENTORY.search(reply) and "inventory.check" not in tools:
+    # Checked before the stock rule: "không có trong catalog" is an availability claim
+    # too, and an unrecognised sku grounds it where an inventory count never could.
+    if _NOT_IN_CATALOG.search(reply) and not _proves_absence(state):
+        return ("Tôi chưa xác minh được sản phẩm này có trong danh mục hay không. "
+                "Tôi cần tra cứu lại theo mã sản phẩm trước khi xác nhận.")
+    if _INVENTORY.search(reply) and not (
+            "inventory.check" in tools or _proves_absence(state)):
         return "Tôi chưa có kết quả tồn kho được xác minh. Tôi cần kiểm tra lại trước khi xác nhận."
     return reply
 
