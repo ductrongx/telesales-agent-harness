@@ -51,14 +51,33 @@ def _safe(value: Any) -> Any:
     return safe_text(str(value))
 
 
+#: Which run, arm and scenario the rows being written belong to. Set by the runner,
+#: because the places that record -- capture, the order guard -- have no idea which
+#: evaluation arm they are serving, and a trace that cannot tell `full` from
+#: `baseline_no_memory` cannot say whether a change helped tool use or merely produced
+#: more refused calls.
+_context: dict[str, Any] = {}
+
+
+def set_context(**fields: Any) -> None:
+    """Label every subsequent row. Passing None for a field clears it."""
+    for key, value in fields.items():
+        if value is None:
+            _context.pop(key, None)
+        else:
+            _context[key] = value
+
+
 def record(stage: str, **fields: Any) -> None:
     """Append one stage of one turn. Never raises: a trace must not fail a turn."""
     path = os.environ.get(_ENV, "").strip()
     if not path:
         return
     try:
-        line = json.dumps({"stage": stage, **{k: _safe(v) for k, v in fields.items()}},
-                          ensure_ascii=False)
+        # Explicit fields win: the caller knows its own turn better than the context.
+        row = {"stage": stage, **{k: _safe(v) for k, v in _context.items()},
+               **{k: _safe(v) for k, v in fields.items()}}
+        line = json.dumps(row, ensure_ascii=False)
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
     except Exception:  # noqa: BLE001 - diagnostics are never load-bearing

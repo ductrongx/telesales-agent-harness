@@ -29,6 +29,7 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
     SemanticPreconditionError, freshness, semantic_required,
 )
@@ -184,6 +185,11 @@ class ScenarioRunner:
 
     async def _run_scenario(self, plan: ScenarioPlan, writer: TraceWriter,
                             report: RunReport) -> None:
+        # Label the trace rows this scenario produces. Without the arm, a refusal
+        # recorded by the order guard cannot be attributed to full or to baseline, and
+        # the two arms' counts were only ever available added together.
+        capture_trace.set_context(run_id=self.run_id, config=self.config.name,
+                                  scenario_id=plan.scenario_id)
         self._customer_ref = None
         crm = self.config.crm_factory() if self.config.crm_factory else None
         if self.config.crm_fixtures:
