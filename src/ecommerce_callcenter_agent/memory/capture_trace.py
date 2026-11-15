@@ -65,6 +65,20 @@ def record(stage: str, **fields: Any) -> None:
         return
 
 
+def _effective_polarity(item: dict) -> str:
+    """What capture will actually treat this value as."""
+    try:
+        from ecommerce_callcenter_agent.memory.extraction import entity_polarity
+
+        class _View:
+            polarity = item.get("polarity")
+            source_text = item.get("source_text")
+
+        return entity_polarity(_View())
+    except Exception:  # noqa: BLE001 - a trace must never fail a turn
+        return "unknown"
+
+
 def trace_perception(state: dict) -> None:
     """What perception offered, and whether it is stamped for this turn.
 
@@ -80,7 +94,13 @@ def trace_perception(state: dict) -> None:
            entity_count=len(entities),
            entities=[{"name": item.get("name"), "value": item.get("value"),
                       "source_turn_id": item.get("source_turn_id"),
-                      "matches_turn": item.get("source_turn_id") == turn_id}
+                      "matches_turn": item.get("source_turn_id") == turn_id,
+                      # Both: what perception said, and what capture concluded. They
+                      # differ whenever the field is absent and the evidence text is
+                      # read instead, and a rejected value that still became a choice
+                      # is the difference between these two columns.
+                      "polarity": item.get("polarity"),
+                      "effective_polarity": _effective_polarity(item)}
                      for item in entities])
 
 
