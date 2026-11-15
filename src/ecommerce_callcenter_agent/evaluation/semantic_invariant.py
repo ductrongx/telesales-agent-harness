@@ -27,6 +27,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from contextlib import closing
 from typing import Any
 
 #: Status for a run whose numbers exist but must not be read as a semantic-memory result.
@@ -83,7 +84,7 @@ class SemanticReport:
         superseded it, or because the customer was erased, is a correct outcome and not
         work left undone.
         """
-        return (self.jobs_pending == 0 and self.jobs_failed == 0
+        return (not self.errors and self.jobs_pending == 0 and self.jobs_failed == 0
                 and self.jobs_unverified == 0 and self.links_unresolved == 0)
 
 
@@ -137,6 +138,8 @@ def preflight(services_factory, *, arms: list[str]) -> SemanticReport:
     report = SemanticReport(required=semantic_required())
     if not report.required:
         return report
+    if "full" not in arms:
+        raise SemanticPreconditionError("semantic runtime requires the full arm")
     try:
         services = services_factory()
     except Exception as error:  # noqa: BLE001 - re-raised in the run's own terms
@@ -167,8 +170,6 @@ def preflight(services_factory, *, arms: list[str]) -> SemanticReport:
         raise SemanticPreconditionError(
             f"semantic gateway did not authenticate: {type(error).__name__}: {error}"
         ) from error
-    if "full" not in arms:
-        report.errors.append("semantic runtime requested without the full arm")
     return report
 
 
@@ -190,27 +191,26 @@ def postflight(store_paths: list[Any], report: SemanticReport) -> SemanticReport
 
     for path in store_paths:
         try:
-            connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-            connection.row_factory = sqlite3.Row
-        except Exception as error:  # noqa: BLE001 - an unreadable store is reported
+            with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection:
+                connection.row_factory = sqlite3.Row
+                counts = SyncOutbox(connection).counts()
+                refs = connection.execute(
+                    "SELECT mem0_id, sync_status FROM mem0_sync_ref").fetchall()
+                for status, count in counts.items():
+                    report.by_status[status] = report.by_status.get(status, 0) + count
+                report.jobs_done += counts.get("done", 0)
+                report.jobs_failed += counts.get("dead_letter", 0)
+                report.jobs_cancelled += counts.get("cancelled", 0)
+                report.jobs_pending += sum(counts.get(s, 0) for s in unfinished)
+                report.jobs_unverified += sum(counts.get(s, 0) for s in unverified)
+                report.jobs_claimed += sum(counts.values())
+                for row in refs:
+                    if row["mem0_id"] and row["sync_status"] == "current":
+                        report.links += 1
+                    else:
+                        report.links_unresolved += 1
+        except Exception as error:  # noqa: BLE001 - an unverified database cannot pass
             report.errors.append(f"{path}: {type(error).__name__}")
-            continue
-        counts = SyncOutbox(connection).counts()
-        for status, count in counts.items():
-            report.by_status[status] = report.by_status.get(status, 0) + count
-        report.jobs_done += counts.get("done", 0)
-        report.jobs_failed += counts.get("dead_letter", 0)
-        report.jobs_cancelled += counts.get("cancelled", 0)
-        report.jobs_pending += sum(counts.get(s, 0) for s in unfinished)
-        report.jobs_unverified += sum(counts.get(s, 0) for s in unverified)
-        report.jobs_claimed += sum(counts.values())
-        for row in connection.execute(
-                "SELECT mem0_id, sync_status FROM mem0_sync_ref").fetchall():
-            if row["mem0_id"] and row["sync_status"] == "current":
-                report.links += 1
-            else:
-                report.links_unresolved += 1
-        connection.close()
     return report
 
 

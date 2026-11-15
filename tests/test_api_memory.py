@@ -136,3 +136,34 @@ class ApiMemoryTests(unittest.IsolatedAsyncioTestCase):
             for store in opened:
                 with self.assertRaises(sqlite3.ProgrammingError):
                     store.schema_version()
+
+    async def test_configured_semantic_memory_is_used_by_api_calls_after_worker_sync(self):
+        from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
+        from tests.memory.e2e.test_s4_three_session_supersede import RecordingGateway
+
+        gateway = RecordingGateway()
+        model = Speaking("Dạ em ghi nhận phòng 37 mét vuông.", entity={
+            "name": "room_area_m2", "value": 37, "source_text": "phòng em 37 mét vuông"})
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"SUDO_MEM0_RUNTIME": "1",
+                                          "SUDO_MEM0_TRANSPORT": "local"}), \
+                patch("ecommerce_callcenter_agent.memory.mem0_gateway.LocalMem0Gateway.open",
+                      return_value=gateway), \
+                patch("ecommerce_callcenter_agent.api.services.LLMClient", return_value=model):
+            app = create_app(Settings(memory_db=Path(directory) / "memory.sqlite3",
+                                      agent_timeout=30))
+            async with app.router.lifespan_context(app):
+                async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app), base_url="http://api") as http:
+                    first = await http.post("/agent/message", json=payload(
+                        "semantic-first", "phòng em 37 mét vuông"))
+                    self.assertEqual(first.status_code, 200)
+                    services = app.state.services.runtime.context.memory
+                    worker = BatchWorker(services.semantic_queue, gateway)
+                    worker.drain()
+                    second = await http.post("/agent/message", json=payload(
+                        "semantic-second", "chị gọi lại", "2026-10-18"))
+                    self.assertEqual(second.status_code, 200)
+                state = await app.state.services.runtime.session_state("semantic-second")
+                self.assertTrue(any("37" in item["text"]
+                                    for item in state["call_brief"]["recalled"]))

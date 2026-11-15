@@ -59,6 +59,7 @@ class ProfileContext(TypedDict):
     # reading `data` for a value must not find a warning string among the facts.
     must_not_ask: list[str]
     stale_warnings: list[str]
+    open_questions: list[str]
 
 
 class CommerceContext(TypedDict):
@@ -192,13 +193,22 @@ class AgentState(TypedDict):
     # thing from a brief that found nothing. See agent.brief.
     call_brief: NotRequired[dict[str, JsonValue]]
     orchestration: OrchestrationState
-    # Keyed "<scope>/<name>", e.g. "product:SKU-AP-X/color" or "session:self/room_area_m2".
+    # Keyed "<scope>/<name>", e.g. "product:<sku>/color" or "session:self/room_area_m2".
     working_slots: dict[str, WorkingSlot]
     confirmed_slots: dict[str, ConfirmedSlot]
     pending_items: list[PendingItem]
     profile_update: ProfileUpdate | None
+    # Typed customer evidence observed before identity resolution. Session-only; never
+    # projected into model context, and discarded at every identity boundary.
+    deferred_candidates: list[dict[str, JsonValue]]
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
+    # The deterministic kind of this turn and its signals (agent.turn_kind). Recomputed at
+    # the start of every turn; it selects the output contract, never routes by itself.
+    turn: NotRequired[dict[str, JsonValue]]
+    # Claims ("kind:value") the verifier accepted earlier in this call. A later turn may
+    # repeat a figure the agent already stated from a source that is no longer loaded.
+    verified_claims: NotRequired[list[str]]
     tool_calls: list[ToolCall]
     # Tool attempts a guard refused, which never reach ``tool_calls`` because they have no
     # trace. Runtime diagnostics, not customer memory: never projected into a prompt, and
@@ -230,7 +240,7 @@ def initial_retrieval_context() -> RetrievalContext:
         "policy": {"items": [], "sources": [], "refreshed_for_turn_id": None},
         "episodic": {"items": [], "sources": [], "snapshot_scope": None},
         "profile": {"data": {}, "customer_ref": None, "version": None,
-                    "must_not_ask": [], "stale_warnings": []},
+                    "must_not_ask": [], "stale_warnings": [], "open_questions": []},
         "commerce": {"quotes_history": [], "orders": [], "journeys": []},
         "status": {"policy_turn_id": None, "episodic_scope": None,
                    "profile_turn_id": None, "errors": [],

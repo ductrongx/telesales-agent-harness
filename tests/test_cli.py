@@ -108,7 +108,9 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
         ]
         async with CommerceMCPClient.from_config(root / "configs/mcp.json") as crm:
             runtime = AgentRuntime(client, crm_client=crm, turn_timeout=60)
-            with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs):
+            with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs), \
+                    patch("ecommerce_callcenter_agent.agent.cli.uuid4", side_effect=[
+                        f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 5)]):
                 self.assertEqual(await _chat(Console(file=output, width=100), runtime), 0)
             # A turn that exceeds the budget is rolled back, so identity reverts to its
             # bootstrap value and the assertions below would blame identity resolution for
@@ -228,7 +230,7 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
         crm = CRMFixture({"found": True, "ambiguous": True, "candidates": [
             {"customer_id": "candidate-one"}, {"customer_id": "candidate-two"},
         ]})
-        runtime = AgentRuntime(ScriptedClient("Xin định danh bổ sung."), crm_client=crm)
+        runtime = AgentRuntime(ScriptedClient("Anh chị cho em thêm thông tin để phân biệt nhé."), crm_client=crm)
         response = await runtime.run(request("Xin chào").model_copy(
             update={"identifiers": {"phone": "0901234567"}}))
         self.assertEqual(response.identity_status, "ambiguous")

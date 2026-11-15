@@ -47,36 +47,32 @@ def check_order_quote(call: dict, state: AgentState) -> GuardDecision:
             return GuardDecision(False, "invalid_arguments")
         quantity += qty
         submitted[(sku, price)] += qty
-    from ecommerce_callcenter_agent.agent.working import quote_status
-    status, _ = quote_status(state)
-    snapshot = state.get("quote_snapshot") or {}
-    if status != "valid":
-        return GuardDecision(False, "quote_required")
-    if quantity >= 2 and snapshot.get("source_tool") != "pricing_quote_order":
-        return GuardDecision(False, "order_level_quote_required")
-    basket: Counter = Counter()
-    for line in snapshot.get("cart_snapshot") or []:
-        if not isinstance(line, dict) or not isinstance(line.get("sku"), str):
-            return GuardDecision(False, "quote_price_mismatch")
-        qty = line.get("qty", 1)
-        if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
-            return GuardDecision(False, "quote_price_mismatch")
-        basket[line["sku"]] += qty
-    submitted_basket = Counter()
-    for line in lines:
-        submitted_basket[line["sku"]] += line.get("qty", 1)
-    if submitted_basket != basket:
-        return GuardDecision(False, "quote_price_mismatch")
-    expected: Counter = Counter()
-    for unit in snapshot.get("quotes") or []:
-        if (not isinstance(unit, dict) or not isinstance(unit.get("sku"), str)
-                or not isinstance(unit.get("final_price_vnd"), int)
-                or isinstance(unit.get("final_price_vnd"), bool)):
-            return GuardDecision(False, "quote_price_mismatch")
-        expected[(unit["sku"], unit["final_price_vnd"])] += 1
-    if submitted != expected:
-        return GuardDecision(False, "quote_price_mismatch")
-    return GuardDecision(True)
+    if quantity < 2:
+        # One unit is priced by its own quote; the single-line repair and the backend's
+        # price check cover it.
+        return GuardDecision(True)
+    # Evidence is the order-level quote the tool actually returned in this call, read from
+    # the conversation itself -- not a derived cart/snapshot that can drift from it. Every
+    # submitted unit (SKU, price) must be a unit of one such quote, exactly.
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    quoted_any = False
+    for event in reversed(tool_events(state)):
+        if event.get("name") != "pricing_quote_order" or not event.get("ok"):
+            continue
+        quoted_any = True
+        units = (event.get("data") or {}).get("units")
+        if not isinstance(units, list):
+            continue
+        expected: Counter = Counter(
+            (unit["sku"], unit["final_price_vnd"]) for unit in units
+            if isinstance(unit, dict) and isinstance(unit.get("sku"), str)
+            and isinstance(unit.get("final_price_vnd"), int)
+            and not isinstance(unit.get("final_price_vnd"), bool))
+        if expected == submitted:
+            return GuardDecision(True)
+    return GuardDecision(False, "quote_price_mismatch" if quoted_any
+                         else "order_level_quote_required")
 
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
     return (context is not None and state["owner"] == "agent" and

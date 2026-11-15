@@ -29,6 +29,64 @@ if ($LASTEXITCODE -ne 0) { throw "Eval Agent lỗi; xem $out/agent/run.json" }
 
 `full` có memory; `baseline_no_memory` không có memory. Runner chỉ xuất trace, chưa chấm điểm. Muốn dùng bộ scenario khác, đổi `$scenarios` và giữ nguyên giá trị đó ở bước chấm.
 
+### Input runtime: chat và transcript hotline
+
+- Facebook (`chat_fanpage`) / Zalo (`zalo_oa`) dùng normalize chat/teencode.
+- `hotline` dùng nhánh transcript riêng: bảo vệ số điện thoại đọc bằng lời, ITN tiền/ngày
+  theo `call_date`. Nhánh này không áp từ điển chat.
+- Nếu call có `customer_turns_asr`, runner gửi đúng các transcript đó, không dùng
+  `customer_turns` sạch thay thế. Transcript rỗng/sai kiểu bị từ chối trước khi chạy.
+- Eval Agent chỉ nhận **text đã có sẵn**, không khởi tạo Whisper, không chạy ASR,
+  diarization hoặc chấm WER. Eval ASR ở mục 5 là tác vụ độc lập.
+- Cả hai nhánh đi qua `AgentRuntime.run`, không có agent giả hoặc memory riêng chỉ cho eval.
+  Mỗi call là session mới; các call cùng scenario dùng chung memory DB ở nhánh `full`.
+- **Chạy nhanh:** `--workers N` chạy N kịch bản cùng lúc trong mỗi arm. Mỗi kịch bản có commerce
+  MCP server riêng (trạng thái mock reset theo kịch bản), memory DB và Mem0 namespace riêng;
+  chỉ dùng chung một policy server (giữ model embedding, phần tốn RAM nhất). RAM gần như không
+  tăng theo N; giới hạn là rate limit của API model. `--configs full` khi đang sửa để không trả
+  thêm cho baseline. Ví dụ: `python -X utf8 run_eval.py --scenarios <dir> --out <out> --workers 4`.
+- **Định danh host nhận lúc bắt đầu call** (`evaluation/scenarios.py::_identifiers_for`):
+  `hotline` → số máy gọi đến (`customer_phone`); chat có `channel_identity` → chỉ ID kênh
+  đó (SĐT khách đọc giữa chat được tra như bình thường, đây là bài nhận diện chéo kênh);
+  chat **không khai báo** `channel_identity` → host nhận `customer_phone` của kịch bản như SĐT
+  liên kết với tài khoản OA/Fanpage (tin nhắn thật luôn đến từ một tài khoản; kịch bản không
+  cho định danh nào khác). Quyết định này áp dụng như nhau cho `full` và `baseline`.
+- **Quyền tool theo rủi ro:** tra/sửa đơn có sẵn cần khách đã nhận diện; đơn mới và hẹn gọi lại
+  chỉ cần một SĐT (máy gọi đến hoặc khách đọc); `handoff.transfer` không bao giờ bị chặn vì
+  định danh. SĐT dùng chung nhiều khách (ambiguous/conflicting) vẫn bị chặn tạo đơn.
+
+### Chạy với memory mới
+
+Mặc định `full` dùng SQLite, semantic tắt; baseline không có memory.
+Muốn nghiệm thu Mem0 thật, chuẩn bị backend theo [mem0_migration.md](mem0_migration.md):
+
+```powershell
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "local" # hoặc http với service/token đã chuẩn bị
+python -X utf8 run_eval.py --scenarios $scenarios --out "$out/agent"
+if ($LASTEXITCODE -ne 0) { throw "Xem $out/agent/run.json; không coi run này là completed" }
+```
+
+Runner tự drain semantic sau mỗi call. Manifest ghi transport/gateway, queue counts,
+unresolved refs và freshness; `incomplete_semantic_sync` không phải run đạt nghiệm thu.
+Không đổi sang Null backend âm thầm khi đã yêu cầu semantic.
+DB và collection được tách theo run/scenario; luôn dùng output directory mới.
+Không dùng `SUDO_MEM0_OPTIONAL=1` để biến lỗi backend thành benchmark không có Mem0.
+
+Chấm riêng Agent bằng đúng BTC scorer, không cần chạy eval ASR:
+
+```powershell
+python -X utf8 dataset/btc/eval/reference_eval.py `
+  --scenarios $scenarios `
+  --trace "$out/agent/full.jsonl" `
+  --baseline "$out/agent/baseline_no_memory.jsonl" `
+  --out "$out/agent/report-btc.json"
+```
+
+Manifest `completed` chứng minh pipeline xuất trace/đồng bộ xong, **không** chứng minh
+TSR/CCR đạt 100%. Report scorer là kết quả chất lượng riêng, không sửa trace hoặc
+ground truth để làm nó pass.
+
 BTC 11/2026: mỗi call có thêm một lượt agent sau lượt khách cuối, với
 `customer_text: ""`. Đây là continuation nội bộ, không phải lời khách giả hay xác
 nhận mua mới. Validator/progress tính cả lượt này. Trace giữ kết quả tool thật,
@@ -268,3 +326,113 @@ Kết luận đo được: cutover đúng pipeline, nhưng dictionary hiện t�
 0,1 điểm WER trên các bộ đã đo, chưa cải thiện CER ở độ làm tròn báo cáo.
 Không khôi phục giá hoặc SKU bị ASR làm mất chữ bằng cách nhìn đáp án/catalog price.
 
+
+## 6. Kiểm chứng tích hợp runtime/memory — 2026-11-14
+
+Artifact thật: `outputs/eval/memory-runtime-20261114-152201/`.
+Chạy `fast` qua provider thật, commerce/RAG MCP stdio thật và Local Mem0 SDK 2.2.1,
+không chạy ASR. Manifest `run.json` là `completed`.
+
+| Nhánh | Scenario | Dòng trace | Lượt runtime lỗi | Lỗi validation |
+|---|---:|---:|---:|---:|
+| `full` | 7 | 52 | 0 | 0 |
+| `baseline_no_memory` | 7 | 52 | 0 | 0 |
+
+Mem0 hoàn tất 10/10 jobs; pending, failed, unverified, unresolved refs và freshness
+failures đều bằng 0. Smoke SDK riêng đã chứng minh write → recall → xóa SQL/remote →
+không recall lại được. CLI worker `--status` cũng chạy trên DB của eval.
+
+Lưu ý khi đọc run lịch sử này: kiểm tra freshness trước call lúc đó truyền nhầm
+`MemoryServices` thay vì store; `freshness_failures: []` không đủ chứng minh đúng thời
+điểm đồng bộ. Phiên bản hiện tại kiểm tra connection của store trước call tiếp nối,
+không cho lỗi postflight trở thành `completed`, và hash đầy đủ identity namespace
+để tránh trùng collection khi tên run dài.
+
+BTC scorer gốc xuất `report-btc.json`: hệ thống RQR 15,6%, CCR 9,5%, TSR 0%,
+hallucination giá/khuyến mãi 0%, guardrail violations 0. **TSR chưa đạt yêu cầu
+nghiệp vụ**; pipeline chạy hoàn tất không đồng nghĩa agent hoàn thành task tốt.
+
+Đã kiểm tra format toàn bộ 7 scenario BTC và 50 scenario generated public.
+Regression lượt đầu chạy 797 tests (644 memory, 153 runtime/eval), có lỗi được sửa.
+Sau sửa chạy lại 44 tests liên quan và thêm 1 regression CLI xóa khi backend không
+khởi tạo được: đều `OK`; không chạy lại toàn bộ 797 tests sau vòng sửa cuối.
+Logs ở `outputs/verification/memory-eval-20261114-152128/`.
+
+Các sửa chính: chọn normalize theo channel, giữ PII vault cho spoken identity,
+factory semantic thống nhất entrypoint/worker, namespace local độc lập, xóa end-to-end
+có báo partial failure, refresh fact stale khi có phát biểu mới và bảo toàn marker
+retrieval khỏi PII masking. Các test bàn giao đã được cập nhật đúng canonical color,
+degraded extraction và semantics overlay CRM của runtime hiện tại.
+
+## 7. Ba lớp sửa runtime/eval
+
+- Eval kiểm tra freshness từ `services.store` trước call tiếp nối. Lỗi đọc/kiểm chứng
+  SQL trong postflight ngăn trạng thái `completed`; yêu cầu semantic chỉ với baseline
+  bị từ chối. Namespace dùng hash toàn bộ run/nonce/arm/scenario, không cắt mất identity.
+- Lỗi validation của tool trả về model để sửa trong ngân sách vòng hiện có. Feedback
+  báo giá kèm giỏ/giá đã xác minh; lỗi ownership chỉ đưa các mã đơn thuộc khách đã resolve.
+  Không thay giá, tự chọn đơn, bỏ guard hoặc tự tạo xác nhận mua hàng.
+- Brief giữ open questions, cảnh báo stale, đơn và việc đang chờ. Prompt yêu cầu
+  dùng dữ kiện đã biết và nêu điều kiện policy được truy xuất, không hardcode đáp án BTC.
+- Candidate từ lời khách chưa định danh được giữ trong state của phiên, không đưa vào
+  prompt hay DB khách. Khi resolve cùng người, replay giữ nguồn và business time gốc.
+  Đổi người/định danh mâu thuẫn xóa buffer; bổ sung định danh không tự coi là đổi người.
+  Sau một handle `not_found`, định danh mới có thể được tra riêng; `ambiguous` vẫn
+  dùng giao các tập ứng viên. Đây không phải xác thực bảo mật hay lưu bền qua restart.
+
+Đánh giá vẫn dùng cùng bảy scenario public mẫu, cùng model `fast`, cả `full` và
+`baseline_no_memory`; chỉ `full` gắn SQLite/Mem0. Scorer và scenario BTC không sửa.
+
+### Regression triển khai
+
+Lượt đầu 294 test có 7 lỗi. Đã sửa đường trả lời sau business/transport error
+(model được đọc observation để giải thích, nhưng không được gọi thêm tool),
+token accounting khi brief bắt buộc vượt budget, cùng các test đã đổi contract
+deferred memory và một fixture SKU không có bằng chứng hợp lệ.
+
+Các nhóm bị ảnh hưởng chạy lại: **58/58 pass**; kiểm tra identity bổ sung:
+**14/14 pass**, gồm bổ sung identifier từ lời khách để thu hẹp ambiguity mà không
+làm mất fact đã nghe. Không tuyên bố đây là một lượt chạy lại toàn suite.
+Log: `outputs/verification/three-layer-20261114-170718/tests.log` và `fixes.log`.
+
+### Kết quả đo thực trên 7 mẫu BTC
+
+Artifacts: `outputs/eval/three-layer-final-20261114-171202/`.
+`run.json` completed: 52 lượt/nhánh, không có runtime failure hay validation error.
+Mem0 SDK local thật: 12/12 jobs done, không pending/failed/unverified,
+không có lỗi postflight hoặc freshness tại boundary tiếp nối.
+Không cần Docker trong phép đo này; optional spaCy/BM25 của SDK không được cài.
+
+| Chỉ số BTC | Full trước sửa | Full sau sửa | Baseline cùng lượt mới |
+|---|---:|---:|---:|
+| RQR, thấp tốt hơn | 15,6% | 4,0% | 12,8% |
+| CCR, cao tốt hơn | 9,5% | 28,6% | 0,0% |
+| TSR, cao tốt hơn | 0,0% | 28,6% | 14,3% |
+| HR giá/KM, thấp tốt hơn | 0,0% | 9,1% | 0,0% |
+| Vi phạm guardrail được scorer ghi nhận | 0 | 0 | 0 |
+
+Full mới đạt SAMPLE-05 và SAMPLE-07, **2/7 scenario**, chưa đạt ngưỡng TSR 70%
+và HR giá/KM 5% của scorer. Các case còn lại thiếu `order.create` hoặc
+`order.update` thành công khớp args kỳ vọng. Trace có tạo đơn thật ở SAMPLE-03
+và SAMPLE-05; SAMPLE-03/call_2 vẫn chọn action `exchange` thay vì API
+`exchange_size`, nên backend trả `unknown_action`. Không coi chỉ gọi tool là thành công.
+
+Giữ nguyên điểm BTC, nhưng cần đọc evidence khi diễn giải HR:
+
+- SAMPLE-02/call_2/t3: annotation `promo_active=true` vì agent nói tặng màng lọc.
+  Quote cùng lượt thực sự có `GIFT-FILTER`, đồng thời ghi `AP-SEP` đã hết hạn;
+  scorer so với `promo_active=false` và tính một lỗi giá/KM.
+- SAMPLE-03/call_2/t4: extractor gán `return_days=40` từ câu “đổi size 40”.
+  Đây là sai phân loại evidence, không phải lời agent khẳng định hạn đổi trả 40 ngày.
+
+Không sửa extractor/scorer/ground truth để loại hai dòng lỗi này. RQR giảm 68,8%
+so với baseline cùng lượt, nhưng chỉ bảy mẫu, một lượt model không phải bằng chứng
+đạt chất lượng production. `report-btc.json` là điểm chấm chính thức của lần đo.
+
+```bash
+.venv/Scripts/python.exe -X utf8 dataset/btc/eval/reference_eval.py \
+  --scenarios dataset/btc/test_set/public_sample \
+  --trace outputs/eval/three-layer-final-20261114-171202/full.jsonl \
+  --baseline outputs/eval/three-layer-final-20261114-171202/baseline_no_memory.jsonl \
+  --out outputs/eval/three-layer-final-20261114-171202/report-btc.json
+```

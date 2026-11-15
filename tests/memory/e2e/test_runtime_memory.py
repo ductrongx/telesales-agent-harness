@@ -214,23 +214,16 @@ class RememberTests(MemoryServicesTestCase):
         self.assertEqual(
             self.store._conn.execute("SELECT count(*) FROM episode").fetchone()[0], 0)
 
-    def test_a_deferred_candidate_becomes_a_pending_item_to_ask_again(self):
+    def test_deferred_fact_is_recalled_with_its_original_source_after_resolution(self):
         patch = remember_turn(state(resolved=False, identity_status="ambiguous",
                                      entities=[entity("room_area_m2", 22)]),
                               self.services)
-        self.assertEqual(len(patch["pending_items"]), 1)
-        self.assertEqual(patch["pending_items"][0]["kind"], "memory_deferred")
-        self.assertEqual(patch["pending_items"][0]["subject_ref"], "unverified")
-
-    def test_a_pending_item_is_not_added_twice_across_turns(self):
-        first = remember_turn(state(resolved=False, identity_status="ambiguous",
-                                     entities=[entity("room_area_m2", 22)]),
-                              self.services)
-        carried = state(resolved=False, identity_status="ambiguous",
-                        entities=[entity("room_area_m2", 22)],
-                        pending_items=first["pending_items"])
-        again = remember_turn(carried, self.services)
-        self.assertNotIn("pending_items", again)
+        resolved = state(turn_id="turn4")
+        resolved.update(patch)
+        remember_turn(resolved, self.services)
+        self.assertEqual(self.recall().profile_view(CUSTOMER).value_of("room_area_m2"), 22)
+        self.assertEqual(self.store._conn.execute(
+            "SELECT source_turn_ref FROM profile_fact").fetchone()[0], "turn3")
 
     def test_a_turn_with_nothing_to_remember_writes_nothing(self):
         self.assertEqual(remember_turn(state(), self.services), {})
@@ -313,12 +306,57 @@ class AcrossSessionsTests(MemoryServicesTestCase):
         patch = recall_patch(later, services)
         self.assertEqual(patch["profile"]["data"]["room_area_m2"]["value"], 22)
         self.assertIn("room_area_m2", patch["profile"]["must_not_ask"])
+        self.assertEqual(patch["profile"]["open_questions"], [])
 
         brief = services.recall_engine("2026-10-20").call_brief(
             customer_ref=CUSTOMER, customer_phone="0901234567")
         self.assertTrue(brief["is_returning"])
         self.assertEqual(brief["n_previous_sessions"], 1)
         self.assertEqual(brief["last_session"]["session_id"], "sess-001")
+
+    def test_facts_before_identity_are_replayed_after_the_same_session_resolves(self):
+        first = state(resolved=False, identity_status="unresolved",
+                      session_id="deferred", turn_id="need",
+                      entities=[entity("room_area_m2", 25, turn="need",
+                                       text="phòng ngủ khoảng 25 mét vuông")])
+        first["deferred_candidates"] = []
+        deferred = remember_turn(first, self.services)
+        self.assertEqual(len(deferred["deferred_candidates"]), 1)
+        self.assertEqual(self.store._conn.execute(
+            "SELECT count(*) FROM profile_fact").fetchone()[0], 0)
+        later = state(session_id="deferred", turn_id="identify", call_date="2026-10-20")
+        later["deferred_candidates"] = deferred["deferred_candidates"]
+        replayed = remember_turn(later, self.services)
+        self.assertEqual(replayed["deferred_candidates"], [])
+
+        next_session = state(session_id="next", turn_id="next-1",
+                             call_date="2026-10-20")
+        recalled = recall_patch(next_session, self.services)
+        fact = recalled["profile"]["data"]["room_area_m2"]
+        self.assertEqual(fact["value"], 25)
+        self.assertEqual(fact["source"], "need")
+        persisted = self.store.load_fact_history(CUSTOMER, "trait.room_area_m2")[0]
+        self.assertEqual(persisted.provenance.source_turn_ref, "need")
+        self.assertEqual(persisted.times.occurred_at.isoformat(), "2026-10-15")
+
+    def test_profile_recall_exposes_only_customer_scoped_order_references(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from ecommerce_callcenter_agent.agent.memory import recall_profile_patch
+
+        references = (
+            SimpleNamespace(ref_kind="order", external_id="ORD-123",
+                            variant_sku="SKU-1", lifecycle_state="shipped",
+                            result_state="committed"),
+            SimpleNamespace(ref_kind="callback", external_id="CALL-456",
+                            variant_sku=None, lifecycle_state=None,
+                            result_state="committed"),
+        )
+        with patch.object(self.store, "load_commerce_refs", return_value=references):
+            result = recall_profile_patch(state(), self.services)
+        self.assertEqual(result["commerce"]["orders"], [{
+            "order_id": "ORD-123", "variant_sku": "SKU-1", "status": "shipped"}])
 
     def test_a_value_the_customer_changes_supersedes_rather_than_duplicates(self):
         remember_turn(state(entities=[entity("room_area_m2", 22)]), self.services)

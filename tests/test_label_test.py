@@ -85,12 +85,13 @@ class LabelTestTests(unittest.TestCase):
         source.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         manifest = root / ("private_test.json" if private else "testset.json")
         manifest.write_text(json.dumps({"conversation_source": "conversation/conversations.jsonl",
-                                       "scenarios": [{"customer_id": r["customer_id"], "journey_id": r["journey_id"]} for r in rows]}), encoding="utf-8")
+                                       "scenarios": [{"customer_id": r["customer_id"], "journey_id": r["journey_id"],
+                                                      "level": "M1" if i == 0 else "M2"} for i, r in enumerate(rows)]}), encoding="utf-8")
         return manifest, rows
 
     def context(self):
         row = row_for(self.seed, "C001", "J001")
-        return build_context({"customer_id": "C001", "journey_id": "J001"}, [row], self.seed, self.contracts)
+        return build_context({"customer_id": "C001", "journey_id": "J001", "level": "M1"}, [row], self.seed, self.contracts)
 
     @staticmethod
     def log(root, split="public"):
@@ -114,6 +115,7 @@ class LabelTestTests(unittest.TestCase):
             self.assertEqual({p.name for p in paths}, {"B1-EXISTING.json", "LBL-C001-J001.json"})
             doc = json.loads((dest / "LBL-C001-J001.json").read_text(encoding="utf-8"))
             self.assertEqual(doc["customer_phone"], rows[0]["phone"])
+            self.assertEqual(doc["level"], "M1")
             dates = _resolve_dates(doc["calls"])
             for name, session in zip(doc["calls"], rows[0]["sessions"]):
                 call = doc["calls"][name]
@@ -122,6 +124,41 @@ class LabelTestTests(unittest.TestCase):
             self.assertEqual({p: p.read_bytes() for p in originals}, originals)
             self.assertEqual(pipeline._read(dest / "_reviews/judge_summary.json")["passed_scenarios"], 1)
             self.assertFalse((root / "test_set/private").exists())
+
+    def test_reclassification_changes_export_and_invalidates_old_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, _ = self.setup_manifest(root, two=True)
+            self.assertEqual(pipeline.run(manifest, labeler=Labeler(), reviewer=Judge()), 0)
+            dest = root / "test_set/public"
+            self.assertEqual(pipeline._read(dest / "LBL-C001-J001.json")["level"], "M1")
+            other = dest / "LBL-C004-J004.json"
+            self.assertEqual(pipeline._read(other)["level"], "M2")
+            other_before = other.read_bytes()
+            source = pipeline._read(manifest)
+            source["scenarios"][0]["level"] = "M2"
+            manifest.write_text(json.dumps(source), encoding="utf-8")
+            labeler = Labeler()
+            self.assertEqual(pipeline.run(manifest, labeler=labeler, reviewer=Judge()), 0)
+            self.assertEqual(len(labeler.payloads), 1)
+            self.assertEqual(pipeline._read(dest / "LBL-C001-J001.json")["level"], "M2")
+            self.assertEqual(other.read_bytes(), other_before)
+
+    def test_missing_or_invalid_level_is_rejected_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, _ = self.setup_manifest(root)
+            source = pipeline._read(manifest)
+            for value in (None, "M3"):
+                with self.subTest(level=value):
+                    if value is None:
+                        source["scenarios"][0].pop("level", None)
+                    else:
+                        source["scenarios"][0]["level"] = value
+                    manifest.write_text(json.dumps(source), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "explicit BTC level"):
+                        pipeline.run(manifest, dry_run=True)
+                    self.assertFalse((root / "test_set").exists())
 
     def test_retry_receives_failed_candidate_and_feedback_and_keeps_passed_other_case(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -196,7 +233,7 @@ class LabelTestTests(unittest.TestCase):
 
     def test_context_hash_and_current_quotes_ignore_private_plan_but_track_actual_source_change(self):
         row = row_for(self.seed, "C001", "J001")
-        reference = {"customer_id": "C001", "journey_id": "J001"}
+        reference = {"customer_id": "C001", "journey_id": "J001", "level": "M1"}
         before = build_context(reference, [row], self.seed, self.contracts)
         changed_seed = copy.deepcopy(self.seed)
         changed_seed.sessions["S001-1"]["customer_constraints"]["budget_vnd"] = 999999999
@@ -216,7 +253,7 @@ class LabelTestTests(unittest.TestCase):
         prior["sessions"] = [prior["sessions"][0]]
         prior["sessions"][0]["journey_id"] = "J-PRIOR"
         row["sessions"] = row["sessions"][1:]
-        ctx = build_context({"customer_id": "C001", "journey_id": "J001"}, [prior, row], self.seed, self.contracts)
+        ctx = build_context({"customer_id": "C001", "journey_id": "J001", "level": "M1"}, [prior, row], self.seed, self.contracts)
         entries = ctx["skeleton"]["calls"]["call_1"]["seed_history"]
         self.assertEqual(entries[0]["date"], prior["sessions"][0]["call_date"])
         self.assertNotIn("turns", entries[0])

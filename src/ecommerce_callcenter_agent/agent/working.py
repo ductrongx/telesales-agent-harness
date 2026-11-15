@@ -48,12 +48,33 @@ def is_affirmation(text: str) -> bool:
     return bool(_AFFIRM.search(flat)) and not _NEGATE.search(flat)
 
 
+#: Sentence-final particles of a Vietnamese yes/no question ("có giảm không", "còn hàng ko
+#: shop"), optionally followed by an address word. Spoken and chat turns rarely carry "?".
+_FINAL_QUESTION = re.compile(
+    r"\b(?:khong|ko|k|hong|hok|chua)\s*(?:shop|em|e|chi|anh|a|ah|ha|nhi|vay|v|ban|nha|ak)?\s*[?.!]*$")
+_NEGATION_FIRST = re.compile(r"^(?:khong|ko|k|chua|thoi|hong|hok)\b")
+
+
+def is_yes_no_question(text: str) -> bool:
+    """A question asked without a question mark: content, then a final question particle.
+
+    "Ko em" or "thôi không" is an answer (nothing is asked before the particle);
+    "có giảm không" / "dang co giam gi ko shop" asks something.
+    """
+    flat = re.sub(r"[^\w\s?]", " ", normalise(text))
+    flat = re.sub(r"\s+", " ", flat).strip()
+    match = _FINAL_QUESTION.search(flat)
+    if not match or _NEGATION_FIRST.search(flat):
+        return False
+    return len(flat[:match.start()].split()) >= 2
+
+
 def is_rejection(text: str) -> bool:
     """Did this turn answer no? Also short, and also not a question."""
     flat = normalise(text)
     if not flat or len(flat) > _AFFIRM_MAX_CHARS:
         return False
-    if flat.endswith("?") or _ASKING.search(flat):
+    if flat.endswith("?") or _ASKING.search(flat) or is_yes_no_question(text):
         return False
     if _NEGATED_AFFIRM.search(flat):
         return True
@@ -354,8 +375,36 @@ def capture_quote(state: dict) -> dict:
         return {"quote_snapshot": None} if named_request else {}
     existing_cart = list(state.get("cart") or [])
     cart = named_cart or existing_cart
-    if not cart and name == QUOTE_ORDER_TOOL:
-        return {"quote_snapshot": None} if named_request else {}
+    inferred_cart = False
+    if not existing_cart and name == QUOTE_ORDER_TOOL:
+        # The executed quote is authoritative evidence of the basket when perception
+        # has not yet materialised one. Do not infer or repair malformed tool arguments.
+        lines = args.get("lines")
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+        resolver = default_resolver()
+        if not isinstance(lines, list) or not lines:
+            return {"quote_snapshot": None} if named_request else {}
+        inferred = []
+        for line in lines:
+            quantity = line.get("qty", 1) if isinstance(line, dict) else None
+            if (not isinstance(line, dict) or not isinstance(line.get("sku"), str)
+                    or not line["sku"] or resolver.parent_of(line["sku"]) is None
+                    or not isinstance(quantity, int) or isinstance(quantity, bool)
+                    or quantity < 1):
+                return {"quote_snapshot": None} if named_request else {}
+            inferred.append({"line_id": f"line-{line['sku']}", "sku": line["sku"],
+                             "qty": quantity})
+        if named_request and (not named_cart
+                              or Counter(line["sku"] for line in inferred)
+                              != Counter(line["sku"] for line in named_cart)):
+            return {"quote_snapshot": None}
+        cart = inferred
+        inferred_cart = True
+    if named_request and (not named_cart or
+                          Counter(line["sku"] for line in cart)
+                          != Counter(line["sku"] for line in named_cart)):
+        return {"quote_snapshot": None}
     expected_skus: Counter = Counter()
     for line in cart:
         expected_skus[line["sku"]] += line.get("qty", 1)
@@ -378,6 +427,16 @@ def capture_quote(state: dict) -> dict:
             return {"quote_snapshot": None} if named_request else {}
     else:
         sku, price = data.get("sku"), data.get("final_price_vnd")
+        if (isinstance(sku, str) and len(cart) == 1 and cart[0]["sku"] != sku
+                and cart[0].get("qty", 1) == 1):
+            from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+            if default_resolver().same_product(cart[0]["sku"], sku):
+                # A quote for the chosen size/colour of the product in the cart is a quote
+                # for that cart line; the line now names the variant.
+                cart = [{"line_id": f"line-{sku}", "sku": sku, "qty": 1}]
+                named_cart = cart
+                expected_skus = Counter({sku: 1})
         matches = not cart or (len(expected_skus) == 1 and expected_skus.get(sku) == 1)
         if (not isinstance(sku, str) or not matches
                 or not isinstance(price, int) or isinstance(price, bool)):
@@ -404,9 +463,9 @@ def capture_quote(state: dict) -> dict:
     unchanged = {key: snapshot[key] for key in snapshot if key != "revision"} == \
         {key: previous.get(key) for key in snapshot if key != "revision"}
     patch = {}
-    if named_cart and named_cart != existing_cart:
-        patch["cart"] = named_cart
-    elif not existing_cart and named_cart:
+    if inferred_cart:
+        patch["cart"] = cart
+    elif named_cart and named_cart != existing_cart:
         patch["cart"] = named_cart
     if not unchanged:
         patch["quote_snapshot"] = snapshot

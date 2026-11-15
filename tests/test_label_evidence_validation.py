@@ -24,7 +24,7 @@ class LabelEvidenceValidationTests(unittest.TestCase):
 
     def context(self):
         row = row_for(self.seed, "C001", "J001")
-        return build_context({"customer_id": "C001", "journey_id": "J001"}, [row], self.seed, self.contracts)
+        return build_context({"customer_id": "C001", "journey_id": "J001", "level": "M1"}, [row], self.seed, self.contracts)
 
     def proposal(self):
         ctx = self.context()
@@ -115,7 +115,7 @@ class LabelEvidenceValidationTests(unittest.TestCase):
         row = row_for(self.seed, "C024", "J024")
         for session, text in zip(row["sessions"], texts):
             session["turns"] = [{"idx": 1, "speaker": "C", "text": text}]
-        ctx = build_context({"customer_id": "C024", "journey_id": "J024"},
+        ctx = build_context({"customer_id": "C024", "journey_id": "J024", "level": "M1"},
                             [row], self.seed, self.contracts)
         proposal = Labeler().complete_json("", ctx["payload"], LabelProposal).model_dump()
         return ctx, proposal
@@ -181,7 +181,7 @@ class LabelEvidenceValidationTests(unittest.TestCase):
         ]
         for session, text in zip(row["sessions"], texts):
             session["turns"] = [{"idx": 1, "speaker": "C", "text": text}]
-        ctx = build_context({"customer_id": "C033", "journey_id": "J033"},
+        ctx = build_context({"customer_id": "C033", "journey_id": "J033", "level": "M2"},
                             [row], self.seed, self.contracts)
         proposal = Labeler().complete_json("", ctx["payload"], LabelProposal).model_dump()
         for call in ctx["skeleton"]["calls"]:
@@ -198,7 +198,7 @@ class LabelEvidenceValidationTests(unittest.TestCase):
         for session in row["sessions"]:
             session["turns"] = [{"idx": 1, "speaker": "C",
                                 "text": "Combo AirPure Y kèm hai màng lọc, rồi máy AirPure Y mua riêng."}]
-        ctx = build_context({"customer_id": "C033", "journey_id": "J033"},
+        ctx = build_context({"customer_id": "C033", "journey_id": "J033", "level": "M2"},
                             [row], self.seed, self.contracts)
         proposal = Labeler().complete_json("", ctx["payload"], LabelProposal).model_dump()
         for call in ctx["skeleton"]["calls"]:

@@ -133,6 +133,26 @@ Handoff/retrieval có node trong graph nhưng chỉ báo `not_configured`; khôn
 mặc định đọc `configs/model.yaml` theo thư mục dự án, không phụ thuộc thư mục chạy.
 Có thể truyền đường dẫn `.yml` hoặc `.yaml` khác.
 
+`fast` và `summary` dùng `openai/responses/gpt-6-luna`, `reasoning_effort: none`.
+API runtime vẫn chọn alias `fast` qua `API_MODEL`; perception/extraction cũng
+dùng model runtime này, không cấu hình thêm LLM riêng cho retrieval RAG.
+Alias `reasoning` dùng `openai/responses/gpt-6.1-sol`, effort `low`. Cả ba
+deployment dùng tiền tố `responses/` để bật bridge Responses API của LiteLLM.
+`allowed_openai_params: [reasoning_effort]` chuyển tiếp tham số reasoning hợp lệ
+cho model mới mà LiteLLM chưa nhận diện; không dùng `drop_params` để bỏ nó.
+Không gửi `temperature`/`top_p` mặc định cho các deployment OpenAI này.
+Fallback DeepSeek hiện có được giữ nguyên. `.env.example` chọn Luna cho hai
+vai sinh hội thoại và Sol cho `JUDGE_LLM_MODEL`; judge là luồng offline riêng,
+không phải alias `reasoning` của runtime. Kiểm tra lại latency, RQR/CCR/TSR
+trên cùng bộ test trước khi kết luận model mới tốt hơn.
+
+Smoke đổi model: 6 test gateway/JSON recovery đạt; request thật không fallback
+đã qua tool roundtrip `auto` → `none` trên Luna/Sol, summary tiếng Việt,
+structured extraction Luna và JSON judge Sol. Đây không phải benchmark TSR/CCR/RQR.
+LiteLLM bridge hiện lỗi khi ép một tool bằng object `tool_choice` kiểu Chat
+Completions (`tool_choice.name` bị thiếu); runtime đang dùng `auto`/`none`,
+không dùng dạng ép tên tool đó.
+
 ```python
 import yaml
 from litellm import Router

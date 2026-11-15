@@ -43,11 +43,21 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
         spec = keys.spec_for_entity(name)
         if spec is None:
             continue
+        value = getattr(entity, "value", None)
+        if spec.value_type == "object" and isinstance(value, str) and value.strip():
+            # Perception emits a canonical code ("can hoi chong"); the registry stores an
+            # object so a blocker can carry more than its code. Without this every stated
+            # blocker was rejected as value_type_mismatch and never reached the next call.
+            value = {"key": value.strip(), "label": value.strip()}
+        if spec.value_type == "string" and isinstance(value, int) and not isinstance(value, bool):
+            # Perception reads "size 41" as the number 41; the registry stores sizes as
+            # text ("41", "XL"). Lossless, and otherwise a stated size never got stored.
+            value = str(value)
         proposals.append(MemoryCandidate(
             candidate_id=f"cand-{turn_id}-{spec.canonical_key}",
             target="profile_fact",
             canonical_key=spec.canonical_key,
-            value=getattr(entity, "value", None),
+            value=value,
             proposed_confirmation=ConfirmationStatus.STATED,
             provenance=source.speech(getattr(entity, "source_text", None)),
             times=source.times(),

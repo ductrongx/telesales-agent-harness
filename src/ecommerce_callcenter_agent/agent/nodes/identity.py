@@ -33,12 +33,22 @@ async def identity_node(state: AgentState) -> dict[str, object]:
             raw = trust.vault.resolve(entity.value, kind)
             if raw:
                 supplied[key] = raw
+    replace_not_found_identifier = bool(
+        supplied and trust.identity
+        and trust.identity.identity_status == "not_found"
+        and any(key not in identifiers or identifiers[key] != value
+                for key, value in supplied.items())
+        and not any(key in identifiers and identifiers[key] != value
+                    for key, value in supplied.items()))
+    if replace_not_found_identifier:
+        # A failed channel handle is not evidence against a newly supplied identifier.
+        # Retry with the new evidence, while retaining this same speaker's deferred facts.
+        identifiers = {}
     if any(key in identifiers and identifiers[key] != value for key, value in supplied.items()):
         identifiers = {}
         changed = True
     identifiers.update(supplied)
     if identifiers != trust.identifiers:
-        changed = changed or bool(trust.identifiers) or bool(state["identity"]["customer_ref"])
         trust.lookup_key = None
         trust.identifiers = identifiers
     key = tuple(sorted(identifiers.items()))

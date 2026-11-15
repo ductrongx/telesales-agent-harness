@@ -184,7 +184,8 @@ class JourneyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         không khí AirPure X`` are the same purifier -- because a transcribed name is not an
         identifier. A sku a commerce tool accepted is.
         """
-        self.assertEqual(need_scope_for({"tool_calls": [
+        self.assertEqual(need_scope_for({"final_response": "Dạ AirPure X hợp phòng mình ạ.",
+                                         "tool_calls": [
             {"name": "catalog.search", "args": {"query": "máy lọc"}},
             {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X", "on": CALL_A}}]}),
             "product:SKU-AP-X")
@@ -197,17 +198,36 @@ class JourneyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         did not choose -- and the callback outcome landed on that journey. An ambiguous turn
         now identifies nothing and the next unambiguous one does.
         """
-        self.assertIsNone(need_scope_for({"tool_calls": [
+        self.assertIsNone(need_scope_for({"final_response": "Dạ em so hai máy ạ.",
+                                          "tool_calls": [
             {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-Y"}},
             {"name": "pricing.get_quote", "args": {"sku": "SKU-XM-4L"}},
             {"name": "inventory.check", "args": {"sku": "SKU-AP-Y"}},
             {"name": "inventory.check", "args": {"sku": "SKU-XM-4L"}}]}))
 
     def test_the_same_product_looked_up_twice_is_still_one_need(self):
-        self.assertEqual(need_scope_for({"tool_calls": [
+        self.assertEqual(need_scope_for({"final_response": "Dạ SKU-AP-X còn hàng ạ.",
+                                         "tool_calls": [
             {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X"}},
             {"name": "inventory.check", "args": {"sku": "SKU-AP-X"}}]}),
             "product:SKU-AP-X")
+
+    def test_a_product_looked_up_but_not_told_is_not_the_need(self):
+        """The reply advises another machine than the one priced: the priced one is not
+        the customer's interest, and the next call must not resume on it."""
+        state = {"final_response": "Dạ em gợi ý máy khác có khóa trẻ em, giá 5.200.000đ ạ.",
+                 "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-XM-4L"},
+                                 "result": {"sku": "SKU-XM-4L", "final_price_vnd": 2990000}}]}
+        self.assertIsNone(need_scope_for(state))
+
+    def test_the_product_whose_price_was_read_out_is_the_need(self):
+        state = {"final_response": "Dạ máy này giá hôm nay 5.200.000đ ạ.",
+                 "tool_calls": [
+                     {"name": "pricing.get_quote", "args": {"sku": "SKU-XM-4L"},
+                      "result": {"sku": "SKU-XM-4L", "final_price_vnd": 2990000}},
+                     {"name": "pricing.get_quote", "args": {"sku": "SKU-AP-Y"},
+                      "result": {"sku": "SKU-AP-Y", "final_price_vnd": 5200000}}]}
+        self.assertEqual(need_scope_for(state), "product:SKU-AP-Y")
 
     def test_a_call_with_no_tool_verified_sku_is_not_a_need_scope(self):
         self.assertIsNone(need_scope_for({"tool_calls": []}))

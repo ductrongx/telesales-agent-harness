@@ -90,7 +90,7 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await runtime.run(standalone), response)
         self.assertEqual(len(client.extractions), 3)
 
-    async def test_perception_only_failure_propagates_without_changing_session(self):
+    async def test_perception_only_model_failure_reports_degradation_without_changing_session(self):
         class FailingPerceptionClient(ScriptedClient):
             async def acompletion(self, **kwargs):
                 if kwargs.get("response_format"):
@@ -98,8 +98,10 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 return await super().acompletion(**kwargs)
 
         runtime = AgentRuntime(FailingPerceptionClient())
-        with self.assertRaisesRegex(ValueError, "invalid extraction"):
-            await runtime.run(request("hello"), perceive_only=True)
+        result = await runtime.run(request("hello"), perceive_only=True)
+        self.assertEqual(result.intent, "unknown")
+        self.assertEqual(result.entities, [])
+        self.assertTrue(any("model/JSON failure" in note for note in result.uncertainties))
         self.assertEqual(await runtime.session_state("default"), {})
 
     async def test_perception_only_timeout_does_not_leave_an_agent_turn(self):

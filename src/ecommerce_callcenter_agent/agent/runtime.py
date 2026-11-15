@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import re
+import traceback
 
 
 from langchain_core.messages import HumanMessage, RemoveMessage
@@ -46,6 +47,10 @@ class AgentRuntime:
                                   policy_search=policy_search)
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._trust: dict[str, SessionTrust] = {}
+        # Chat accounts linked to the phone a customer confirmed on that chat. Kept only when
+        # long-term memory is wired: the memory-less baseline must not remember callers.
+        self._channel_links: dict[tuple[str, str], tuple[str, str]] = {}
+        self._session_channels: dict[str, dict[str, str]] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
         validate_turn_timeout(turn_timeout)
         self.turn_timeout = turn_timeout
@@ -94,13 +99,15 @@ class AgentRuntime:
             for key, value in request.identifiers.items():
                 trust.vault.token(value, {"phone": "PHONE", "zalo_id": "ZALO", "fb_id": "FB"}[key])
             message = HumanMessage(
-                content=mask_input(trust.vault, request.message),
+                content=mask_input(trust.vault, request.message,
+                                   spoken=request.channel == "hotline"),
                 id=f"human:{request.turn_id}",
                 additional_kwargs={"turn_id": request.turn_id},
             )
             async with asyncio.timeout(self.turn_timeout):
                 return await run_pipeline(
                     [message], request.turn_id, request.call_date,
+                    channel=request.channel, vault=trust.vault,
                     client=self.context.client, model=self.context.model,
                 )
         lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
@@ -144,7 +151,7 @@ class AgentRuntime:
             owner="agent", version=0, stage="S1", messages=[],
             retrieval_context=initial_retrieval_context(), orchestration=initial_orchestration(),
             working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
-            cart=[], quote_snapshot=None,
+            deferred_candidates=[], cart=[], quote_snapshot=None,
             tool_calls=[], final_response=None, turn_results={})
         if turn_conflicts(state, request.turn_id, fingerprint):
             return AgentResponse(session_id=request.session_id, turn_id=request.turn_id, status="failed",
@@ -154,6 +161,16 @@ class AgentRuntime:
         trust = self._trust.setdefault(request.session_id, SessionTrust())
         owner, owner_epoch = self._owner_updates.get(request.session_id, (state["owner"], 0))
         supplied = dict(request.identifiers)
+        channels = {kind: value for kind, value in supplied.items() if kind != "phone"}
+        if channels:
+            self._session_channels.setdefault(request.session_id, {}).update(channels)
+        if self.context.memory is not None and channels and "phone" not in supplied \
+                and "phone" not in trust.identifiers:
+            linked = {self._channel_links[(kind, value)][0] for kind, value in channels.items()
+                      if (kind, value) in self._channel_links}
+            if len(linked) == 1:
+                # The host already knows this chat account belongs to a confirmed phone.
+                supplied["phone"] = linked.pop()
         speaker_changed = bool(re.search(
             r"(?i)(?:tôi|mình|em|anh|chị)\s+(?:là người khác|không phải người (?:vừa|lúc nãy))"
             r"|(?:đổi|chuyển)\s+người\s+(?:nói|liên hệ)|người khác\s+(?:đang|dùng|nói)",
@@ -165,15 +182,24 @@ class AgentRuntime:
         conflicting_identifiers = any(
             key in old_identifiers and old_identifiers[key] != value
             for key, value in supplied.items())
-        boundary = speaker_changed or identifiers_changed
+        # Adding another identifier can resolve this same speaker (or narrow an
+        # ambiguous match). Only a speaker signal or a conflicting value is a boundary;
+        # a later successful CRM result for a different customer invalidates context in
+        # identity_node, after CRM has actually established that change.
+        boundary = speaker_changed or conflicting_identifiers
         if boundary:
             trust.vault.clear()
         if speaker_changed:
             trust.identifiers = {}
-            trust.identity = None
+        replace_not_found_identifier = bool(
+            supplied and trust.identity
+            and trust.identity.identity_status == "not_found"
+            and identifiers_changed and not conflicting_identifiers)
         if supplied:
-            trust.identifiers = supplied if speaker_changed or conflicting_identifiers else {
-                **trust.identifiers, **supplied}
+            if speaker_changed or conflicting_identifiers or replace_not_found_identifier:
+                trust.identifiers = supplied
+            else:
+                trust.identifiers = {**trust.identifiers, **supplied}
         masked_identifiers = {
             f"{key}_ref": trust.vault.token(value, {"phone": "PHONE", "zalo_id": "ZALO", "fb_id": "FB"}[key])
             for key, value in trust.identifiers.items()
@@ -212,7 +238,8 @@ class AgentRuntime:
                 "turn_id": request.turn_id, "channel": request.channel, "call_date": request.call_date,
                 "final_response": None,
                 "messages": [] if continuation else [HumanMessage(
-                    content=mask_input(trust.vault, request.message),
+                    content=mask_input(trust.vault, request.message,
+                                       spoken=request.channel == "hotline"),
                     id=f"human:{request.turn_id}", additional_kwargs={
                         "turn_id": request.turn_id, "visibility": "private",
                     })],
@@ -236,7 +263,8 @@ class AgentRuntime:
             "channel": request.channel,
             "call_date": request.call_date,
             "messages": [] if continuation else [HumanMessage(
-                content=mask_input(trust.vault, request.message),
+                content=mask_input(trust.vault, request.message,
+                                   spoken=request.channel == "hotline"),
                 id=f"human:{request.turn_id}", additional_kwargs={
                     "turn_id": request.turn_id,
                     "visibility": "private" if state["identity"]["status"] == "resolved"
@@ -272,6 +300,7 @@ class AgentRuntime:
                     perception = await run_pipeline(
                         add_messages(state["messages"], turn["messages"]),
                         request.turn_id, request.call_date,
+                        channel=request.channel, vault=trust.vault,
                         client=context.client, model=context.model,
                     )
                     turn.update(check_result({
@@ -307,6 +336,7 @@ class AgentRuntime:
             # A slow or broken store must not turn a correct answer into a timeout, so the
             # write records its own failure and the next session close retries it.
             memory_patch = self._remember(result)
+            self._link_channels(request.session_id, trust)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,
                 status="completed", reply=reply,
@@ -315,6 +345,11 @@ class AgentRuntime:
                 tool_calls=result["tool_calls"], error=None,
             )
         except Exception as exc:
+            # Locations identify a failed guard/provider path without logging private
+            # request data, model text, exception messages or local variable values.
+            logger.error("Agent turn failed: %s; frames=%s", type(exc).__name__,
+                         [(frame.name, frame.lineno)
+                          for frame in traceback.extract_tb(exc.__traceback__)])
             # Never restore a previous customer's context after a lookup boundary.
             if trust.identity and (trust.identity.identity_changed or (
                 state["identity"]["customer_ref"]
@@ -360,6 +395,17 @@ class AgentRuntime:
             as_node="orchestrator",
         )
         return response
+
+    def _link_channels(self, session_id: str, trust: SessionTrust) -> None:
+        """Remember which chat account a resolved phone was confirmed on."""
+        if self.context.memory is None or trust.identity is None \
+                or trust.identity.identity_status != "resolved":
+            return
+        phone = trust.identifiers.get("phone")
+        if not phone:
+            return
+        for kind, value in self._session_channels.get(session_id, {}).items():
+            self._channel_links[(kind, value)] = (phone, trust.identity.customer_ref)
 
     def redact_for_trace(self, session_id: str, text: str) -> str:
         """Project text to a human-readable BTC trace without restoring PII."""
@@ -413,6 +459,9 @@ class AgentRuntime:
 
         result = erase_customer({}, self.context.memory, customer_ref=customer_ref,
                                 reason=reason, trust_by_session=self._trust)
+        # A chat-account link is personal data of the same customer.
+        self._channel_links = {key: link for key, link in self._channel_links.items()
+                               if link[1] != customer_ref}
         for session in result.sessions:
             await self._forget_session(session)
         return result

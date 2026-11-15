@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Protocol
@@ -28,36 +29,11 @@ from ecommerce_callcenter_agent.memory.store import MemoryStore
 _log = logging.getLogger(__name__)
 
 def _semantic_backend(services: "MemoryServices", collection: str | None = None):
-    """The gateway this process should use, wrapped for reading.
-
-    The outbox is handed to the read adapter so a memory Mem0 returns reaches a brief
-    only if SQL still lists it current: the vector store's word alone is not enough.
-    """
+    """The gateway this process should use, wrapped for reading."""
     from ecommerce_callcenter_agent.memory.mem0_gateway import (
-        GatewaySemanticMemory, Mem0Unavailable,
+        GatewaySemanticMemory, configured_gateway,
     )
-
-    transport = os.environ.get("SUDO_MEM0_TRANSPORT", "auto").strip().lower()
-    has_token = bool(os.environ.get("MEM0_SERVICE_TOKEN"))
-    if transport not in ("auto", "http", "local"):
-        raise Mem0Unavailable(
-            f"SUDO_MEM0_TRANSPORT={transport!r} is not http, local or auto")
-    if transport == "http" and not has_token:
-        raise Mem0Unavailable(
-            "SUDO_MEM0_TRANSPORT=http requires MEM0_SERVICE_TOKEN; refusing to fall "
-            "back to a different backend")
-    if transport == "http" or (transport == "auto" and has_token):
-        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
-
-        # The namespace is passed, never left to a process-wide variable: the
-        # evaluation runs both arms in one process, and an env var could only give them
-        # the same collection.
-        gateway = Mem0HttpGateway.open(collection=collection)
-    else:
-        from ecommerce_callcenter_agent.memory.mem0_gateway import LocalMem0Gateway
-
-        gateway = LocalMem0Gateway.open()
-    return GatewaySemanticMemory(gateway, services.semantic_queue)
+    return GatewaySemanticMemory(configured_gateway(collection), services.semantic_queue)
 
 
 _UNDECIDED_KINDS = frozenset({"timeout", "transport"})
@@ -215,18 +191,40 @@ def turn_source(state: dict, services: MemoryServices) -> TurnSource:
 
 def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidate, ...]:
     """Everything this turn proposes: perception entities and tools that ran."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
     perception = state.get("perception") or {}
     entities = [_EntityView(item) for item in perception.get("entities", [])]
     entities.extend(_views_for_newly_confirmed(state, entities))
     proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
-    proposals.extend(speech_event_candidates(entities, source, turn_id=state["turn_id"]))
+    resolver = default_resolver()
     seen: set[tuple] = set()
+    filtered = []
+    for candidate in proposals:
+        if candidate.canonical_key in {"need.product_interest", "commerce.variant_sku"}:
+            value = candidate.value
+            parent = resolver.parent_of(value)
+            if not parent:
+                _log.warning("memory candidate rejected: %s is not in catalog (%r)",
+                             candidate.canonical_key, value)
+                continue
+            if candidate.canonical_key == "need.product_interest":
+                candidate = candidate.model_copy(update={"value": parent})
+            elif not resolver.is_variant(value):
+                _log.warning("memory candidate rejected: variant_sku is not a catalog variant (%r)", value)
+                continue
+        filtered.append(candidate)
+    proposals = filtered
+    proposals.extend(speech_event_candidates(entities, source, turn_id=state["turn_id"]))
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
         candidate = _candidate_for_outcome(outcome, source, state["turn_id"])
         if candidate is not None:
             proposals.append(candidate)
             seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
     proposals.extend(quote_candidates(state, source))
+    proposals.extend(catalog_advice_candidates(state, source))
+    if not any(candidate.canonical_key == "logistics.delivery_area" for candidate in proposals):
+        proposals.extend(delivery_area_candidates(state, source))
     for index, trace in enumerate(state.get("tool_calls") or []):
         candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
         if candidate is None:
@@ -246,13 +244,38 @@ _OUTCOME_STATUS = {
 
 
 def need_scope_for(state: dict) -> str | None:
-    """Which need this session is about, or None when there is no evidence yet."""
+    """Which need this session is about, or None when there is no evidence yet.
+
+    The product the customer was told about: a quote whose price this turn's reply read
+    out. A SKU the agent merely looked up (and then advised against, or never mentioned)
+    is not the customer's interest; scoping a journey on every looked-up SKU made the
+    next call resume on a product the customer never heard of.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.working import says_amount
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    reply = _reply_text(state)
+    if not reply:
+        return None
+    resolver = default_resolver()
+    told = {resolver.parent_of(data["sku"]) or data["sku"]
+            for price, data, _ in _priced_lookups(state)
+            if isinstance(data.get("sku"), str) and says_amount(reply, price) is not None}
+    if told:
+        return f"product:{told.pop()}" if len(told) == 1 else None
+    # No price read out: the one product looked up, provided the reply is about it.
     skus = {sku for sku in (
         (trace.get("args") or {}).get("sku") for trace in state.get("tool_calls") or [])
         if isinstance(sku, str) and sku}
     if len(skus) != 1:
         return None
-    return f"product:{skus.pop()}"
+    sku = skus.pop()
+    parent = resolver.parent_of(sku)
+    named = {resolver.parent_of(mention) for _, mention in product_mentions(reply)}
+    if sku in reply or (parent is not None and parent in named):
+        return f"product:{parent or sku}"
+    return None
 
 
 def link_journey(state: dict, engine: WriteEngine, episode) -> None:
@@ -283,10 +306,11 @@ def _slug(scope: str) -> str:
 
 def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
     """A quote for every price this turn's reply actually told the customer."""
-    from ecommerce_callcenter_agent.agent.working import says_amount
+    from ecommerce_callcenter_agent.agent.working import says_amount, is_rejection
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
     reply = _reply_text(state)
-    if not reply:
+    if not reply or is_rejection(current_customer_message(state)):
         return []
     candidates = []
     seen_quotes = set()
@@ -301,26 +325,155 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
         seen_quotes.add(key)
         if not isinstance(sku, str) or not sku:
             continue
-        applied = [promo.get("promo_code") for promo in (data.get("applied_promos") or [])
-                   if isinstance(promo, dict) and promo.get("promo_code")]
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+        from ecommerce_callcenter_agent.agent.checkout import _price_promo
+        resolver = default_resolver()
+        parent = resolver.parent_of(sku)
+        if not parent:
+            _log.warning("memory quote rejected: SKU is not in catalog (%r)", sku)
+            continue
+        variant = resolver.variant(sku) if resolver.is_variant(sku) else None
+        applied_promos = data.get("applied_promos") or []
+        promo = _price_promo(applied_promos)
+        call_ref = trace.get("id") or trace.get("tool_call_id") or f"{state['turn_id']}#tool-{index}"
+        provenance = source.tool_result(tool_call_ref=call_ref, outcome=ToolOutcome.COMMITTED)
+        times = source.times()
+        # A discontinued product is the customer's old machine (a trade-in, a past order),
+        # never the one being advised; remembering it as the interest overwrote the real one.
+        retired = bool(((resolver.product(parent) or {}).get("attributes") or {}).get("discontinued"))
+        for canonical, value in (
+                ("need.product_interest", None if retired else parent),
+                ("commerce.variant_sku", sku if variant else None),
+                ("trait.size", str(variant["size"])
+                 if variant and variant.get("size") is not None else None),
+                ("need.color", variant.get("color") if variant else None),
+                ("quote.promo_code", promo)):
+            if value is None:
+                continue
+            candidates.append(MemoryCandidate(
+                candidate_id=f"profile-{state['turn_id']}-{index}-{canonical}",
+                target="profile_fact", canonical_key=canonical, value=value,
+                proposed_confirmation=ConfirmationStatus.STATED, provenance=provenance,
+                times=times, actor_kind="agent"))
+        applied = [item.get("promo_code") for item in applied_promos
+                   if isinstance(item, dict) and item.get("promo_code")]
         candidates.append(MemoryCandidate(
             candidate_id=f"quote-{state['turn_id']}-{index}",
             target="quote",
             proposed_confirmation=ConfirmationStatus.STATED,
             provenance=source.agent_claim(sentence),
-            times=source.times(),
+            times=times,
             actor_kind="agent",
             payload={
                 "sku": sku,
                 "variant_sku": data.get("variant_sku"),
                 "price_quoted_vnd": price,
-                "promo_code": applied[0] if applied else None,
+                "promo_code": promo or (applied[0] if applied else None),
                 "promo_conditions": {"applied_promos": applied},
                 "source_tool_trace": trace,
                 "delivery_evidence": {"turn_ref": state["turn_id"],
                                       "source_text": sentence},
             }))
     return candidates
+
+
+_PROVINCE_PREFIX = re.compile(r"^(?:thành phố|tp\.?|tỉnh)\s*", re.IGNORECASE)
+_DISTRICT_PREFIX = re.compile(r"^(?:quận|q\.|huyện|thị xã|tx\.?)\s*", re.IGNORECASE)
+_PROVINCE_ALIASES = {"hcm": "Hồ Chí Minh", "tphcm": "Hồ Chí Minh", "hồ chí minh": "Hồ Chí Minh",
+                     "sài gòn": "Hồ Chí Minh", "sg": "Hồ Chí Minh", "hn": "Hà Nội"}
+
+
+def delivery_area_of(address: str) -> dict | None:
+    """Province and district from a stated address; never the street (that stays in CRM)."""
+    parts = [part.strip() for part in address.split(",") if part.strip()]
+    if len(parts) < 2:
+        return None
+    area: dict[str, str] = {}
+    last = _PROVINCE_PREFIX.sub("", parts[-1]).strip()
+    alias = _PROVINCE_ALIASES.get(last.lower().replace(".", "").strip())
+    if len(parts) >= 3 or alias:
+        area["province"] = alias or last
+        district = parts[-2] if len(parts) >= 3 else None
+    else:
+        district = parts[-1]
+    if district and not re.search(r"\d{2,}", district) or district and _DISTRICT_PREFIX.match(district):
+        bare = _DISTRICT_PREFIX.sub("", district).strip()
+        # "Quận 1" stays "Quận 1": a bare number names no district.
+        area["district"] = district if bare.isdigit() else bare
+    return area or None
+
+
+def delivery_area_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """The delivery area the customer stated this turn, so the next call need not ask."""
+    from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    text = current_customer_message(state)
+    if not text:
+        return []
+    from langchain_core.messages import HumanMessage
+
+    address = stated_delivery_address({"messages": [HumanMessage(content=text)]})
+    area = delivery_area_of(address) if address else None
+    if not area:
+        return []
+    return [MemoryCandidate(
+        candidate_id=f"profile-{state['turn_id']}-logistics.delivery_area",
+        target="profile_fact", canonical_key="logistics.delivery_area", value=area,
+        proposed_confirmation=ConfirmationStatus.STATED, provenance=source.speech(text[:200]),
+        times=source.times(), actor_kind="customer")]
+
+
+def catalog_advice_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """The product advised from a catalog lookup, when no pricing quote was read out.
+
+    An agent often advises a machine with the catalog's list price and never calls the
+    pricing tool in that turn. Remembering products only from read-out quotes then left the
+    next call with no idea what had been advised. The evidence here is still a tool result:
+    a product the catalog returned this turn, and the only such product the reply names.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.working import says_amount, is_rejection
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    reply = _reply_text(state)
+    if not reply or is_rejection(current_customer_message(state)):
+        return []
+    if any(says_amount(reply, price) is not None for price, _, _ in _priced_lookups(state)):
+        return []   # quote_candidates records the product whose price was read out
+    resolver = default_resolver()
+    returned: dict[str, dict] = {}
+    for index, trace in enumerate(state.get("tool_calls") or []):
+        result = trace.get("result")
+        if trace.get("name") != "catalog.search" or not isinstance(result, dict):
+            continue
+        for item in result.get("items") or []:
+            parent = resolver.parent_of(item.get("sku")) if isinstance(item, dict) else None
+            attributes = item.get("attributes") or {}
+            if parent and not attributes.get("bundle_of") and not attributes.get("discontinued"):
+                returned.setdefault(parent, {"trace": trace, "index": index})
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    flat_reply = normalise(reply)
+    named = {resolver.parent_of(sku) for _, sku in product_mentions(reply)}
+    # The catalogue's own name, said in full, also names the product.
+    for parent in returned:
+        full_name = normalise((resolver.product(parent) or {}).get("name") or "")
+        if full_name and full_name in flat_reply:
+            named.add(parent)
+    named &= set(returned)
+    if len(named) != 1:
+        return []
+    parent = named.pop()
+    trace = returned[parent]["trace"]
+    call_ref = trace.get("id") or f"{state['turn_id']}#catalog-{returned[parent]['index']}"
+    return [MemoryCandidate(
+        candidate_id=f"profile-{state['turn_id']}-catalog-need.product_interest",
+        target="profile_fact", canonical_key="need.product_interest", value=parent,
+        proposed_confirmation=ConfirmationStatus.STATED,
+        provenance=source.tool_result(tool_call_ref=call_ref, outcome=ToolOutcome.COMMITTED),
+        times=source.times(), actor_kind="agent")]
 
 
 def _reply_text(state: dict) -> str:
@@ -441,6 +594,45 @@ def _resolved_recall(state: dict, services: MemoryServices):
     return customer_ref, recall
 
 
+#: Tools whose success is a promise or a change the customer may ask about next time.
+_ACTION_TOOLS = {"schedule.callback", "handoff.transfer", "order.create", "order.update"}
+_ACTION_ARGS = ("callback_at", "order_id", "action", "new_variant_sku", "sku", "payment")
+
+
+def _previous_actions(services: MemoryServices, episodes) -> dict[str, list[dict]]:
+    """What earlier calls actually did, from their tool events.
+
+    "Hôm trước em hẹn gọi lại / đã chuyển nhân viên / đã đổi size cho chị" is what a
+    returning customer asks about. The summary may not say it; the committed tool events
+    do. Only the facts a person would repeat are kept: which action, when, the key ids.
+    """
+    ids = tuple(episode.episode_id for episode in episodes)
+    if not ids:
+        return {}
+    try:
+        events = services.store.load_events(ids)
+    except Exception:  # noqa: BLE001 - recall degrades to no actions, never fails the turn
+        return {}
+    out: dict[str, list[dict]] = {}
+    for event in events:
+        payload = event.payload or {}
+        tool = payload.get("tool")
+        if str(event.kind) != "tool_confirmed" or tool not in _ACTION_TOOLS:
+            continue
+        args = payload.get("args") or {}
+        entry = {"tool": tool, "on": str(payload.get("checked_on") or event.times.occurred_at)}
+        entry.update({key: args[key] for key in _ACTION_ARGS if args.get(key)})
+        brief = args.get("brief") if isinstance(args.get("brief"), dict) else {}
+        if brief.get("escalation_reason"):
+            entry["reason"] = str(brief["escalation_reason"])[:160]
+        if args.get("note"):
+            entry["note"] = str(args["note"])[:160]
+        actions = out.setdefault(event.episode_id, [])
+        if entry not in actions:
+            actions.append(entry)
+    return {key: value[-4:] for key, value in out.items()}
+
+
 def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
     """Load an episodic snapshot once per (session, resolved customer) scope."""
     resolved = _resolved_recall(state, services)
@@ -448,6 +640,7 @@ def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
         return None
     customer_ref, recall = resolved
     episodes = recall.recent_episodes(customer_ref)
+    actions = _previous_actions(services, episodes)
     return {
         "items": [{
             "session_id": episode.business_session_ref,
@@ -456,6 +649,7 @@ def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
             "summary": episode.summary_text or "",
             "summary_state": str(episode.summary_state),
             "outcome": str(episode.outcome) if episode.outcome else None,
+            "actions": actions.get(episode.episode_id, []),
         } for episode in episodes],
         "sources": [episode.business_session_ref for episode in episodes],
         "snapshot_scope": {"session_id": state["session_id"],
@@ -483,6 +677,7 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
             "version": len(view.facts),
             "must_not_ask": list(view.must_not_ask),
             "stale_warnings": list(view.stale_warnings),
+            "open_questions": list(view.open_questions),
         },
         "commerce": {
             "quotes_history": [{
@@ -493,7 +688,12 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
                 "quoted_on": quote.quoted_on.isoformat(),
                 "is_current_price": False,
             } for quote in services.store.load_quotes(customer_ref)],
-            "orders": [],
+            "orders": [{
+                "order_id": ref.external_id,
+                "variant_sku": ref.variant_sku or "",
+                "status": ref.lifecycle_state or str(ref.result_state),
+            } for ref in services.store.load_commerce_refs(customer_ref)
+                if ref.ref_kind == "order"],
             "journeys": [{
                 "need_scope": journey.need_scope,
                 "status": str(journey.status),
@@ -579,24 +779,52 @@ def remember_turn(state: dict, services: MemoryServices) -> dict:
         return _remember(state, services)
     except Exception as error:  # noqa: BLE001 - a memory fault must not fail a turn
         services.last_error = f"{type(error).__name__}: {error}"
+        # A swallowed failure here once silently dropped every fact said before a chat
+        # customer was identified. Name it (type and location only, no values).
+        frame = error.__traceback__
+        while frame is not None and frame.tb_next is not None:
+            frame = frame.tb_next
+        _log.warning("memory write failed: %s at %s:%s", type(error).__name__,
+                     frame.tb_frame.f_code.co_name if frame else "?",
+                     frame.tb_lineno if frame else "?")
         return {"profile_update": {
             "patch": {"error": type(error).__name__},
             "source_turn_id": state["turn_id"], "status": "failed"}}
 
 
 def _remember(state: dict, services: MemoryServices) -> dict:
+    """Defer sourced candidates until a speaker is resolved; then replay them."""
     subject = subject_from_state(state)
     source = turn_source(state, services)
-    candidates = candidates_for_turn(state, source)
+    current = candidates_for_turn(state, source)
+    deferred = list(state.get("deferred_candidates") or [])
+    known = {item.get("candidate_id") for item in deferred}
+    if not subject.is_resolved:
+        additions = []
+        for candidate in current:
+            if candidate.candidate_id in known:
+                continue
+            additions.append(candidate.model_dump(mode="json"))
+            known.add(candidate.candidate_id)
+        return {"deferred_candidates": [*deferred, *additions]} if additions else {}
+
+    candidates = [MemoryCandidate.model_validate(item) for item in deferred]
+    known = {candidate.candidate_id for candidate in candidates}
+    for candidate in current:
+        if candidate.candidate_id not in known:
+            candidates.append(candidate)
+            known.add(candidate.candidate_id)
     if not candidates:
-        return {}
+        return {"deferred_candidates": []} if deferred else {}
     engine = services.write_engine(state["call_date"])
-    episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
+    episode = _ensure_episode(state, subject, engine)
     result = engine.write_turn(candidates=candidates, subject=subject, source=source,
                                episode=episode)
-    if episode is not None:
-        link_journey(state, engine, episode)
-    return _patch_from(result, state)
+    link_journey(state, engine, episode)
+    patch = _patch_from(result, state)
+    if deferred:
+        patch["deferred_candidates"] = []
+    return patch
 
 
 def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
@@ -641,6 +869,7 @@ class ErasureResult:
     before: dict[str, int]
     after: dict[str, int]
     unreachable: tuple[str, ...]
+    semantic: dict[str, Any] = field(default_factory=dict)
 
     @property
     def store_is_clear(self) -> bool:
@@ -665,11 +894,31 @@ def erase_customer(state: dict, services: MemoryServices, *, customer_ref: str,
     sessions = services.store.sessions_for(customer_ref)
     before = services.store.erasure_report(customer_ref)
     services.store.erase_customer(customer_ref, reason)
+    semantic = {"complete": True, "memories_removed": 0, "failed": []}
+    unreachable = UNREACHABLE_COPIES
+    try:
+        queue = services.semantic_queue
+        if queue is not None and queue.refs_for(customer_ref):
+            from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
+            from ecommerce_callcenter_agent.memory.mem0_gateway import configured_gateway
+
+            gateway = getattr(services.semantic, "_gateway", None)
+            if gateway is None:
+                gateway = configured_gateway()
+            semantic = BatchWorker(queue, gateway).erase_customer(customer_ref)
+        elif getattr(services.semantic, "_gateway", None) is None:
+            semantic["memories_removed"] = services.semantic.delete_customer(customer_ref)
+    except Exception as error:  # noqa: BLE001 - SQL erasure must survive remote downtime
+        services.last_error = f"semantic_erasure:{type(error).__name__}"
+        semantic = {"complete": False, "memories_removed": 0,
+                    "failed": [{"error": type(error).__name__}]}
+    if not semantic["complete"]:
+        unreachable += ("Mem0 remote deletion is unconfirmed; retry the erasure worker",)
     for session in sessions:
         (trust_by_session or {}).pop(session, None)
     return ErasureResult(customer_ref, sessions, before,
                          services.store.erasure_report(customer_ref),
-                         UNREACHABLE_COPIES)
+                         unreachable, semantic)
 
 
 def close_session(state: dict, services: MemoryServices, *,

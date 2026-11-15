@@ -12,7 +12,7 @@ Nếu chưa có `.env`, sao chép `.env.example` rồi điền cấu hình:
 
 - `CUSTOMER_LLM_PROVIDER`, `CUSTOMER_LLM_MODEL`: model đóng vai khách.
 - `SALES_LLM_PROVIDER`, `SALES_LLM_MODEL`: model đóng vai nhân viên tư vấn.
-- `JUDGE_LLM_PROVIDER`, `JUDGE_LLM_MODEL`: model review hội thoại; exporter ground truth riêng cũng dùng cấu hình này để chuyển spoken text, trích entity và kiểm tra giữ nguyên nội dung. Mặc định dùng cấu hình sales nếu không khai báo riêng.
+- `JUDGE_LLM_PROVIDER`, `JUDGE_LLM_MODEL`: model review hội thoại; exporter ground truth riêng cũng dùng cấu hình này để chuyển spoken text, trích entity và kiểm tra giữ nguyên nội dung. `.env.example` chọn OpenAI `gpt-6.1-sol` cho judge, `gpt-6-luna` cho customer/sales. Nếu không khai báo judge riêng, loader vẫn dùng cấu hình sales. Judge JSON không gọi tool; runtime tool-calling Sol dùng Responses API riêng trong `configs/model.yaml`.
 - `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`: key cho provider được chọn. Pipeline hiện hỗ trợ `openai` và `deepseek`.
 - Agent cố định nữ miền Nam (`agent_gender: f`, `agent_region: nam`) cả metadata và hướng dẫn lời thoại, không cấu hình bằng `.env`. Customer dùng `voice_region` của phiên nếu có, nếu không dùng vùng trong CRM (`bac`, `trung`, `nam`). TTS hỗ trợ mapping voice pack theo vùng; preset mặc định chưa được xác nhận accent Bắc/Trung/Nam.
 - Đã cập nhật metadata agent trong 5 conversation và 6 call ground truth của pilot, giữ nguyên customer/lời thoại/entity; hai test policy và cả hai validator output đã qua. Không gọi lại LLM hoặc sinh audio khi đổi metadata.
@@ -247,16 +247,24 @@ Dry-run không tạo đầu vào cho bước kế tiếp: bước ground truth c
 
 ### File tham chiếu để làm test set sau này
 
-`testset.json` and `private_test.json` stay at the dataset root and contain only selected scenario references, not dialogue, calls, labels, expected outcomes, success_if or ground truth:
+`testset.json` and `private_test.json` stay at the dataset root and contain selected scenario references with a reviewed BTC level and its rationale, not dialogue, calls, expected outcomes, success_if or ground truth:
 
 ```json
 {
   "conversation_source": "conversation/conversations.jsonl",
-  "scenarios": [{"customer_id": "C051", "journey_id": "J051"}]
+  "scenarios": [{"customer_id": "C051", "journey_id": "J051", "level": "M1", "level_reason": "Tiếp nối nhu cầu; yêu cầu KM hết hạn là ca khó M1 theo C.4."}]
 }
 ```
 
 The reference lists do not assert that a journey has been generated or is ready for testing.
+Each reference requires `level: "M1" | "M2"`; `level_reason` records the content-based
+decision. The label pipeline preserves this level and rejects missing/invalid levels.
+Do not infer difficulty from call count, channel count, tags or a target ratio.
+BTC C.4 explicitly includes changed minds, contradictory prior information, expired
+promotion requests and unanswerable questions in M1 hard cases. M2 requires an
+actual advanced behavior, such as TTL/identity-poisoning defenses, complex promotion
+conditions, changing inventory, historical policy versions, order tracking or deletion.
+The ≥20 + ≥5 hard / ≥40 thresholds describe completion levels, not label quotas.
 The dataset CLI roots remain the directories passed to `--output-dir`; the ground-truth exporter
 reads `<dataset>/conversation/conversations.jsonl` and still writes to `<dataset>/asr/`.
 
@@ -759,8 +767,9 @@ thường nếu mới label pilot và còn scenario chưa chạy.
 
 ### Nguồn, oracle và rubric
 
-- Python join đúng `(customer_id, journey_id)`, cố định identity/kênh/ngày/thứ tự
-  call và copy nguyên văn lượt C thành `customer_turns`. LLM chỉ trả nhãn.
+- Python join đúng `(customer_id, journey_id)`, giữ level đã phân loại trong manifest,
+  cố định identity/kênh/ngày/thứ tự call và copy nguyên văn lượt C thành
+  `customer_turns`. LLM chỉ trả nhãn.
 - Context chứa source A/C, history thật trước scenario, schema/keys/tool BTC và
   registry slot/TTL runtime. Không dùng hidden blocker, ngân sách private hoặc
   expected outcome trong seed làm bằng chứng khách đã nói.
@@ -864,8 +873,10 @@ Smoke `repair-v11`: ba scenario public retry đã qua validator và judge 5/5 b�
 `--overwrite` chủ động label lại các case được chọn; không dùng cùng retry.
 Nếu replacement failed, giữ nguyên file đạt cũ và ghi trạng thái failed mới trong
 review; không xuất candidate lỗi. Không có việc phù hợp/dry-run thì không gọi API
-hoặc ghi lại output. Nếu nguồn/oracle/contract thay đổi, resume đánh dấu stale và
-làm lại case liên quan. Đổi prompt không tự invalid các case đã đạt.
+hoặc ghi lại output. Nếu nguồn/oracle/contract hoặc level trong manifest thay đổi,
+resume đánh dấu stale và làm lại case liên quan. Đổi prompt không tự invalid các
+case đã đạt. Khi sửa level ở file đã xuất, giữ nguyên log/hash review lịch sử;
+review cũ không chứng minh level mới đã được judge duyệt.
   Nâng rubric version sẽ đổi hash: các file đã đạt theo rubric cũ vẫn được giữ
   nguyên, nhưng summary có thể đánh dấu stale. `--retry-failed` không relabel các
   case đã đạt đó; resume thông thường mới xử lý stale.

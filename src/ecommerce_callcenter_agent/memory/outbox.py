@@ -361,7 +361,7 @@ class SyncOutbox:
 
     def forget_customer(self, customer_ref: str, *,
                         now: datetime | None = None) -> list[str]:
-        """Cancel every unfinished job and return the memory ids that must be deleted.
+        """Scrub queued content, cancel unfinished work, and retain remote delete locators.
 
         Refs are marked ``deleted`` rather than removed: the remote delete may still fail,
         and a row saying "this should be gone" is what makes that detectable. Rows are
@@ -369,9 +369,10 @@ class SyncOutbox:
         """
         stamp = (now or datetime.now()).isoformat(timespec="seconds")
         self._conn.execute(
-            f"""UPDATE mem0_sync_outbox SET status = '{CANCELLED}',
-                last_error_code = 'right_to_delete', leased_until = NULL, updated_at = ?
-                WHERE customer_ref = ? AND status NOT IN {_TERMINAL}""",
+            f"""UPDATE mem0_sync_outbox SET
+                status = CASE WHEN status IN {_TERMINAL} THEN status ELSE '{CANCELLED}' END,
+                safe_payload_json = '{{}}', last_error_code = 'right_to_delete',
+                leased_until = NULL, updated_at = ? WHERE customer_ref = ?""",
             (stamp, customer_ref))
         rows = self._conn.execute(
             "SELECT mem0_id FROM mem0_sync_ref WHERE customer_ref = ? "

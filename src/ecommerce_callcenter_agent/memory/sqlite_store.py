@@ -835,6 +835,9 @@ class SqliteMemoryStore:
                  datetime.now().isoformat(timespec="seconds"),
                  datetime.now().isoformat(timespec="seconds"),
                  datetime.now().isoformat(timespec="seconds"), reason))
+            from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
+
+            SyncOutbox(self._conn).forget_customer(customer_ref)
         return WriteReceipt(
             operation_id=marker_id, write_key=None, customer_ref=customer_ref,
             op=WriteOp.DELETE, commit_status=CommitStatus.COMMITTED,

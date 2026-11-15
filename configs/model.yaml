@@ -1,13 +1,13 @@
 # Each model has its own configuration; no YAML anchors or shared blocks.
 # api_key is the environment variable NAME, never the secret value.
-# top_p is nucleus sampling. top_k is not supported by these providers.
+# OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
   - model_name: fast
     litellm_params:
-      model: openai/gpt-4.1-mini
+      model: openai/responses/gpt-6-luna
       api_key: OPENAI_API_KEY
-      temperature: 0.2
-      top_p: 0.9
+      reasoning_effort: none
+      allowed_openai_params: [reasoning_effort]
       max_tokens: 2048
       timeout: 30
 
@@ -22,10 +22,10 @@ model_list:
 
   - model_name: summary
     litellm_params:
-      model: openai/gpt-4.1-mini
+      model: openai/responses/gpt-6-luna
       api_key: OPENAI_API_KEY
-      temperature: 0.2
-      top_p: 0.9
+      reasoning_effort: none
+      allowed_openai_params: [reasoning_effort]
       max_tokens: 2048
       timeout: 30
 
@@ -40,10 +40,10 @@ model_list:
 
   - model_name: reasoning
     litellm_params:
-      model: openai/gpt-4.1
+      model: openai/responses/gpt-6.1-sol
       api_key: OPENAI_API_KEY
-      temperature: 0.2
-      top_p: 0.9
+      reasoning_effort: low
+      allowed_openai_params: [reasoning_effort]
       max_tokens: 2048
       timeout: 30
 

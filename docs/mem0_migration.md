@@ -1,110 +1,100 @@
-# Mem0 semantic memory — what moved, what did not, and why
+# Mem0 — tích hợp với memory nghiệp vụ
 
-This answers section E of the change request: which tables remain the system of record,
-which become projections, and which a later migration may replace.
+## Nguồn dữ liệu chuẩn
 
-The short version: **nothing moved.** Mem0 was added beside SQLite, not over it. Every
-business guarantee the system already made is still made by the same table that made it
-before. What Mem0 adds is recall over paraphrased observations — useful for continuity,
-useless as evidence, and deliberately unable to become either.
+SQLite giữ Profile, Episode/Event, Journey, Quote History, evidence, revision, TTL và
+operation ledger. Mem0 là lớp tìm lại theo ngữ nghĩa, không thay thế dữ liệu nghiệp vụ
+và không được dùng làm bằng chứng giá/tồn kho/khuyến mãi hiện hành.
 
-## Why not move the data
+Migration 006 thay `mem0_queue`/`mem0_memory_link` bằng:
 
-Three properties of Mem0 decide this, and all three are properties of the tool rather
-than of our integration:
+| Bảng | Trách nhiệm |
+|---|---|
+| `mem0_sync_outbox` | Job từ write đã commit, identity subject, version, payload an toàn, lease/retry |
+| `mem0_sync_ref` | Subject/customer → remote memory ID và trạng thái đồng bộ |
+| `deletion_marker` | Chặn capture, worker và recall của khách đã yêu cầu xóa |
 
-1. **Extraction is an LLM call.** The same input can produce different memories on
-   different runs. A BTC `memory_writes` entry built from one would not be reproducible,
-   and `evaluation/validation.py` checks reproducibility.
-2. **Memories are paraphrases.** `"Khách cần máy cho phòng 25m2"` is not a typed value
-   with a TTL, a confirmation status and an evidence row. Grading, right-to-delete and
-   the staleness warnings all need those.
-3. **Retention is not ours.** The vector store is local today, but the contract does not
-   promise that. Nothing that must be deletable on request can live only there.
+`WriteEngine` ghi domain data và outbox trên **cùng connection/transaction**.
+Replay dùng operation ledger/fingerprint, không queue lại một write đã commit.
+Worker dựng nội dung từ record có cấu trúc và gọi Mem0 với `infer=False`;
+không có bước LLM extraction trong worker. Embedding vẫn cần backend/model.
 
-So the rule the code enforces is: *Mem0 may hold a paraphrase of a committed business
-record, and nothing else.* It is enforced twice — before the call, in
-`semantic_capture.py`, and after it, by `mem0_memory_link`.
+## Bật ở ứng dụng
 
-## Table classification
+Memory dài hạn cần DB: `API_MEMORY_DB` ở API, `--memory-db` ở CLI, hoặc `--db`
+ở `scripts/chat_memory.py`. Không cấu hình DB thì runtime không có memory dài hạn.
+Eval `full` luôn tạo DB riêng theo scenario; `baseline_no_memory` không gắn memory.
 
-### System of record — unchanged, authoritative
+API, CLI, terminal chat và eval cùng dùng `MemoryServices.with_mem0`.
+Semantic mặc định tắt; SQLite vẫn hoạt động độc lập.
 
-| Table | Holds | Why it cannot move |
-|---|---|---|
-| `profile_fact` | typed customer facts, revisions, TTL, lifecycle | BTC `facts_used` and `must_not_ask` are projected from it; supersede chains must be exact |
-| `episode`, `episode_event` | the call and its ordered events | append-only audit; CR section B requires old events survive profile changes |
-| `journey` , `journey_episode` | multi-call intent and blockers | spans calls; no LLM involved in deciding status |
-| `quote_history` | prices the customer was actually told | the hallucination metric is graded against it |
-| `commerce_reference` | orders and their lifecycle | business state, reconciled against the commerce MCP |
-| `operation_ledger` | every write that was attempted | idempotency and replay depend on it |
-| `admission_audit` | every candidate refused, with its reason | the record that the guard ran |
-| `deletion_marker`, `evidence_ref`, `fact_evidence` | erasure and provenance | right-to-delete and attribution |
-
-### New — infrastructure for the semantic layer
-
-| Table | Holds | Note |
-|---|---|---|
-| `mem0_queue` | observations awaiting extraction | not business data; safe to truncate once `status = 'done'` |
-| `mem0_memory_link` | `memory_id` ↔ customer ↔ evidence ↔ content hash | **the audit trail for Mem0.** Deleting it orphans every memory |
-
-### Projection / cache — may be rebuilt
-
-Nothing in SQLite is a cache of Mem0. The reverse holds: **Mem0 is a cache of SQLite.**
-Dropping the vector store and re-running the queue from `mem0_memory_link`'s source
-turns reconstructs it. That direction is deliberate and is what makes the backend
-swappable.
-
-### Replaced after migration
-
-**None.** No table is scheduled for removal. If a future change does retire one, the
-ordering constraint is that `mem0_memory_link.source_turn_ref` must still resolve to an
-evidence row, or semantic memory loses its attribution.
-
-## Dependency boundary
-
-```
-agent nodes ─→ memory.semantic (Protocol)
-                     ├─ NullSemanticMemory      default; holds nothing
-                     ├─ InMemorySemanticMemory  tests; deterministic
-                     └─ Mem0SemanticMemory      mem0_backend.py — the only Mem0 importer
+```powershell
+# Local SDK; giữ các extra khác mà ứng dụng của bạn đang dùng.
+uv sync --extra rag-e5 --extra mem0
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "local"
 ```
 
-`mem0_backend.py` is the whole vendor surface. Removing Mem0 means deleting that file and
-leaving the default backend in place; nothing else references the package.
+Local cần `OPENAI_API_KEY`, dùng embedding mặc định `text-embedding-3-small`.
+`MEM0_EMBED_MODEL`, `MEM0_LLM_MODEL` và `MEM0_COLLECTION` là các override.
+LLM model được cấu hình cho SDK nhưng structured writes không gọi extraction LLM.
 
-## Operational notes
+HTTP dùng service trong `docker/mem0_service/`:
 
-**Telemetry is off.** `mem0ai` ships PostHog analytics enabled by default. `MEM0_TELEMETRY`
-is set to `False` in `mem0_backend.py` *above* the import, because mem0 reads it at import
-time. Do not move that assignment.
-
-**The worker is not on the reply path.** `scripts/run_mem0_worker.py` drains the queue
-after a call. Nothing in the graph calls `Mem0SemanticMemory` directly.
-
-```bash
-python scripts/run_mem0_worker.py --db outputs/memory.sqlite3 --dry-run   # look first
-python scripts/run_mem0_worker.py --db outputs/memory.sqlite3             # extract
-python scripts/run_mem0_worker.py --db outputs/memory.sqlite3 --status    # counts
+```powershell
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "http"
+$env:MEM0_SERVICE_URL = "http://127.0.0.1:8077"
+# Đặt MEM0_SERVICE_TOKEN và OPENAI_API_KEY trong môi trường; không ghi token vào repo.
+docker compose -f docker/mem0_service/docker-compose.yml up -d --build
 ```
 
-**Install:** `pip install -e ".[mem0]"`. Without the extra the system runs on
-`NullSemanticMemory` and behaves exactly as it did before. `OPENAI_API_KEY` is required
-for extraction and embedding; `MEM0_LLM_MODEL` and `MEM0_EMBED_MODEL` override the
-defaults, which otherwise follow `SALES_LLM_MODEL`.
+`auto` chọn HTTP khi có service token, local nếu không có.
+`http` thiếu token hoặc backend được yêu cầu nhưng không khởi tạo được sẽ fail,
+không tự đổi sang backend khác. Chỉ dùng `SUDO_MEM0_OPTIONAL=1` khi chủ động
+chấp nhận semantic không hoạt động; không dùng tùy chọn đó để nghiệm thu benchmark.
 
-**Evaluation:** `baseline_no_memory` must keep the default backend. An LLM-backed
-extractor in either arm makes the comparison non-reproducible.
+## Worker vận hành
 
-## What is not done
+Worker không nằm trên reply path. Chạy định kỳ ở host với **cùng DB, transport và
+collection** của ứng dụng. CLI đọc biến môi trường của tiến trình; có thể nạp `.env`
+vào shell trước khi chạy.
 
-- **No migration of existing data.** `profile_fact` and `episode_event` rows written
-  before this change were never queued. A backfill script would enqueue them from their
-  evidence rows; it does not exist yet, and until it runs, Mem0 only knows about calls
-  taken after the change.
-- **No latency or token measurement against the real backend.** Everything measured so
-  far used the deterministic in-memory backend. The CR asks for these numbers and they
-  are still owed.
-- **`memory_writes` does not report semantic writes**, by design — a queued observation
-  is not a write. Whether a completed Mem0 write should appear there is an open question
-  for the BTC contract, not a bug.
+```powershell
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --status
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --once --customer C-EXAMPLE
+```
+
+`--collection` chọn namespace khác mặc định. Local và HTTP cùng nhận namespace đó;
+eval tách namespace theo run/arm/scenario, không dùng chung vector store giữa các lần chạy.
+Worker có lease, retry giới hạn và giữ job `needs_reconcile` khi chưa xác nhận remote write.
+Không coi queue còn pending/retry/dead-letter/unverified là đã đồng bộ xong.
+
+## Xóa dữ liệu
+
+`AgentRuntime.erase_customer` là đường trusted, không cho model gọi. SQL ghi tombstone,
+xóa dữ liệu nghiệp vụ, scrub nội dung outbox và đánh dấu remote refs `deleted` trước
+khi gọi remote. Recall bị chặn ngay cả khi Mem0 chưa xóa được.
+
+Kết quả trả `store_is_clear` cho SQL và `semantic.complete` cho remote.
+Lỗi remote giữ refs để retry và xuất hiện trong `unreachable`, không báo quên hoàn toàn.
+MCP trusted `memory.erase` dùng cùng logic; không thể xóa checkpoint/vault ở tiến trình gọi.
+
+```powershell
+# Chỉ chạy cho yêu cầu xóa đã được xác minh; cũng xóa memory nghiệp vụ trong DB.
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --erase C-EXAMPLE
+```
+
+WAL, backups, trace xuất ra ngoài và CRM không tự biến mất. Không có backfill/rebuild
+tự động cho các record cũ chưa được queue; bật semantic không đồng nghĩa dữ liệu cũ
+đã được đồng bộ. Telemetry Mem0 bị tắt trước import; embedding có thể gửi nội dung
+an toàn ra provider nên đây không phải hệ thống hoàn toàn offline.
+
+## Eval
+
+Runner drain worker sau mỗi call, trước call tiếp nối, và ghi preflight/postflight,
+queue counts, unresolved refs cùng freshness vào `run.json`. Chỉ nhận một run semantic
+khi manifest `completed`; `incomplete_semantic_sync` là diagnostic, không phải nghiệm thu.
+Trace BTC giữ nguyên schema, `memory_writes` báo write nghiệp vụ, không coi enqueue
+là remote write thành công. Lệnh xuất trace và chấm riêng: [run-eval.md](run-eval.md).

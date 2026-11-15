@@ -50,7 +50,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     def request(self, turn):
         return AgentRequest(session_id="commerce-boundary", turn_id=turn,
-                            message="Tôi muốn đặt và kiểm tra đơn hàng.", channel="hotline",
+                            message="Tôi muốn đặt hàng, lên đơn giúp tôi rồi kiểm tra đơn hàng.", channel="hotline",
                             call_date=DATE, identifiers={"phone": self.phone})
 
 
@@ -96,7 +96,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         address_token = trust.vault.token(address, "ADDRESS")
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "on": "2099-01-01",
-                                       "price_vnd": price, "address": address_token}),
+                                       "price_vnd": price, "address": address_token,
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
             "Đơn hàng đã được tạo.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -117,7 +118,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         model.steps = iter((
             tool_call("order_status", {"order_id": order_id}),
             tool_call("order_update", {"order_id": order_id, "action": "return",
-                                        "reason": "changed mind", "on": "2099-01-01"}),
+                                        "reason": "changed mind", "on": "2099-01-01",
+                                        "customer_confirmation": "kiểm tra đơn hàng"}),
             "Đã kiểm tra trạng thái và ghi nhận yêu cầu trả hàng.",
         ))
         checked = await runtime.run(self.request("status-update"))
@@ -157,7 +159,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 by_phone.setdefault(row["phone"], []).append(row["customer_id"])
         shared_phone = next(phone for phone, refs in by_phone.items() if len(refs) > 1)
         model = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1,
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
             "Cần xác minh khách hàng trước khi đặt hàng.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -173,7 +176,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejected_price_has_no_success_result_or_order_commit(self):
         model = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1,
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
             "Giá chưa khớp, chưa tạo được đơn.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -185,19 +189,22 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
 
     async def test_unknown_address_token_never_reaches_order_backend(self):
+        """A token the vault never issued is dropped; the order goes on without it."""
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
-                                       "address": "[[ADDRESS_999]]"}),
-            "Cần khách cung cấp địa chỉ trước khi tạo đơn.",
+                                       "address": "[[ADDRESS_999]]",
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            "Đơn đã tạo.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
         response = await runtime.run(self.request("unknown-address"))
         self.assertEqual(response.status, "completed", response.error)
-        self.assertEqual(response.tool_calls, [])
-        failures = [json.loads(message["content"]) for message in model.requests[-1]["messages"]
-                    if message["role"] == "tool"]
-        self.assertEqual(failures[0]["error"]["code"], "unknown_private_token")
-        self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
+        create = next(t for t in response.tool_calls if t["name"] == "order.create")
+        self.assertNotIn("address", create["args"])
+        self.assertNotIn("ADDRESS_999", json.dumps(response.tool_calls))
+        stored = await self.client.call_tool(
+            "order.status", {"order_id": create["result"]["order_id"]})
+        self.assertIsNone(stored.data["orders"][0]["address"])
 
     async def test_handoff_tool_queues_ticket_and_only_host_can_transfer_session_owner(self):
         brief = {
@@ -234,7 +241,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(staff_turn.reply)
         self.assertEqual(len(model.requests), 2)
 
-    async def test_incomplete_handoff_brief_is_a_business_failure_not_a_successful_ticket(self):
+    async def test_incomplete_handoff_brief_is_returned_to_the_model_not_ticketed(self):
+        """The host names the missing fields; no ticket is queued for a person."""
         model = ScriptedModel(
             tool_call("handoff_transfer", {"brief": {"escalation_reason": "khac"}}),
             "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
@@ -242,11 +250,10 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
         response = await runtime.run(self.request("incomplete-handoff"))
         self.assertEqual(response.status, "completed", response.error)
-        transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
-        self.assertIn("result", transfer)
-        self.assertEqual(transfer["result"]["error"], "brief_invalid")
+        self.assertFalse(any(t["name"] == "handoff.transfer" for t in response.tool_calls))
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]
                        if m["role"] == "tool")
         self.assertFalse(outcome["ok"])
-        self.assertEqual(outcome["error"]["kind"], "business")
-        self.assertEqual(outcome["error"]["code"], "brief_invalid")
+        self.assertEqual(outcome["error"]["code"], "handoff_brief_incomplete")
+        for field in ("conversation_summary", "open_questions", "next_action"):
+            self.assertIn(field, outcome["error"]["message"])

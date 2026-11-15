@@ -227,9 +227,14 @@ class WriteEngine:
             return CandidateOutcome(candidate.candidate_id, admitted.model_copy(
                 update={"reason_code": "no_open_episode"}))
         payload = candidate.payload
+        # The turn the price was told in, not the turn the write happens in: quotes held
+        # back until the caller was identified are written together later, and two equal
+        # quotes from two earlier turns must not collide on one id and roll the turn back.
+        told_in = (payload.get("delivery_evidence") or {}).get("turn_ref") \
+            or source.source_turn_ref
         try:
             quote = QuoteHistory(
-                quote_id=f"q-{source.business_session_ref}-{source.source_turn_ref}"
+                quote_id=f"q-{source.business_session_ref}-{told_in}"
                          f"-{payload['sku']}-{payload['price_quoted_vnd']}",
                 customer_ref=admitted.customer_ref,
                 episode_id=episode.episode_id,

@@ -83,6 +83,22 @@ def ask(message, *, session_id="sess-mem", turn_id="turn-1", identifiers=None):
         else {"phone": PHONE})
 
 
+class UnknownChannelThenPhoneCRM:
+    def __init__(self):
+        self.calls = []
+
+    async def list_tools(self):
+        return []
+
+    async def call_tool(self, name, arguments, **kwargs):
+        self.calls.append(dict(arguments))
+        if arguments.get("phone") == PHONE:
+            return SimpleNamespace(ok=True, data={
+                "found": True, "customer_id": CUSTOMER,
+                "customer": {"customer_id": CUSTOMER, "name": "Khách A", "phone": PHONE},
+                "sessions": []})
+        return SimpleNamespace(ok=True, data={"found": False})
+
 class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         import tempfile
@@ -103,6 +119,7 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
             policy_search=EmptyPolicySearch(),
             turn_timeout=30)
 
+
     # ------------------------------------------------------------------ baseline
 
     async def test_with_no_memory_configured_the_runtime_behaves_as_before(self):
@@ -121,6 +138,84 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status["policy_status"], "no_result")
         self.assertEqual(status["episodic_status"], "not_configured")
         self.assertEqual(status["profile_status"], "not_configured")
+
+    async def test_unknown_channel_then_phone_replays_same_speakers_typed_fact(self):
+        client = SpeakingClient(
+            "Dạ em đã ghi nhận diện tích 25m2 ạ.", "Dạ em chào chị ạ.",
+            entities=[{"name": "room_area_m2", "value": 25,
+                       "source_text": "phòng ngủ khoảng 25 mét vuông"}])
+        crm = UnknownChannelThenPhoneCRM()
+        runtime = self.runtime(client, crm=crm)
+        first = await runtime.run(ask("Phòng ngủ khoảng 25 mét vuông",
+                                      turn_id="need",
+                                      identifiers={"fb_id": "fb.unmatched"}))
+        self.assertEqual(first.identity_status, "not_found")
+        before = await runtime.session_state("sess-mem")
+        self.assertEqual(len(before["deferred_candidates"]), 1)
+        self.assertEqual(self.store._conn.execute(
+            "SELECT count(*) FROM profile_fact").fetchone()[0], 0)
+
+        phone_token = runtime._trust["sess-mem"].vault.token(PHONE, "PHONE")
+        client.entities.append({"name": "phone_ref", "value": phone_token,
+                                "source_text": PHONE})
+        second = await runtime.run(ask("Số điện thoại của chị là 0901234567",
+                                       turn_id="identify", identifiers={}))
+        self.assertIn({"phone": PHONE}, crm.calls)
+        self.assertEqual(second.identity_status, "resolved")
+        after = await runtime.session_state("sess-mem")
+        self.assertEqual(after["deferred_candidates"], [])
+        self.assertEqual(self.services.recall_engine(CALL_DATE)
+                         .profile_view(CUSTOMER).value_of("room_area_m2"), 25)
+
+    async def test_extracted_identifier_narrows_ambiguity_without_losing_prior_facts(self):
+        class SharedChannelCRM(UnknownChannelThenPhoneCRM):
+            async def call_tool(self, name, arguments, **kwargs):
+                if arguments.get("fb_id") == "fb.shared":
+                    self.calls.append(dict(arguments))
+                    return SimpleNamespace(ok=True, data={
+                        "found": True, "ambiguous": True,
+                        "candidates": [
+                            {"customer_id": ref, "customer": {
+                                "customer_id": ref, "name": "Khách", "phone": PHONE}}
+                            for ref in (CUSTOMER, "C002")]})
+                return await super().call_tool(name, arguments, **kwargs)
+
+        client = SpeakingClient(
+            "Dạ em đã ghi nhận ạ.", "Dạ em chào chị ạ.",
+            entities=[{"name": "room_area_m2", "value": 25,
+                       "source_text": "phòng ngủ khoảng 25 mét vuông"}])
+        crm = SharedChannelCRM()
+        runtime = self.runtime(client, crm=crm)
+        first = await runtime.run(ask("Phòng ngủ khoảng 25 mét vuông", turn_id="need",
+                                      identifiers={"fb_id": "fb.shared"}))
+        self.assertEqual(first.identity_status, "ambiguous")
+        phone_token = runtime._trust["sess-mem"].vault.token(PHONE, "PHONE")
+        client.entities.append({"name": "phone_ref", "value": phone_token,
+                                "source_text": PHONE})
+        second = await runtime.run(ask("Số điện thoại của chị là 0901234567",
+                                       turn_id="identify", identifiers={}))
+        self.assertEqual(second.identity_status, "resolved")
+        self.assertEqual(crm.calls.count({"fb_id": "fb.shared"}), 2)
+        self.assertEqual(self.services.recall_engine(CALL_DATE)
+                         .profile_view(CUSTOMER).value_of("room_area_m2"), 25)
+
+    async def test_conflicting_identifier_discards_unresolved_speakers_deferred_facts(self):
+        client = SpeakingClient(
+            "Dạ em đã ghi nhận ạ.", "Dạ em nghe ạ.",
+            entities=[{"name": "room_area_m2", "value": 25,
+                       "source_text": "phòng ngủ khoảng 25 mét vuông"}])
+        runtime = self.runtime(client, crm=UnknownChannelThenPhoneCRM())
+        await runtime.run(ask("Phòng ngủ khoảng 25 mét vuông", turn_id="need",
+                              identifiers={"fb_id": "fb.unmatched"}))
+        before = await runtime.session_state("sess-mem")
+        self.assertTrue(before["deferred_candidates"])
+
+        await runtime.run(ask("Số khác", turn_id="other",
+                              identifiers={"fb_id": "fb.other"}))
+        after = await runtime.session_state("sess-mem")
+        self.assertEqual(after["deferred_candidates"], [])
+        self.assertEqual(self.store._conn.execute(
+            "SELECT count(*) FROM profile_fact").fetchone()[0], 0)
 
     async def test_closing_a_session_without_memory_is_a_no_op(self):
         runtime = self.runtime(SpeakingClient("ok"), memory=None)
@@ -193,8 +288,9 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.store._conn.execute(
                     f"SELECT count(*) FROM {table}").fetchone()[0], 0)
         state = await runtime.session_state("sess-mem")
-        self.assertEqual([item["kind"] for item in state["pending_items"]],
-                         ["memory_deferred"])
+        self.assertEqual(state["pending_items"], [])
+        self.assertEqual(self.services.recall_engine(CALL_DATE)
+                         .profile_view(CUSTOMER).value_of("room_area_m2"), None)
 
     async def test_a_broken_store_costs_the_memory_and_not_the_reply(self):
         """The reply is validated before remembering, so it survives a storage fault."""

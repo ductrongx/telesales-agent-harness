@@ -21,11 +21,17 @@ async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 for outcome in outcomes]
     repairs = orchestration["tool_repairs"] + int(any(
         outcome["payload"].get("error", {}).get("kind") == "validation" for outcome in outcomes))
+    fatal = any(not outcome["payload"]["ok"]
+                and outcome["payload"].get("error", {}).get("kind") != "validation"
+                for outcome in outcomes)
     orchestration.update(step_count=orchestration["step_count"] + 1,
                          next_action=None, tool_outcomes=[],
                          tool_rounds=orchestration["tool_rounds"] + 1,
                          tool_repairs=repairs,
-                         stop_reason="tool_error" if repairs > 1 else "final")
+                         # Rejections are returned to the model as ToolMessages. Let it
+                         # repair arguments or explain what is missing; the round cap is
+                         # the bounded stop condition, not a generic early final.
+                         stop_reason="tool_error" if fatal else "final")
     return {"messages": messages,
             "tool_calls": [*state["tool_calls"], *[o["trace"] for o in outcomes if "trace" in o]],
             "orchestration": orchestration}

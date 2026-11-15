@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import re
+import hashlib
 
 import json
 import time
@@ -60,8 +61,10 @@ def _collection_name(run_id: str, config: str, scenario_id: str,
     previous attempt's memories. A report would then find a valid memory for the right
     customer and scenario that this run never created.
     """
-    parts = f"{run_id}__{nonce}__{config}__{scenario_id}" if nonce else         f"{run_id}__{config}__{scenario_id}"
-    return _SAFE.sub("_", parts)[:64]
+    parts = (run_id, nonce, config, scenario_id)
+    digest = hashlib.sha256(json.dumps(parts, ensure_ascii=True).encode("utf-8")).hexdigest()[:24]
+    prefix = _SAFE.sub("_", f"{run_id}__{config}__{scenario_id}")[:39]
+    return f"{prefix}_{digest}"
 
 
 
@@ -102,6 +105,10 @@ class RunConfig:
     annotator: Any | None = None
     on_progress: Callable[[TurnProgress], None] | None = None
     crm_fixtures: bool = False
+    #: Entered commerce clients, one per concurrent scenario. Commerce fixture state is
+    #: reset per scenario on its server, so scenarios that run at the same time must not
+    #: share one. With fewer than two clients scenarios run one after another.
+    crm_pool: list | None = None
 
 
 @dataclass
@@ -172,11 +179,46 @@ class ScenarioRunner:
             self._raw = raw
             self._rejections = rejections
             self._briefs = briefs
-            for plan in plans:
-                await self._run_scenario(plan, writer, report)
-                report.scenarios += 1
+            pool = self.config.crm_pool or []
+            if len(pool) < 2:
+                for plan in plans:
+                    await self._run_scenario(plan, writer, report)
+                    report.scenarios += 1
+            else:
+                await self._run_concurrently(plans, pool, writer, report)
             report.rows = writer.rows
         return report
+
+    async def _run_concurrently(self, plans, pool, writer: TraceWriter,
+                                report: RunReport) -> None:
+        """Run scenarios side by side, one commerce server each.
+
+        What a scenario owns stays its own: a fresh model client, a fresh memory store and
+        Mem0 namespace, its own commerce server (reset at its start), and its own resolved
+        customer, held on a per-scenario copy of this runner. Shared are only the output
+        files (rows are grouped by scenario and call when graded, so their interleaving
+        does not matter), the stateless policy search, and the counters.
+        """
+        import asyncio
+        import copy
+        import dataclasses
+
+        free: asyncio.Queue = asyncio.Queue()
+        for client in pool:
+            free.put_nowait(client)
+
+        async def one(plan: ScenarioPlan) -> None:
+            client = await free.get()
+            try:
+                worker = copy.copy(self)
+                worker.config = dataclasses.replace(
+                    self.config, crm_factory=lambda: client, crm_pool=None)
+                await worker._run_scenario(plan, writer, report)
+                report.scenarios += 1
+            finally:
+                free.put_nowait(client)
+
+        await asyncio.gather(*(one(plan) for plan in plans))
 
     async def _run_scenario(self, plan: ScenarioPlan, writer: TraceWriter,
                             report: RunReport) -> None:
@@ -209,8 +251,8 @@ class ScenarioRunner:
                 # previous one's memory actually synced? Asked here, not at the end of
                 # the run, because a job that lands afterwards leaves the run looking
                 # finished while this call saw nothing.
-                if call.spec.get("must_carry_over") and semantic_required():
-                    stale = freshness(services, scenario_id=plan.scenario_id,
+                if services is not None and call.spec.get("must_carry_over") and semantic_required():
+                    stale = freshness(services.store, scenario_id=plan.scenario_id,
                                       call=call.call)
                     if stale is not None:
                         self.semantic_freshness.append(stale)
@@ -398,7 +440,7 @@ class ScenarioRunner:
             agent_text=row.agent_text, customer_text=row.customer_text,
             history=list(history), prior_facts=candidates, tool_calls=tool_calls)
         row.questions = [item.model_dump(mode="json") for item in annotation.questions]
-        row.claims = [item.model_dump(mode="json") for item in annotation.claims]
+        row.claims = [item.model_dump(mode="json", exclude_none=True) for item in annotation.claims]
         row.facts_used = list(annotation.facts_used)
         # Keep classifier evidence separate: the BTC trace schema remains unchanged.
         self._audit.write(json.dumps({

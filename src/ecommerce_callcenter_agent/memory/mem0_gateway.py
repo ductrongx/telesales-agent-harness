@@ -117,7 +117,7 @@ class LocalMem0Gateway:
         self._memory = memory
 
     @classmethod
-    def open(cls, **kwargs: Any) -> LocalMem0Gateway:
+    def open(cls, *, collection: str | None = None, **kwargs: Any) -> LocalMem0Gateway:
         try:
             from mem0 import Memory
         except ImportError as error:  # pragma: no cover - depends on the environment
@@ -130,7 +130,10 @@ class LocalMem0Gateway:
                 "permitted to load") from error
         if not os.environ.get("OPENAI_API_KEY"):
             raise Mem0Unavailable("Mem0 embedding needs OPENAI_API_KEY")
-        return cls(Memory.from_config(mem0_config(**kwargs)))
+        namespace = collection or os.environ.get("MEM0_COLLECTION", "callcenter_semantic")
+        kwargs.setdefault("vector_path", DEFAULT_VECTOR_PATH / namespace)
+        kwargs.setdefault("history_db", DEFAULT_HISTORY_DB.parent / namespace / DEFAULT_HISTORY_DB.name)
+        return cls(Memory.from_config(mem0_config(collection=namespace, **kwargs)))
 
     # -- writing ---------------------------------------------------------------------
 
@@ -286,7 +289,8 @@ class GatewaySemanticMemory:
         if self._outbox is None:
             return True
         row = self._outbox._conn.execute(  # noqa: SLF001 - same package's own table
-            "SELECT sync_status FROM mem0_sync_ref WHERE customer_ref = ? AND mem0_id = ?",
+            "SELECT sync_status FROM mem0_sync_ref WHERE customer_ref = ? AND mem0_id = ? "
+            "AND customer_ref NOT IN (SELECT customer_ref FROM deletion_marker)",
             (customer_ref, mem0_id)).fetchone()
         return row is not None and row["sync_status"] == "current"
 
@@ -295,3 +299,19 @@ class GatewaySemanticMemory:
 
     def delete_customer(self, customer_ref: str) -> int:
         raise NotImplementedError("erasure goes through BatchWorker.erase_customer")
+
+
+def configured_gateway(collection: str | None = None) -> Mem0Gateway:
+    """Use the same explicit transport in application entrypoints and the worker."""
+    transport = os.environ.get("SUDO_MEM0_TRANSPORT", "auto").strip().lower()
+    has_token = bool(os.environ.get("MEM0_SERVICE_TOKEN"))
+    if transport not in ("auto", "http", "local"):
+        raise Mem0Unavailable(
+            f"SUDO_MEM0_TRANSPORT={transport!r} is not http, local or auto")
+    if transport == "http" and not has_token:
+        raise Mem0Unavailable("SUDO_MEM0_TRANSPORT=http requires MEM0_SERVICE_TOKEN")
+    if transport == "http" or (transport == "auto" and has_token):
+        from ecommerce_callcenter_agent.memory.mem0_http_gateway import Mem0HttpGateway
+
+        return Mem0HttpGateway.open(collection=collection)
+    return LocalMem0Gateway.open(collection=collection)

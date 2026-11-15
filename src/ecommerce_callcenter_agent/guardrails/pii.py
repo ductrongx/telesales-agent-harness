@@ -10,7 +10,14 @@ PHONE = re.compile(r"(?<!\w)(?:\+84|0084|0)(?:[ .-]*\d){9,10}(?!\d)")
 NATIONAL_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 LABEL = re.compile(
-    r"(?i)(?P<label>địa chỉ(?: giao hàng)?|(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|số tài khoản|stk|tài khoản|"
+    # "địa chỉ" is a label only when an address actually follows it: a separator, "là",
+    # a house number or a street/ward word. A reference such as "địa chỉ như lần trước"
+    # names no address, and tokenising its tail made the agent ask for an address the CRM
+    # already holds.
+    r"(?i)(?P<label>địa chỉ(?: giao hàng| nhận hàng| nhà)?"
+    r"(?=\s*(?:[:：]|là\b)|\s+(?:số\s*)?\d|\s+(?:ngõ|ngách|hẻm|kiệt|đường|phố|thôn|ấp|xã|"
+    r"phường|quận|huyện|tổ|khu|chung cư|tòa|lô)\b)|"
+    r"(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|số tài khoản|stk|tài khoản|"
     r"số định danh cá nhân|cccd|căn cước|"
     r"tôi tên(?: là)?|tên tôi(?: là)?)\s*[:：]?\s*(?P<value>[^\n;!?]+)"
 )

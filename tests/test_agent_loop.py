@@ -100,10 +100,11 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_trusted_calls_are_rejected_without_crm_execution(self):
         model = Model(call("crm_get_customer", {"phone": "0901234567"}),
-                      call("pricing_get_quote", {"sku": "SKU-AP-X", "customer_phone": "0901234567"}))
+                      call("pricing_get_quote", {"sku": "SKU-AP-X", "customer_phone": "0901234567"}),
+                      "Em chưa có kết quả được xác minh.")
         runtime = self.runtime(model)
         response = await runtime.run(request())
-        self.assertEqual(response.stop_reason, "tool_error")
+        self.assertEqual(response.status, "completed")
         self.assertEqual(response.tool_calls, [])
         snapshot = (await runtime.graph.aget_state({"configurable": {"thread_id": "loop"}})).values
         self.assertNotIn("0901234567", repr(snapshot))

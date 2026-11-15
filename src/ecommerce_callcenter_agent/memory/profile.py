@@ -134,6 +134,11 @@ class ProfileService:
         stored_rank = _CONFIRMATION_RANK[current.confirmation_status]
 
         if same_value:
+            if (not current.is_fresh_at(self._clock.call_date)
+                    and times.effective_at > current.times.effective_at):
+                return self._revise(WriteOp.SUPERSEDE, spec, customer_ref, value,
+                                    confirmation_status, provenance, times, operation_id,
+                                    evidence, btc_call_ref, current)
             if proposed_rank <= stored_rank:
                 return ProfileDecision(WriteOp.NO_OP, "already_known", current=current)
             return self._revise(WriteOp.PROMOTE, spec, customer_ref, value,

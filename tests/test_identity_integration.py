@@ -205,7 +205,7 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
              "sessions": [], "orders": []},
         ]
         crm = CRMFixture({"found": True, "ambiguous": True, "candidates": candidates})
-        client = ScriptedClient("Bạn vui lòng bổ sung định danh khác.", "Mình tiếp tục tư vấn.")
+        client = ScriptedClient("Bạn vui lòng cho em thêm thông tin để phân biệt.", "Mình tiếp tục tư vấn.")
         runtime = AgentRuntime(client, crm_client=crm)
         first = request("Tôi muốn tiếp tục tư vấn").model_copy(
             update={"identifiers": {"phone": phone}})

@@ -9,6 +9,7 @@ namespaces = true
 
 [tool.setuptools.package-data]
 "ecommerce_callcenter_agent.chat" = ["migrations/*.sql"]
+"ecommerce_callcenter_agent.memory" = ["migrations/*.sql"]
 
 [project]
 name = "ecommerce-callcenter-agent"
@@ -36,9 +37,9 @@ dependencies = [
     "typing-extensions>=4.16.0",
 ]
 [project.optional-dependencies]
-# Semantic memory. Optional because extraction calls an LLM: without this extra the
-# system runs on NullSemanticMemory and behaves exactly as it did before Mem0, which is
-# also what the reproducible evaluation arms depend on.
+# Optional semantic backend; structured writes use infer=False, embedding still needs
+# the configured provider. SQLite memory works without this extra; the baseline
+# attaches no memory service at all.
 mem0 = [
     "mem0ai>=2.2,<3",
 ]

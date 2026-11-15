@@ -270,11 +270,15 @@ class GuardTests(unittest.TestCase):
             "retrieval_context": {"policy": {"items": [], "sources": [],
                                              "refreshed_for_turn_id": None}},
             "confirmed_slots": {}, "working_slots": {}, "pending_items": [],
+            "deferred_candidates": [{"candidate_id": "private-source",
+                                     "provenance": {"source_text": "PRIVATE_MARKER"}}],
         }
         update = invalidate_private_context(state, "t4")
         # The brief is the previous caller's memory compacted, so it cannot survive them.
         self.assertIsNone(update["call_brief"])
         self.assertNotIn("5000000", repr(update))
+        self.assertEqual(update["deferred_candidates"], [])
+        self.assertNotIn("PRIVATE_MARKER", repr(update))
 
 
 class RequestBudgetTests(unittest.IsolatedAsyncioTestCase):

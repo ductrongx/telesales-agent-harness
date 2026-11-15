@@ -24,6 +24,7 @@ from ecommerce_callcenter_agent.agent.memory import (
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.agent.working import says_amount
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+from ecommerce_callcenter_agent.memory.store import ProfileQuery
 
 CUSTOMER = "C001"
 PHONE = "0901234567"
@@ -89,8 +90,8 @@ class CandidateTests(unittest.TestCase):
 
     def test_a_lookup_the_reply_states_becomes_a_quote_with_its_sentence(self):
         found = self.candidates(turn(f"Dạ giá {PRICE} đồng ạ.", [priced_trace()]))
-        self.assertEqual(len(found), 1)
-        candidate = found[0]
+        self.assertEqual(len([c for c in found if c.target == "quote"]), 1)
+        candidate = next(c for c in found if c.target == "quote")
         self.assertEqual(candidate.target, "quote")
         self.assertEqual(candidate.payload["price_quoted_vnd"], PRICE)
         self.assertEqual(candidate.payload["promo_code"], "GIFT-FILTER")
@@ -116,7 +117,7 @@ class CandidateTests(unittest.TestCase):
             self.candidates(turn("Dạ giá 5.200.000đ ạ.", [priced_trace()])), [])
 
     def test_the_provenance_is_the_agents_claim_not_the_customers_words(self):
-        candidate = self.candidates(turn(f"Giá {PRICE} đồng ạ.", [priced_trace()]))[0]
+        candidate = next(c for c in self.candidates(turn(f"Giá {PRICE} đồng ạ.", [priced_trace()])) if c.target == "quote")
         self.assertEqual(str(candidate.provenance.source_kind), "agent_claim")
         self.assertEqual(candidate.actor_kind, "agent")
 
@@ -126,7 +127,7 @@ class CandidateTests(unittest.TestCase):
         """
         from ecommerce_callcenter_agent.memory.models import MemoryCandidate
 
-        candidate = self.candidates(turn(f"Giá {PRICE} đồng ạ.", [priced_trace()]))[0]
+        candidate = next(c for c in self.candidates(turn(f"Giá {PRICE} đồng ạ.", [priced_trace()])) if c.target == "quote")
         with self.assertRaises(ValueError):
             MemoryCandidate(**{**candidate.model_dump(), "target": "profile_fact",
                                "canonical_key": "quote.price_quoted_vnd"})
@@ -135,24 +136,27 @@ class CandidateTests(unittest.TestCase):
         found = self.candidates(turn(
             f"Dạ bản X {PRICE} đồng, bản Y 5200000 đồng ạ.",
             [priced_trace(), priced_trace(price=5200000, sku="SKU-AP-Y", promo=None)]))
-        self.assertEqual({c.payload["sku"] for c in found}, {SKU, "SKU-AP-Y"})
+        self.assertEqual({c.payload["sku"] for c in found if c.target == "quote"},
+                         {SKU, "SKU-AP-Y"})
 
 
     def test_order_quote_units_are_saved_only_when_the_reply_says_each_price(self):
         units = [
-            {"sku": "SKU-A", "final_price_vnd": 100, "applied_promos": [
-                {"promo_code": "PROMO-A"}]},
-            {"sku": "SKU-A", "final_price_vnd": 50, "applied_promos": [
-                {"promo_code": "AIR-2ND-50"}]},
+            {"sku": SKU, "final_price_vnd": 100, "applied_promos": [
+                {"promo_code": "PROMO-A", "discount_vnd": 1}]},
+            {"sku": SKU, "final_price_vnd": 50, "applied_promos": [
+                {"promo_code": "AIR-2ND-50", "discount_vnd": 2}]},
         ]
         trace = {"name": "pricing.quote_order",
-                 "args": {"lines": [{"sku": "SKU-A", "qty": 2}], "on": CALL_A},
+                 "args": {"lines": [{"sku": SKU, "qty": 2}], "on": CALL_A},
                  "result": {"units": units}}
         found = self.candidates(turn(
             "Bản thứ nhất 100 đồng, bản thứ hai 50 đồng.", [trace]))
-        self.assertEqual([candidate.payload["price_quoted_vnd"] for candidate in found],
+        self.assertEqual([candidate.payload["price_quoted_vnd"] for candidate in found
+                          if candidate.target == "quote"],
                          [100, 50])
-        self.assertEqual([candidate.payload["promo_code"] for candidate in found],
+        self.assertEqual([candidate.payload["promo_code"] for candidate in found
+                          if candidate.target == "quote"],
                          ["PROMO-A", "AIR-2ND-50"])
 
     def test_unspoken_unit_prices_from_an_order_quote_are_not_saved(self):
@@ -212,12 +216,14 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self._quote_a_price(reply="Dạ em đã tra, để em tư vấn thêm đã ạ.")
         self.assertEqual(self.rows(), [])
 
-    async def test_the_price_is_not_also_written_as_a_profile_fact(self):
+    async def test_price_stays_in_quote_history_while_product_is_a_profile_fact(self):
         await self._quote_a_price()
-        facts = self.services.recall_engine(CALL_A).profile_view(CUSTOMER).facts
-        self.assertNotIn("price_quoted_vnd", {f.btc_export_key for f in facts})
-        self.assertNotIn(str(PRICE), json.dumps(
-            [f.model_dump(mode="json") for f in facts], ensure_ascii=False))
+        facts = self.store.load_profile(ProfileQuery(
+            customer_ref=CUSTOMER, call_date=date.fromisoformat(CALL_A)))
+        self.assertNotIn("quote.price_quoted_vnd", {f.canonical_key for f in facts})
+        self.assertEqual({f.value for f in facts if f.canonical_key == "need.product_interest"},
+                         {SKU})
+        self.assertEqual(self.rows()[0]["price_quoted_vnd"], PRICE)
 
     async def test_replaying_the_turn_does_not_record_a_second_quote(self):
         runtime, _ = await self._quote_a_price()
@@ -252,7 +258,10 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         # available as history and nowhere available as today's offer.
         from ecommerce_callcenter_agent.agent.working import working_projection
 
-        self.assertEqual(working_projection(state)["quote"], {"status": "none"})
+        # Either nothing is quoted, or the host re-quoted on today's date (Resume Plan);
+        # the stored figure itself never becomes the current price.
+        quote = working_projection(state)["quote"]
+        self.assertEqual(quote.get("quoted_on", CALL_B), CALL_B)
 
     async def test_a_stored_quote_is_offered_to_the_next_turn_as_a_carryable_fact(self):
         """The step that was missing, and the reason storing a quote changed no metric.

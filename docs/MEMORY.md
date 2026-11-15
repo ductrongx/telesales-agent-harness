@@ -1,14 +1,12 @@
 # Memory — ba tầng
 
-> Owner: Lan (@nttuyetlan) · Branch `feat/memory-core` · **chưa push, chưa merge**
->
-> Tài liệu duy nhất của phần memory: **ba tầng, hai cầu nối giữa chúng, các luồng chính, và
-> những chỗ dễ sai**. Ba doc thiết kế cũ (`DESIGN_MEMORY*.md`) đã xoá khỏi cây làm việc, còn
-> đọc được trong git tại commit `86b4617`.
+> Memory core do Lan (@nttuyetlan) bàn giao; đã nối vào runtime, API, CLI và eval.
+> Các số đo/test count trong những mục lịch sử bên dưới không phải kết quả nghiệm thu
+> của checkout hiện tại. Cấu hình semantic và worker: [mem0_migration.md](mem0_migration.md).
 
 | Tầng | Trạng thái |
 |---|---|
-| **Working** — trong phiên: slot, cart, quote, summary | đã triển khai (§2) |
+| **Working** — trong phiên: slot, cart, quote, call brief | đã triển khai (§2) |
 | **Profile** — fact bền xuyên phiên: evidence, TTL, revision | đã triển khai (§4, §6) |
 | **Episodic** — phiên, sự kiện, kết quả, journey | đã triển khai, **journey đã nối vào runtime** (§9.4) |
 | **Promotion** — Working → dài hạn | đã triển khai (§2.4) |
@@ -24,6 +22,23 @@
 
 **Đọc §0 trước** nếu chỉ có vài phút: toàn bộ pipeline, từng khâu giải quyết được gì, và nghẽn
 còn lại nằm ở đâu cùng owner của nó.
+
+### Luồng tích hợp hiện tại
+
+- Facebook (`chat_fanpage`), Zalo (`zalo_oa`) và các kênh text dùng normalize chat/teencode.
+- Hotline nhận transcript, bảo vệ cả số điện thoại đọc bằng lời trong PII vault của phiên,
+  rồi normalize tiền/ngày qua nhánh audio ITN. Không áp từ điển chat lên hotline.
+- Eval Agent đọc text BTC có sẵn; `customer_turns_asr` được ưu tiên khi có.
+  Không chạy Whisper/ASR hoặc diarization trong eval Agent.
+- Sau identity đã resolve, retrieval nạp Profile/Episodic và semantic nếu được bật,
+  tạo Compact Call Brief rồi mới đưa vào reasoning. Sau output guard mới ghi memory.
+- API dùng `API_MEMORY_DB`; CLI dùng `--memory-db`; thiếu DB nghĩa là memory dài hạn
+  chưa bật. `full` trong eval luôn có DB riêng, `baseline_no_memory` không có memory.
+- API, CLI, chat terminal và eval cùng dùng `MemoryServices.with_mem0`.
+  `SUDO_MEM0_RUNTIME=1` bật semantic; worker dùng cùng transport local/HTTP.
+- Xóa khách chặn recall ngay bằng tombstone, scrub payload outbox và giữ remote refs
+  để retry nếu Mem0 không xác nhận xóa. Kết quả xóa báo riêng trạng thái semantic.
+
 
 ---
 
@@ -180,8 +195,8 @@ flowchart TB
 
 | Cầu | Luật |
 |---|---|
-| **Promotion** | Chỉ slot `confirmed` đi lên Profile. Một lần nhắc không phải một lần đồng ý. Giá **không bao giờ** đi lên: Episodic chỉ ghi *"đã tra giá SKU này ngày này"* |
-| **Recall** | Đưa về điều khách đã xác nhận, **không bao giờ đưa về một con số giá**. Khuyến mãi có thể đã hết giữa hai cuộc gọi |
+| **Promotion** | Registry/admission cho phép lưu lời khách dưới nhãn `stated`; bằng chứng Working mới nâng thành `confirmed`. Giá đã báo chỉ nằm ở quote history, không thành sở thích Profile. |
+| **Recall** | Trả fact kèm trạng thái và giá lịch sử kèm ngày/nhãn không hiện hành; giá, tồn kho và khuyến mãi hiện tại vẫn phải gọi tool. |
 
 Và một ranh giới nữa: `call_brief` **không phải bằng chứng**. Nó nhắc lại điều đã xảy ra, kèm
 ngày; thứ ghi vào Profile/Episodic vẫn phải từ phát biểu gốc hoặc sự kiện tool, và giá hiện
@@ -254,25 +269,17 @@ Tới lượt đó perception không còn entity màu nào để đề xuất, n
 Giá trị được xác nhận trong lượt này vì vậy **được đề xuất lại** kèm evidence của chính slot.
 Slot không có evidence thì không đề xuất gì.
 
-### 2.5. Hội thoại dài — tóm tắt trước, cắt sau
+### 2.5. Hội thoại dài — cắt block, không có rolling summary
 
-Thứ tự là luật: tóm tắt được viết và **kiểm xong** rồi mới được bỏ block ra khỏi context. Đảo
-lại là tóm tắt thứ đã mất.
+`agent/budget.py::build_context` giới hạn phần hội thoại ở mức mặc định 4.000 token:
+cắt block cũ trước, giữ ít nhất bốn block gần nhất và lượt đang trả lời. Tool call và
+kết quả đi cùng block, không cắt rời. Checkpoint vẫn giữ lịch sử đầy đủ trong RAM;
+chỉ request gửi model được thu gọn và báo `trimmed_messages`/`over_budget`.
 
-| Tình huống | Hành vi |
-|---|---|
-| Lịch sử còn ngắn | không tóm tắt, không cắt |
-| Vượt ngưỡng | gấp các block cũ nhất, giữ 4 block gần nhất |
-| Block còn tool call chưa có kết quả | **không gấp** — kết quả chưa về, tóm tắt không thể bịa ra |
-| Tóm tắt thất bại | **không block nào bị đánh dấu đã gấp**; lịch sử nguyên vẹn, báo vượt ngân sách |
-
-Cắt theo **block**, không theo message: một AIMessage có tool call sở hữu các ToolMessage trả
-lời nó, bỏ lẻ một nửa thì provider từ chối request.
-
-**Summary được kiểm, không được tin.** Mọi con số trong tóm tắt phải có trong đoạn văn bản
-nguồn. Gấp hội thoại là chỗ duy nhất một con số bịa — một mức giá không ai báo — có thể được
-rửa thành thứ agent sau đó coi là đã xác lập. Độ dài kiểm theo đúng bound 20..800 của Episode,
-vì handoff brief dùng lại chính đoạn text này.
+Không còn node tạo rolling summary trước khi cắt. Summary Episode là dữ liệu đóng
+cuộc gọi do host cung cấp, khác với Compact Call Brief dựng từ dữ liệu recall.
+Call Brief có ngân sách mặc định 800 token; nếu phần bắt buộc vẫn vượt ngân sách,
+code báo `mandatory_overflow` thay vì bỏ `must_not_ask` hoặc cảnh báo stale.
 
 ---
 

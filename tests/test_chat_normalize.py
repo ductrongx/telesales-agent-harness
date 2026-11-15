@@ -2,16 +2,21 @@
 import json
 import unicodedata
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.guardrails.input import mask_input
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault, TOKEN
 from ecommerce_callcenter_agent.perception.normalize import normalize
 from ecommerce_callcenter_agent.perception.numbers import money_values
 from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
+from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 
 def response(*entities):
@@ -28,6 +33,20 @@ class Client:
         self.payloads.append(payload)
         return ModelResponse(choices=[{"message": {
             "role": "assistant", "content": json.dumps(self.factory(payload)),
+        }}])
+
+
+class SalesClient(Client):
+    def __init__(self):
+        super().__init__()
+        self.prompts = []
+
+    async def acompletion(self, *, messages, **kwargs):
+        if kwargs.get("response_format"):
+            return await super().acompletion(messages=messages, **kwargs)
+        self.prompts.append(messages)
+        return ModelResponse(choices=[{"message": {
+            "role": "assistant", "content": "Dạ em đã ghi nhận ạ.",
         }}])
 
 
@@ -146,3 +165,75 @@ class RuntimeMessagingTests(unittest.IsolatedAsyncioTestCase):
             client=client, vault=PIIVault())
         self.assertEqual(prepared.canonical_text, "sp ko")
         self.assertEqual(client.payloads[0]["cleaned_text"], "sp ko")
+
+    async def test_hotline_transcript_uses_audio_itn_without_chat_rewrites_or_asr(self):
+        client = Client()
+        with patch("ecommerce_callcenter_agent.audio.recognition.LocalRecognizer.transcribe",
+                   side_effect=AssertionError("Text input must not invoke ASR")):
+            result = await AgentRuntime(client=client).run(AgentRequest(
+                session_id="hotline-text", turn_id="t1",
+                message="sp ko; ngân sách năm triệu; gọi lại ngày mai",
+                channel="hotline", call_date="2026-11-14", identifiers={},
+            ), perceive_only=True)
+        self.assertEqual(client.payloads[0]["cleaned_text"],
+                         "sp ko; ngân sách 5000000 đồng; gọi lại 2026-11-15")
+        budget = next(e for e in result.entities if e.name == "budget_vnd")
+        self.assertEqual(budget.value, 5000000)
+        self.assertIn(budget.source_text, client.payloads[0]["text"])
+
+    async def test_spoken_identity_and_budget_survive_hotline_to_social_memory_recall(self):
+        phone = "0" + "123456789"
+
+        class CRM:
+            def __init__(self):
+                self.lookups = []
+
+            async def list_tools(self):
+                return []
+
+            async def call_tool(self, name, arguments, **kwargs):
+                self.lookups.append(arguments)
+                found = arguments in ({"phone": phone}, {"fb_id": "social-test"})
+                return SimpleNamespace(ok=True, data={
+                    "found": found, "customer_id": "C-CHANNEL",
+                    "customer": {"customer_id": "C-CHANNEL", "phone": phone},
+                    "sessions": [],
+                })
+
+        with SqliteMemoryStore(":memory:") as store:
+            store.migrate()
+            services = MemoryServices(store=store)
+            crm = CRM()
+            first_client = SalesClient()
+            first = AgentRuntime(first_client, crm_client=crm, memory=services,
+                                 turn_timeout=30)
+            with patch("ecommerce_callcenter_agent.rag.selected.search_rag",
+                       return_value=SearchResult("no_result")), patch(
+                    "ecommerce_callcenter_agent.audio.recognition.LocalRecognizer.transcribe",
+                    side_effect=AssertionError("Text input must not invoke ASR")):
+                response_one = await first.run(AgentRequest(
+                    session_id="hotline-first", turn_id="t1",
+                    message="số điện thoại không một hai ba bốn năm sáu bảy tám chín; ngân sách năm triệu",
+                    channel="hotline", call_date="2026-11-14", identifiers={},
+                ))
+                self.assertEqual(response_one.status, "completed")
+                self.assertEqual(response_one.identity_status, "resolved")
+                self.assertIn({"phone": phone}, crm.lookups)
+                first_state = await first.session_state("hotline-first")
+                self.assertNotIn("không một hai ba bốn", str(first_state))
+                self.assertNotIn(phone, json.dumps(first_client.prompts, ensure_ascii=False))
+                first.close_session(first_state)
+
+                second_client = SalesClient()
+                second = AgentRuntime(second_client, crm_client=crm, memory=services,
+                                      turn_timeout=30)
+                response_two = await second.run(AgentRequest(
+                    session_id="social-second", turn_id="t1", message="sp ko?",
+                    channel="chat_fanpage", call_date="2026-11-15",
+                    identifiers={"fb_id": "social-test"},
+                ))
+            self.assertEqual(response_two.status, "completed")
+            self.assertEqual(second_client.payloads[0]["cleaned_text"], "sản phẩm không?")
+            view = await second.session_state("social-second")
+            self.assertEqual(view["call_brief"]["profile_facts"]["budget_vnd"]["value"],
+                             5000000)

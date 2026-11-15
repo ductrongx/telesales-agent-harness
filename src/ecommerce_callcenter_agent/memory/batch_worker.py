@@ -125,11 +125,11 @@ class BatchWorker:
         return result
 
     def drain(self, *, max_batches: int = 50,
-              now: datetime | None = None) -> list[BatchResult]:
+              now: datetime | None = None, customer_ref: str | None = None) -> list[BatchResult]:
         """Drain until empty or the batch ceiling. Bounded, so a filling queue cannot hang."""
         results = []
         for _ in range(max_batches):
-            result = self.drain_once(now=now)
+            result = self.drain_once(now=now, customer_ref=customer_ref)
             if not result.did_work:
                 break
             results.append(result)
@@ -277,8 +277,21 @@ class BatchWorker:
         kept, marked ``deleted``, until each remote delete is acknowledged -- a row that
         says "this should be gone" is how a failed delete stays visible.
         """
-        memory_ids = self._outbox.forget_customer(customer_ref)
+        refs = self._outbox.refs_for(customer_ref)
+        memory_ids = set(self._outbox.forget_customer(customer_ref))
         removed, failed = 0, []
+        for ref in refs:
+            if ref.mem0_id is not None:
+                continue
+            try:
+                found = self._gateway.reconcile(customer_ref=customer_ref,
+                                                external_key=ref.external_key,
+                                                kind=ref.memory_kind)
+                if found:
+                    memory_ids.add(found)
+            except Exception as error:  # noqa: BLE001 - unknown copies stay visible
+                failed.append({"external_key": ref.external_key,
+                               "error": type(error).__name__})
         for memory_id in memory_ids:
             try:
                 self._gateway.delete_one(mem0_id=memory_id)
@@ -313,6 +326,7 @@ def _parser():
     parser.add_argument("--once", action="store_true", help="one batch, then exit")
     parser.add_argument("--limit", type=int, default=BATCH_SIZE)
     parser.add_argument("--customer", help="drain only this customer_ref")
+    parser.add_argument("--collection", help="semantic collection; match the writer's namespace")
     parser.add_argument("--status", action="store_true",
                         help="print queue counts, lag and stuck jobs, then exit")
     parser.add_argument("--erase", metavar="CUSTOMER_REF",
@@ -345,16 +359,18 @@ def main(argv: list[str] | None = None) -> int:
                               "stuck": outbox.stuck()}, ensure_ascii=False, indent=2))
             return 0
 
-        gateway = _open_gateway()
+        if args.erase:
+            store.erase_customer(args.erase, "trusted worker erasure request")
+        gateway = _open_gateway(args.collection)
         if gateway is None:
             return 3
         worker = BatchWorker(outbox, gateway, batch_size=args.limit)
         if args.erase:
-            print(json.dumps(worker.erase_customer(args.erase),
-                             ensure_ascii=False, indent=2))
-            return 0
+            report = worker.erase_customer(args.erase)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0 if report["complete"] else 1
         results = ([worker.drain_once(customer_ref=args.customer)] if args.once
-                   else worker.drain())
+                   else worker.drain(customer_ref=args.customer))
         summary = {
             "batches": len(results),
             "added": sum(r.added for r in results),
@@ -371,14 +387,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if summary["failed"] or summary["unconfirmed"] else 0
 
 
-def _open_gateway():
+def _open_gateway(collection: str | None = None):
     import sys
-
     from ecommerce_callcenter_agent.memory.mem0_gateway import (
-        LocalMem0Gateway, Mem0Unavailable,
+        Mem0Unavailable, configured_gateway,
     )
     try:
-        return LocalMem0Gateway.open()
+        return configured_gateway(collection)
     except Mem0Unavailable as error:
         print(f"semantic backend unavailable: {error}", file=sys.stderr)
         return None

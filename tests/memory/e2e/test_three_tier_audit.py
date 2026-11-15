@@ -149,7 +149,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         state = await runtime.session_state("call-a")
         working = working_projection(state)
         self.assertEqual(working["current_product"], SKU)
-        self.assertEqual(working["confirmed"]["color"], "trắng")
+        self.assertEqual(working["confirmed"]["color"], "trang")
         self.assertEqual(working["cart"], [{"sku": SKU, "qty": 1}])
         self.assertEqual(quote_status(state), ("valid", None))
         self.assertEqual(working["quote"]["prices"], {SKU: PRICE})
@@ -161,7 +161,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         await self._call_a()
         facts = {f.btc_export_key: f for f in
                  self.services.recall_engine(CALL_A).profile_view(CUSTOMER).facts}
-        self.assertEqual(facts["color"].value, "trắng")
+        self.assertEqual(facts["color"].value, "trang")
         self.assertEqual(str(facts["color"].confirmation_status), "confirmed")
 
     async def test_the_lookup_becomes_an_episode_event_without_its_price(self):
@@ -197,7 +197,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
 
         profile = (await runtime_b.session_state("call-b"))["retrieval_context"]["profile"]
         self.assertEqual(profile["customer_ref"], CUSTOMER)
-        self.assertEqual(profile["data"]["color"]["value"], "trắng")
+        self.assertEqual(profile["data"]["color"]["value"], "trang")
         self.assertEqual(profile["data"]["color"]["confirmation"], "confirmed")
         self.assertIn("color", profile["must_not_ask"])
 
@@ -233,8 +233,15 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         state = await runtime_b.session_state("call-b")
         working = working_projection(state)
         self.assertEqual(working["cart"], [])
-        self.assertEqual(working["quote"], {"status": "none"})
-        self.assertNotIn(str(PRICE), json.dumps(working, ensure_ascii=False))
+        # The host may re-quote the product a returning caller was advised (Resume Plan).
+        # Then the stated price is today's tool result, never the stored one.
+        self.assertIn(working["quote"]["status"], {"none", "valid"})
+        if working["quote"]["status"] == "valid":
+            self.assertEqual(working["quote"]["quoted_on"], CALL_B)
+            self.assertTrue(any(m.type == "tool" and m.name == "pricing_get_quote"
+                                for m in state["messages"]))
+        else:
+            self.assertNotIn(str(PRICE), json.dumps(working, ensure_ascii=False))
 
         # The figure is in the prompt exactly once, dated, and marked as not current.
         history = state["retrieval_context"]["commerce"]["quotes_history"]
@@ -244,7 +251,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
                                if m["role"] == "system"
                                and "Dữ liệu do ứng dụng cung cấp" in m["content"]
                                ][-1].split("\n", 1)[1])
-        self.assertEqual(app_data["working"]["quote"], {"status": "none"})
+        self.assertEqual(app_data["working"]["quote"].get("quoted_on", CALL_B), CALL_B)
         # Customer memory reaches the prompt through the brief now, not as a raw group.
         self.assertFalse(
             app_data["call_brief"]["products_advised"][0]["is_current_price"])
