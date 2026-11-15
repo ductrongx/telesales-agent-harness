@@ -226,7 +226,13 @@ class SurvivalTests(unittest.TestCase):
                                         {"name": "room_area_m2", "value": 25,
                                          "source_turn_id": "t20",
                                          "source_text": "25 mét vuông"}]},
-            "working_slots": {}, "confirmed_slots": {}, "cart": []}
+            "working_slots": {}, "confirmed_slots": {}, "cart": [],
+            # A catalog result, because the cart's sku is a verified identifier rather
+            # than whatever the customer said. This test is about what survives a trim,
+            # so it supplies the evidence instead of asserting an unverified line.
+            "tool_calls": [{"name": "catalog.search", "args": {}, "result": {
+                "items": [{"sku": "SKU-AP-X", "name": "May loc khong khi AirPure X",
+                           "variants": []}], "total": 1}}]}
         return {**turn, **observe_slots(turn)}
 
     def test_a_heavy_trim_does_not_touch_the_working_projection(self):

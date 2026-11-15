@@ -25,7 +25,13 @@ _AFFIRM = re.compile(
 _NEGATED_AFFIRM = re.compile(r"\bkhong (?:phai|dung|co|can)\b")
 _NEGATE = re.compile(r"\b(?:khong|ko|chua|sai|thoi|doi|khac|nham)\b")
 _ASKING = re.compile(r"\b(?:dung khong|phai khong|dung chu|co phai)\b")
-_DIRECTIVE = re.compile(r"\b(?:doi sang|doi qua|doi thanh|lay|chon|chot|dat)\b")
+#: Words that make a mention a choice. The ordering phrases are here because a customer
+#: who says "len don cho chi di" has decided as plainly as one who says "lay cai do" --
+#: and without them that turn produced no cart line, so the order being asked for could
+#: not be placed at all.
+_DIRECTIVE = re.compile(
+    r"\b(?:doi sang|doi qua|doi thanh|lay|chon|chot|dat)\b"
+    r"|\b(?:len|lam|chot|tao)\s+don\b|\bdat\s+(?:hang|mua)\b")
 _AFFIRM_MAX_CHARS = 48
 
 
@@ -226,9 +232,31 @@ def observe_slots(state: dict) -> dict:
                  if "/" not in ref}
     confirmed.update({ref: {"value": slot["value"], "source_turn_id": slot["source_turn_id"]}
                       for ref, slot in slots.items() if slot["status"] == "confirmed"})
+    items = catalog_items(state)
+    # Carried forward, never replaced: this turn's results add to what the session has
+    # already resolved rather than standing in for it.
+    index = {**(state.get("resolved_skus") or {}), **resolution_index(items)}
+    # Also remember the forms the customer actually used. The catalog supplies full
+    # names, and a customer says a shorter one -- "Xiaomi Smart 4 Pro" for "May loc
+    # khong khi Xiaomi Smart 4 Pro". Matching the remembered index exactly is
+    # deliberate, so the shorthand has to be recorded when it resolves or it stops
+    # resolving as soon as the catalog result ages out of the turn.
+    spoken_forms = [entity.get("value") for entity in
+                    (state.get("perception") or {}).get("entities", [])
+                    if entity.get("name") in {"sku", "product_name"}]
+    spoken_forms.append(_current_product(slots))
+    for spoken in spoken_forms:
+        if not isinstance(spoken, str) or not spoken.strip():
+            continue
+        resolved = resolve_sku(spoken, items, index)
+        if resolved is not None:
+            index[normalise(spoken)] = resolved
+    if index != (state.get("resolved_skus") or {}):
+        patch["resolved_skus"] = index
     cart = cart_from_evidence(
         slots, (state.get("perception") or {}).get("entities", []), turn_id,
-        state.get("cart") or [], message)
+        state.get("cart") or [], message, catalog=items, index=index,
+        scope_product=_current_product(slots) or _remembered_product(state))
     named_choices = {
         normalise(entity["value"])
         for entity in (state.get("perception") or {}).get("entities", [])
@@ -255,28 +283,62 @@ def _slot(name: str, scope: str, value: Any, status: str, quote: str, turn_id: s
 
 DEFAULT_QTY = 1
 
-def cart_from_slots(slots: dict) -> list[dict]:
-    """The line the customer has actually chosen, or nothing."""
+def cart_from_slots(slots: dict, catalog: list[dict] | None = None,
+                    index: dict[str, str] | None = None) -> list[dict]:
+    """The line the customer has actually chosen, or nothing.
+
+    The product slot holds the name the customer used, so it is resolved before it can
+    become a cart line -- the cart's ``sku`` is an identifier the order guard matches
+    against a quote, not a label.
+    """
     product = slots.get(PRODUCT_SLOT)
     if product is None or product["status"] != "confirmed" or not product.get("value"):
         return []
-    sku = str(product["value"])
-    qty = slots.get(f"product:{sku}/qty", {}).get("value")
+    spoken = str(product["value"])
+    sku = resolve_sku(spoken, list(catalog or []), index)
+    if sku is None:
+        return []
+    qty = slots.get(f"product:{spoken}/qty", {}).get("value")
     return [{"line_id": f"line-{sku}", "sku": sku,
              "qty": int(qty) if isinstance(qty, int) and qty > 0 else DEFAULT_QTY}]
 
 
 def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
                        previous_cart: list[dict] | None = None,
-                       message: str = "") -> list[dict]:
-    """Preserve a chosen basket until new evidence replaces or extends it."""
+                       message: str = "", catalog: list[dict] | None = None,
+                       scope_product: str | None = None,
+                       index: dict[str, str] | None = None) -> list[dict]:
+    """Preserve a chosen basket until new evidence replaces or extends it.
+
+    ``catalog`` resolves what the customer named to a canonical SKU. Without it a
+    candidate cannot become a cart line at all: this field is what the order guard
+    compares against the quoted basket, and holding a spoken product name here is what
+    made every order look like a basket mismatch. An unresolved or ambiguous product
+    leaves no line, which is the honest state -- we do not know what to order.
+
+    ``scope_product`` is the product already under discussion, for a customer who
+    commits without naming it again ("em len don cho chi di"). It is used only when the
+    turn itself carries a decision, so browsing never fills a basket.
+    """
+    catalog = list(catalog or [])
     decisions = []
     for entity in entities:
-        if entity.get("name") != "sku" or entity.get("source_turn_id") != turn_id:
+        if entity.get("name") not in {"sku", "product_name"}:
             continue
-        sku, quote = entity.get("value"), entity.get("source_text") or ""
-        if isinstance(sku, str) and sku and _is_decision(quote) and sku not in decisions:
-            decisions.append(sku)
+        if entity.get("source_turn_id") != turn_id:
+            continue
+        candidate, quote = entity.get("value"), entity.get("source_text") or ""
+        if not isinstance(candidate, str) or not candidate or not _is_decision(quote):
+            continue
+        resolved = resolve_sku(candidate, catalog, index)
+        if resolved is not None and resolved not in decisions:
+            decisions.append(resolved)
+    if not decisions and not previous_cart and _is_decision(message):
+        # Committing to the product already in hand. Resolved the same way, so a product
+        # we cannot identify still produces no line.
+        resolved = resolve_sku(scope_product, catalog, index)
+        if resolved is not None:
+            decisions.append(resolved)
     previous_cart = list(previous_cart or [])
     if not decisions:
         quantity = next((entity.get("value") for entity in entities
@@ -296,7 +358,7 @@ def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
                 return updated
         if previous_cart:
             return [] if is_rejection(message) else previous_cart
-        return cart_from_slots(slots)
+        return cart_from_slots(slots, catalog, index)
 
     def line_for(sku: str) -> dict:
         qty = slots.get(f"product:{sku}/qty", {}).get("value")
@@ -323,6 +385,143 @@ QUOTE_TOOL = "pricing_get_quote"
 QUOTE_ORDER_TOOL = "pricing_quote_order"
 
 
+def catalog_items(state: dict) -> list[dict]:
+    """Every catalog item this turn has seen, from traces and tool outcomes alike.
+
+    Both are read because the two carry the same results at different stages of a turn,
+    and a resolution that worked only in one of them would depend on where in the loop
+    it was asked.
+    """
+    items: list[dict] = []
+    for trace in state.get("tool_calls") or []:
+        if trace.get("name") != "catalog.search":
+            continue
+        result = trace.get("result")
+        if isinstance(result, dict) and not result.get("error"):
+            items.extend(result.get("items") or [])
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
+        if outcome.get("name") != "catalog_search":
+            continue
+        payload = outcome.get("payload") or {}
+        data = payload.get("data")
+        if payload.get("ok") and isinstance(data, dict):
+            items.extend(data.get("items") or [])
+    items.extend(_tool_verified_skus(state))
+    return [item for item in items if isinstance(item, dict)]
+
+
+#: Commerce tools that answer for a sku by echoing it back on success. A quote or a
+#: stock check that names a sku has validated it as surely as a search listing did.
+_SKU_AUTHORITIES = {"pricing_get_quote", "pricing_quote_order", "inventory_check",
+                    "pricing.get_quote", "pricing.quote_order", "inventory.check"}
+
+
+def _tool_verified_skus(state: dict) -> list[dict]:
+    """Skus a commerce tool has confirmed this turn, as resolution evidence.
+
+    ``catalog.search`` is not the only authority. In the failing run the agent priced
+    the product and then took the order instruction, with no search in that call at
+    all: the quote had already echoed ``SKU-AP-X`` back, so the identifier was verified
+    even though no listing was in hand. Requiring a search result would leave the cart
+    empty for a product the commerce layer had just confirmed.
+
+    Only successful results count, and only the sku a tool itself returned -- never the
+    one that was sent to it, which is the unverified candidate we are trying to check.
+    """
+    found: list[dict] = []
+    seen: set[str] = set()
+
+    def take(value: object) -> None:
+        if isinstance(value, str) and value and value not in seen:
+            seen.add(value)
+            found.append({"sku": value})
+
+    for trace in state.get("tool_calls") or []:
+        if trace.get("name") not in _SKU_AUTHORITIES:
+            continue
+        result = trace.get("result")
+        if not isinstance(result, dict) or result.get("error"):
+            continue
+        take(result.get("sku"))
+        for unit in result.get("units") or []:
+            if isinstance(unit, dict):
+                take(unit.get("sku"))
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
+        if outcome.get("name") not in _SKU_AUTHORITIES:
+            continue
+        payload = outcome.get("payload") or {}
+        data = payload.get("data")
+        if not payload.get("ok") or not isinstance(data, dict):
+            continue
+        take(data.get("sku"))
+        for unit in data.get("units") or []:
+            if isinstance(unit, dict):
+                take(unit.get("sku"))
+    return found
+
+
+def resolution_index(items: list[dict]) -> dict[str, str]:
+    """Every spoken form these results license, mapped to its canonical SKU.
+
+    Built so the mapping can outlive the turn that earned it: the tool traces it comes
+    from are cleared each turn, and a customer who names a product in one turn and
+    commits in a later one must still be resolvable.
+    """
+    index: dict[str, str] = {}
+    for item in items:
+        sku, name = item.get("sku"), item.get("name")
+        if not isinstance(sku, str) or not sku:
+            continue
+        index[normalise(sku)] = sku
+        if isinstance(name, str) and name.strip():
+            index[normalise(name)] = sku
+        for variant in item.get("variants") or []:
+            if isinstance(variant, dict) and isinstance(variant.get("variant_sku"), str):
+                index[normalise(variant["variant_sku"])] = variant["variant_sku"]
+    return index
+
+
+def resolve_sku(candidate: object, items: list[dict],
+                index: dict[str, str] | None = None) -> str | None:
+    """One canonical catalog SKU for what the customer named, or None.
+
+    What perception calls ``sku`` is a *candidate*, not an identifier: it carries
+    whatever the customer said -- "Xiaomi 4 Pro", "AirPure X", "may loc khong khi xiao
+    mi bon pro". The cart used to store that string in its ``sku`` field, so the order
+    guard compared "Xiaomi 4 Pro" against the resolved ``SKU-XM-4P`` the agent
+    submitted and refused every order as a basket mismatch. A candidate that looks like
+    a real SKU is still only a candidate; it is matched against the catalog like any
+    other.
+
+    None when nothing matches and None when several do. Guessing between two variants
+    is how a customer ends up ordered the wrong thing, and an unresolved product is a
+    reason to ask rather than to assume.
+    """
+    if not isinstance(candidate, str) or not candidate.strip():
+        return None
+    wanted = normalise(candidate)
+    # What an earlier turn already resolved. Exact only: a remembered mapping is a
+    # decision already taken, and widening it to suffixes here would let one session's
+    # shorthand resolve a different product later in the call.
+    if index and wanted in index:
+        return index[wanted]
+    matches = set()
+    for item in items:
+        sku, name = item.get("sku"), item.get("name")
+        if isinstance(sku, str) and normalise(sku) == wanted:
+            matches.add(sku)
+        elif isinstance(name, str) and isinstance(sku, str) and (
+                normalise(name) == wanted or normalise(name).endswith(" " + wanted)):
+            matches.add(sku)
+        for variant in item.get("variants") or []:
+            if not isinstance(variant, dict):
+                continue
+            variant_sku = variant.get("variant_sku")
+            if isinstance(variant_sku, str) and normalise(variant_sku) == wanted:
+                matches.add(variant_sku)
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
 def _named_choice_cart(state: dict) -> list[dict]:
     """Resolve a spoken product name through one unambiguous whole-name catalog match."""
     turn_id = state.get("turn_id")
@@ -336,31 +535,16 @@ def _named_choice_cart(state: dict) -> list[dict]:
                 chosen.append(name)
     if not chosen:
         return []
-    catalog_items = []
-    for trace in state.get("tool_calls") or []:
-        if trace.get("name") != "catalog.search":
-            continue
-        result = trace.get("result")
-        if isinstance(result, dict) and not result.get("error"):
-            catalog_items.extend(result.get("items") or [])
-    for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
-        if outcome.get("name") != "catalog_search":
-            continue
-        payload = outcome.get("payload") or {}
-        data = payload.get("data")
-        if payload.get("ok") and isinstance(data, dict):
-            catalog_items.extend(data.get("items") or [])
+    items = catalog_items(state)
+    index = {**(state.get("resolved_skus") or {}), **resolution_index(items)}
     cart = []
     for choice in chosen:
-        wanted = normalise(choice)
-        matches = {item["sku"] for item in catalog_items if isinstance(item, dict)
-                   and isinstance(item.get("name"), str)
-                   and isinstance(item.get("sku"), str)
-                   and (normalise(item["name"]) == wanted
-                        or normalise(item["name"]).endswith(" " + wanted))}
-        if len(matches) != 1:
+        # The same resolver the cart uses, so the two projections cannot disagree about
+        # what the customer chose -- which is exactly how one of them ended up holding a
+        # product name while the other held a SKU.
+        sku = resolve_sku(choice, items, index)
+        if sku is None:
             return []
-        sku = next(iter(matches))
         quantity = DEFAULT_QTY
         for entity in (state.get("perception") or {}).get("entities", []):
             evidence = normalise(entity.get("source_text") or "")
@@ -395,7 +579,16 @@ def capture_quote(state: dict) -> dict:
     if not isinstance(on, str) or not on:
         return {"quote_snapshot": None} if named_request else {}
     existing_cart = list(state.get("cart") or [])
-    cart = named_cart or existing_cart
+    # The cart as it will be once this turn's results are settled, not as it was before
+    # them. observe_slots builds the cart at the start of a turn, before any tool has
+    # run, so a product whose SKU only became resolvable from this turn's catalog or
+    # pricing result is still missing from state["cart"] here. Snapshotting the stale
+    # empty cart made the quote read "cart_changed" the moment resolution caught up --
+    # the customer had changed nothing.
+    items = catalog_items(state)
+    index = {**(state.get("resolved_skus") or {}), **resolution_index(items)}
+    settled_cart = cart_from_slots(state.get("working_slots") or {}, items, index)
+    cart = named_cart or existing_cart or settled_cart
     if not cart and name == QUOTE_ORDER_TOOL:
         return {"quote_snapshot": None} if named_request else {}
     expected_skus: Counter = Counter()

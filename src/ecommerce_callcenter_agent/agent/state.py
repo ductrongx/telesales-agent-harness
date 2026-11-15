@@ -199,6 +199,15 @@ class AgentState(TypedDict):
     profile_update: ProfileUpdate | None
     cart: list[CartLine]
     quote_snapshot: QuoteSnapshot | None
+    #: Spoken product forms this session has resolved to a canonical catalog SKU, kept
+    #: across turns because the evidence is not. ``tool_calls`` holds only the current
+    #: turn, so a customer who names a product in one turn and commits in a later one
+    #: would otherwise have nothing left to resolve against -- and an unresolved product
+    #: cannot become a cart line, which is how an order ends up refused for a product
+    #: the catalog had already confirmed. Public catalog facts, not customer data, but
+    #: the keys are things the customer said, so it is cleared with the rest of the
+    #: private context when the caller changes.
+    resolved_skus: dict[str, str]
     tool_calls: list[ToolCall]
     # Tool attempts a guard refused, which never reach ``tool_calls`` because they have no
     # trace. Runtime diagnostics, not customer memory: never projected into a prompt, and

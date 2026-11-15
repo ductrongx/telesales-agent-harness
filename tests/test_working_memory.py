@@ -22,7 +22,21 @@ def entity(name, value, turn_id, source_text):
             "source_text": source_text}
 
 
-def state(turn_id, *, said="", entities=(), slots=None, agent_said=None, confirmed=None):
+#: Catalog listings these tests resolve against. The cart's ``sku`` is an identifier
+#: the order guard matches against a quote, so a spoken value only becomes a line once
+#: an authoritative source has confirmed it -- a string that merely looks like a SKU is
+#: still a candidate. Before that rule the cart stored whatever the customer said, and
+#: every order was refused as a basket mismatch against the resolved SKU submitted.
+CATALOG = [
+    {"sku": "SKU-AP-X", "name": "Máy lọc không khí AirPure X", "variants": []},
+    {"sku": "SKU-AP-Y", "name": "Máy lọc không khí AirPure Y", "variants": []},
+    {"sku": "SKU-A", "name": "Sản phẩm A", "variants": []},
+    {"sku": "SKU-B", "name": "Sản phẩm B", "variants": []},
+]
+
+
+def state(turn_id, *, said="", entities=(), slots=None, agent_said=None, confirmed=None,
+          catalog=()):
     """A state slice carrying only what working memory reads."""
     messages = []
     if agent_said is not None:
@@ -30,11 +44,14 @@ def state(turn_id, *, said="", entities=(), slots=None, agent_said=None, confirm
                                   additional_kwargs={"turn_id": "t-prev"}))
     if said:
         messages.append(HumanMessage(content=said, additional_kwargs={"turn_id": turn_id}))
+    listings = list(catalog)
     return {
         "turn_id": turn_id, "messages": messages,
         "perception": {"intent": "x", "entities": list(entities), "uncertainties": []},
         "working_slots": dict(slots or {}),
         "confirmed_slots": dict(confirmed or {}),
+        "tool_calls": [{"name": "catalog.search", "args": {},
+                        "result": {"items": list(listings), "total": len(listings)}}],
     }
 
 
@@ -306,7 +323,9 @@ def chose(sku, turn_id="t1", qty=None):
     if qty is not None:
         entities.append(entity("qty", qty, turn_id, f"lấy {qty} cái"))
     said = f"Chị lấy {sku}" + (f", {qty} cái nhé." if qty is not None else " nhé.")
-    return state(turn_id, said=said, entities=entities)
+    # Catalog evidence, because the cart's sku is a verified identifier: a value the
+    # customer spoke only becomes a line once an authoritative source confirms it.
+    return state(turn_id, said=said, entities=entities, catalog=CATALOG)
 
 
 def quoted(sku, price, on, *, call_date=None, ok=True, cart=None, error=None, call_id="c1"):
@@ -353,7 +372,8 @@ class CartTests(unittest.TestCase):
         first = apply(chose("SKU-AP-X"), observe_slots(chose("SKU-AP-X")))
         second = state("t2", said="Thôi chị lấy SKU-AP-Y.",
                        slots=first["working_slots"], confirmed=first["confirmed_slots"],
-                       entities=[entity("sku", "SKU-AP-Y", "t2", "lấy SKU-AP-Y")])
+                       entities=[entity("sku", "SKU-AP-Y", "t2", "lấy SKU-AP-Y")],
+                       catalog=CATALOG)
         cart = observe_slots(second)["cart"]
         self.assertEqual([line["sku"] for line in cart], ["SKU-AP-Y"])
 
@@ -361,7 +381,8 @@ class CartTests(unittest.TestCase):
     def test_a_multi_product_cart_survives_an_acknowledgement_turn(self):
         first = state("t1", said="Chị lấy SKU-A và SKU-B.",
                       entities=[entity("sku", "SKU-A", "t1", "lấy SKU-A"),
-                                entity("sku", "SKU-B", "t1", "lấy SKU-B")])
+                                entity("sku", "SKU-B", "t1", "lấy SKU-B")],
+                      catalog=CATALOG)
         patch = observe_slots(first)
         followup = state("t2", said="Dạ đúng rồi.", slots=patch["working_slots"],
                          confirmed=patch["confirmed_slots"])
@@ -374,7 +395,8 @@ class CartTests(unittest.TestCase):
                                 "value": "SKU-A", "status": "confirmed",
                                 "evidence": ["lấy SKU-A"], "source_turn_id": "t1"}}
         followup = state("t2", said="Chị lấy thêm SKU-B.", slots=slots,
-                         entities=[entity("sku", "SKU-B", "t2", "lấy thêm SKU-B")])
+                         entities=[entity("sku", "SKU-B", "t2", "lấy thêm SKU-B")],
+                         catalog=CATALOG)
         followup["cart"] = cart
         patch = observe_slots(followup)
         self.assertEqual([line["sku"] for line in patch["cart"]], ["SKU-A", "SKU-B"])
@@ -699,9 +721,13 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         # Scope keys and evidence quotes stay in state. The model gets names and values,
         # which is what it needs in order not to re-ask, and nothing it could cite as proof
         # of a confirmation it never received.
-        # "lấy máy X" is a decision, so the product is in the cart -- but no tool has priced
-        # it, so there is no figure the agent may state.
-        self.assertEqual(working["cart"], [{"sku": "SKU-AP-X", "qty": 1}])
+        # "lấy máy X" is a decision and the product named is in scope -- but no commerce
+        # tool has run this turn, so nothing has confirmed that "SKU-AP-X" names a real
+        # catalog entry. The cart's sku is the identifier the order guard matches against
+        # a quote, so an unverified candidate must not become a line: the cart stays
+        # empty until a catalog, pricing or inventory result answers for it. A string
+        # that merely looks like a SKU is still only what the customer said.
+        self.assertEqual(working["cart"], [])
         self.assertEqual(working["quote"], {"status": "none"})
         flat = repr(working)
         self.assertNotIn("product:SKU-AP-X/color", flat)
