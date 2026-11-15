@@ -23,6 +23,7 @@ import unittest
 from datetime import date
 
 from ecommerce_callcenter_agent.agent.memory import ambiguous_keys, candidates_for_turn
+from ecommerce_callcenter_agent.memory.models import ConfirmationStatus
 from ecommerce_callcenter_agent.memory.sources import TurnSource
 
 SESSION = "EXT:call_2"
@@ -109,17 +110,40 @@ class RejectedValueTests(unittest.TestCase):
 
 class QuestionTests(unittest.TestCase):
     def test_asking_about_a_colour_is_not_choosing_it(self):
+        """Captured, but only as something stated -- never as a confirmation.
+
+        Dropping it was the first attempt and it was wrong. Customers here routinely
+        state a requirement as a question: "con size 39 mau den khong?", "phong 35m2 thi
+        dung may nao?". That discarded 13 of 31 entities across the official scenarios,
+        and carry-over fell while the agent re-asked what capture had thrown away.
+        """
         candidates = candidates_for_turn(
             state(entity("color", WHITE, ASKED_WHITE)), source())
 
-        self.assertEqual(colours(candidates), [])
+        self.assertEqual(colours(candidates), [WHITE])
+        colour = [c for c in candidates if c.canonical_key == "need.color"][0]
+        self.assertEqual(colour.proposed_confirmation, ConfirmationStatus.STATED)
 
-    def test_asking_to_see_a_colour_is_not_choosing_it(self):
+    def test_asking_to_see_a_colour_is_captured_but_confirms_nothing(self):
         candidates = candidates_for_turn(
             state(entity("color", WHITE,
                          "cho anh xem màu trắng đi em?")), source())
 
-        self.assertEqual(colours(candidates), [])
+        colour = [c for c in candidates if c.canonical_key == "need.color"][0]
+        self.assertEqual(colour.proposed_confirmation, ConfirmationStatus.STATED)
+
+    def test_a_question_cannot_overwrite_a_confirmed_value(self):
+        """Where the review's "no supersede" actually has to hold.
+
+        Not at capture -- at the reconciler, which refuses a stated value against a
+        fresh confirmed one unless the turn explicitly retracted it. A question
+        retracts nothing.
+        """
+        candidates = candidates_for_turn(
+            state(entity("color", WHITE, ASKED_WHITE)), source())
+
+        colour = [c for c in candidates if c.canonical_key == "need.color"][0]
+        self.assertEqual((colour.payload or {}).get("retracts"), [])
 
 
 class AmbiguityTests(unittest.TestCase):

@@ -76,7 +76,14 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
         spec = keys.spec_for_entity(name)
         if spec is None:
             continue
-        if not is_choice(entity_polarity(entity)):
+        # Only a rejection is blocked here. A questioned value is still an observation
+        # of what the customer wants -- in this domain they routinely state a
+        # requirement as a question ("phong 35m2 thi dung may nao?", "con size 39 mau
+        # den khong?") -- and dropping those discarded 13 of 31 entities on the official
+        # scenarios, which showed up as carry-over collapsing and the agent re-asking
+        # what it had thrown away. It is admitted as `stated`, so it still cannot
+        # confirm anything or overwrite a confirmed value; that gate is elsewhere.
+        if entity_polarity(entity) == RETRACT:
             continue
         value = getattr(entity, "value", None)
         identity = candidate_identity(
