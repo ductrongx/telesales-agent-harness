@@ -177,6 +177,62 @@ def _with_evidence(slot: dict, fragment: str) -> list[str]:
     return [*existing, quote][-MAX_EVIDENCE:]
 
 
+def _chosen_attributes(slots: dict) -> dict[str, object]:
+    """The size and colour this session has settled on, whatever product they hang off.
+
+    Read across scopes rather than from one product's prefix: the slot scope is keyed by
+    the name the customer used, and the same session can refer to a product more than
+    one way. A confirmed value wins over a merely stated one.
+    """
+    chosen: dict[str, object] = {}
+    for name in ("size", "color", "variant_sku"):
+        candidates = [slot for ref, slot in slots.items()
+                      if slot.get("name") == name and slot.get("value") is not None]
+        if not candidates:
+            continue
+        preferred = next((slot for slot in candidates if slot.get("status") == "confirmed"),
+                         candidates[-1])
+        chosen[name] = preferred["value"]
+    return chosen
+
+
+def resolve_variant(sku: str, slots: dict, items: list[dict]) -> str | None:
+    """The variant the customer actually chose, for a product that has variants.
+
+    An order for a product with variants is placed on a variant: BTC expects
+    ``SKU-SN-CAS-40-DEN``, not the parent ``SKU-SN-CAS``. The cart used to hold the
+    parent, so the submitted variant line never matched the quoted basket.
+
+    ``None`` when the attributes do not pin exactly one. Two candidate variants is a
+    question for the customer, not a coin toss, and a parent SKU standing in for a
+    variant would be an order for something nobody chose.
+    """
+    item = next((entry for entry in items
+                 if isinstance(entry.get("sku"), str) and entry["sku"] == sku), None)
+    if item is None:
+        # Already a variant, or a product this turn has no listing for. Either way there
+        # is nothing to narrow, and the sku we were given stands.
+        return sku
+    variants = [variant for variant in item.get("variants") or []
+                if isinstance(variant, dict) and isinstance(variant.get("variant_sku"), str)]
+    if not variants:
+        return sku
+    chosen = _chosen_attributes(slots)
+    named = chosen.get("variant_sku")
+    if isinstance(named, str):
+        exact = [v for v in variants if v["variant_sku"] == named]
+        if len(exact) == 1:
+            return exact[0]["variant_sku"]
+    matching = variants
+    for field in ("size", "color"):
+        wanted = chosen.get(field)
+        if wanted is None:
+            continue
+        matching = [v for v in matching
+                    if normalise(str(v.get(field))) == normalise(str(wanted))]
+    return matching[0]["variant_sku"] if len(matching) == 1 else None
+
+
 def _quoted_product(state: dict) -> str | None:
     """The single product this call has a live quote for, if there is exactly one.
 
@@ -322,6 +378,9 @@ def cart_from_slots(slots: dict, catalog: list[dict] | None = None,
     sku = resolve_sku(spoken, list(catalog or []), index)
     if sku is None:
         return []
+    sku = resolve_variant(sku, slots, list(catalog or []))
+    if sku is None:
+        return []
     qty = slots.get(f"product:{spoken}/qty", {}).get("value")
     return [{"line_id": f"line-{sku}", "sku": sku,
              "qty": int(qty) if isinstance(qty, int) and qty > 0 else DEFAULT_QTY}]
@@ -355,12 +414,16 @@ def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
         if not isinstance(candidate, str) or not candidate or not _is_decision(quote):
             continue
         resolved = resolve_sku(candidate, catalog, index)
+        if resolved is not None:
+            resolved = resolve_variant(resolved, slots, catalog)
         if resolved is not None and resolved not in decisions:
             decisions.append(resolved)
     if not decisions and not previous_cart and _is_decision(message):
         # Committing to the product already in hand. Resolved the same way, so a product
         # we cannot identify still produces no line.
         resolved = resolve_sku(scope_product, catalog, index)
+        if resolved is not None:
+            resolved = resolve_variant(resolved, slots, catalog)
         if resolved is not None:
             decisions.append(resolved)
     previous_cart = list(previous_cart or [])

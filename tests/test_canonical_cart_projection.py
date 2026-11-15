@@ -114,6 +114,73 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(cart_of(observe_slots(before), before), [])
 
 
+class VariantTests(unittest.TestCase):
+    """A product with variants is ordered by variant, so the cart holds one.
+
+    BTC expects ``SKU-SN-CAS-40-DEN``, not the parent ``SKU-SN-CAS``. The cart held the
+    parent, so the variant line the agent submitted never matched the quoted basket and
+    the order was refused with ``cart_changed``.
+    """
+
+    def _slots(self, spoken, **attrs):
+        slots = product_slot(spoken)
+        for name, value in attrs.items():
+            slots[f"product:{spoken}/{name}"] = {
+                "name": name, "scope": f"product:{spoken}", "value": value,
+                "status": "confirmed", "evidence": [], "source_turn_id": "t0"}
+        return slots
+
+    def test_size_and_colour_pin_the_variant(self):
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=self._slots("Giày sneaker Urban Classic",
+                                         size=38, color="trắng"))
+
+        cart = cart_of(observe_slots(before), before)
+
+        self.assertEqual([line["sku"] for line in cart], ["SKU-SN-CAS-38-TRANG"])
+
+    def test_an_accented_colour_matches_the_unaccented_catalog_value(self):
+        """The catalog stores "xam"; the customer says "xám"."""
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=self._slots("Giày sneaker Urban Classic",
+                                         size=38, color="xám"))
+
+        cart = cart_of(observe_slots(before), before)
+
+        self.assertEqual([line["sku"] for line in cart], ["SKU-SN-CAS-38-XAM"])
+
+    def test_a_colour_alone_that_leaves_two_variants_commits_nothing(self):
+        """Size 38 comes in two colours here, so colour alone is not a choice."""
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=self._slots("Giày sneaker Urban Classic", size=38))
+
+        self.assertEqual(cart_of(observe_slots(before), before), [])
+
+    def test_no_attributes_at_all_commits_nothing(self):
+        """The parent SKU must never stand in for a variant nobody chose."""
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=self._slots("Giày sneaker Urban Classic"))
+
+        self.assertEqual(cart_of(observe_slots(before), before), [])
+
+    def test_a_product_without_variants_needs_no_narrowing(self):
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=self._slots("Máy lọc không khí Xiaomi Smart 4 Pro"))
+
+        cart = cart_of(observe_slots(before), before)
+
+        self.assertEqual([line["sku"] for line in cart], ["SKU-XM-4P"])
+
+    def test_a_variant_named_outright_is_used_as_given(self):
+        before = state(said="Anh lấy SKU-SN-CAS-38-XAM.",
+                       entities=[entity("sku", "SKU-SN-CAS-38-XAM",
+                                        "lấy SKU-SN-CAS-38-XAM")])
+
+        cart = cart_of(observe_slots(before), before)
+
+        self.assertEqual([line["sku"] for line in cart], ["SKU-SN-CAS-38-XAM"])
+
+
 class IntentTests(unittest.TestCase):
     """Resolution is not permission. A resolved product is not a basket."""
 
