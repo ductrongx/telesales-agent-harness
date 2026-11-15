@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Mapping
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -100,6 +101,45 @@ def _current_product(slots: dict) -> str | None:
     return str(slot["value"]) if slot and slot.get("value") else None
 
 
+#: Export keys under which a recalled product may be found, most specific first.
+_REMEMBERED_PRODUCT_KEYS = ("product_advised", "sku")
+
+
+def _remembered_product(state: Mapping) -> str | None:
+    """The product this caller was last advised on, when this call has not named one.
+
+    Product-scoped slots need a product, and on a call-back the customer refers to it
+    rather than naming it: "đôi sneaker hôm trước". Without this, ``_slot_ref`` returns
+    None, the slot is dropped silently, and a stated change of mind can never reach the
+    confirmation that would let it supersede a confirmed fact.
+
+    Read from ``retrieval_context`` and not from ``call_brief``: the brief is shed to fit
+    a token budget, so taking the product from there would make capture depend on how
+    long the call had been -- the same bug, reappearing only under pressure.
+
+    Private data, so it carries the same two checks the brief applies: identity must be
+    resolved, and the fact must belong to this caller and still be active.
+    """
+    identity = state.get("identity") or {}
+    customer_ref = identity.get("customer_ref")
+    if identity.get("status") != "resolved" or not customer_ref:
+        return None
+    data = ((state.get("retrieval_context") or {}).get("profile") or {}).get("data") or {}
+    for key in _REMEMBERED_PRODUCT_KEYS:
+        record = data.get(key)
+        if isinstance(record, Mapping):
+            if record.get("customer_ref") not in (None, customer_ref):
+                continue
+            if record.get("lifecycle_status") not in (None, "active"):
+                continue
+            value = record.get("value")
+        else:
+            value = record
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
 def _previous_agent_question(state: dict) -> str | None:
     """The last thing the agent said before this turn, if it was a closed question."""
     turn_id = state.get("turn_id")
@@ -166,7 +206,9 @@ def observe_slots(state: dict) -> dict:
                 "product", SESSION_SCOPE, value,
                 "confirmed" if _is_decision(quote) else "stated", quote, turn_id)
             continue
-        ref = _slot_ref(name, _current_product(slots))
+        # Memory is the fallback, never an override: a product named in this session
+        # wins, because the live call is the truth and the recall may be days old.
+        ref = _slot_ref(name, _current_product(slots) or _remembered_product(state))
         if ref is None:
             continue
         previous = slots.get(ref)
