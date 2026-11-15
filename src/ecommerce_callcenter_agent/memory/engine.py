@@ -78,6 +78,21 @@ class TurnWriteResult:
                      if not outcome.committed and not outcome.deferred)
 
 
+#: Reconciler outcomes that lose information and so are worth a row. NO_OP is not
+#: among them: a restatement of a value already stored loses nothing, and auditing it
+#: would turn the refusal table into a second ledger of every turn.
+_AUDITED_REFUSALS = frozenset({WriteOp.DEFER, WriteOp.REJECT})
+
+
+def _refusal_audit_id(candidate: MemoryCandidate, reason: str) -> str:
+    """Stable per candidate and reason, so a customer who repeats themselves across
+    calls stays one open question rather than a row per attempt."""
+    import hashlib
+
+    material = f"{candidate.candidate_id}|{reason}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
+
+
 class WriteEngine:
     """Runs L1..L5 for a turn's candidates."""
 
@@ -216,8 +231,29 @@ class WriteEngine:
             operation_id=operation_id,
             evidence=self._evidence_for(candidate, source),
             btc_call_ref=source.btc_call_ref)
+        # A reconciler refusal is as much a "this did not become a fact" as an
+        # admission one, and admission_audit is where that is recorded. Without this
+        # the only trace was a per-session pending_items entry, so once the call ended
+        # a dropped value and a value never heard were indistinguishable -- which is
+        # how a missing supersede sent an investigation to perception first.
+        if decision.op in _AUDITED_REFUSALS:
+            self._audit_refusal(candidate, decision)
         return CandidateOutcome(candidate.candidate_id, admitted, decision,
                                 self.profile.apply(decision))
+
+    def _audit_refusal(self, candidate: MemoryCandidate,
+                       decision: ProfileDecision) -> None:
+        """Record that this candidate was not written, and why. Never the value.
+
+        Same rule as an admission refusal: the reason is auditable, the content that
+        caused it is not, because this table is read by people diagnosing runs.
+        """
+        self._store.record_admission(
+            _refusal_audit_id(candidate, decision.reason_code or str(decision.op)),
+            candidate.candidate_id, str(decision.op), decision.reason_code,
+            business_session_ref=candidate.provenance.source_session_ref,
+            source_turn_ref=candidate.provenance.source_turn_ref,
+            canonical_key=candidate.canonical_key)
 
     def _write_quote(self, candidate: MemoryCandidate, admitted: AdmissionResult,
                      episode: Episode | None, source: TurnSource,

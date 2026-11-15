@@ -619,6 +619,28 @@ def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
     return episode
 
 
+#: What to ask, per reason the write was put off. The agent reads ``question`` and
+#: asks it, so a reason code here reaches the customer verbatim -- which is what used
+#: to happen, and why a deferred change of mind was never resolved into a write.
+_DEFERRAL_QUESTIONS = {
+    "conflict_with_confirmed":
+        "Khách đã đổi ý so với lựa chọn đã chốt trước đó. Xác nhận lại lựa chọn mới?",
+    "unverified_subject":
+        "Chưa xác minh được khách. Xác nhận lại thông tin định danh?",
+    "needs_confirmation":
+        "Thông tin này cần khách xác nhận trước khi lưu. Xác nhận lại?",
+}
+
+#: Deliberately not the reason code: an unmapped reason must still produce a sentence
+#: a customer can answer, because the fallback is what a new reason code lands on.
+_DEFAULT_DEFERRAL_QUESTION = "Cần xác nhận lại thông tin này với khách?"
+
+
+def _question_for(reason_code: str | None) -> str:
+    """A question the agent can actually ask, for a write that was put off."""
+    return _DEFERRAL_QUESTIONS.get(reason_code or "", _DEFAULT_DEFERRAL_QUESTION)
+
+
 def _patch_from(result: TurnWriteResult, state: dict) -> dict:
     """Carry deferred candidates into pending_items and clear a settled update."""
     patch: dict[str, Any] = {}
@@ -626,7 +648,7 @@ def _patch_from(result: TurnWriteResult, state: dict) -> dict:
         "id": outcome.candidate_id,
         "kind": "memory_deferred",
         "subject_ref": outcome.admission.customer_ref or "unverified",
-        "question": outcome.reason_code or "cần xác nhận lại",
+        "question": _question_for(outcome.reason_code),
         "proposed_value": None,
         "source_turn_id": state["turn_id"],
     } for outcome in result.deferred]
