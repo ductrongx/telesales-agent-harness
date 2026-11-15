@@ -295,6 +295,30 @@ class PersistenceTests(unittest.TestCase):
                          "SKU-XM-4P")
 
 
+class ReplayTests(unittest.TestCase):
+    """Re-deciding the same turn must not add the line twice."""
+
+    def test_the_same_turn_applied_twice_leaves_one_line(self):
+        before = state(said="Anh lấy Xiaomi Smart 4 Pro nhé.",
+                       entities=[entity("sku", "Xiaomi Smart 4 Pro",
+                                        "lấy Xiaomi Smart 4 Pro")])
+        once = {**before, **observe_slots(before)}
+
+        twice = {**once, **observe_slots(once)}
+
+        self.assertEqual([line["sku"] for line in twice["cart"]], ["SKU-XM-4P"])
+        self.assertEqual(twice["cart"][0]["qty"], 1)
+
+    def test_an_ordering_instruction_repeated_leaves_one_line(self):
+        before = state(said="Ừ em lên đơn cho chị đi.",
+                       slots=product_slot("Máy lọc không khí Xiaomi Smart 4 Pro"))
+        once = {**before, **observe_slots(before)}
+
+        twice = {**once, **observe_slots(once)}
+
+        self.assertEqual([line["sku"] for line in twice["cart"]], ["SKU-XM-4P"])
+
+
 class GuardIsNotWeakenedTests(unittest.TestCase):
     """The data was wrong, so the data was fixed. The check still refuses."""
 
