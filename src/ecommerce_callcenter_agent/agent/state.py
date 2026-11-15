@@ -208,6 +208,13 @@ class AgentState(TypedDict):
     #: the keys are things the customer said, so it is cleared with the rest of the
     #: private context when the caller changes.
     resolved_skus: dict[str, str]
+    #: Catalog rows this session has seen, reduced to what resolution needs: the sku,
+    #: the name, and each variant with its size and colour. Kept for the same reason as
+    #: ``resolved_skus`` -- the tool results they come from do not survive the turn --
+    #: and kept *as well*, because a name-to-sku map cannot say whether a sku is a
+    #: parent with variants or a thing that can be ordered. Without that distinction a
+    #: parent silently stood in for a variant nobody chose.
+    known_products: list[dict]
     tool_calls: list[ToolCall]
     # Tool attempts a guard refused, which never reach ``tool_calls`` because they have no
     # trace. Runtime diagnostics, not customer memory: never projected into a prompt, and

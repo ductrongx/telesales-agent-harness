@@ -1,7 +1,8 @@
 """Working nodes — what this turn said, and what commerce actually answered."""
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.working import (
-    capture_quote, cart_from_slots, catalog_items, observe_slots, resolution_index,
+    capture_quote, cart_from_slots, catalog_items, observe_slots, product_rows,
+    resolution_index,
 )
 
 
@@ -29,6 +30,9 @@ async def quote_node(state: AgentState) -> dict:
     index = {**(state.get("resolved_skus") or {}), **resolution_index(items)}
     if index != (state.get("resolved_skus") or {}):
         patch["resolved_skus"] = index
+    rows = product_rows(items)
+    if rows != (state.get("known_products") or []):
+        patch["known_products"] = rows
     # The cart is settled here as well, for the same reason the index is: it was built
     # before any tool ran, so a line whose SKU only became resolvable from this turn's
     # results is missing from it. Leaving that lag in place put the quote's cart and the

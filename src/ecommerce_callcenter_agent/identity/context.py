@@ -37,7 +37,7 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         "quote_snapshot": None, "cart": [],
         # Catalog mappings are public facts, but their keys are things this caller
         # said, so they go with the rest of the private context.
-        "resolved_skus": {},
+        "resolved_skus": {}, "known_products": [],
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
                      if m.id and m.id not in keep_ids],

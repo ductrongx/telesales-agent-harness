@@ -210,8 +210,11 @@ def resolve_variant(sku: str, slots: dict, items: list[dict]) -> str | None:
     item = next((entry for entry in items
                  if isinstance(entry.get("sku"), str) and entry["sku"] == sku), None)
     if item is None:
-        # Already a variant, or a product this turn has no listing for. Either way there
-        # is nothing to narrow, and the sku we were given stands.
+        # No row for this sku, which means it is not a parent we know of -- a variant
+        # sku, or a product nothing has listed. Either way there is nothing to narrow.
+        # This is only safe because the rows persist: when they did not, a parent whose
+        # listing had aged out of the turn looked exactly like a variant and was ordered
+        # as one.
         return sku
     variants = [variant for variant in item.get("variants") or []
                 if isinstance(variant, dict) and isinstance(variant.get("variant_sku"), str)]
@@ -494,7 +497,33 @@ def catalog_items(state: dict) -> list[dict]:
         if payload.get("ok") and isinstance(data, dict):
             items.extend(data.get("items") or [])
     items.extend(_tool_verified_skus(state))
-    return [item for item in items if isinstance(item, dict)]
+    items.extend(state.get("known_products") or [])
+    merged: dict[str, dict] = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("sku"), str):
+            continue
+        # A richer row wins: a sku echoed by a pricing tool carries no variants, and must
+        # not displace the catalog listing that does.
+        current = merged.get(item["sku"])
+        if current is None or len(item.get("variants") or []) > len(current.get("variants") or []):
+            merged[item["sku"]] = item
+    return list(merged.values())
+
+
+def product_rows(items: list[dict]) -> list[dict]:
+    """Catalog rows reduced to the fields resolution needs, for keeping across turns."""
+    rows = []
+    for item in items:
+        if not isinstance(item.get("sku"), str):
+            continue
+        rows.append({
+            "sku": item["sku"], "name": item.get("name"),
+            "variants": [{"variant_sku": v.get("variant_sku"), "size": v.get("size"),
+                          "color": v.get("color")}
+                         for v in item.get("variants") or []
+                         if isinstance(v, dict) and isinstance(v.get("variant_sku"), str)],
+        })
+    return rows
 
 
 #: Commerce tools that answer for a sku by echoing it back on success. A quote or a

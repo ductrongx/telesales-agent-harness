@@ -171,6 +171,37 @@ class VariantTests(unittest.TestCase):
 
         self.assertEqual([line["sku"] for line in cart], ["SKU-XM-4P"])
 
+    def test_a_parent_stays_distinguishable_after_its_listing_ages_out(self):
+        """The bug this persistence exists for.
+
+        With only a name-to-sku map kept, a parent whose catalog row had aged out of the
+        turn looked exactly like a variant sku -- nothing left to narrow -- so the cart
+        took the parent and the order was refused against the variant line submitted.
+        The rows are kept too, so the parent is still recognisable as one.
+        """
+        from ecommerce_callcenter_agent.agent.working import product_rows
+
+        before = state(said="Ừ em lên đơn cho chị đi.", catalog=[],
+                       slots=self._slots("Giày sneaker Urban Classic"))
+        before["resolved_skus"] = resolution_index([SNEAKER])
+        before["known_products"] = product_rows([SNEAKER])
+
+        # No attributes, so no variant is pinned -- and the parent must not stand in.
+        self.assertEqual(cart_of(observe_slots(before), before), [])
+
+    def test_the_variant_resolves_from_kept_rows_without_fresh_evidence(self):
+        from ecommerce_callcenter_agent.agent.working import product_rows
+
+        before = state(said="Ừ em lên đơn cho chị đi.", catalog=[],
+                       slots=self._slots("Giày sneaker Urban Classic",
+                                         size=38, color="xám"))
+        before["resolved_skus"] = resolution_index([SNEAKER])
+        before["known_products"] = product_rows([SNEAKER])
+
+        cart = cart_of(observe_slots(before), before)
+
+        self.assertEqual([line["sku"] for line in cart], ["SKU-SN-CAS-38-XAM"])
+
     def test_a_variant_named_outright_is_used_as_given(self):
         before = state(said="Anh lấy SKU-SN-CAS-38-XAM.",
                        entities=[entity("sku", "SKU-SN-CAS-38-XAM",
