@@ -40,9 +40,32 @@ def render_chat_payload(value):
     return result
 
 
-_ORDER_CREATED = re.compile(
-    r"(?:\b(?:đã|vừa)\s+(?:tạo|đặt)\s+(?:thành công\s+)?đơn\b|"
-    r"\bđơn\s+hàng\s+(?:đã\s+)?(?:được\s+)?(?:tạo|đặt)\b)", re.IGNORECASE)
+#: Something that makes a clause about an order.
+_ORDER_SUBJECT = re.compile(r"\bđơn\b", re.IGNORECASE)
+
+#: A clause asserting the order now exists. Matched apart from the subject rather than
+#: adjacent to it: the agent said "Đơn hàng Giày sneaker Urban Classic size 39 màu đen,
+#: giá 890.000 đồng, thanh toán COD đã được tạo thành công", with nine words between
+#: "đơn hàng" and "đã được tạo", and the adjacent pattern that preceded this missed it.
+#: The order did not exist -- order.create had been refused by the guard -- and the
+#: customer was told it did.
+_CREATED_CLAIM = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:tạo|đặt|lên)\b"
+    r"|\b(?:tạo|đặt|lên)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b"
+    r"|\bđặt\s+hàng\s+thành\s+công\b", re.IGNORECASE)
+
+#: A clause asserting the order was changed. Separate from creation because the
+#: evidence differs: a successful order.update proves a change, never a creation.
+_UPDATED_CLAIM = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:cập\s+nhật|đổi|sửa|thay\s+đổi|hủy)\b"
+    r"|\b(?:cập\s+nhật|đổi|sửa)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b",
+    re.IGNORECASE)
+
+#: Words that turn the claim into its opposite, a condition, or a plan. "Đơn chưa được
+#: tạo" is a true statement and must pass; "em sẽ tạo đơn" is a promise, not a claim.
+_CLAIM_NEGATED = re.compile(
+    r"\b(?:chưa|không|chẳng|sẽ|nếu|muốn|cần|vui\s+lòng|có\s+thể|đang)\b",
+    re.IGNORECASE)
 _CURRENT_PRICE = re.compile(r"\bgiá\s+(?:hôm nay|hiện tại)\b", re.IGNORECASE)
 #: Any claim about whether stock exists, positive or negative. The negative half was
 #: missing, and that is the whole of the defect: the agent said "không có sẵn ... trong
@@ -136,6 +159,104 @@ def _proves_absence(state: Mapping) -> bool:
     return False
 
 
+#: A question particle after the assertion. The agent asking whether an order was
+#: created must not be read as it saying one was.
+_CLAIM_QUESTION = re.compile(
+    r"(?<!\w)(?:chưa|đúng không|phải không|chứ|à)(?!\w)", re.IGNORECASE)
+
+
+#: Where a clause ends. A full stop between digits is a thousands separator, not a
+#: sentence end: splitting on it once put the order subject in one clause and its
+#: "đã được tạo" in the next, so the two never met and the false claim passed.
+_CLAUSE_BOUNDARY = (
+    r"(?<!\d)[.!?;\n]+(?!\d)"
+    r"|,\s*(?=(?:tuy nhiên|nhưng|và|em|anh|chị)\b)")
+
+
+def _clauses(reply: str) -> list[str]:
+    """The reply split where a claim cannot span.
+
+    Clause-wise rather than whole-reply, so "Đơn chưa được tạo. Em đã kiểm tra" does not
+    read as a creation claim because some later clause contains "đã".
+    """
+    # A full stop between digits is a thousands separator here, not a sentence end.
+    # Splitting on it put "Đơn hàng ... 890" in one clause and "000 đồng ... đã được
+    # tạo" in the next, so the subject and its claim never met and the sentence passed.
+    boundary = _CLAUSE_BOUNDARY
+    return [part for part in re.split(boundary, reply or "") if part.strip()]
+
+
+def _completion_claim(reply: str) -> str | None:
+    """Whether this reply tells the customer an order is now done, and which kind.
+
+    Returns ``"created"``, ``"updated"`` or ``None``. A question is not a claim, and a
+    negated or planned statement is not a claim -- blocking those would stop the agent
+    saying true and useful things.
+    """
+    for clause in _clauses(reply):
+        if not _ORDER_SUBJECT.search(clause):
+            continue
+        start = _claim_start(clause)
+        if start is None:
+            continue
+        # Negation is read before the assertion and the question particle after it.
+        # Vietnamese marks a yes/no question at the end -- "Đơn hàng đã được tạo chưa
+        # ạ?" is the agent asking, not telling -- and the splitter has already taken
+        # the question mark away as a boundary, so the particle is the signal left.
+        if _CLAIM_NEGATED.search(clause[:start]):
+            continue
+        if _CLAIM_QUESTION.search(clause[start:]):
+            continue
+        if _UPDATED_CLAIM.search(clause):
+            return "updated"
+        if _CREATED_CLAIM.search(clause):
+            return "created"
+    return None
+
+
+def _claim_start(clause: str) -> int | None:
+    """Where the completion assertion begins, so negation is read before it only."""
+    found = [match.start() for pattern in (_UPDATED_CLAIM, _CREATED_CLAIM)
+             for match in [pattern.search(clause)] if match]
+    return min(found) if found else None
+
+
+def _order_evidence(state: Mapping) -> dict[str, bool]:
+    """What the commerce tools actually confirmed this turn.
+
+    Results, not tool names. A pricing call is never evidence of an order however it
+    went: ``pricing.quote_order`` succeeding is what the agent mistook for a created
+    order. ``order.create`` has to have returned an id, and ``order.update`` a ticket
+    without an error.
+
+    ``order.status`` can show that an order already exists, which grounds a statement
+    about one the customer placed earlier -- but only for orders it returned that belong
+    to this caller. The tool ORs its selectors, so a lookup by ``order_id`` alone can
+    return somebody else's order, and that must not become evidence about this one.
+    """
+    evidence = {"created": False, "updated": False}
+    for trace in _traces(state):
+        name, result = trace["name"], trace.get("result")
+        if not isinstance(result, Mapping) or result.get("error"):
+            continue
+        args = trace.get("args") if isinstance(trace.get("args"), Mapping) else {}
+        if name == "order.create" and result.get("order_id"):
+            evidence["created"] = True
+        elif name == "order.update" and result.get("order_id"):
+            evidence["updated"] = True
+        elif name == "order.status":
+            phone = args.get("customer_phone")
+            for order in result.get("orders") or []:
+                if not isinstance(order, Mapping) or not order.get("order_id"):
+                    continue
+                if phone and order.get("customer_phone") != phone:
+                    continue
+                if not phone:
+                    continue
+                evidence["created"] = True
+    return evidence
+
+
 def grounded_output(reply: str, state: Mapping) -> str:
     """Fail closed for live commerce claims that require a successful tool result.
 
@@ -144,8 +265,17 @@ def grounded_output(reply: str, state: Mapping) -> str:
     live inventory are impossible to verify from those projections alone.
     """
     tools = _successful_tools(state)
-    if _ORDER_CREATED.search(reply) and "order.create" not in tools:
+    # Checked against what the commerce system did, not against which tool ran. The
+    # agent announced a created order while order.create was refused by the guard, and
+    # the only call it had made was a price quote. Nothing here creates the order to
+    # make the sentence true: order_create has no idempotency key, so a response is
+    # never a reason to retry a write.
+    claim = _completion_claim(reply)
+    if claim == "created" and not _order_evidence(state)["created"]:
         return "Tôi chưa có kết quả tạo đơn được xác minh. Tôi sẽ kiểm tra lại trước khi xác nhận."
+    if claim == "updated" and not _order_evidence(state)["updated"]:
+        return ("Tôi chưa có kết quả cập nhật đơn được xác minh. "
+                "Tôi sẽ kiểm tra lại trước khi xác nhận.")
     if _CURRENT_PRICE.search(reply) and not ({"pricing.get_quote", "pricing.quote_order"} & tools):
         return "Tôi chưa có báo giá hiện hành được xác minh. Tôi cần tra cứu lại giá trước khi xác nhận."
     # Checked before the stock rule: "không có trong catalog" is an availability claim
