@@ -269,6 +269,42 @@ def unmatchable_terms(query: str | None) -> tuple[str, ...]:
                  if term not in corpus and normalise(term) in vocabulary)
 
 
+def known_categories() -> tuple[str, ...]:
+    """Every category value in the catalog, which is what a prefix is matched against."""
+    return tuple(sorted({
+        str(p.get("category") or "")
+        for p in (getattr(BTC, "PRODUCTS", []) or []) if p.get("category")
+    }))
+
+
+def category_matches(category: str | None) -> bool:
+    """Whether this value is a prefix of any real category."""
+    if not category:
+        return True
+    return any(name.startswith(category) for name in known_categories())
+
+
+def category_suggestions(category: str | None, limit: int = 8) -> tuple[str, ...]:
+    """Real categories containing the attempted term, else the top-level prefixes.
+
+    The agent passed "giay" and "sneaker"; the catalog holds "thoi-trang/giay", so the
+    term it wanted is in there as a *segment* and not as a prefix. Offering the real
+    values turns a guaranteed miss into one retry rather than a conclusion.
+
+    When the term matches nothing, the top-level prefixes are offered instead of the
+    whole list: they are the useful answer and they stay short. A truncated list of
+    full paths was worse than useless -- with ten categories and a cap of five, every
+    suggestion came from one half of the catalog.
+    """
+    names = known_categories()
+    if category:
+        hit = tuple(name for name in names if category.lower() in name.lower())
+        if hit:
+            return hit[:limit]
+    roots = tuple(sorted({name.split("/", 1)[0] for name in names}))
+    return roots[:limit]
+
+
 @mcp.tool(
     name="catalog_search",
     description=(
@@ -285,7 +321,13 @@ def unmatchable_terms(query: str | None) -> tuple[str, ...]:
         "When a miss was caused by unsearchable terms the result names them in "
         "'unmatchable_terms'; an empty result WITHOUT that field is the only kind that "
         "suggests the product may genuinely not be carried, and even then confirm by "
-        "searching its exact sku."
+        "searching its exact sku WITH NO OTHER ARGUMENT -- filters are conjunctive, so "
+        "a sku probe that also carries query/category/price proves nothing when empty. "
+        "'category' must be a PREFIX of a product category (for example 'thoi-trang', "
+        "not 'giay' or 'sneaker'); a value that is not a prefix of any empties the "
+        "result and the response then carries 'unmatched_category' and "
+        "'category_suggestions'. Not finding a sku here is not the same as having none "
+        "in stock: only inventory.check answers stock."
     ),
     meta={"visibility": "model_safe", "business_name": "catalog.search"},
     tags={"model_safe", "catalog"},
@@ -312,6 +354,19 @@ def catalog_search(
     # not in the index". items and total keep their documented meaning, and the BTC mock
     # is untouched: the terms are computed here, from the same fields it indexes.
     if isinstance(result, dict) and not result.get("items"):
+        # Filters are conjunctive, so a category that is not a prefix of anything
+        # empties the result whatever else was asked. The agent read one such miss as
+        # proof a stocked variant did not exist, having passed category="giay" while
+        # the catalog holds "thoi-trang/giay".
+        if not category_matches(category):
+            result["unmatched_category"] = category
+            result["category_suggestions"] = list(category_suggestions(category))
+            result["hint"] = (
+                "'category' must be a PREFIX of a product category, and this value is "
+                "not a prefix of any. It did not narrow the search, it emptied it, so "
+                "this result says nothing about whether the product or sku exists. "
+                "Retry with one of 'category_suggestions', or drop 'category'."
+            )
         unmatchable = unmatchable_terms(query)
         if unmatchable:
             result["unmatchable_terms"] = list(unmatchable)

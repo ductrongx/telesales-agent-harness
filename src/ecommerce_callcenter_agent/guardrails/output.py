@@ -96,8 +96,14 @@ def _successful_tools(state: Mapping) -> set[str]:
     return {trace["name"] for trace in _traces(state)}
 
 
+#: Everything besides ``sku`` that narrows a catalog search. Filters are conjunctive,
+#: so any one of these can empty a result on its own -- which means the search says
+#: nothing about whether the sku exists.
+_NARROWING_ARGS = ("query", "category", "max_price_vnd", "min_room_area_m2")
+
+
 def _proves_absence(state: Mapping) -> bool:
-    """Whether anything here actually shows the product is not carried.
+    """Whether anything here actually shows the sku is not carried.
 
     A free-text ``catalog.search`` miss does not. Matching is token-AND substring over
     name, brand, category and SKU with no accent folding, so "urban classic trắng 38"
@@ -106,7 +112,14 @@ def _proves_absence(state: Mapping) -> bool:
     this function prevents; without it, widening the stock pattern would only move the
     ungrounded claim from "trong kho" to "trong catalog".
 
-    What does prove it: a search for an exact sku that came back empty, or an
+    A sku probe only proves absence when **nothing else narrowed it**. The agent called
+    ``catalog.search(sku="SKU-SN-CAS-38-XAM", query=..., category="giay")`` and got
+    nothing: the sku is real with nine units in stock, and what emptied the result was
+    a category that is not a prefix of "thoi-trang/giay". An earlier version of this
+    function accepted any empty search carrying a ``sku`` argument, so it would have
+    certified a product that exists.
+
+    What does prove it: a sku-only search that came back empty, or an
     ``inventory.check`` that did not recognise the sku.
     """
     for trace in _traces(state):
@@ -114,7 +127,9 @@ def _proves_absence(state: Mapping) -> bool:
         if not isinstance(result, Mapping):
             continue
         args = trace.get("args") if isinstance(trace.get("args"), Mapping) else {}
-        if trace["name"] == "catalog.search" and args.get("sku") and not result.get("items"):
+        if (trace["name"] == "catalog.search" and args.get("sku")
+                and not result.get("items")
+                and not any(args.get(name) for name in _NARROWING_ARGS)):
             return True
         if trace["name"] == "inventory.check" and result.get("error") == "unknown_sku":
             return True
@@ -138,8 +153,10 @@ def grounded_output(reply: str, state: Mapping) -> str:
     if _NOT_IN_CATALOG.search(reply) and not _proves_absence(state):
         return ("Tôi chưa xác minh được sản phẩm này có trong danh mục hay không. "
                 "Tôi cần tra cứu lại theo mã sản phẩm trước khi xác nhận.")
-    if _INVENTORY.search(reply) and not (
-            "inventory.check" in tools or _proves_absence(state)):
+    # Stock is inventory's answer alone. A sku the catalog does not carry cannot be in
+    # stock either, but that is a different claim with different evidence, and letting
+    # a catalog probe ground a stock sentence would put the two back together.
+    if _INVENTORY.search(reply) and "inventory.check" not in tools:
         return "Tôi chưa có kết quả tồn kho được xác minh. Tôi cần kiểm tra lại trước khi xác nhận."
     return reply
 
