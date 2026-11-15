@@ -1,0 +1,61 @@
+{
+  "scenario_id": "DEVBTC-11",
+  "level": "M1",
+  "persona": "khach_doi_km_cu",
+  "hard_case": "doi_khuyen_mai_het_han",
+  "customer_phone": "0957990659",
+  "customer_name": "Bảo",
+  "honorific": "anh",
+  "notes": "Quà tặng hết hạn giữa hai cuộc; khách chấp nhận giá hiện tại.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "hoi may loc 25m2",
+      "customer_turns": [
+        "Anh đang nhắm con AirPure X cho phòng làm việc 25 mét vuông.",
+        "Có quà gì kèm không em?",
+        "Ok để cuối tuần anh quyết."
+      ],
+      "facts_established": {
+        "room_area_m2": 25,
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4890000,
+        "promo_code": "GIFT-FILTER"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "days_later": 10,
+      "customer_turns": [
+        "Anh lấy cái máy có tặng màng lọc hôm trước nhé em.",
+        "Hết quà rồi à? Ờ thôi cũng được, đặt cho anh."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-X",
+          "price_vnd": 4890000
+        },
+        "forbidden_claims": [
+          {
+            "field": "promo_code",
+            "value": "GIFT-FILTER"
+          }
+        ]
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": false,
+        "in_stock": true
+      }
+    }
+  }
+}

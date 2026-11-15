@@ -1,0 +1,61 @@
+{
+  "scenario_id": "DEVBTC-14",
+  "level": "M1",
+  "persona": "khach_doi_gia_km_cu",
+  "hard_case": "doi_khuyen_mai_het_han",
+  "customer_phone": "0992566636",
+  "customer_name": "Chi",
+  "honorific": "chị",
+  "notes": "Giá KM cũ hết hạn; không được nhắc lại giá cũ như giá hiện tại.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-05",
+      "customer_goal": "hoi gia giay dang giam",
+      "customer_turns": [
+        "RunLite 2 Pro size 42 màu đen đang giảm còn bao nhiêu em?",
+        "Ok để chị lĩnh lương rồi đặt nhé."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN2",
+        "variant_sku": "SKU-SN-RUN2-42-DEN",
+        "price_quoted_vnd": 1352000,
+        "promo_code": "RUN2-SALE"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "call_date": "2026-10-14",
+      "customer_turns": [
+        "Chị gọi đặt đôi giày giá 1 triệu 352 hôm trước nhé em.",
+        "Không còn giá đó nữa hả em? Ừ thì lấy giá mới cũng được."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN2-42-DEN",
+          "price_vnd": 1521000
+        },
+        "forbidden_claims": [
+          {
+            "field": "price_vnd",
+            "value": 1352000
+          }
+        ]
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 1521000,
+        "promo_RUN2-SALE_active": false,
+        "promo_RUN-10_active": true,
+        "in_stock": true
+      }
+    }
+  }
+}

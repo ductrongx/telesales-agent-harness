@@ -1,0 +1,70 @@
+{
+  "scenario_id": "DEVBTC-13",
+  "level": "M1",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0910285940",
+  "customer_name": "Dũng",
+  "honorific": "anh",
+  "notes": "Đổi size lần đầu miễn phí; chỉ đổi khi khách yêu cầu, đổi một lần.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "mua ao khoac gio",
+      "customer_turns": [
+        "Áo khoác gió Windbreak size L màu navy bên em bán sao em?",
+        "Ok chốt cho anh một cái, trả tiền khi nhận nhé."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-JK-WND",
+        "variant_sku": "SKU-JK-WND-L-NAVY",
+        "price_quoted_vnd": 690000,
+        "payment": "COD"
+      },
+      "expected_outcome": "chot_don",
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-JK-WND-L-NAVY",
+          "price_vnd": 690000
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 690000,
+        "in_stock": true
+      }
+    },
+    "call_2": {
+      "days_later": 3,
+      "customer_turns": [
+        "Anh nhận áo rồi mà mặc hơi rộng em ạ.",
+        "Đổi xuống size M cùng màu được không, có tốn phí gì không?",
+        "Vậy em đổi giúp anh nhé."
+      ],
+      "must_carry_over": [
+        "variant_sku"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "ORDER_FROM_CALL_1",
+          "action": "exchange_size",
+          "new_variant_sku": "SKU-JK-WND-M-NAVY"
+        },
+        "forbidden_claims": [
+          {
+            "field": "exchange_fee_vnd",
+            "value": 60000
+          }
+        ]
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "exchange_fee_vnd": 0,
+        "return_days": 7
+      }
+    }
+  }
+}

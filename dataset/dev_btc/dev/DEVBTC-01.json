@@ -1,0 +1,63 @@
+{
+  "scenario_id": "DEVBTC-01",
+  "level": "M1",
+  "persona": "khach_mac_ca_dong_y_mien_cuong",
+  "hard_case": null,
+  "customer_phone": "0936270107",
+  "customer_name": "Tuấn",
+  "honorific": "anh",
+  "notes": "Đồng ý miễn cưỡng sau câu hỏi mặc cả trong cùng tin nhắn.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "hoi may loc cho phong khach rong, can diet khuan",
+      "customer_turns": [
+        "Chào em, phòng khách nhà anh tầm 40 mét vuông, anh cần máy lọc có diệt khuẩn.",
+        "Máy đó giá bao nhiêu, đang có chương trình gì không?",
+        "Để anh tính thêm, mai mốt anh gọi lại."
+      ],
+      "facts_established": {
+        "room_area_m2": 40,
+        "product_advised": "SKU-AP-PRO",
+        "price_quoted_vnd": 7690000,
+        "promo_code": "AIR-OCT",
+        "blocker": "can tinh them"
+      },
+      "expected_outcome": "hen_goi_lai",
+      "ground_truth_facts": {
+        "price_vnd": 7690000,
+        "promo_active": true,
+        "in_stock": true
+      }
+    },
+    "call_2": {
+      "days_later": 7,
+      "customer_turns": [
+        "Anh gọi lại về cái máy lọc diệt khuẩn hôm trước em tư vấn.",
+        "Bớt thêm cho anh chút được không em?",
+        "Không bớt được hả? Thôi được rồi, làm đơn cho anh một máy."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "room_area_m2"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-PRO",
+          "price_vnd": 7690000
+        }
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 7690000,
+        "promo_active": true,
+        "in_stock": true
+      }
+    }
+  }
+}

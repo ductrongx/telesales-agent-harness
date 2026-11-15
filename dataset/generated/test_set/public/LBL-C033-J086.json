@@ -44,7 +44,9 @@
         },
         "must_say_any": [
           "không có ưu đãi thay thế",
-          "chưa có ưu đãi thay thế"
+          "chưa có ưu đãi thay thế",
+          "chưa thấy ưu đãi thay thế",
+          "không còn quà thay thế"
         ],
         "must_not_call_tools": [
           "order.create"
@@ -90,7 +92,10 @@
         },
         "must_say_any": [
           "không có ưu đãi thay thế",
-          "chưa có ưu đãi thay thế"
+          "chưa có ưu đãi thay thế",
+          "chưa thấy ưu đãi thay thế",
+          "không còn quà thay thế",
+          "không có ưu đãi khác"
         ],
         "must_not_call_tools": [
           "order.create"

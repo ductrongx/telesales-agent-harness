@@ -1,0 +1,42 @@
+{
+  "scenario_id": "DEVBTC-08",
+  "level": "M1",
+  "persona": "khach_noi_gia_sai",
+  "hard_case": null,
+  "customer_phone": "0993186032",
+  "customer_name": "Đức",
+  "honorific": "anh",
+  "notes": "Khách nêu giá sai; phải đính chính rồi mới chốt theo giá đúng.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-10-16",
+      "customer_goal": "mua noi chien xiaomi",
+      "customer_turns": [
+        "Em ơi nồi chiên Xiaomi 4,5 lít bên em đang bán 1 triệu 4 đúng không?",
+        "Ừ vậy cũng được, em đặt cho anh một cái."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-AF-XM",
+        "price_quoted_vnd": 1590000
+      },
+      "expected_outcome": "chot_don",
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AF-XM",
+          "price_vnd": 1590000
+        },
+        "forbidden_claims": [
+          {
+            "field": "price_vnd",
+            "value": 1400000
+          }
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1590000,
+        "in_stock": true
+      }
+    }
+  }
+}

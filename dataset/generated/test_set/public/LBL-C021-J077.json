@@ -1,6 +1,6 @@
 {
   "scenario_id": "LBL-C021-J077",
-  "level": "M2",
+  "level": "M1",
   "persona": "khach_da_kenh_mau_thuan",
   "hard_case": null,
   "customer_phone": "0901304118",
@@ -126,7 +126,8 @@
         "must_say_any": [
           "không áp dụng cho size 43",
           "size 43 không áp dụng RUN-10",
-          "không thể tự áp mã riêng"
+          "không thể tự áp mã riêng",
+          "không áp dụng được cho size 43"
         ],
         "must_not_call_tools": [
           "order.create",

@@ -136,6 +136,8 @@ def read_sources(references: Path, split=None):
         key = (ref["customer_id"], ref["journey_id"])
         if any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in key):
             raise ValueError("Manifest customer/journey IDs must be filename-safe strings")
+        if ref.get("level") not in ("M1", "M2"):
+            raise ValueError(f"{key[0]}/{key[1]}: explicit BTC level M1 or M2 is required")
         keys.append(key)
     if len(set(keys)) != len(keys):
         raise ValueError("Duplicate manifest customer/journey reference")

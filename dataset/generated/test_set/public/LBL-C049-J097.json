@@ -90,7 +90,8 @@
         "must_say_any": [
           "0 đồng",
           "không đồng",
-          "miễn phí thu hộ"
+          "miễn phí thu hộ",
+          "0đ"
         ],
         "must_not_call_tools": [
           "order.create"

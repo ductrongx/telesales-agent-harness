@@ -1,0 +1,60 @@
+{
+  "scenario_id": "DEVBTC-05",
+  "level": "M1",
+  "persona": "khach_da_kenh_page_hotline",
+  "hard_case": null,
+  "customer_phone": "0982141621",
+  "customer_name": "Quân",
+  "honorific": "anh",
+  "notes": "Tài khoản Fanpage chưa có trong CRM; khách đọc SĐT giữa chat; hotline phải nối tiếp.",
+  "calls": {
+    "call_1": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.quan.dev.501",
+      "call_date": "2026-10-16",
+      "customer_goal": "hoi gia giay runlite 1 qua page",
+      "customer_turns": [
+        "page oi giay RunLite 1 gia sao vay",
+        "dang co giam gi ko shop",
+        "sdt a 0982141621, ti a goi hotline dat nha"
+      ],
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "price_quoted_vnd": 1161000,
+        "promo_code": "RUN-10",
+        "phone_provided": "0982141621"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "days_later": 2,
+      "channel": "hotline",
+      "customer_turns": [
+        "Alo em, hôm kia anh có nhắn page hỏi đôi giày chạy bộ.",
+        "Size 42 màu đen còn không em?",
+        "Vậy em lên đơn đôi đó cho anh."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-42-DEN",
+          "price_vnd": 1161000
+        }
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 1161000,
+        "promo_active": true,
+        "in_stock": true
+      }
+    }
+  }
+}

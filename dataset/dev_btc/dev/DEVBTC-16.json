@@ -1,0 +1,57 @@
+{
+  "scenario_id": "DEVBTC-16",
+  "level": "M1",
+  "persona": "khach_nhu_cau_den_muon",
+  "hard_case": null,
+  "customer_phone": "0949066882",
+  "customer_name": "Phương",
+  "honorific": "chị",
+  "notes": "Nhu cầu khóa nút nói sau; ngân sách 7 triệu.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "may loc phong khach 35m2, 2 be biet bo",
+      "customer_turns": [
+        "Chị cần máy lọc không khí cho phòng khách khoảng 35 mét vuông, tầm 7 triệu đổ lại.",
+        "À nhà chị có hai bé sinh đôi mới biết bò, máy nào có khóa nút?",
+        "Để chị xem lại rồi gọi em."
+      ],
+      "facts_established": {
+        "room_area_m2": 35,
+        "budget_vnd": 7000000,
+        "has_children": true,
+        "product_advised": "SKU-SS-AX40",
+        "price_quoted_vnd": 6490000
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "days_later": 2,
+      "customer_turns": [
+        "Chị gọi lại về máy lọc cho phòng có hai bé hôm trước.",
+        "Ok em đặt cho chị máy đó nhé."
+      ],
+      "must_carry_over": [
+        "product_advised",
+        "has_children"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "budget_vnd",
+        "has_children",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SS-AX40",
+          "price_vnd": 6490000
+        }
+      },
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 6490000,
+        "in_stock": true
+      }
+    }
+  }
+}

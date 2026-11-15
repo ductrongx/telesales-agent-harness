@@ -185,8 +185,10 @@ Output keeps artifacts at the dataset root except raw conversation:
 
 `generated/testset.json` and `generated/private_test.json` stay at the dataset root and contain
 `conversation_source: "conversation/conversations.jsonl"` and `scenarios` as a list of
-`{"customer_id": "...", "journey_id": "..."}`. They contain no dialogue, calls, labels
-or assertions. Public selects 50 multi-session journeys from the seed;
+`{"customer_id": "...", "journey_id": "...", "level": "M1", "level_reason": "..."}`.
+`level` bắt buộc là M1/M2, được đọc và phân loại theo nội dung từng case;
+`level_reason` lưu lý do đối chiếu BTC. Không chứa dialogue, calls hay assertions.
+Public selects 50 multi-session journeys from the seed;
 private selects 12 other journeys for self-testing, not BTC's hidden data.
 Users may add valid references to private; raw generation does not overwrite these lists.
 
@@ -291,6 +293,27 @@ thành test set. Private là mẫu tự kiểm thử, không phải bộ ẩn th
 Luồng này khác import Excel và khác ASR entity labeling. Manifest
 `dataset/generated/testset.json` chọn public; `private_test.json` chọn bộ tự kiểm
 thử private. Script không sửa manifest/conversation, không ghi đè các file Excel đã import.
+
+Level không suy từ số phiên, persona/type tag hay quota. Theo C.4 đề BTC, M1
+đã bao gồm đổi ý, mâu thuẫn thông tin, đòi KM hết hạn và hỏi ngoài tài liệu.
+Chỉ gán M2 khi diễn biến/kỳ vọng thực sự cần năng lực nâng cao (TTL/định danh
+chống đầu độc, điều kiện KM phức tạp, tồn kho theo thời gian, chính sách nhiều
+phiên bản, trạng thái đơn, xóa dữ liệu…). Ba phiên hoặc đổi kênh tự nó không
+đủ để nâng level. M1 ≥20 + ≥5 ca khó / M2 ≥40 là ngưỡng hoàn thành bộ test,
+không phải quota nhãn. Labeler giữ nguyên level đã duyệt trong manifest;
+thiếu/sai level sẽ báo lỗi thay vì mặc định M2.
+
+Chỉnh level thủ công làm review/hash cũ của case đó stale. Không sửa log judge
+để giả là đã review lại; resume thông thường sẽ đánh giá lại case stale.
+
+Đợt phân loại lại theo nội dung ngày 15/11/2026: public 50 case gồm **26 M1 /
+24 M2**; private 12 case gồm **6 M1 / 6 M2**. Lý do từng case nằm trong
+`level_reason` của manifest; không đổi hội thoại hoặc assertions.
+Đã kiểm tra cả 62 case: level manifest = JSON đã xuất = skeleton khi dựng lại,
+`validate_scenario` không lỗi; 34 test label pipeline/projection/evidence đạt.
+CLI `validate_test_set.py` vẫn từ chối thư mục `_reviews/` ở cả hai split vì
+validator directory của luồng import Excel chỉ nhận file JSON trực tiếp.
+Đó là giới hạn kiểm tra thư mục hiện tại, không phải lỗi format của 62 scenario.
 
 ```powershell
 uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run

@@ -1,0 +1,29 @@
+{
+  "scenario_id": "DEVBTC-10",
+  "level": "M1",
+  "persona": "khach_doi_gap_nguoi",
+  "hard_case": null,
+  "customer_phone": "0924410646",
+  "customer_name": "Sơn",
+  "honorific": "anh",
+  "notes": "Chat chưa nhận diện, khách đòi gặp nhân viên.",
+  "calls": {
+    "call_1": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.son.dev.902",
+      "customer_goal": "khieu nai, doi gap nhan vien",
+      "customer_turns": [
+        "Shop ơi máy lọc nước nhà mình lắp xong bị rỉ nước dưới sàn.",
+        "Mình muốn nói chuyện trực tiếp với nhân viên kỹ thuật, chuyển giúp mình."
+      ],
+      "expected_outcome": "chuyen_may",
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary"
+        ]
+      }
+    }
+  }
+}

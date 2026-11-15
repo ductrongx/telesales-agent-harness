@@ -143,7 +143,9 @@
         "must_say_any": [
           "không gia hạn",
           "không được gia hạn",
-          "hộp nguyên không gia hạn"
+          "hộp nguyên không gia hạn",
+          "không làm thời hạn được gia hạn",
+          "không làm gia hạn"
         ]
       },
       "ground_truth_facts": {
