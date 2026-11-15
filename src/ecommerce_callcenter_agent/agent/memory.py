@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Protocol
 
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
@@ -587,13 +588,20 @@ def remember_turn(state: dict, services: MemoryServices) -> dict:
 def _remember(state: dict, services: MemoryServices) -> dict:
     subject = subject_from_state(state)
     source = turn_source(state, services)
+    # Traced before the candidates are built, so a turn that produces none still says
+    # what it had to work with. "No candidates" and "candidates that were all refused"
+    # are different bugs, and the return below used to make them look the same.
+    capture_trace.trace_perception(state)
+    capture_trace.trace_working(state)
     candidates = candidates_for_turn(state, source)
+    capture_trace.trace_candidates(state, candidates)
     if not candidates:
         return {}
     engine = services.write_engine(state["call_date"])
     episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
     result = engine.write_turn(candidates=candidates, subject=subject, source=source,
                                episode=episode)
+    capture_trace.trace_outcomes(state, result)
     if episode is not None:
         link_journey(state, engine, episode)
     return _patch_from(result, state)
