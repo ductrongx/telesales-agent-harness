@@ -21,62 +21,145 @@ class GuardDecision:
     code: str | None = None
 
 
+def _order_lines_digest(lines: object) -> list[dict] | None:
+    """Order lines reduced to the commerce fields, with nothing identifying.
+
+    ``args`` also carries an address and a resolved phone. Neither tells a reader
+    anything about why a quote predicate failed, and this record outlives the run, so
+    only sku, qty and price are taken.
+    """
+    if not isinstance(lines, list):
+        return None
+    digest = []
+    for line in lines[:20]:
+        if not isinstance(line, dict):
+            digest.append({"invalid": True})
+            continue
+        digest.append({key: line.get(key) for key in ("sku", "qty", "price_vnd")
+                       if key in line})
+    return digest
+
+
+def _trace_order_quote(decision: GuardDecision, predicate: str | None,
+                       observed: dict) -> GuardDecision:
+    """Record why the guard decided what it did, then return that decision unchanged.
+
+    Three different failures shared the code ``quote_price_mismatch`` -- an unusable
+    cart snapshot, a basket that does not match the quoted one, and a genuine price
+    difference -- so the trace could say an order was refused but not which predicate
+    refused it. Three of the seven official scenarios ended here, and the audit could
+    get no further than the category.
+
+    Pass-through by construction: the decision is built by the caller and returned as
+    given, so the trace cannot change whether an order is allowed. Off unless the
+    capture trace is switched on.
+    """
+    try:
+        from ecommerce_callcenter_agent.memory import capture_trace
+
+        if capture_trace.enabled():
+            capture_trace.record(
+                "guard", guard="check_order_quote", action="order.create",
+                decision="allow" if decision.allowed else "reject",
+                reason_code=decision.code, failed_predicate=predicate, **observed)
+    except Exception:  # noqa: BLE001 - a trace must never decide an order
+        pass
+    return decision
+
+
 def check_order_quote(call: dict, state: AgentState) -> GuardDecision:
     """Require current order-level quote evidence for multi-unit line orders."""
     if call.get("name") != "order_create":
         return GuardDecision(True)
     args = call.get("args") or {}
     lines = args.get("lines")
+    # Gathered as the predicates run, so the record carries both what was submitted and
+    # what it was compared against -- an outcome alone does not explain a mismatch.
+    observed: dict = {"submitted_lines": _order_lines_digest(lines),
+                      "legacy_sku": args.get("sku"),
+                      "legacy_price_vnd": args.get("price_vnd"),
+                      "legacy_qty": args.get("qty") if lines is None else None,
+                      "source_turn_id": state.get("turn_id")}
+
+    def allow() -> GuardDecision:
+        return _trace_order_quote(GuardDecision(True), None, observed)
+
+    def reject(code: str, predicate: str) -> GuardDecision:
+        return _trace_order_quote(GuardDecision(False, code), predicate, observed)
+
     if lines is None:
         qty = args.get("qty", 1)
         if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
-            return GuardDecision(False, "invalid_arguments")
-        return (GuardDecision(False, "order_level_quote_requires_lines")
-                if qty >= 2 else GuardDecision(True))
+            return reject("invalid_arguments", "legacy_qty_invalid")
+        return (reject("order_level_quote_requires_lines", "legacy_multi_unit_needs_lines")
+                if qty >= 2 else allow())
     if not isinstance(lines, list) or not lines:
-        return GuardDecision(False, "invalid_arguments")
+        return reject("invalid_arguments", "lines_missing_or_not_a_list")
     quantity = 0
     submitted: Counter = Counter()
     for line in lines:
         if not isinstance(line, dict):
-            return GuardDecision(False, "invalid_arguments")
+            return reject("invalid_arguments", "line_not_an_object")
         sku, price, qty = line.get("sku"), line.get("price_vnd"), line.get("qty", 1)
         if (not isinstance(sku, str) or not sku
                 or not isinstance(price, int) or isinstance(price, bool) or price < 0
                 or not isinstance(qty, int) or isinstance(qty, bool) or qty < 1):
-            return GuardDecision(False, "invalid_arguments")
+            return reject("invalid_arguments", "line_fields_invalid")
         quantity += qty
         submitted[(sku, price)] += qty
     from ecommerce_callcenter_agent.agent.working import quote_status
-    status, _ = quote_status(state)
+    status, status_reason = quote_status(state)
     snapshot = state.get("quote_snapshot") or {}
+    observed.update({
+        "quote_status": status, "quote_status_reason": status_reason,
+        "snapshot_present": bool(snapshot),
+        "snapshot_source_tool": snapshot.get("source_tool"),
+        "snapshot_quoted_on": snapshot.get("quoted_on"),
+        "call_date": state.get("call_date"),
+        "snapshot_cart": _order_lines_digest(snapshot.get("cart_snapshot")),
+        "state_cart": _order_lines_digest(state.get("cart")),
+        "snapshot_quotes": [
+            {key: unit.get(key) for key in ("sku", "final_price_vnd") if key in unit}
+            for unit in (snapshot.get("quotes") or [])[:20] if isinstance(unit, dict)],
+        "submitted_quantity": quantity,
+    })
     if status != "valid":
-        return GuardDecision(False, "quote_required")
+        # ``quote_status_reason`` is the part that was missing: "quote_required" does not
+        # distinguish no snapshot at all from one invalidated by a changed cart.
+        return reject("quote_required", f"quote_status:{status_reason or status}")
     if quantity >= 2 and snapshot.get("source_tool") != "pricing_quote_order":
-        return GuardDecision(False, "order_level_quote_required")
+        return reject("order_level_quote_required", "multi_unit_needs_order_level_quote")
     basket: Counter = Counter()
     for line in snapshot.get("cart_snapshot") or []:
         if not isinstance(line, dict) or not isinstance(line.get("sku"), str):
-            return GuardDecision(False, "quote_price_mismatch")
+            return reject("quote_price_mismatch", "snapshot_cart_line_invalid")
         qty = line.get("qty", 1)
         if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
-            return GuardDecision(False, "quote_price_mismatch")
+            return reject("quote_price_mismatch", "snapshot_cart_qty_invalid")
         basket[line["sku"]] += qty
     submitted_basket = Counter()
     for line in lines:
         submitted_basket[line["sku"]] += line.get("qty", 1)
     if submitted_basket != basket:
-        return GuardDecision(False, "quote_price_mismatch")
+        observed["basket_submitted"] = dict(submitted_basket)
+        observed["basket_quoted"] = dict(basket)
+        return reject("quote_price_mismatch", "basket_mismatch")
     expected: Counter = Counter()
     for unit in snapshot.get("quotes") or []:
         if (not isinstance(unit, dict) or not isinstance(unit.get("sku"), str)
                 or not isinstance(unit.get("final_price_vnd"), int)
                 or isinstance(unit.get("final_price_vnd"), bool)):
-            return GuardDecision(False, "quote_price_mismatch")
+            return reject("quote_price_mismatch", "quoted_unit_invalid")
         expected[(unit["sku"], unit["final_price_vnd"])] += 1
     if submitted != expected:
-        return GuardDecision(False, "quote_price_mismatch")
-    return GuardDecision(True)
+        observed["priced_submitted"] = [
+            {"sku": sku, "price_vnd": price, "qty": qty}
+            for (sku, price), qty in sorted(submitted.items())]
+        observed["priced_quoted"] = [
+            {"sku": sku, "price_vnd": price, "qty": qty}
+            for (sku, price), qty in sorted(expected.items())]
+        return reject("quote_price_mismatch", "unit_price_mismatch")
+    return allow()
 
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
     return (context is not None and state["owner"] == "agent" and
