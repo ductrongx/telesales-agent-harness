@@ -120,6 +120,65 @@ class DeferralRecordTests(unittest.TestCase):
         self.assertEqual(len(self._audit()), 1)
 
 
+class ExplicitChangeOfMindTests(DeferralRecordTests):
+    """A confirmed value may be replaced when the customer names and refuses it.
+
+    The guard against a stated value overwriting a confirmed one is right for a passing
+    mention. It is wrong for "khong lay mau den nua, cho anh mau trang": the customer
+    named the stored value and rejected it, which is not passing. Without this the turn
+    deferred, so the change of mind never landed and the old colour stayed current
+    through every later call -- which is what EXT-SUPERSEDE-01 recorded.
+    """
+
+    def _write_with_retraction(self, value, turn, retracts, day):
+        call_date = date(2026, 10, day)
+        candidate = self._candidate(value, turn).model_copy(
+            update={"payload": {"retracts": list(retracts)}})
+        engine = WriteEngine(self.store, BusinessClock(call_date))
+        episode, _ = engine.episodes.open(
+            episode_id=f"ep-{turn}", customer_ref=CUSTOMER,
+            business_session_ref=f"s-{turn}", channel="hotline",
+            operation_id=f"open-{turn}")
+        return engine.write_turn(
+            candidates=[candidate],
+            subject=SessionSubject(status="resolved", customer_ref=CUSTOMER),
+            source=TurnSource(business_session_ref=f"s-{turn}", source_turn_ref=turn,
+                              call_date=call_date, btc_call_ref="call"),
+            episode=episode)
+
+    def test_refusing_the_confirmed_value_lets_the_new_one_supersede(self):
+        """The regression: this deferred with conflict_with_confirmed."""
+        self._write("đen", "t1", confirmed={"need.color"})
+
+        result = self._write_with_retraction("trắng", "t2", ["đen"], day=4)
+
+        self.assertEqual(result.outcomes[0].decision.op, WriteOp.SUPERSEDE)
+        self.assertTrue(result.outcomes[0].committed)
+
+    def test_the_refusal_must_name_the_stored_value(self):
+        """Refusing some other colour says nothing about the one on file."""
+        self._write("đen", "t1", confirmed={"need.color"})
+
+        result = self._write_with_retraction("trắng", "t2", ["xám"], day=4)
+
+        self.assertEqual(result.outcomes[0].decision.op, WriteOp.DEFER)
+
+    def test_case_does_not_defeat_the_match(self):
+        self._write("đen", "t1", confirmed={"need.color"})
+
+        result = self._write_with_retraction("trắng", "t2", ["ĐEN"], day=4)
+
+        self.assertEqual(result.outcomes[0].decision.op, WriteOp.SUPERSEDE)
+
+    def test_without_any_retraction_the_guard_still_holds(self):
+        """A passing mention must not rewrite a settled choice."""
+        self._write("đen", "t1", confirmed={"need.color"})
+
+        result = self._write("trắng", "t2", day=4)
+
+        self.assertEqual(result.outcomes[0].decision.op, WriteOp.DEFER)
+
+
 class DeferredQuestionTests(unittest.TestCase):
     """What the agent is told to ask, which is how a deferral gets resolved."""
 

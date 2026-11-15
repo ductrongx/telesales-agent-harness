@@ -63,6 +63,10 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
     # a turn has made one choice, and emitting it twice would inflate the turn's
     # operation count with a write the engine then has to recognise as a replay.
     seen: set[str] = set()
+    # What this turn rejected, per key. Carried onto the asserting candidate so the
+    # reconciler can tell an explicit change of mind from a passing mention: the first
+    # may overwrite a confirmed value, the second may not.
+    retracted = _retracted_by_key(entities, turn_id=turn_id)
     for entity in entities:
         name = getattr(entity, "name", None)
         if name is None or getattr(entity, "source_turn_id", None) != turn_id:
@@ -93,8 +97,25 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
             proposed_confirmation=ConfirmationStatus.STATED,
             provenance=source.speech(getattr(entity, "source_text", None)),
             times=source.times(),
-            actor_kind="customer"))
+            actor_kind="customer",
+            payload={"retracts": retracted.get(spec.canonical_key, [])}))
     return tuple(proposals)
+
+
+def _retracted_by_key(entities: Iterable[Any], *, turn_id: str) -> dict[str, list[Any]]:
+    """Values this turn refused, grouped by the key they belong to."""
+    rejected: dict[str, list[Any]] = {}
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if name is None or getattr(entity, "source_turn_id", None) != turn_id:
+            continue
+        if entity_polarity(entity) != RETRACT:
+            continue
+        spec = keys.spec_for_entity(name)
+        if spec is None:
+            continue
+        rejected.setdefault(spec.canonical_key, []).append(getattr(entity, "value", None))
+    return rejected
 
 
 def retraction_candidates(entities: Iterable[Any], source: TurnSource, *,

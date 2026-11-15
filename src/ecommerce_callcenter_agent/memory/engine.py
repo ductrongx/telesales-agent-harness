@@ -243,7 +243,11 @@ class WriteEngine:
             times=candidate.times,
             operation_id=operation_id,
             evidence=self._evidence_for(candidate, source),
-            btc_call_ref=source.btc_call_ref)
+            btc_call_ref=source.btc_call_ref,
+            # What the same turn rejected. Lets the reconciler tell a change of mind
+            # from a passing mention, which is the difference between a stated value
+            # that may overwrite a confirmed one and a stated value that may not.
+            retracts=tuple((candidate.payload or {}).get("retracts") or ()))
         # A reconciler refusal is as much a "this did not become a fact" as an
         # admission one, and admission_audit is where that is recorded. Without this
         # the only trace was a per-session pending_items entry, so once the call ended
