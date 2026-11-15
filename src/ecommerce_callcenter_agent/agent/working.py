@@ -177,6 +177,29 @@ def _with_evidence(slot: dict, fragment: str) -> list[str]:
     return [*existing, quote][-MAX_EVIDENCE:]
 
 
+def _quoted_product(state: dict) -> str | None:
+    """The single product this call has a live quote for, if there is exactly one.
+
+    The last link in the chain, and the one that unblocks a customer who commits
+    without naming anything: "Ung em len don cho chi di" after the agent has priced one
+    machine. The product slot may hold an ambiguous phrase ("may loc khong khi") and
+    the brief may carry no advised product, but a valid quote names a canonical SKU a
+    pricing tool returned for this call -- the agent priced it and the customer
+    accepted it.
+
+    Only when the quote is for one SKU. Two priced products and it is no longer obvious
+    which was meant, which is a question rather than an assumption. The order guard
+    still checks price and quantity against that quote afterwards, so this decides what
+    is being ordered, never on what terms.
+    """
+    snapshot = state.get("quote_snapshot") or {}
+    if not snapshot or snapshot.get("quoted_on") != state.get("call_date"):
+        return None
+    skus = {unit.get("sku") for unit in (snapshot.get("quotes") or [])
+            if isinstance(unit, dict) and isinstance(unit.get("sku"), str)}
+    return next(iter(skus)) if len(skus) == 1 else None
+
+
 def observe_slots(state: dict) -> dict:
     """Read this turn and return the working_slots/confirmed_slots patch."""
     slots = {ref: dict(slot) for ref, slot in (state.get("working_slots") or {}).items()}
@@ -256,7 +279,8 @@ def observe_slots(state: dict) -> dict:
     cart = cart_from_evidence(
         slots, (state.get("perception") or {}).get("entities", []), turn_id,
         state.get("cart") or [], message, catalog=items, index=index,
-        scope_product=_current_product(slots) or _remembered_product(state))
+        scope_product=(_current_product(slots) or _remembered_product(state)
+                       or _quoted_product(state)))
     named_choices = {
         normalise(entity["value"])
         for entity in (state.get("perception") or {}).get("entities", [])
