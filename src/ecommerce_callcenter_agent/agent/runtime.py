@@ -335,6 +335,12 @@ class AgentRuntime:
                              **initial_orchestration(), "stop_reason": "error",
                          }}, as_node="orchestrator",
             )
+            # Logged before it becomes a code. "execution_error" was all that reached
+            # the trace, so a failed turn could only be guessed at from its latency --
+            # and an evaluation that cannot say why a turn failed cannot say whether the
+            # failure was the thing it was measuring.
+            logger.exception("turn %s failed: %s: %s", request.turn_id,
+                             type(exc).__name__, exc)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,
                 status="failed", reply=None,

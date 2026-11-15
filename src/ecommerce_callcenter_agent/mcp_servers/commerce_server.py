@@ -327,7 +327,9 @@ def category_suggestions(category: str | None, limit: int = 8) -> tuple[str, ...
         "not 'giay' or 'sneaker'); a value that is not a prefix of any empties the "
         "result and the response then carries 'unmatched_category' and "
         "'category_suggestions'. Not finding a sku here is not the same as having none "
-        "in stock: only inventory.check answers stock."
+        "in stock: only inventory.check answers stock. On such a miss the response "
+        "carries 'miss_reason' and 'retry_with': these are instructions for your next "
+        "tool call and must never be read out or described to the customer."
     ),
     meta={"visibility": "model_safe", "business_name": "catalog.search"},
     tags={"model_safe", "catalog"},
@@ -358,24 +360,25 @@ def catalog_search(
         # empties the result whatever else was asked. The agent read one such miss as
         # proof a stocked variant did not exist, having passed category="giay" while
         # the catalog holds "thoi-trang/giay".
+        # Expressed as codes and arguments, not prose. An earlier version wrote an
+        # English sentence here and the agent paraphrased it to the customer -- "mau xam
+        # la thuoc tinh bien the khong nam trong tim kiem van ban" -- turning internal
+        # tool guidance into dialogue. A retry instruction shaped like arguments is read
+        # as something to do, not as something to say.
         if not category_matches(category):
             result["unmatched_category"] = category
             result["category_suggestions"] = list(category_suggestions(category))
-            result["hint"] = (
-                "'category' must be a PREFIX of a product category, and this value is "
-                "not a prefix of any. It did not narrow the search, it emptied it, so "
-                "this result says nothing about whether the product or sku exists. "
-                "Retry with one of 'category_suggestions', or drop 'category'."
-            )
+            result["miss_reason"] = "category_not_a_prefix"
+            result["retry_with"] = {"category": None}
         unmatchable = unmatchable_terms(query)
         if unmatchable:
             result["unmatchable_terms"] = list(unmatchable)
-            result["hint"] = (
-                "These are variant attributes (colour/size), which are not in the "
-                "searchable text, so this query cannot match any product. Search the "
-                "product name alone, then pick the entry from 'variants' and call "
-                "inventory.check on its variant_sku."
-            )
+            result["miss_reason"] = "attribute_terms_not_indexed"
+            result["retry_with"] = {
+                "query": " ".join(term for term in (query or "").split()
+                                  if term not in unmatchable),
+                "then": "pick variant from items[].variants, call inventory.check(variant_sku)",
+            }
     return result
 
 

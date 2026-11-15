@@ -59,7 +59,8 @@ class MissEnvelopeTests(unittest.TestCase):
 
         self.assertEqual(result["items"], [])
         self.assertIn("trắng", result["unmatchable_terms"])
-        self.assertTrue(result["hint"])
+        self.assertEqual(result["miss_reason"], "attribute_terms_not_indexed")
+        self.assertEqual(result["retry_with"]["query"], "giày sneaker urban classic")
 
     def test_the_documented_fields_keep_their_meaning_on_a_miss(self):
         result = self._search(query="giày sneaker urban classic trắng 38")
@@ -71,7 +72,7 @@ class MissEnvelopeTests(unittest.TestCase):
         result = self._search(query="Urban Classic")
 
         self.assertTrue(result["items"])
-        self.assertNotIn("hint", result)
+        self.assertNotIn("miss_reason", result)
         self.assertNotIn("unmatchable_terms", result)
 
     def test_a_genuine_miss_with_searchable_words_is_not_annotated(self):
@@ -88,6 +89,46 @@ class MissEnvelopeTests(unittest.TestCase):
         white = [v for v in variants if v["color"] == "trang" and v["size"] == 38]
         self.assertEqual(len(white), 1)
         self.assertEqual(white[0]["variant_sku"], "SKU-SN-CAS-38-TRANG")
+
+
+class GuidanceIsNotDialogueTests(unittest.TestCase):
+    """Tool guidance must look like instructions, not like something to say.
+
+    The first version wrote an English sentence into a ``hint`` field and the agent
+    paraphrased it to the customer: "mau xam la thuoc tinh bien the khong nam trong tim
+    kiem van ban". The customer was told about the search index instead of about shoes.
+
+    No guard can reliably stop a model repeating a sentence it was handed, so the fix is
+    not to hand it one. Codes and arguments read as something to do.
+    """
+
+    def _search(self, **kwargs):
+        from ecommerce_callcenter_agent.mcp_servers.commerce_server import catalog_search
+
+        target = getattr(catalog_search, "fn", catalog_search)
+        return target(**kwargs)
+
+    def test_the_miss_carries_a_code_rather_than_a_sentence(self):
+        result = self._search(query="giày sneaker urban classic trắng 38")
+
+        self.assertEqual(result["miss_reason"], "attribute_terms_not_indexed")
+        self.assertNotIn("hint", result)
+
+    def test_the_retry_names_the_query_that_would_work(self):
+        """Not advice about the index -- the actual argument for the next call."""
+        result = self._search(query="giày sneaker urban classic trắng 38")
+
+        retry = self._search(query=result["retry_with"]["query"])
+        self.assertTrue(retry["items"])
+
+    def test_no_field_on_a_miss_carries_vietnamese_prose(self):
+        """A Vietnamese sentence is the thing most likely to be spoken verbatim."""
+        result = self._search(query="giày sneaker urban classic trắng 38")
+
+        rendered = str({k: v for k, v in result.items() if k != "unmatchable_terms"})
+        for giveaway in ("không", "sản phẩm", "tìm kiếm",
+                         "thuộc tính"):
+            self.assertNotIn(giveaway, rendered)
 
 
 if __name__ == "__main__":

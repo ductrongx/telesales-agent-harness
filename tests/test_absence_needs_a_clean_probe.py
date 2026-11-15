@@ -102,7 +102,7 @@ class CategoryGuidanceTests(unittest.TestCase):
 
         self.assertEqual(result["items"], [])
         self.assertEqual(result["unmatched_category"], "giay")
-        self.assertTrue(result["hint"])
+        self.assertEqual(result["miss_reason"], "category_not_a_prefix")
 
     def test_the_guidance_offers_a_category_that_would_work(self):
         result = self._search(query="Urban Classic", category="sneaker")
