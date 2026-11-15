@@ -6,6 +6,7 @@ import json
 from typing import Any, Iterable
 
 from ecommerce_callcenter_agent.memory import keys
+from ecommerce_callcenter_agent.memory.identity import candidate_identity
 from ecommerce_callcenter_agent.memory.models import (
     ConfirmationStatus, EventKind, MemoryCandidate, Provenance, ToolOutcome,
 )
@@ -43,11 +44,18 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
         spec = keys.spec_for_entity(name)
         if spec is None:
             continue
+        value = getattr(entity, "value", None)
         proposals.append(MemoryCandidate(
-            candidate_id=f"cand-{turn_id}-{spec.canonical_key}",
+            # Includes the value, because a turn can offer two values for one key --
+            # "khong lay mau den nua, cho anh mau trang" -- and keying on the canonical
+            # key alone gave both the same id, so the second silently overwrote the
+            # first and the rejected colour became current.
+            candidate_id=candidate_identity(
+                session_ref=source.business_session_ref, turn_ref=turn_id,
+                target="profile_fact", canonical_key=spec.canonical_key, value=value),
             target="profile_fact",
             canonical_key=spec.canonical_key,
-            value=getattr(entity, "value", None),
+            value=value,
             proposed_confirmation=ConfirmationStatus.STATED,
             provenance=source.speech(getattr(entity, "source_text", None)),
             times=source.times(),
