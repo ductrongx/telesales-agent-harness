@@ -215,6 +215,60 @@ def crm_get_customer(
     return BTC.crm_get_customer(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
 
 
+def _searchable_corpus() -> str:
+    """Every word ``catalog.search`` can actually match, as one lowercased blob.
+
+    Mirrors the fields the BTC mock concatenates -- name, brand, category, sku -- so
+    this stays a statement about that index rather than a second opinion about it.
+    Variant colour and size are deliberately absent: the mock does not search them,
+    which is the whole reason an attribute term cannot match.
+    """
+    products = getattr(BTC, "PRODUCTS", []) or []
+    return " ".join(
+        f"{p.get('name', '')} {p.get('brand', '')} {p.get('category', '')} {p.get('sku', '')}"
+        for p in products
+    ).lower()
+
+
+def _attribute_vocabulary() -> frozenset[str]:
+    """Variant colours and sizes, accent-folded, from across the catalog."""
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    words: set[str] = set()
+    for product in getattr(BTC, "PRODUCTS", []) or []:
+        for variant in product.get("variants") or []:
+            colour, size = variant.get("color"), variant.get("size")
+            if isinstance(colour, str) and colour.strip():
+                words.add(normalise(colour))
+            if size is not None:
+                words.add(str(size).lower())
+    return frozenset(words)
+
+
+def unmatchable_terms(query: str | None) -> tuple[str, ...]:
+    """Query terms that are variant attributes, which the index does not cover.
+
+    Matching is token-AND, so one such term guarantees an empty result for every
+    product. Naming them turns a dead end into something the caller can act on: drop
+    them and filter ``variants`` instead.
+
+    Restricted to *known attribute values* rather than to any unindexed word, which a
+    first version got wrong. "Not in the index" is equally true of a product that does
+    not exist, so annotating every unmatched token would have erased the one
+    distinction worth keeping -- that an empty result might really mean "not carried".
+    Accent-folded, because the catalog stores "trang" while a customer says "trắng",
+    and the index does no folding of its own.
+    """
+    if not query or not query.strip():
+        return ()
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    corpus = _searchable_corpus()
+    vocabulary = _attribute_vocabulary()
+    return tuple(term for term in query.lower().split()
+                 if term not in corpus and normalise(term) in vocabulary)
+
+
 @mcp.tool(
     name="catalog_search",
     description=(
@@ -223,7 +277,15 @@ def crm_get_customer(
         "behave differently. 'items' is truncated to 20 entries while 'total' reports the full "
         "number of matches, so total may exceed the list returned. Discontinued products are hidden "
         "unless you pass their exact sku, which is the only way to learn a product is discontinued. "
-        "Returns no error for a miss: an unmatched query gives items:[] and total:0."
+        "Returns no error for a miss: an unmatched query gives items:[] and total:0. "
+        "Variant colour and size are NOT searchable -- they live on each item's "
+        "'variants', not in the indexed text -- so putting a colour or size in 'query' "
+        "guarantees an empty result. To reach a variant: search the product name alone, "
+        "pick the entry from 'variants', then call inventory.check on its variant_sku. "
+        "When a miss was caused by unsearchable terms the result names them in "
+        "'unmatchable_terms'; an empty result WITHOUT that field is the only kind that "
+        "suggests the product may genuinely not be carried, and even then confirm by "
+        "searching its exact sku."
     ),
     meta={"visibility": "model_safe", "business_name": "catalog.search"},
     tags={"model_safe", "catalog"},
@@ -235,7 +297,7 @@ def catalog_search(
     max_price_vnd: Annotated[int | None, Field(description="Maximum list price in VND", ge=0)] = None,
     min_room_area_m2: Annotated[int | None, Field(description="Minimum room area in m2", ge=0)] = None,
 ) -> dict[str, Any]:
-    return public(
+    result = public(
         BTC.catalog_search(
             query=query,
             category=category,
@@ -244,6 +306,22 @@ def catalog_search(
             min_room_area_m2=min_room_area_m2,
         )
     )
+    # Additive, and only on a miss a term explains. The agent read an empty result as
+    # "no such product" and told a customer so, twice, about variants holding 5 and 9
+    # units -- because nothing in the response distinguished that from "those words are
+    # not in the index". items and total keep their documented meaning, and the BTC mock
+    # is untouched: the terms are computed here, from the same fields it indexes.
+    if isinstance(result, dict) and not result.get("items"):
+        unmatchable = unmatchable_terms(query)
+        if unmatchable:
+            result["unmatchable_terms"] = list(unmatchable)
+            result["hint"] = (
+                "These are variant attributes (colour/size), which are not in the "
+                "searchable text, so this query cannot match any product. Search the "
+                "product name alone, then pick the entry from 'variants' and call "
+                "inventory.check on its variant_sku."
+            )
+    return result
 
 
 @mcp.tool(
