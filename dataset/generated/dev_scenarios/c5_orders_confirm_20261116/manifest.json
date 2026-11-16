@@ -1,0 +1,20 @@
+{
+  "purpose": "Ten synthetic two-turn C5 development scenarios testing price readback followed by explicit order confirmation.",
+  "constraints": [
+    "No frozen BTC test scenarios used.",
+    "Synthetic identities and addresses.",
+    "One SKU-XM-4L at catalog price 2,990,000 VND with COD."
+  ],
+  "scenario_ids": [
+    "C5OK-001",
+    "C5OK-002",
+    "C5OK-003",
+    "C5OK-004",
+    "C5OK-005",
+    "C5OK-006",
+    "C5OK-007",
+    "C5OK-008",
+    "C5OK-009",
+    "C5OK-010"
+  ]
+}

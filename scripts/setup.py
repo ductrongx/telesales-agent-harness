@@ -97,7 +97,7 @@ def main(argv=None) -> int:
     if failed:
         print("\nSetup incomplete; fix the [FAIL] lines above and rerun.")
         return 1
-    print("\nReady. Next: README section 3 (evaluation) or section 4 (demo).")
+    print("\nReady. Next: README section 2 (evaluation) or section 4 (demo).")
     return 0
 
 

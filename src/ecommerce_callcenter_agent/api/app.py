@@ -8,6 +8,7 @@ from langsmith import tracing_context
 from ecommerce_callcenter_agent.api.audio import router as audio_router
 from ecommerce_callcenter_agent.api.chat import router as chat_router
 from ecommerce_callcenter_agent.api.errors import ErrorResponse, install_error_handlers
+from ecommerce_callcenter_agent.api.improvement import router as improvement_router
 from ecommerce_callcenter_agent.api.message import router as message_router
 from ecommerce_callcenter_agent.api.middleware import SafetyMiddleware
 from ecommerce_callcenter_agent.api.services import open_services
@@ -48,10 +49,12 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
     )
     app.state.settings = settings
     app.state.services = None
+    app.state.c5_demo_running = False
     install_error_handlers(app)
     app.include_router(message_router)
     app.include_router(audio_router)
     app.include_router(chat_router)
+    app.include_router(improvement_router)
     app.add_middleware(SafetyMiddleware, settings=settings)
     if settings.cors_origins:
         app.add_middleware(

@@ -123,10 +123,11 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
     async def _call_a(self):
         """Choose the product, confirm the colour, take a quote, ask for a callback."""
         script = Script([
-            {"entities": [{"name": "sku", "value": SKU, "source_text": f"lấy {SKU}"}],
+            {"entities": [{"name": "sku", "value": SKU, "source_text": f"lấy {SKU}",
+                           "polarity": "assert"}],
              "reply": "Dạ em ghi nhận máy đó ạ."},
             {"entities": [{"name": "color", "value": "trắng",
-                           "source_text": "bản màu trắng"}],
+                           "source_text": "bản màu trắng", "polarity": "assert"}],
              "reply": "Dạ chị chọn bản màu trắng đúng không ạ?"},
             {"reply": "Dạ vâng, em chốt bản trắng ạ.", "calls": None},
             {"calls": ("pricing_get_quote", {"sku": SKU, "on": CALL_A}),
@@ -284,7 +285,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         # The quote is a verbatim slice of the message, capital letter included: perception
         # refuses an entity whose evidence is not found in the text it came from.
         script = Script([{"entities": [{"name": "room_area_m2", "value": 25,
-                                        "source_text": "Phòng 25 mét vuông"}],
+                                        "source_text": "Phòng 25 mét vuông", "polarity": "assert"}],
                           "reply": "Dạ em ghi nhận ạ."}])
         runtime_b = self.runtime(script)
         response = await runtime_b.run(ask("Phòng 25 mét vuông em nhé.", session="call-b",

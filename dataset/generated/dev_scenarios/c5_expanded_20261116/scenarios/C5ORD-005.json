@@ -1,0 +1,35 @@
+{
+  "scenario_id": "C5ORD-005",
+  "level": "M1",
+  "persona": "customer_explicitly_confirms_single_product_cod_order",
+  "hard_case": null,
+  "customer_phone": "0900005205",
+  "customer_name": "OrderPilot205",
+  "honorific": "anh",
+  "notes": "Synthetic local development order-path scenario; one explicit customer confirmation, one catalog SKU, COD. No frozen evaluation data used.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-11-16",
+      "channel": "zalo_oa",
+      "channel_identity": "c5-order-zalo-205",
+      "customer_goal": "Verify the current catalog price and stock, then create one confirmed COD order for Xiaomi Smart 4 Lite.",
+      "customer_turns": [
+        "Anh cần mua ngay 1 máy lọc Xiaomi Smart 4 Lite (SKU-XM-4L). Vui lòng tra cứu giá và tồn kho mới nhất rồi lên đơn COD giao 19 Trần Phú, phường Lộc Thọ, Nha Trang, Khánh Hòa. Anh xác nhận đặt đơn."
+      ],
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 2990000,
+        "in_stock": true
+      },
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-XM-4L",
+          "qty": 1,
+          "price_vnd": 2990000,
+          "payment": "COD"
+        }
+      }
+    }
+  }
+}

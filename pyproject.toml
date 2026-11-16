@@ -9,6 +9,7 @@ namespaces = true
 
 [tool.setuptools.package-data]
 "ecommerce_callcenter_agent.chat" = ["migrations/*.sql"]
+"ecommerce_callcenter_agent.improvement" = ["migrations/*.sql"]
 "ecommerce_callcenter_agent.memory" = ["migrations/*.sql"]
 
 [project]

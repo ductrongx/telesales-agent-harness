@@ -22,7 +22,9 @@ class FixtureManager:
         )
         self._active: str | None = None
 
-    def begin_scenario(self, scenario_id: str) -> dict[str, Any]:
+    def begin_scenario(
+        self, scenario_id: str, customer: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not isinstance(scenario_id, str) or not scenario_id.strip():
             raise ToolError("invalid_argument: scenario_id must not be blank")
         self.btc.CRM = deepcopy(self._crm)
@@ -33,7 +35,62 @@ class FixtureManager:
             self.btc._ONCE_USED,
         ) = deepcopy(self._runtime)
         self._active = scenario_id
-        return {"scenario_id": scenario_id, "reset": True}
+        if customer is not None:
+            self.add_customer(scenario_id, customer)
+        return {"scenario_id": scenario_id, "reset": True,
+                "synthetic_customer": customer is not None}
+
+    def add_customer(self, scenario_id: str, customer: dict[str, Any]) -> dict[str, Any]:
+        """Add one scenario-scoped synthetic identity to this process's CRM copy."""
+        if scenario_id != self._active:
+            raise ToolError("invalid_argument: synthetic customer scenario is not active")
+        allowed = {"customer_id", "phone", "name", "honorific", "zalo_id", "fb_id"}
+        if (not isinstance(customer, dict) or set(customer) - allowed
+                or not isinstance(customer.get("customer_id"), str)
+                or not customer["customer_id"].strip()
+                or not isinstance(customer.get("phone"), str)
+                or not customer["phone"].strip()
+                or not isinstance(customer.get("name"), str)
+                or not customer["name"].strip()
+                or not isinstance(customer.get("honorific"), str)
+                or not customer["honorific"].strip()
+                or any(not isinstance(value, str) or not value.strip()
+                       for key, value in customer.items() if key in {"zalo_id", "fb_id"})):
+            raise ToolError("invalid_argument: invalid synthetic customer identity")
+        # Public BTC evaluation scenarios may deliberately reuse a seeded CRM phone.
+        # Reuse that unique fixture record instead of trying to insert a duplicate
+        # synthetic customer; attach a missing channel id only to this isolated copy.
+        identity_keys = ("phone", "zalo_id", "fb_id")
+        matches = [record for record in self.btc.CRM if any(
+            customer.get(key) and customer.get(key) == record.get(key)
+            for key in identity_keys)]
+        if len(matches) > 1:
+            raise ToolError("invalid_argument: synthetic identity matches multiple CRM customers")
+        if matches:
+            record = matches[0]
+            if record.get("phone") and record["phone"] != customer["phone"]:
+                raise ToolError("invalid_argument: synthetic identity conflicts with CRM")
+            if customer.get("customer_id") == record.get("customer_id"):
+                raise ToolError("invalid_argument: synthetic customer id conflicts with CRM")
+            # The scenario may provide a test-only channel id for a known phone. If
+            # that id is not attached to another CRM record (checked above), map it to
+            # the unique phone match in this resettable fixture copy.
+            for key in identity_keys:
+                if customer.get(key):
+                    record[key] = customer[key]
+            return {"scenario_id": scenario_id, "customer_id": record["customer_id"],
+                    "created": False, "reused_existing": True}
+        if any(customer.get("customer_id") == record.get("customer_id")
+               for record in self.btc.CRM):
+            raise ToolError("invalid_argument: synthetic customer id conflicts with CRM")
+        record = {
+            **customer,
+            "orders": [],
+            "sessions": [],
+        }
+        self.btc.CRM.append(record)
+        return {"scenario_id": scenario_id, "customer_id": customer["customer_id"],
+                "created": True}
 
     def seed_history(
         self,

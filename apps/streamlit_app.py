@@ -16,7 +16,7 @@ st.set_page_config(page_title="SudoCode · AI Telesale", page_icon=":material/su
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 apply_theme()
 try:
-    client = ApiClient(os.environ.get("UI_API_BASE_URL", "http://127.0.0.1:8001").strip(),
+    client = ApiClient(os.environ.get("UI_API_BASE_URL", "http://127.0.0.1:8000").strip(),
                        float(os.environ.get("UI_API_TIMEOUT", "150")))
     configured = True
 except (ValueError, TypeError):

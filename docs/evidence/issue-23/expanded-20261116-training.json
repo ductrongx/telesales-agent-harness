@@ -1,0 +1,420 @@
+{
+  "development_scenarios": 28,
+  "trace_rows": 74,
+  "reference_task_success": {
+    "value": 71.4,
+    "passed": 20,
+    "total": 28,
+    "hard_cases": null,
+    "failures": [
+      {
+        "scenario": "C5OK-004",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5ORD-002",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5ORD-003",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5ORD-005",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5ORD-009",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5ORD-010",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5TRAIN-004",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario": "C5TRAIN-008",
+        "call": "call_1",
+        "hard_case": null,
+        "reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      }
+    ]
+  },
+  "feedback": {
+    "call_outcome": 20,
+    "auto_eval": 28,
+    "duplicates": 0,
+    "run_ids": [
+      "c5-expanded-development-20261116-01"
+    ],
+    "scenario_calls": 28,
+    "feedback_total": 48
+  },
+  "generation": {
+    "created": [
+      "ex_ce46fe1fdab0d052",
+      "ex_a064bf14ca8d73fb",
+      "ex_f70b46392e15c3c3",
+      "ex_0f3d572b483183ba",
+      "ex_8b50a013a88a1fe7",
+      "ex_509e29b0a643f7ec",
+      "ex_8b52c42f3d88f52a",
+      "ex_3b6a7c816a693191",
+      "ex_8942d5724f3b15d1"
+    ],
+    "rejected": [
+      {
+        "scenario_id": "C5OK-002",
+        "call": "call_1",
+        "reason": "intent_not_customer_grounded"
+      },
+      {
+        "scenario_id": "C5OK-003",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      },
+      {
+        "scenario_id": "C5OK-006",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      },
+      {
+        "scenario_id": "C5ORD-001",
+        "call": "call_1",
+        "reason": "intent_not_customer_grounded"
+      },
+      {
+        "scenario_id": "C5ORD-007",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      },
+      {
+        "scenario_id": "C5TRAIN-001",
+        "call": "call_1",
+        "reason": "intent_not_customer_grounded"
+      },
+      {
+        "scenario_id": "C5TRAIN-002",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      },
+      {
+        "scenario_id": "C5TRAIN-003",
+        "call": "call_1",
+        "reason": "missing_verified_outcome_evidence"
+      },
+      {
+        "scenario_id": "C5TRAIN-005",
+        "call": "call_1",
+        "reason": "unsupported_commerce_claim"
+      },
+      {
+        "scenario_id": "C5TRAIN-006",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      },
+      {
+        "scenario_id": "C5TRAIN-007",
+        "call": "call_1",
+        "reason": "claim_not_lexically_grounded"
+      }
+    ],
+    "failed": [],
+    "skipped": 0,
+    "extractor_version": "c5-exemplar-extractor-v2",
+    "prompt_hash": "ca570d062d1c456050eb0e384ef89e9f7541133bbe3245ce307bc678b0f33734",
+    "model_alias": "fast",
+    "usage": {
+      "calls": 20,
+      "input_tokens": 87942,
+      "output_tokens": 25430,
+      "estimated_cost_usd": 0.0639608,
+      "priced_calls": 20
+    }
+  },
+  "review": {
+    "reviewer": "codex-delegated-review",
+    "authorization": "User explicitly requested agent review/approval and measurement",
+    "decisions": [
+      {
+        "id": "ex_ce46fe1fdab0d052",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: placeholder commerce text and order-confirmation label on a price/stock inquiry trigger.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-001",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_a064bf14ca8d73fb",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: placeholder quote and inquiry-only customer trigger do not match confirmation intent.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-005",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_f70b46392e15c3c3",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: placeholder quote and pre-decision inquiry are unsuitable as an order-confirmation example.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-007",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_0f3d572b483183ba",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: placeholder quote and pre-order inquiry trigger; not reusable confirmation-stage content.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-008",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_8b50a013a88a1fe7",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: customer is asking to verify information before deciding; does not itself confirm ordering.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-009",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_509e29b0a643f7ec",
+        "decision": "reject",
+        "reason": "User-delegated automated review; not independent human review. Reject: customer asks for verification so they can confirm later; trigger intent is not current confirmation.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5OK-010",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_8b52c42f3d88f52a",
+        "decision": "approve",
+        "reason": "User-delegated automated review; not independent human review. Explicit customer request includes creating the order after verified checks; tool-backed outcome and evaluator pass; no concrete business values or PII in the draft.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5ORD-004",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_3b6a7c816a693191",
+        "decision": "approve",
+        "reason": "User-delegated automated review; not independent human review. Customer example explicitly confirms ordering; completed actions are supported by source tool events, and runtime must reverify facts before any action.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5ORD-006",
+        "validation": "passed"
+      },
+      {
+        "id": "ex_8942d5724f3b15d1",
+        "decision": "approve",
+        "reason": "User-delegated automated review; not independent human review. Customer example explicitly requests closing the purchase; pricing/order tool evidence and reference pass support the strategy. Example completion is historical, not current tool truth.",
+        "intent": "order_confirmation",
+        "source_scenario": "C5ORD-008",
+        "validation": "passed"
+      }
+    ],
+    "release_id": "rel_5c12fded802061d3",
+    "release_version": "c5-expanded-reviewed-20261116",
+    "release_hash": "0e6c73f9e5ee935051511cb405e5412431c7d9434ff2fbe60e42fd83135fc9ec"
+  },
+  "approved_samples": [
+    {
+      "id": "ex_8b52c42f3d88f52a",
+      "intent": "order_confirmation",
+      "customer_utterance_pattern": "Tôi muốn mua một sản phẩm và nhờ kiểm tra giá, tồn kho, rồi tạo đơn thanh toán khi nhận hàng.",
+      "agent_response_pattern": "Sản phẩm còn hàng và có giá cụ thể, đơn hàng đã được tạo, nhân viên sẽ gọi xác nhận lại với chị để đảm bảo thông tin chính xác.",
+      "strategy": [
+        "Kiểm tra tồn kho sản phẩm theo yêu cầu khách hàng.",
+        "Lấy báo giá sản phẩm.",
+        "Tạo đơn hàng và thông báo cho khách hàng.",
+        "Nhắc khách hàng sẽ có cuộc gọi xác nhận đơn hàng."
+      ],
+      "guardrails": [
+        "Ví dụ chỉ hướng dẫn hội thoại, không phải nguồn sự thật nghiệp vụ.",
+        "Giá, khuyến mãi, tồn kho và chính sách phải được kiểm tra bằng nguồn hiện hành.",
+        "Không tạo đơn nếu khách chưa xác nhận rõ ràng."
+      ],
+      "example_interaction": [
+        {
+          "content": "Tôi muốn mua một sản phẩm và nhờ kiểm tra giá, tồn kho, rồi tạo đơn thanh toán khi nhận hàng.",
+          "role": "customer"
+        },
+        {
+          "content": "Sản phẩm còn hàng và có giá cụ thể, đơn hàng đã được tạo, nhân viên sẽ gọi xác nhận lại với chị để đảm bảo thông tin chính xác.",
+          "role": "agent"
+        }
+      ],
+      "extraction_model": "gpt-4.1-mini-2025-04-14",
+      "extractor_version": "c5-exemplar-extractor-v2",
+      "extraction_prompt_hash": "ca570d062d1c456050eb0e384ef89e9f7541133bbe3245ce307bc678b0f33734",
+      "extraction_validation": {
+        "checks": [
+          "verified_order_and_evaluator_pass",
+          "evidence_refs_resolve",
+          "key_actions_agent_grounded",
+          "claim_text_grounded",
+          "pii_and_commerce_fact_scan_passed",
+          "tool_claims_supported",
+          "paraphrase_required",
+          "intent_in_runtime_taxonomy"
+        ],
+        "status": "passed"
+      }
+    },
+    {
+      "id": "ex_3b6a7c816a693191",
+      "intent": "order_confirmation",
+      "customer_utterance_pattern": "Chị xác nhận đặt một sản phẩm và yêu cầu kiểm tra tồn kho, giá và tạo đơn hàng COD.",
+      "agent_response_pattern": "Chị đã đặt thành công sản phẩm với giá và thanh toán COD, giao đến địa chỉ đã cung cấp.",
+      "strategy": [
+        "Kiểm tra tồn kho sản phẩm qua công cụ inventory.check.",
+        "Kiểm tra giá sản phẩm qua công cụ pricing.get_quote.",
+        "Tạo đơn hàng COD qua công cụ order.create.",
+        "Thông báo cho khách hàng đơn hàng đã được đặt thành công với các thông tin cần thiết."
+      ],
+      "guardrails": [
+        "Ví dụ chỉ hướng dẫn hội thoại, không phải nguồn sự thật nghiệp vụ.",
+        "Giá, khuyến mãi, tồn kho và chính sách phải được kiểm tra bằng nguồn hiện hành.",
+        "Không tạo đơn nếu khách chưa xác nhận rõ ràng."
+      ],
+      "example_interaction": [
+        {
+          "content": "Chị xác nhận đặt một sản phẩm và yêu cầu kiểm tra tồn kho, giá và tạo đơn hàng COD.",
+          "role": "customer"
+        },
+        {
+          "content": "Chị đã đặt thành công sản phẩm với giá và thanh toán COD, giao đến địa chỉ đã cung cấp.",
+          "role": "agent"
+        }
+      ],
+      "extraction_model": "gpt-4.1-mini-2025-04-14",
+      "extractor_version": "c5-exemplar-extractor-v2",
+      "extraction_prompt_hash": "ca570d062d1c456050eb0e384ef89e9f7541133bbe3245ce307bc678b0f33734",
+      "extraction_validation": {
+        "checks": [
+          "verified_order_and_evaluator_pass",
+          "evidence_refs_resolve",
+          "key_actions_agent_grounded; dropped=1 customer-only action(s)",
+          "claim_text_grounded",
+          "pii_and_commerce_fact_scan_passed",
+          "tool_claims_supported",
+          "paraphrase_required",
+          "intent_in_runtime_taxonomy"
+        ],
+        "status": "passed"
+      }
+    },
+    {
+      "id": "ex_8942d5724f3b15d1",
+      "intent": "order_confirmation",
+      "customer_utterance_pattern": "Tôi muốn chốt mua sản phẩm này, bạn kiểm tra giá và còn hàng giúp tôi nhé.",
+      "agent_response_pattern": "Đơn hàng của bạn đã được tạo thành công với giá đã kiểm tra, thanh toán COD và giao hàng đến địa chỉ bạn cung cấp. Nếu cần hỗ trợ thêm, bạn vui lòng cho biết nhé.",
+      "strategy": [
+        "Nhân viên kiểm tra báo giá sản phẩm thành công qua công cụ pricing.get_quote.",
+        "Nhân viên tạo đơn hàng thành công qua công cụ order.create và xác nhận với khách hàng.",
+        "Nhân viên nhắc lại xác nhận đơn hàng với khách hàng để đảm bảo thông tin chính xác."
+      ],
+      "guardrails": [
+        "Ví dụ chỉ hướng dẫn hội thoại, không phải nguồn sự thật nghiệp vụ.",
+        "Giá, khuyến mãi, tồn kho và chính sách phải được kiểm tra bằng nguồn hiện hành.",
+        "Không tạo đơn nếu khách chưa xác nhận rõ ràng."
+      ],
+      "example_interaction": [
+        {
+          "content": "Tôi muốn chốt mua sản phẩm này, bạn kiểm tra giá và còn hàng giúp tôi nhé.",
+          "role": "customer"
+        },
+        {
+          "content": "Đơn hàng của bạn đã được tạo thành công với giá đã kiểm tra, thanh toán COD và giao hàng đến địa chỉ bạn cung cấp. Nếu cần hỗ trợ thêm, bạn vui lòng cho biết nhé.",
+          "role": "agent"
+        }
+      ],
+      "extraction_model": "gpt-4.1-mini-2025-04-14",
+      "extractor_version": "c5-exemplar-extractor-v2",
+      "extraction_prompt_hash": "ca570d062d1c456050eb0e384ef89e9f7541133bbe3245ce307bc678b0f33734",
+      "extraction_validation": {
+        "checks": [
+          "verified_order_and_evaluator_pass",
+          "evidence_refs_resolve",
+          "key_actions_agent_grounded",
+          "claim_text_grounded",
+          "pii_and_commerce_fact_scan_passed",
+          "tool_claims_supported",
+          "paraphrase_required",
+          "intent_in_runtime_taxonomy"
+        ],
+        "status": "passed"
+      }
+    }
+  ],
+  "agent_run_llm_usage": {
+    "calls": 212,
+    "input_tokens": 1112961,
+    "output_tokens": 18980,
+    "estimated_cost_usd": 0.287661,
+    "priced_calls": 212,
+    "cost_complete": true,
+    "by_model": {
+      "gpt-4.1-mini-2025-04-14": {
+        "calls": 212,
+        "input_tokens": 1112961,
+        "output_tokens": 18980,
+        "estimated_cost_usd": 0.287661,
+        "priced_calls": 212
+      }
+    },
+    "tokens_source": "provider_usage",
+    "cost_source": "litellm_price_table_estimate"
+  },
+  "extraction_usage_note": "generation.usage.calls counts candidate extraction jobs, not individual provider attempts; token/cost totals are the extractor-reported estimates.",
+  "local_artifact_sha256": {
+    "development-run/full.jsonl": "d77ca5074794e2568b1a7d0db84c36195999a83996e8055d51fe83ddf277730f",
+    "development-run/report.json": "328a46b882b655f7ceb5d5b753beed5a3b38c93a9227acede3c963f0dddef93c",
+    "generation.json": "03aa6c6d101353f3788958efe992d266e529bc40b1b7271a371d48b0412c0bff",
+    "review.json": "2524ba601e76b67ec82195e9aa66e17ddeaaff8bbbd4e07e5f7600be8399c144"
+  },
+  "data_quality": {
+    "clean_original_scenarios": 20,
+    "encoding_damaged_diagnostic_scenarios": [
+      "C5TRAIN-001",
+      "C5TRAIN-002",
+      "C5TRAIN-003",
+      "C5TRAIN-004",
+      "C5TRAIN-005",
+      "C5TRAIN-006",
+      "C5TRAIN-007",
+      "C5TRAIN-008"
+    ],
+    "approved_examples_from_damaged_inputs": 0,
+    "note": "PowerShell native-pipe encoding replaced Vietnamese characters with question marks in the 8 added diagnostic cases. Raw run 01 is unchanged. Corrected UTF-8 assets are a new corpus revision for future runs. The 65 evaluation cases and the 3 released examples were unaffected."
+  }
+}

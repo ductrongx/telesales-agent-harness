@@ -55,6 +55,9 @@ access_token
 runs/
 .mem0_token
 
+# C5 local scratch and operator databases (never publish customer/runtime data).
+/.tmp/
+/data/*.sqlite3*
 # Outputs of the README commands run from the repository root.
 /data/
 *.sqlite3

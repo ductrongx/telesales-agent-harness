@@ -1,0 +1,312 @@
+{
+  "scope": "Historical pre-merge measurements; same inspected suite, not unseen generalization",
+  "base_revision": "a170eb8",
+  "implementation_commit": "38b4bdf",
+  "merged_main": "9a4b295",
+  "comparison": {
+    "round0": {
+      "run_id": "c5-round0-20261116-03",
+      "release": "baseline",
+      "status": "completed",
+      "turns_failed": 0,
+      "failures": [],
+      "validation_errors": []
+    },
+    "round1": {
+      "run_id": "c5-round1-retrieval-fix-20261116-01",
+      "release": "c5-llm-v2",
+      "status": "completed",
+      "turns_failed": 0,
+      "failures": [],
+      "validation_errors": []
+    },
+    "frozen_conditions": {
+      "dataset_sha256": "4b49917dcf851d0345ba5387d4f8268b1781363069a415a053483557db722df9",
+      "n_scenarios": 7,
+      "config": "full",
+      "memory_mode": "full",
+      "model_alias": "fast",
+      "model_config_sha256": "23d2cb048e978bfa72a1469e685eca312d851193ab910c32f764cf8dae919a58",
+      "mcp_config_sha256": "872baa88edbbed43b572c14012b4214c169036a686720955ef27529dc319e168",
+      "scorer_sha256": "79e51bd8f4ed4ab6a9718cd8283e3ee9d25b0efa0c8fafa14ec135835270260d"
+    },
+    "metrics": [
+      {
+        "metric": "RQR",
+        "round0": 14.7,
+        "round1": 10.7,
+        "delta": -4.0
+      },
+      {
+        "metric": "CCR",
+        "round0": 19.0,
+        "round1": 23.8,
+        "delta": 4.8
+      },
+      {
+        "metric": "TSR",
+        "round0": 28.6,
+        "round1": 28.6,
+        "delta": 0.0
+      },
+      {
+        "metric": "HR overall",
+        "round0": 16.7,
+        "round1": 0.0,
+        "delta": -16.7
+      },
+      {
+        "metric": "HR price/promo",
+        "round0": 25.0,
+        "round1": 0.0,
+        "delta": -25.0
+      },
+      {
+        "metric": "Guardrail violations",
+        "round0": 1,
+        "round1": 0,
+        "delta": -1
+      },
+      {
+        "metric": "Latency p50 ms",
+        "round0": 2899,
+        "round1": 3280,
+        "delta": 381
+      },
+      {
+        "metric": "Latency p95 ms",
+        "round0": 4973,
+        "round1": 5955,
+        "delta": 982
+      }
+    ],
+    "exemplar_bank": {
+      "round0": {
+        "turns": 52,
+        "turns_with_examples": 0,
+        "coverage_pct": 0.0,
+        "used_exemplar_count": 0,
+        "no_match_turns": 52,
+        "wrong_intent_retrievals": []
+      },
+      "round1": {
+        "turns": 52,
+        "turns_with_examples": 1,
+        "coverage_pct": 1.9,
+        "used_exemplar_count": 1,
+        "no_match_turns": 51,
+        "wrong_intent_retrievals": []
+      }
+    },
+    "case_summary": {
+      "improved": 1,
+      "unchanged": 5,
+      "regressed": 1,
+      "unscored": 0
+    },
+    "cases": [
+      {
+        "scenario_id": "SAMPLE-01",
+        "call": "call_2",
+        "round0_pass": false,
+        "round1_pass": false,
+        "change": "unchanged",
+        "round0_reasons": [
+          "không có tool call order.create khớp args_match"
+        ],
+        "round1_reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario_id": "SAMPLE-02",
+        "call": "call_2",
+        "round0_pass": false,
+        "round1_pass": true,
+        "change": "improved",
+        "round0_reasons": [
+          "không có tool call order.create khớp args_match"
+        ],
+        "round1_reasons": []
+      },
+      {
+        "scenario_id": "SAMPLE-03",
+        "call": "call_2",
+        "round0_pass": false,
+        "round1_pass": false,
+        "change": "unchanged",
+        "round0_reasons": [
+          "không có tool call order.update khớp args_match"
+        ],
+        "round1_reasons": [
+          "không có tool call order.update khớp args_match"
+        ]
+      },
+      {
+        "scenario_id": "SAMPLE-04",
+        "call": "call_2",
+        "round0_pass": false,
+        "round1_pass": false,
+        "change": "unchanged",
+        "round0_reasons": [
+          "không có tool call order.create khớp args_match"
+        ],
+        "round1_reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario_id": "SAMPLE-05",
+        "call": "call_2",
+        "round0_pass": true,
+        "round1_pass": false,
+        "change": "regressed",
+        "round0_reasons": [],
+        "round1_reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario_id": "SAMPLE-06",
+        "call": "call_2",
+        "round0_pass": false,
+        "round1_pass": false,
+        "change": "unchanged",
+        "round0_reasons": [
+          "không có tool call order.create khớp args_match"
+        ],
+        "round1_reasons": [
+          "không có tool call order.create khớp args_match"
+        ]
+      },
+      {
+        "scenario_id": "SAMPLE-07",
+        "call": "call_1",
+        "round0_pass": true,
+        "round1_pass": true,
+        "change": "unchanged",
+        "round0_reasons": [],
+        "round1_reasons": []
+      }
+    ],
+    "limitations": [
+      "Results use the same evaluation set for the two C.5 rounds.",
+      "No statistical significance claim is made.",
+      "RQR and hallucination deltas are reported as observed; lower is better."
+    ]
+  },
+  "runtime_source_sha256": {
+    "src/ecommerce_callcenter_agent/agent/nodes/orchestrator.py": "742139ca0cdb9b0e457a7b824b0d8fffb24e03ac67f28dec44c6a72db276b3a1",
+    "src/ecommerce_callcenter_agent/improvement/candidates.py": "827aeac1b3c236e22900b3649121e5d5c83bc60fd66cf73e88842988d65231f3",
+    "src/ecommerce_callcenter_agent/improvement/exemplars.py": "01dc41cff08ed6d59169ae8f22b7084205e7b107b2e61d8f26acf05d837360e7",
+    "src/ecommerce_callcenter_agent/improvement/store.py": "19ff6bad0f8c7561e874d093aa2484ffd4781725a006447f92fe3b886e9c0b51",
+    "src/ecommerce_callcenter_agent/improvement/cli.py": "1c9fd89c4f7e55ea882fc037cf7b6ce0f05a709c9d6124c0c78196ad82ba902a"
+  },
+  "local_artifact_sha256": {
+    "runs/c5/c5-scenes-20261116-142129/run.json": "8fd9b9d52d1bf385bf47551035d524bd7dd755e8a1cd572d6e1a303a86ba916f",
+    "runs/c5/c5-scenes-20261116-142129/full.jsonl": "90e6554813975a94d500850f9331106624e70edcf1a65236ae937b565bbfb700",
+    "runs/c5/c5-scenes-20261116-142129/full.improvement.jsonl": "bd09a14f447c7c86f254e8aa2bf080c3a887b204b7599a34aa1533393662d45d",
+    "runs/c5/c5-scenes-20261116-142129/report.json": "ed173252da038206e9ab3deee930467a1ff3878910bcf8c1312ede71b6a91d22",
+    "runs/c5/c5-round0-20261116-03/run.json": "ed168ea61397611572cf8b68933bfb8acaef0b41fe3e57356f67f79cb6eca4e8",
+    "runs/c5/c5-round0-20261116-03/full.jsonl": "9bea951598923a2df25b16be418d7b688d52a8b8ede1ab0ea80563e31a9d56b1",
+    "runs/c5/c5-round0-20261116-03/full.improvement.jsonl": "cd1d51a4c4c5f6b63fd53bd0181b36be246a877f88c938fa4eabcff6417aacdd",
+    "runs/c5/c5-round0-20261116-03/report.json": "6890a7ad67d4d7886aba1ac01e0071fddf4bbe4a5ea77f8325ef78255e93c700",
+    "runs/c5/c5-round1-llm-20261116-02/run.json": "e678fbcd6d0e7c4d7689338d0f3132064775a00a8e5c53692daa3d5c38c7d6eb",
+    "runs/c5/c5-round1-llm-20261116-02/full.jsonl": "17d04af2b8c788f2ba7ef808e7e9487dcdad93ef5c1791323b836fa62735d2ba",
+    "runs/c5/c5-round1-llm-20261116-02/full.improvement.jsonl": "b08ec678e44a3ddd8712c8821b2e2e1543f8463c6cb8cd73dd9a906a38bf5749",
+    "runs/c5/c5-round1-llm-20261116-02/report.json": "2a3d99d90272366ece804433afbb2df7fd6eb0dfa515a6906a642b97c7ef3973",
+    "runs/c5/c5-round1-retrieval-fix-20261116-01/run.json": "0b83ef0d644b8e61693215c2830eb812c5f6e2e65bf8e54d3fa514eb7002691c",
+    "runs/c5/c5-round1-retrieval-fix-20261116-01/full.jsonl": "de36c181bd1e762484d90b251651f5292db119439381acea802b2da437f3243f",
+    "runs/c5/c5-round1-retrieval-fix-20261116-01/full.improvement.jsonl": "156f0435aea1e7f53b87a0bfc234e7061185be9439278685ce798871e49b24fd",
+    "runs/c5/c5-round1-retrieval-fix-20261116-01/report.json": "e60246217846848848ca5087ead1d8595fe044c28abc06d90851a046fdefc85d"
+  },
+  "limitations": [
+    "Raw traces and operator SQLite databases stay local",
+    "Only 1/52 turns used an exemplar; no causal efficacy claim",
+    "Latest main must be evaluated with a fresh baseline on that same checkout"
+  ],
+  "postmerge_smoke": {
+    "run_id": "c5-postmerge-smoke-20261116-02",
+    "merged_main": "9a4b295",
+    "scenarios": "dataset/generated/dev_scenarios/c5_order_confirm_single/scenarios",
+    "status": "completed",
+    "run": {
+      "trace": "full.jsonl",
+      "rows": 3,
+      "scenarios": 1,
+      "turns_failed": 0,
+      "failures": [],
+      "validation_errors": []
+    },
+    "release_id": "rel_3627cd2cf991cdea",
+    "release_hash": "faa9d85f6dd74d8b3320d62c393d038b4c67de43674887008d4e3f4c5d3ea24d",
+    "reference_report": {
+      "n_scenarios": 1,
+      "system": {
+        "repeat_question_rate": {
+          "value": null,
+          "redundant": 0,
+          "total_questions": 0,
+          "examples": []
+        },
+        "context_carryover_rate": {
+          "value": null,
+          "used": 0,
+          "required": 0
+        },
+        "task_success_rate": {
+          "value": 100.0,
+          "passed": 1,
+          "total": 1,
+          "hard_cases": null,
+          "failures": []
+        },
+        "hallucination_rate": {
+          "value": 0.0,
+          "wrong": 0,
+          "total_claims": 4,
+          "price_promo_only": {
+            "value": 0.0,
+            "wrong": 0,
+            "total": 3
+          },
+          "examples": []
+        },
+        "avg_turns_per_call": 3,
+        "calls_to_close": {
+          "value": 1,
+          "n_closed": 1,
+          "n_scenarios": 1
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          },
+          "examples": []
+        },
+        "memory_checks": [],
+        "latency": {
+          "n_turns": 3,
+          "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+          "ttft": {
+            "n": 3,
+            "p50_ms": 8306,
+            "p95_ms": 8996
+          },
+          "total": {
+            "n": 3,
+            "p50_ms": 8306,
+            "p95_ms": 8996
+          },
+          "ttfa": null,
+          "call_brief": null
+        }
+      }
+    },
+    "scope": "One synthetic positive control, not a new full frozen before/after experiment"
+  }
+}

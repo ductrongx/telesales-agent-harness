@@ -226,12 +226,14 @@ class CommerceMCPClient:
         self._closed = False
         return self
 
-    async def begin_scenario(self, scenario_id: str) -> None:
-        """Reset evaluation-only CRM runtime state for a scenario."""
+    async def begin_scenario(
+        self, scenario_id: str, customer: dict[str, Any] | None = None,
+    ) -> None:
+        """Reset evaluation state and optionally add an isolated synthetic customer."""
         self._require_evaluation_mode()
         await self._fixture_call(
             "evaluation.begin_scenario",
-            {"scenario_id": scenario_id},
+            {"scenario_id": scenario_id, "customer": customer},
         )
 
     async def seed_history(

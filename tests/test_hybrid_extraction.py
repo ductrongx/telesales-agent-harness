@@ -12,7 +12,8 @@ from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepar
 
 
 def fact(name, value, quote):
-    return {"name": name, "value": value, "source_text": quote, "source_turn_id": "recording"}
+    return {"name": name, "value": value, "source_text": quote,
+            "source_turn_id": "recording", "polarity": "assert"}
 
 
 def result(*entities, rejections=None):

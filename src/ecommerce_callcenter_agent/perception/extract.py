@@ -319,6 +319,9 @@ def _response_format(sources: list[str]) -> dict:
         branch["properties"]["name"] = {"type": "string", "enum": names.split()}
         branch["properties"]["value"] = value_schema
         branch["properties"]["source_turn_id"] = {"type": "string", "enum": sources}
+        # Pydantic keeps defaults optional for old stored payloads, while the
+        # strict provider wire contract requires every property (e.g. polarity).
+        branch["required"] = list(branch["properties"])
         branches.append(branch)
     schema["$defs"]["Entity"] = {"anyOf": branches}
     schema["$defs"].pop("JsonValue", None)

@@ -3,7 +3,7 @@ import json
 import logging
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 from litellm import ModelResponse
 
@@ -106,8 +106,14 @@ def _model_tool_schema(spec) -> dict:
                 brief_properties.pop(private_field, None)
             brief["required"] = [key for key in brief.get("required", [])
                                  if key not in {"customer_phone", "customer_name"}]
+    description = spec.description or ""
+    if spec.mcp_name == "order_create":
+        description += (
+            " For exactly one product SKU, use the single-item fields sku, qty, and "
+            "price_vnd; use lines only when the order contains multiple product lines."
+        )
     return {"type": "function", "function": {"name": spec.mcp_name,
-            "description": spec.description or "", "parameters": schema}}
+            "description": description, "parameters": schema}}
 
 
 
@@ -155,6 +161,15 @@ def final_update(state: AgentState, context: LLMContext, text: str, reason: str)
 
 
 
+def exemplar_query(state: AgentState) -> str:
+    """Keep retrieval anchored to the current customer turn across tool rounds."""
+    for message in reversed(state["messages"]):
+        if (isinstance(message, HumanMessage)
+                and message.additional_kwargs.get("turn_id") == state["turn_id"]):
+            return message.content if isinstance(message.content, str) else ""
+    return ""
+
+
 async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     """The model decides what to say and which tool to call; the host never acts for it.
 
@@ -179,6 +194,12 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     # voice.
     skill_context = skill_runtime.turn_context(state, model=context.model)
     messages = build_request(state, context, skill_context)
+    if context.improvement_service is not None:
+        exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
+            exemplar_query(state))
+        context.used_exemplar_ids[:] = exemplar_ids
+        if exemplar_block:
+            messages.insert(1, {"role": "system", "content": exemplar_block})
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)

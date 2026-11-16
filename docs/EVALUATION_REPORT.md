@@ -196,8 +196,8 @@ Cấu hình máy đo: _(điền sau)_.
 
 | Nguồn | Có thu? | Cách thu |
 |---|---|---|
-| Kết quả cuộc gọi (chốt / hẹn lại / từ chối) | … | … |
-| Điểm chấm tự động từ bộ đánh giá | … | … |
+| Kết quả cuộc gọi (chốt / hẹn lại / từ chối) | Có | `order.create` trả `order_id` hoặc `schedule.callback` thành công; lời agent không được tính |
+| Điểm chấm tự động từ bộ đánh giá | Có | Kết quả pass/fail từng cuộc gọi của `evals/reference_eval.py` |
 | Nút 👍/👎 của nhân viên | … | … |
 | Khách phải nhắc lại thông tin | … | … |
 
@@ -206,7 +206,7 @@ Cấu hình máy đo: _(điền sau)_.
 | Cơ chế | Mức | Hiện thực |
 |---|---|---|
 | Knowledge Gap Loop | M1 | _(điền sau)_ |
-| Exemplar Bank | M1 | _(điền sau)_ |
+| Exemplar Bank | M1 | Có — LLM đề xuất ví dụ từ cuộc gọi thành công, người duyệt, release bất biến, rollback ([C5_IMPROVEMENT.md](C5_IMPROVEMENT.md)) |
 | Reflection | M2 | _(điền sau)_ |
 | A/B test kịch bản | M2 | _(điền sau)_ |
 

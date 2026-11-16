@@ -31,6 +31,10 @@ class LLMContext:
     memory: object | None = field(default=None, repr=False)
     # Optional adapter for the public RAG search API. None selects the shipped linked search.
     policy_search: object | None = field(default=None, repr=False)
+    # Release is read once when the runtime is built; this per-turn list is trace metadata.
+    improvement_service: object | None = field(default=None, repr=False)
+    improvement_release_id: str | None = None
+    used_exemplar_ids: list[str] = field(default_factory=list, repr=False)
     trust: SessionTrust | None = field(default=None, repr=False)
     owner_guard: Callable[[], bool] | None = field(default=None, repr=False)
     deadline: float | None = None

@@ -420,7 +420,7 @@ Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 - Checkpoint phiên nằm trong RAM: restart backend làm mất phiên đang mở (bộ nhớ dài hạn vẫn còn).
 - Đơn/lịch hẹn/ticket của mock BTC chỉ sống trong process.
 - Identity là tra cứu CRM, không phải xác thực bảo mật.
-- Cơ chế cải tiến theo thời gian (C.5): _(điền sau — Knowledge Gap Loop chưa hiện thực)_.
+- Cơ chế cải tiến theo thời gian (C.5): Exemplar Bank đã có (`src/ecommerce_callcenter_agent/improvement/`, mặc định tắt; [C5_IMPROVEMENT.md](C5_IMPROVEMENT.md)). Thí nghiệm 65 kịch bản chưa cho thấy cải thiện TSR ([ISSUE_23_HANDOFF.md](ISSUE_23_HANDOFF.md)).
 - Voice real-time, barge-in: chưa làm (không bắt buộc ở M1).
 
 ---

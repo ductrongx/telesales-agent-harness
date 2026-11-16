@@ -25,7 +25,7 @@ class ReferenceClient(ScriptedClient):
             if "mẫu đó" in payload["text"]:
                 source = next(m for m in payload["recent_context"] if "SKU-AP-X" in m["text"])
                 entities = [{"name": "sku", "value": "SKU-AP-X", "source_turn_id": source["turn_id"],
-                             "source_text": "SKU-AP-X"}]
+                             "source_text": "SKU-AP-X", "polarity": "assert"}]
             return ModelResponse(choices=[{"message": {"role": "assistant", "content": json.dumps({
                 "intent": "inquiry", "entities": entities, "uncertainties": [],
             })}}])

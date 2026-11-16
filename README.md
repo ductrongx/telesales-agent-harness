@@ -175,7 +175,27 @@ Kịch bản demo (mục C.6 của đề):
 Không cần giao diện: `uv run python scripts/chat_memory.py --db runs/demo/memory.sqlite3`
 (thêm `--baseline` để chạy không bộ nhớ).
 
-## 5. Kiến trúc tóm tắt
+## 5. Cải tiến theo thời gian (C.5) — Exemplar Bank
+
+Tính năng tùy chọn, **mặc định tắt**. Cuộc gọi chốt đơn thành công (có `order_id` thật) và đạt bộ
+chấm được LLM rút thành ví dụ hội thoại (đã che PII); người duyệt approve/reject; ví dụ được duyệt gom
+thành release bất biến; agent chỉ dùng ví dụ của release được ghim lúc khởi động. Dùng SQLite riêng
+(`C5_DB_PATH` hoặc `API_IMPROVEMENT_DB`), tách khỏi bộ nhớ khách và hội thoại.
+
+```powershell
+python -m ecommerce_callcenter_agent.improvement.cli --db <file .sqlite3> proposal list
+python -m ecommerce_callcenter_agent.improvement.cli --db <file .sqlite3> proposal approve <id> --reason "<lý do>"
+python -m ecommerce_callcenter_agent.improvement.cli --db <file .sqlite3> release create <tên> --approved-proposals <id>
+python -m ecommerce_callcenter_agent.improvement.cli --db <file .sqlite3> release rollback --to baseline --reason "<lý do>"
+```
+
+Quy trình đầy đủ (chạy cảnh dev, sinh đề xuất, đo vòng 0 / vòng 1):
+[docs/C5_IMPROVEMENT.md](docs/C5_IMPROVEMENT.md) · thí nghiệm 65 kịch bản:
+[docs/C5_EXPANDED_EXPERIMENT.md](docs/C5_EXPANDED_EXPERIMENT.md) · kết quả và giới hạn:
+[docs/ISSUE_23_HANDOFF.md](docs/ISSUE_23_HANDOFF.md). Đây là thí nghiệm riêng, khác phép so sánh
+`full` / `baseline_no_memory` ở mục 2.
+
+## 6. Kiến trúc tóm tắt
 
 ```mermaid
 flowchart LR
@@ -199,7 +219,7 @@ flowchart LR
 
 Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## 6. Cấu trúc thư mục
+## 7. Cấu trúc thư mục
 
 ```text
 .
@@ -210,6 +230,7 @@ Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 │   ├── identity/ memory/    # Nhận diện khách; bộ nhớ dài hạn
 │   ├── rag/                 # Index và truy hồi chính sách
 │   ├── guardrails/          # Input / Action / Result / Output guard, PII
+│   ├── improvement/         # C.5 Exemplar Bank: feedback, đề xuất, duyệt, release
 │   ├── mcp_servers/ tools/  # MCP servers và client
 │   ├── evaluation/          # Runner, trích questions/claims cho trace
 │   ├── llm/ prompts/        # LiteLLM client; system prompt
@@ -229,7 +250,7 @@ Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 └── docs/
 ```
 
-## 7. Kiểm thử
+## 8. Kiểm thử
 
 ```powershell
 uv run python -m unittest discover -s tests -t .
@@ -237,7 +258,7 @@ uv run python -m unittest discover -s tests -t .
 
 Test chạy offline, không gọi API.
 
-## 8. Ràng buộc
+## 9. Ràng buộc
 
 - **Không fine-tune model.** Cải tiến đến từ dữ liệu, bộ nhớ, prompt và cách điều phối.
 - **Không dùng ghi âm khách hàng thật.** Hội thoại và audio sinh bằng LLM + TTS; danh tính khách
@@ -246,7 +267,7 @@ Test chạy offline, không gọi API.
 - **Agent không giả là người thật** khi khách hỏi trực tiếp.
 - **Giá và khuyến mãi chỉ lấy từ tool**; câu trả lời có con số không có nguồn bị chặn.
 
-## 9. Tài liệu
+## 10. Tài liệu
 
 | | |
 |---|---|
@@ -257,4 +278,5 @@ Test chạy offline, không gọi API.
 | [BTC_REACHABILITY_AUDIT.md](docs/BTC_REACHABILITY_AUDIT.md) | Kịch bản mẫu nào đạt được về mặt dữ liệu |
 | [dataset_generation.md](docs/dataset_generation.md) | Sinh dataset chi tiết |
 | [dataset/btc/README.md](dataset/btc/README.md) | Dữ liệu và quy trình chấm của BTC |
+| [C5_IMPROVEMENT.md](docs/C5_IMPROVEMENT.md) · [ISSUE_23_HANDOFF.md](docs/ISSUE_23_HANDOFF.md) | Cơ chế cải tiến C.5: vận hành, kết quả |
 | [docs/archive/](docs/archive/) · [CONTRIBUTING.md](CONTRIBUTING.md) | Ghi chú phát triển cũ · quy tắc đóng góp |
