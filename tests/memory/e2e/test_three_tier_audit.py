@@ -149,6 +149,10 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         state = await runtime.session_state("call-a")
         working = working_projection(state)
         self.assertEqual(working["current_product"], SKU)
+        # The canonical code, not the spoken word. "color" is a closed vocabulary --
+        # COLORS is {den, trang, xam, navy, be}, the official scenarios score
+        # "color": "den", and the catalog names variants SKU-SN-CAS-39-TRANG. A value
+        # stored with its diacritics would match none of those.
         self.assertEqual(working["confirmed"]["color"], "trang")
         self.assertEqual(working["cart"], [{"sku": SKU, "qty": 1}])
         self.assertEqual(quote_status(state), ("valid", None))

@@ -182,8 +182,21 @@ def _repair_invalid_tool_calls(history: list) -> list:
     return repaired
 
 
-def build_request(state: AgentState, context: LLMContext) -> list[dict]:
-    """The provider-shaped message list for one orchestrator step."""
+#: Marks the procedure block as instruction rather than content. Said plainly because
+#: the model has read internal guidance out to a customer before: a catalog hint was
+#: paraphrased into a sentence about the search index instead of about shoes.
+SKILL_BLOCK_HEADER = (
+    "QUY TRÌNH ĐANG ÁP DỤNG (hướng dẫn nội bộ cho bạn, không đọc cho khách):" + chr(10))
+
+
+def build_request(state: AgentState, context: LLMContext,
+                  skill_context: str | None = None) -> list[dict]:
+    """The provider-shaped message list for one orchestrator step.
+
+    ``skill_context`` is the rendered procedure for this turn, or None. Defaulting to
+    None keeps every existing caller -- and every run with skills off -- producing the
+    same request it produced before.
+    """
     identity = state["identity"]
     # Private turns do not exist for an unresolved speaker. Filtered before the budget sees
     # them, so a trim can never be what decides whether a private message was shown.
@@ -200,4 +213,11 @@ def build_request(state: AgentState, context: LLMContext) -> list[dict]:
         SystemMessage(content=DATA_BLOCK_HEADER + json.dumps(
             application_data(state, plan), ensure_ascii=False)),
     ]
+    if skill_context:
+        # After the data block, so the procedure is read against the evidence rather
+        # than before it, and separate from the brief and the policy context: those
+        # carry what is known, this carries what to do, and mixing them would make the
+        # budgets meaningless. (The final-continuation note is already one of the
+        # situational notes above, so it is not appended a second time here.)
+        history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))

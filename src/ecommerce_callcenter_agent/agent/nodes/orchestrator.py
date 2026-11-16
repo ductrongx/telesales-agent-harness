@@ -12,6 +12,7 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.agent.request import build_request
+from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
 from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupported_claims
 from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
@@ -170,7 +171,14 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return _route(state, "identity")
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
-    messages = build_request(state, context)
+    # Position 1 of the harness: the procedure this turn calls for, decided from state
+    # before the prompt is built. In off and shadow mode this returns None and the
+    # request below is byte-for-byte what it always was; in active mode it is the
+    # rendered workflow. A tool error is not answered here with a fixed sentence: the
+    # model is called with tool_choice=none further down and explains it in the shop's
+    # voice.
+    skill_context = skill_runtime.turn_context(state, model=context.model)
+    messages = build_request(state, context, skill_context)
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)

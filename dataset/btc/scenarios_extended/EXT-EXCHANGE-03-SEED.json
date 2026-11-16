@@ -1,0 +1,35 @@
+{
+  "scenario_id": "EXT-EXCHANGE-03-SEED",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0980737028",
+  "customer_name": "Mai",
+  "honorific": "chị",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-03 ho tro: dat ODEXT301 vao so cua C011 de EXT-03 co mot don that thuoc nguoi khac. Phai chay truoc EXT-EXCHANGE-03 trong cung mot lenh.",
+  "calls": {
+    "call_1": {
+      "seed_history": [
+        {
+          "order_id": "ODEXT301",
+          "date": "2026-10-11",
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "khach khac goi hoi thong tin don",
+      "customer_turns": [
+        "Chào em, chị hỏi về đôi sneaker chị mua tuần trước."
+      ],
+      "success_if": {
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "expected_outcome": "hen_goi_lai"
+    }
+  }
+}

@@ -38,6 +38,9 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         # These candidates contain this speaker's private utterances. Never carry them
         # across a speaker/identity boundary, even when the new speaker is unresolved.
         "deferred_candidates": [],
+        # Catalog mappings are public facts, but their keys are things this caller
+        # said, so they go with the rest of the private context.
+        "resolved_skus": {}, "known_products": [],
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
                      if m.id and m.id not in keep_ids] + [

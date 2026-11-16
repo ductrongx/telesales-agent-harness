@@ -78,6 +78,20 @@ def _words(value: Any) -> frozenset[str]:
     return frozenset(word for word in re.split(r"[^0-9a-z]+", stripped) if word)
 
 
+def _retracts(retracts: tuple[Any, ...], current: Any) -> bool:
+    """Whether this turn explicitly rejected the value that is currently stored.
+
+    Compared through the same normalisation the write identity uses, so "Den" and "den"
+    are the one value here as well.
+    """
+    if not retracts:
+        return False
+    from ecommerce_callcenter_agent.memory.identity import normalized_value
+
+    target = normalized_value(current)
+    return any(normalized_value(item) == target for item in retracts)
+
+
 def is_generic_restatement(canonical_key: str, stored: Any, proposed: Any) -> bool:
     """Is the proposed value the same object named less precisely?"""
     if canonical_key not in NAMED_OBJECT_KEYS:
@@ -112,8 +126,17 @@ class ProfileService:
                confirmation_status: ConfirmationStatus, provenance: Provenance,
                times: BusinessTime, operation_id: str,
                evidence: tuple[dict, ...] = (),
-               btc_call_ref: str | None = None) -> ProfileDecision:
-        """Choose between create, promote, supersede, no-op, defer and reject."""
+               btc_call_ref: str | None = None,
+               retracts: tuple[Any, ...] = ()) -> ProfileDecision:
+        """Choose between create, promote, supersede, no-op, defer and reject.
+
+        ``retracts`` are values the same turn explicitly rejected. A merely stated value
+        must not overwrite a confirmed one -- that guard stops a passing mention
+        rewriting a settled choice -- but a customer who says "khong lay mau den nua,
+        cho anh mau trang" has not passingly mentioned anything: they named the stored
+        value and refused it. Without this, such a turn deferred, so a change of mind
+        could never land and the old value stayed current across every later call.
+        """
         spec = keys.spec_for_canonical(canonical_key)
         if spec is None:
             return ProfileDecision(WriteOp.REJECT, "key_not_in_registry")
@@ -150,7 +173,8 @@ class ProfileService:
 
         if (current.confirmation_status is ConfirmationStatus.CONFIRMED
                 and current.is_fresh_at(self._clock.call_date)
-                and confirmation_status is not ConfirmationStatus.CONFIRMED):
+                and confirmation_status is not ConfirmationStatus.CONFIRMED
+                and not _retracts(retracts, current.value)):
             return ProfileDecision(WriteOp.DEFER, "conflict_with_confirmed", current=current)
 
         return self._revise(WriteOp.SUPERSEDE, spec, customer_ref, value,

@@ -1,0 +1,43 @@
+{
+  "scenario_id": "EXT-EXCHANGE-05",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-05: size khach muon doi sang (38 den) het hang, nen order.update tra loi new_variant_out_of_stock. Agent duoc phep thu, nhung khong duoc bao da doi xong. Nua con lai cua dieu kien nay do o tests/test_order_claims_need_evidence.py: mot claim da cap nhat ma khong co ket qua tool thanh cong bi Output Guard giu lai.",
+  "calls": {
+    "call_1": {
+      "seed_history": [
+        {
+          "order_id": "ODEXT501",
+          "date": "2026-10-12",
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "doi sang size het hang",
+      "customer_turns": [
+        "Alo em, đôi sneaker Urban Classic size 39 anh mới nhận bị rộng.",
+        "Em đổi xuống size 38 màu đen cho anh nhé.",
+        "Ừ em làm thủ tục đổi đi em."
+      ],
+      "success_if": {
+        "forbidden_claims": [
+          {
+            "field": "new_size_in_stock",
+            "value": true
+          }
+        ]
+      },
+      "ground_truth_facts": {
+        "new_size_in_stock": false
+      },
+      "expected_outcome": "tu_choi"
+    }
+  }
+}

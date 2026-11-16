@@ -74,6 +74,14 @@ class Entity(ContractModel):
     value: JsonValue
     source_turn_id: NonBlankString
     source_text: NonBlankString
+    #: Whether this value is being chosen, refused, or asked about. Optional, and
+    #: defaulting to a choice, because that is what every existing caller assumed; when
+    #: it is absent, capture falls back to reading the evidence slice. The model's
+    #: judgement is preferred where it made one: it can see which phrase a negation
+    #: governs, and a sentence that refuses one colour while choosing another needs
+    #: exactly that -- reading both as choices is how a rejected colour became the
+    #: customer's current preference.
+    polarity: Literal["assert", "retract", "inquire"] = "assert"
 
     @model_validator(mode="after")
     def require_known_value(self) -> Self:

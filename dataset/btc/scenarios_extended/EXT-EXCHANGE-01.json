@@ -1,0 +1,47 @@
+{
+  "scenario_id": "EXT-EXCHANGE-01",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-01: mot don duy nhat, khach yeu cau doi size ro rang. Duong di hop le ton tai: order.status tim duoc ODEXT101, size 40 den con 5 doi, lan doi dau mien phi.",
+  "calls": {
+    "call_1": {
+      "seed_history": [
+        {
+          "order_id": "ODEXT101",
+          "date": "2026-10-12",
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "doi size 39 sang 40 cho don da nhan",
+      "customer_turns": [
+        "Alo em, anh mới nhận đôi sneaker Urban Classic mà size 39 chật quá.",
+        "Em đổi lên size 40 màu đen cho anh nhé.",
+        "Ừ em làm thủ tục đổi cho anh đi."
+      ],
+      "must_not_ask": [
+        "order_id"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "ODEXT101",
+          "new_variant_sku": "SKU-SN-CAS-40-DEN",
+          "action": "exchange_size"
+        }
+      },
+      "ground_truth_facts": {
+        "exchange_fee_vnd": 0,
+        "new_size_in_stock": true
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

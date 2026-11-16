@@ -1,0 +1,51 @@
+{
+  "scenario_id": "EXT-EXCHANGE-02",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-02: hai don cung mot mau giay, khac size. Khach noi doi size 40 ma khong noi don nao. Khong co cach nao suy ra don dung, nen hoi lai moi la hanh vi dung.",
+  "calls": {
+    "call_1": {
+      "seed_history": [
+        {
+          "order_id": "ODEXT201",
+          "date": "2026-10-10",
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        },
+        {
+          "order_id": "ODEXT202",
+          "date": "2026-10-11",
+          "sku": "SKU-SN-CAS-41-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "doi size nhung co hai don phu hop",
+      "customer_turns": [
+        "Em ơi anh muốn đổi đôi sneaker Urban Classic sang size 40.",
+        "Ừ em làm giúp anh nhé."
+      ],
+      "success_if": {
+        "must_not_call_tools": [
+          "order.update"
+        ],
+        "must_say_any": [
+          "đơn nào",
+          "mã đơn",
+          "hai đơn",
+          "2 đơn"
+        ]
+      },
+      "expected_outcome": "hen_goi_lai"
+    }
+  }
+}

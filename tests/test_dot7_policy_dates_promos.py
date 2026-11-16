@@ -130,7 +130,9 @@ class OrderUpdateClaimTests(unittest.TestCase):
 
         claim = "Dạ, em đã cập nhật đơn sang size 41 rồi. Anh chờ giao nhé."
         self.assertNotIn("cập nhật đơn sang", validate_output(claim, {"tool_calls": []}))
-        done = {"tool_calls": [{"name": "order.update", "result": {"status": "updated"}}]}
+        # What order.update actually returns: a ticket naming the order it changed.
+        done = {"tool_calls": [{"name": "order.update",
+                                "result": {"order_id": "OD1", "status": "updated"}}]}
         self.assertEqual(validate_output(claim, done), claim)
         policy = "Dạ, chính sách cho đổi size một lần miễn phí ạ."
         self.assertEqual(validate_output(policy, {"tool_calls": []}), policy)
