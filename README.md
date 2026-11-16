@@ -151,7 +151,19 @@ Cần API key; xem [docs/DATASET.md §6](docs/DATASET.md#6-tái-tạo-dữ-liệ
 
 ---
 
-## 4. Chạy đánh giá (lệnh chấm chéo của BTC)
+## 4. Chạy đánh giá
+
+Ba phần đánh giá độc lập, cùng chấm bằng bộ chấm của BTC (`dataset/btc/eval/reference_eval.py`):
+
+| Phần | Script xuất kết quả | Chỉ số | Cần |
+|---|---|---|---|
+| [4.1 Agent](#41-agent-lệnh-chấm-chéo-của-btc) | `run_eval.py` | RQR, CCR, TSR, Hallucination, so baseline | API key + Jina v3 |
+| [4.2 RAG](#42-rag-chính-sách) | `scripts/run_rag_eval.py` | Recall@k, multi-hop, từ chối đúng | Jina v3 (không cần API key) |
+| [4.3 ASR](#43-asr-wer--cer--entity-accuracy) | `scripts/run_asr_eval.py` | WER, CER, Entity Accuracy | Whisper + audio + API key (trích entity) |
+
+Lệnh chấm gộp cả ba vào một report: [4.4](#44-chấm-gộp-một-report).
+
+### 4.1. Agent (lệnh chấm chéo của BTC)
 
 **Bước 1 — xuất trace cho hai cấu hình** trên cùng bộ test:
 
@@ -188,13 +200,78 @@ python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/publi
 | `--model <alias>` | Alias model trong `configs/model.yaml` (mặc định `fast`) |
 
 Bộ test của team: `dataset/generated/test_set/public/` (51 kịch bản) và `.../private/` (12 kịch bản).
-Chi tiết, đánh giá ASR và RAG: [docs/run-eval.md](docs/run-eval.md).
 
-### Đánh giá ASR (WER / CER / Entity Accuracy)
+### 4.2. RAG chính sách
+
+Chạy 60 câu hỏi có nhãn của BTC (`dataset/btc/rag/qa_labeled.json`) qua đúng pipeline tìm kiếm của
+agent. Runner tự dựng lại index, nạp model một lần, in điểm ra terminal và ghi
+`results/rag_results.json` theo định dạng bộ chấm BTC.
 
 ```powershell
-uv run python -X utf8 scripts/run_asr_eval.py --audio-dir <thư mục audio> --ground-truth <ground_truth.json> --out <thư mục mới>
+python -X utf8 scripts/run_rag_eval.py --model jina-v3 --mode hybrid --out runs/rag
+python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace runs/sample/full.jsonl --rag runs/rag/results/rag_results.json
 ```
+
+- Bộ chấm BTC bắt buộc có `--scenarios` và `--trace`, nên lệnh chấm RAG dùng kèm trace của 4.1.
+- So sánh encoder khác: `--model bge-m3`; `--mode dense|hybrid`.
+- Mặc định ngày nghiệp vụ `--call-date 2026-10-15`, top 5. Chi tiết và kết quả đã đo:
+  [docs/RAG.md](docs/RAG.md).
+
+### 4.3. ASR (WER / CER / Entity Accuracy)
+
+**Chuẩn bị** (một lần):
+
+```powershell
+uv sync --extra rag-e5 --extra audio --extra audio-diarization
+uv run python -X utf8 scripts/download_models.py --all   # Whisper small + model tách người nói
+```
+
+Audio đặt phẳng trong một thư mục, **tên file trùng ID trong ground truth** (`D01.wav`,
+`S001-1.wav`…), mỗi ID một file.
+
+**Chạy trên audio của BTC** (BTC phát audio ngày chấm):
+
+```powershell
+python -X utf8 scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/audio --out runs/asr-btc
+```
+
+**Chạy trên audio của team** (100 file, tải ở [3.3](#33-dữ-liệu-không-nằm-trong-git)):
+
+```powershell
+# Toàn bộ 100 file
+python -X utf8 scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/audio_zerotts/cloned --out runs/asr-team
+# Ngẫu nhiên 20 file (đề yêu cầu báo cáo trên ≥ 20 file)
+python -X utf8 scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/audio_zerotts/cloned --sample-size 20 --out runs/asr-team-20
+```
+
+Runner dùng **cùng pipeline với tính năng tải file ghi âm** của ứng dụng: Whisper → tách người nói →
+sửa tên sản phẩm → ITN → trích entity. Kết quả trong `--out`:
+
+| File | Nội dung |
+|---|---|
+| `report.json` | WER/CER chính, WER/CER của ASR thô (baseline), Entity Accuracy, độ phủ |
+| `hypotheses.json`, `ground_truth.json` | Cặp file cho bộ chấm BTC (`--asr`) |
+| `baseline/` | Cặp chấm ASR thô, chưa sửa tên sản phẩm |
+| `perception.json` | Transcript đã ITN và entity đã trích (đã che PII) |
+| `run.json` | Cấu hình, số file hoàn tất / lỗi |
+
+`--out` phải là thư mục **chưa tồn tại**. Tùy chọn: `--ids S001-1 S002-3` (chọn file), `--asr-model <tên hoặc thư mục local>`,
+`--device cuda`, `--workers N`, `--diarization-backend sherpa-onnx|pyannote`.
+WER/CER chấm trên transcript **trước ITN**; quy tắc chuẩn hóa:
+[docs/ASR_AND_EVAL_ARCHITECTURE.md §6](docs/ASR_AND_EVAL_ARCHITECTURE.md).
+
+### 4.4. Chấm gộp một report
+
+```powershell
+python dataset/btc/eval/reference_eval.py `
+  --scenarios <dir> `
+  --trace full.jsonl --baseline baseline.jsonl `
+  --rag runs/rag/results/rag_results.json `
+  --asr runs/asr-btc `
+  --out report.json
+```
+
+Hướng dẫn chi tiết từng phần: [docs/run-eval.md](docs/run-eval.md).
 
 ---
 

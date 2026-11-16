@@ -179,18 +179,18 @@ Chạy một subset được chỉ định rõ trên bộ audio nhóm đã sinh:
 ```powershell
 python -X utf8 scripts/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
-  --audio-dir dataset/generated/audio `
+  --audio-dir dataset/generated/audio_zerotts/cloned `
   --ids S032-3 `
   --call-date 2026-10-15 `
   --out "outputs/asr/team-S032-3-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 ```
 
-Bỏ cả `--ids` và `--sample-size` để chạy toàn bộ ground truth nhóm (hiện 81 ID/audio, vượt yêu cầu ≥20):
+Bỏ cả `--ids` và `--sample-size` để chạy toàn bộ ground truth nhóm (hiện 100 ID/audio, vượt yêu cầu ≥20):
 
 ```powershell
 python -X utf8 scripts/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
-  --audio-dir dataset/generated/audio `
+  --audio-dir dataset/generated/audio_zerotts/cloned `
   --call-date 2026-10-15 `
   --out "outputs/asr/team-full-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 ```
@@ -200,7 +200,7 @@ Chọn ngẫu nhiên N audio bằng `--sample-size N`, ví dụ:
 ```powershell
 python -X utf8 scripts/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
-  --audio-dir dataset/generated/audio `
+  --audio-dir dataset/generated/audio_zerotts/cloned `
   --sample-size 10 `
   --call-date 2026-10-15 `
   --out "outputs/asr/team-random-$(Get-Date -Format 'yyyyMMdd-HHmmss')"

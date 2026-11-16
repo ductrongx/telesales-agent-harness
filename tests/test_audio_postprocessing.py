@@ -2,7 +2,7 @@
 import unittest
 
 from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
-from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault, safe_text
 from ecommerce_callcenter_agent.perception.audio_text import (
     postprocess_audio_text, prepare_audio_text, protect_audio_text,
 )
@@ -39,6 +39,16 @@ class AudioPostprocessingTests(unittest.TestCase):
                      "+84 912 345 678", "0084 912 345 678"):
             with self.subTest(text=text):
                 self.assertEqual(postprocess_audio_text("SĐT " + text), "SĐT 0912345678")
+
+    def test_an_amount_followed_by_a_date_is_not_read_as_a_phone(self):
+        # "…cao hơn X 310.000. Hôm nay…": the ITN date lands right after the amount's
+        # last thousands group, and "000. 2026-10-15" is a 0 plus ten digits.
+        vault = PIIVault()
+        _, canonical = prepare_audio_text(
+            "cao hơn 310.000. Hôm nay mua X hoặc Y đều được", vault, "2026-10-15")
+        self.assertIn("310.000. 2026-10-15", canonical)
+        with self.assertRaises(ValueError):  # a real phone after an amount is still caught
+            safe_text("giá 4.890.000, gọi 0912 345 678")
 
     def test_incomplete_phone_is_private_not_padded_into_an_entity(self):
         vault = PIIVault()
