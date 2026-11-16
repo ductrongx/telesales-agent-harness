@@ -31,6 +31,9 @@ class RecalledFact:
     source_ref: str | None
     valid_until: date | None
     confirmation_status: ConfirmationStatus
+    #: Where the value came from: the customer's words, a tool result, the CRM. A size or
+    #: colour a tool returned for a variant the agent picked is not the customer's choice.
+    source_kind: str | None = None
 
     @property
     def is_usable(self) -> bool:
@@ -96,7 +99,9 @@ class RecallEngine:
             status=self._status_of(fact),
             source_ref=fact.provenance.source_turn_ref or fact.provenance.source_session_ref,
             valid_until=fact.valid_until,
-            confirmation_status=fact.confirmation_status)
+            confirmation_status=fact.confirmation_status,
+            source_kind=str(getattr(fact.provenance.source_kind, "value",
+                                    fact.provenance.source_kind)))
 
     def _status_of(self, fact: ProfileFact) -> FactStatus:
         """Classify against the business date, in this order."""
@@ -192,6 +197,7 @@ class RecallEngine:
                 "value": fact.value, "status": fact.status,
                 "source": fact.source_ref,
                 "confirmation": str(fact.confirmation_status),
+                "source_kind": fact.source_kind,
             } for fact in view.facts},
             "products_advised": [_quote_entry(quote) for quote in quotes],
             "orders": [{"order_id": ref.external_id, "variant_sku": ref.variant_sku or "",

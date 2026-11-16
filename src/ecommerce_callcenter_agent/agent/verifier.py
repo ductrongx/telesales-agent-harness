@@ -17,6 +17,7 @@ web", "giá hôm trước là ...") is not an assertion and is not checked.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 from collections.abc import Iterable
@@ -296,10 +297,58 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     return wrong
 
 
+#: A sentence about a promotion: its dates are shop facts and only a tool or the policy
+#: may give them, never the customer's question.
+_PROMO_WORDS = re.compile(r"khuyến mãi|ưu đãi|chương trình|quà|mã|giảm|voucher", re.IGNORECASE)
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+def question_dates(state: dict, sources: dict[str, set[int]] | None = None) -> set[int]:
+    """Dates a policy question was asked about, and the deadlines the policy gives them.
+
+    "Đơn tạo 01/10, nhận 03/10, đến 16/10 còn hạn đổi không?" is answered by repeating the
+    customer's dates and adding the policy's window to the receipt date (03/10 + 7 ngày =
+    10/10). Those dates come from the question the agent sent to policy search and from the
+    retrieved policy, so they are sourced; a reply that cites them is not inventing a fact.
+    """
+    sources = source_values(state) if sources is None else sources
+    dates: set[int] = set()
+    anchors = []
+    for message in state.get("messages") or []:
+        for call in getattr(message, "tool_calls", None) or []:
+            if call.get("name") != "policy_search":
+                continue
+            args = call.get("args") or {}
+            found: dict[str, set[int]] = {}
+            _text_dates(json.dumps(args, ensure_ascii=False), found)
+            dates.update(found.get("date", set()))
+            for value in args.values():
+                for match in _ISO_DATE.finditer(str(value)):
+                    try:
+                        anchors.append(datetime.date(int(match.group(1)), int(match.group(2)),
+                                                     int(match.group(3))))
+                    except ValueError:
+                        continue
+    windows = sources.get(_unit_key("ngày"), set())
+    for anchor in anchors:
+        for days in windows:
+            deadline = anchor + datetime.timedelta(days=days)
+            dates.add(deadline.day * 100 + deadline.month)
+    return dates
+
+
 def unsupported_claims(reply: str, state: dict) -> list[Claim]:
     sources = source_values(state)
-    missing = [claim for claim in extract_claims(reply)
-               if claim.value not in sources.get(claim.kind, set())]
+    asked: set[int] | None = None
+    missing = []
+    for claim in extract_claims(reply):
+        if claim.value in sources.get(claim.kind, set()):
+            continue
+        if claim.kind == "date" and not _PROMO_WORDS.search(claim.sentence):
+            asked = question_dates(state, sources) if asked is None else asked
+            if claim.value in asked:
+                continue
+        missing.append(claim)
     return missing + misattributed_prices(reply, state)
 
 

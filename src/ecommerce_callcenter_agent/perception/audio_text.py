@@ -47,7 +47,14 @@ def protect_audio_text(text: str, vault: PIIVault) -> str:
 
     def explicit_phone(match: re.Match) -> str:
         begin, end = match.span("digits")
-        return match[0][:begin - match.start()] + _phone_token(text[begin:end], vault)
+        raw = text[begin:end]
+        words = re.findall(r"\w+", raw)
+        if len(words) == 1 and not words[0].isdigit():
+            # "kết nối điện thoại không em?": one spoken digit word is the question "không",
+            # not a zero. Tokenised, every later "không" in the call became [[PRIVATE_n]].
+            # Two or more ("SĐT không chín tám") are a number, if incomplete, and stay hidden.
+            return match[0]
+        return match[0][:begin - match.start()] + _phone_token(raw, vault)
 
     text = _PHONE_CUE.sub(explicit_phone, text)
 

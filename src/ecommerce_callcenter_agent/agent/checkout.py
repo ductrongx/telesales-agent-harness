@@ -272,7 +272,8 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
 #: "giao về 14 Lê Duẩn, Hải Châu", "địa chỉ giao là ...": the address follows the verb.
 _ADDRESS_CUE = re.compile(
     r"\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+|giúp\s+\w+\s+)?(?:về|tới|đến)\s+(?:địa chỉ\s+)?"
-    r"|\bđịa chỉ(?:\s+giao(?:\s+hàng)?)?(?:\s+(?:là|mới là|mới))?\s*:?\s+", re.IGNORECASE)
+    r"|\bđịa chỉ(?:\s+giao(?:\s+hàng)?)?(?:\s+hiện tại)?(?:\s+của\s+\w+)?"
+    r"(?:\s+(?:là|mới là|mới))?\s*:?\s+", re.IGNORECASE)
 #: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ": a reference, not an address.
 _POINTER = re.compile(r"^(?:này|đó|kia|ấy|trên|cũ|trong hồ sơ|của\s+\w+|mình|chị|anh|em)\b",
                       re.IGNORECASE)
@@ -282,14 +283,30 @@ _ADDRESS_TAIL = re.compile(
 _OLD_ADDRESS = re.compile(r"\b(?:địa chỉ cũ|chỗ cũ|như cũ|như lần trước|nhà cũ)\b", re.IGNORECASE)
 
 
-def stated_delivery_address(state: dict) -> str | None:
-    """The delivery address the customer last said in this call, house number in digits.
+_DIGIT_WORDS = {"không": "0", "một": "1", "mốt": "1", "hai": "2", "ba": "3", "bốn": "4",
+                "tư": "4", "năm": "5", "lăm": "5", "sáu": "6", "bảy": "7", "tám": "8", "chín": "9"}
 
-    Read from the customer's own words ("gửi về bốn mươi hai Lý Thường Kiệt, Quận 10"),
-    because a free-form address carries no vault label and no perception slot. The model
-    often quotes without it, and a quote with no address is priced for the default region,
-    which turns a regional promotion into "not eligible". "Địa chỉ cũ" names no address.
+
+def _digit_by_digit(address: str) -> str:
+    """"hai sáu Trần Duy Hưng" -> "26 Trần Duy Hưng": a house number read digit by digit.
+
+    Only two or three digit words straight before a capitalised street name; "hai mươi sáu"
+    has "mươi" and is left to the spoken-number rules.
     """
+    words = address.split()
+    digits = []
+    for word in words[:3]:
+        if word.lower() not in _DIGIT_WORDS:
+            break
+        digits.append(_DIGIT_WORDS[word.lower()])
+    rest = words[len(digits):]
+    if 2 <= len(digits) <= 3 and rest and rest[0][:1].isupper():
+        return " ".join(["".join(digits), *rest])
+    return address
+
+
+def _address_candidates(state: dict):
+    """Every address the customer said in this call, latest first."""
     from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
 
     for message in reversed(state.get("messages") or []):
@@ -312,10 +329,30 @@ def stated_delivery_address(state: dict) -> str | None:
                     or re.match(r"(?:số\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)", address,
                                 re.IGNORECASE)):
                 continue
+            address = _digit_by_digit(re.sub(r"^số\s+", "", address, flags=re.IGNORECASE))
             # Spoken house numbers as digits: "bốn mươi hai Lý Thường Kiệt" -> "42 Lý Thường Kiệt".
-            written = canonical("số " + re.sub(r"^số\s+", "", address, flags=re.IGNORECASE))
-            return re.sub(r"^số\s+", "", written)
-    return None
+            written = canonical("số " + address)
+            yield re.sub(r"^số\s+", "", written)
+
+
+def stated_delivery_address(state: dict) -> str | None:
+    """The delivery address the customer last said in this call, house number in digits.
+
+    Read from the customer's own words ("gửi về bốn mươi hai Lý Thường Kiệt, Quận 10"),
+    because a free-form address carries no vault label and no perception slot. The model
+    often quotes without it, and a quote with no address is priced for the default region,
+    which turns a regional promotion into "not eligible". "Địa chỉ cũ" names no address.
+    A later short form of an address said in full earlier ("giao về 26 Trần Duy Hưng" after
+    "26 Trần Duy Hưng, Cầu Giấy, Hà Nội") means that full address.
+    """
+    candidates = list(_address_candidates(state))
+    if not candidates:
+        return None
+    latest = candidates[0]
+    for earlier in candidates[1:]:
+        if len(earlier) > len(latest) and earlier.lower().startswith(latest.lower()):
+            return earlier
+    return latest
 
 
 def _delivery_address(state: dict) -> str | None:
@@ -575,6 +612,40 @@ def confirmation_in_transcript(state: dict, quoted: object) -> bool:
     return False
 
 
+def _still_asking(state: dict, quoted: object) -> bool:
+    """The cited words come from a message that still asks something before deciding.
+
+    "Vâng, chị xác nhận giao về 25 Nguyễn Xí nhé. Được miễn phí nếu tạo đơn trước 5/11 chứ
+    em?" answers the address and then asks a condition of the order: the decision waits on
+    the answer. Only that shape is refused: a question that is a condition of the order, in
+    a message with no explicit "lên đơn / chốt đơn / đặt luôn". "Ok em lên đơn nha, khi nào
+    giao em?" still orders.
+    """
+    words = _words(quoted) if isinstance(quoted, str) else []
+    if not words:
+        return False
+    for message in reversed(state.get("messages") or []):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        said = _words(message.content)
+        if not any(said[i:i + len(words)] == words for i in range(len(said) - len(words) + 1)):
+            continue
+        text = message.content.lower()
+        questions = [part for part in re.split(r"(?<=[.!?])\s+", text) if "?" in part]
+        conditional = any(_CONDITION_QUESTION.search(part) for part in questions)
+        return conditional and not _EXPLICIT_ORDER.search(text)
+    return False
+
+
+#: A question that conditions the order: "nếu tạo đơn trước 5/11 chứ em?", "được không?".
+_CONDITION_QUESTION = re.compile(
+    r"\bnếu\b|\bchứ\s*(?:em|ạ|anh|chị)?\s*\?|được không|phải không|đúng không|hay không")
+#: The customer says to place it, whatever else they ask.
+_EXPLICIT_ORDER = re.compile(
+    r"\b(?:lên đơn|chốt đơn|chốt luôn|đặt luôn|đặt hàng|đặt đơn|tạo đơn luôn|lấy luôn|mua luôn)"
+    r"(?!\s*(?:trước|thì|được|không|chưa))")
+
+
 def unstated_attributes(state: dict, sku: object) -> list[str]:
     """Size/colour of a variant order that the customer never chose.
 
@@ -592,7 +663,14 @@ def unstated_attributes(state: dict, sku: object) -> list[str]:
 
     def remembered(name: str):
         value = facts.get(name)
-        return value.get("value") if isinstance(value, dict) else value
+        if not isinstance(value, dict):
+            return value
+        # Only what the customer said. A variant the agent quoted is stored too, with
+        # source_kind tool_result; taking it as the choice let "xám" be ordered for a
+        # customer who never named a colour.
+        if value.get("source_kind") not in (None, "customer_utterance"):
+            return None
+        return value.get("value")
 
     from ecommerce_callcenter_agent.agent.working import normalise
     from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
@@ -626,7 +704,9 @@ def order_refusal(state: dict, args: dict, quoted: object) -> str | None:
     """
     if not confirmation_in_transcript(state, quoted):
         return "customer_confirmation_required"
-    multi = (isinstance(args.get("lines"), list) and (
+    if _still_asking(state, quoted):
+        return "customer_confirmation_required"
+    multi =(isinstance(args.get("lines"), list) and (
         len(args["lines"]) > 1 or any(isinstance(line, dict) and line.get("qty", 1) != 1
                                       for line in args["lines"]))) \
         or (isinstance(args.get("qty"), int) and args["qty"] > 1)
