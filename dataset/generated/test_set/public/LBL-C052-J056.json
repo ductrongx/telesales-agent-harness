@@ -29,12 +29,9 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -50,8 +47,7 @@
         "price_quoted_vnd": 7690000,
         "promo_code": "AIR-OCT",
         "objection": "chua_ro_bao_hanh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_2": {
       "channel": "hotline",
@@ -82,13 +78,10 @@
         "price_quoted_vnd"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ]
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-PRO"
+        }
       },
       "ground_truth_facts": {
         "list_price_vnd": 7990000,
@@ -101,8 +94,7 @@
         "promo_code": "AIR-OCT",
         "budget_vnd": 7800000,
         "objection": "dat_qua"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",

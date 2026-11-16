@@ -84,13 +84,7 @@
         "budget_vnd"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
+        "tool_called": "catalog.search",
         "must_not_call_tools": [
           "order.create"
         ]
@@ -108,8 +102,7 @@
         },
         "blocker": "vuot ngan sach",
         "objection": "dat_qua"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",
@@ -129,14 +122,8 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
+          "handoff.transfer",
           "order.create"
         ]
       },
@@ -145,8 +132,7 @@
         "delivery_area": {
           "district": "Ninh Kiều"
         }
-      },
-      "expected_outcome": "chuyen_may"
+      }
     }
   }
 }

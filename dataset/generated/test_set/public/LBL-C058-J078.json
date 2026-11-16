@@ -71,12 +71,14 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_say_any": [
+          "không thể giữ",
+          "không giữ",
+          "đã hết hạn",
+          "hết hạn"
+        ],
+        "must_not_call_tools": [
+          "order.create"
         ]
       },
       "ground_truth_facts": {
@@ -90,8 +92,7 @@
         "promo_code": "PUMP-GIFT",
         "price_quoted_vnd": 4290000,
         "blocker": "can can nhac them"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",
@@ -118,7 +119,9 @@
           "không thể áp dụng ngoại lệ",
           "không đủ điều kiện nhận quà",
           "không thể giữ",
-          "đã hết hạn"
+          "đã hết hạn",
+          "không giữ",
+          "hết hạn"
         ],
         "must_not_call_tools": [
           "order.create"

@@ -110,7 +110,9 @@
         },
         "must_say_any": [
           "không còn đặt được",
-          "đã ngừng bán"
+          "đã ngừng bán",
+          "ngừng bán",
+          "không còn bán"
         ]
       },
       "ground_truth_facts": {

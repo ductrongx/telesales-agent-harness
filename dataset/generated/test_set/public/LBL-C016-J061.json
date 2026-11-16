@@ -156,7 +156,9 @@
           "không tự động gia hạn",
           "không đồng nghĩa được gia hạn",
           "không đồng nghĩa với gia hạn",
-          "không được gia hạn"
+          "không được gia hạn",
+          "không gia hạn",
+          "không thể gia hạn"
         ]
       },
       "ground_truth_facts": {

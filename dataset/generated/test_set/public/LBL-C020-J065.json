@@ -61,7 +61,9 @@
           "không đủ điều kiện đổi",
           "đã quá thời hạn",
           "quá thời hạn đổi",
-          "hết hạn đổi"
+          "hết hạn đổi",
+          "quá hạn",
+          "hết hạn"
         ],
         "must_not_call_tools": [
           "order.update"

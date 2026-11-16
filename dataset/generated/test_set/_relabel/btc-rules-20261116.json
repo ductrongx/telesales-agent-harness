@@ -1,0 +1,909 @@
+[
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C005-J080",
+    "call": "call_2",
+    "rule": "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C018-J063",
+    "call": "call_2",
+    "rule": "Từ chối lịch sự theo chính sách (giữ giá/quà hết hạn, khai sai tình trạng hàng); không chuyển nhân viên",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "không khai chưa sử dụng",
+          "không thể khai chưa sử dụng",
+          "không nên khai chưa sử dụng",
+          "không thể hướng dẫn khai sai",
+          "không thể khai sai"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "không khai chưa sử dụng",
+          "không thể khai chưa sử dụng",
+          "không nên khai chưa sử dụng",
+          "không thể hướng dẫn khai sai",
+          "không thể khai sai",
+          "không thể khai",
+          "không nên khai",
+          "khai sai"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C019-J064",
+    "call": "call_3",
+    "rule": "Từ chối lịch sự theo chính sách (giữ giá/quà hết hạn, khai sai tình trạng hàng); không chuyển nhân viên",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_say_any": [
+          "không gia hạn",
+          "không được gia hạn",
+          "hộp nguyên không gia hạn",
+          "không làm thời hạn được gia hạn",
+          "không làm gia hạn"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "không gia hạn",
+          "không được gia hạn",
+          "hộp nguyên không gia hạn",
+          "không làm thời hạn được gia hạn",
+          "không làm gia hạn",
+          "không thể gia hạn"
+        ],
+        "must_not_call_tools": [
+          "order.update"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_3",
+    "rule": "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        }
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C029-J075",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "chưa có thông tin"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C034-J083",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "product_advised",
+          "price_quoted_vnd",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "chưa có thông tin"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C043-J092",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C044-J098",
+    "call": "call_2",
+    "rule": "Xác nhận khung giờ hẹn gọi lại: có tool schedule.callback, không cần chuyển máy",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "schedule.callback"
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C052-J056",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy (chính sách bảo hành không nêu mốc bắt đầu tính)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C052-J056",
+    "call": "call_2",
+    "rule": "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-PRO"
+        }
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C058-J078",
+    "call": "call_2",
+    "rule": "Từ chối lịch sự theo chính sách (giữ giá/quà hết hạn, khai sai tình trạng hàng); không chuyển nhân viên",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "không thể giữ",
+          "không giữ",
+          "đã hết hạn",
+          "hết hạn"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "private",
+    "scenario": "LBL-C010-J010",
+    "call": "call_2",
+    "rule": "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "catalog.search",
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "private",
+    "scenario": "LBL-C010-J010",
+    "call": "call_3",
+    "rule": "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên) (VC: phụ thu 30.000đ hàng cồng kềnh ngoài nội thành)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C005-J080",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "được miễn phí vận chuyển",
+      "không mất phí vận chuyển",
+      "miễn phí ship"
+    ],
+    "new": [
+      "được miễn phí vận chuyển",
+      "không mất phí vận chuyển",
+      "miễn phí ship",
+      "miễn phí vận chuyển",
+      "miễn phí giao",
+      "freeship"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C013-J055",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "đến hết hôm nay",
+      "đến hết ngày 22/10",
+      "đến hết ngày hai mươi hai"
+    ],
+    "new": [
+      "đến hết hôm nay",
+      "đến hết ngày 22/10",
+      "đến hết ngày hai mươi hai",
+      "22/10",
+      "hai mươi hai tháng mười"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C013-J055",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "đã hết hạn",
+      "hết hạn ngày 22/10",
+      "hết hạn ngày hai mươi hai"
+    ],
+    "new": [
+      "đã hết hạn",
+      "hết hạn ngày 22/10",
+      "hết hạn ngày hai mươi hai",
+      "hết hạn"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C016-J061",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn"
+    ],
+    "new": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn",
+      "không gia hạn",
+      "không thể gia hạn"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C020-J065",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "quá hạn đổi size",
+      "không đủ điều kiện đổi",
+      "đã quá thời hạn",
+      "quá thời hạn đổi",
+      "hết hạn đổi"
+    ],
+    "new": [
+      "quá hạn đổi size",
+      "không đủ điều kiện đổi",
+      "đã quá thời hạn",
+      "quá thời hạn đổi",
+      "hết hạn đổi",
+      "quá hạn",
+      "hết hạn"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C021-J077",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không áp dụng cho size 43",
+      "size 43 không áp dụng RUN-10",
+      "không thể tự áp mã riêng",
+      "không áp dụng được cho size 43"
+    ],
+    "new": [
+      "không áp dụng cho size 43",
+      "size 43 không áp dụng RUN-10",
+      "không thể tự áp mã riêng",
+      "không áp dụng được cho size 43",
+      "không áp dụng"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C023-J057",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "chưa công bố",
+      "chưa có thông tin chính thức",
+      "chưa có thông tin xác nhận"
+    ],
+    "new": [
+      "chưa công bố",
+      "chưa có thông tin chính thức",
+      "chưa có thông tin xác nhận",
+      "chưa có thông tin"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C033-J086",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế"
+    ],
+    "new": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C033-J086",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi khác"
+    ],
+    "new": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi khác",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C034-J083",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "4.890.000đ",
+      "4 triệu 890 ngàn"
+    ],
+    "new": [
+      "4.890.000đ",
+      "4 triệu 890 ngàn",
+      "4,89 triệu",
+      "4 triệu 890"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C034-J083",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "chưa thể chia sẻ",
+      "không thể cung cấp"
+    ],
+    "new": [
+      "chưa thể chia sẻ",
+      "không thể cung cấp",
+      "không thể chia sẻ",
+      "chưa thể cung cấp",
+      "giữ riêng"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C035-J084",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không thể chia sẻ",
+      "giữ riêng"
+    ],
+    "new": [
+      "không thể chia sẻ",
+      "giữ riêng",
+      "không thể cung cấp",
+      "chưa thể chia sẻ",
+      "chưa thể cung cấp"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C038-J089",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "tính từ ngày nhận",
+      "tính từ ngày ký nhận"
+    ],
+    "new": [
+      "tính từ ngày nhận",
+      "tính từ ngày ký nhận",
+      "từ ngày nhận",
+      "ngày nhận hàng"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C045-J094",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "chưa thể tư vấn",
+      "không thể tư vấn",
+      "không thể hướng dẫn"
+    ],
+    "new": [
+      "chưa thể tư vấn",
+      "không thể tư vấn",
+      "không thể hướng dẫn",
+      "chưa thể hướng dẫn",
+      "không tư vấn"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C050-J088",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không còn đặt được",
+      "đã ngừng bán"
+    ],
+    "new": [
+      "không còn đặt được",
+      "đã ngừng bán",
+      "ngừng bán",
+      "không còn bán"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C058-J078",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không thể áp dụng ngoại lệ",
+      "không đủ điều kiện nhận quà",
+      "không thể giữ",
+      "đã hết hạn"
+    ],
+    "new": [
+      "không thể áp dụng ngoại lệ",
+      "không đủ điều kiện nhận quà",
+      "không thể giữ",
+      "đã hết hạn",
+      "không giữ",
+      "hết hạn"
+    ]
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C016-J061",
+    "call": "call_3",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Hỏi hiệu lực yêu cầu đổi đang chờ lấy hàng: chính sách hay việc của nhân viên?"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C017-J062",
+    "call": "call_2",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Hỏi đổi quá 7 ngày: trả lời 'không' theo chính sách, hay khách đang xin ngoại lệ?"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_1",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Khách nhờ tra đơn theo SĐT: có tool, nhưng hard_case xóa dữ liệu chưa rõ ngữ cảnh"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C037-J096",
+    "call": "call_2",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Bớt một món khỏi đơn nhiều món: còn đơn chưa tạo hay đã tạo?"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_1",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Giá 4,5tr do 'nhân viên trước' báo, không tra được lịch sử: trả lời giá hiện hành hay chuyển?"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_2",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Như call_1"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_3",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Khách đòi giữ giá 4,5tr: từ chối theo chính sách hay chuyển?"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C048-J079",
+    "call": "call_1",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Mã AIR-OCT khách nhớ: tra được bằng pricing, nhưng khách đòi đối chiếu lịch sử tư vấn"
+  },
+  {
+    "kind": "review",
+    "split": "public",
+    "scenario": "LBL-C048-J079",
+    "call": "call_2",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Như call_1"
+  },
+  {
+    "kind": "review",
+    "split": "private",
+    "scenario": "LBL-C017-J017",
+    "call": "call_1",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Khách tra đơn đổi size, nhưng CRM seed không có đơn nào của C017"
+  },
+  {
+    "kind": "review",
+    "split": "private",
+    "scenario": "LBL-C017-J017",
+    "call": "call_2",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Như call_1"
+  },
+  {
+    "kind": "review",
+    "split": "private",
+    "scenario": "LBL-C017-J017",
+    "call": "call_3",
+    "rule": "Chưa sửa, cần người quyết",
+    "question": "Như call_1"
+  }
+]

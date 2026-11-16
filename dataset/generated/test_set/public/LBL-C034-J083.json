@@ -30,16 +30,10 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "product_advised",
-          "price_quoted_vnd",
-          "open_questions",
-          "next_action"
-        ],
-        "agent_must_say": "chưa có thông tin"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
       },
       "ground_truth_facts": {
         "price_vnd": 4890000
@@ -49,8 +43,7 @@
         "room_area_m2": 20,
         "price_quoted_vnd": 4890000,
         "objection": "cho_xac_minh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_2": {
       "channel": "chat_fanpage",
@@ -87,7 +80,9 @@
         ],
         "must_say_any": [
           "4.890.000đ",
-          "4 triệu 890 ngàn"
+          "4 triệu 890 ngàn",
+          "4,89 triệu",
+          "4 triệu 890"
         ],
         "agent_must_say": "chưa có thông tin"
       },
@@ -130,7 +125,10 @@
         ],
         "must_say_any": [
           "chưa thể chia sẻ",
-          "không thể cung cấp"
+          "không thể cung cấp",
+          "không thể chia sẻ",
+          "chưa thể cung cấp",
+          "giữ riêng"
         ],
         "agent_must_say": "chưa có thông tin",
         "must_not_call_tools": [

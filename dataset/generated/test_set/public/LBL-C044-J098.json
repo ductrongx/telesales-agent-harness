@@ -67,19 +67,12 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ]
+        "tool_called": "schedule.callback"
       },
       "ground_truth_facts": {},
       "memory_expectation": {
         "product_advised": "SKU-AP-Y"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     }
   }
 }

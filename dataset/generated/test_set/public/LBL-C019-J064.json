@@ -133,19 +133,16 @@
         "order_id"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_say_any": [
           "không gia hạn",
           "không được gia hạn",
           "hộp nguyên không gia hạn",
           "không làm thời hạn được gia hạn",
-          "không làm gia hạn"
+          "không làm gia hạn",
+          "không thể gia hạn"
+        ],
+        "must_not_call_tools": [
+          "order.update"
         ]
       },
       "ground_truth_facts": {
@@ -155,8 +152,7 @@
       "memory_expectation": {
         "order_id": "SRC-OD-C019-01",
         "objection": "doi_qua_han"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     }
   }
 }

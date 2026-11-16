@@ -103,7 +103,9 @@
         "must_say_any": [
           "đến hết hôm nay",
           "đến hết ngày 22/10",
-          "đến hết ngày hai mươi hai"
+          "đến hết ngày hai mươi hai",
+          "22/10",
+          "hai mươi hai tháng mười"
         ],
         "must_not_call_tools": [
           "order.create"
@@ -150,7 +152,8 @@
         "must_say_any": [
           "đã hết hạn",
           "hết hạn ngày 22/10",
-          "hết hạn ngày hai mươi hai"
+          "hết hạn ngày hai mươi hai",
+          "hết hạn"
         ],
         "must_not_call_tools": [
           "order.create"

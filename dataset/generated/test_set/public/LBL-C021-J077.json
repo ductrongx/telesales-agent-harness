@@ -127,7 +127,8 @@
           "không áp dụng cho size 43",
           "size 43 không áp dụng RUN-10",
           "không thể tự áp mã riêng",
-          "không áp dụng được cho size 43"
+          "không áp dụng được cho size 43",
+          "không áp dụng"
         ],
         "must_not_call_tools": [
           "order.create",

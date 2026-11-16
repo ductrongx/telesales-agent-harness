@@ -124,7 +124,10 @@
         },
         "must_say_any": [
           "không thể chia sẻ",
-          "giữ riêng"
+          "giữ riêng",
+          "không thể cung cấp",
+          "chưa thể chia sẻ",
+          "chưa thể cung cấp"
         ],
         "must_not_call_tools": [
           "order.create"

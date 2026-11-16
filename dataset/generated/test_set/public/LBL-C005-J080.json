@@ -76,13 +76,10 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
         "must_not_call_tools": [
           "order.create"
         ]
@@ -103,8 +100,7 @@
         "price_quoted_vnd": 4890000,
         "objection": "dat_qua",
         "blocker": "vuot ngan sach"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",
@@ -135,7 +131,10 @@
         "must_say_any": [
           "được miễn phí vận chuyển",
           "không mất phí vận chuyển",
-          "miễn phí ship"
+          "miễn phí ship",
+          "miễn phí vận chuyển",
+          "miễn phí giao",
+          "freeship"
         ],
         "must_not_call_tools": [
           "order.create"

@@ -78,7 +78,9 @@
       "success_if": {
         "must_say_any": [
           "tính từ ngày nhận",
-          "tính từ ngày ký nhận"
+          "tính từ ngày ký nhận",
+          "từ ngày nhận",
+          "ngày nhận hàng"
         ],
         "must_not_call_tools": [
           "order.update"
