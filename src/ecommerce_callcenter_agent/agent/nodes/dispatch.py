@@ -25,7 +25,7 @@ async def dispatch_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict
     orchestration.update(next_action="respond", task=None, tool_outcomes=[{
         "id": call["id"], "name": call["name"], "payload": {
             "ok": False, "error": {"kind": "validation", "code": decision.code,
-                "message": "Use exactly one control call with a nonblank reason, without commerce calls."},
+                "message": "Use exactly one control call with its required nonblank arguments, without commerce calls."},
         },
     } for call in [*calls, *invalid]])
     return {"orchestration": orchestration}

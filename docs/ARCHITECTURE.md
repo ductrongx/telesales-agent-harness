@@ -262,6 +262,7 @@ flowchart LR
 | 4. Không hỏi lại thông tin đã có | `agent/ask_guard.py` dùng **cùng bộ trích câu hỏi với bộ chấm**, phát hiện câu hỏi mở về slot đã biết và buộc viết lại thành câu xác nhận |
 | M2: KM hết hạn / hết hàng | `pricing.get_quote` chỉ trả KM còn hiệu lực theo `call_date`; Brief gắn cảnh báo để agent không báo lại giá cũ |
 | M2: khách gọi từ số lạ | Hỏi định danh bổ sung (SĐT cũ / tên + địa chỉ) rồi tra lại CRM |
+| SĐT dùng chung nhiều khách | Lookup trả `ambiguous`: chưa nạp bộ nhớ của ai, vẫn tư vấn phần công khai. Khi khách **tự giới thiệu tên** ("cô Loan đây", "chị là Dung"), code (`identity/self_identification.py`) chọn đúng ứng viên có tên đó → `resolved` với reason `self_identified`, nạp lịch sử và ghi bộ nhớ (kể cả phần đã hoãn trong cuộc). Orchestrator cũng có thể gọi `select_customer` kèm câu nguyên văn của khách; code kiểm tra câu đó đúng là lời khách tự giới thiệu. Chỉ nhắc tên người khác, trùng tên giữa các ứng viên, hoặc giới thiệu hai tên → không chọn ai. Mức tin cậy thấp hơn định danh: Call Brief ẩn danh sách đơn, tra/sửa đơn vẫn cần mã đơn của chính khách. Agent hỏi tên bằng câu mở, không gợi ý tên, không nêu thông tin người dùng chung. |
 
 **Precompute (điều chỉnh đề §6):** hiện không precompute — `precomputed_parts` rỗng, toàn bộ Brief
 dựng lúc nhận diện SĐT, kể cả bước kiểm tính mới (KM hết hạn, tồn kho, tương tác kênh khác). Thời

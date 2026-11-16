@@ -12,6 +12,12 @@ from ecommerce_callcenter_agent.tools.mcp_client import TRUSTED_ARGS
 MAX_TOOL_ROUNDS = 4
 CONTROL_ROUTES = {
     "route_identity": "identity",
+    "select_customer": "identity",
+}
+#: The exact, nonblank string arguments each control call takes.
+CONTROL_ARGS = {
+    "route_identity": {"reason"},
+    "select_customer": {"candidate_ref", "customer_quote"},
 }
 
 
@@ -222,7 +228,8 @@ def check_control_batch(calls: list, invalid: list) -> GuardDecision:
         return GuardDecision(True)
     if len(calls) == 1 and not invalid and len(controls) == 1:
         args = calls[0]["args"]
-        if set(args) == {"reason"} and isinstance(args["reason"], str) and args["reason"].strip():
+        if (set(args) == CONTROL_ARGS[calls[0]["name"]]
+                and all(isinstance(value, str) and value.strip() for value in args.values())):
             return GuardDecision(True)
     return GuardDecision(False, "invalid_control_batch")
 

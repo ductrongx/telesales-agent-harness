@@ -126,7 +126,8 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         from ecommerce_callcenter_agent.guardrails.action import CONTROL_ROUTES
 
         names = {tool["function"]["name"] for tool in control_tools()}
-        self.assertEqual(names, {"route_identity"})
+        # select_customer picks among shared-phone candidates; it is not retrieval.
+        self.assertEqual(names, {"route_identity", "select_customer"})
         self.assertNotIn("route_retrieval", CONTROL_ROUTES)
 
 

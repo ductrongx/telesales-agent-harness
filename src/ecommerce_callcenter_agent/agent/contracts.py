@@ -102,6 +102,9 @@ class IdentityResult(ContractModel):
     reason: Literal[
         "no_identifier", "not_found", "multiple_candidates", "resolved",
         "conflicting_identifiers", "lookup_failed",
+        # One of several candidates sharing an identifier, chosen because the caller
+        # introduced themselves by name. Weaker than an identifier match.
+        "self_identified",
     ]
     identifiers: dict[str, NonBlankString]
     matches: list[dict[str, JsonValue]]
@@ -113,7 +116,7 @@ class IdentityResult(ContractModel):
             "unresolved": {"no_identifier"},
             "not_found": {"not_found", "conflicting_identifiers"},
             "ambiguous": {"multiple_candidates"},
-            "resolved": {"resolved"},
+            "resolved": {"resolved", "self_identified"},
             "error": {"lookup_failed"},
         }
         if self.reason not in reasons[self.identity_status]:

@@ -1,13 +1,94 @@
 """CRM lookup node: retain masked identifiers and every matching record in state."""
+import re
+import unicodedata
+
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import get_runtime
 
-from ecommerce_callcenter_agent.agent.contracts import PerceptionResult
+from ecommerce_callcenter_agent.agent.contracts import IdentityResult, PerceptionResult
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 from ecommerce_callcenter_agent.identity.resolver import resolve_identity
+from ecommerce_callcenter_agent.identity.self_identification import select_candidate
 from ecommerce_callcenter_agent.guardrails.result import mask_crm
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 
+#: Control call the orchestrator issues to pick a candidate the caller named.
+SELECT_ACTION = "select_customer"
+
+
+def _customer_texts(state: AgentState, *, this_turn: bool) -> list[str]:
+    return [message.content for message in state["messages"]
+            if isinstance(message, HumanMessage) and isinstance(message.content, str)
+            and (not this_turn or message.additional_kwargs.get("turn_id") == state["turn_id"])]
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).casefold()).strip()
+
+
+def _self_identified(result: IdentityResult, ref: str) -> IdentityResult:
+    record = dict(next(item for item in result.matches if item.get("customer_id") == ref))
+    # The CRM leaves contact fields out of shared-number candidates. The identifiers this
+    # lookup used are the ones that matched the candidate, so they are its own: without
+    # them a chosen caller could not be transferred or ordered for at all.
+    for key in ("phone", "zalo_id", "fb_id"):
+        if not record.get(key) and result.identifiers.get(key):
+            record[key] = result.identifiers[key]
+    return IdentityResult(identity_status="resolved", customer_ref=ref,
+                          reason="self_identified", identifiers=result.identifiers,
+                          matches=[record], identity_changed=False)
+
+
+def _select_among_candidates(state, trust, result: IdentityResult, task: dict):
+    """Resolve an ambiguous lookup to the one candidate the caller introduced themselves as.
+
+    Three sources, strictest last: a choice already made earlier in this session; the
+    caller introducing themselves in this turn; and an explicit ``select_customer`` call
+    from the orchestrator, which must quote the caller verbatim. In every case the code,
+    not the model, decides: the quote has to be the customer's own words, and those words
+    have to introduce exactly that candidate and nobody else.
+    """
+    candidates = [item for item in result.matches if isinstance(item, dict)]
+    refs = {item.get("customer_id") for item in candidates}
+    # Customer messages are masked once the CRM has returned the names, so a name may
+    # appear as its vault token; the matcher accepts either spelling.
+    aliases = {}
+    for item in candidates:
+        if isinstance(item.get("name"), str) and item["name"].strip():
+            aliases.setdefault(_squash(item["name"]), []).append(
+                trust.vault.token(item["name"], "NAME"))
+    if task.get("action") == SELECT_ACTION:
+        args = task.get("arguments") or {}
+        ref, quote = args.get("candidate_ref"), args.get("customer_quote")
+        if ref not in refs:
+            return result, {"ok": False, "code": "unknown_candidate"}
+        if not isinstance(quote, str) or not quote.strip() or not any(
+                _squash(quote) in _squash(text)
+                for text in _customer_texts(state, this_turn=False)):
+            return result, {"ok": False, "code": "quote_not_from_customer"}
+        if select_candidate([quote], candidates, aliases) != ref:
+            return result, {"ok": False, "code": "quote_does_not_introduce_candidate"}
+        trust.selected_ref = ref
+        return _self_identified(result, ref), {"ok": True, "code": "selected"}
+    if trust.selected_ref in refs:
+        return _self_identified(result, trust.selected_ref), None
+    chosen = select_candidate(_customer_texts(state, this_turn=True), candidates, aliases)
+    if chosen is not None:
+        trust.selected_ref = chosen
+        return _self_identified(result, chosen), None
+    return result, None
+
+
+def _last_result(result: IdentityResult, selection: dict | None) -> dict:
+    last = {"node": "identity", "status": result.identity_status, "reason": result.reason}
+    if selection is not None and not selection["ok"]:
+        # Paired to the select_customer call as a failed outcome the model can act on.
+        last.update(status="failed", code=selection["code"], message=(
+            "Chưa chọn được hồ sơ: câu trích phải là lời nguyên văn của khách, trong đó khách "
+            "tự giới thiệu đúng tên của ứng viên đó. Hỏi tên khách bằng câu hỏi mở, không gợi ý "
+            "tên; chưa phân biệt được thì vẫn tư vấn phần công khai hoặc chuyển nhân viên."))
+    return last
 
 
 
@@ -51,6 +132,9 @@ async def identity_node(state: AgentState) -> dict[str, object]:
     if identifiers != trust.identifiers:
         trust.lookup_key = None
         trust.identifiers = identifiers
+    if changed:
+        # A different speaker is not the person the previous one introduced themselves as.
+        trust.selected_ref = None
     key = tuple(sorted(identifiers.items()))
     if not changed and trust.identity is not None and trust.lookup_key == key:
         result = trust.identity.model_copy(update={"identity_changed": False})
@@ -59,6 +143,14 @@ async def identity_node(state: AgentState) -> dict[str, object]:
         trust.identity = result
         # A transport/protocol error is retryable on a later turn.
         trust.lookup_key = None if result.identity_status == "error" else key
+    task = state["orchestration"].get("task") or {}
+    selection = None
+    if result.identity_status == "ambiguous":
+        result, selection = _select_among_candidates(state, trust, result, task)
+        if result.identity_status == "resolved":
+            trust.identity = result
+    elif task.get("action") == SELECT_ACTION:
+        selection = {"ok": False, "code": "not_ambiguous"}
     update = {}
     if changed or result.identity_changed or (
         state["identity"]["status"] == "resolved" and result.identity_status != "resolved"
@@ -104,8 +196,7 @@ async def identity_node(state: AgentState) -> dict[str, object]:
         orchestration={
             **state["orchestration"], "next_action": None,
             "identity_attempted_for_turn_id": state["turn_id"],
-            "last_result": {"node": "identity", "status": result.identity_status,
-                            "reason": result.reason},
+            "last_result": _last_result(result, selection),
             "step_count": state["orchestration"]["step_count"] + 1,
         },
     )

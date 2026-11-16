@@ -17,6 +17,10 @@ class SessionTrust:
     lookup_key: tuple | None = field(default=None, repr=False)
     # Theo dõi các đơn hàng được tạo trong phiên: Ngăn Agent vô tình tạo cùng đơn hàng hai lần
     created_orders: dict[str, set[str]] = field(default_factory=dict, repr=False)
+    # The candidate a caller on a shared identifier introduced themselves as. Kept for the
+    # session so a later re-lookup that comes back ambiguous again keeps the same person;
+    # cleared whenever the speaker or the identifiers change.
+    selected_ref: str | None = field(default=None, repr=False)
 
 
 @dataclass

@@ -120,14 +120,24 @@ def _model_tool_schema(spec) -> dict:
 
 def control_tools() -> list[dict]:
     return [{"type": "function", "function": {
-        "name": name,
-        "description": description,
+        "name": "route_identity",
+        "description": "Tra lại CRM bằng định danh đã cung cấp; không tự chọn ứng viên.",
         "parameters": {"type": "object", "properties": {
             "reason": {"type": "string"},
         }, "required": ["reason"], "additionalProperties": False},
-    }} for name, description in (
-        ("route_identity", "Tra lại CRM bằng định danh đã cung cấp; không tự chọn ứng viên."),
-    )]
+    }}, {"type": "function", "function": {
+        "name": "select_customer",
+        "description": (
+            "Chỉ dùng khi identity ambiguous (số dùng chung) và khách đã TỰ GIỚI THIỆU tên của "
+            "mình. Chọn customer_ref trong identity.matches có tên trùng tên khách tự xưng, và "
+            "chép nguyên văn câu khách đã nói. Host tự kiểm tra; không đoán, không gợi ý tên."),
+        "parameters": {"type": "object", "properties": {
+            "candidate_ref": {"type": "string",
+                              "description": "customer_ref của ứng viên trong identity.matches"},
+            "customer_quote": {"type": "string",
+                               "description": "Câu nguyên văn của khách có tự giới thiệu tên"},
+        }, "required": ["candidate_ref", "customer_quote"], "additionalProperties": False},
+    }}]
 
 
 def _identity_needed(state: AgentState) -> bool:
@@ -141,7 +151,11 @@ def _identity_needed(state: AgentState) -> bool:
             (e.get("name") in {"phone_ref", "fb_id_ref", "zalo_id_ref"} and
              e.get("value") != identity["identifiers"].get(e["name"])))
         for e in entities)
-    return supplied or identity["checked_revision"] != identity["input_revision"]
+    # A shared number stays ambiguous until the caller says who they are. Re-entering the
+    # node each turn costs no CRM call (the lookup is cached) and lets a name said in any
+    # later turn select the caller, so what they say is remembered against them.
+    return (supplied or identity["checked_revision"] != identity["input_revision"]
+            or identity["status"] == "ambiguous")
 
 
 def _route(state: AgentState, target: str) -> dict:
