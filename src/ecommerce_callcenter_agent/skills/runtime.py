@@ -18,12 +18,14 @@ import logging
 import os
 
 from ecommerce_callcenter_agent.skills import registry
+from ecommerce_callcenter_agent.skills.render import render as render_workflow
 from ecommerce_callcenter_agent.skills.selector import SKILL_ID, Selection, select
 
 _log = logging.getLogger(__name__)
 _ENV = "SUDO_SKILL_RUNTIME"
 OFF = "off"
 SHADOW = "shadow"
+ACTIVE = "active"
 
 #: Parsed once. A document is read from disk, and re-reading it per turn would let a
 #: mid-run edit change the procedure while the manifest still named the old digest.
@@ -33,15 +35,17 @@ _cache: dict[str, registry.Skill] | None = None
 def mode() -> str:
     """Which mode this process runs in. Anything unrecognised is off.
 
-    ``1`` means inject, which S3 implements. Until then it is refused rather than
-    quietly downgraded to shadow: a run that asked for injection and got observation
-    would report a skill effect that never happened.
+    Three, and the middle one is what makes the other two comparable: ``off`` selects
+    nothing, ``shadow`` selects and records without the prompt changing, ``active``
+    selects and injects. An unrecognised value is refused rather than guessed at -- a
+    run that asked for one mode and silently got another would report an effect that
+    never happened.
     """
     raw = (os.environ.get(_ENV) or "").strip().lower()
     if raw in ("", "0", OFF):
         return OFF
-    if raw == SHADOW:
-        return SHADOW
+    if raw in (SHADOW, ACTIVE):
+        return raw
     _log.warning("%s=%r is not a mode this build implements; skills stay off", _ENV, raw)
     return OFF
 
@@ -72,6 +76,61 @@ def observe(state: dict) -> Selection | None:
         return None
     _record(state, selection)
     return selection
+
+
+def turn_context(state: dict, model: str | None = None) -> str | None:
+    """One entry point for every mode, so the call site never branches.
+
+    ``off`` does nothing at all -- not even a selection, so a control arm pays no cost
+    and leaves no trace. ``shadow`` selects and records, returning None. ``active``
+    selects, records and returns the text.
+    """
+    current = mode()
+    if current == OFF:
+        return None
+    if current == SHADOW:
+        observe(state)
+        return None
+    return active_context(state, model)
+
+
+def active_context(state: dict, model: str | None = None) -> str | None:
+    """The procedure text for this turn, or ``None`` to leave the prompt as it was.
+
+    One call does selection, rendering and recording, so what the trace says was chosen
+    is what the prompt received. Splitting them would allow a record of a decision the
+    request did not actually carry.
+
+    ``None`` in every mode but ``active``, and also when the chosen workflow will not
+    fit its budget -- in which case the turn runs exactly as it would with skills off,
+    which is the safe direction.
+    """
+    current = mode()
+    if current != ACTIVE:
+        return None
+    try:
+        skill = skills().get(SKILL_ID)
+        selection = select(state, mode=current,
+                           skill_version=skill.version if skill else None)
+        text = None
+        if skill is not None and selection.workflow is not None:
+            from ecommerce_callcenter_agent.agent.brief import model_token_counter
+
+            text = render_workflow(skill, selection.workflow,
+                                   model_token_counter(model))
+    except Exception as error:  # noqa: BLE001 - guidance must not fail a turn
+        _log.warning("skill injection failed: %s: %s", type(error).__name__, error)
+        return None
+    # Recorded as what actually happened: a selection whose text did not fit is logged
+    # with should_inject false, so a report cannot count it as a guided turn.
+    injected = text is not None
+    _record(state, Selection(
+        skill_id=selection.skill_id, workflow=selection.workflow,
+        selection_reason=selection.selection_reason, selection_mode=current,
+        should_inject=injected, matched_signals=selection.matched_signals,
+        identity_status=selection.identity_status,
+        skill_version=selection.skill_version))
+    return text
 
 
 def _record(state: dict, selection: Selection) -> None:

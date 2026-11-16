@@ -187,35 +187,11 @@ class ShadowModeTests(unittest.TestCase):
 
         self.assertEqual(live, before)
 
-    def test_the_prompt_builder_knows_nothing_about_skills(self):
-        """The claim that makes a shadow arm a valid control, asserted structurally.
-
-        Reconstructing a full orchestrator context here would test the harness rather
-        than this question. What the question actually needs is that the prompt cannot
-        differ: the builder does not read a selection, so with injection off there is no
-        path by which a recorded decision reaches the model. S3 is the commit that adds
-        one, and this test is what will fail then -- deliberately, because that is the
-        moment the shadow guarantee stops holding.
-        """
-        from pathlib import Path
-
-        builder = (Path(__file__).resolve().parents[2] / "src"
-                   / "ecommerce_callcenter_agent" / "agent" / "request.py"
-                   ).read_text(encoding="utf-8")
-
-        self.assertNotIn("skill", builder.lower())
-
-    def test_the_orchestrator_discards_the_selection_in_shadow(self):
-        """Called for its record, not for its answer."""
-        from pathlib import Path
-
-        node = (Path(__file__).resolve().parents[2] / "src"
-                / "ecommerce_callcenter_agent" / "agent" / "nodes" / "orchestrator.py"
-                ).read_text(encoding="utf-8")
-
-        calls = [line.strip() for line in node.splitlines()
-                 if "skill_runtime.observe" in line]
-        self.assertEqual(calls, ["skill_runtime.observe(state)"])
+    # The two structural tests that stood here asserted the prompt builder knew
+    # nothing about skills. That was the shadow guarantee, and S3 is where it had to
+    # stop holding. They are replaced by per-mode request tests in
+    # tests/skills/test_skill_injection.py, which ask the same question of a real
+    # request: no procedure in off or shadow, exactly the selected one in active.
 
     def test_nothing_is_recorded_when_skills_are_off(self):
         import tempfile

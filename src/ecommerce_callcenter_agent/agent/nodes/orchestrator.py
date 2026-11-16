@@ -98,8 +98,12 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     # prompt below is byte-for-byte what it was with skills off -- and S3 is what turns
     # a selection into content. Called here rather than in a node of its own so the
     # thing being measured and the thing that will be used are one code path.
-    skill_runtime.observe(state)
-    messages = build_request(state, context)
+    # One call per mode, and the same call site for all three. In off and shadow this
+    # returns None and the request below is byte-for-byte what it always was; in active
+    # it is the rendered workflow. Selection, rendering and recording happen together so
+    # the trace cannot claim a decision the request did not carry.
+    skill_context = skill_runtime.turn_context(state, model=context.model)
+    messages = build_request(state, context, skill_context)
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)
