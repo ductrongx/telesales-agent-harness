@@ -18,6 +18,10 @@ from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupporte
 from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
 from ecommerce_callcenter_agent.agent.checkout import CONFIRMATION_ARG
+from ecommerce_callcenter_agent.agent.handoff_rules import (
+    FOLLOWUP_RETRY, REQUIRED_RETRY, abstains, followup_question, handoff_sent, reason_text,
+)
+from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
 GROUNDING_RETRY_PROMPT = (
     "Bản nháp vừa rồi khẳng định giá hiện tại, tồn kho hoặc đơn đã tạo nhưng phiên này chưa có "
@@ -258,6 +262,16 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             missing = unsupported_claims(draft, state)
             if missing:
                 notes.append(retry_feedback(missing))
+        verdict = classify_turn(state, continuation=context.final_continuation)["handoff"]
+        if (verdict["verdict"] == "required" and not exhausted and tools
+                and not handoff_sent(state)):
+            # PB-06 / PB-07: the transfer is the answer, and a callback or "em chưa có thông
+            # tin" in its place is the failure seen on child-safety questions.
+            notes.append(REQUIRED_RETRY.format(reasons=reason_text(verdict)))
+        elif (verdict["verdict"] != "forbidden" and not exhausted and tools
+              and not handoff_sent(state) and followup_question(state) and abstains(draft)):
+            # Asked again and still nothing to say: the second time PB-05 does not cover.
+            notes.append(FOLLOWUP_RETRY)
         redundant = redundant_questions(draft, state)
         if redundant:
             notes.append(ask_retry_feedback(redundant))

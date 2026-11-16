@@ -18,6 +18,11 @@ from ecommerce_callcenter_agent.agent.checkout import (
     order_refusal, stated_delivery_address,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
+from ecommerce_callcenter_agent.agent.handoff_rules import (
+    FORBIDDEN_FEEDBACK, LOOKUP_FIRST_FEEDBACK, followup_question, handoff_sent, lookup_topic,
+    looked_up_this_turn,
+)
+from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 _GUARD_FEEDBACK = {
     "quote_required": "No current quote is available. Quote the selected basket before creating an order.",
     "order_level_quote_required": "This order has multiple units; obtain a pricing_quote_order quote and use its exact lines and per-unit prices.",
@@ -28,6 +33,8 @@ _GUARD_FEEDBACK = {
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
     "customer_confirmation_required": "customer_confirmation must be the customer's own words agreeing to this order, copied exactly from what they wrote. If they have not agreed yet, tell them the price and ask; do not create the order.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
+    "handoff_not_warranted": FORBIDDEN_FEEDBACK,
+    "handoff_lookup_first": LOOKUP_FIRST_FEEDBACK,
     "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
     "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
@@ -207,11 +214,7 @@ def _complete_brief(state, brief) -> tuple[dict, list[str]]:
 
 def _handoff_already_sent(state) -> bool:
     """A transfer request already succeeded in this conversation."""
-    from ecommerce_callcenter_agent.agent.checkout import tool_events
-
-    return any(event.get("name") == "handoff_transfer" and event.get("ok")
-               and not (event.get("data") or {}).get("error")
-               for event in tool_events(state))
+    return handoff_sent(state)
 
 
 def _update_already_done(state, args) -> bool:
@@ -541,6 +544,28 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "ok": False, "error": {"kind": "validation", "code": str(error),
                     "message": _guard_feedback(str(error), state, context)}}})
                 continue
+        handoff_verdict = (classify_turn(state, continuation=context.final_continuation)["handoff"]
+                           if name == "handoff_transfer" else None)
+        if (handoff_verdict is not None and handoff_verdict["verdict"] == "allowed"
+                # Only when calling back is the sole reason: a delivery note, an address
+                # change or an exception asked in the same call is still a person's task.
+                and set(handoff_verdict["reasons"]) <= {"returning"}
+                and followup_question(state) and lookup_topic(state)
+                and not looked_up_this_turn(state)):
+            # "Có hàng lại chưa?" asked again is a stock lookup, not a ticket.
+            refuse(specs[name].business_name, args, "handoff_policy", "handoff_lookup_first")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "handoff_lookup_first",
+                "message": _guard_feedback("handoff_lookup_first", state, context)}}})
+            continue
+        if handoff_verdict is not None and handoff_verdict["verdict"] == "forbidden":
+            # A transfer with no reason the playbook recognises: a stock check, an answered
+            # refusal, an out-of-document question asked the first time, the end of a call.
+            refuse(specs[name].business_name, args, "handoff_policy", "handoff_not_warranted")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "handoff_not_warranted",
+                "message": _guard_feedback("handoff_not_warranted", state, context)}}})
+            continue
         if name == "handoff_transfer" and _handoff_already_sent(state):
             # 25 of 140 calls sent two or three tickets for one conversation: each a new
             # queue entry for a person, none of them new information.

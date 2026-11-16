@@ -48,9 +48,9 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         customer = next(row for row in rows if row["customer_id"] == "C001")
         self.phone = customer["phone"]
 
-    def request(self, turn):
+    def request(self, turn, message="Tôi muốn đặt hàng, lên đơn giúp tôi rồi kiểm tra đơn hàng."):
         return AgentRequest(session_id="commerce-boundary", turn_id=turn,
-                            message="Tôi muốn đặt hàng, lên đơn giúp tôi rồi kiểm tra đơn hàng.", channel="hotline",
+                            message=message, channel="hotline",
                             call_date=DATE, identifiers={"phone": self.phone})
 
 
@@ -246,9 +246,14 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         model = ScriptedModel(
             tool_call("handoff_transfer", {"brief": {"escalation_reason": "khac"}}),
             "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
+            # The customer asked for a person, so the host asks once more for the transfer.
+            "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        response = await runtime.run(self.request("incomplete-handoff"))
+        # A request for a person, so the transfer itself is warranted and only the brief is
+        # what the host returns.
+        response = await runtime.run(self.request(
+            "incomplete-handoff", "Cho tôi gặp nhân viên phụ trách nhé."))
         self.assertEqual(response.status, "completed", response.error)
         self.assertFalse(any(t["name"] == "handoff.transfer" for t in response.tool_calls))
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]

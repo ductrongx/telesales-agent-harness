@@ -26,6 +26,7 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_projection
 from ecommerce_callcenter_agent.agent.persona import persona_projection
 from ecommerce_callcenter_agent.agent.state import AgentState
+from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent, turn_note
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 from ecommerce_callcenter_agent.agent.working import working_projection
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
@@ -161,6 +162,12 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         for m in state.get("messages") or [])
     if private and state["identity"]["status"] != "resolved" and not phone_given:
         parts.append(IDENTITY_PRECONDITION_PROMPT)
+    # Whether this turn goes to a person is decided from the customer's words (PB-05/06/07);
+    # once a transfer was sent the duplicate guard speaks instead.
+    if not handoff_sent(state):
+        note = turn_note(turn["handoff"])
+        if note:
+            parts.append(note)
     return " ".join(parts)
 
 

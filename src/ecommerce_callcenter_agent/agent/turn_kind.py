@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from ecommerce_callcenter_agent.agent.handoff_rules import handoff_verdict
 from ecommerce_callcenter_agent.agent.working import is_affirmation, is_rejection, normalise
 
 TurnKind = Literal[
@@ -171,7 +172,8 @@ def is_returning(state: dict, text: str) -> bool:
 def classify_turn(state: dict, *, continuation: bool = False) -> dict[str, Any]:
     """Deterministic turn kind plus the signals it was computed from."""
     if continuation:
-        return {"kind": "continuation", "order_intent": False, "returning": False}
+        return {"kind": "continuation", "order_intent": False, "returning": False,
+                "handoff": handoff_verdict(state, continuation=True)}
     text = current_customer_message(state)
     flat = normalise(text)
     words = re.sub(r"[^\w\s?]", " ", flat).split()
@@ -202,7 +204,8 @@ def classify_turn(state: dict, *, continuation: bool = False) -> dict[str, Any]:
     else:
         kind = "statement"
     return {"kind": kind, "order_intent": order_intent, "returning": returning,
-            "callback_intent": bool(_CALLBACK_INTENT.search(flat))}
+            "callback_intent": bool(_CALLBACK_INTENT.search(flat)),
+            "handoff": handoff_verdict(state)}
 
 
 # -- sentences ------------------------------------------------------------------------
