@@ -713,7 +713,7 @@ chưa chạy trên hạ tầng Kaggle.
 
 ### Notebook Kaggle
 
-Import [`kaggle_tts.ipynb`](../kaggle_tts.ipynb) ở root vào Kaggle. Bật Internet
+Import [`kaggle_tts.ipynb`](../dataset/genaration/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
 (không cần GPU); chạy các cell theo thứ tự. Notebook clone public/private
 (Kaggle Secret `GITHUB_TOKEN`), cài môi trường uv Python 3.12, tạo config riêng,
 dry-run, gen/nghe mẫu, gen full và nén WAV. Mặc định `RUN_FULL = False`; chỉ bật

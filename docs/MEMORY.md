@@ -2,7 +2,7 @@
 
 > Memory core do Lan (@nttuyetlan) bàn giao; đã nối vào runtime, API, CLI và eval.
 > Các số đo/test count trong những mục lịch sử bên dưới không phải kết quả nghiệm thu
-> của checkout hiện tại. Cấu hình semantic và worker: [mem0_migration.md](mem0_migration.md).
+> của checkout hiện tại. Cấu hình semantic và worker: [mục Mem0](#mem0--tích-hợp-với-memory-nghiệp-vụ).
 
 | Tầng | Trạng thái |
 |---|---|
@@ -17,7 +17,7 @@
 | Code | 14 bảng, 5 tầng ghi, 8 MCP tool, 13 node graph, **816 test pass** |
 | Tích hợp | nhớ qua restart; 12/12 kịch bản nghiệm thu có test chạy được (§10.1) |
 | Đo lường | **đã chạy** — CCR **0 % → ~35 %** (7.4/21) trên 7 sample BTC (§9) |
-| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/MEMORY_TERMINAL_UAT.md`) |
+| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/archive/MEMORY_TERMINAL_UAT.md`) |
 | Duyệt | **chưa** — mentor chưa review, chưa push |
 
 **Đọc §0 trước** nếu chỉ có vài phút: toàn bộ pipeline, từng khâu giải quyết được gì, và nghẽn
@@ -377,7 +377,7 @@ flowchart TB
 | [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
 | [`watch_memory.py`](../scripts/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
 | [`run_memory_eval.py`](../scripts/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
-| [`audit_memory.py`](../scripts/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
+| [`audit_memory.py`](../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
 | [`demo_memory.py`](../scripts/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
 
 **Test — 816 test, ~4 600 dòng**
@@ -660,7 +660,7 @@ như dự đoán: nó nối và truy hồi lịch sử, không trích thêm fact
 
 ### 9.5. PR-13 — audit từng khoá: 14 mục thiếu, bốn lý do khác nhau
 
-Một con số CCR không nói được nên sửa gì. [`scripts/audit_memory.py`](../scripts/audit_memory.py)
+Một con số CCR không nói được nên sửa gì. [`scripts/dev/audit_memory.py`](../scripts/dev/audit_memory.py)
 đọc một lần chạy đã xong rồi phân loại **từng** kỳ vọng theo bước nó dừng lại.
 
 ```powershell
@@ -758,14 +758,14 @@ Mỗi lần chạy dùng directory mới; trace/DB đã tồn tại sẽ bị t�
 
 ```powershell
 python -X utf8 scripts/run_memory_eval.py --label baseline-02
-python -X utf8 scripts/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
+python -X utf8 scripts/dev/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
 Ghi `runs/<label>/{full,baseline_no_memory}.jsonl`, raw/evidence sidecar và manifest `run.json`.
 Chạy `dataset/btc/eval/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
 harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — đây là artifact.
 
-**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](MEMORY_TERMINAL_UAT.md):
+**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](archive/MEMORY_TERMINAL_UAT.md):
 
 ```powershell
 python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db
@@ -940,3 +940,104 @@ và CCR đi từ ~17 % lên **38.1 %**.
    một sản phẩm; giỏ nhiều dòng và journey nhiều cuộc cùng một nhu cầu là cùng một việc.
 4. **Chuyển EF-01 cho BTC/mentor** — cần câu trả lời trước khi tin con số `memory_checks`.
 5. **Chuyển `test_cli` flake cho owner CLI** — biểu hiện thứ hai chưa có giả thuyết.
+
+## Mem0 — tích hợp với memory nghiệp vụ
+
+### Nguồn dữ liệu chuẩn
+
+SQLite giữ Profile, Episode/Event, Journey, Quote History, evidence, revision, TTL và
+operation ledger. Mem0 là lớp tìm lại theo ngữ nghĩa, không thay thế dữ liệu nghiệp vụ
+và không được dùng làm bằng chứng giá/tồn kho/khuyến mãi hiện hành.
+
+Migration 006 thay `mem0_queue`/`mem0_memory_link` bằng:
+
+| Bảng | Trách nhiệm |
+|---|---|
+| `mem0_sync_outbox` | Job từ write đã commit, identity subject, version, payload an toàn, lease/retry |
+| `mem0_sync_ref` | Subject/customer → remote memory ID và trạng thái đồng bộ |
+| `deletion_marker` | Chặn capture, worker và recall của khách đã yêu cầu xóa |
+
+`WriteEngine` ghi domain data và outbox trên **cùng connection/transaction**.
+Replay dùng operation ledger/fingerprint, không queue lại một write đã commit.
+Worker dựng nội dung từ record có cấu trúc và gọi Mem0 với `infer=False`;
+không có bước LLM extraction trong worker. Embedding vẫn cần backend/model.
+
+### Bật ở ứng dụng
+
+Memory dài hạn cần DB: `API_MEMORY_DB` ở API, `--memory-db` ở CLI, hoặc `--db`
+ở `scripts/chat_memory.py`. Không cấu hình DB thì runtime không có memory dài hạn.
+Eval `full` luôn tạo DB riêng theo scenario; `baseline_no_memory` không gắn memory.
+
+API, CLI, terminal chat và eval cùng dùng `MemoryServices.with_mem0`.
+Semantic mặc định tắt; SQLite vẫn hoạt động độc lập.
+
+```powershell
+# Local SDK; giữ các extra khác mà ứng dụng của bạn đang dùng.
+uv sync --extra rag-e5 --extra mem0
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "local"
+```
+
+Local cần `OPENAI_API_KEY`, dùng embedding mặc định `text-embedding-3-small`.
+`MEM0_EMBED_MODEL`, `MEM0_LLM_MODEL` và `MEM0_COLLECTION` là các override.
+LLM model được cấu hình cho SDK nhưng structured writes không gọi extraction LLM.
+
+HTTP dùng service trong `docker/mem0_service/`:
+
+```powershell
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "http"
+$env:MEM0_SERVICE_URL = "http://127.0.0.1:8077"
+# Đặt MEM0_SERVICE_TOKEN và OPENAI_API_KEY trong môi trường; không ghi token vào repo.
+docker compose -f docker/mem0_service/docker-compose.yml up -d --build
+```
+
+`auto` chọn HTTP khi có service token, local nếu không có.
+`http` thiếu token hoặc backend được yêu cầu nhưng không khởi tạo được sẽ fail,
+không tự đổi sang backend khác. Chỉ dùng `SUDO_MEM0_OPTIONAL=1` khi chủ động
+chấp nhận semantic không hoạt động; không dùng tùy chọn đó để nghiệm thu benchmark.
+
+### Worker vận hành
+
+Worker không nằm trên reply path. Chạy định kỳ ở host với **cùng DB, transport và
+collection** của ứng dụng. CLI đọc biến môi trường của tiến trình; có thể nạp `.env`
+vào shell trước khi chạy.
+
+```powershell
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --status
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --once --customer C-EXAMPLE
+```
+
+`--collection` chọn namespace khác mặc định. Local và HTTP cùng nhận namespace đó;
+eval tách namespace theo run/arm/scenario, không dùng chung vector store giữa các lần chạy.
+Worker có lease, retry giới hạn và giữ job `needs_reconcile` khi chưa xác nhận remote write.
+Không coi queue còn pending/retry/dead-letter/unverified là đã đồng bộ xong.
+
+### Xóa dữ liệu
+
+`AgentRuntime.erase_customer` là đường trusted, không cho model gọi. SQL ghi tombstone,
+xóa dữ liệu nghiệp vụ, scrub nội dung outbox và đánh dấu remote refs `deleted` trước
+khi gọi remote. Recall bị chặn ngay cả khi Mem0 chưa xóa được.
+
+Kết quả trả `store_is_clear` cho SQL và `semantic.complete` cho remote.
+Lỗi remote giữ refs để retry và xuất hiện trong `unreachable`, không báo quên hoàn toàn.
+MCP trusted `memory.erase` dùng cùng logic; không thể xóa checkpoint/vault ở tiến trình gọi.
+
+```powershell
+# Chỉ chạy cho yêu cầu xóa đã được xác minh; cũng xóa memory nghiệp vụ trong DB.
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --erase C-EXAMPLE
+```
+
+WAL, backups, trace xuất ra ngoài và CRM không tự biến mất. Không có backfill/rebuild
+tự động cho các record cũ chưa được queue; bật semantic không đồng nghĩa dữ liệu cũ
+đã được đồng bộ. Telemetry Mem0 bị tắt trước import; embedding có thể gửi nội dung
+an toàn ra provider nên đây không phải hệ thống hoàn toàn offline.
+
+### Eval
+
+Runner drain worker sau mỗi call, trước call tiếp nối, và ghi preflight/postflight,
+queue counts, unresolved refs cùng freshness vào `run.json`. Chỉ nhận một run semantic
+khi manifest `completed`; `incomplete_semantic_sync` là diagnostic, không phải nghiệm thu.
+Trace BTC giữ nguyên schema, `memory_writes` báo write nghiệp vụ, không coi enqueue
+là remote write thành công. Lệnh xuất trace và chấm riêng: [run-eval.md](run-eval.md).

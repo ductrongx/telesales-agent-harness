@@ -4,7 +4,7 @@
 
 ## 1. Cơ sở quyết định
 
-- **Nguồn chuẩn:** đề BTC + điều chỉnh + schema/tool tham chiếu. `business_process_spec.md` mô tả nghiệp vụ chi tiết; `stage_map.md` dùng để đối chiếu S1–S6/H1, không dùng các TBD cũ để thay thế chính sách đã có.
+- **Nguồn chuẩn:** đề BTC + điều chỉnh + schema/tool tham chiếu. `archive/business_process_spec.md` mô tả nghiệp vụ chi tiết; `stage_map.md` dùng để đối chiếu S1–S6/H1, không dùng các TBD cũ để thay thế chính sách đã có.
 - **Một agent điều phối, hai MCP server.** Không cần multi-agent/A2A để giải bài toán này; giảm lượt gọi LLM, chi phí và lỗi đồng bộ ngữ cảnh.
 - **LLM hiểu lời khách và đề xuất hành động; code quyết định quyền thực thi, giá, trạng thái và ghi nhớ.** Prompt không phải hàng rào an toàn duy nhất.
 - **Demo một máy, một phiên hoạt động theo M1.** Đa kênh là hợp nhất định danh/lịch sử, không bắt buộc tích hợp tổng đài, Facebook hay Zalo thật; UI mô phỏng kênh phải đi qua cùng API/harness.
@@ -76,4 +76,4 @@ Hiện `pyproject.toml` mới khai báo `openai`, `pydantic`, `python-dotenv`, `
 
 - [Đề BTC](SUDO%20CODE%202026%20-%20%C4%90%E1%BB%81%20B%C3%A0i%20D%E1%BB%B1%20%C3%81n%20Cu%E1%BB%91i%20K%C3%AC.pdf) — C.1–C.6, D, F và phụ lục A–C.
 - [Điều chỉnh BTC](../dataset/btc/DIEU-CHINH-DE.md), [giải đáp mentor](../dataset/btc/GIAI-DAP-MENTOR.md), [tool schema](../dataset/btc/schemas/tools.schema.json), [tool tham chiếu](../dataset/btc/eval/mock_tools.py).
-- [Nghiệp vụ chi tiết](business_process_spec.md), [stage map](stage_map.md), [quy tắc KM](../dataset/btc/policy/dieu-khoan-khuyen-mai.md), [đo latency](../evals/huong-dan-do-latency.md).
+- [Nghiệp vụ chi tiết](archive/business_process_spec.md), [stage map](archive/stage_map.md), [quy tắc KM](../dataset/btc/policy/dieu-khoan-khuyen-mai.md), [đo latency](../evals/huong-dan-do-latency.md).

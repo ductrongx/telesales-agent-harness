@@ -229,7 +229,7 @@ quote không được đọc cho khách → không ghi.
 - Key `order_id`: khớp khi phần số của mã đơn xuất hiện nguyên vẹn (`re.sub(r"\D","",value)` trong văn bản đã bỏ dấu chấm).
 - Key `size`: số size xuất hiện sau "size/cỡ" (đã có), thêm dạng đọc bằng chữ qua `speech_rules.canonical`.
 - Ghi chú trong docstring: đây là đo lường của nhóm; mọi thay đổi phải chấm lại **cả trace cũ** bằng
-  `scripts/rescore_traces.py` (lưu ý: script này hiện chỉ trích lại `questions`/`claims` — mở rộng để tính lại
+  `scripts/dev/rescore_traces.py` (lưu ý: script này hiện chỉ trích lại `questions`/`claims` — mở rộng để tính lại
   `facts_used` nếu có thể làm mà không cần state lượt; nếu không, ghi rõ CCR chỉ so được giữa các run mới).
 
 **Test (`tests/test_evaluation_*` hoặc file mới):** câu nói tên sản phẩm → match SKU; tên sản phẩm khác cùng hãng →
@@ -252,7 +252,7 @@ không match; "đơn 1234567" với `order_id="OD1234567"` → match; số trong
    .venv\Scripts\python.exe -X utf8 run_eval.py --scenarios outputs/eval/splits/dev_targets --out "$out/agent"
    .venv\Scripts\python.exe -X utf8 dataset/btc/eval/reference_eval.py --scenarios outputs/eval/splits/dev_targets `
      --trace "$out/agent/full.jsonl" --baseline "$out/agent/baseline_no_memory.jsonl" --out "$out/agent/report-btc.json"
-   .venv\Scripts\python.exe -X utf8 scripts/audit_failure_classes.py outputs/eval/splits/dev_targets "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
+   .venv\Scripts\python.exe -X utf8 scripts/dev/audit_failure_classes.py outputs/eval/splits/dev_targets "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
    ```
    (Tạo lại split nếu thiếu: `scripts/make_eval_splits.py`.)
 3. Đọc trace dev **mọi call còn fail** và **mọi claim bị chấm sai**: ghi vào bảng (call, kịch bản yêu cầu gì,

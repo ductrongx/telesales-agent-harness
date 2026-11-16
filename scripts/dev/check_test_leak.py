@@ -17,7 +17,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DIRS = [ROOT / "dataset" / "btc" / "test_set"]
 SKU = re.compile(r"\bSKU-[A-Z0-9]+(?:-[A-Z0-9]+)*\b")
 ORDER = re.compile(r"\bOD\d{5,}\b")

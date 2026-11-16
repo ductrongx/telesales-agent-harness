@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("check_test_leak", ROOT / "scripts" / "check_test_leak.py")
+_spec = importlib.util.spec_from_file_location("check_test_leak", ROOT / "scripts" / "dev" / "check_test_leak.py")
 check_test_leak = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check_test_leak)
 

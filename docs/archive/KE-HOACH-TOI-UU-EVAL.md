@@ -170,13 +170,13 @@ python -X utf8 dataset/btc/eval/reference_eval.py --scenarios $scenarios `
 Script audit theo lớp lỗi (đã chuyển vào repo ở bước 0):
 
 ```powershell
-python -X utf8 scripts/audit_failure_classes.py $scenarios "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
+python -X utf8 scripts/dev/audit_failure_classes.py $scenarios "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
 # N lần chạy của cùng một cấu hình → mean ± std
-python -X utf8 scripts/audit_failure_classes.py $scenarios --runs runA/agent/full.jsonl runB/agent/full.jsonl runC/agent/full.jsonl
+python -X utf8 scripts/dev/audit_failure_classes.py $scenarios --runs runA/agent/full.jsonl runB/agent/full.jsonl runC/agent/full.jsonl
 ```
 
 Dev / holdout (bước 0.1): `configs/eval_splits.json` → `python -X utf8 scripts/make_eval_splits.py`
-tạo `outputs/eval/splits/{dev,holdout}`. Kiểm tra rò rỉ: `python -X utf8 scripts/check_test_leak.py`
+tạo `outputs/eval/splits/{dev,holdout}`. Kiểm tra rò rỉ: `python -X utf8 scripts/dev/check_test_leak.py`
 (chạy trong unit test `tests/test_no_test_leak.py`).
 
 ## 9. Thiết kế lại harness (đợt 3): model quyết định, harness chỉ hỗ trợ và gác cổng
@@ -195,7 +195,7 @@ tạo `outputs/eval/splits/{dev,holdout}`. Kiểm tra rò rỉ: `python -X utf8 
 
 | Lớp | Cơ chế đã làm | File |
 |---|---|---|
-| 0 | Audit L1–L9 trong repo (hỗ trợ N run), split dev/holdout có thể tái lập, cổng CI chống rò rỉ test → `src/` (bắt được và gỡ 2 rò rỉ: ví dụ SKU trong comment, câu thoại test trong comment PII) | `scripts/audit_failure_classes.py`, `scripts/make_eval_splits.py`, `scripts/check_test_leak.py`, `tests/test_no_test_leak.py` |
+| 0 | Audit L1–L9 trong repo (hỗ trợ N run), split dev/holdout có thể tái lập, cổng CI chống rò rỉ test → `src/` (bắt được và gỡ 2 rò rỉ: ví dụ SKU trong comment, câu thoại test trong comment PII) | `scripts/dev/audit_failure_classes.py`, `scripts/make_eval_splits.py`, `scripts/dev/check_test_leak.py`, `tests/test_no_test_leak.py` |
 | L1, L2 | Bộ phân loại lượt tất định (continuation, mở đầu khách cũ, decision, acknowledgement, closing, deferral, objection, question, statement) + hợp đồng đầu ra cho từng loại: prompt riêng **và** hậu kiểm cứng (số câu tối đa, cấm số liệu mới ở lượt ack/closing/continuation trừ số do tool của lượt đó trả về, bỏ câu lặp lại câu đã nói trong call). Continuation không có việc gì để làm → đúng một câu chào. | `agent/turn_kind.py`, `agent/nodes/respond.py`, `agent/request.py` |
 | L3 | **Product Resolver** (cha ↔ variant từ catalog) + **CheckoutState dẫn xuất** từ lịch sử tool thật của call, trí nhớ giá có ngày, lời khách. Consent theo sự kiện: khách yêu cầu rõ (không bị rút lại, không nằm trong câu trì hoãn/giả định) và giá đã được nghe (call này *trước* lời đồng ý, hoặc call trước với giá không đổi). Host tự quote variant rồi tạo đơn (`host_plan`), host ráp args (variant, giá quote, payment mặc định COD, địa chỉ giao mới nếu khách nói). Đổi size: host resolve `new_variant_sku` từ SKU của đơn + size/màu khách. `capture_quote` nhận quote variant là quote của dòng giỏ cha. | `agent/catalog_resolver.py`, `agent/checkout.py`, `agent/nodes/orchestrator.py`, `agent/nodes/tool.py`, `agent/working.py` |
 | L3 (bug) | Token địa chỉ `[[ADDR_n]]` không được khôi phục khi gọi tool → mọi đơn có địa chỉ bị từ chối `unknown_private_token` | `agent/nodes/tool.py` |
@@ -211,13 +211,13 @@ tạo `outputs/eval/splits/{dev,holdout}`. Kiểm tra rò rỉ: `python -X utf8 
 
 Đánh giá trên mẫu ngẫu nhiên **chưa xem** (kho hội thoại generated + trace dev; không dùng public/holdout), `scripts/sample_extraction.py --seed <mới>`. Mẫu cuối (seed 31337, 60 câu): claim precision ≈ 91%, recall ≈ 97%, slot câu hỏi 15/15. Lỗi còn lại là đuôi dài cách diễn đạt; mỗi lớp sửa đều có test với câu viết mới (`tests/test_speech_rules_classes.py`).
 
-Chấm lại trace cũ: `python -X utf8 scripts/rescore_traces.py <trace.jsonl>...` (chỉ trích lại `questions`/`claims`; `facts_used` giữ nguyên). Chỉ so các run chấm bằng cùng phiên bản bộ trích.
+Chấm lại trace cũ: `python -X utf8 scripts/dev/rescore_traces.py <trace.jsonl>...` (chỉ trích lại `questions`/`claims`; `facts_used` giữ nguyên). Chỉ so các run chấm bằng cùng phiên bản bộ trích.
 
 Chưa làm: dùng chung module chuẩn hóa giữa bộ trích trace và verifier runtime (`agent/verifier.py`).
 
 ## 10. Đợt 4 — sửa lớp lỗi trên dev
 
-Phạm vi: `docs/PLAN-DOT-4-SUA-LOI-DEV.md`, không sửa scorer BTC,
+Phạm vi: `PLAN-DOT-4-SUA-LOI-DEV.md`, không sửa scorer BTC,
 scenario/ground truth hay `evals/`. Model vẫn quyết định lời gọi tool; host chỉ
 lưu bằng chứng tool đã chạy, gác cổng và bổ sung tham số trong sản phẩm model chọn.
 
@@ -240,7 +240,7 @@ lưu bằng chứng tool đã chạy, gác cổng và bổ sung tham số trong 
   report `outputs/verification/dot4-before-report.json`: full RQR 0%,
   TSR 2/6 (33,3%), HR giá/KM 7,4%; baseline lần lượt 3,9%, 0/6, 13,6%.
 - Trace cũ không giữ đầy đủ prior-fact values để tái dựng `facts_used`.
-  `scripts/rescore_traces.py` không giả lập CCR mới: giữ facts cũ, ghi rõ CCR
+  `scripts/dev/rescore_traces.py` không giả lập CCR mới: giữ facts cũ, ghi rõ CCR
   chỉ so trực tiếp giữa các run mới dùng cùng quy tắc annotation.
 - Không thêm test kiểm wording của prompt; hành vi prompt phải được xác nhận
   trên dev thật. Các luật code có regression viết câu mới và ca âm.
@@ -513,12 +513,12 @@ TSR dev 100% thay cho kết quả xác nhận public này.
 
 ## 11. Đợt 5 — sửa sai thiết kế (harness mỏng, quyền tool theo rủi ro)
 
-Plan: `docs/PLAN-DOT-5-THIET-KE-LAI.md`. Model cố định `openai/responses/gpt-6-luna`
+Plan: `PLAN-DOT-5-THIET-KE-LAI.md`. Model cố định `openai/responses/gpt-6-luna`
 cho mọi run của đợt. Không sửa scorer, scenario BTC, `evals/`.
 
 ### Đo trước khi sửa
 
-`scripts/audit_interventions.py <run_dir> --scenarios <dir>` đếm lần model gọi tool, lần
+`scripts/dev/audit_interventions.py <run_dir> --scenarios <dir>` đếm lần model gọi tool, lần
 guard chặn theo mã, và **chặn oan** (call có `success_if.tool_called` = tool đó, model đã gọi,
 bị chặn, không có lần thành công nào sau). Public đợt 4 run 1: model định tạo đơn 9 lần,
 guard chặn 5; chặn oan SAMPLE-05 (×3), SAMPLE-06.

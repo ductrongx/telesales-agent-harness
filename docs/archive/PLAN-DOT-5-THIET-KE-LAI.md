@@ -1,7 +1,7 @@
 # Đợt 5 — Sửa sai thiết kế: harness mỏng, model quyết định, đo đúng thứ BTC chấm
 
 > Người thực hiện đọc hết mục 0–2 trước khi sửa dòng code nào.
-> Bối cảnh: `KE-HOACH-TOI-UU-EVAL.md` (mục 9–10), `docs/PLAN-DOT-4-SUA-LOI-DEV.md`.
+> Bối cảnh: `KE-HOACH-TOI-UU-EVAL.md` (mục 9–10), `PLAN-DOT-4-SUA-LOI-DEV.md`.
 > Mốc so sánh: `outputs/eval/dot4-public-confirm-20261115-044753/` (public, 3 lần chạy) và
 > `outputs/verification/dot4-provider-metadata-20261115-041650/` (dev).
 
@@ -195,7 +195,7 @@ từng lỗi trên kịch bản mới** trước khi sửa.
 
 ### Phase 0 — Đo mức can thiệp của harness (chưa sửa hành vi)
 
-1. Viết `scripts/audit_interventions.py <trace_dir>`. Script đọc `*.jsonl`,
+1. Viết `scripts/dev/audit_interventions.py <trace_dir>`. Script đọc `*.jsonl`,
    `*.rejections.jsonl` và một log mới `*.interventions.jsonl`, rồi in:
    - **Chặn ý định:** với mỗi tool, số lần model gọi, số lần bị chặn, theo `guard`/`reason_code`.
    - **Sửa câu trả lời:** số lượt có rewrite, có câu bị bỏ, bị thay bằng fallback, bị đổi
@@ -237,7 +237,7 @@ từng lỗi trên kịch bản mới** trước khi sửa.
    | Khách chưa nhận diện xin gặp người thật | `handoff.transfer` phải được gọi |
 3. Thêm khoá `dev_btc` vào `configs/eval_splits.json`. Thêm 4 kịch bản trong đó vào
    `holdout_btc`: chỉ xem số, không đọc trace.
-4. Mở rộng `scripts/check_test_leak.py`: fail nếu một câu khách trong `dataset/dev_btc/` trùng
+4. Mở rộng `scripts/dev/check_test_leak.py`: fail nếu một câu khách trong `dataset/dev_btc/` trùng
    ≥ 80% (sau chuẩn hoá) với câu trong `dataset/btc/test_set/`.
 5. Chạy baseline hiện tại trên dev-btc (full + baseline_no_memory), chấm bằng
    `reference_eval.py`, chạy `audit_interventions.py`. Đọc trace dev-btc để **xác nhận cơ chế**
@@ -311,7 +311,7 @@ $env:SUDO_MEM0_RUNTIME="0"; $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="
 python -X utf8 -m unittest discover -s tests
 Remove-Item Env:SUDO_MEM0_RUNTIME; Remove-Item Env:HF_HUB_OFFLINE; Remove-Item Env:TRANSFORMERS_OFFLINE
 
-python -X utf8 scripts/check_test_leak.py
+python -X utf8 scripts/dev/check_test_leak.py
 python -X utf8 scripts/validate_dev_btc.py dataset/dev_btc
 
 $out = "outputs/eval/dot5-devbtc-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
@@ -320,8 +320,8 @@ python -X utf8 run_eval.py --scenarios $sc --out "$out/agent"
 python -X utf8 dataset/btc/eval/reference_eval.py --scenarios $sc `
   --trace "$out/agent/full.jsonl" --baseline "$out/agent/baseline_no_memory.jsonl" `
   --out "$out/agent/report-btc.json"
-python -X utf8 scripts/audit_interventions.py "$out/agent"
-python -X utf8 scripts/audit_failure_classes.py $sc "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
+python -X utf8 scripts/dev/audit_interventions.py "$out/agent"
+python -X utf8 scripts/dev/audit_failure_classes.py $sc "$out/agent/full.jsonl" "$out/agent/baseline_no_memory.jsonl"
 ```
 
 Hai test lỗi có sẵn (không chạy lại, không sửa trong đợt này):

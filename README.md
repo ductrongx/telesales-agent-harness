@@ -999,18 +999,11 @@ message mới. Request cùng turn ID/cùng payload trả kết quả đã chốt
 thể vô hiệu cache phản hồi của khách cũ. Lượt thử lại sau lỗi đã chốt cần turn ID mới.
 Không tự phát lại tool ghi theo cơ chế này.
 
-Smoke check CRM MCP thật và demo model thật (lệnh sau có gọi API tính phí):
+Kiểm tra perception/identity:
 
 ```powershell
-uv run python -X utf8 scripts/smoke_thao.py
-uv run python -X utf8 scripts/smoke_thao.py --live-model
 uv run python -m unittest tests.test_perception tests.test_identity tests.test_identity_integration -v
 ```
-
-Smoke check chỉ in tên kiểm tra, trạng thái và số entity; định danh CRM lấy từ
-fixture lúc chạy, không in ra. Live demo kiểm ngân sách, SKU/giá/tồn kho ở bước
-hiểu câu hỏi, chào hỏi, nguồn của “mẫu đó”, và graph đổi người. Script này không phải
-bộ nghiệm thu commerce loop hoặc toàn bộ #10.
 
 Regression CLI: `uv run python -m unittest tests.test_cli tests.test_perception -v`.
 Bao gồm UUID có đuôi toàn số không bị nhầm là CCCD trong metadata nguồn; dữ liệu
@@ -1024,9 +1017,7 @@ commerce loop nằm ở `tests/test_agent_loop.py`.
 
 ## Commerce MCP server — 10 tool nghiệp vụ BTC
 
-`fastmcp==4.1.3` đã có trong dependency và lockfile. Báo cáo A1/A2/A3 trước khi nối
-agent loop nằm tại [docs/COMMERCE_MCP_A1_A2_A3.md](docs/COMMERCE_MCP_A1_A2_A3.md);
-các số liệu/blocker trong báo cáo đó là mốc lịch sử, không phải kết quả nghiệm thu #10 hiện tại.
+`fastmcp==4.1.3` đã có trong dependency và lockfile.
 
 `src/ecommerce_callcenter_agent/mcp_servers/commerce_server.py` bọc logic tham chiếu BTC
 (`dataset/btc/eval/mock_tools.py`, không sửa dataset) và công bố 10 tool qua stdio:
@@ -1131,15 +1122,17 @@ Không tự retry mutation sau timeout vì chưa biết thao tác đã commit ha
 
 ## Tài liệu
 
-- [C1, C2, C3 — Perception, Identity và tích hợp (#4, #6, #8)](docs/C1_C2_C3.md)
-- [Stage map cho khách mua hàng và nhân viên tư vấn](docs/stage_map.md)
 - [Contract các tool commerce MCP](docs/tool_contract.md)
-- [Tổng hợp A1/A2/A3 commerce MCP: cách xây dựng, đánh giá và ràng buộc](docs/COMMERCE_MCP_A1_A2_A3.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Workflow agent: planning và gọi tool](docs/workflow_agent.md)
 - [Contract giao tiếp giữa các thành phần](docs/communication_contract.md)
 - [Quyết định công nghệ](docs/technology_decisions.md)
 - [Sinh dataset và các lệnh chạy](docs/dataset_generation.md)
+- [Bộ nhớ ba tầng và Mem0](docs/MEMORY.md)
+- [Policy RAG](docs/RAG.md)
+- [ASR, xử lý text và WER/CER](docs/ASR_AND_EVAL_ARCHITECTURE.md)
+- [Chạy eval Agent, RAG và ASR](docs/run-eval.md)
+- [Ghi chú phát triển và bản thiết kế cũ](docs/archive/)
 - [Contract và quy trình chấm BTC](dataset/btc/README.md)
 - [Cách đo latency](evals/huong-dan-do-latency.md)
 - [Hướng dẫn đóng góp](CONTRIBUTING.md)
