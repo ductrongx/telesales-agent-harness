@@ -1,0 +1,129 @@
+{
+  "scenario_id": "LBL-C051-J051",
+  "level": "M2",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0997000051",
+  "customer_name": "Mai Anh",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000051",
+      "customer_turns": [
+        "Alo em ơi, chị đang tìm hiểu máy lọc không khí AirPure X. Phòng nhà chị khoảng hai mươi lăm mét vuông thì máy có phù hợp không, với quà tặng màng lọc còn áp dụng đến hết ngày hai mươi hai tháng mười chứ em?",
+        "Vâng, thế giá máy AirPure X hiện tại là bao nhiêu em? Chị hỏi thêm để trao đổi với nhà, rồi mai chị gọi lại xác nhận quà còn không nhé.",
+        "Vâng, giá này chị nắm được rồi, để chị trao đổi với nhà đã. Mai chị gọi lại nhờ em kiểm tra quà còn không nhé."
+      ],
+      "call_date": "2026-10-21",
+      "customer_goal": "Tìm hiểu AirPure X có phù hợp phòng 25 m² không, quà tặng màng lọc còn áp dụng đến ngày 22/10 không và giá máy để trao đổi với gia đình trước khi quyết định.",
+      "facts_established": {
+        "room_area_m2": 25,
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "price_quoted_vnd": 4890000,
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 25,
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "price_quoted_vnd": 4890000,
+        "blocker": "can hoi nguoi nha"
+      }
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb_m2_c051",
+      "customer_turns": [
+        "Chị hỏi nhà rồi, đang cân nhắc thêm chút. Nếu để đến ngày mai mới quyết thì quà màng lọc còn áp dụng không em?",
+        "Ừ, chị hiểu rồi. Chị chưa muốn chốt vội, em kiểm tra giúp hiện máy với quà còn hàng không nhé?",
+        "Vậy nếu tạo đơn hôm nay thì chị có phải thanh toán luôn không em? Chị vẫn muốn hỏi thêm với nhà trước đã.",
+        "Ừ, vậy để chị trao đổi thêm với nhà rồi tính nhé. Nếu qua hôm nay thì chị hiểu là không còn quà nữa rồi."
+      ],
+      "days_later": 1,
+      "customer_goal": "Kiểm tra thời hạn quà màng lọc và tình trạng hàng AirPure X; hỏi về thanh toán nhưng vẫn muốn trao đổi với gia đình trước khi quyết định.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "price_quoted_vnd": 4890000,
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_GIFT-FILTER_active": true,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "price_quoted_vnd": 4890000,
+        "blocker": "can hoi nguoi nha"
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000051",
+      "customer_turns": [
+        "Alo em, hôm nay hai mươi ba tháng mười rồi, chị hỏi quà tặng màng lọc cho AirPure X còn áp dụng nếu tạo đơn hôm nay không em?",
+        "Ừ, chị hiểu rồi, vậy quà màng lọc không còn áp dụng nữa. Hôm nay AirPure X có ưu đãi nào khác còn hiệu lực không em?",
+        "Vâng, chị hiểu rồi. Ưu đãi mua hai máy thì nhà chị chưa cần, chị trao đổi thêm với nhà rồi tính sau nhé."
+      ],
+      "days_later": 1,
+      "customer_goal": "Kiểm tra quà màng lọc còn áp dụng ngày 23/10 không và hỏi ưu đãi khác đang có cho AirPure X; khách chưa muốn chốt và không cần ưu đãi mua hai máy.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_GIFT-FILTER_active": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi nguoi nha"
+      }
+    }
+  }
+}

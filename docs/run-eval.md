@@ -96,10 +96,14 @@ Reference chỉ chấm artifact, không chạy lại Agent/model. Nó đọc lab
 Cài thêm dependency audio vào môi trường dự án:
 
 ```powershell
-uv sync --extra rag-e5 --extra audio
+uv sync --locked --extra rag-e5 --extra audio --extra audio-diarization
+uv run --no-sync python scripts/download_diarization_models.py --backend sherpa-onnx
 ```
 
-Runner dùng **cùng `AudioPipeline` với upload**: decode/resample/VAD → Whisper local → **bước 1: sửa tên sản phẩm canonical** bằng `configs/asr_product_patterns.json`. Mỗi tên canonical có đúng một regex phát âm; regex biểu diễn biến thể phonetic/cách nhau, không liệt kê cụm sai hoàn chỉnh. Runtime không đọc catalog sản phẩm hoặc fuzzy-match. Từ đây tách hai nhánh: **hệ thống** bảo vệ PII → ITN tiền/SĐT/ngày giờ → model extract → giải token SĐT local; **WER/CER** lấy text sau bước 1 và chuyển số/ngày/range/chữ cái trong mã thành dạng đọc, không chạy ITN nghiệp vụ. Entity vẫn lấy từ cùng extraction của hệ thống. Cần API key extraction trong `.env`; Whisper có thể tải lần đầu hoặc dùng `--asr-model` local.
+Runner dùng **cùng `AudioPipeline` với upload**: decode/resample/VAD → Whisper có word timestamps → diarization local → căn chỉnh thành turn → correction → bảo vệ PII/ITN → batch extraction/final guardrail. Backend mặc định sherpa-onnx CPU, model tải riêng vào `models/diarization/sherpa-onnx`; server không tự tải. Pyannote là backend tùy chọn cần extra `audio-pyannote` và setup có quyền Hugging Face. WER/CER lấy transcript sau correction, trước ITN nghiệp vụ; raw ASR là baseline riêng. Entity lấy trực tiếp từ cùng pipeline vận hành/upload, không còn extractor fuzzy riêng chỉ cho benchmark. Cần API key extraction trong `.env`; Whisper có thể tải lần đầu hoặc dùng `--asr-model` local.
+Đây là đánh giá **batch recording**, có thể đọc các lượt sau trong cùng batch;
+không lấy điểm đó đại diện cho causal realtime per-run. Muốn đo luồng agent,
+đánh giá theo prefix đã xảy ra, không truyền tương lai vào context.
 
 Chuẩn bị audio theo tên ID ground truth, ví dụ `D01.wav`, `D02.mp3`, trong một thư mục phẳng. Mỗi ID chỉ được có một file audio. Chạy bộ BTC:
 
@@ -147,7 +151,11 @@ python -X utf8 scripts/run_asr_eval.py `
 Chọn không lặp từ audio có ID trong ground truth, chỉ chấm reference tương ứng.
 N phải lớn hơn 0 và không vượt số audio hợp lệ; không dùng cùng `--ids`.
 
-`--call-date` mặc định lấy `reference_date` trong ground truth; phải truyền rõ nếu reference không có trường này. Ngày này chỉ dùng cho ITN nghiệp vụ/extraction, không dùng để đổi ngày tương đối trong text chấm WER/CER. Có thể override `--asr-model`, `--device`, `--compute-type`, `--model`, `--model-config`; mặc định dùng cấu hình `API_*` của ứng dụng.
+`--call-date` ưu tiên ngày truyền rõ, sau đó `reference_date` trong ground truth; nếu không có cả hai thì mặc định ngày quy ước BTC **2026-10-15**. Ngày này chỉ dùng cho ITN nghiệp vụ/extraction, không dùng để đổi ngày tương đối trong text chấm WER/CER. Có thể override `--asr-model`, `--device`, `--compute-type`, `--model`, `--model-config`; mặc định dùng cấu hình `API_*` của ứng dụng.
+`--diarization-backend`, `--diarization-model-dir`, `--diarization-device`,
+`--diarization-num-speakers` và `--extraction-batch-size` override cấu hình
+`API_DIARIZATION_*` / `API_EXTRACTION_BATCH_SIZE` tương ứng. Chỉ ép số người nói
+khi có thông tin đáng tin; không lấy số turn/speaker từ ground truth để dựng prediction.
 
 `API_ASR_CORRECTIONS_PATH` chọn file pattern JSON; mặc định là
 `configs/asr_product_patterns.json`. API và eval dùng cùng file patterns,
@@ -163,9 +171,10 @@ hay lỗi riêng theo ID vào patterns.
 | `raw/hypotheses.json` | Raw ASR chưa che, chỉ baseline/debug; không có extraction độc lập (`entities: {}`) |
 | `raw/ground_truth.json` | Bản sao reference, chỉ giữ subset nếu có `--ids` |
 | `postprocessed/hypotheses.json` | Text sau bước 1 sửa tên/mã, **trước ITN nghiệp vụ** và trước verbalization chấm; entities từ perception sau ITN |
+| `perception.json` | Response PII-safe của các case perception thành công: text nguồn từng turn, `normalized_text` sau ITN, entity được giữ và `uncertainties` gồm lý do validator loại entity; không lưu raw output LLM |
 | `baseline/ground_truth.json`, `baseline/hypotheses.json` | Cặp chấm raw-ASR baseline, cùng ID và normalization với bản chính |
 | `baseline/report.json` | WER/CER baseline, không chấm entity riêng |
-| `hypotheses.json` | Mapping ID → `{text, entities, turns: []}`; text sau bước 1 đã chuyển số về chữ và normalize để chấm; entities chuẩn nghiệp vụ |
+| `hypotheses.json` | Mapping ID → `{text, entities, turns}`; text/turn text verbalize để chấm, entities canonical; turn timing và speaker ID là dự đoán thật |
 | `ground_truth.json` | Bản sao reference được normalize **cùng hàm** với hypothesis |
 | `report.json` | WER/CER chính, raw baseline, delta điểm, entity accuracy, coverage và trạng thái |
 | `run.json` | ID/config/policy, đường dẫn pattern correction, completed, asr_completed, failed và mã lỗi + stage an toàn |
@@ -179,6 +188,13 @@ số/ngày/giờ/range/đơn vị và mã có cấu trúc rõ về dạng đọc
 bỏ dấu câu và gộp khoảng trắng. Không áp sửa sản phẩm lên reference; cùng
 verbalizer áp dụng cho reference và hypothesis. Rules chỉ xử lý cách phát âm
 được biểu diễn trong regex, không khôi phục mọi lỗi ASR hay thông tin bị mất.
+
+Turn diarization được ghép theo khoảng trắng gốc của word timestamps trước khi
+sửa lexical và ITN; không chèn dấu cách vào số tiền/mã vốn liền nhau. Adapter
+trả word không kèm khoảng trắng dùng cách ghép từng từ bằng một dấu cách.
+Nguồn evidence được gộp khoảng trắng trước extraction, không nới kiểm tra
+substring của validator. Bản ITN chỉ nằm trong `perception.json`, không thay
+text dùng chấm WER/CER.
 
 Các nhóm nghìn dùng `.`/`,` (kể cả xen kẽ như `6,490.000`, khi từng nhóm đuôi
 đủ ba chữ số) được đọc như số nguyên; dấu thập phân còn lại đọc với “phẩy”.
@@ -195,7 +211,13 @@ identifier, không tự bị coi là mã; không thể khôi phục duy nhất c
 
 Ground truth gốc không bị ghi đè, output phải là thư mục mới. Transcript đem chấm không đi qua redact PII; model extraction vẫn chỉ nhận bản token hóa. Các file output có thể chứa **PII thật**, chỉ lưu/chia sẻ trong phạm vi được phép; không đưa lên Git.
 
-Chưa có diarization nên `turns` luôn là `[]`; metric per-turn/diarization là `null`. ID thiếu audio/ASR lỗi vẫn có prediction rỗng để không bị bỏ qua. Nếu **perception** lỗi nhưng ASR đã thành công, runner giữ raw và text hậu xử lý, chỉ entities rỗng; `asr_completed` khác `completed`, run vẫn exit 1/failed. Subset chỉ qua `--ids`, không tự thu hẹp theo file có sẵn hoặc theo điểm.
+`turns` chứa các lượt diarization/căn chỉnh dự đoán, không được dựng từ reference.
+Speaker ID không tự tương đương A/C, và turn dự đoán không tự khớp `idx` reference.
+Runner vì vậy không báo điểm per-turn/role từ phép so idx của scorer gốc; muốn chấm
+cần alignment reference độc lập hoặc metric diarization có hoán vị speaker.
+ID thiếu audio/ASR lỗi vẫn có prediction rỗng để không bị bỏ qua. Nếu diarization
+hoặc perception lỗi sau ASR, runner giữ transcript để WER không thành lỗi xóa toàn bộ;
+run vẫn failed, mã lỗi/stage được ghi an toàn. Subset chỉ qua lựa chọn rõ ràng.
 
 WER/CER dùng `evals/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
 

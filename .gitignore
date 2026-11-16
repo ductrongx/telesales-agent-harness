@@ -14,6 +14,15 @@ checkpoints/
 data/generated/audio/
 .cache/
 dataset/generated/audio/
+dataset/generated/audio_zerotts/
+
+# ZeroTTS downloads and custom voice packs stay local.
+/models/zerotts/*
+!/models/zerotts/.gitkeep
+
+# Diarization weights are installed explicitly, not committed.
+/models/diarization/*
+/models/zerotts/*
 *.zip
 
 # RAG runtime artifacts: rebuild from corpus or restore private Drive backup.

@@ -9,6 +9,13 @@ from typing import BinaryIO
 
 
 @dataclass(frozen=True, slots=True)
+class RecognitionWord:
+    start: float
+    end: float
+    text: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class RecognitionSegment:
     start: float
     end: float
@@ -25,6 +32,24 @@ class RecognitionResult:
     language: str
     decode_seconds: float
     asr_seconds: float
+    words: tuple[RecognitionWord, ...] = ()
+    audio: object = field(default=None, repr=False, compare=False)
+    audio_sample_rate: int = 16000
+
+
+def _valid_words(words, duration: float) -> tuple:
+    """Keep only words with usable timing; drop zero-duration/out-of-range tokens.
+
+    Whisper occasionally emits a zero-duration word (``start == end``) or one slightly
+    past the decode window. Its text is already part of the segment transcript; only
+    the timing is unusable. A single malformed token must not discard the whole result.
+    """
+    return tuple(
+        word for word in words
+        if (math.isfinite(word.start) and math.isfinite(word.end)
+            and word.start >= 0 and word.end > word.start
+            and word.end <= duration + 1.0 and word.text.strip())
+    )
 
 
 class RecognitionError(Exception):
@@ -36,20 +61,20 @@ class RecognitionError(Exception):
         super().__init__(reason)
 
 
-_MODEL_LOCK = threading.RLock()
-
-
 class LocalRecognizer:
-    """A process-serialized local Whisper recognizer."""
+    """A local Whisper recognizer; each instance serializes its own model so that
+    multiple recognizers can transcribe in parallel across worker threads."""
 
     def __init__(self, model: str = "small", device: str = "cpu", compute_type: str = "int8",
-                 max_duration_seconds: float = 1800) -> None:
+                 max_duration_seconds: float = 1800, cpu_threads: int = 0) -> None:
         if not model or not math.isfinite(max_duration_seconds) or max_duration_seconds <= 0:
             raise ValueError("model and positive finite duration limit are required")
         self.model = model
         self.device = device
         self.compute_type = compute_type
         self.max_duration_seconds = float(max_duration_seconds)
+        self.cpu_threads = int(cpu_threads)
+        self._lock = threading.RLock()
         self._backend = None
         self._closed = False
 
@@ -59,13 +84,15 @@ class LocalRecognizer:
         if self._backend is None:
             try:
                 from faster_whisper import WhisperModel
-                self._backend = WhisperModel(self.model, device=self.device, compute_type=self.compute_type)
+                self._backend = WhisperModel(self.model, device=self.device,
+                                             compute_type=self.compute_type,
+                                             cpu_threads=self.cpu_threads)
             except Exception:
                 raise RecognitionError("asr_unavailable", "Local speech model is unavailable") from None
         return self._backend
 
     def transcribe(self, file: BinaryIO) -> RecognitionResult:
-        with _MODEL_LOCK:
+        with self._lock:
             try:
                 import av
                 import numpy as np
@@ -126,13 +153,22 @@ class LocalRecognizer:
             try:
                 backend = self._load()
                 # Speech gating reduces silence/noise hallucinations; it is not diarization.
-                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True)
-                segments = tuple(RecognitionSegment(float(s.start), float(s.end), str(s.text)) for s in segments_iter)
+                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True,
+                                                         word_timestamps=True)
+                segment_list = []
+                words = []
+                for segment in segments_iter:
+                    segment_list.append(RecognitionSegment(float(segment.start), float(segment.end), str(segment.text)))
+                    for word in (getattr(segment, "words", None) or ()):
+                        if word.start is not None and word.end is not None:
+                            words.append(RecognitionWord(float(word.start), float(word.end), str(word.word)))
+                segments = tuple(segment_list)
                 for segment in segments:
                     if (not math.isfinite(segment.start) or not math.isfinite(segment.end)
                             or segment.start < 0 or segment.end < segment.start
                             or segment.end > duration + 1.0):
                         raise ValueError
+                words = _valid_words(words, duration)
             except RecognitionError:
                 raise
             except Exception:
@@ -142,10 +178,11 @@ class LocalRecognizer:
             if not text:
                 raise RecognitionError("no_speech", "No speech was recognized")
             return RecognitionResult(text, segments, float(duration), sample_rate, self.model,
-                                     str(info.language or "vi"), decode_seconds, asr_seconds)
+                                     str(info.language or "vi"), decode_seconds, asr_seconds,
+                                     tuple(words), audio)
 
     def close(self) -> None:
-        with _MODEL_LOCK:
+        with self._lock:
             self._backend = None
             self._closed = True
 

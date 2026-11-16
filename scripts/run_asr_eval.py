@@ -6,6 +6,7 @@ import asyncio
 from copy import deepcopy
 from datetime import date
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -42,9 +43,9 @@ def load_inputs(args: argparse.Namespace) -> tuple[dict, dict[str, Path], str]:
         if len(set(args.ids)) != len(args.ids) or not set(args.ids) <= set(ids):
             raise ValueError("--ids must contain unique IDs present in ground truth")
         dialogues = [row for row in dialogues if row["id"] in args.ids]
-    call_date = args.call_date or reference.get("reference_date")
+    call_date = args.call_date or reference.get("reference_date", "2026-10-15")
     if not isinstance(call_date, str) or date.fromisoformat(call_date).isoformat() != call_date:
-        raise ValueError("Supply --call-date YYYY-MM-DD when ground truth has no reference_date")
+        raise ValueError("Call date must use YYYY-MM-DD")
     reference = deepcopy(reference)
     reference["dialogues"] = deepcopy(dialogues)
     selected = {row["id"] for row in dialogues}
@@ -89,18 +90,37 @@ def score(out: Path, reference: dict, hypotheses: dict) -> dict:
     result["n_entities"] = total
     result["normalization"] = NORMALIZATION_POLICY
     result["entity_matching"] = "Exact-match after ITN; any predicted occurrence against any reference occurrence"
+    if any(turn.get("speaker_id") for item in hypotheses.values()
+           for turn in item.get("turns", [])):
+        # Predicted turn boundaries/IDs are independent of the reference turns.
+        # The bundled scorer's idx/role comparison cannot score these alignments.
+        result["entity_accuracy_per_turn"] = None
+        result["n_entities_per_turn"] = 0
+        result["diarization_turn_accuracy"] = None
+        result["turn_scoring"] = (
+            "Predicted diarization turns retained; reference idx and A/C roles are "
+            "not inferred. Per-turn scoring requires explicit reference alignment."
+        )
     return result
 
 
 async def run(args: argparse.Namespace) -> dict:
     reference, audio_files, call_date = load_inputs(args)
     settings = Settings.from_env()
-    recognizer = LocalRecognizer(
-        model=args.asr_model or settings.asr_model,
-        device=args.device or settings.asr_device,
-        compute_type=args.compute_type or settings.asr_compute_type,
-        max_duration_seconds=settings.audio_max_duration_seconds,
-    )
+    overrides = {
+        name: getattr(args, name) for name in (
+            "diarization_backend", "diarization_model_dir", "diarization_device",
+            "diarization_num_speakers", "extraction_batch_size",
+        ) if getattr(args, name, None) is not None
+    }
+    if overrides:
+        settings = Settings.model_validate({**settings.model_dump(), **overrides})
+    workers = max(1, int(getattr(args, "workers", 1) or 1))
+    device = args.device or settings.asr_device
+    # Give each concurrent recognizer a slice of the CPU so N models don't thrash.
+    cpu_threads = max(1, (os.cpu_count() or 1) // workers) if (device or "cpu") == "cpu" and workers > 1 else 0
+    asr_model = args.asr_model or settings.asr_model
+    compute_type = args.compute_type or settings.asr_compute_type
     # Never overwrite a previous run or the source ground truth.
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "raw").mkdir()
@@ -112,45 +132,106 @@ async def run(args: argparse.Namespace) -> dict:
         "ground_truth": str(args.ground_truth.resolve()), "audio_dir": str(args.audio_dir.resolve()),
         "corrections": str(settings.asr_corrections_path.resolve()),
         "call_date": call_date, "ids": [row["id"] for row in reference["dialogues"]],
-        "asr_model": recognizer.model, "device": recognizer.device,
-        "compute_type": recognizer.compute_type, "model": args.model or settings.model,
+        "asr_model": asr_model, "device": device,
+        "compute_type": compute_type, "model": args.model or settings.model,
+        "workers": workers, "cpu_threads": cpu_threads,
         "completed": 0, "asr_completed": 0, "failed": 0, "errors": [],
-        "diarization": False,
+        "diarization": {
+            "backend": settings.diarization_backend,
+            "model_dir": str(settings.audio_diarization_config().resolved_model_dir()),
+            "device": settings.diarization_device,
+            "num_speakers": settings.diarization_num_speakers,
+        },
+        "extraction_batch_size": settings.extraction_batch_size,
     }
-    raw, postprocessed, hypotheses, baseline = {}, {}, {}, {}
+    raw, postprocessed, hypotheses, baseline, perceptions = {}, {}, {}, {}, {}
+    recognizers: list[LocalRecognizer] = []
     try:
-        pipeline = AudioPipeline(recognizer, client=LLMClient(args.model_config or settings.model_config_path),
-                                 model=args.model or settings.model,
-                                 corrections_path=settings.asr_corrections_path)
-        for row in reference["dialogues"]:
-            dialogue_id = row["id"]
-            prediction = {"text": "", "entities": {}, "turns": []}
-            raw_prediction = {"text": "", "entities": {}, "turns": []}
-            stage = "recognition"
-            try:
-                if dialogue_id not in audio_files:
-                    raise FileNotFoundError("Missing audio")
-                metadata = AudioMetadata(recording_id=dialogue_id, channel="hotline", call_date=call_date)
-                with audio_files[dialogue_id].open("rb") as stream:
-                    transcript = await pipeline.transcribe(stream, metadata)
-                raw_prediction["text"] = transcript.recognition.text
-                prediction["text"] = transcript.text
-                manifest["asr_completed"] += 1
-                stage = "perception"
-                processed = await pipeline.perceive(transcript, metadata)
-                prediction.update(processed.hypothesis.model_dump(mode="json"))
-                manifest["completed"] += 1
-                print(f"{dialogue_id}: completed", flush=True)
-            except Exception as exc:
+        client = LLMClient(args.model_config or settings.model_config_path)
+        model = args.model or settings.model
+        # One recognizer + pipeline per worker so transcription runs in parallel.
+        pipelines = []
+        for _ in range(workers):
+            recognizer = LocalRecognizer(
+                model=asr_model, device=device, compute_type=compute_type,
+                max_duration_seconds=settings.audio_max_duration_seconds,
+                cpu_threads=cpu_threads,
+            )
+            recognizers.append(recognizer)
+            pipelines.append(AudioPipeline(
+                recognizer, client=client, model=model,
+                corrections_path=settings.asr_corrections_path,
+                diarization_config=settings.audio_diarization_config(),
+                extraction_batch_size=settings.extraction_batch_size,
+            ))
+
+        semaphore = asyncio.Semaphore(workers)
+
+        async def process_one(row, pipeline):
+            async with semaphore:
+                dialogue_id = row["id"]
+                prediction = {"text": "", "entities": {}, "turns": []}
+                raw_prediction = {"text": "", "entities": {}, "turns": []}
+                perception_dump = None
+                asr_done = False
+                stage = "recognition"
+                error = None
+                try:
+                    if dialogue_id not in audio_files:
+                        raise FileNotFoundError("Missing audio")
+                    metadata = AudioMetadata(recording_id=dialogue_id, channel="hotline", call_date=call_date)
+                    # Whisper crashes are transient; retry once before giving up.
+                    for attempt in range(2):
+                        try:
+                            with audio_files[dialogue_id].open("rb") as stream:
+                                transcript = await pipeline.transcribe(stream, metadata)
+                            break
+                        except Exception as exc:
+                            if getattr(exc, "code", None) == "asr_unavailable" and attempt == 0:
+                                continue
+                            raise
+                    raw_prediction["text"] = transcript.recognition.text
+                    prediction["text"] = transcript.text
+                    asr_done = True
+                    stage = "perception"
+                    result = await pipeline.perceive(transcript, metadata)
+                    perception_dump = result.response.model_dump(mode="json")
+                    prediction = result.hypothesis.model_dump(mode="json")
+                    print(f"{dialogue_id}: completed", flush=True)
+                except Exception as exc:
+                    # Exception messages can contain provider payloads/PII. Save only a safe code.
+                    code = getattr(exc, "code", type(exc).__name__)
+                    if str(code).startswith(("diarization_", "alignment_")):
+                        stage = "diarization"
+                    error = {"id": dialogue_id, "stage": stage, "code": code}
+                    print(f"{dialogue_id}: failed ({code})", file=sys.stderr, flush=True)
+                return dialogue_id, raw_prediction, prediction, perception_dump, asr_done, error
+
+        # gather preserves input order, so results stay deterministic.
+        results = await asyncio.gather(*[
+            process_one(row, pipelines[index % workers])
+            for index, row in enumerate(reference["dialogues"])
+        ])
+
+        for dialogue_id, raw_prediction, prediction, perception_dump, asr_done, error in results:
+            if error is not None:
                 manifest["failed"] += 1
-                # Exception messages can contain provider payloads/PII. Save only a safe code.
-                code = getattr(exc, "code", type(exc).__name__)
-                manifest["errors"].append({"id": dialogue_id, "stage": stage, "code": code})
-                print(f"{dialogue_id}: failed ({code})", file=sys.stderr, flush=True)
+                manifest["errors"].append(error)
+            if asr_done:
+                manifest["asr_completed"] += 1
+            if error is None:
+                manifest["completed"] += 1
+            if perception_dump is not None:
+                perceptions[dialogue_id] = perception_dump
             raw[dialogue_id] = raw_prediction
             postprocessed[dialogue_id] = prediction
             hypotheses[dialogue_id] = {
-                **prediction, "text": normalize_asr_text(prediction["text"])}
+                **prediction, "text": normalize_asr_text(prediction["text"]),
+                "turns": [
+                    {**turn, "text": normalize_asr_text(turn["text"])}
+                    for turn in prediction["turns"]
+                ],
+            }
             baseline[dialogue_id] = {
                 **raw_prediction, "text": normalize_asr_text(raw_prediction["text"])}
         write_json(args.out / "raw" / "ground_truth.json", reference)
@@ -188,8 +269,10 @@ async def run(args: argparse.Namespace) -> dict:
         manifest["status"] = report["status"]
         print(json.dumps(report, ensure_ascii=False, indent=2))
     finally:
-        recognizer.close()
+        for recognizer in recognizers:
+            recognizer.close()
         write_json(args.out / "run.json", manifest)
+        write_json(args.out / "perception.json", perceptions)
     return manifest
 
 
@@ -203,12 +286,19 @@ def main() -> int:
     selection.add_argument("--ids", nargs="+", help="Explicit subset of ground-truth dialogue IDs")
     selection.add_argument("--sample-size", type=int,
                            help="Evaluate N randomly selected available audio files; omitted means full evaluation")
-    parser.add_argument("--call-date", help="Business date YYYY-MM-DD; defaults to reference_date")
+    parser.add_argument("--call-date", help="Business date YYYY-MM-DD; defaults to reference_date, then BTC date 2026-10-15")
     parser.add_argument("--asr-model", help="Whisper model name or local model directory")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="Concurrent ASR/diarization workers; each loads its own model (default: 1)")
     parser.add_argument("--device", help="Whisper device (default: API_ASR_DEVICE or cpu)")
     parser.add_argument("--compute-type", help="Whisper compute type (default: API_ASR_COMPUTE_TYPE or int8)")
     parser.add_argument("--model", help="Extraction model alias (default: API_MODEL or fast)")
     parser.add_argument("--model-config", type=Path, help="Extraction model configuration YAML")
+    parser.add_argument("--diarization-backend", choices=("sherpa-onnx", "pyannote"))
+    parser.add_argument("--diarization-model-dir", type=Path, help="Prepared local model directory")
+    parser.add_argument("--diarization-device", help="Diarization device, e.g. cpu or cuda")
+    parser.add_argument("--diarization-num-speakers", type=int, help="Known speaker count; omit to infer")
+    parser.add_argument("--extraction-batch-size", type=int, help="Target turns per extraction request")
     args = parser.parse_args()
     try:
         return 0 if asyncio.run(run(args))["status"] == "completed" else 1

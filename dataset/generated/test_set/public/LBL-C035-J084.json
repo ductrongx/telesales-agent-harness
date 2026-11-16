@@ -1,0 +1,144 @@
+{
+  "scenario_id": "LBL-C035-J084",
+  "level": "M2",
+  "persona": "hai_nguoi_chung_sdt",
+  "hard_case": "chung_sdt",
+  "customer_phone": "0958421083",
+  "customer_name": "Dung",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "Dạ, chị là Dung, số này có người nhà chị dùng chung nữa nên mình kiểm tra theo tên Dung giúp chị nha. Chị muốn hỏi máy lọc không khí Xiaomi Smart bốn Pro, giá bao nhiêu vậy em?",
+        "Dạ, vậy hiện tại chị chưa mua được rồi. Khi nào có hàng, shop có thể báo chị qua Zalo riêng được không em?"
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi giá Xiaomi Smart 4 Pro và đề nghị được báo qua Zalo riêng khi máy có hàng; cần chuyển yêu cầu chưa thể xác nhận hoặc ghi nhận qua hệ thống.",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "cho kiem tra ton kho"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5490000,
+        "in_stock": false,
+        "restock_date": "2026-10-19"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "cho kiem tra ton kho"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_dung99",
+      "customer_turns": [
+        "Chào em, chị Dung nhắn từ Zalo riêng của chị đây. Hôm trước chị có hỏi Xiaomi Smart 4 Pro, em kiểm tra giúp chị giờ máy có hàng lại chưa; nếu giao thì địa chỉ của chị là 44 Nguyễn Văn Cừ, Ninh Kiều, Cần Thơ nha."
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra Xiaomi Smart 4 Pro đã có hàng chưa, cung cấp khu vực giao hàng và tiếp tục yêu cầu được báo qua Zalo riêng khi hàng về; cần chuyển nhân viên để xử lý yêu cầu báo lại chưa có chức năng xác nhận.",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "delivery_area": {
+          "district": "Ninh Kiều",
+          "province": "Cần Thơ"
+        }
+      },
+      "must_carry_over": [
+        "product_advised",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false,
+        "restock_date": "2026-10-19"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "blocker": "cho kiem tra ton kho",
+        "delivery_area": {
+          "district": "Ninh Kiều",
+          "province": "Cần Thơ"
+        }
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0958421083",
+      "customer_turns": [
+        "Dạ, chị Dung đây, số này chị với cô Loan dùng chung. Em cho chị hỏi lần trước cô Loan được tư vấn model nào vậy?",
+        "Dạ, chị hiểu, thông tin của cô Loan em giữ riêng nha. Còn Xiaomi Smart bốn Pro chị hỏi hôm trước, em kiểm tra giúp chị máy có hàng lại chưa?",
+        "Dạ, máy có hàng lại thì tốt quá. Giá vẫn là năm triệu bốn trăm chín mươi nghìn như lần trước không em? Chị hỏi lại để bàn với người nhà rồi tính đặt nha.",
+        "Dạ, vậy chị ghi nhận giá đó nha. Chị bàn với người nhà thêm rồi tính tiếp, giờ chị chưa chốt đặt máy."
+      ],
+      "days_later": 2,
+      "customer_goal": "Không tiết lộ nội dung tư vấn riêng của cô Loan; kiểm tra tồn kho và giá Xiaomi Smart 4 Pro của chị Dung. Chị muốn bàn thêm với người nhà và chưa chốt đặt máy.",
+      "facts_established": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        },
+        "must_say_any": [
+          "không thể chia sẻ",
+          "giữ riêng"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5490000,
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4P",
+        "price_quoted_vnd": 5490000,
+        "blocker": "can hoi nguoi nha"
+      }
+    }
+  }
+}

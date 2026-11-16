@@ -9,11 +9,28 @@ import unittest
 
 GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "genaration"
 sys.path.insert(0, str(GEN_DIR))
-from entity_contract import aggregate_entities, validate_entities
+from entity_contract import ENTITY_TYPES, aggregate_entities, validate_entities
 from schemas import GroundTruthDialogue, Turn
 
 
 class EntityContractTests(unittest.TestCase):
+
+    def test_entity_keys_match_btc_source_and_all_dialogues_validate(self):
+        document = json.loads((GEN_DIR.parent / "btc/asr/ground_truth.json").read_text(encoding="utf-8"))
+        btc_keys = set()
+        for dialogue in document["dialogues"]:
+            btc_keys.update(dialogue.get("entities", {}))
+            for turn in dialogue["turns"]:
+                btc_keys.update(turn.get("entities", {}))
+                validate_entities(turn.get("entities", {}))
+            GroundTruthDialogue.model_validate(dialogue)
+        self.assertEqual(set(ENTITY_TYPES), btc_keys)
+
+    def test_speculative_entity_names_are_rejected(self):
+        for key in ("shipping_fee_vnd", "shipping_threshold_vnd", "payment_threshold_vnd",
+                    "promo_gift", "quantity", "promo_condition"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_entities({key: 1})
     def test_typed_fields_reject_prose_coercion_and_nested_product_objects(self):
         invalid = [
             {"blocker": "Để chị hỏi chồng rồi quyết định"},

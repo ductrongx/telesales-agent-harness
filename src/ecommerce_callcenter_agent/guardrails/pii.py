@@ -6,11 +6,11 @@ from uuid import UUID
 from dataclasses import dataclass, field
 
 TOKEN = re.compile(r"\[\[[A-Z]+_[0-9]+\]\]")
-PHONE = re.compile(r"(?<!\w)(?:\+84|0084|0)(?:[ .-]?\d){9,10}(?!\d)")
+PHONE = re.compile(r"(?<!\w)(?:\+84|0084|0)(?:[ .-]*\d){9,10}(?!\d)")
 NATIONAL_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 LABEL = re.compile(
-    r"(?i)(?P<label>địa chỉ(?: giao hàng)?|số tài khoản|stk|tài khoản|"
+    r"(?i)(?P<label>địa chỉ(?: giao hàng)?|(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|số tài khoản|stk|tài khoản|"
     r"số định danh cá nhân|cccd|căn cước|"
     r"tôi tên(?: là)?|tên tôi(?: là)?)\s*[:：]?\s*(?P<value>[^\n;!?]+)"
 )
@@ -100,8 +100,8 @@ class PIIVault:
                     if TOKEN.search(value):
                         return label + ": " + value
                     return match.group()
-                elif re.search(r"địa chỉ", label, re.I):
-                    kind = "ADDRESS"
+                elif re.search(r"địa chỉ|dia chi|đ/?c|dc", label, re.I):
+                    kind = "ADDR"
                 elif re.search(r"tên", label, re.I):
                     kind = "NAME"
                 else:

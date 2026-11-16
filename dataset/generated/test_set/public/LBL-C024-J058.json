@@ -1,0 +1,183 @@
+{
+  "scenario_id": "LBL-C024-J058",
+  "level": "M2",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0960454146",
+  "customer_name": "Kiên",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh muốn hỏi giày chạy bộ RunLite một còn size bốn mươi ba không ạ? Size này có áp dụng mã giảm RUN mười không em?",
+        "Vậy giá đó chưa tính phí giao hàng phải không em? Gửi về Sơn Trà, Đà Nẵng, nếu nhận COD thì tổng cộng bao nhiêu?",
+        "Mã giảm không áp dụng rồi, bên em còn ưu đãi nào khác không, với giày được bảo hành bao lâu vậy em?",
+        "Vậy đổi trả trong bảy ngày là chỉ khi giày chưa sử dụng thôi phải không em? Nếu mang thử trong nhà mà không vừa thì có đổi size được không?",
+        "Dạ, anh hiểu rồi. RunLite Hai Pro có giá thấp hơn hoặc áp dụng được mã giảm không em?",
+        "Hai Pro giá cao hơn mà mã cũng không áp dụng size bốn mươi ba. Bên em có mẫu nào giá mềm hơn RunLite Một không em?",
+        "Anh đang cần giày chạy bộ chuyên dụng em ạ. Có mẫu nào chạy bộ giá mềm hơn RunLite Một không?",
+        "Dạ, vậy anh cân nhắc thêm đã, tổng giá hơi cao hơn dự tính. Tạm thời anh chưa chốt, khi nào cần anh gọi lại nhé."
+      ],
+      "call_date": "2026-10-22",
+      "customer_goal": "Hỏi tình trạng còn hàng và giá RunLite 1 size 43 khi dùng mã RUN-10; xác nhận tổng COD giao Sơn Trà, ưu đãi, bảo hành và điều kiện đổi size; so sánh mẫu chạy bộ khác rồi cân nhắc vì tổng giá cao hơn dự tính.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "objection": "dat_qua",
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1340000,
+        "promo_discount_vnd": 0,
+        "in_stock": true,
+        "freeship": false,
+        "return_days": 7,
+        "exchange_fee_vnd": 0
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "objection": "dat_qua",
+        "blocker": "can can nhac them"
+      }
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh hỏi lại RunLite Một size bốn mươi ba: mã RUN mười hiện vẫn không áp dụng cho size này phải không em?",
+        "Dạ, vậy mã vẫn không áp dụng. Hôm qua em báo tổng COD về Sơn Trà là một triệu ba trăm sáu mươi lăm nghìn; hôm nay giá đó vẫn vậy chứ em?",
+        "Dạ, vậy tổng vẫn như hôm qua. Giá này hơi cao, anh cân nhắc thêm đã."
+      ],
+      "days_later": 1,
+      "customer_goal": "Xác nhận mã RUN-10 vẫn không áp dụng cho RunLite 1 size 43 và hỏi tổng COD giao Sơn Trà hôm nay có còn bằng mức đã báo hôm qua; tiếp tục cân nhắc vì giá cao.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "price_quoted_vnd": 1365000,
+        "objection": "dat_qua",
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {},
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1340000,
+        "promo_discount_vnd": 0,
+        "in_stock": true,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "promo_code": "RUN-10",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        },
+        "price_quoted_vnd": 1365000,
+        "objection": "dat_qua",
+        "blocker": "can can nhac them"
+      }
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0960454146",
+      "customer_turns": [
+        "Dạ, anh muốn chốt RunLite Một size bốn mươi ba, không áp mã RUN mười. Anh đồng ý tổng COD một triệu ba trăm sáu mươi lăm nghìn; em kiểm tra còn hàng rồi tạo đơn giao về Sơn Trà giúp anh nhé?",
+        "Dạ, anh chọn màu đen nhé. Em xác nhận đơn giúp anh.",
+        "Dạ, thông tin đúng rồi em. Anh nhận hàng theo lịch đó nhé, cảm ơn em."
+      ],
+      "days_later": 1,
+      "customer_goal": "Chốt một đôi RunLite 1 size 43 màu đen, không áp mã RUN-10, thanh toán COD với tổng đã đồng ý và giao về Sơn Trà; yêu cầu kiểm tra hàng rồi tạo đơn.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "variant_sku": "SKU-SN-RUN1-43-DEN",
+        "color": "den",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1365000,
+        "payment": "COD",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        }
+      },
+      "must_carry_over": [
+        "product_advised",
+        "size",
+        "promo_code",
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd",
+        "payment",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-43-DEN",
+          "qty": 1,
+          "price_vnd": 1340000,
+          "payment": "COD"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 1340000,
+        "promo_discount_vnd": 0,
+        "in_stock": true,
+        "freeship": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "size": "43",
+        "variant_sku": "SKU-SN-RUN1-43-DEN",
+        "color": "den",
+        "promo_code": "RUN-10",
+        "price_quoted_vnd": 1365000,
+        "payment": "COD",
+        "delivery_area": {
+          "district": "Sơn Trà",
+          "province": "Đà Nẵng"
+        }
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

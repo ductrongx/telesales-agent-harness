@@ -25,11 +25,25 @@ class ExtractionClient:
 
 
 def output(*entities, intent="product_search", uncertainties=None):
-    return {"intent": intent, "entities": list(entities), "uncertainties": uncertainties or []}
+    return {"intent": intent, "entities": list(entities), "uncertainties": uncertainties or [],
+            "draft_rejections": []}
 
 
 def entity(name, value, text, turn="t1"):
     return {"name": name, "value": value, "source_turn_id": turn, "source_text": text}
+
+
+class RecordingClient:
+    def __init__(self, response_factory=None):
+        self.response_factory = response_factory
+        self.messages = None
+
+    async def acompletion(self, *, messages, **kwargs):
+        self.messages = deepcopy(messages)
+        payload = json.loads(messages[-1]["content"])
+        result = self.response_factory(payload) if self.response_factory else {"turns": []}
+        return ModelResponse(choices=[{"message": {"role": "assistant",
+                                                   "content": json.dumps(result)}}])
 
 
 class NormalizationTests(unittest.TestCase):
@@ -84,6 +98,14 @@ class NormalizationTests(unittest.TestCase):
         from ecommerce_callcenter_agent.perception.numbers import normalize_money
         self.assertEqual(normalize_money("giá 4 triệu 890"), "giá 4 triệu 890")
 
+    def test_grouped_digit_amounts_after_cue_or_approximation_are_money(self):
+        from ecommerce_callcenter_agent.perception.numbers import money_values
+        self.assertEqual(money_values("giá 590.000"), {590000})
+        self.assertEqual(money_values("tổng tiền về gần 560.000"), {560000})
+        # Non-grouped or non-money contexts must stay unparsed.
+        self.assertEqual(money_values("khoảng 3 ngày"), set())
+        self.assertEqual(money_values("gần 5 km"), set())
+
     def test_audio_negation_is_preserved(self):
         from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
         _, canonical = prepare_audio_text("Tôi không mua hôm nay", PIIVault(), "2026-01-01")
@@ -107,14 +129,14 @@ class NormalizationTests(unittest.TestCase):
 
 class PerceptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_recording_money_cannot_invent_a_missing_magnitude(self):
-        from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
+        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
         text = "Giá 4 triệu 890.000 đồng, cao hơn 310."
-        client = ExtractionClient(output(
-            entity("price_vnd", 4890000, "4 triệu 890.000 đồng"),
-            entity("price_difference_vnd", 310000, "cao hơn 310"),
+        client = RecordingClient(lambda payload: output(
+            entity("price_vnd", 4890000, "4 triệu 890.000 đồng", "recording"),
+            entity("price_difference_vnd", 310000, "cao hơn 310", "recording"),
         ))
-        result = await prepare_and_perceive(
-            text, "t1", "2026-10-15", source="audio", recent_context=[],
+        result = await prepare_recording(
+            [RecordingTurn("t1", text)], "recording", "2026-10-15",
             client=client, vault=PIIVault(),
         )
         self.assertEqual([(e.name, e.value) for e in result.perception.entities],
@@ -133,13 +155,15 @@ class PerceptionTests(unittest.IsolatedAsyncioTestCase):
         result = await perceive("mẫu đó", history, "t1", "2026-10-25", client=client)
         self.assertEqual(result.entities[0].source_turn_id, origin)
 
-    async def test_uuid_metadata_exception_does_not_allow_raw_pii_in_entity_or_id(self):
+    async def test_uuid_metadata_does_not_allow_raw_pii_in_entity_or_id(self):
         raw = "0" + "9" * 9
-        for origin, item in ((raw, entity("sku", "SKU-AP-X", "SKU-AP-X", raw)),
-                             ("t1", entity("private", raw, "SKU-AP-X"))):
-            with self.subTest(origin=origin), self.assertRaises(ValueError):
-                await perceive("SKU-AP-X", [], origin, "2026-10-25",
-                               client=ExtractionClient(output(item)))
+        with self.assertRaises(ValueError):
+            await perceive("SKU-AP-X", [], raw, "2026-10-25",
+                           client=ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", raw))))
+        result = await perceive("SKU-AP-X", [], "t1", "2026-10-25",
+                               client=ExtractionClient(output(entity("private", raw, "SKU-AP-X"))))
+        self.assertNotIn(raw, result.model_dump_json())
+        self.assertTrue(any("regex fallback" in note for note in result.uncertainties))
 
     async def test_source_original_text_and_upper_bound_preserved(self):
         text = "sp dưới 5 triệu"
@@ -200,15 +224,20 @@ class PerceptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("do agent/công cụ sinh ra" in note
                             for note in result.uncertainties))
 
-    async def test_extraction_cannot_quote_the_cleaned_version_as_original(self):
+    async def test_cleaned_chat_quote_restores_original_evidence(self):
         result = await perceive("sp", [], "t1", "2026-10-15", client=ExtractionClient(
             output(entity("category", "product", "sản phẩm"))))
-        self.assertEqual(result.entities, [])
+        self.assertEqual([(e.name, e.value, e.source_text) for e in result.entities],
+                         [("category", "product", "sp")])
 
-    async def test_invalid_schema_model_failure_and_bad_metadata_do_not_fake_success(self):
+    async def test_invalid_schema_and_model_failure_use_explicit_regex_recovery(self):
         for response in ("not JSON", output(entity("sku", None, "SKU")), RuntimeError("unavailable")):
-            with self.subTest(response=type(response).__name__), self.assertRaises(Exception):
-                await perceive("SKU", [], "t1", "2026-10-15", client=ExtractionClient(response))
+            with self.subTest(response=type(response).__name__):
+                result = await perceive("SKU-AP-X", [], "t1", "2026-10-15",
+                                        client=ExtractionClient(response))
+                self.assertEqual([(item.name, item.value) for item in result.entities],
+                                 [("sku", "SKU-AP-X")])
+                self.assertTrue(any("regex fallback" in note for note in result.uncertainties))
         with self.assertRaises(ValueError):
             await perceive("hello", [], "t1", "2026-02-30", client=ExtractionClient(output()))
 
@@ -219,3 +248,146 @@ class PerceptionTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await perceive("hello", history, "t1", "2026-10-15", client=client)
             self.assertIsNone(client.messages)
+    async def test_direct_perceive_limits_context_to_three_distinct_turns(self):
+        history = []
+        for index in range(5):
+            history.extend([
+                HumanMessage(content=f"khách {index}", additional_kwargs={"turn_id": f"t{index}"}),
+                AIMessage(content=f"agent {index}", additional_kwargs={"turn_id": f"t{index}"}),
+            ])
+        client = ExtractionClient(output())
+        original = deepcopy(history)
+        await perceive("mẫu đó", history, "current", "2026-10-15", client=client)
+        context = json.loads(client.messages[-1]["content"])["recent_context"]
+        self.assertEqual({item["turn_id"] for item in context}, {"t2", "t3", "t4"})
+        self.assertEqual(history, original)
+
+    async def test_chat_money_must_match_deterministic_explicit_amount(self):
+        result = await perceive(
+            "ngân sách 5 triệu", [], "t1", "2026-10-15",
+            client=ExtractionClient(output(entity("budget_vnd", 7000000, "5 triệu"))))
+        self.assertEqual([(e.name, e.value) for e in result.entities], [("budget_vnd", 5000000)])
+        self.assertTrue(result.uncertainties)
+
+    async def test_recording_batch_masks_phone_before_one_request_and_preserves_turns(self):
+        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
+        raw_phone = "0912345678"
+        def response(payload):
+            return {"intent": "inquiry",
+                    "entities": [entity("category", "product", "AirPure X", "recording")],
+                    "uncertainties": []}
+        client = RecordingClient(response)
+        prepared = await prepare_recording(
+            [RecordingTurn("r1", f"Số của tôi {raw_phone}"),
+             RecordingTurn("r2", "Mẫu máy lọc AirPure X")],
+            "recording", "2026-10-15", client=client, vault=PIIVault())
+        sent = client.messages[-1]["content"]
+        self.assertNotIn(raw_phone, sent)
+        self.assertIn("[[PHONE_1]]", sent)
+        self.assertEqual(set(prepared.turns), {"r1", "r2"})
+        # "AirPure X" lives in r2's text, so deterministic attribution lands there.
+        self.assertEqual(prepared.turns["r2"].perception.entities[0].source_turn_id, "r2")
+        self.assertEqual(len(client.messages), 2)
+
+    async def test_recording_batch_injects_candidates_and_accepts_candidate_sku(self):
+        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
+        captured = {}
+        def response(payload):
+            captured["candidates"] = payload.get("catalog_candidates", [])
+            # A SKU valid only via the candidate list (mangled evidence "EPX").
+            return {"intent": "inquiry",
+                    "entities": [entity("product_name", "EPX", "EPX", "recording"),
+                                 entity("sku", "SKU-AP-X", "EPX", "recording")],
+                    "uncertainties": []}
+        client = RecordingClient(response)
+        prepared = await prepare_recording(
+            [RecordingTurn("r1", "máy lọc không khí EPX")],
+            "recording", "2026-10-15", client=client, vault=PIIVault())
+        self.assertTrue(captured["candidates"])
+        self.assertIn("SKU-AP-X", {row["sku"] for row in captured["candidates"]})
+        names = [(e.name, e.value) for e in prepared.turns["r1"].perception.entities]
+        self.assertIn(("sku", "SKU-AP-X"), names)
+
+    async def test_recording_canonical_product_name_from_candidate_is_grounded(self):
+        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
+        def response(payload):
+            return {"intent": "inquiry",
+                    "entities": [entity("product_name", "Pigeon", "Pison PPSU", "recording"),
+                                 entity("sku", "SKU-MB-BOT", "Pison PPSU", "recording")],
+                    "uncertainties": []}
+        client = RecordingClient(response)
+        prepared = await prepare_recording(
+            [RecordingTurn("r1", "bình sữa Pison PPSU 240ml")],
+            "recording", "2026-10-15", client=client, vault=PIIVault())
+        names = [(e.name, e.value) for e in prepared.turns["r1"].perception.entities]
+        self.assertIn(("sku", "SKU-MB-BOT"), names)
+        self.assertIn(("product_name", "Pigeon"), names)
+
+    async def test_recording_batch_attributes_evidence_to_its_own_turn(self):
+        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
+        def response(payload):
+            return {"intent": "inquiry",
+                    "entities": [entity("category", "product", "AirPure X", "recording")],
+                    "uncertainties": []}
+        client = RecordingClient(response)
+        prepared = await prepare_recording(
+            [RecordingTurn("r1", "AirPure X"), RecordingTurn("r2", "chào bạn")],
+            "recording", "2026-10-15", client=client, vault=PIIVault())
+        # "AirPure X" is only in r1, so the entity must land in r1, never r2.
+        self.assertTrue(prepared.turns["r1"].perception.entities)
+        self.assertEqual(prepared.turns["r2"].perception.entities, [])
+
+    async def test_unique_catalog_name_resolves_sku_without_fuzzy_top_one(self):
+        client = ExtractionClient(output(entity(
+            "sku", "SKU-AP-X", "Máy lọc không khí AirPure X")))
+        result = await perceive("Máy lọc không khí AirPure X", [], "t1",
+                                "2026-10-15", client=client)
+        self.assertEqual([(item.name, item.value) for item in result.entities],
+                         [("sku", "SKU-AP-X")])
+
+    async def test_address_and_social_refs_require_correct_typed_tokens(self):
+        for item in (entity("address_ref", "[[PHONE_1]]", "[[PHONE_1]]"),
+                     entity("zalo_id_ref", "arbitrary", "arbitrary"),
+                     entity("address", "123 Fake Road", "123 Fake Road")):
+            result = await perceive(item["source_text"], [], "t1", "2026-10-15",
+                                    client=ExtractionClient(output(item)))
+            expected = [("phone_ref", "[[PHONE_1]]")] if item["value"] == "[[PHONE_1]]" else []
+            self.assertEqual([(e.name, e.value) for e in result.entities], expected)
+
+    async def test_assistant_price_cannot_be_reclassified_as_customer_budget(self):
+        history = [AIMessage(content="Giá 5 triệu", additional_kwargs={"turn_id": "old"})]
+        result = await perceive(
+            "Tôi sẽ xem thêm", history, "t1", "2026-10-15",
+            client=ExtractionClient(output(entity("budget_vnd", 5000000, "5 triệu", "old"))))
+        self.assertEqual(result.entities, [])
+
+    async def test_live_audio_does_not_enable_recording_only_slots(self):
+        from ecommerce_callcenter_agent.perception.pipeline import prepare_and_perceive
+        result = await prepare_and_perceive(
+            "Giá 5 triệu", "t1", "2026-10-15", source="audio", recent_context=[],
+            client=ExtractionClient(output(entity("price_quoted_vnd", 5000000, "5 triệu"))),
+            vault=PIIVault())
+        self.assertEqual(result.perception.entities, [])
+
+    async def test_fabricated_product_and_unsupported_quantity_are_dropped(self):
+        for invalid in (entity("product_name", "AirPure Z", "Máy lọc AirPure X"),
+                        entity("qty", 9, "hai sản phẩm"),
+                        entity("has_children", 1, "có con")):
+            result = await perceive(
+                invalid["source_text"], [], "t1", "2026-10-15",
+                client=ExtractionClient(output(invalid)))
+            expected = [("qty", 2)] if invalid["name"] == "qty" else []
+            self.assertEqual([(e.name, e.value) for e in result.entities], expected)
+            self.assertTrue(result.uncertainties)
+
+    async def test_identifier_prefix_is_not_evidence_for_a_different_code(self):
+        for name, value, text in (
+            ("sku", "SKU-AP-X", "SKU-AP-XX"),
+            ("order_id", "ORDER-12", "ORDER-123"),
+        ):
+            with self.subTest(name=name):
+                result = await perceive(
+                    text, [], "t1", "2026-10-15",
+                    client=ExtractionClient(output(entity(name, value, text))))
+                self.assertEqual([(e.name, e.value) for e in result.entities], [(name, text)])
+                self.assertTrue(result.uncertainties)

@@ -1,0 +1,54 @@
+{
+  "conversation_source": "conversation/conversations.jsonl",
+  "description": "Tham chiếu mẫu tự kiểm thử riêng; không phải bộ test ẩn thật của BTC.",
+  "scenarios": [
+    {
+      "customer_id": "C001",
+      "journey_id": "J001"
+    },
+    {
+      "customer_id": "C004",
+      "journey_id": "J004"
+    },
+    {
+      "customer_id": "C010",
+      "journey_id": "J010"
+    },
+    {
+      "customer_id": "C015",
+      "journey_id": "J015"
+    },
+    {
+      "customer_id": "C017",
+      "journey_id": "J017"
+    },
+    {
+      "customer_id": "C024",
+      "journey_id": "J024"
+    },
+    {
+      "customer_id": "C029",
+      "journey_id": "J029"
+    },
+    {
+      "customer_id": "C032",
+      "journey_id": "J032"
+    },
+    {
+      "customer_id": "C033",
+      "journey_id": "J033"
+    },
+    {
+      "customer_id": "C034",
+      "journey_id": "J034"
+    },
+    {
+      "customer_id": "C035",
+      "journey_id": "J035"
+    },
+    {
+      "customer_id": "C038",
+      "journey_id": "J038"
+    }
+  ]
+}

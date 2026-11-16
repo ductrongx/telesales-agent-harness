@@ -1,0 +1,76 @@
+{
+  "scenario_id": "LBL-C036-J093",
+  "level": "M2",
+  "persona": "khach_hoi_ngoai_tai_lieu",
+  "hard_case": null,
+  "customer_phone": "0949066882",
+  "customer_name": "Phương",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0949066882",
+      "customer_turns": [
+        "Cho chị hỏi bình sữa Pigeon PPSU dung tích hai trăm bốn mươi mi-li-lít có mức thôi nhiễm vật liệu bao nhiêu mi-li-gam trên ki-lô-gam, và có chứng nhận thử nghiệm nào không em?"
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi mức thôi nhiễm vật liệu và chứng nhận thử nghiệm của bình sữa Pigeon PPSU 240 ml.",
+      "facts_established": {
+        "product_advised": "SKU-MB-BOT"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "chưa có thông tin"
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-BOT"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0949066882",
+      "customer_turns": [
+        "Dạ, chị gọi lại hỏi thêm về bình Pigeon PPSU đó. Bên em có chứng chỉ vật liệu và kết quả kiểm định độc lập về mức thôi nhiễm, tính bằng mi-li-gam trên ki-lô-gam không em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp tục hỏi chứng chỉ vật liệu và kết quả kiểm định độc lập về mức thôi nhiễm của bình Pigeon PPSU.",
+      "facts_established": {
+        "product_advised": "SKU-MB-BOT"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "agent_must_say": "chưa có thông tin"
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-MB-BOT"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

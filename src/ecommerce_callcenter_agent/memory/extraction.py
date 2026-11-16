@@ -181,6 +181,29 @@ def speech_event_candidates(entities: Iterable[Any], source: TurnSource, *,
     return tuple(proposals)
 
 
+def speech_event_candidates(entities: Iterable[Any], source: TurnSource, *,
+                            turn_id: str) -> tuple[MemoryCandidate, ...]:
+    """Capture sourced customer events without putting an LLM on the write path.
+
+    Profile facts and episodic events intentionally remain separate candidates: an
+    objection can be useful history even where its structured fact is later deferred.
+    """
+    proposals: list[MemoryCandidate] = []
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if (name not in _SPEECH_EVENTS
+                or getattr(entity, "source_turn_id", None) != turn_id):
+            continue
+        value = getattr(entity, "value", None)
+        text = getattr(entity, "source_text", None) or (str(value) if value is not None else None)
+        payload = ({"statement": str(value)} if name == "objection" and value is not None
+                   else {"callback_at": value} if name == "callback_at" else {})
+        proposals.append(candidate_from_speech_event(
+            kind=_SPEECH_EVENTS[name], text=text, source=source, turn_id=turn_id,
+            payload=payload))
+    return tuple(proposals)
+
+
 def candidate_from_tool_outcome(*, tool_name: str, args: dict[str, Any],
                                 outcome: ToolOutcome, tool_call_ref: str,
                                 source: TurnSource, turn_id: str,

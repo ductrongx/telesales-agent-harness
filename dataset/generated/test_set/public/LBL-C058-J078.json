@@ -1,0 +1,135 @@
+{
+  "scenario_id": "LBL-C058-J078",
+  "level": "M2",
+  "persona": "khach_da_kenh_mau_thuan",
+  "hard_case": null,
+  "customer_phone": "0997000058",
+  "customer_name": "Hoàng",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0997000058",
+      "customer_turns": [
+        "Anh đang tính mua máy hút sữa Spectra S một hôm nay, chương trình PUMP-GIFT còn áp dụng không em?",
+        "Vậy đơn tạo hôm nay là chắc chắn được tặng túi trữ sữa đúng không em? Anh đang cân nhắc, chưa chốt liền.",
+        "Vậy phải tạo đơn trước khi hết ngày mười ba mới được tặng quà hả em? Anh chưa chốt hôm nay, qua ngày đó là hết chương trình đúng không?",
+        "Vậy nếu anh tạo đơn ngày mười ba mà thanh toán sau thì vẫn được tính chương trình không em?",
+        "Ừ, em chuyển anh qua nhân viên kiểm tra giúp điều kiện thanh toán sau nha."
+      ],
+      "call_date": "2026-10-12",
+      "customer_goal": "Hỏi PUMP-GIFT còn áp dụng cho Spectra S1 không và điều kiện thanh toán sau có ảnh hưởng đến ưu đãi hay không; yêu cầu chuyển nhân viên kiểm tra.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT",
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_PUMP-GIFT_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT",
+        "blocker": "can can nhac them"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb_m2_c058",
+      "customer_turns": [
+        "Anh hỏi lại chương trình PUMP-GIFT cho Spectra S1 nha. Hôm trước em nói áp dụng tới hết 13/10, anh chưa chốt, giờ shop giữ ưu đãi đó tới 16/10 được không?",
+        "Vậy giờ mua Spectra S1 vẫn được, chỉ là không còn túi trữ sữa thôi hả em?",
+        "Giá 4.290.000đ này shop giữ tới 16/10 được không em? Anh chưa chốt hôm nay.",
+        "Ừ, nhờ em kiểm tra giúp shop có giữ giá 4.290.000đ tới 16/10 không nha. Anh chưa tạo đơn."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận Spectra S1 vẫn mua được sau khi PUMP-GIFT hết hạn và nhờ nhân viên kiểm tra việc giữ giá 4.290.000đ đến 16/10.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT",
+        "price_quoted_vnd": 4290000,
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4290000,
+        "list_price_vnd": 4290000,
+        "in_stock": true,
+        "promo_PUMP-GIFT_active": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT",
+        "price_quoted_vnd": 4290000,
+        "blocker": "can can nhac them"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0997000058",
+      "customer_turns": [
+        "Anh gọi lại vụ Spectra S một. Hôm trước anh hỏi giữ ưu đãi tới hôm nay, shop có thể ngoại lệ tặng túi trữ sữa vì anh đã hỏi từ trước không em?",
+        "Anh hiểu chương trình hết hạn, nhưng hôm mười hai anh đã hỏi trước, chỉ là chưa chốt đơn. Em kiểm tra giúp có thể xin ngoại lệ tặng túi trữ sữa cho anh không?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Hỏi có thể xin ngoại lệ tặng túi trữ sữa cho Spectra S1 vì đã hỏi ưu đãi trước ngày hết hạn hay không.",
+      "facts_established": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "must_say_any": [
+          "không thể áp dụng ngoại lệ",
+          "không đủ điều kiện nhận quà"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_PUMP-GIFT_active": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-MB-PUMP1",
+        "promo_code": "PUMP-GIFT"
+      },
+      "expected_outcome": "tu_choi"
+    }
+  }
+}

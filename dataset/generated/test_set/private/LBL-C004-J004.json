@@ -1,0 +1,158 @@
+{
+  "scenario_id": "LBL-C004-J004",
+  "level": "M2",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0952059972",
+  "customer_name": "Minh",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0952059972",
+      "customer_turns": [
+        "Chào em, anh đang tìm máy lọc không khí cho gia đình. Em tư vấn giúp anh dòng nào phù hợp được không?",
+        "Phòng khách nhà anh khoảng hai mươi lăm mét vuông, nhà có bé nhỏ và không nuôi thú cưng. Em xem dòng nào phù hợp giúp anh nhé.",
+        "Máy này giao về Lê Chân, Hải Phòng có mất phí không em? Anh muốn thanh toán khi nhận hàng được chứ?",
+        "Dạ, vậy ổn anh. Cho anh hỏi màng lọc AirPure Y thường bao lâu phải thay, chi phí thay khoảng bao nhiêu em?",
+        "Vâng, thông tin vậy anh nắm được rồi. Để anh trao đổi với gia đình rồi quyết định sau nhé."
+      ],
+      "call_date": "2026-10-18",
+      "customer_goal": "Tìm máy lọc không khí phù hợp cho phòng khách 25 m² có trẻ nhỏ; hỏi phí giao hàng, COD và thông tin thay màng lọc, rồi trao đổi với gia đình trước khi quyết định.",
+      "facts_established": {
+        "room_area_m2": 25,
+        "has_children": true,
+        "product_advised": "SKU-AP-Y",
+        "delivery_area": {
+          "district": "Lê Chân",
+          "province": "Hải Phòng"
+        },
+        "payment": "COD",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "list_price_vnd": 5200000,
+        "in_stock": true,
+        "freeship": true,
+        "promo_GIFT-FILTER_active": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "room_area_m2": 25,
+        "has_children": true,
+        "product_advised": "SKU-AP-Y",
+        "blocker": "can hoi nguoi nha"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.minh.658",
+      "customer_turns": [
+        "Chào em, hôm qua anh có hỏi máy lọc không khí cho phòng khách khoảng 25 m², nhà có bé nhỏ. Em kiểm tra giúp anh AirPure Y hiện còn hàng và khuyến mãi tặng màng lọc còn áp dụng không nhé?",
+        "Vâng, anh nắm được rồi. Anh trao đổi thêm với gia đình, nếu cần anh nhắn lại em nhé."
+      ],
+      "days_later": 1,
+      "customer_goal": "Kiểm tra AirPure Y còn hàng và khuyến mãi tặng màng lọc còn áp dụng hay không; khách vẫn muốn trao đổi thêm với gia đình trước khi quyết định.",
+      "facts_established": {
+        "room_area_m2": 25,
+        "has_children": true,
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "has_children",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        },
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": true,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 25,
+        "has_children": true,
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi nguoi nha"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0952059972",
+      "customer_turns": [
+        "Chào em, anh trao đổi với gia đình rồi, nhà anh thống nhất lấy AirPure Y. Khuyến mãi tặng màng lọc còn áp dụng không em?",
+        "Vâng, vậy em lên đơn AirPure Y giúp anh nhé. Giao đến sáu mươi ba Tô Hiệu, Lê Chân, Hải Phòng, anh thanh toán khi nhận hàng.",
+        "Vâng, anh nắm được rồi. Cảm ơn em, anh chờ nhân viên gọi xác nhận nhé."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận khuyến mãi tặng màng lọc còn hiệu lực và đặt một máy AirPure Y, giao tại địa chỉ khách cung cấp, thanh toán COD.",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "delivery_area": {
+          "district": "Lê Chân",
+          "province": "Hải Phòng"
+        },
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "payment",
+        "delivery_area",
+        "room_area_m2",
+        "has_children"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-Y",
+          "qty": 1,
+          "price_vnd": 5200000,
+          "promo_code": "GIFT-FILTER",
+          "payment": "COD"
+        }
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "list_price_vnd": 5200000,
+        "in_stock": true,
+        "freeship": true,
+        "promo_GIFT-FILTER_active": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "payment": "COD",
+        "delivery_area": {
+          "district": "Lê Chân",
+          "province": "Hải Phòng"
+        }
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

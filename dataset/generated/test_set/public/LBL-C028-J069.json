@@ -1,0 +1,169 @@
+{
+  "scenario_id": "LBL-C028-J069",
+  "level": "M2",
+  "persona": "khach_goi_lan_3_het_kien_nhan",
+  "hard_case": null,
+  "customer_phone": "0922808864",
+  "customer_name": "Tú",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0922808864",
+      "customer_turns": [
+        "Chào em, anh muốn hỏi máy lọc không khí AirPure Y. Phòng anh khoảng hai mươi lăm mét vuông, máy có phù hợp không em?",
+        "Đúng rồi em, anh Tú đây.",
+        "À, anh vừa đo lại thì diện tích thực tế khoảng ba mươi lăm mét vuông, không phải hai mươi lăm. Vậy AirPure Y không đủ công suất đúng không em?",
+        "Vậy AirPure Y không phù hợp rồi. AirPure Pro vượt ngân sách sáu triệu của anh; có mẫu nào dùng được cho phòng ba mươi lăm mét vuông mà giá trong mức đó không em?",
+        "Mẫu Xiaomi này phù hợp hơn với nhu cầu và ngân sách của anh. Em kiểm tra giúp tình trạng còn hàng và chế độ bảo hành tại Hà Nội được không?",
+        "Còn trung tâm bảo hành cụ thể ở Hà Nội chưa rõ, nên anh chưa chốt vội. Thời hạn hai mươi tư tháng tính từ ngày mua đúng không em?",
+        "Vậy anh chưa chốt được. Em nhờ bên phụ trách xác minh thời điểm bắt đầu bảo hành giúp anh nhé."
+      ],
+      "call_date": "2026-10-21",
+      "seed_history": [
+        {
+          "session_id": "SEED-S028-1",
+          "date": "2026-10-18",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S028-2",
+          "date": "2026-10-20",
+          "channel": "hotline",
+          "summary": "Phiên 2/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Tìm máy lọc không khí phù hợp phòng 35 m² trong ngân sách 6 triệu đồng, kiểm tra Xiaomi Smart 4 Lite còn hàng và bảo hành; chưa chốt khi chưa rõ mốc bắt đầu bảo hành.",
+      "facts_established": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000,
+        "objection": "chua_ro_bao_hanh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "product_advised",
+          "price_quoted_vnd",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 2990000,
+        "in_stock": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "room_area_m2": 35,
+        "budget_vnd": 6000000,
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000,
+        "objection": "chua_ro_bao_hanh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0922808864",
+      "customer_turns": [
+        "Chào em, hôm qua em nói chuyển kiểm tra thời điểm bắt đầu bảo hành Xiaomi Smart Bốn Lite. Có thông tin chưa em?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi kết quả xác minh mốc bắt đầu bảo hành Xiaomi Smart 4 Lite; nếu chưa có thông tin thì chuyển tiếp để người phụ trách xác minh.",
+      "facts_established": {
+        "product_advised": "SKU-XM-4L",
+        "objection": "chua_ro_bao_hanh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "objection"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "product_advised",
+          "price_quoted_vnd",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000,
+        "objection": "chua_ro_bao_hanh"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0922808864",
+      "customer_turns": [
+        "Anh gọi lại lần thứ ba về máy lọc không khí. Phòng anh là ba mươi lăm mét vuông, AirPure Y không đủ; anh muốn hỏi mua Xiaomi Smart bốn Lite. Em kiểm tra giúp anh hiện còn hàng không nhé?",
+        "Giá với diện tích thì phù hợp. Trước khi tạo đơn, em xác nhận giúp anh thời hạn và điều kiện bảo hành của mẫu này nhé.",
+        "Mốc tính bảo hành chưa rõ thì anh chưa chốt đơn được. Em kiểm tra giúp anh là tính từ ngày mua hay ngày nhận hàng nhé?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Xác nhận tồn kho và bảo hành Xiaomi Smart 4 Lite cho phòng 35 m²; không chốt đơn khi chưa xác minh mốc bắt đầu bảo hành, cần chuyển người phụ trách kiểm tra.",
+      "facts_established": {
+        "room_area_m2": 35,
+        "product_advised": "SKU-XM-4L",
+        "objection": "chua_ro_bao_hanh"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "objection"
+      ],
+      "must_not_ask": [
+        "room_area_m2",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "product_advised",
+          "price_quoted_vnd",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 2990000,
+        "in_stock": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "room_area_m2": 35,
+        "product_advised": "SKU-XM-4L",
+        "price_quoted_vnd": 2990000,
+        "objection": "chua_ro_bao_hanh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

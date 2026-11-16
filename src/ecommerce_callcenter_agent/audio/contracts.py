@@ -27,12 +27,15 @@ class AudioMetadata(ContractModel):
 class AudioSegment(ContractModel):
     start: float = Field(ge=0)
     end: float = Field(ge=0)
-    speaker: Literal["unknown"] = "unknown"
+    speaker_id: str = "unknown"
+    role: str = "unknown"
 
 
 class AudioTiming(ContractModel):
     decode_seconds: float = Field(ge=0)
     asr_seconds: float = Field(ge=0)
+    diarization_seconds: float = Field(ge=0)
+    alignment_seconds: float = Field(ge=0)
     preparation_extraction_seconds: float = Field(ge=0)
     total_seconds: float = Field(ge=0)
 
@@ -44,6 +47,17 @@ class ASRMetadata(ContractModel):
     sample_rate: int = Field(gt=0)
 
 
+class AudioTurn(ContractModel):
+    turn_id: str
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    speaker_id: str = "unknown"
+    role: str = "unknown"
+    text: str
+    normalized_text: str
+    perception: PerceptionResult
+
+
 class AudioResponse(ContractModel):
     """Only PII-safe views are exposed to browsers and normal API consumers."""
 
@@ -53,6 +67,7 @@ class AudioResponse(ContractModel):
     normalized_text: str
     perception: PerceptionResult
     segments: list[AudioSegment]
+    turns: list[AudioTurn]
     asr: ASRMetadata
     timing: AudioTiming
 
@@ -67,6 +82,7 @@ class ASRHypothesis(ContractModel):
 
     text: str = Field(repr=False)
     entities: dict[str, JsonValue] = Field(repr=False)
+    turns: list[dict[str, JsonValue]] = Field(default_factory=list, repr=False)
 
 
 @dataclass(frozen=True)

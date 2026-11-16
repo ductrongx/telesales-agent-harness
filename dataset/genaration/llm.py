@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
 from urllib.parse import urlsplit, urlunsplit
@@ -27,6 +27,7 @@ class LLMConfig:
     base_url: str
     timeout_seconds: float = 90
     max_retries: int = 3
+    reasoning_effort: str | None = None
 
 
 def get_llm_config(role: str) -> LLMConfig:
@@ -51,11 +52,21 @@ def get_llm_config(role: str) -> LLMConfig:
     )
 
 
+def get_label_retry_config(model: str | None = None, reasoning_effort: str | None = None) -> LLMConfig:
+    """Label repairs share the judge endpoint, without changing other generation roles."""
+    config = get_llm_config("JUDGE")
+    effort = reasoning_effort or os.getenv("LABEL_RETRY_REASONING_EFFORT", "high").strip()
+    if effort not in {"low", "medium", "high", "xhigh"}:
+        raise ValueError("LABEL_RETRY_REASONING_EFFORT must be low, medium, high or xhigh")
+    return replace(config, role="label_retry",
+                   model=model or os.getenv("LABEL_RETRY_LLM_MODEL", "").strip()
+                   or ("gpt-6.1-sol" if config.provider == "openai" else config.model),
+                   reasoning_effort=effort)
+
+
 def get_agent_voice_metadata() -> tuple[str, str]:
-    gender, region = os.getenv("AGENT_GENDER", "f"), os.getenv("AGENT_REGION", "bac")
-    if gender not in {"f", "m"} or region not in {"bac", "trung", "nam"}:
-        raise ValueError("AGENT_GENDER must be f/m; AGENT_REGION must be bac/trung/nam")
-    return gender, region
+    """The agent is always female/Southern; customer voice comes from the dataset."""
+    return "f", "nam"
 
 
 class JsonLLM:
@@ -80,8 +91,9 @@ class JsonLLM:
         messages = base_messages
         for attempt in range(3):
             try:
+                options = {"reasoning_effort": self.config.reasoning_effort} if self.config.reasoning_effort else {}
                 response = self.client.chat.completions.create(
-                    model=self.config.model, messages=messages, response_format={"type": "json_object"})
+                    model=self.config.model, messages=messages, response_format={"type": "json_object"}, **options)
             except APIError as error:
                 url = urlsplit(self.config.base_url)
                 endpoint = urlunsplit((url.scheme, url.netloc.rsplit("@", 1)[-1], url.path, "", ""))
@@ -134,8 +146,8 @@ class JsonLLM:
                 messages = base_messages + [
                     {"role": "assistant", "content": content},
                     {"role": "user", "content": (
-                        "Sửa phản hồi trên theo output_schema, giữ nguyên dữ kiện, giá trị "
-                        f"và định danh; không bịa thông tin để vượt kiểm tra. Lỗi: {details}"
+                        "Sửa phản hồi trên theo output_schema và contract; giữ dữ kiện hợp lệ, "
+                        f"sửa trường vi phạm, không bịa thông tin để vượt kiểm tra. Lỗi: {details}"
                     )},
                 ]
             else:

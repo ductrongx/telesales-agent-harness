@@ -5,7 +5,7 @@ import tempfile
 import unicodedata
 import unittest
 
-from ecommerce_callcenter_agent.audio.corrections import ProductNameCorrector
+from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
 
 
 class AudioCorrectionTests(unittest.TestCase):
@@ -64,6 +64,50 @@ class AudioCorrectionTests(unittest.TestCase):
     def test_correction_is_idempotent(self):
         corrected = self.corrector.correct("lu mora s1 và lù mô ra")
         self.assertEqual(self.corrector.correct(corrected), corrected)
+
+
+class ConfiguredPhoneticTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.corrector = ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH)
+
+    def test_ro_and_filter_count_do_not_invent_brand_or_change_other_models(self):
+        for spoken in ("chín", "chính", "9"):
+            with self.subTest(spoken=spoken):
+                self.assertEqual(
+                    self.corrector.correct(f"máy arrow Ka rô phi {spoken} lõi"),
+                    "máy RO Karofi 9 lõi")
+        self.assertEqual(self.corrector.correct("máy a rô tám lõi"), "máy RO tám lõi")
+        self.assertEqual(self.corrector.correct("máy arrow chính lõi"), "máy RO chính lõi")
+        for text in ("arrow", "arrow hướng dẫn", "Karofi 10 lõi", "Karofi 19 lõi"):
+            self.assertEqual(self.corrector.correct(text), text)
+
+    def test_urban_classic_handles_vowels_hyphens_and_spacing(self):
+        for urban in ("ở bận", "Ơ-bần", "ưr ban"):
+            for classic in ("Claasic", "Cla-sích", "classic"):
+                with self.subTest(urban=urban, classic=classic):
+                    self.assertEqual(
+                        self.corrector.correct(f"đôi {urban} {classic} màu đen"),
+                        "đôi Urban Classic màu đen")
+        self.assertEqual(self.corrector.correct("ở bận việc, đôi giày classic"),
+                         "ở bận việc, đôi giày classic")
+
+    def test_fatz_requires_bottle_and_temperature_context_in_same_clause(self):
+        for brand in ("phát", "fát", "Fatz"):
+            text = f"máy {brand} dùng với loại bình nào và có tự ngắt khi đủ nhiệt không?"
+            expected = "máy hâm sữa Fatz dùng với loại bình nào và có tự ngắt khi đủ nhiệt không?"
+            with self.subTest(brand=brand):
+                corrected = self.corrector.correct(text)
+                self.assertEqual(corrected, expected)
+                self.assertEqual(self.corrector.correct(corrected), corrected)
+        for text in (
+            "máy phát điện dùng với loại bình nào và có tự ngắt khi đủ nhiệt không?",
+            "máy phát điện", "máy phát có tự ngắt khi đủ nhiệt không?",
+            "máy phát dùng với loại bình nào?",
+            "máy phát. Bình sữa nóng thì tự ngắt.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.corrector.correct(text), text)
 
 
 if __name__ == "__main__":

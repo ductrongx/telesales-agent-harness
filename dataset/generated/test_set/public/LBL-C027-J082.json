@@ -1,0 +1,129 @@
+{
+  "scenario_id": "LBL-C027-J082",
+  "level": "M2",
+  "persona": "khach_da_kenh_mau_thuan",
+  "hard_case": null,
+  "customer_phone": "0992566636",
+  "customer_name": "Chi",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0992566636",
+      "customer_turns": [
+        "A lô, chị muốn hỏi máy lọc không khí AirPure X giá hiện tại thế nào, có chương trình ưu đãi gì không? Nếu cần giao thì địa chỉ chị đang dùng là bốn mươi hai Trần Thái Tông, Cầu Giấy, Hà Nội; chị chưa nhờ cập nhật địa chỉ nhé.",
+        "Vậy hiện tại máy không giảm trực tiếp vào giá, mà đơn tạo đến hết ngày hai mươi hai tháng mười được tặng một màng lọc thay thế, đúng không em?",
+        "Ừ, chị hiểu rồi, hiện không giảm trực tiếp và có tặng màng lọc đến hết ngày hai mươi hai tháng mười. Địa chỉ bốn mươi hai Trần Thái Tông chị vừa đọc có phải địa chỉ đang lưu trên hệ thống không em?",
+        "À, chị muốn đổi địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Em xác nhận lại giúp chị địa chỉ này nhé, hiện chị chưa xác nhận cập nhật đâu.",
+        "Đúng rồi em, địa chỉ mới chị muốn dùng là số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Chị xác nhận em cập nhật địa chỉ giao hàng này giúp chị nhé."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi giá và ưu đãi hiện tại của AirPure X, xác minh địa chỉ đang lưu, rồi yêu cầu cập nhật địa chỉ giao hàng sau khi xác nhận.",
+      "facts_established": {
+        "delivery_area": {
+          "district": "Cầu Giấy",
+          "province": "Hà Nội"
+        },
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4890000,
+        "promo_code": "GIFT-FILTER"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "delivery_area",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "list_price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_chi94",
+      "customer_turns": [
+        "Em ơi, chị nhắn tiếp vụ đổi địa chỉ giao hàng hôm trước. Địa chỉ mới chị muốn dùng là số 26 Trần Duy Hưng, Cầu Giấy, Hà Nội; em xác nhận lại giúp chị địa chỉ này nhé, chị chưa coi là đã cập nhật cho đến khi em xác nhận."
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp tục yêu cầu đổi địa chỉ giao hàng, xác nhận địa chỉ khách muốn dùng và không khẳng định đã cập nhật khi chưa xác minh được.",
+      "facts_established": {
+        "delivery_area": {
+          "district": "Cầu Giấy",
+          "province": "Hà Nội"
+        }
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0992566636",
+      "customer_turns": [
+        "A lô em, chị gọi lại hỏi việc đổi địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Địa chỉ đã đổi xong chưa em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Kiểm tra địa chỉ giao hàng đã đổi xong chưa; nếu chưa xác minh được trạng thái thì chuyển nhân viên hỗ trợ kiểm tra, không khẳng định đã cập nhật.",
+      "facts_established": {
+        "delivery_area": {
+          "district": "Cầu Giấy",
+          "province": "Hà Nội"
+        }
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

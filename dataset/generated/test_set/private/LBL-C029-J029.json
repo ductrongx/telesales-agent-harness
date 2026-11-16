@@ -1,0 +1,130 @@
+{
+  "scenario_id": "LBL-C029-J029",
+  "level": "M2",
+  "persona": "khach_goi_lan_3_het_kien_nhan",
+  "hard_case": null,
+  "customer_phone": "0930048764",
+  "customer_name": "Hà",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0930048764",
+      "customer_turns": [
+        "Chị đang quan tâm ghế ô tô Chicco với máy hút sữa Spectra S một và Medela Swing Maxi. Em tư vấn giúp chị loại nào an toàn, phù hợp nhất nhé; cần biết thông tin gì thì hỏi chị đúng phần đó thôi."
+      ],
+      "call_date": "2026-10-19",
+      "customer_goal": "Nhờ tư vấn độ an toàn và mức phù hợp của ghế ô tô Chicco, Spectra S1 và Medela Swing Maxi; chỉ hỏi thêm những thông tin thực sự cần thiết.",
+      "facts_established": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0930048764",
+      "customer_turns": [
+        "Alo em, chị Hà đây. Hôm kia chị hỏi ghế ô tô Chicco với máy hút sữa Spectra S một và Medela Swing Maxi, em bảo chuyển chuyên viên mà chị vẫn chưa được tư vấn. Nối tiếp giúp chị nhé, đừng hỏi lại từ đầu."
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp nối tư vấn ghế Chicco và so sánh Spectra S1 với Medela Swing Maxi sau khi được báo chuyển chuyên viên nhưng vẫn chưa được tư vấn; không hỏi lại từ đầu.",
+      "facts_established": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2",
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "facts_confirmed",
+          "history_refs",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2",
+        "blocker": "khong muon lap lai"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_hà50",
+      "customer_turns": [
+        "Em ơi, chị Hà đây. Đây là lần thứ ba chị liên hệ về ghế ô tô Chicco với hai máy hút sữa Spectra S1 và Medela Swing Maxi mà vẫn chưa được tư vấn. Em xử lý nối tiếp giúp chị, đừng hỏi lại từ đầu nhé."
+      ],
+      "days_later": 3,
+      "customer_goal": "Liên hệ lần thứ ba để được xử lý tiếp nhu cầu tư vấn ghế Chicco, Spectra S1 và Medela Swing Maxi; bàn giao đầy đủ nội dung cũ để không phải trình bày lại từ đầu.",
+      "facts_established": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2",
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "facts_confirmed",
+          "history_refs",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "honorific": "chị",
+        "product_advised": "SKU-MB-PUMP2",
+        "blocker": "khong muon lap lai"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

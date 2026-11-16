@@ -1,0 +1,132 @@
+{
+  "scenario_id": "LBL-C026-J073",
+  "level": "M2",
+  "persona": "khach_hoi_nhieu_khong_mua",
+  "hard_case": null,
+  "customer_phone": "0910285940",
+  "customer_name": "Dũng",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0910285940",
+      "customer_turns": [
+        "Alo em, áo khoác gió Windbreak chống nước ở mức nào vậy? Có thông số cụ thể không em?"
+      ],
+      "call_date": "2026-10-21",
+      "seed_history": [
+        {
+          "session_id": "SEED-S026-1",
+          "date": "2026-10-16",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Thu thập thông tin sản phẩm, giá, đổi trả, giao hàng",
+          "outcome": "chuyen_may"
+        },
+        {
+          "session_id": "SEED-S026-2",
+          "date": "2026-10-18",
+          "channel": "hotline",
+          "summary": "Phiên 2/2: Thu thập thông tin sản phẩm, giá, đổi trả, giao hàng",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Hỏi mức độ chống nước của áo Windbreak và chỉ số cụ thể; nếu chưa có thông tin xác minh được thì chuyển nhân viên kiểm tra.",
+      "facts_established": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0910285940",
+      "customer_turns": [
+        "Alo em, hôm qua em nói áo Windbreak chống nước nhẹ, chưa rõ chỉ số. Anh hỏi thêm giặt máy có bị phai màu không, thông tin này bên em có không?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi áo Windbreak giặt máy có bị phai màu không; nếu chưa xác minh được thì chuyển nhân viên kiểm tra.",
+      "facts_established": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0910285940",
+      "customer_turns": [
+        "Alo em, anh hỏi thêm áo Windbreak. Nếu mặc thử ở nhà nhưng chưa sử dụng, còn nguyên nhãn thì có đổi trả được không em?",
+        "Còn nếu anh muốn đổi sang size khác thì điều kiện có giống vậy không em?",
+        "Vậy thời hạn bảy ngày vẫn tính từ lúc nhận hàng hả em? Nếu size anh cần hết hàng thì mình xử lý sao?",
+        "Nếu chọn hoàn tiền thì thường mất bao lâu mới nhận lại được tiền vậy em?",
+        "Dạ, vậy thời gian tính từ lúc kho nhận áo. Nếu anh trả hàng để hoàn tiền thì phí gửi áo về shop ai chịu vậy em?",
+        "Ừ, em chuyển anh qua nhân viên kiểm tra giúp phí gửi áo về shop nha."
+      ],
+      "days_later": 1,
+      "customer_goal": "Hỏi điều kiện đổi trả áo Windbreak, thời hạn tính đổi trả, phương án khi hết size, thời gian hoàn tiền và phí gửi hàng trả; chuyển nhân viên kiểm tra khoản phí chưa rõ.",
+      "facts_established": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "policy_version": "2026-10",
+        "return_days": 7
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-JK-WND"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

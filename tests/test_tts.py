@@ -4,14 +4,12 @@ import unittest
 from pathlib import Path
 
 from dataset.genaration.tts.load_data import Dialogue, Turn, load_data
-from dataset.genaration.tts.synthesizer import Synthesizer, Voice
+from dataset.genaration.tts.synthesizer import Synthesizer
 
 
 class TTSTests(unittest.TestCase):
-    def test_reference_routing_and_unknown_gender(self):
-        male = Voice(Path("male.wav"), "male reference")
-        female = Voice(Path("female.wav"), "female reference")
-        agent = Voice(Path("agent.wav"), "agent reference")
+    def test_voice_routing_and_unknown_gender(self):
+        male, female, agent = "giahuy", "maichi", "baotrang"
         synth = Synthesizer(None, {"male": male, "female": female, "agent_female": agent})
         dialogue = Dialogue("S1", "m", "f", ())
         self.assertEqual(synth.voice_for(dialogue, "C"), male)
@@ -24,25 +22,25 @@ class TTSTests(unittest.TestCase):
         import soundfile as sf
 
         class Model:
-            target_sample_rate = 24000
+            sample_rate = 48000
             fail = False
 
-            def infer(self, *, gen_text, **kwargs):
+            def synthesize(self, text, voice):
                 if self.fail:
                     raise RuntimeError("inference failed")
-                value = {"first": 0.25, "second": -0.5}[gen_text]
-                return np.full(240, value, dtype=np.float32), 24000, None
+                value = {"first.": 0.25, "second.": -0.5}[text]
+                return np.full((1, 240), value, dtype=np.float32)
 
         model = Model()
-        voice = Voice(Path("reference.wav"), "reference")
+        voice = "maichi"
         synth = Synthesizer(model, {"female": voice}, pause_ms=10)
         dialogue = Dialogue("S1", "f", "f", (Turn(1, "C", "first"), Turn(2, "A", "second")))
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "S1.wav"
             synth.synthesize(dialogue, output, report=lambda *_: None)
             audio, rate = sf.read(output)
-            self.assertEqual(rate, 24000)
-            np.testing.assert_allclose(audio, np.concatenate((np.full(240, 0.25), np.zeros(240), np.full(240, -0.5))), atol=1 / 32768)
+            self.assertEqual(rate, 48000)
+            np.testing.assert_allclose(audio, np.concatenate((np.full(240, 0.25), np.zeros(480), np.full(240, -0.5))), atol=1 / 32768)
             original = output.read_bytes()
             model.fail = True
             with self.assertRaisesRegex(RuntimeError, "inference failed"):

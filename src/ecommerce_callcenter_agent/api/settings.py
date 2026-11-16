@@ -3,11 +3,13 @@ from __future__ import annotations
 import math
 import os
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH
+from ecommerce_callcenter_agent.audio.diarization import DiarizationConfig
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
 
 
@@ -32,6 +34,12 @@ class Settings(BaseModel):
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
+    diarization_backend: Literal["sherpa-onnx", "pyannote"] = "sherpa-onnx"
+    diarization_model_dir: Path | None = None
+    diarization_device: str = "cpu"
+    diarization_num_speakers: int | None = Field(default=None, gt=0)
+    diarization_num_threads: int = Field(default=2, gt=0)
+    extraction_batch_size: int = Field(default=12, gt=0)
     audio_max_duration_seconds: float = 1800.0
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
@@ -50,7 +58,8 @@ class Settings(BaseModel):
             raise ValueError("Chat and memory require separate database files")
         return self
 
-    @field_validator("host", "model", "asr_model", "asr_device", "asr_compute_type")
+    @field_validator("host", "model", "asr_model", "asr_device", "asr_compute_type",
+                     "diarization_device")
     @classmethod
     def require_nonempty(cls, value: str) -> str:
         value = value.strip()
@@ -87,6 +96,13 @@ class Settings(BaseModel):
             raise ValueError("CORS origins must be explicit origins")
         return origins
 
+    def audio_diarization_config(self) -> DiarizationConfig:
+        return DiarizationConfig(
+            backend=self.diarization_backend, model_dir=self.diarization_model_dir,
+            device=self.diarization_device, num_speakers=self.diarization_num_speakers,
+            num_threads=self.diarization_num_threads,
+        )
+
     @classmethod
     def from_env(cls) -> Settings:
         load_dotenv(REPO_ROOT / ".env", override=False)
@@ -102,11 +118,19 @@ class Settings(BaseModel):
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
+            ("diarization_backend", "API_DIARIZATION_BACKEND"),
+            ("diarization_model_dir", "API_DIARIZATION_MODEL_DIR"),
+            ("diarization_device", "API_DIARIZATION_DEVICE"),
+            ("diarization_num_speakers", "API_DIARIZATION_NUM_SPEAKERS"),
+            ("diarization_num_threads", "API_DIARIZATION_NUM_THREADS"),
+            ("extraction_batch_size", "API_EXTRACTION_BATCH_SIZE"),
             ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
         )
         converters = {"port": int, "agent_timeout": float, "audio_timeout": float,
                      "audio_max_duration_seconds": float,
-                     "upload_max_bytes": int, "json_max_bytes": int}
+                     "upload_max_bytes": int, "json_max_bytes": int,
+                     "diarization_num_speakers": int, "diarization_num_threads": int,
+                     "extraction_batch_size": int}
         for field, name in mapping:
             if name in env:
                 values[field] = converters.get(field, str)(env[name])

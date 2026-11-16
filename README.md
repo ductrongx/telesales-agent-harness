@@ -26,6 +26,8 @@ Stack được chọn; không đồng nghĩa tất cả đã được cài đặ
 
 Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**, đọc cấu hình từ `.env`; chưa chuyển sang LiteLLM hoặc `configs/model.yaml`.
 
+Dataset generation writes raw conversations to `<dataset>/conversation/conversations.jsonl`, one scenario per `(customer_id, journey_id)`, preserving raw turns and compact customer identity. `dataset_summary.json`, `judge_reviews.jsonl`, `judge_summary.json`, `testset.json`, and `private_test.json` remain at the dataset root; ASR/audio locations are unchanged. CLI `--dataset` and `--output-dir` continue to mean the dataset root. Raw turns are not entity-labeled, do not attach `audio_path`, and do not generate audio. Test reference files contain only selected scenario references; private is a self-authored holdout, not BTC's actual hidden tests. See [generation guide](docs/dataset_generation.md).
+
 ## Cấu trúc dự án
 
 ```text
@@ -57,8 +59,8 @@ Pipeline generation hiện dùng **OpenAI SDK**, **python-dotenv** và **tqdm**,
 │   └── mcp.json                 # Cấu hình MCP, hiện chưa có server
 ├── dataset/
 │   ├── btc/                     # Dữ liệu và contract BTC, giữ nguyên
-│   ├── genaration/              # Pipeline sinh dataset hiện tại
-│   └── generated/               # Dataset tự sinh
+│   ├── genaration/              # Raw conversation generation
+│   └── generated/               # Generated datasets and independent imports
 ├── evals/                       # Code đánh giá, tool tham chiếu và reports
 ├── scripts/                     # Entrypoint sinh/validate dataset
 ├── tests/                       # Test offline
@@ -533,19 +535,29 @@ identity/state, private visibility, tool result hay guard decision.
 
 #### `POST /perception/audio` — recording offline, không chạy sales graph
 
-Cài dependency audio và nạp weights trước khi dùng offline:
+Cài dependency và tải model trước khi chạy upload:
 
 ```powershell
-uv sync --locked --extra audio
-# Tải/cache Whisper small một lần khi có mạng:
-uv run --extra audio python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
+uv sync --locked --extra audio --extra audio-diarization
+uv run --no-sync python scripts/download_diarization_models.py --backend sherpa-onnx
+# Chuẩn bị Whisper small khi có mạng; có thể dùng API_ASR_MODEL trỏ weights local:
+uv run --no-sync python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ```
 
-Whisper `small` mặc định chạy local qua faster-whisper; PyAV decode/resample mono
-16 kHz và VAD tích hợp lọc vùng không có tiếng nói để giảm hallucination ở khoảng
-lặng/nhiễu nền. Đây không phải diarization hoặc bảo đảm khử mọi loại nhiễu. Có thể
-đặt `API_ASR_MODEL` thành model/weights local khác. Model nạp lazy và tái sử dụng;
-inference được serialize. LLM extraction dùng gateway/config model hiện có.
+Model diarization nằm ở `models/diarization/sherpa-onnx`, không tải ngầm trong server.
+Backend mặc định là sherpa-onnx CPU; chọn `API_DIARIZATION_BACKEND=pyannote` nếu
+muốn dùng pyannote.audio 3.x với model `speaker-diarization-3.1`. Nhánh này cần
+extra `audio-pyannote` và script tải `--backend pyannote`, dùng biến môi trường
+`HF_TOKEN` có quyền model 3.1, `segmentation-3.0` và embedding phụ thuộc.
+Không commit token hoặc weights. Có thể đổi `API_DIARIZATION_MODEL_DIR`,
+`API_DIARIZATION_DEVICE`, `API_DIARIZATION_NUM_THREADS`; chỉ đặt
+`API_DIARIZATION_NUM_SPEAKERS` khi biết chắc số người nói.
+
+Whisper `small` chạy local qua faster-whisper; PyAV decode/resample 16 kHz.
+VAD lọc vùng không có tiếng nói, còn diarization phân nhóm giọng nói.
+Word timestamps được căn chỉnh với khoảng speaker rồi gộp thành turn.
+Speaker ID không chứng minh vai trò khách/nhân viên; không rõ thì giữ `unknown`.
+ASR và diarization nạp model lazy, tái sử dụng; LLM dùng gateway/config hiện có.
 
 Debug raw ASR: chạy `uv run --extra audio python src/ecommerce_callcenter_agent/audio/recognition.py`
 để chọn ngẫu nhiên 3 file trong `dataset/generated/audio` và ghi text Whisper nguyên
@@ -565,9 +577,16 @@ và chữ cái trong mã được đọc thành chữ bởi `evaluation/asr_norm
 cùng rule với reference. `AX40` → `a ích bốn mươi`, `H13` → `hát mười ba`,
 `SKU-AP-X` → `ét ca u a pê ích`; không đánh vần toàn bộ tên sản phẩm.
 Không đổi “ngày mai” thành ngày lịch, không thêm “đồng” vào text chấm.
-Chat vẫn đi qua nhánh normalize chat và Perceive trước graph, không chạy ASR.
+Chat vẫn qua normalize và Perceive trước graph, không chạy ASR: mỗi run extract
+lượt khách hiện tại với tối đa **3 turn trước** từ state, gồm lời khách/agent và
+giữ ID nguồn; loại private/tool messages. `perceive_only=True` vẫn stateless.
+Upload gọi `prepare_recording`: tối đa `API_EXTRACTION_BATCH_SIZE` turn mỗi request
+LLM (mặc định 12), có 3 turn trước làm context ở ranh giới batch. Entity từng turn
+và aggregate được giữ riêng, không gọi LLM lần nữa chỉ để gộp.
+Cả hai nhánh kiểm tra bằng chứng/nguồn, tiền và các định danh quan trọng sau extract;
+giá quan sát không thay thế giá có thẩm quyền từ commerce tool.
 Upload không gọi `AgentRuntime.run`, sales graph, CRM/commerce hay memory.
-Chưa triển khai realtime voice, diarization hoặc import memory từ recording.
+Chưa triển khai realtime voice hoặc import memory từ recording.
 
 Multipart có đúng `file` và `metadata` JSON string, không nhận server path.
 Metadata là recording, **không phải session/turn tương tác**:
@@ -581,10 +600,20 @@ curl.exe -X POST http://127.0.0.1:8000/perception/audio -F "file=@sample.wav" -F
 ```
 
 HTTP 200 trả `AudioResponse`: `recording_id`, `status`, `text` (PII-safe),
-`normalized_text`, `perception` (intent/entities/evidence/uncertainties), `segments`
-(start/end thật, speaker `unknown`, không text để tránh lộ mảnh PII), `asr` và
-`timing`. `text` là raw ASR đã bảo vệ PII để debug; `normalized_text` là bản hậu xử lý
-hệ thống đã bảo vệ PII. Model trích evidence từ bản hậu xử lý, không tự sửa theo đáp án.
+`normalized_text`, `perception` tổng hợp, `segments`, `turns`, `asr` và `timing`.
+Mỗi turn có `turn_id`, `start/end`, `speaker_id`, `role`, `text`,
+`normalized_text`, `perception` (intent/entities/evidence/uncertainties).
+Timing có thời gian diarization/căn chỉnh riêng. `text` là raw ASR đã bảo vệ PII
+để debug; model trích evidence từ từng turn đã bảo vệ PII, không từ đáp án.
+
+Smoke diarization trên WAV tổng hợp `S065-1` (21,34 giây): HTTP 200, hai speaker,
+hai turn; vai trò đều `unknown` đúng với nguồn mono chưa có mapping.
+Một lần chạy CPU quan sát ASR 11,61 giây, diarization 5,33 giây, cả pipeline
+24,61 giây (gồm LLM); không phải benchmark chất lượng hoặc p95.
+UI tab **Lượt thoại** đã được kiểm tra bằng upload thật.
+Nhánh pyannote đã có setup checkpoint local và kiểm tra đường dẫn setup;
+chưa chạy inference model gated vì môi trường kiểm chứng không có `HF_TOKEN`.
+
 WAV đã smoke thực tế; định dạng khác phải decode thành công qua PyAV, không tin
 đuôi file hoặc Content-Type. Không bảo đảm mọi codec/container đều được hỗ trợ.
 

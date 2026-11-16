@@ -200,25 +200,30 @@ không thay ID điều phối hoặc giá trị tiền số; retry vẫn đối 
   Không trả input/loc tùy ý, tên field do client cung cấp, exception hoặc diagnostics.
 - `POST /perception/audio`: multipart đúng `file` và JSON-string `metadata` gồm
   `recording_id`, `channel`, `call_date`; không nhận session/turn như một lượt khách,
-  server path, owner/state/identity. PyAV decode/resample + VAD → Whisper local →
-  bước 1 sửa tên sản phẩm canonical bằng regex pronunciation rules trong
-  `configs/asr_product_patterns.json` (`ProductNameCorrector`) →
-  bảo vệ PII → bước 2 ITN nghiệp vụ (`perception/audio_text.py`) → LLM extraction;
-  không gọi sales runtime/graph/commerce/memory.
+  server path, owner/state/identity. PyAV decode/resample + VAD → Whisper local với
+  word timestamps → diarization local → căn chỉnh speaker/word thành turn →
+  sửa tên canonical bằng `configs/asr_product_patterns.json` →
+  bảo vệ PII/ITN từng turn → batch strict-schema LLM extraction → final entity guardrail,
+  regex fallback cho output lỗi → tổng hợp entities bằng code, không gọi LLM để tổng hợp.
+  Không gọi sales runtime/graph/commerce/memory.
   API dùng `API_ASR_CORRECTIONS_PATH` khi startup; upload metadata không thể chọn
   pattern file. Mỗi canonical name có một regex không có external word-boundaries;
-  không có catalog runtime hoặc fuzzy matching. Chỉ sửa span được pattern hỗ trợ,
-  không khôi phục mọi lỗi ASR hoặc thông tin bị mất.
+  Correction không dùng catalog hoặc fuzzy matching. Resolve sản phẩm trong
+  extraction chỉ được dùng bằng chứng và alias duy nhất, không fuzzy top-1.
   HTTP 200 chỉ trả `AudioResponse` đã che PII: `text` là raw-ASR debug view,
-  `normalized_text` là bản hậu xử lý hệ thống, perception lấy evidence từ bản này;
-  timestamp segments (speaker unknown, không text), ASR metadata và timing thật.
+  `normalized_text` là bản ITN hỗ trợ diễn giải; evidence vẫn phải lấy nguyên văn từ text turn đã token hóa trước ITN;
+  timestamp segments, turns có speaker ID/role/text/perception PII-safe, ASR metadata
+  và timing thật. Speaker ID không tự ánh xạ thành khách/nhân viên.
   `AudioProcessingResult.hypothesis.text` là text sau bước 1, **trước ITN và chưa
-  che PII**; entity canonical/SĐT đã resolve lấy từ nhánh hệ thống sau ITN.
+  che PII**; entities canonical và PII đã resolve đúng loại lấy từ nhánh hệ thống sau ITN.
+  Provider/JSON/schema lỗi không bỏ cả recording: giữ sibling hợp lệ, fallback regex theo
+  turn nguồn và ghi `regex fallback:` trong uncertainties; không đoán dữ kiện thiếu.
+  Public entities vẫn dùng token; chỉ trusted-local per-turn/aggregate mới khôi phục raw.
   Chỉ dành cho local eval, không serialize hypothesis lên HTTP/log/UI.
 - Chat dùng block source chat (normalizer hiện có) rồi cùng core extraction trước
   graph; audio có preparation riêng cho số đọc bằng lời, ITN và PII bằng cùng
   `PIIVault`. Model không nhận raw SĐT/alias đã nhận diện; regex/parser không được
-  xem là bộ nhận diện PII đầy đủ. Diarization, realtime voice và import memory chưa có.
+  xem là bộ nhận diện PII đầy đủ. Realtime voice và import memory chưa có.
   Runner ASR gọi riêng transcribe/postprocess rồi perceive: model lỗi không xóa
   transcript thành prediction rỗng. Chấm text sau bước 1 bằng verbalization
   số/ngày/range và chữ cái trong mã về dạng đọc, cùng rule với reference, không
@@ -421,7 +426,7 @@ Một Error không tự trở thành field của item trace BTC. Identity lookup
 
 | Ranh giới | Contract đã có / điều không tự chốt |
 |---|---|
-| Audio → perception | `audio.pipeline.AudioPipeline` trả safe response và trusted-local hypothesis; metadata recording tách khỏi session/turn chat. Chưa có diarization hoặc audio-to-agent. |
+| Audio → perception | `audio.pipeline.AudioPipeline` trả safe response gồm diarized turns và trusted-local hypothesis; upload batch extraction, không dispatch recording thành lệnh agent. |
 | Harness ↔ retrieval | Node trả `not_configured`, chỉ cập nhật routing attempt metadata, không đọc/ghi context. |
 | Agent ↔ handoff | Node trả `not_configured`, không tạo ticket hoặc đổi owner. |
 | Identity | CRM seed lookup; ambiguous cần làm rõ. Không có authentication/evidence verification. |
@@ -445,7 +450,7 @@ Current runtime contract:
 
 ## 14. Historical implementation milestone — Perception / Identity and integration #8
 - `perceive(text, recent_context, turn_id, call_date, *, client=None, model="fast")` trả PerceptionResult; logic normalize/extract/validate không đổi. Runtime truyền client/model trực tiếp qua `perception.pipeline.run_pipeline(messages, turn_id, call_date, *, client, model="fast")`, không cần LangGraph Runtime cho pipeline.
-- Perceive không còn là node. Pipeline chọn đúng một HumanMessage của turn hiện tại và context không private; `HumanMessage` và `AIMessage` dùng `additional_kwargs.turn_id` làm nguồn, không coi ID message là turn ID. `identity_node(state)` vẫn trả partial update trong graph.
+- Perceive không còn là node. Pipeline chọn đúng một HumanMessage của turn hiện tại và tối đa 3 turn trước không private/tool từ state; HumanMessage/AIMessage dùng additional_kwargs.turn_id làm nguồn. Final guardrail kiểm chứng bằng chứng, tiền, mã/sản phẩm và PII trước graph. identity_node(state) vẫn trả partial update trong graph.
 - `runtime.run(request, perceive_only=True)` trả PerceptionResult của một request độc lập: mask input/identifiers bằng vault tạm, không đọc/ghi checkpoint, replay, history hoặc memory; không chạy identity/tools. Mặc định `perceive_only=False` trả AgentResponse, giữ history/replay/owner semantics và deadline chung. Audio upload dùng block source audio độc lập với sales runtime; runner hiện tại xem `scripts/run_asr_eval.py`.
 - `LLMContext` ở `agent/context.py` chứa dịch vụ và SessionTrust theo lượt. SessionTrust/vault/raw identifiers không vào AgentState, checkpoint hay prompt; không chứa evidence.
 - `Runtime.run(request)` không nhận `trusted_evidence`. Identity resolver chỉ nhận identifiers, prior identity và CRM client; một customer unique resolve ngay. Mỗi supplied identifier được truy vấn riêng, giao kết quả theo customer ID.

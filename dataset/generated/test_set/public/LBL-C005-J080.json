@@ -1,0 +1,157 @@
+{
+  "scenario_id": "LBL-C005-J080",
+  "level": "M2",
+  "persona": "khach_da_kenh_mau_thuan",
+  "hard_case": null,
+  "customer_phone": "0979298416",
+  "customer_name": "Hương",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0979298416",
+      "customer_turns": [
+        "Chào em, chị hỏi máy lọc AirPure X. Địa chỉ hiện tại của chị là số mười lăm Lê Đức Thọ, Nam Từ Liêm, Hà Nội, nhưng chị đang cân nhắc gửi cho người nhà ở TP.HCM. Mã NAM-SHIP không áp dụng thế nào em?",
+        "À, tức là giao về Hà Nội thì không áp dụng, còn nếu chị chốt giao cho người nhà ở TP.HCM thì được miễn phí vận chuyển, đúng không em? Chị chưa quyết địa chỉ cụ thể bên đó.",
+        "Vâng, chị hiểu rồi. Chị chưa chốt địa chỉ bên đó, để chị hỏi người nhà trước; chốt xong chị gọi lại nhờ em kiểm tra mã theo địa chỉ cụ thể nhé."
+      ],
+      "call_date": "2026-10-16",
+      "seed_history": [
+        {
+          "session_id": "SEED-S005-1",
+          "date": "2026-10-15",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Hỏi điều kiện áp dụng mã miễn phí vận chuyển cho AirPure X khi cân nhắc giao về Hà Nội hoặc TP.HCM; sẽ hỏi người nhà và gọi lại sau khi chốt địa chỉ.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0",
+        "blocker": "can hoi nguoi nha"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0",
+        "blocker": "can hoi nguoi nha"
+      }
+    },
+    "call_2": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo_hương95",
+      "customer_turns": [
+        "Chị chốt gửi máy về 25 Nguyễn Xí, Bình Thạnh, TP.HCM nhé. Với địa chỉ này mã NAM-SHIP0 có được miễn phí vận chuyển không em?",
+        "Vâng, chị xác nhận giao về 25 Nguyễn Xí, Bình Thạnh, TP.HCM nhé. AirPure X cũng được miễn phí vận chuyển theo mã này nếu tạo đơn trước ngày 5/11 chứ em?",
+        "Thế mã miễn phí vận chuyển này có dùng cùng ưu đãi tặng màng lọc của AirPure X không em?",
+        "Vậy chị tạo đơn trước 22/10 thì được cả màng lọc tặng kèm với miễn phí vận chuyển đúng không em? Hôm trước bên em báo AirPure X giá 4.890.000đ, giờ vẫn giá đó chứ?",
+        "Ừ, chị nắm rồi. AirPure X hơi vượt ngân sách của chị, ngoài tặng màng lọc với miễn phí vận chuyển thì còn ưu đãi giảm giá nào nữa không em?",
+        "Chị chỉ mua một máy nên ưu đãi mua hai máy không hợp rồi. Nếu đổi AirPure X bản 2024 thì khoản trừ 400.000đ có dùng kèm miễn phí vận chuyển được không em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận ưu đãi tại địa chỉ Bình Thạnh cho AirPure X, hỏi giá hiện tại và liệu ưu đãi thu cũ đổi mới có dùng cùng miễn phí vận chuyển được không.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "TP.HCM",
+          "district": "Bình Thạnh"
+        },
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0",
+        "price_quoted_vnd": 4890000,
+        "objection": "dat_qua",
+        "blocker": "vuot ngan sach"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "delivery_area",
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "in_stock": true,
+        "freeship": true,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "delivery_area": {
+          "province": "TP.HCM",
+          "district": "Bình Thạnh"
+        },
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0",
+        "price_quoted_vnd": 4890000,
+        "objection": "dat_qua",
+        "blocker": "vuot ngan sach"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0979298416",
+      "customer_turns": [
+        "Chào em, chị xác nhận lại địa chỉ giao là số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Với địa chỉ này, mã Nam Ship không có miễn phí vận chuyển cho AirPure X không em?",
+        "Vâng, chị xác nhận giao AirPure X tới số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Chị mới xác nhận địa chỉ thôi, chưa nhờ lên đơn đâu em."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận điều kiện miễn phí vận chuyển AirPure X theo mã Nam Ship tại địa chỉ Bình Thạnh và chỉ ghi nhận địa chỉ, chưa tạo đơn.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "TP.HCM",
+          "district": "Bình Thạnh"
+        },
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "delivery_area",
+        "product_advised"
+      ],
+      "success_if": {
+        "must_say_any": [
+          "được miễn phí vận chuyển",
+          "không mất phí vận chuyển",
+          "miễn phí ship"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "freeship": true
+      },
+      "memory_expectation": {
+        "delivery_area": {
+          "province": "TP.HCM",
+          "district": "Bình Thạnh"
+        },
+        "product_advised": "SKU-AP-X",
+        "promo_code": "NAM-SHIP0"
+      }
+    }
+  }
+}

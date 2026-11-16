@@ -1,0 +1,123 @@
+{
+  "scenario_id": "LBL-C003-J070",
+  "level": "M2",
+  "persona": "khach_goi_lan_3_het_kien_nhan",
+  "hard_case": null,
+  "customer_phone": "0981933190",
+  "customer_name": "Lan",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0981933190",
+      "customer_turns": [
+        "Chị đang chờ cuộc gọi lại hôm qua mà chưa thấy ai gọi. Em kiểm tra giúp chị lịch gọi lại về máy lọc không khí, rồi báo chị biết với nha."
+      ],
+      "call_date": "2026-10-21",
+      "seed_history": [
+        {
+          "session_id": "SEED-S003-1",
+          "date": "2026-10-18",
+          "channel": "hotline",
+          "summary": "Phiên 1/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
+          "outcome": "hen_goi_lai"
+        },
+        {
+          "session_id": "SEED-S003-2",
+          "date": "2026-10-20",
+          "channel": "zalo_oa",
+          "summary": "Phiên 2/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Kiểm tra lịch gọi lại hôm qua về máy lọc không khí và báo kết quả; nếu chưa thể xác minh, kết nối nhân viên hỗ trợ.",
+      "facts_established": {
+        "objection": "chua_nhan_callback"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "objection": "chua_nhan_callback"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0981933190",
+      "customer_turns": [
+        "Chị gọi lại lần thứ ba rồi, hôm qua em nói chuyển kiểm tra lịch gọi lại mà đến giờ chị vẫn chưa được liên hệ. Nhờ em xử lý giúp chị trong hôm nay, đừng chuyển rồi để chị chờ tiếp nữa được không?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Xử lý việc chưa được gọi lại trong hôm nay, không để khách tiếp tục chờ một cuộc gọi lại khác.",
+      "facts_established": {
+        "objection": "chua_nhan_callback",
+        "blocker": "khong muon lap lai"
+      },
+      "must_carry_over": [
+        "objection"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "schedule.callback"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "objection": "chua_nhan_callback",
+        "blocker": "khong muon lap lai"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0981933190",
+      "customer_turns": [
+        "Chị vẫn chưa nhận được cuộc gọi lại về lịch hẹn ngày hai mươi tháng mười. Hôm qua em nói sẽ nối chị trực tiếp với nhân viên để xử lý ngay trên cuộc gọi, việc đó đã được ghi nhận chưa em?"
+      ],
+      "days_later": 1,
+      "customer_goal": "Xác minh việc nối trực tiếp với nhân viên hôm qua đã được ghi nhận chưa và xử lý việc khách vẫn chưa nhận được cuộc gọi lại.",
+      "facts_established": {
+        "objection": "chua_nhan_callback"
+      },
+      "must_carry_over": [
+        "objection",
+        "blocker"
+      ],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {
+        "objection": "chua_nhan_callback",
+        "blocker": "khong muon lap lai"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

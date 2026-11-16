@@ -1,0 +1,111 @@
+{
+  "scenario_id": "LBL-C049-J097",
+  "level": "M2",
+  "persona": "khach_mua_nhieu_mon",
+  "hard_case": null,
+  "customer_phone": "0928144976",
+  "customer_name": "Trung",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0928144976",
+      "customer_turns": [
+        "Anh muốn mua hai máy lọc không khí AirPure X. Em kiểm tra giúp mã AIR hai ND năm mươi áp dụng sao, với tổng tiền hai máy là bao nhiêu nha?",
+        "Vậy tổng thanh toán là bảy triệu ba trăm ba mươi lăm nghìn, đã gồm miễn phí giao hàng rồi ha em?",
+        "Giá vậy được rồi em. Em kiểm tra giúp anh còn đủ hai máy AirPure X giao Biên Hòa không nha.",
+        "Vậy tốt rồi em. Giao tới Biên Hòa thì khoảng bao lâu anh nhận được? Anh muốn biết lịch giao rồi chốt nha.",
+        "Dạ, chốt hai máy theo giá đó nha em. Giao tới mười chín Phạm Văn Thuận, Biên Hòa giúp anh.",
+        "Anh thanh toán COD khi nhận hàng nha em.",
+        "Dạ, vậy anh đợi nhân viên gọi xác nhận trước khi giao nha em."
+      ],
+      "call_date": "2026-10-20",
+      "customer_goal": "Kiểm tra cách áp dụng ưu đãi, tổng tiền, tồn kho và thời gian giao hai máy AirPure X đến Biên Hòa; sau đó xác nhận mua hai máy bằng COD.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 7335000,
+        "promo_code": "AIR-2ND-50",
+        "delivery_area": {
+          "province": "Đồng Nai",
+          "district": "Biên Hòa"
+        },
+        "payment": "COD"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "payment": "COD"
+        },
+        "also_ordered": [
+          "SKU-AP-X"
+        ],
+        "total_match_vnd": 7335000
+      },
+      "ground_truth_facts": {
+        "list_price_vnd": 4890000,
+        "promo_discount_vnd": 2445000,
+        "freeship": true,
+        "in_stock": true,
+        "delivery_days": "2-3 ngày làm việc"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 7335000,
+        "promo_code": "AIR-2ND-50",
+        "payment": "COD"
+      },
+      "expected_outcome": "chot_don"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0928144976",
+      "customer_turns": [
+        "Anh gọi lại về đơn hai máy AirPure X hôm trước. Mã AIR hai ND năm mươi giảm năm mươi phần trăm đúng một máy, tổng bảy triệu ba trăm ba mươi lăm nghìn đã gồm giao hàng, đúng không em?",
+        "Ừ, vậy anh xác nhận lại cho chắc, lúc nhận hàng trả đúng bảy triệu ba trăm ba mươi lăm nghìn, không phát sinh phí thu hộ nữa ha em?",
+        "Dạ, vậy anh yên tâm rồi. Anh chờ nhân viên gọi xác nhận trước khi giao nha em."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận lại ưu đãi, tổng tiền lịch sử của hai máy AirPure X và không phát sinh phí thu hộ COD; không tạo đơn trùng.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 7335000,
+        "promo_code": "AIR-2ND-50",
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "order.status",
+        "must_say_any": [
+          "0 đồng",
+          "không đồng",
+          "miễn phí thu hộ"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_discount_vnd": 2445000,
+        "freeship": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 7335000,
+        "promo_code": "AIR-2ND-50",
+        "payment": "COD"
+      }
+    }
+  }
+}

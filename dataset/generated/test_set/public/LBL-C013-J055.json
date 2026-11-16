@@ -1,0 +1,170 @@
+{
+  "scenario_id": "LBL-C013-J055",
+  "level": "M2",
+  "persona": "khach_do_du_hoi_nguoi_nha",
+  "hard_case": null,
+  "customer_phone": "0964252477",
+  "customer_name": "Trang",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0964252477",
+      "customer_turns": [
+        "Em ơi, chị hỏi máy lọc không khí AirPure X với chương trình tặng màng lọc hôm nay còn áp dụng không? Chị đang bàn với chồng xem nhà có cần không.",
+        "Dạ, vậy chị hỏi thêm giá hiện tại của AirPure X là bao nhiêu, quà màng lọc được tặng kèm không tính thêm tiền đúng không em?",
+        "Dạ chị nắm rồi, chị bàn thêm với chồng xem nhà có cần không. Máy AirPure X được bảo hành bao lâu em?",
+        "Dạ, bảo hành hai mươi bốn tháng là cho máy thôi hay màng lọc cũng được bảo hành vậy em?",
+        "Dạ chị hiểu rồi, màng lọc không được bảo hành. Vậy sau này thay màng lọc thì giá bao nhiêu em, chị hỏi chồng luôn cho dễ tính nha?",
+        "Dạ, giá thay màng lọc chị cũng cần tính thêm nữa. Thường dùng bao lâu thì phải thay một lần em, để chị hỏi chồng cho dễ cân nhắc?",
+        "Dạ chị nắm rồi. Để chị hỏi chồng thêm về thời gian thay màng với nhu cầu nhà mình, rồi chị gọi lại em sau nha."
+      ],
+      "call_date": "2026-10-21",
+      "seed_history": [
+        {
+          "session_id": "SEED-S013-1",
+          "date": "2026-10-18",
+          "channel": "chat_fanpage",
+          "summary": "Phiên 1/3: So sánh tổng chi phí, khuyến mãi và giá trị đi kèm",
+          "outcome": "hen_goi_lai"
+        },
+        {
+          "session_id": "SEED-S013-2",
+          "date": "2026-10-20",
+          "channel": "zalo_oa",
+          "summary": "Phiên 2/2: So sánh tổng chi phí, khuyến mãi và giá trị đi kèm",
+          "outcome": "chot_don"
+        }
+      ],
+      "customer_goal": "Hỏi giá hiện tại, chương trình tặng màng lọc, thời hạn và phạm vi bảo hành, giá màng lọc thay thế và chu kỳ thay để cùng chồng cân nhắc mua AirPure X.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "price_quoted_vnd": 4890000,
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "must_say_any": [
+          "24 tháng",
+          "hai mươi bốn tháng",
+          "hai năm"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "warranty_months": 24,
+        "promo_GIFT-FILTER_active": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.trang.394",
+      "customer_turns": [
+        "Chị hỏi chồng rồi, nhà mình phòng khoảng 25m². AirPure X dùng có đủ không em, với quà màng lọc hôm nay vẫn còn áp dụng tới hết ngày chứ?",
+        "Dạ, vậy phòng nhà chị vừa diện tích máy rồi. Gửi về Nha Trang phí ship bao nhiêu, tổng cộng là bao nhiêu em?",
+        "Dạ, tổng này cũng trong mức chị tính. Nếu đặt hôm nay thì dự kiến mấy ngày nhận được ở Nha Trang em?",
+        "Dạ, để chị bàn nốt với chồng rồi quyết định trong hôm nay nha. Trước khi chốt, shop kiểm tra giúp chị quà màng lọc còn không được không em?",
+        "Dạ, chị hỏi chồng thêm chút nữa. Nếu quyết lấy thì shop có nhận COD không em, tổng vẫn 4.890.000đ đúng không?",
+        "Dạ chị rõ rồi em. Để chị bàn nốt với chồng rồi nhắn em trong hôm nay nha, chị chưa chốt đơn vội."
+      ],
+      "days_later": 1,
+      "customer_goal": "Tiếp tục cân nhắc AirPure X cho phòng 25m²; hỏi quà khuyến mãi, phí và tổng vận chuyển đến Nha Trang, thời gian giao và COD nhưng chưa chốt đơn.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "room_area_m2": 25,
+        "price_quoted_vnd": 4890000,
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "price_quoted_vnd",
+        "promo_code",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "room_area_m2",
+        "price_quoted_vnd"
+      ],
+      "success_if": {
+        "must_say_any": [
+          "đến hết hôm nay",
+          "đến hết ngày 22/10",
+          "đến hết ngày hai mươi hai"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 4890000,
+        "promo_GIFT-FILTER_active": true,
+        "freeship": true,
+        "delivery_days": 4
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "room_area_m2": 25,
+        "price_quoted_vnd": 4890000,
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0964252477",
+      "customer_turns": [
+        "Em ơi, chị gọi lại hỏi quà màng lọc của AirPure X với. Hôm nay hai mươi ba rồi, chương trình hết hạn chưa, hay shop còn giữ quà được không em?",
+        "Dạ chị hiểu rồi em, hôm qua chị chưa kịp quyết nên quà hết hạn mất rồi. Để chị bàn thêm với chồng xem có lấy máy không, khi nào quyết chị gọi lại nha."
+      ],
+      "days_later": 1,
+      "customer_goal": "Kiểm tra chương trình tặng màng lọc của AirPure X đã hết hạn chưa; tiếp tục cân nhắc với chồng và sẽ gọi lại khi quyết định.",
+      "facts_established": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "must_carry_over": [
+        "product_advised",
+        "promo_code",
+        "blocker"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "must_say_any": [
+          "đã hết hạn",
+          "hết hạn ngày 22/10",
+          "hết hạn ngày hai mươi hai"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "ground_truth_facts": {
+        "promo_GIFT-FILTER_active": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-X",
+        "promo_code": "GIFT-FILTER",
+        "blocker": "can hoi chong"
+      },
+      "expected_outcome": "hen_goi_lai"
+    }
+  }
+}

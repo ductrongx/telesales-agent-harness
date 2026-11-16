@@ -1,0 +1,116 @@
+{
+  "scenario_id": "LBL-C037-J096",
+  "level": "M2",
+  "persona": "khach_mua_nhieu_mon",
+  "hard_case": null,
+  "customer_phone": "0911265844",
+  "customer_name": "Toàn",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0911265844",
+      "customer_turns": [
+        "Anh muốn lấy một máy lọc không khí AirPure Pro với một máy lọc nước Karofi chín lõi, giao ở Tân Bình. Em tính giúp anh tổng giá chính thức sau khuyến mãi, rồi cho anh biết đơn này có trả COD được không nha.",
+        "Nếu tách riêng thì ưu đãi ba trăm nghìn của AirPure với miễn phí giao hàng còn giữ nguyên không em? Xác nhận giúp anh rồi anh chốt tách.",
+        "Ừ, vậy em tách hai đơn nha. Mỗi đơn đều thanh toán COD được đúng không em?",
+        "Dạ, vậy em tiến hành tách thành hai đơn, cả hai thanh toán COD giúp anh nha."
+      ],
+      "call_date": "2026-10-21",
+      "seed_history": [
+        {
+          "session_id": "SEED-S037-1",
+          "date": "2026-10-21",
+          "channel": "chat_fanpage",
+          "summary": "Phiên 1/2: Nhận câu trả lời an toàn và handoff đúng người",
+          "outcome": "chuyen_may"
+        }
+      ],
+      "customer_goal": "Được báo giá chính thức cho AirPure Pro và máy lọc nước Karofi 9 lõi, xác nhận COD và ưu đãi khi tách thành hai đơn, rồi tiến hành đặt cả hai đơn COD.",
+      "facts_established": {
+        "delivery_area": {
+          "province": "TP.HCM",
+          "district": "Tân Bình"
+        },
+        "payment": "COD",
+        "price_quoted_vnd": 5990000
+      },
+      "must_carry_over": [],
+      "must_not_ask": [
+        "product_advised",
+        "delivery_area"
+      ],
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-AP-PRO",
+          "qty": 1,
+          "price_vnd": 7690000,
+          "payment": "COD"
+        },
+        "also_ordered": [
+          "SKU-WF-RO9"
+        ],
+        "total_match_vnd": 13680000
+      },
+      "ground_truth_facts": {
+        "freeship": true,
+        "promo_AIR-OCT_active": true,
+        "promo_discount_vnd": 300000
+      },
+      "memory_expectation": {
+        "payment": "COD",
+        "price_quoted_vnd": 5990000
+      },
+      "expected_outcome": "chot_don"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0911265844",
+      "customer_turns": [
+        "Anh đổi lại nha, không lấy AirPure nữa, chỉ giữ máy Karofi chín lõi thôi. Giá năm triệu chín trăm chín mươi nghìn thì COD được không em, có cần gọi xác nhận trước khi giao không?",
+        "Ừ, vậy em cập nhật giúp anh chỉ còn máy Karofi chín lõi, giá năm triệu chín trăm chín mươi nghìn, thanh toán COD nha. AirPure anh không lấy nữa."
+      ],
+      "days_later": 2,
+      "customer_goal": "Cập nhật yêu cầu chỉ giữ máy lọc nước Karofi 9 lõi, bỏ AirPure, và xác nhận giá, COD cùng việc cần gọi xác nhận trước khi giao; do không có đơn hàng trong trạng thái backend, chuyển nhân viên hỗ trợ xử lý yêu cầu cập nhật.",
+      "facts_established": {
+        "product_advised": "SKU-WF-RO9",
+        "price_quoted_vnd": 5990000,
+        "payment": "COD"
+      },
+      "must_carry_over": [
+        "price_quoted_vnd"
+      ],
+      "must_not_ask": [
+        "product_advised",
+        "price_quoted_vnd",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "order.update"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5990000,
+        "in_stock": true,
+        "freeship": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-WF-RO9",
+        "price_quoted_vnd": 5990000,
+        "payment": "COD"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

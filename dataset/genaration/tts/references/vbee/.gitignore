@@ -1,0 +1,3 @@
+# Third-party demo recordings stay local; track provenance in manifest.json.
+*.mp3
+*.wav

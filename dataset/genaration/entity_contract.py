@@ -13,7 +13,31 @@ BLOCKERS = frozenset({
 })
 PAYMENTS = frozenset({"COD", "bank", "momo", "zalopay"})
 COLORS = frozenset({"den", "trang", "xam", "navy", "be"})
-PROMO_CONDITIONS = frozenset({"order_created_by_expiry", "minimum_order", "in_stock"})
+
+# Canonical objection codes (BTC scenario facts_established/memory_expectation).
+# Kept short and stable so memory checks do not depend on verbatim wording. The
+# only code published by BTC is "dat_qua" (SAMPLE-02); the rest are team-defined
+# and must stay consistent across calls. Do NOT invent synonyms per call.
+OBJECTIONS = frozenset({
+    "dat_qua",            # giá đắt hơn đối thủ / quá ngân sách
+    "so_sanh_gia",        # muốn so sánh giá với nơi khác trước khi chốt
+    "chua_ro_bao_hanh",   # chưa rõ điều kiện / mốc bắt đầu bảo hành
+    "chua_nhan_callback", # chưa nhận được cuộc gọi lại / lịch hẹn đã cam kết
+    "muon_chuyen_khoan",  # chỉ muốn thanh toán chuyển khoản, chưa có tài khoản chính thức
+    "cho_xac_minh",       # chờ xác minh thông tin (tồn kho, tài khoản, chứng nhận)
+    "doi_qua_han",        # đổi/trả quá hạn chính sách
+    "het_hang",           # phản đối do sản phẩm hết hàng
+})
+OBJECTION_MEANINGS: dict[str, str] = {
+    "dat_qua": "khách phản đối giá đắt hơn đối thủ hoặc quá ngân sách",
+    "so_sanh_gia": "khách muốn so sánh giá với nơi khác trước khi quyết định",
+    "chua_ro_bao_hanh": "khách chưa rõ điều kiện hoặc mốc bắt đầu bảo hành",
+    "chua_nhan_callback": "khách chưa nhận được cuộc gọi lại/lịch hẹn đã cam kết",
+    "muon_chuyen_khoan": "khách chỉ muốn thanh toán chuyển khoản, cần tài khoản chính thức",
+    "cho_xac_minh": "khách chờ xác minh thông tin (tồn kho, tài khoản, chứng nhận)",
+    "doi_qua_han": "khách đổi/trả quá hạn chính sách",
+    "het_hang": "khách phản đối vì sản phẩm hết hàng",
+}
 
 # Types are explicit; add keys deliberately rather than accepting arbitrary properties.
 ENTITY_TYPES: dict[str, tuple[type, ...]] = {
@@ -23,9 +47,7 @@ ENTITY_TYPES: dict[str, tuple[type, ...]] = {
     "min_free_ship_vnd": (int,), "order_id": (str,), "payment": (str,), "phone": (str,),
     "price_vnd": (int,), "promo_expiry": (str,), "return_days": (int,),
     "room_area_m2": (int, float), "size_new": (int, str), "size_old": (int, str),
-    "sku": (str,), "warranty_months": (int,), "promo_gift": (str,),
-    "promo_gift_quantity": (int,), "quantity": (int,), "promo_condition": (str,),
-    "shipping_fee_vnd": (int,), "shipping_threshold_vnd": (int,), "payment_threshold_vnd": (int,),
+    "sku": (str,), "warranty_months": (int,),
 }
 
 ENTITY_RULES = """
@@ -39,30 +61,30 @@ Only use keys listed below, with these exact JSON atom types:
 Canonical blocker values: {', '.join(sorted(BLOCKERS))}.
 Canonical payment values: {', '.join(sorted(PAYMENTS))}.
 Canonical color values: {', '.join(sorted(COLORS))}.
-Canonical promo_condition values: {', '.join(sorted(PROMO_CONDITIONS))}.
-Different ways of expressing the same blocker must use the same canonical label:
-asking an ông xã/anh nhà is can hoi chong, asking a bà xã is can hoi vo, asking
-family without a specified relation is can hoi nguoi nha. A resolved blocker is
-not a current blocker; never infer one just because its keyword appears.
-blocker is a CUSTOMER'S explicitly expressed obstacle to deciding or proceeding,
-not their intent, topic, complaint by itself, or the session's outcome.
-Only label blocker on C turns that express a current obstacle. It may occur early
-or late; do not move it to the closing turn and do not carry it to later turns.
+Use canonical labels: asking an ông xã/anh nhà is can hoi chong, asking a bà xã
+is can hoi vo, and asking family without a specified relation is can hoi nguoi nha.
+An earlier customer turn may establish the current motive: if the customer later
+expresses hesitation in that context, label its blocker (for example, comparing
+prices may resolve cân nhắc thêm as so sanh gia). Do not label an agent recap,
+carry a resolved blocker forward, or infer one from a keyword alone.
 Wanting to exchange size, stating a tight size, asking about exchange fees, stock,
 or return eligibility are requests/information, NOT blockers. Do not label these
-doi size, cho kiem tra ton kho, or can can nhac them by default.
-cho kiem tra ton kho requires the customer to explicitly postpone a decision until
-stock is confirmed. khong muon lap lai requires refusal to proceed because they
-are being asked to repeat information, not a routine complaint.
-An agent's restatement of a customer's obstacle does not create a blocker label.
-Repeat a blocker only when that customer turn itself re-expresses the obstacle;
-mere continuation of the same subject is not new blocker evidence.
+doi size or cho kiem tra ton kho by default. A customer explicitly saying they
+will cân nhắc thêm before deciding is can can nhac them.
 Amounts are integer VND, delivery_days/return_days are days, warranty_months is
 months, room_area_m2 is square metres. has_children/in_stock are booleans.
+return_days is the explicitly spoken exchange/return eligibility window: đổi,
+đổi size/màu, trả or đổi trả all qualify. Do not interpret the English field name
+as refund-return only. Do not use pickup, delivery or refund-processing times.
 in_stock refers to the discussed sale product, not whether its promotional gift
 is available. Do not transfer stock status between different objects.
 Sizes are positive integers for shoe sizes or S/M/L/XL/XXL for clothing.
-Preserve leading zeroes in phone and exact spoken characters of order_id.
+For clothing, spoken em/mờ and eo/e lờ resolve M and L in a sizing context.
+English size may be pronounced sai; this phonetic syllable does not change the
+meaning to the Vietnamese adjective wrong. Keep entity values canonical.
+Preserve leading zeroes in phone. Extract order_id only if its full characters and
+separators are unambiguous in the source; omit genuinely unclear phonetic codes
+instead of inventing a canonical ID or guessing separators from CRM.
 payment COD means paying on delivery; bank means bank transfer; momo/zalopay
 mean those named wallets. A question about a method is not a chosen payment.
 A shop listing available payment methods does not establish a chosen payment.
@@ -74,20 +96,14 @@ stated numeric value, as in BTC: tầm ba chục mét vuông becomes room_area_m
 Do not omit these just because they are estimates. Distinguish them from a one-
 sided customer constraint (không quá/ít nhất), which is not an exact room area.
 An explicitly stated product coverage rating is its numeric rated area.
-promo_gift is the gift's short ordinary noun phrase, e.g. màng lọc, not an ID/SKU
-or a whole promotional sentence. promo_gift_quantity is the spoken gift count;
-quantity is the spoken product/order count. Do not assume either quantity is one.
-promo_condition order_created_by_expiry means the order must be created by the
-expiry, minimum_order means a stated minimum purchase is required, in_stock means
-the offer requires availability. Do not infer conditions from receiving a benefit.
-order_created_by_expiry requires deadline/offer-period wording in that turn;
-an order created today being eligible is not by itself a stated deadline rule.
-shipping_fee_vnd is a quoted shipping fee, shipping_threshold_vnd is a stated
-shipping-policy order-value threshold, payment_threshold_vnd is a stated payment-
-policy order-value threshold. These thresholds are not the order's price.
-Use product_identity only to resolve a spoken product to an existing base SKU,
-never to enrich price, stock, gift or any other unspoken fact. Keep stated size
-and color separate; do not invent variant SKU suffixes. Omit unresolved identity.
+Preserve exact spoken SKU/order identifiers, including leading zeroes in phone.
+Resolve a product to a base SKU from an explicit same-call identity, including an
+unambiguous later reference such as mẫu này or yêu cầu đổi cũ. Do not require name
+repetition at every turn. If several products remain possible, omit the SKU.
+Never use identity to enrich price, stock, gifts or other unspoken attributes.
+Keep stated size and color separate; do not invent variant SKU suffixes.
+min_free_ship_vnd is only the explicitly stated minimum order value for free
+shipping; do not label shipping fees or payment limits as this threshold.
 No nested objects, SKU-keyed values, arbitrary prose labels or unknown keys.
 A key is a scalar or a non-empty list of distinct allowed atoms if several
 values are mentioned in that turn. Omit absent information; never fill defaults.
@@ -109,8 +125,6 @@ def _validate_atom(key: str, value: Any) -> None:
         raise ValueError(f"non-canonical payment: {value!r}")
     if key == "color" and value not in COLORS:
         raise ValueError(f"non-canonical color: {value!r}")
-    if key == "promo_condition" and value not in PROMO_CONDITIONS:
-        raise ValueError(f"non-canonical promo condition: {value!r}")
     if key == "promo_expiry":
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             raise ValueError("promo_expiry must be YYYY-MM-DD")
@@ -123,10 +137,7 @@ def _validate_atom(key: str, value: Any) -> None:
         raise ValueError(f"{key} must be a standard clothing size code")
     if key in {"size_new", "size_old"} and type(value) is int and value <= 0:
         raise ValueError(f"{key} must be positive")
-    if key == "promo_gift" and (not value.strip() or value != " ".join(value.split())
-                               or value.upper().startswith(("SKU-", "GIFT-"))):
-        raise ValueError("promo_gift must be a spoken noun phrase, not an identifier")
-    if key in {"quantity", "promo_gift_quantity", "delivery_days", "return_days", "warranty_months", "price_vnd", "budget_vnd", "competitor_price_vnd", "bulky_fee_vnd", "exchange_fee_vnd", "min_free_ship_vnd", "shipping_fee_vnd", "shipping_threshold_vnd", "payment_threshold_vnd"} and value < 0:
+    if key in {"delivery_days", "return_days", "warranty_months", "price_vnd", "budget_vnd", "competitor_price_vnd", "bulky_fee_vnd", "exchange_fee_vnd", "min_free_ship_vnd"} and value < 0:
         raise ValueError(f"{key} cannot be negative")
     if key == "room_area_m2" and (value <= 0 or (type(value) is float and not math.isfinite(value))):
         raise ValueError("room_area_m2 must be a finite positive number")
@@ -171,4 +182,5 @@ def aggregate_entities(turns: list[Any]) -> tuple[dict[str, Any], list[str]]:
     return aggregate, [key for key, values in gathered.items() if len(values) > 1]
 
 
-__all__ = ["ENTITY_RULES", "aggregate_entities", "validate_entities"]
+__all__ = ["ENTITY_RULES", "aggregate_entities", "validate_entities",
+           "BLOCKERS", "OBJECTIONS", "OBJECTION_MEANINGS", "PAYMENTS", "COLORS"]

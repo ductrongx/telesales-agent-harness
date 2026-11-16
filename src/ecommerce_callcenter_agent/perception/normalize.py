@@ -1,26 +1,117 @@
-"""Conservative chat cleaning; original evidence is retained by the caller."""
+"""Conservative messaging normalization; source evidence is never overwritten."""
 import re
 import unicodedata
 
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN, safe_text
 
-CHAT_WORDS = {"ko": "không", "khoong": "không", "sp": "sản phẩm", "dc": "được"}
 
+CHAT_WORDS = {
+    "ko": "không", "k0": "không", "khong": "không", "khoong": "không",
+    "khum": "không", "hok": "không", "khg": "không", "hông": "không",
+    "sp": "sản phẩm", "spham": "sản phẩm", "dc": "được", "đc": "được", "duoc": "được",
+    "ntn": "như thế nào", "bnh": "bao nhiêu", "bnhieu": "bao nhiêu",
+    "vs": "với", "mik": "mình", "mún": "muốn", "muon": "muốn",
+    "rùi": "rồi", "ròi": "rồi", "trc": "trước",
+    "ib": "nhắn tin", "inb": "nhắn tin", "rep": "trả lời",
+    "freeship": "miễn phí vận chuyển", "sz": "size", "sl": "số lượng",
+    "hnay": "hôm nay", "hqua": "hôm qua", "bth": "bình thường", "tks": "cảm ơn",
+}
+_WORDS = re.compile(
+    r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, CHAT_WORDS), key=len, reverse=True))
+    + r")(?![\w-])", re.I,
+)
+_PHRASES = {
+    "ngan sach": "ngân sách", "bao hanh": "bảo hành", "doi tra": "đổi trả",
+    "khuyen mai": "khuyến mãi", "giam gia": "giảm giá", "het hang": "hết hàng",
+    "con hang": "còn hàng", "phi ship": "phí ship", "free ship": "miễn phí vận chuyển",
+    "khong qua": "không quá", "toi da": "tối đa",
+}
+_PHRASE = re.compile(
+    r"(?<![\w-])(?:" + "|".join(re.escape(k) for k in _PHRASES) + r")(?![\w-])", re.I,
+)
+# Leave codes, models, links, social handles and code-formatted text untouched.
+# Explicit code labels win before the generic mixed-letter/digit alternative.
+_PROTECTED = re.compile(
+    TOKEN.pattern + r"|\[\[[^\]\n]*\]\]|`[^`\n]*`|(?i:https?://|www\.)[^\s<>]+"
+    r"|(?<!\w)[@#][\w.-]+"
+    r"|(?<!\w)(?i:sku|model|order(?:\s+id)?|mã(?:\s+(?:đơn|giảm giá|khuyến mãi))?|ma(?:\s+don)?)"
+    r"(?:\s*[:#]\s*|\s+)[\"']?[A-Za-z0-9][A-Za-z0-9_.-]*[\"']?(?![\w.-])"
+    r"|(?<!\w)[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+(?!\w)"
+    r"|(?<!\w)[A-Za-z_]+\d[A-Za-z0-9_]*(?!\w)"
+)
+_MONEY = re.compile(
+    r"(?<![\w.-])(?P<number>\d+(?:[.,]\d+)*)\s*"
+    r"(?P<unit>trieu|triệu|tr|nghin|nghìn|ngan|ngàn|k|dong|đồng|vnd|đ)(?![\w-])", re.I,
+)
+_MONEY_UNITS = {
+    "trieu": "triệu", "triệu": "triệu", "tr": "triệu",
+    "nghin": "nghìn", "nghìn": "nghìn", "ngan": "ngàn", "ngàn": "ngàn",
+    "k": "nghìn", "dong": "đồng", "đồng": "đồng", "vnd": "đồng", "đ": "đồng",
+}
+_MONEY_CUE = re.compile(
+    r"(?:giá|gia|ngân sách|ngan sach|phí|phi|tiền|tien|tổng|tong|dưới|duoi|trên|tren)"
+    r"(?:\s+(?:là|la|khoảng|khoang|tầm|tam|dưới|duoi|trên|tren|tối đa|toi da|không quá))*\s*$", re.I,
+)
+_PREDICATE = r"(?:còn|con|có|co|được|mua|lấy|lay|chốt|chot|đổi|doi|thích|thich|cần|can|muốn|nhận|nhan|phải|phai)"
+
+
+def _clean(part: str) -> str:
+    part = part.replace("\u200b", "").replace("\ufeff", "")
+    part = re.sub(r"\s+", " ", part)
+    # Address labels with a colon have already been vaulted at runtime admission.
+    part = re.sub(r"(?<!\w)(?:đ/?c|dc|dia chi)\s*[:：]", "địa chỉ:", part, flags=re.I)
+    part = _PHRASE.sub(lambda m: m.group() if m.group().istitle()
+                       else _PHRASES[m.group().casefold()], part)
+    part = _WORDS.sub(lambda m: CHAT_WORDS[m.group().casefold()], part)
+    part = re.sub(r"(?<![\w-])(?:kh[oô]ng{2,}|ko{2,})(?![\w-])", "không", part, flags=re.I)
+    part = re.sub(r"(?<![\w-])đượ[c]{2,}(?![\w-])", "được", part, flags=re.I)
+    # Single letters and ck/bh/bn are contextual, not blanket substitutions.
+    part = re.sub(r"(?<![\w-])k(?=\s+" + _PREDICATE + r"\b)", "không", part)
+    part = re.sub(r"(?P<verb>còn|con|có|co|được)(?P<space>\s+)k(?=\s*[?!.,]*(?:$|\s))",
+                  lambda m: m["verb"] + m["space"] + "không", part)
+    part = re.sub(r"(?P<label>giá|gia|phí|phi|ship)\s+bn(?![\w-])",
+                  lambda m: {"gia": "giá", "phi": "phí"}.get(m["label"].casefold(), m["label"]) + " bao nhiêu",
+                  part, flags=re.I)
+    part = re.sub(r"(?<![\w-])bh(?=\s+\d+\s*(?:tháng|thang|năm|nam)\b)",
+                  "bảo hành", part, flags=re.I)
+    part = re.sub(r"(?P<cue>thanh toán|thanh toan|trả tiền|tra tien)\s+ck(?![\w-])",
+                  lambda m: m["cue"] + " chuyển khoản", part, flags=re.I)
+    part = re.sub(r"(?<![\w-])ck(?=\s+(?:trước|truoc|qua ngân hàng|qua ngan hang)\b)",
+                  "chuyển khoản", part)
+    part = re.sub(r"(?P<cue>hỏi|hoi|bàn với|ban voi)\s+(?P<person>ck|vk)(?![\w-])",
+                  lambda m: m["cue"] + (" chồng" if m["person"].casefold() == "ck" else " vợ"),
+                  part, flags=re.I)
+    part = re.sub(r"(?<![\w-])(?P<person>e|a|c|mk)(?=\s+(?:ơi|oi|muốn|cần|mua|chốt|lấy|hỏi|nhờ|gửi|đặt)\b)",
+                  lambda m: {"e": "em", "a": "anh", "c": "chị", "mk": "mình"}[m["person"]], part)
+    part = re.sub(r"(?P<cue>nhắn tin|trả lời|cho|giúp|gửi)\s+(?P<person>e|a|c)(?![\w-])",
+                  lambda m: m["cue"] + " " + {"e": "em", "a": "anh", "c": "chị"}[m["person"]], part)
+    part = re.sub(r"(?<![\w-])(?P<verb>con|co)(?=\s+(?:hàng|sản phẩm|size)\b)",
+                  lambda m: {"con": "còn", "co": "có"}[m["verb"]], part)
+    part = re.sub(r"(?<![\w-])(?:sz|size)([sSmMlL]|[xX][lL]|[xX][xX][lL])(?![\w-])",
+                  lambda m: "size " + m[1].upper(), part)
+    def money(match: re.Match) -> str:
+        unit = match["unit"].casefold()
+        # k/K can also denote a resolution/model; a money cue disambiguates it.
+        if unit == "k" and not _MONEY_CUE.search(part[max(0, match.start()-80):match.start()]):
+            return match.group()
+        return match["number"] + " " + _MONEY_UNITS[unit]
+    return _MONEY.sub(money, part)
 
 
 def normalize(text: str) -> str:
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Expected nonblank tokenized chat text")
     safe_text(text)
-    def clean(part: str) -> str:
-        part = unicodedata.normalize("NFC", part)
-        part = re.sub(r"\s+", " ", part)
-        # Hyphenated SKU/identifier components are deliberately not expanded.
-        return re.sub(r"(?<![\w-])(?:ko|khoong|sp|dc)(?![\w-])",
-                      lambda m: CHAT_WORDS[m.group().lower()], part, flags=re.I)
+    text = unicodedata.normalize("NFC", text)
     result, offset = [], 0
-    for match in TOKEN.finditer(text):
-        result.extend((clean(text[offset:match.start()]), match.group()))
+    for match in _PROTECTED.finditer(text):
+        protected = match.group()
+        compact_size = re.fullmatch(r"sz(\d{1,2})", protected)
+        if compact_size:
+            protected = "size " + compact_size[1]
+        result.extend((_clean(text[offset:match.start()]), protected))
         offset = match.end()
-    result.append(clean(text[offset:]))
-    return "".join(result).strip()
+    result.append(_clean(text[offset:]))
+    canonical = "".join(result).strip()
+    safe_text(canonical)
+    return canonical

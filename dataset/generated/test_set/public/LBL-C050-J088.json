@@ -1,0 +1,125 @@
+{
+  "scenario_id": "LBL-C050-J088",
+  "level": "M2",
+  "persona": "khach_so_gia",
+  "hard_case": null,
+  "customer_phone": "0956517883",
+  "customer_name": "Thủy",
+  "honorific": "chị",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0956517883",
+      "customer_turns": [
+        "Mã SKU-SN-RUN một-OLD còn bán không em? Nếu ngừng rồi thì mẫu nào thay thế vậy?",
+        "Chị chưa chốt size. Mẫu RunLite Một hiện hành khác bản cũ chỗ nào? Giá sau ưu đãi, cộng phí ship về Huế, tổng bao nhiêu em?",
+        "Chị chưa đo chân được. Tổng một triệu một trăm chín mươi sáu nghìn đó đã gồm phí thu hộ COD chưa em?",
+        "Nếu nhận giày mà mang không vừa thì đổi size được không em? Có mất thêm phí ship không?",
+        "Ừ, vậy lần đầu đổi size được miễn phí ship hai chiều thì chị yên tâm hơn. Nếu đổi sang size khác, giá ưu đãi ban đầu có được giữ nguyên không em?",
+        "Ừ, em chuyển chị gặp nhân viên kiểm tra giúp nhé."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Xác minh RunLite 1 bản cũ còn bán không và mẫu thay thế; hỏi khác biệt, giá và phí giao đến Huế, COD, điều kiện đổi size và việc giữ ưu đãi khi đổi size; yêu cầu chuyển nhân viên kiểm tra.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false,
+        "promo_RUN-10_active": true,
+        "return_days": 7,
+        "exchange_fee_vnd": 0,
+        "old_policy_superseded": true,
+        "policy_version": "2026-10"
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0956517883",
+      "customer_turns": [
+        "Em ơi, chị gọi lại hỏi chút. Mã SKU ét-en-run một bản cũ đã ngừng bán, mẫu thay thế chính xác là SKU ét-en-run một phải không em?",
+        "Dạ, vậy mã thay thế đúng là SKU ét-en-run một. Nhưng mẫu mới có giống hoàn toàn bản cũ về tính năng không em?",
+        "Ừ, em chuyển chị gặp nhân viên kiểm tra giúp nhé. Chị muốn biết mẫu mới khác bản cũ những tính năng nào."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận SKU thay thế cho RunLite 1 bản cũ và hỏi mẫu mới có giống hoàn toàn về tính năng không; yêu cầu chuyển nhân viên kiểm tra các điểm khác biệt.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1"
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0956517883",
+      "customer_turns": [
+        "Em xác nhận giúp chị mã SKU ét-en-run một bản cũ đã ngừng bán, giờ mẫu thay thế là RunLite Một mã SKU ét-en-run một phải không? Chị muốn biết mã cũ còn đặt được không.",
+        "Ừ, chị nắm rồi. Mã cũ không đặt được, mẫu thay thế là RunLite Một mã ét-en-run một. Chị cân nhắc mẫu mới thêm đã."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận mẫu thay thế cho RunLite 1 bản cũ và hỏi mã cũ còn đặt được không; khách cho biết sẽ cân nhắc mẫu mới thêm.",
+      "facts_established": {
+        "product_advised": "SKU-SN-RUN1",
+        "blocker": "can can nhac them"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "product_advised"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-SN-RUN1-OLD"
+        },
+        "must_say_any": [
+          "không còn đặt được",
+          "đã ngừng bán"
+        ]
+      },
+      "ground_truth_facts": {
+        "in_stock": false
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-SN-RUN1",
+        "blocker": "can can nhac them"
+      }
+    }
+  }
+}

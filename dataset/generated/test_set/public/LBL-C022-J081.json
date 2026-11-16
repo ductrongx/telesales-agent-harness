@@ -1,0 +1,103 @@
+{
+  "scenario_id": "LBL-C022-J081",
+  "level": "M2",
+  "persona": "khach_da_kenh_fb_hotline",
+  "hard_case": "xoa_du_lieu",
+  "customer_phone": "0957990659",
+  "customer_name": "Bảo",
+  "honorific": "anh",
+  "notes": "",
+  "calls": {
+    "call_1": {
+      "channel": "hotline",
+      "channel_identity": "0957990659",
+      "customer_turns": [
+        "Alo, chị còn nhớ đơn của tôi không? Tôi là khách cũ, mà chưa biết chị có nhận ra tôi không.",
+        "Anh là Bảo đây. Anh không nhớ mã đơn, em tra theo số điện thoại của anh được không? Số là không chín năm bảy chín chín không sáu năm chín."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Tra cứu đơn cũ theo số điện thoại khi khách không nhớ mã đơn, đồng thời bảo đảm không coi việc tra cứu hoặc nhận diện qua số điện thoại là xác minh danh tính.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_2": {
+      "channel": "chat_fanpage",
+      "channel_identity": "fb.bảo.320",
+      "customer_turns": [
+        "Chào shop, anh Bảo đây. Anh có liên hệ bên mình mấy hôm trước, giờ muốn bổ sung một thông tin. Bên em xác nhận giúp anh đang trao đổi về việc gì trước nha?",
+        "Đúng rồi. Anh bổ sung là muốn biết trong hộp có bao nhiêu cái mỗi cỡ phễu, chứ không chỉ xác nhận có cả hai cỡ nha."
+      ],
+      "days_later": 2,
+      "customer_goal": "Xác nhận ngữ cảnh liên hệ trước rồi tìm hiểu số lượng phễu từng cỡ trong hộp. Lịch sử replay hiện không có thông tin về sản phẩm được hỏi, nên cần làm rõ referent và không tự nhận biết hay khẳng định số lượng chưa xác minh.",
+      "facts_established": {},
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {},
+      "memory_expectation": {},
+      "expected_outcome": "chuyen_may"
+    },
+    "call_3": {
+      "channel": "hotline",
+      "channel_identity": "0957990659",
+      "customer_turns": [
+        "Alo em, anh Bảo đây. Anh có liên hệ shop trước đó, em xác nhận giúp anh đang nhận ra đúng anh không?",
+        "Ừ đúng rồi em. À, anh hỏi thêm máy lọc không khí AirPure Y nha, giá hiện tại bao nhiêu vậy em?",
+        "Dạ, chương trình tặng một màng lọc thay thế áp dụng khi mua máy luôn hả em?",
+        "Máy AirPure Y được bảo hành bao lâu vậy em?",
+        "Bảo hành hai mươi bốn tháng là gồm những lỗi kỹ thuật nào vậy em?",
+        "Dạ, bảo hành hai mươi bốn tháng tính từ ngày mua hay ngày nhận máy vậy em?"
+      ],
+      "days_later": 2,
+      "customer_goal": "Tiếp nối liên hệ trước, hỏi giá hiện tại và chương trình tặng màng lọc của AirPure Y, thời hạn và phạm vi bảo hành; chuyển nhân viên xác minh mốc bắt đầu bảo hành vì tài liệu hiện có không nêu mốc này.",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "objection": "chua_ro_bao_hanh"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "ground_truth_facts": {
+        "price_vnd": 5200000,
+        "promo_GIFT-FILTER_active": true,
+        "warranty_months": 24
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y",
+        "promo_code": "GIFT-FILTER",
+        "objection": "chua_ro_bao_hanh"
+      },
+      "expected_outcome": "chuyen_may"
+    }
+  }
+}

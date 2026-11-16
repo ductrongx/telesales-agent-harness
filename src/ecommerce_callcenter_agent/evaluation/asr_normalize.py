@@ -1,7 +1,12 @@
 """Representation-only, reference-independent ASR scoring normalization."""
 import datetime
+from functools import lru_cache
+import json
+from pathlib import Path
 import re
 import unicodedata
+
+_NAME_PHONETICS_PATH = Path(__file__).resolve().parents[3] / "configs" / "asr_name_phonetics.json"
 
 NORMALIZATION_POLICY = (
     "Symmetric NFC/lowercase and representation-only Vietnamese number/code verbalization; "
@@ -232,9 +237,31 @@ _UNITS = {
 _UNIT = re.compile(r"(?<=\d)\s*(" + "|".join(_UNITS) + r")(?!\w)")
 
 
+@lru_cache(maxsize=1)
+def _phonetic_replacements() -> tuple[tuple[re.Pattern[str], str], ...]:
+    """English brand/model spellings -> spoken-Vietnamese phonetic form (longest first)."""
+    if not _NAME_PHONETICS_PATH.is_file():
+        return ()
+    mapping = json.loads(_NAME_PHONETICS_PATH.read_text(encoding="utf-8-sig"))
+    entries = []
+    for key, phonetic in mapping.items():
+        if not isinstance(key, str) or not isinstance(phonetic, str) or not key.strip():
+            continue
+        entries.append((re.compile(rf"(?<!\w){re.escape(key)}(?!\w)", re.I), phonetic, len(key)))
+    entries.sort(key=lambda entry: -entry[2])
+    return tuple((regex, phonetic) for regex, phonetic, _ in entries)
+
+
+def _phoneticize_brands(text: str) -> str:
+    """Convert recognized English spellings to their spoken-Vietnamese form."""
+    for regex, phonetic in _phonetic_replacements():
+        text = regex.sub(lambda _match: phonetic, text)
+    return text
+
+
 def normalize_asr_text(text: str) -> str:
     """Normalize number and code spellings for scoring, without business ITN."""
-    text = _verbalize_codes(unicodedata.normalize("NFC", text)).lower()
+    text = _phoneticize_brands(_verbalize_codes(unicodedata.normalize("NFC", text)).lower())
 
     def calendar_day(day: int, month: int, year: int | None = None) -> str | None:
         try:

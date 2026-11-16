@@ -1,26 +1,30 @@
 model:
-  repo_id: hynt/F5-TTS-Vietnamese-ViVoice
-  model_type: F5TTS_Base
-  vocoder: vocos
-  device: auto
-  cache_dir: .cache/tts
+  repo_id: zeroweight-ai/ZeroTTS
+  model_dir: models/zerotts
+  num_threads: 4
+  voice_packs:
+    - models/zerotts/voice_packs/nam_m_anh_quan.zip
+    - models/zerotts/voice_packs/bac_f_cam.zip
+    - models/zerotts/voice_packs/bac_m_dat_tq.zip
+    - models/zerotts/voice_packs/nam_f_nu_tre_trung.zip
+    - models/zerotts/voice_packs/trung_f_huong_giang.zip
 
 dataset:
   input_file: dataset/generated/asr/ground_truth.json
-  output_dir: dataset/generated/audio
+  output_dir: dataset/generated/audio_zerotts/cloned
 
-reference:
-  male:
-    audio: dataset/genaration/tts/references/ref2.wav
-    text: "Hồi giáo nhấn mạnh rằng a la không cần bất kỳ ai phải đổ máu hy sinh để chuộc tội cho chính mình."
-  female:
-    audio: dataset/genaration/tts/references/ref.wav
-    text: "cả hai bên hãy cố gắng hiểu cho nhau"
+# Real pack IDs are preserved; regional labels below follow the user's mapping.
+voices:
+  customer_bac_male: scrLAi6oWfqId99l7yt6  # Đạt TQ
+  customer_bac_female: DO0LS49Nwrh1zOVazCNu  # cam
+  customer_trung_male: giahuy  # Explicit male preset fallback; Central accent unverified.
+  customer_trung_female: gmelhwHQFKAzmobB8eSo  # Hương Giang
+  customer_nam_male: anhquan  # Anh Quân
+  customer_nam_female: A1qIjbHfvxQW59Ob0CvG  # Nữ trẻ trung
+  agent_nam_female: A1qIjbHfvxQW59Ob0CvG  # Same Southern female pack until another is supplied.
 
 generation:
-  speed: 1.0
   resume: true
   max_samples: 0
-  nfe_step: 32
   pause_ms: 300
   unknown_gender: null
