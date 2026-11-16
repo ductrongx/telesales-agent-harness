@@ -37,7 +37,7 @@ flowchart LR
 | LLM | Qua LiteLLM, cấu hình ở `configs/model.yaml` |
 | Tích hợp nghiệp vụ | MCP (FastMCP): `mcp-memory`, `mcp-commerce`, `mcp-rag` |
 | Bộ nhớ | SQLite (Profile, Episodic, Journey, giá đã báo) + Mem0 tùy chọn |
-| RAG chính sách | Jina v3 Hybrid trên CPU |
+| RAG chính sách | BM25 có liên kết (tự động mỗi lượt) + Jina v3 Hybrid trên CPU (tool `policy.search`) |
 | ASR | faster-whisper `small` chạy local |
 | Ứng dụng | FastAPI + Streamlit |
 | Đánh giá | `run_eval.py` xuất trace, chấm bằng `reference_eval.py` của BTC |
@@ -69,19 +69,85 @@ Copy-Item .env.example .env      # Linux/macOS: cp .env.example .env
 | `mem0` | Tầng recall ngữ nghĩa Mem0 |
 | `tts` | Sinh audio dataset (chỉ khi tái tạo dữ liệu) |
 
-## 3. Khởi tạo dữ liệu
+## 3. Khởi tạo dữ liệu và tải model
+
+### 3.1. Dựng index chính sách (bắt buộc)
 
 Dữ liệu BTC (catalog, khuyến mãi, chính sách, CRM seed) và dataset của team đã có sẵn trong repo.
-Chỉ cần dựng index RAG chính sách một lần:
+Chỉ cần dựng index chính sách một lần:
 
 ```powershell
 uv run python -X utf8 scripts/ingest_policy.py
 ```
 
-Lệnh này đọc `dataset/btc/policy/` và ghi index vào `outputs/rag/index.json`. Lần chạy agent đầu
-tiên sẽ tải model Jina v3 từ Hugging Face (cần mạng). Cài offline bằng gói ZIP: [docs/RAG.md](docs/RAG.md).
+Lệnh này đọc `dataset/btc/policy/` và ghi `outputs/rag/index.json`. Không cần model.
 
-Tái tạo dataset từ đầu (không bắt buộc, cần API key): xem [docs/DATASET.md §6](docs/DATASET.md#6-tái-tạo-dữ-liệu).
+### 3.2. Tải model
+
+Repo **không chứa model** (bị gitignore vì dung lượng). LLM gọi qua API nên không cần tải; các
+model chạy local như sau:
+
+| Model | Dùng cho | Dung lượng | Cần khi | Cách tải |
+|---|---|---|---|---|
+| **Jina Embeddings v3** (`jinaai/jina-embeddings-v3`, revision cố định) | Tool `policy.search` — tìm chính sách theo ngữ nghĩa | ~1,1 GB + PyTorch | **Chạy agent (eval, demo)** | `download_models.py` hoặc ZIP offline |
+| **faster-whisper `small`** (`Systran/faster-whisper-small`) | ASR tiếng Việt | ~0,5 GB | Xử lý file ghi âm, đánh giá WER/CER | `download_models.py` |
+| sherpa-onnx (pyannote-segmentation-3.0 + titanet-small) | Tách người nói (mặc định) | ~45 MB | Chỉ khi bật diarization | `download_models.py --all` |
+| pyannote speaker-diarization-3.1 | Tách người nói (thay thế) | — | Chỉ khi chọn backend pyannote | `scripts/download_diarization_models.py --backend pyannote` (cần `HF_TOKEN` đã chấp nhận điều khoản) |
+| BGE-M3 (`BAAI/bge-m3`) | Encoder RAG thay thế, để so sánh | ~4,3 GB | Không bắt buộc | ZIP offline (`-BgeZip`) |
+| ZeroTTS + 5 voice pack clone | Sinh audio dataset | ~1 GB | Chỉ khi tái tạo dataset | Xem [docs/dataset_generation.md §8](docs/dataset_generation.md) |
+
+Truy hồi chính sách **tự động** mỗi lượt dùng BM25 (`SUDO_POLICY_MODE=linked`), không cần model.
+
+**Tóm tắt cho người chấm:** chạy eval chỉ cần **API key + Jina v3**. Không tải được Jina thì dùng
+Cách 3 bên dưới. Whisper chỉ cần khi chấm ASR.
+
+**Cách 1 — tải tự động (cần mạng, khuyên dùng):**
+
+```powershell
+uv run python -X utf8 scripts/download_models.py          # Jina v3 + Whisper small
+uv run python -X utf8 scripts/download_models.py --all    # thêm model tách người nói
+uv run python -X utf8 scripts/download_models.py --check  # kiểm tra model đã có, không tải
+```
+
+Script nạp model bằng đúng code runtime dùng, nên model tải xong nằm đúng chỗ runtime tìm. Jina lưu
+ở `data/rag/models/`, Whisper ở cache Hugging Face của máy. Nếu bỏ qua bước này, model sẽ tự tải ở
+lần dùng đầu tiên (lượt đó chậm vài phút).
+
+**Cách 2 — cài offline từ gói ZIP** (máy không vào được Hugging Face):
+
+1. Tải `sudo-jina-v3-cpu.zip` từ _(link Drive điền sau)_, đặt ở thư mục gốc repo, không giải nén.
+2. Chạy:
+   ```powershell
+   .\scripts\setup_offline_rag_models.ps1 -JinaZip .\sudo-jina-v3-cpu.zip
+   ```
+3. Whisper offline: chép thư mục model faster-whisper vào máy rồi trỏ `API_ASR_MODEL` (hoặc
+   `--asr-model` của `run_asr_eval.py`) tới thư mục đó.
+
+Chi tiết: [docs/RAG.md](docs/RAG.md).
+
+**Cách 3 — chạy không cần model nào** (chỉ cần API key LLM): thêm vào `.env`
+
+```dotenv
+SUDO_RAG_MCP_MODEL=linked
+```
+
+Tool `policy.search` chuyển sang BM25, không cần PyTorch. Hệ thống vẫn chạy đủ chức năng nhưng tìm
+chính sách kém hơn Jina (xem [docs/RAG.md](docs/RAG.md)), nên **số đánh giá có thể khác** cấu hình
+mặc định. Khi so sánh baseline với full, hai bên phải cùng một cấu hình.
+
+### 3.3. Dữ liệu không nằm trong git
+
+| Dữ liệu | Vị trí khi giải nén | Tải ở |
+|---|---|---|
+| 100 file audio của team (WAV, ~450 MB) | `dataset/generated/audio_zerotts/cloned/` | _(link Drive điền sau)_ |
+| Gói model offline Jina v3 | thư mục gốc repo (`sudo-jina-v3-cpu.zip`) | _(link Drive điền sau)_ |
+
+Transcript, ground truth ASR và bộ test đều đã có trong git; audio chỉ cần khi chạy ASR trên dữ
+liệu của team.
+
+### 3.4. Tái tạo dataset (không bắt buộc)
+
+Cần API key; xem [docs/DATASET.md §6](docs/DATASET.md#6-tái-tạo-dữ-liệu).
 
 ---
 

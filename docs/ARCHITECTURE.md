@@ -33,7 +33,7 @@ từ tool.
 | Harness | LangGraph `StateGraph`, routing bằng code, **một** lời gọi LLM suy luận trung tâm mỗi vòng |
 | LLM | Qua LiteLLM (`configs/model.yaml`), alias `fast` cho runtime; có fallback provider |
 | Bộ nhớ | SQLite (Profile, Episodic, Journey, Quote history) + Mem0 tùy chọn cho tầng semantic |
-| RAG chính sách | Jina v3 Hybrid (BM25 có liên kết + dense, RRF) trên CPU, lọc phiên bản/hiệu lực trước khi xếp hạng |
+| RAG chính sách | Truy hồi tự động mỗi lượt: BM25 có liên kết (`linked`, không cần model). Tool `policy.search`: Jina v3 Hybrid (BM25 + dense, RRF) trên CPU. Cả hai lọc phiên bản/hiệu lực trước khi xếp hạng |
 | ASR | faster-whisper `small` local (CPU int8) + diarization local + sửa tên sản phẩm bằng từ điển |
 | Ứng dụng | FastAPI (backend) + Streamlit (giao diện telesale / khách / hiệu quả) |
 | Đánh giá | `run_eval.py` xuất trace theo `trace_log.schema.json`, chấm bằng `reference_eval.py` của BTC |
@@ -359,7 +359,7 @@ Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 | SQLite cho Profile/Episodic, vector chỉ cho recall phụ | Đọc chính xác theo ID, transaction cho supersede | Lưu hồ sơ trong vector DB |
 | Ask guard dùng cùng bộ trích câu hỏi với bộ chấm | Một định nghĩa "câu hỏi thừa", không trôi giữa hai nơi | Regex riêng |
 | Baseline = cùng runtime, chỉ tắt memory | Đề yêu cầu chỉ khác ở việc nạp bộ nhớ | Viết agent baseline riêng |
-| RAG Jina v3 Hybrid, lọc phiên bản trước khi xếp hạng | Có tài liệu chính sách cũ hết hiệu lực trong bộ BTC | ChromaDB + e5 (kế hoạch ban đầu) |
+| RAG: BM25 tự động mỗi lượt + Jina v3 Hybrid khi agent cần tìm sâu; lọc phiên bản trước khi xếp hạng | Truy hồi mỗi lượt phải nhanh và không phụ thuộc model; tìm sâu dùng model tốt nhất đo được. Bộ BTC có tài liệu chính sách cũ hết hiệu lực | ChromaDB + e5 (kế hoạch ban đầu) |
 | Policy budget giữ nguyên cụm điều kiện | Cắt mất điều kiện = chính sách sai | Cắt theo token thuần |
 
 ---

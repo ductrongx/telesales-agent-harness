@@ -33,12 +33,16 @@ chỉ khác duy nhất ở việc nạp bộ nhớ phiên trước (đúng yêu 
 
 ### 1.3. Lệnh chạy
 
+Theo quy trình chấm chéo của BTC (`dataset/btc/README.md`): `run_eval.py` xuất trace cho từng
+cấu hình, `reference_eval.py` của BTC chấm và in bảng A.6.
+
 ```powershell
-_(điền sau — một lệnh chạy cả hai cấu hình, chấm bằng reference_eval.py và in bảng 2.1)_
+python run_eval.py --scenarios dataset/generated/test_set/public --config full --out runs/report/full.jsonl
+python run_eval.py --scenarios dataset/generated/test_set/public --config baseline_no_memory --out runs/report/baseline.jsonl
+python dataset/btc/eval/reference_eval.py --scenarios dataset/generated/test_set/public --trace runs/report/full.jsonl --baseline runs/report/baseline.jsonl
 ```
 
-Hiện tại gồm hai bước: `run_eval.py` xuất trace và `dataset/btc/eval/reference_eval.py` chấm điểm.
-Hướng dẫn: [run-eval.md](run-eval.md).
+Hướng dẫn chi tiết: [run-eval.md](run-eval.md).
 
 ### 1.4. Cách trích `questions` và `claims` (BTC yêu cầu nêu rõ)
 
