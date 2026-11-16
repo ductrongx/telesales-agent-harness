@@ -102,3 +102,43 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelKeyTests(unittest.TestCase):
+    """A fallback provider without a key must not stop the system from starting."""
+
+    def write(self, directory):
+        config = {
+            "model_list": [
+                {"model_name": "fast", "litellm_params": {"model": "openai/a", "api_key": "KEY_A"}},
+                {"model_name": "fast-fallback", "litellm_params": {"model": "deepseek/b", "api_key": "KEY_B"}},
+            ],
+            "router_settings": {"num_retries": 0, "fallbacks": [{"fast": ["fast-fallback"]}]},
+        }
+        path = Path(directory) / "model.yaml"
+        path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        return path
+
+    def test_a_deployment_without_a_key_is_skipped_with_its_fallback_route(self):
+        from ecommerce_callcenter_agent.llm.router import available_router_settings, load_model_list
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"KEY_A": "set"}, clear=False):
+            os.environ.pop("KEY_B", None)
+            path = self.write(directory)
+            models = load_model_list(path)
+            self.assertEqual([m["model_name"] for m in models], ["fast"])
+            settings = available_router_settings(
+                yaml.safe_load(path.read_text(encoding="utf-8"))["router_settings"], models)
+            self.assertEqual(settings["fallbacks"], [])
+            LLMClient(path)  # constructs without KEY_B
+
+    def test_no_key_at_all_is_an_error_naming_the_variables(self):
+        from ecommerce_callcenter_agent.llm.router import load_model_list
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("KEY_A", None)
+            os.environ.pop("KEY_B", None)
+            with self.assertRaises(KeyError) as raised:
+                load_model_list(self.write(directory))
+            self.assertIn("KEY_A", str(raised.exception))

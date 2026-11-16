@@ -14,20 +14,41 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "configs" / "model.y
 def load_model_list(path: str | Path = DEFAULT_CONFIG_PATH) -> list[dict[str, Any]]:
     """Return deployments suitable for ``litellm.Router(model_list=...)``.
 
-    YAML's ``litellm_params.api_key`` contains an environment variable name.
-    All other deployment fields are returned unchanged. Missing API key
-    variables raise ``KeyError``. This function does not load ``.env`` files
-    or apply ``router_settings``.
+    YAML's ``litellm_params.api_key`` contains an environment variable name. A deployment
+    whose variable is unset or empty is left out, so a provider used only as a fallback
+    does not stop the whole system from starting. ``KeyError`` is raised only when no
+    deployment has a key. This function does not load ``.env`` files or apply
+    ``router_settings``; pass the result to :func:`available_router_settings`.
     """
     with Path(path).open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
 
-    model_list: list[dict[str, Any]] = config["model_list"]
-    for deployment in model_list:
+    model_list: list[dict[str, Any]] = []
+    missing: set[str] = set()
+    for deployment in config["model_list"]:
         params = deployment["litellm_params"]
-        params["api_key"] = os.environ[params["api_key"]]
-
+        value = os.environ.get(params["api_key"], "").strip()
+        if not value:
+            missing.add(params["api_key"])
+            continue
+        params["api_key"] = value
+        model_list.append(deployment)
+    if not model_list:
+        raise KeyError("No model has an API key; set one of: " + ", ".join(sorted(missing)))
     return model_list
+
+
+def available_router_settings(settings: dict[str, Any],
+                              model_list: list[dict[str, Any]]) -> dict[str, Any]:
+    """Drop fallback routes that name a deployment left out for lack of a key."""
+    names = {deployment["model_name"] for deployment in model_list}
+    fallbacks = []
+    for route in settings.get("fallbacks", []):
+        for alias, targets in route.items():
+            kept = [target for target in targets if target in names]
+            if alias in names and kept:
+                fallbacks.append({alias: kept})
+    return {**settings, "fallbacks": fallbacks} if "fallbacks" in settings else dict(settings)
 
 if __name__ == "__main__":
     from dotenv import load_dotenv

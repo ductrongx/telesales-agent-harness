@@ -299,6 +299,9 @@ def _default_policy_search():
         # and the turn records ``policy_mode: off`` -- there is no path by which this
         # becomes a quiet degradation that a later reader mistakes for retrieval working.
         return None, "off"
+    from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+
+    ensure_policy_index(_POLICY_INDEX)
     if mode == "linked":
         from ecommerce_callcenter_agent.rag.search import PolicySearch
 

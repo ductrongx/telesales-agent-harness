@@ -238,6 +238,9 @@ def main(argv=None) -> int:
         args.out = str(trace_file.with_suffix(".run"))
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
+    # Before the manifest reads the index hash, so a fresh clone records the index it ran on.
+    from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+    ensure_policy_index()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "run.json").exists():
@@ -319,7 +322,7 @@ def main(argv=None) -> int:
             info["trace"] = str(trace_file)
         print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
     print(f"Run manifest (not a grading report): {out / 'run.json'}")
-    print("Grade separately with evals/reference_eval.py.")
+    print("Grade separately with dataset/btc/eval/reference_eval.py.")
     return 0
 
 
