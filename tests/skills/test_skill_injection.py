@@ -115,14 +115,26 @@ class ShadowModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(r["should_inject"] is False for r in skills))
 
     async def test_the_request_matches_the_off_request_exactly(self):
-        """The claim that makes a shadow arm a valid control, now measurable."""
+        """The claim that makes a shadow arm a valid control, now measurable.
+
+        Compared with the policy block's ``search_ms`` normalised away. That field is a
+        measured duration, so it differs between any two runs -- including two runs
+        with skills off -- and leaving it in would make this assert the clock rather
+        than the content.
+        """
+        import re
+
+        def stable(messages):
+            return [re.sub(r'"search_ms":\s*[0-9.]+', '"search_ms": 0',
+                           message["content"])
+                    for message in messages]
+
         with patch.dict(os.environ, {}, clear=True):
             without = await send(ORDER, turn="t-off")
         with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "shadow"}):
             with_shadow = await send(ORDER, turn="t-off")
 
-        self.assertEqual([m["content"] for m in without[-1]],
-                         [m["content"] for m in with_shadow[-1]])
+        self.assertEqual(stable(without[-1]), stable(with_shadow[-1]))
 
 
 class ActiveModeTests(unittest.IsolatedAsyncioTestCase):
