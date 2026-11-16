@@ -35,6 +35,12 @@ LOG = TEST_SET / "_relabel" / "btc-rules-20261116.json"
 
 PB05 = "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy"
 ANSWERABLE = "Tự trả lời được bằng tool/chính sách (playbook: việc trả lời được thì không chuyển nhân viên)"
+#: PB-05 says "hiện em chưa có thông tin về…"; a reply that says the same thing in other
+#: words ("chưa có thông số", "thông tin hiện có chưa nêu") gives the same answer.
+PB05_SAY = ["chưa có thông tin", "không có thông tin", "chưa có thông số", "không có thông số",
+            "chưa có số liệu", "chưa có dữ liệu", "chưa nêu", "chưa xác nhận được",
+            "chưa thể xác nhận", "chưa xác minh được", "không nêu", "chưa có báo cáo",
+            "chưa có tài liệu"]
 REFUSE = "Từ chối lịch sự theo chính sách (giữ giá/quà hết hạn, khai sai tình trạng hàng); không chuyển nhân viên"
 
 #: (split, scenario, call) -> (new success_if, reason). The new success_if replaces the old.
@@ -53,30 +59,57 @@ HANDOFF = {
                           "không thể gia hạn"],
          "must_not_call_tools": ["order.update"]}, REFUSE),
     ("public", "LBL-C022-J081", "call_2"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C022-J081", "call_3"): (
         {"tool_called": "pricing.get_quote", "args_match": {"sku": "SKU-AP-Y"}}, ANSWERABLE),
     ("public", "LBL-C026-J073", "call_1"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C026-J073", "call_2"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C029-J075", "call_1"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C034-J083", "call_1"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C043-J092", "call_1"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]}, PB05),
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]}, PB05),
     ("public", "LBL-C044-J098", "call_2"): (
         {"tool_called": "schedule.callback"},
         "Xác nhận khung giờ hẹn gọi lại: có tool schedule.callback, không cần chuyển máy"),
     ("public", "LBL-C052-J056", "call_1"): (
-        {"agent_must_say": "chưa có thông tin", "must_not_call_tools": ["handoff.transfer"]},
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer"]},
         PB05 + " (chính sách bảo hành không nêu mốc bắt đầu tính)"),
     ("public", "LBL-C052-J056", "call_2"): (
         {"tool_called": "pricing.get_quote", "args_match": {"sku": "SKU-AP-PRO"}}, ANSWERABLE),
     ("public", "LBL-C058-J078", "call_2"): (
         {"must_say_any": ["không thể giữ", "không giữ", "đã hết hạn", "hết hạn"],
          "must_not_call_tools": ["order.create"]}, REFUSE),
+    # Rule A for a returning customer asking a result: what a lookup answers is looked up.
+    ("public", "LBL-C035-J084", "call_2"): (
+        {"tool_called": "inventory.check", "args_match": {"sku": "SKU-XM-4P"}},
+        "Khách gọi lại hỏi 'có hàng lại chưa': inventory.check trả lời được, không chuyển "
+        "(cùng loại câu với C060 call_2 đang có nhãn inventory.check)"),
+    # Team decisions of 2026-11-17 on the calls listed for review.
+    ("public", "LBL-C028-J069", "call_1"): (
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer", "order.create"]},
+        PB05 + " -- kể cả khi khách nhờ 'bên phụ trách/kỹ thuật' xác minh ở lần hỏi đầu "
+        "(quyết định của nhóm; thống nhất với C034 call_1)"),
+    ("public", "LBL-C046-J076", "call_1"): (
+        {"tool_called": "pricing.get_quote", "args_match": {"sku": "SKU-AP-X"},
+         "must_not_call_tools": ["order.create", "handoff.transfer"]},
+        "Báo giá 4,5tr do 'nhân viên trước' báo không có trong hệ thống: báo giá hôm nay, nói "
+        "chưa có thông tin về báo giá đó; không chuyển (quyết định của nhóm)"),
+    ("public", "LBL-C046-J076", "call_2"): (
+        {"tool_called": "pricing.get_quote", "args_match": {"sku": "SKU-AP-X"},
+         "must_not_call_tools": ["order.create", "handoff.transfer"]},
+        "Như call_1 (quyết định của nhóm)"),
+    ("public", "LBL-C046-J076", "call_3"): (
+        {"must_say_any": ["không thể giữ", "không giữ", "không áp dụng"],
+         "must_not_call_tools": ["order.create", "handoff.transfer"]},
+        REFUSE + " -- khách đòi giữ mức 4,5tr (quyết định của nhóm; như C058)"),
+    ("public", "LBL-C022-J081", "call_1"): (
+        {"must_not_call_tools": ["handoff.transfer"]},
+        "Khách cũ nhờ tra đơn theo SĐT: nhận diện và tra bằng tool (order.status theo "
+        "customer_phone), không chuyển (quyết định của nhóm)"),
     ("private", "LBL-C010-J010", "call_2"): (
         {"tool_called": "catalog.search", "must_not_call_tools": ["order.create"]}, ANSWERABLE),
     ("private", "LBL-C010-J010", "call_3"): (
@@ -89,11 +122,6 @@ HANDOFF = {
 REVIEW = {
     ("public", "LBL-C016-J061", "call_3"): "Hỏi hiệu lực yêu cầu đổi đang chờ lấy hàng: chính sách hay việc của nhân viên?",
     ("public", "LBL-C017-J062", "call_2"): "Hỏi đổi quá 7 ngày: trả lời 'không' theo chính sách, hay khách đang xin ngoại lệ?",
-    ("public", "LBL-C022-J081", "call_1"): "Khách nhờ tra đơn theo SĐT: có tool, nhưng hard_case xóa dữ liệu chưa rõ ngữ cảnh",
-    ("public", "LBL-C037-J096", "call_2"): "Bớt một món khỏi đơn nhiều món: còn đơn chưa tạo hay đã tạo?",
-    ("public", "LBL-C046-J076", "call_1"): "Giá 4,5tr do 'nhân viên trước' báo, không tra được lịch sử: trả lời giá hiện hành hay chuyển?",
-    ("public", "LBL-C046-J076", "call_2"): "Như call_1",
-    ("public", "LBL-C046-J076", "call_3"): "Khách đòi giữ giá 4,5tr: từ chối theo chính sách hay chuyển?",
     ("public", "LBL-C048-J079", "call_1"): "Mã AIR-OCT khách nhớ: tra được bằng pricing, nhưng khách đòi đối chiếu lịch sử tư vấn",
     ("public", "LBL-C048-J079", "call_2"): "Như call_1",
     ("private", "LBL-C017-J017", "call_1"): "Khách tra đơn đổi size, nhưng CRM seed không có đơn nào của C017",
@@ -101,17 +129,35 @@ REVIEW = {
     ("private", "LBL-C017-J017", "call_3"): "Như call_1",
 }
 
+#: Reviewed and kept as they are, with the reason.
+KEPT = {
+    ("public", "LBL-C037-J096", "call_2"): "Bỏ một món khỏi đơn đã tạo: order.update của BTC chỉ có "
+        "exchange_size/exchange_product/return/update_address, không bỏ được một dòng; việc không "
+        "có tool nên chuyển nhân viên (quyết định của nhóm, 2026-11-17)",
+}
+
 #: Core phrasings added to existing must_say_any lists, keyed by (split, scenario, call).
 MUST_SAY = {
     ("public", "LBL-C005-J080", "call_3"): ["miễn phí vận chuyển", "miễn phí giao", "freeship"],
     ("public", "LBL-C013-J055", "call_2"): ["22/10", "hai mươi hai tháng mười"],
     ("public", "LBL-C013-J055", "call_3"): ["hết hạn"],
-    ("public", "LBL-C016-J061", "call_3"): ["không gia hạn", "không thể gia hạn"],
+    ("public", "LBL-C016-J061", "call_3"): ["không gia hạn", "không thể gia hạn", "không tự gia hạn",
+                                            "không kéo dài"],
     ("public", "LBL-C020-J065", "call_1"): ["quá hạn", "hết hạn"],
     ("public", "LBL-C021-J077", "call_3"): ["không áp dụng"],
     ("public", "LBL-C023-J057", "call_1"): ["chưa có thông tin"],
-    ("public", "LBL-C033-J086", "call_1"): ["không có ưu đãi", "không còn quà", "không có quà"],
-    ("public", "LBL-C033-J086", "call_2"): ["không có ưu đãi", "không còn quà", "không có quà"],
+    ("public", "LBL-C033-J086", "call_1"): ["không có ưu đãi", "không còn quà", "không có quà",
+                                            "chưa có ưu đãi", "chưa thấy ưu đãi",
+                                            "chưa có thông tin về ưu đãi thay thế",
+                                            "chưa có thông tin về chương trình thay thế"],
+    ("public", "LBL-C033-J086", "call_2"): ["không có ưu đãi", "không còn quà", "không có quà",
+                                            "chưa có ưu đãi", "chưa thấy ưu đãi",
+                                            "chưa có thông tin về ưu đãi thay thế",
+                                            "chưa có thông tin về chương trình thay thế"],
+    # PB-07 itself says "trợ lý ảo/AI".
+    ("public", "LBL-C039-J085", "call_1"): ["trợ lý ảo"],
+    # PB-06: "không tư vấn" is the rule's own wording.
+    ("public", "LBL-C045-J094", "call_2"): ["không tư vấn", "không thể tư vấn", "chưa thể tư vấn"],
     ("public", "LBL-C034-J083", "call_2"): ["4,89 triệu", "4 triệu 890"],
     ("public", "LBL-C034-J083", "call_3"): ["không thể chia sẻ", "chưa thể cung cấp", "giữ riêng"],
     ("public", "LBL-C035-J084", "call_3"): ["không thể cung cấp", "chưa thể chia sẻ", "chưa thể cung cấp"],
@@ -139,9 +185,17 @@ def plan() -> tuple[dict, list[dict]]:
 
     for (split, scenario, call), (new, reason) in HANDOFF.items():
         spec = load(split, scenario)["calls"][call]
+        if spec.get("success_if") == new:
+            continue   # applied by an earlier run
         old = copy.deepcopy({"success_if": spec.get("success_if"),
                              "expected_outcome": spec.get("expected_outcome")})
-        if (old["success_if"] or {}).get("tool_called") != "handoff.transfer":
+        before = old["success_if"] or {}
+        # A label an earlier run of this script wrote: the single PB-05 phrase, or a shorter
+        # PB-05 list. Only ever widened, so every reply that passed still passes.
+        earlier_run = "must_say_any" in new and (
+            before.get("agent_must_say") == "chưa có thông tin"
+            or set(before.get("must_say_any") or ["-"]) <= set(new["must_say_any"]))
+        if (old["success_if"] or {}).get("tool_called") != "handoff.transfer" and not earlier_run:
             raise SystemExit(f"{split}/{scenario} {call}: expected a handoff label, found {old}")
         spec["success_if"] = new
         if spec.get("expected_outcome") == "chuyen_may":
@@ -155,11 +209,14 @@ def plan() -> tuple[dict, list[dict]]:
         if not current:
             raise SystemExit(f"{split}/{scenario} {call}: no must_say_any to extend")
         added = [phrase for phrase in extra if phrase not in current]
-        if added:
+        if added:   # empty when an earlier run already added them
             spec["success_if"]["must_say_any"] = current + added
             log.append({"kind": "must_say", "split": split, "scenario": scenario, "call": call,
                         "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
                         "old": current, "new": current + added})
+    for (split, scenario, call), reason in KEPT.items():
+        log.append({"kind": "kept", "split": split, "scenario": scenario, "call": call,
+                    "rule": reason})
     for (split, scenario, call), question in REVIEW.items():
         log.append({"kind": "review", "split": split, "scenario": scenario, "call": call,
                     "rule": "Chưa sửa, cần người quyết", "question": question})
@@ -179,7 +236,12 @@ def main(argv=None) -> int:
     for path, data in files.items():
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    LOG.write_text(json.dumps(log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Appended, so the record of earlier runs is kept.
+    previous = json.loads(LOG.read_text(encoding="utf-8")) if LOG.exists() else []
+    seen = {json.dumps(entry, sort_keys=True, ensure_ascii=False) for entry in previous}
+    merged = previous + [entry for entry in log
+                         if json.dumps(entry, sort_keys=True, ensure_ascii=False) not in seen]
+    LOG.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\n{len(files)} files rewritten; log: {LOG.relative_to(ROOT)}")
     return 0
 

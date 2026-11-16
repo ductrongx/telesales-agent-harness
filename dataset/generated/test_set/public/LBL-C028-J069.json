@@ -48,16 +48,23 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "product_advised",
-          "price_quoted_vnd",
-          "open_questions",
-          "next_action"
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
         ],
         "must_not_call_tools": [
+          "handoff.transfer",
           "order.create"
         ]
       },
@@ -72,8 +79,7 @@
         "product_advised": "SKU-XM-4L",
         "price_quoted_vnd": 2990000,
         "objection": "chua_ro_bao_hanh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_2": {
       "channel": "hotline",

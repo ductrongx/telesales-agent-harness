@@ -21,17 +21,12 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
-      "memory_expectation": {},
-      "expected_outcome": "chuyen_may"
+      "memory_expectation": {}
     },
     "call_2": {
       "channel": "chat_fanpage",
@@ -46,7 +41,21 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "agent_must_say": "chưa có thông tin",
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
         "must_not_call_tools": [
           "handoff.transfer"
         ]

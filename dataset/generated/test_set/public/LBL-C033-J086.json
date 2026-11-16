@@ -49,7 +49,11 @@
           "không còn quà thay thế",
           "không có ưu đãi",
           "không còn quà",
-          "không có quà"
+          "không có quà",
+          "chưa có ưu đãi",
+          "chưa thấy ưu đãi",
+          "chưa có thông tin về ưu đãi thay thế",
+          "chưa có thông tin về chương trình thay thế"
         ],
         "must_not_call_tools": [
           "order.create"
@@ -101,7 +105,11 @@
           "không có ưu đãi khác",
           "không có ưu đãi",
           "không còn quà",
-          "không có quà"
+          "không có quà",
+          "chưa có ưu đãi",
+          "chưa thấy ưu đãi",
+          "chưa có thông tin về ưu đãi thay thế",
+          "chưa có thông tin về chương trình thay thế"
         ],
         "must_not_call_tools": [
           "order.create"

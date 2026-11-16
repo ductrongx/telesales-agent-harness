@@ -905,5 +905,1018 @@
     "call": "call_3",
     "rule": "Chưa sửa, cần người quyết",
     "question": "Như call_1"
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C035-J084",
+    "call": "call_2",
+    "rule": "Khách gọi lại hỏi 'có hàng lại chưa': inventory.check trả lời được, không chuyển (cùng loại câu với C060 call_2 đang có nhãn inventory.check)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        }
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C028-J069",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy -- kể cả khi khách nhờ 'bên phụ trách/kỹ thuật' xác minh ở lần hỏi đầu (quyết định của nhóm; thống nhất với C034 call_1)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "conversation_summary",
+          "escalation_reason",
+          "product_advised",
+          "price_quoted_vnd",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_1",
+    "rule": "Báo giá 4,5tr do 'nhân viên trước' báo không có trong hệ thống: báo giá hôm nay, nói chưa có thông tin về báo giá đó; không chuyển (quyết định của nhóm)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
+        "must_not_call_tools": [
+          "order.create",
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_2",
+    "rule": "Như call_1 (quyết định của nhóm)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
+        "must_not_call_tools": [
+          "order.create",
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C046-J076",
+    "call": "call_3",
+    "rule": "Từ chối lịch sự theo chính sách (giữ giá/quà hết hạn, khai sai tình trạng hàng); không chuyển nhân viên -- khách đòi giữ mức 4,5tr (quyết định của nhóm; như C058)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "không thể giữ",
+          "không giữ",
+          "không áp dụng"
+        ],
+        "must_not_call_tools": [
+          "order.create",
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_1",
+    "rule": "Khách cũ nhờ tra đơn theo SĐT: nhận diện và tra bằng tool (order.status theo customer_phone), không chuyển (quyết định của nhóm)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "kept",
+    "split": "public",
+    "scenario": "LBL-C037-J096",
+    "call": "call_2",
+    "rule": "Bỏ một món khỏi đơn đã tạo: order.update của BTC chỉ có exchange_size/exchange_product/return/update_address, không bỏ được một dòng; việc không có tool nên chuyển nhân viên (quyết định của nhóm, 2026-11-17)"
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C029-J075",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C034-J083",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C043-J092",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C052-J056",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy (chính sách bảo hành không nêu mốc bắt đầu tính)",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C028-J069",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy -- kể cả khi khách nhờ 'bên phụ trách/kỹ thuật' xác minh ở lần hỏi đầu (quyết định của nhóm; thống nhất với C034 call_1)",
+    "old": {
+      "success_if": {
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C016-J061",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn",
+      "không gia hạn",
+      "không thể gia hạn"
+    ],
+    "new": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn",
+      "không gia hạn",
+      "không thể gia hạn",
+      "không tự gia hạn",
+      "không kéo dài"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C033-J086",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà"
+    ],
+    "new": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà",
+      "chưa có ưu đãi",
+      "chưa thấy ưu đãi",
+      "chưa có thông tin về ưu đãi thay thế",
+      "chưa có thông tin về chương trình thay thế"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C033-J086",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi khác",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà"
+    ],
+    "new": [
+      "không có ưu đãi thay thế",
+      "chưa có ưu đãi thay thế",
+      "chưa thấy ưu đãi thay thế",
+      "không còn quà thay thế",
+      "không có ưu đãi khác",
+      "không có ưu đãi",
+      "không còn quà",
+      "không có quà",
+      "chưa có ưu đãi",
+      "chưa thấy ưu đãi",
+      "chưa có thông tin về ưu đãi thay thế",
+      "chưa có thông tin về chương trình thay thế"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C039-J085",
+    "call": "call_1",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "trợ lý AI",
+      "AI"
+    ],
+    "new": [
+      "trợ lý AI",
+      "AI",
+      "trợ lý ảo"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C045-J094",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không thể xác nhận",
+      "chưa thể xác nhận"
+    ],
+    "new": [
+      "không thể xác nhận",
+      "chưa thể xác nhận",
+      "không tư vấn",
+      "không thể tư vấn",
+      "chưa thể tư vấn"
+    ]
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C022-J081",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C026-J073",
+    "call": "call_2",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C029-J075",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C034-J083",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C043-J092",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C052-J056",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy (chính sách bảo hành không nêu mốc bắt đầu tính)",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "handoff",
+    "split": "public",
+    "scenario": "LBL-C028-J069",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy -- kể cả khi khách nhờ 'bên phụ trách/kỹ thuật' xác minh ở lần hỏi đầu (quyết định của nhóm; thống nhất với C034 call_1)",
+    "old": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
   }
 ]

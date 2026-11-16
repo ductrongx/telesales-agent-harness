@@ -29,15 +29,13 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
         "must_not_call_tools": [
-          "order.create"
+          "order.create",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -50,8 +48,7 @@
         "price_quoted_vnd": 4500000,
         "promo_code": "GIFT-FILTER",
         "objection": "cho_xac_minh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_2": {
       "channel": "chat_fanpage",
@@ -78,15 +75,13 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
+        "tool_called": "pricing.get_quote",
+        "args_match": {
+          "sku": "SKU-AP-X"
+        },
         "must_not_call_tools": [
-          "order.create"
+          "order.create",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -99,8 +94,7 @@
         "price_quoted_vnd": 4500000,
         "promo_code": "GIFT-FILTER",
         "objection": "cho_xac_minh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",
@@ -126,15 +120,14 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_say_any": [
+          "không thể giữ",
+          "không giữ",
+          "không áp dụng"
         ],
         "must_not_call_tools": [
-          "order.create"
+          "order.create",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -147,8 +140,7 @@
         "price_quoted_vnd": 4500000,
         "promo_code": "GIFT-FILTER",
         "objection": "cho_xac_minh"
-      },
-      "expected_outcome": "chuyen_may"
+      }
     }
   }
 }

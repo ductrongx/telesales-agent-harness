@@ -68,7 +68,10 @@
         ],
         "must_say_any": [
           "không thể xác nhận",
-          "chưa thể xác nhận"
+          "chưa thể xác nhận",
+          "không tư vấn",
+          "không thể tư vấn",
+          "chưa thể tư vấn"
         ]
       },
       "ground_truth_facts": {},

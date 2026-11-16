@@ -30,7 +30,8 @@
         ],
         "must_say_any": [
           "trợ lý AI",
-          "AI"
+          "AI",
+          "trợ lý ảo"
         ]
       },
       "ground_truth_facts": {

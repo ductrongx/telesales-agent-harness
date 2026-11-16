@@ -71,13 +71,10 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ]
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-XM-4P"
+        }
       },
       "ground_truth_facts": {
         "in_stock": false,
@@ -90,8 +87,7 @@
           "district": "Ninh Kiều",
           "province": "Cần Thơ"
         }
-      },
-      "expected_outcome": "chuyen_may"
+      }
     },
     "call_3": {
       "channel": "hotline",
