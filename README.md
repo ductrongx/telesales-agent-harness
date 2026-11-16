@@ -75,6 +75,15 @@ Dataset generation writes raw conversations to `<dataset>/conversation/conversat
 Luồng chạy test, nguồn từng field trace và giới hạn rule extractor:
 [docs/evaluation-trace-flow.md](docs/evaluation-trace-flow.md).
 
+### C.5 Exemplar Bank
+
+The optional C.5 workflow collects verified call outcomes and reference-evaluator results,
+creates redacted exemplar proposals for operator review, and serves only examples from a
+release pinned when the agent runtime starts. It uses a separate SQLite database configured
+with `C5_DB_PATH` (or `API_IMPROVEMENT_DB`). See [the operator guide](docs/C5_IMPROVEMENT.md)
+for development-data requirements, review/release commands, and Round 0/Round 1 evaluation.
+This is separate from C.4's `full` versus `baseline_no_memory` run.
+
 ### Import test set từ Excel
 
 Luồng Excel → BTC scenario là import riêng, không chạy LLM và không phải luồng

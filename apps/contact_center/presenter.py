@@ -110,9 +110,194 @@ def _demo():
     st.link_button("Mở trang mô phỏng khách", "/khach-hang", icon=":material/open_in_new:")
 
 
+def _c5(client):
+    st.subheader("Proposal · Chạy thử và duyệt")
+    status = client.c5_demo_status()
+    if not status.ok:
+        st.warning(status.error_message or "Backend chưa trả trạng thái C5.")
+        return
+    scene = status.data
+    run_tab, review_tab = st.tabs(["Chạy scene", "Duyệt proposal"])
+    with run_tab:
+        st.caption("Agent chạy với MCP evaluation fixture. Đơn chỉ nằm trong dữ liệu kiểm thử, không gửi sang CRM/commerce thật.")
+        with st.expander(f"Scene mẫu: {scene.get('scene_id', 'C5OK-007')} · hai lượt khách", expanded=False):
+            for index, utterance in enumerate(scene.get("scene_turns", []), start=1):
+                st.markdown(f"**Khách · lượt {index}**")
+                st.write(utterance)
+            st.caption("Nguồn: " + " · ".join(scene.get("source_material", [])))
+        if not scene.get("proposal_store_configured"):
+            st.info("Cấu hình API_IMPROVEMENT_DB để xem proposal và lưu kết quả C5.")
+        elif not scene.get("demo_enabled"):
+            st.info("Để bật chạy scene, đặt API_C5_DEMO_ENABLED=true và API_IMPROVEMENT_DB trong .env, rồi khởi động lại backend.")
+        elif st.button("Chạy scene C5 giả lập", type="primary", icon=":material/play_arrow:"):
+            with st.spinner("Đang chạy agent, chấm kết quả và tạo proposal đủ điều kiện…"):
+                result = client.run_c5_demo()
+            if result.ok:
+                st.session_state["c5_last_demo"] = result.data
+            else:
+                st.error(result.error_message or "C5 demo chưa hoàn tất.")
+        run = st.session_state.get("c5_last_demo")
+        if run:
+            first, second, third = st.columns(3)
+            first.metric("Đơn tạo thành công", run.get("order_count", 0))
+            second.metric("Task success", f"{run.get('task_success_rate')}%")
+            third.metric("Proposal mới", run.get("proposal_count", 0))
+            st.caption(f"Run {run.get('run_id')} · scene {run.get('scene_id')} · report {run.get('report_path')}")
+            if run.get("orders"):
+                st.dataframe(run["orders"], hide_index=True, width="stretch")
+            if run.get("proposal_ids"):
+                st.success("Proposal đã lưu: " + ", ".join(run["proposal_ids"]))
+            if run.get("order_rejections"):
+                st.warning("Tool từ chối tạo đơn ở một số lượt:")
+                st.json(run["order_rejections"])
+            if run.get("scenario_failures"):
+                st.warning("Một số tiêu chí evaluator chưa đạt:")
+                st.json(run["scenario_failures"])
+    with review_tab:
+        _c5_proposals(client, scene)
+
+
+def _c5_proposals(client, scene):
+    notice = st.session_state.pop("c5_review_notice", None)
+    if notice:
+        st.success(notice)
+    st.caption("Đọc nội dung đã khái quát, kiểm tra bằng chứng nguồn, rồi ghi quyết định kèm lý do.")
+    if not scene.get("proposal_store_configured"):
+        st.info("Cấu hình API_IMPROVEMENT_DB để mở kho proposal.")
+        return
+
+    status_labels = {"pending": "Chờ duyệt", "approved": "Đã duyệt", "rejected": "Đã từ chối"}
+    selected_status = st.selectbox("Lọc theo trạng thái", list(status_labels),
+                                   format_func=lambda value: status_labels[value], key="c5_status_filter")
+    listing = client.improvement_proposals(status=selected_status)
+    if not listing.ok:
+        st.warning(listing.error_message or "Chưa tải được danh sách proposal.")
+        return
+    rows = listing.data["proposals"]
+    if not rows:
+        st.info(f"Không có proposal ở trạng thái: {status_labels[selected_status].lower()}.")
+        return
+
+    left, right = st.columns([0.9, 1.6], gap="large")
+    with left:
+        st.markdown(f"**{len(rows)} proposal · {status_labels[selected_status]}**")
+        selected = st.selectbox(
+            "Chọn proposal",
+            [row["id"] for row in rows],
+            format_func=lambda value: next(
+                f"{row['intent']} · {row['id']}" for row in rows if row["id"] == value),
+            key=f"c5_proposal_{selected_status}",
+        )
+        summary = next(row for row in rows if row["id"] == selected)
+        st.write(summary.get("situation", ""))
+        st.caption(f"Tạo lúc: {summary.get('created_at', '—')}")
+    with right:
+        detail_result = client.improvement_proposal(selected)
+        if not detail_result.ok:
+            st.warning(detail_result.error_message or "Chưa đọc được proposal.")
+            return
+        item = detail_result.data["proposal"]
+        draft = item.get("draft", {})
+        st.markdown(f"### {item.get('intent', 'Proposal')} · `{item.get('id')}`")
+        st.caption(f"Trạng thái: **{status_labels.get(item.get('status'), item.get('status'))}** · {item.get('mechanism', '')}")
+        st.write(item.get("rationale", ""))
+
+        audit = {
+            "Extractor": draft.get("extractor_version") or "legacy/template",
+            "Model": draft.get("extraction_model") or "—",
+            "Prompt hash": draft.get("extraction_prompt_hash") or "—",
+        }
+        st.caption("Sinh nội dung · " + " · ".join(f"{key}: {value}" for key, value in audit.items()))
+        validation = draft.get("extraction_validation")
+        if validation:
+            st.write("Kiểm tra tự động:", validation.get("status", "unknown"))
+            st.json(validation.get("checks", validation))
+        usage = draft.get("extraction_usage")
+        if usage:
+            with st.expander("Chi phí và thời gian trích xuất"):
+                st.json(usage)
+
+        st.markdown("#### Nội dung mẫu")
+        if draft.get("customer_objection"):
+            st.caption("Băn khoăn của khách được rút ra từ hội thoại")
+            st.write(draft["customer_objection"])
+        if draft.get("effective_strategy"):
+            st.caption("Chiến lược được rút từ hành vi quan sát được")
+            st.write(draft["effective_strategy"])
+        customer, response = st.columns(2)
+        customer.markdown("**Khách có thể nói**")
+        customer.info(draft.get("customer_utterance_pattern") or "Chưa có mẫu câu.")
+        response.markdown("**Agent được gợi ý**")
+        response.success(draft.get("agent_response_pattern") or "Chưa có mẫu phản hồi.")
+        strategy, guardrails = st.columns(2)
+        with strategy:
+            with st.expander("Chiến lược đề xuất", expanded=True):
+                for step in draft.get("strategy", []):
+                    st.markdown(f"- {step}")
+        with guardrails:
+            with st.expander("Giới hạn an toàn", expanded=True):
+                for rule in draft.get("guardrails", []):
+                    st.markdown(f"- {rule}")
+
+        if draft.get("example_interaction"):
+            st.markdown("#### Hội thoại minh họa đã diễn đạt lại")
+            for turn in draft["example_interaction"]:
+                label = "Khách" if turn.get("role") == "customer" else "Agent"
+                st.write(f"**{label}:** {turn.get('content', '')}")
+            st.caption("Đây là diễn đạt lại, không phải trích dẫn nguyên văn.")
+        if draft.get("why_it_worked"):
+            st.markdown("#### Vì sao đáng tham khảo")
+            st.write(draft["why_it_worked"])
+
+        if draft.get("source_refs"):
+            with st.expander("Các lượt nguồn được trích dẫn"):
+                for ref in draft["source_refs"]:
+                    st.caption(f"{ref.get('scenario_id')} · {ref.get('call')} · lượt {ref.get('turn') or 'kết quả cuộc gọi'}")
+                    st.code(ref.get("evidence_ref", "—"), language=None)
+
+        st.markdown("#### Bằng chứng")
+        for event in item.get("feedback", []):
+            source = {"call_outcome": "Kết quả cuộc gọi", "auto_eval": "Evaluator tự động"}.get(
+                event.get("source_type"), event.get("source_type", "Feedback"))
+            with st.expander(f"{source} · {event.get('signal_name')} = {event.get('signal_value')}", expanded=True):
+                st.write(f"Run `{event.get('run_id')}` · scenario `{event.get('scenario_id')}` · call `{event.get('call')}` · turn `{event.get('turn') or 'toàn cuộc gọi'}`")
+                if event.get("payload"):
+                    st.json(event["payload"])
+                st.caption("Evidence ref")
+                st.code(event.get("evidence_ref", "—"), language=None)
+
+        for decision in item.get("review_decisions", []):
+            label = "Đã duyệt" if decision.get("decision") == "approve" else "Đã từ chối"
+            st.info(f"{label} · {decision.get('reviewer_id')} · {decision.get('created_at')}\n\nLý do: {decision.get('reason')}")
+
+        if item.get("status") == "pending":
+            st.markdown("#### Quyết định của người duyệt")
+            st.caption("Duyệt proposal chỉ ghi nhận exemplar được chấp thuận. Muốn agent dùng, cần đưa exemplar vào release và kích hoạt release.")
+            reviewer = st.text_input("Người duyệt (nhãn audit)", value=scene.get("default_reviewer", "operator"), key=f"c5_reviewer_{selected}")
+            reason = st.text_area("Lý do quyết định", placeholder="Ví dụ: Đã đối chiếu order.create và evaluator; nội dung an toàn.", key=f"c5_reason_{selected}")
+            approve_col, reject_col = st.columns(2)
+            approve = approve_col.button("Duyệt proposal", type="primary", icon=":material/check:", key=f"c5_approve_{selected}")
+            reject = reject_col.button("Từ chối proposal", icon=":material/close:", key=f"c5_reject_{selected}")
+            if approve or reject:
+                if not reviewer.strip() or not reason.strip():
+                    st.warning("Nhập người duyệt và lý do trước khi ghi quyết định.")
+                else:
+                    decision = "approve" if approve else "reject"
+                    result = client.review_proposal(selected, decision=decision,
+                                                    reviewer_id=reviewer.strip(), reason=reason.strip())
+                    if result.ok:
+                        label = "đã duyệt" if approve else "đã từ chối"
+                        st.session_state["c5_review_notice"] = f"Proposal {selected} {label} và đã ghi lý do vào audit trail."
+                        st.rerun()
+                    else:
+                        st.error(result.error_message or "Chưa ghi được quyết định.")
+        else:
+            st.caption("Proposal đã có quyết định; không thể ghi đè trạng thái.")
+
+
 def render(client, enabled=True):
     page_header("Hiệu quả & trình diễn", "Bằng chứng kiểm thử, dữ liệu vận hành và giả định kinh doanh — ba nguồn khác nhau.", "ĐO LƯỜNG & GIẢ ĐỊNH")
-    operations, evidence, impact, demo = st.tabs(["Vận hành", "Báo cáo BTC", "Tác động kinh doanh", "Kịch bản demo"])
+    operations, evidence, impact, demo, c5 = st.tabs(["V\u1eadn h\u00e0nh", "B\u00e1o c\u00e1o BTC", "T\u00e1c \u0111\u1ed9ng kinh doanh", "K\u1ecbch b\u1ea3n demo", "Proposal"])
     with operations:
         if enabled:
             _operations(client)
@@ -124,3 +309,5 @@ def render(client, enabled=True):
         _impact()
     with demo:
         _demo()
+    with c5:
+        _c5(client)

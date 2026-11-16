@@ -137,8 +137,12 @@ if EVAL_FIXTURES:
     )
     def evaluation_begin_scenario(
         scenario_id: Annotated[str, Field(description="Evaluation scenario identifier")],
+        customer: Annotated[
+            dict[str, Any] | None,
+            Field(description="Optional isolated synthetic customer identity for this scenario"),
+        ] = None,
     ) -> dict[str, Any]:
-        return FIXTURES.begin_scenario(scenario_id)
+        return FIXTURES.begin_scenario(scenario_id, customer)
 
     @mcp.tool(
         name="evaluation_seed_history",

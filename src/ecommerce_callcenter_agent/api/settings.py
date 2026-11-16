@@ -26,6 +26,8 @@ class Settings(BaseModel):
     model_config_path: Path = DEFAULT_CONFIG_PATH
     mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
     memory_db: Path | None = None
+    improvement_db: Path | None = None
+    c5_demo_enabled: bool = False
     chat_db: Path | None = None
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
@@ -44,18 +46,22 @@ class Settings(BaseModel):
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
 
-    @field_validator("memory_db", "chat_db", mode="before")
+    @field_validator("memory_db", "improvement_db", "chat_db", mode="before")
     @classmethod
     def optional_database_path(cls, value):
         return value.strip() or None if isinstance(value, str) else value
 
     @model_validator(mode="after")
-    def separate_chat_and_memory(self):
-        if (self.chat_db is not None and self.memory_db is not None
-                and (self.chat_db.resolve() == self.memory_db.resolve()
-                     or (self.chat_db.exists() and self.memory_db.exists()
-                         and self.chat_db.samefile(self.memory_db)))):
-            raise ValueError("Chat and memory require separate database files")
+    def separate_databases(self):
+        configured = [(name, path) for name, path in (
+            ("chat", self.chat_db), ("memory", self.memory_db),
+            ("improvement", self.improvement_db)) if path is not None]
+        for index, (left_name, left) in enumerate(configured):
+            for right_name, right in configured[index + 1:]:
+                same = left.resolve() == right.resolve() or (
+                    left.exists() and right.exists() and left.samefile(right))
+                if same:
+                    raise ValueError(f"{left_name} and {right_name} require separate database files")
         return self
 
     @field_validator("host", "model", "asr_model", "asr_device", "asr_compute_type",
@@ -112,6 +118,8 @@ class Settings(BaseModel):
             ("host", "API_HOST"), ("port", "API_PORT"), ("model", "API_MODEL"),
             ("model_config_path", "API_MODEL_CONFIG"), ("mcp_config_path", "API_MCP_CONFIG"),
             ("memory_db", "API_MEMORY_DB"),
+            ("improvement_db", "API_IMPROVEMENT_DB"),
+            ("c5_demo_enabled", "API_C5_DEMO_ENABLED"),
             ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
             ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
@@ -134,6 +142,8 @@ class Settings(BaseModel):
         for field, name in mapping:
             if name in env:
                 values[field] = converters.get(field, str)(env[name])
+        if "improvement_db" not in values and env.get("C5_DB_PATH"):
+            values["improvement_db"] = env["C5_DB_PATH"]
         if "API_CORS_ORIGINS" in env:
             values["cors_origins"] = env["API_CORS_ORIGINS"].split(",")
         return cls(**values)

@@ -36,6 +36,7 @@ logger = logging.getLogger("uvicorn.error")
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
+                 improvement_service=None,
                  turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
         self.graph = build_graph(self.checkpointer)
@@ -43,7 +44,10 @@ class AgentRuntime:
         # baseline condition, so it must be the default rather than a disabled special case.
         self.context = LLMContext(client=client, model=model, crm_client=crm_client,
                                   rag_client=rag_client, memory=memory,
-                                  policy_search=policy_search)
+                                  policy_search=policy_search,
+                                  improvement_service=improvement_service,
+                                  improvement_release_id=(improvement_service.release_id
+                                      if improvement_service is not None else None))
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._trust: dict[str, SessionTrust] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
@@ -135,6 +139,8 @@ class AgentRuntime:
 
     async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest,
                         fingerprint: str, *, continuation: bool = False) -> AgentResponse:
+
+        self.context.used_exemplar_ids.clear()
 
         config = {"configurable": {"thread_id": request.session_id}, "recursion_limit": 64}
         snapshot = await self.graph.aget_state(config)
@@ -254,7 +260,10 @@ class AgentRuntime:
                              crm_client=self.context.crm_client,
                              rag_client=self.context.rag_client,
                              memory=self.context.memory,
-                             policy_search=self.context.policy_search, trust=trust,
+                             policy_search=self.context.policy_search,
+                             improvement_service=self.context.improvement_service,
+                             improvement_release_id=self.context.improvement_release_id,
+                             trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                              owner_guard=lambda: self._owner_updates.get(
                                  request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
@@ -347,6 +356,7 @@ class AgentRuntime:
                     source="harness",
                 ),
             )
+        self.context.used_exemplar_ids[:] = context.used_exemplar_ids
         internal_response = response.model_dump(mode="json")
         if response.status == "completed":
             # Replay state is model-adjacent. Never checkpoint the restored customer view.

@@ -30,6 +30,7 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_call_learning_never_becomes_prior_call_credit(self):
         await self.runner().run(self.scenarios, self.trace)
+        self.assertFalse(self.trace.with_suffix(".improvement.jsonl").exists())
         rows = [json.loads(line) for line in self.trace.read_text(encoding="utf-8").splitlines()]
         rows_by_turn = {(row["call"], row["turn"]): row for row in rows}
         self.assertEqual(rows_by_turn[("call_1", 1)]["memory_writes"][0]["source"],

@@ -14,6 +14,12 @@ from ecommerce_callcenter_agent.audio.contracts import AudioResponse
 
 
 _SAFE_MESSAGES = {
+    "improvement_not_configured": "Backend chưa cấu hình kho proposal C5.",
+    "c5_demo_disabled": "Backend chưa bật chạy scene C5 demo.",
+    "c5_demo_running": "Một scene C5 demo đang chạy.",
+    "c5_demo_failed": "C5 demo chưa hoàn tất; xem artifact run trên backend.",
+    "proposal_not_found": "Không tìm thấy proposal.",
+    "proposal_review_conflict": "Proposal đã được xử lý ở nơi khác. Tải lại danh sách rồi thử lại.",
     "backend_unavailable": "Dịch vụ chưa sẵn sàng.",
     "chat_not_configured": "Backend chưa bật lưu hội thoại. Cấu hình API_CHAT_DB rồi khởi động lại backend.",
     "audio_pipeline_unavailable": "Xử lý âm thanh chưa khả dụng.",
@@ -206,6 +212,42 @@ class ApiClient:
 
     def close_conversation(self, conversation_id) -> ApiResult:
         return self._request("POST", f"/conversations/{self._id(conversation_id)}/close", json={})
+
+    def c5_demo_status(self) -> ApiResult:
+        result = self._request("GET", "/improvement/status")
+        if result.ok and (not isinstance(result.data.get("scene_turns"), list)
+                          or not isinstance(result.data.get("demo_enabled"), bool)):
+            return self._malformed(result.status_code)
+        return result
+
+    def run_c5_demo(self) -> ApiResult:
+        result = self._request("POST", "/improvement/c5-demo", json={})
+        if result.ok and (not isinstance(result.data.get("orders"), list)
+                          or not isinstance(result.data.get("proposal_ids"), list)
+                          or not isinstance(result.data.get("run_id"), str)):
+            return self._malformed(result.status_code)
+        return result
+
+    def improvement_proposals(self, *, status=None) -> ApiResult:
+        params = {"status": status} if status is not None else None
+        result = self._request("GET", "/improvement/proposals", params=params)
+        if result.ok and not isinstance(result.data.get("proposals"), list):
+            return self._malformed(result.status_code)
+        return result
+
+    def improvement_proposal(self, proposal_id) -> ApiResult:
+        result = self._request("GET", f"/improvement/proposals/{self._id(proposal_id)}")
+        if result.ok and not isinstance(result.data.get("proposal"), dict):
+            return self._malformed(result.status_code)
+        return result
+
+    def review_proposal(self, proposal_id, *, decision, reviewer_id, reason) -> ApiResult:
+        result = self._request("POST", f"/improvement/proposals/{self._id(proposal_id)}/review",
+                               json={"decision": decision, "reviewer_id": reviewer_id,
+                                     "reason": reason})
+        if result.ok and not isinstance(result.data.get("proposal"), dict):
+            return self._malformed(result.status_code)
+        return result
 
     def audio(self, data: bytes, filename: str, metadata: dict) -> ApiResult:
         result = self._request("POST", "/perception/audio",

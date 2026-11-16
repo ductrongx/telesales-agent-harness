@@ -39,6 +39,14 @@ class ApiSettingsTests(unittest.TestCase):
                  patch("ecommerce_callcenter_agent.api.settings.load_dotenv"):
                 self.assertEqual(Settings.from_env().chat_db, expected)
 
+    def test_improvement_database_is_optional_and_separate_from_customer_memory(self):
+        with patch.dict(os.environ, {"API_IMPROVEMENT_DB": "data/c5.sqlite3"}), \
+             patch("ecommerce_callcenter_agent.api.settings.load_dotenv"):
+            self.assertEqual(Settings.from_env().improvement_db, Path("data/c5.sqlite3"))
+        with self.assertRaises(ValidationError):
+            Settings(memory_db=Path("data/customer.sqlite3"),
+                     improvement_db=Path("data/../data/customer.sqlite3"))
+
     def test_rejects_unbounded_limits_invalid_bind_and_wildcard_origins(self):
         for field, value in (("agent_timeout", 0), ("audio_timeout", float("inf")),
                              ("upload_max_bytes", 0), ("json_max_bytes", -1),

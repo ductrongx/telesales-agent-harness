@@ -21,6 +21,7 @@ import re
 
 import json
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -102,6 +103,8 @@ class RunConfig:
     annotator: Any | None = None
     on_progress: Callable[[TurnProgress], None] | None = None
     crm_fixtures: bool = False
+    improvement_release: str = "baseline"
+    improvement_service: Any | None = None
 
 
 @dataclass
@@ -163,15 +166,22 @@ class ScenarioRunner:
                     raise FileExistsError(f"Refusing reused evaluation memory: {path}")
         report = RunReport(trace_path=Path(trace_path))
         self._audit_path = Path(trace_path).with_suffix(".annotations.jsonl")
-        with TraceWriter(trace_path) as writer, self._audit_path.open(
-                "w", encoding="utf-8") as audit, trace_path.with_suffix(
-                    ".raw.jsonl").open("w", encoding="utf-8") as raw,                 trace_path.with_suffix(".rejections.jsonl").open(
-                    "w", encoding="utf-8") as rejections,                 trace_path.with_suffix(".brief.jsonl").open(
-                    "w", encoding="utf-8") as briefs:
+        with ExitStack() as stack:
+            writer = stack.enter_context(TraceWriter(trace_path))
+            audit = stack.enter_context(self._audit_path.open("w", encoding="utf-8"))
+            raw = stack.enter_context(trace_path.with_suffix(".raw.jsonl").open("w", encoding="utf-8"))
+            rejections = stack.enter_context(
+                trace_path.with_suffix(".rejections.jsonl").open("w", encoding="utf-8"))
+            briefs = stack.enter_context(
+                trace_path.with_suffix(".brief.jsonl").open("w", encoding="utf-8"))
             self._audit = audit
             self._raw = raw
             self._rejections = rejections
             self._briefs = briefs
+            if self.config.improvement_service is not None:
+                self._improvement_path = trace_path.with_suffix(".improvement.jsonl")
+                self._improvement = stack.enter_context(
+                    self._improvement_path.open("w", encoding="utf-8"))
             for plan in plans:
                 await self._run_scenario(plan, writer, report)
                 report.scenarios += 1
@@ -183,14 +193,30 @@ class ScenarioRunner:
         self._customer_ref = None
         crm = self.config.crm_factory() if self.config.crm_factory else None
         if self.config.crm_fixtures:
-            await crm.begin_scenario(plan.scenario_id)
+            identities = {}
+            for call in plan.calls:
+                for key, value in call.identifiers.items():
+                    if key in {"zalo_id", "fb_id"}:
+                        prior = identities.setdefault(key, value)
+                        if prior != value:
+                            raise ValueError(
+                                f"{plan.scenario_id}: conflicting synthetic {key} values")
+            synthetic_customer = {
+                "customer_id": f"eval:{plan.scenario_id}",
+                "phone": plan.customer_phone,
+                "name": plan.customer_name or plan.scenario_id,
+                "honorific": plan.honorific or "bạn",
+                **identities,
+            }
+            await crm.begin_scenario(plan.scenario_id, synthetic_customer)
         services = self._services(plan)
         runtime = AgentRuntime(
             self.config.client_factory(),
             model=self.config.model,
             crm_client=crm,
             rag_client=self.config.rag_client_factory() if self.config.rag_client_factory else None,
-            memory=services, turn_timeout=self.config.turn_timeout)
+            memory=services, turn_timeout=self.config.turn_timeout,
+            improvement_service=self.config.improvement_service)
         try:
             for call in plan.calls:
                 entries = call.spec.get("seed_history")
@@ -400,6 +426,14 @@ class ScenarioRunner:
         row.questions = [item.model_dump(mode="json") for item in annotation.questions]
         row.claims = [item.model_dump(mode="json") for item in annotation.claims]
         row.facts_used = list(annotation.facts_used)
+        if self.config.improvement_service is not None:
+            self._improvement.write(json.dumps({
+                "run_id": self.run_id, "scenario_id": plan.scenario_id,
+                "call": call.call, "turn": index,
+                "release_id": runtime.context.improvement_release_id,
+                "exemplar_ids": list(runtime.context.used_exemplar_ids),
+            }, ensure_ascii=False, allow_nan=False) + "\n")
+            self._improvement.flush()
         # Keep classifier evidence separate: the BTC trace schema remains unchanged.
         self._audit.write(json.dumps({
             "scenario_id": plan.scenario_id, "call": call.call, "turn": index,

@@ -1,0 +1,11 @@
+﻿{
+  "purpose": "One synthetic C5 demo scene that previously created a confirmed COD order in an evaluation fixture.",
+  "scenario_id": "C5OK-007",
+  "source_material": [
+    "dataset/btc/catalog/products.json: SKU-XM-4L catalog identity and 2,990,000 VND list price",
+    "dataset/btc/catalog/promotions.json: COD-0 promotion validity on 2026-11-16",
+    "dataset/btc/schemas/tools.schema.json: order.create arguments and order result contract",
+    "runs/c5/c5-order-confirm-20261116-02/full.jsonl: C5OK-007 turn 2 created OD600001 in the local evaluation fixture"
+  ],
+  "identity": "Synthetic local evaluation identity; no production CRM customer or commerce order is used."
+}

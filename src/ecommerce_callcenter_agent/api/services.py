@@ -61,7 +61,8 @@ async def open_services(settings: Settings):
             store.migrate()
             memory = MemoryServices(store=store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
-                               memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout)
+                               memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
+                               improvement_service=_improvement_service(resources, settings))
         chat = None
         if settings.chat_db is not None:
             chat_store = resources.enter_context(ChatStore(settings.chat_db))
@@ -69,3 +70,13 @@ async def open_services(settings: Settings):
             chat_store.recover_interrupted()
             chat = ChatService(chat_store, runtime, memory=memory)
         yield Services(runtime=runtime, chat=chat, audio=audio)
+
+
+def _improvement_service(resources, settings):
+    if settings.improvement_db is None:
+        return None
+    from ecommerce_callcenter_agent.improvement.service import ImprovementService
+    from ecommerce_callcenter_agent.improvement.store import ImprovementStore
+
+    store = resources.enter_context(ImprovementStore(settings.improvement_db))
+    return ImprovementService(store)

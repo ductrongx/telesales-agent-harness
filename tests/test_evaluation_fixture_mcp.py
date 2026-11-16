@@ -1,5 +1,6 @@
 """End-to-end coverage for trusted evaluation-only CRM fixture setup."""
 import json
+import hashlib
 import os
 import unittest
 from pathlib import Path
@@ -17,6 +18,32 @@ def crm_customer(customer_id):
 
 
 class EvaluationFixtureMCPTests(unittest.IsolatedAsyncioTestCase):
+    async def test_synthetic_identity_uses_normal_lookup_and_is_scenario_isolated(self):
+        from ecommerce_callcenter_agent.identity.resolver import resolve_identity
+
+        seed_path = ROOT / "dataset/btc/catalog/crm_seed.json"
+        before = hashlib.sha256(seed_path.read_bytes()).hexdigest()
+        async with CommerceMCPClient.from_config(CONFIG, evaluation_mode=True) as mcp:
+            await mcp.begin_scenario("synthetic-A", {
+                "customer_id": "eval:synthetic-A", "phone": "0900005101",
+                "name": "Pilot A", "honorific": "anh", "zalo_id": "c5pilot-zalo-041",
+            })
+            resolved = await resolve_identity({"zalo_id": "c5pilot-zalo-041"}, None, mcp)
+            self.assertEqual((resolved.identity_status, resolved.customer_ref),
+                             ("resolved", "eval:synthetic-A"))
+            missing = await resolve_identity({"zalo_id": "unknown-synthetic"}, None, mcp)
+            self.assertEqual((missing.identity_status, missing.reason), ("not_found", "not_found"))
+
+            await mcp.begin_scenario("synthetic-B", {
+                "customer_id": "eval:synthetic-B", "phone": "0900005102",
+                "name": "Pilot B", "honorific": "chị", "fb_id": "c5pilot-fb-001",
+            })
+            leaked = await resolve_identity({"zalo_id": "c5pilot-zalo-041"}, None, mcp)
+            self.assertEqual((leaked.identity_status, leaked.reason), ("not_found", "not_found"))
+            resolved_b = await resolve_identity({"fb_id": "c5pilot-fb-001"}, None, mcp)
+            self.assertEqual(resolved_b.customer_ref, "eval:synthetic-B")
+        self.assertEqual(hashlib.sha256(seed_path.read_bytes()).hexdigest(), before)
+
     async def test_history_overlay_is_scenario_scoped_and_trusted(self):
         parent_env = os.environ.get("COMMERCE_EVAL_FIXTURES")
         client = CommerceMCPClient.from_config(CONFIG, evaluation_mode=True)
