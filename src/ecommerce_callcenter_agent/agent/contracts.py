@@ -1,4 +1,4 @@
-"""Validated internal payloads; see docs/communication_contract.md.
+"""Validated internal payloads; see docs/archive/communication_contract.md.
 
 Validation establishes structure, not PII safety or permission to execute tools.
 Those checks remain the responsibility of the runtime and guards.

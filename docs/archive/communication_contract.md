@@ -4,10 +4,10 @@
 
 Đây là đặc tả interface đang dùng, đối chiếu với code hiện tại. Khi có khác biệt giữa luồng đang chạy và kiến trúc đích, ghi rõ phạm vi; không mô tả evidence/verification như một phần của identity runtime.
 
-Thứ tự đối chiếu: yêu cầu và schema BTC → quy tắc nghiệp vụ → [architecture.md](architecture.md) và [workflow_agent.md](workflow_agent.md) → chi tiết interface trong tài liệu này.
+Thứ tự đối chiếu: yêu cầu và schema BTC → quy tắc nghiệp vụ → [architecture.md](architecture-v1.md) và [workflow_agent.md](workflow_agent.md) → chi tiết interface trong tài liệu này.
 
 
-- [AgentState và nguồn ghi](architecture.md#21-working-memory--state-và-checkpoint).
+- [AgentState và nguồn ghi](architecture-v1.md#21-working-memory--state-và-checkpoint).
 - [Workflow và plan contract](workflow_agent.md).
 - [Stack và ranh giới PII](technology_decisions.md).
 - [Tool BTC](../dataset/btc/schemas/tools.schema.json), [logic tool tham chiếu](../dataset/btc/eval/mock_tools.py).
@@ -52,7 +52,7 @@ flowchart TD
     OUTPUT --> OUT[Response]
 ```
 
-Bốn guards tập trung tại integration boundaries, không phải graph nodes hay LLM calls: Input Guard ở runtime admission kiểm request/schema/dedup và PII; Action Guard common harness wrapper kiểm owner/deadline tại mọi node entry (kể cả mandatory identity/retrieval) và tool/control validation; Result Guard wrapper sanitize node-returned messages/state patch trước checkpoint, cùng tool-boundary trace sanitize phục vụ cancellation; Output Guard runtime kiểm owner/epoch/version và final-text PII trước phát. Xem [bảng trách nhiệm](architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán). Identity lookup rules và tool visibility/trusted args vẫn giữ; backend result schema validation thuộc MCP client. Không có universal patch schema/field ownership enforcement, full claim verification, moderation, prompt-injection classifier hoặc business writing guards mới. Retrieval/handoff vẫn `not_configured`.
+Bốn guards tập trung tại integration boundaries, không phải graph nodes hay LLM calls: Input Guard ở runtime admission kiểm request/schema/dedup và PII; Action Guard common harness wrapper kiểm owner/deadline tại mọi node entry (kể cả mandatory identity/retrieval) và tool/control validation; Result Guard wrapper sanitize node-returned messages/state patch trước checkpoint, cùng tool-boundary trace sanitize phục vụ cancellation; Output Guard runtime kiểm owner/epoch/version và final-text PII trước phát. Xem [bảng trách nhiệm](architecture-v1.md#3-ranh-giới-an-toàn-và-tính-nhất-quán). Identity lookup rules và tool visibility/trusted args vẫn giữ; backend result schema validation thuộc MCP client. Không có universal patch schema/field ownership enforcement, full claim verification, moderation, prompt-injection classifier hoặc business writing guards mới. Retrieval/handoff vẫn `not_configured`.
 Raw tên/SĐT/địa chỉ chỉ nằm ở adapter/vùng nội bộ được phân quyền. Token map không nằm trong prompt, messages model, trace hoặc public response. Ví dụ token `[[PHONE_1]]` là quy ước biểu diễn opaque, không phải chuỗi để tool tra CRM trực tiếp. Resolver/executor khôi phục raw value chỉ ở biên được phép. Perception dựa trên model phải nhận text đã token hóa, không được gọi provider ngoài bằng message nguyên bản.
 
 Code không serialize toàn bộ request/state/CRM vào prompt. Kết quả tool là dữ liệu, không có quyền thay system policy. Nhân viên đã nhận phiên: không chạy perception/LLM; chuyển lượt theo owner. Kiểm lại owner/version trước tool ghi và trước khi phát phản hồi; output AI hết quyền không được gửi.

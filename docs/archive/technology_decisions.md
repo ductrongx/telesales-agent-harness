@@ -1,6 +1,6 @@
 # Quyết định công nghệ
 
-> **Thiết kế mục tiêu, chưa phải hiện trạng triển khai.** Ưu tiên M1 đầy đủ: tiếp nối xuyên phiên/đa kênh, tool đúng nghiệp vụ, ASR local, đánh giá có baseline và cải tiến có người duyệt. Xem [kiến trúc](architecture.md) và [workflow agent](workflow_agent.md).
+> **Thiết kế mục tiêu, chưa phải hiện trạng triển khai.** Ưu tiên M1 đầy đủ: tiếp nối xuyên phiên/đa kênh, tool đúng nghiệp vụ, ASR local, đánh giá có baseline và cải tiến có người duyệt. Xem [kiến trúc](architecture-v1.md) và [workflow agent](workflow_agent.md).
 
 ## 1. Cơ sở quyết định
 

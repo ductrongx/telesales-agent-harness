@@ -45,7 +45,7 @@ flowchart TD
     OUTPUT --> END["AgentResponse / END lượt"]
 ```
 
-**Guard integration:** các guards là runtime/harness boundary logic, không phải graph nodes và không thêm LLM. Input guard kiểm request/admission/schema/dedup và PII trước graph; Action guard là common execution wrapper cho mọi node entry, gồm mandatory identity/retrieval, deadline và tool/control validation trước dispatch; Result guard sanitize node messages/state patch trước checkpoint và sanitized tool-boundary trace để phục vụ cancellation; Output guard kiểm owner/epoch/version runtime và PII final text trước khi gửi. Chi tiết responsibility/integration và giới hạn tại [architecture §3](architecture.md#3-ranh-giới-an-toàn-và-tính-nhất-quán).
+**Guard integration:** các guards là runtime/harness boundary logic, không phải graph nodes và không thêm LLM. Input guard kiểm request/admission/schema/dedup và PII trước graph; Action guard là common execution wrapper cho mọi node entry, gồm mandatory identity/retrieval, deadline và tool/control validation trước dispatch; Result guard sanitize node messages/state patch trước checkpoint và sanitized tool-boundary trace để phục vụ cancellation; Output guard kiểm owner/epoch/version runtime và PII final text trước khi gửi. Chi tiết responsibility/integration và giới hạn tại [architecture §3](architecture-v1.md#3-ranh-giới-an-toàn-và-tính-nhất-quán).
 
 Identity lookup conditions, tool visibility và trusted arguments hiện có vẫn là business/tool boundaries; MCP client giữ backend tool-result schema validation. Không có universal strict state-patch schema/field ownership enforcement, full claim verification, moderation hoặc prompt-injection classifier. Host bind định danh cho tool riêng tư; handoff tạo ticket qua MCP, không tự đổi owner.
 
@@ -141,7 +141,7 @@ sequenceDiagram
 - **Chờ khách:** kết thúc lượt, giữ state; message tiếp theo tiếp nối cùng phiên. Timeout chat 30 phút là cấu hình đóng phiên đề xuất, không coi im lặng là từ chối.
 - **Khép phiên:** vào `S6` để chốt lời cuối và outcome; khi harness xác nhận đóng phiên (hoàn tất trao đổi, khách kết thúc hoặc timeout), LLM tóm tắt hội thoại hai phía, tool results và việc còn lại. Code kiểm nguồn/PII rồi gọi mcp-memory lưu Episodic theo phiên. S6 đang chuẩn bị khép phiên chưa đồng nghĩa đã đóng; ticket queued/nhân viên nhận cũng chưa phải đóng phiên. Lịch sử mua vẫn được giữ để hỗ trợ hậu mãi.
 
-Workflow quy định vòng đời và ranh giới cập nhật; schema lưu trữ, transaction và API Profile/Episodic chi tiết vẫn chưa chốt tại [architecture](architecture.md). Việc tóm tắt khi đóng phiên là tác vụ lifecycle riêng, không phải planner LLM thứ hai trong tool loop.
+Workflow quy định vòng đời và ranh giới cập nhật; schema lưu trữ, transaction và API Profile/Episodic chi tiết vẫn chưa chốt tại [architecture](architecture-v1.md). Việc tóm tắt khi đóng phiên là tác vụ lifecycle riêng, không phải planner LLM thứ hai trong tool loop.
 
 ## 5. Chính sách ghi nhớ mục tiêu — chưa có memory write tools
 

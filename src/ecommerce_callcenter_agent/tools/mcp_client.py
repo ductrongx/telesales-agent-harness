@@ -102,7 +102,7 @@ class ToolResult:
 
         Carries argument **names** only. An argument value may be a phone number, so values never
         enter a span; the payload is excluded for the same reason. This is deliberately a plain
-        dict rather than an external tracing client: `docs/technology_decisions.md` lists Langfuse
+        dict rather than an external tracing client: `docs/archive/technology_decisions.md` lists Langfuse
         under "Chưa cần", so the data is produced here and the sink stays the caller's decision.
         """
         return {
