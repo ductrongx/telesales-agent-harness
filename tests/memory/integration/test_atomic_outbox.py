@@ -202,9 +202,12 @@ class AtomicOutboxTests(EnqueueTestCase):
 
     def test_replay_preserves_ledger_status_instead_of_inventing_success(self):
         self.write()
+        # Matched by prefix rather than by a literal "...|0": the trailing part is now
+        # the candidate's content-addressed id, not its position in the turn, because a
+        # positional id pointed at a different payload whenever entity order changed.
         self.store.connection.execute(
             "UPDATE operation_ledger SET commit_status='unknown' "
-            "WHERE operation_id='sess-1|t1|0'")
+            "WHERE operation_id LIKE 'sess-1|t1|%'")
         result = self.write()
         self.assertFalse(result.outcomes[0].committed)
         self.assertEqual(result.outcomes[0].receipt.commit_status, 'unknown')

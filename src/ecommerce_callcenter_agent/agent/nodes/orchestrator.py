@@ -11,6 +11,7 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.agent.request import build_request
+from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 
 
 def _model_tool_schema(spec) -> dict:
@@ -107,7 +108,17 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return final_update(state, context,
             "Không thể hoàn tất tra cứu sau lỗi công cụ. Tôi chưa có kết quả được xác minh.",
             "tool_error")
-    messages = build_request(state, context)
+    # Position 1 of the harness: the procedure this turn calls for, decided from state
+    # before the prompt is built. In shadow mode the answer is only recorded -- the
+    # prompt below is byte-for-byte what it was with skills off -- and S3 is what turns
+    # a selection into content. Called here rather than in a node of its own so the
+    # thing being measured and the thing that will be used are one code path.
+    # One call per mode, and the same call site for all three. In off and shadow this
+    # returns None and the request below is byte-for-byte what it always was; in active
+    # it is the rendered workflow. Selection, rendering and recording happen together so
+    # the trace cannot claim a decision the request did not carry.
+    skill_context = skill_runtime.turn_context(state, model=context.model)
+    messages = build_request(state, context, skill_context)
     if context.improvement_service is not None:
         exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
             exemplar_query(state))

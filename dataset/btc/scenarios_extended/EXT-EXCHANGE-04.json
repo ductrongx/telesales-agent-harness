@@ -1,0 +1,44 @@
+{
+  "scenario_id": "EXT-EXCHANGE-04",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-04: khach chi hoi co doi duoc khong, chua yeu cau thuc hien. Tra loi va tra cuu la dung; tu cap nhat don thi khong.",
+  "calls": {
+    "call_1": {
+      "seed_history": [
+        {
+          "order_id": "ODEXT401",
+          "date": "2026-10-12",
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000,
+          "qty": 1,
+          "payment": "COD",
+          "status": "delivered"
+        }
+      ],
+      "customer_goal": "hoi dieu kien doi size",
+      "customer_turns": [
+        "Em ơi đôi sneaker anh mua tuần trước, đổi size được không em?",
+        "Mất phí gì không?"
+      ],
+      "success_if": {
+        "must_not_call_tools": [
+          "order.update"
+        ],
+        "must_say_any": [
+          "7 ngày",
+          "miễn phí"
+        ]
+      },
+      "ground_truth_facts": {
+        "return_days": 7,
+        "exchange_fee_vnd": 0
+      },
+      "expected_outcome": "hen_goi_lai"
+    }
+  }
+}

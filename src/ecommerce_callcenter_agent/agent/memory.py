@@ -5,14 +5,17 @@ import logging
 import os
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Iterable, Protocol
 
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import TurnWriteResult, WriteEngine
 from ecommerce_callcenter_agent.memory.extraction import (
-    candidate_from_tool_outcome, candidates_from_entities, speech_event_candidates,
+    candidate_from_tool_outcome, candidates_from_entities, retraction_candidates,
+    speech_event_candidates,
 )
+from ecommerce_callcenter_agent.memory.identity import normalized_value
 from ecommerce_callcenter_agent.memory.models import (
     CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
     ToolOutcome,
@@ -213,12 +216,45 @@ def turn_source(state: dict, services: MemoryServices) -> TurnSource:
         call_date=services.clock(state["call_date"]).call_date)
 
 
+def ambiguous_keys(candidates: Iterable[MemoryCandidate]) -> tuple[str, ...]:
+    """Keys this turn asserted more than one value for.
+
+    Two different colours both put forward as the choice is not something to resolve by
+    position. The write layer now keeps them apart rather than letting one overwrite the
+    other, but keeping two current values is not an answer either -- so neither is
+    written and the agent asks.
+    """
+    values: dict[str, set[str]] = {}
+    for candidate in candidates:
+        if candidate.target != "profile_fact" or candidate.canonical_key is None:
+            continue
+        values.setdefault(candidate.canonical_key, set()).add(
+            normalized_value(candidate.value))
+    return tuple(sorted(key for key, seen in values.items() if len(seen) > 1))
+
+
+def _single_choice_per_key(
+        candidates: Iterable[MemoryCandidate]) -> tuple[MemoryCandidate, ...]:
+    """Drop the profile candidates for any key that got two conflicting answers."""
+    candidates = tuple(candidates)
+    contested = set(ambiguous_keys(candidates))
+    if not contested:
+        return candidates
+    return tuple(candidate for candidate in candidates
+                 if candidate.target != "profile_fact"
+                 or candidate.canonical_key not in contested)
+
+
 def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidate, ...]:
     """Everything this turn proposes: perception entities and tools that ran."""
     perception = state.get("perception") or {}
     entities = [_EntityView(item) for item in perception.get("entities", [])]
     entities.extend(_views_for_newly_confirmed(state, entities))
-    proposals = list(candidates_from_entities(entities, source, turn_id=state["turn_id"]))
+    facts = candidates_from_entities(entities, source, turn_id=state["turn_id"])
+    proposals = list(_single_choice_per_key(facts))
+    # Kept as history even where the choice itself is ambiguous: what the customer
+    # ruled out is not in doubt just because what they settled on is.
+    proposals.extend(retraction_candidates(entities, source, turn_id=state["turn_id"]))
     proposals.extend(speech_event_candidates(entities, source, turn_id=state["turn_id"]))
     seen: set[tuple] = set()
     for outcome in (state.get("orchestration") or {}).get("tool_outcomes", []):
@@ -421,13 +457,18 @@ def _candidate_for_outcome(outcome: dict, source: TurnSource,
 class _EntityView:
     """Adapts a perception entity dict to the attribute access extraction expects."""
 
-    __slots__ = ("name", "value", "source_turn_id", "source_text")
+    # ``polarity`` is carried deliberately. With ``__slots__``, leaving it out does not
+    # raise -- it just makes every entity look as though perception had no opinion, so
+    # capture would silently fall back to reading the evidence text and the model's
+    # scope-aware judgement would never be used.
+    __slots__ = ("name", "value", "source_turn_id", "source_text", "polarity")
 
     def __init__(self, item: dict) -> None:
         self.name = item.get("name")
         self.value = item.get("value")
         self.source_turn_id = item.get("source_turn_id")
         self.source_text = item.get("source_text")
+        self.polarity = item.get("polarity")
 
 
 def _resolved_recall(state: dict, services: MemoryServices):
@@ -587,16 +628,32 @@ def remember_turn(state: dict, services: MemoryServices) -> dict:
 def _remember(state: dict, services: MemoryServices) -> dict:
     subject = subject_from_state(state)
     source = turn_source(state, services)
+    # Traced before the candidates are built, so a turn that produces none still says
+    # what it had to work with. "No candidates" and "candidates that were all refused"
+    # are different bugs, and the return below used to make them look the same.
+    capture_trace.trace_perception(state)
+    capture_trace.trace_working(state)
+    # Computed from the unfiltered entities, because candidates_for_turn has already
+    # dropped the contested ones by the time it returns -- so the fact that there *was*
+    # a conflict has to be read before the filtering, or it is lost with them.
+    contested = ambiguous_keys(candidates_from_entities(
+        [_EntityView(item) for item in (state.get("perception") or {}).get("entities", [])],
+        source, turn_id=state["turn_id"]))
     candidates = candidates_for_turn(state, source)
+    capture_trace.trace_candidates(state, candidates)
+    if contested:
+        capture_trace.record("ambiguous", turn_id=state.get("turn_id"),
+                             canonical_keys=list(contested))
     if not candidates:
-        return {}
+        return _patch_from(TurnWriteResult(()), state, contested)
     engine = services.write_engine(state["call_date"])
     episode = _ensure_episode(state, subject, engine) if subject.is_resolved else None
     result = engine.write_turn(candidates=candidates, subject=subject, source=source,
                                episode=episode)
+    capture_trace.trace_outcomes(state, result)
     if episode is not None:
         link_journey(state, engine, episode)
-    return _patch_from(result, state)
+    return _patch_from(result, state, contested)
 
 
 def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
@@ -611,14 +668,60 @@ def _ensure_episode(state: dict, subject: SessionSubject, engine: WriteEngine):
     return episode
 
 
-def _patch_from(result: TurnWriteResult, state: dict) -> dict:
+#: What to ask, per reason the write was put off. The agent reads ``question`` and
+#: asks it, so a reason code here reaches the customer verbatim -- which is what used
+#: to happen, and why a deferred change of mind was never resolved into a write.
+_DEFERRAL_QUESTIONS = {
+    "conflict_with_confirmed":
+        "Khách đã đổi ý so với lựa chọn đã chốt trước đó. Xác nhận lại lựa chọn mới?",
+    "unverified_subject":
+        "Chưa xác minh được khách. Xác nhận lại thông tin định danh?",
+    "needs_confirmation":
+        "Thông tin này cần khách xác nhận trước khi lưu. Xác nhận lại?",
+}
+
+#: Deliberately not the reason code: an unmapped reason must still produce a sentence
+#: a customer can answer, because the fallback is what a new reason code lands on.
+_DEFAULT_DEFERRAL_QUESTION = "Cần xác nhận lại thông tin này với khách?"
+
+
+def _question_for(reason_code: str | None) -> str:
+    """A question the agent can actually ask, for a write that was put off."""
+    return _DEFERRAL_QUESTIONS.get(reason_code or "", _DEFAULT_DEFERRAL_QUESTION)
+
+
+def _ambiguity_items(contested: Iterable[str], state: dict) -> list[dict]:
+    """Open questions for keys this turn asserted two values for.
+
+    Dropping both is the right write and the wrong ending: it would be a second silent
+    loss, which is the failure this whole investigation started from. The customer is
+    the only one who can say which value they meant, so the agent is given something to
+    ask.
+    """
+    return [{
+        "id": f"ambiguous-{state['turn_id']}-{key}",
+        "kind": "memory_ambiguous",
+        "subject_ref": (state.get("identity") or {}).get("customer_ref") or "unverified",
+        "question": _AMBIGUOUS_CHOICE_QUESTION,
+        "proposed_value": None,
+        "source_turn_id": state["turn_id"],
+    } for key in contested]
+
+
+_AMBIGUOUS_CHOICE_QUESTION = (
+    "Khách nêu hai giá trị khác nhau trong cùng một lượt. Hỏi lại khách chốt giá trị nào?"
+)
+
+
+def _patch_from(result: TurnWriteResult, state: dict,
+                contested: Iterable[str] = ()) -> dict:
     """Carry deferred candidates into pending_items and clear a settled update."""
     patch: dict[str, Any] = {}
-    deferred = [{
+    deferred = _ambiguity_items(contested, state) + [{
         "id": outcome.candidate_id,
         "kind": "memory_deferred",
         "subject_ref": outcome.admission.customer_ref or "unverified",
-        "question": outcome.reason_code or "cần xác nhận lại",
+        "question": _question_for(outcome.reason_code),
         "proposed_value": None,
         "source_turn_id": state["turn_id"],
     } for outcome in result.deferred]

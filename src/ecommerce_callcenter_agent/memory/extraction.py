@@ -6,6 +6,10 @@ import json
 from typing import Any, Iterable
 
 from ecommerce_callcenter_agent.memory import keys
+from ecommerce_callcenter_agent.memory.identity import candidate_identity
+from ecommerce_callcenter_agent.memory.polarity import (
+    ASSERT, INQUIRE, RETRACT, is_choice, polarity_for,
+)
 from ecommerce_callcenter_agent.memory.models import (
     ConfirmationStatus, EventKind, MemoryCandidate, Provenance, ToolOutcome,
 )
@@ -30,10 +34,39 @@ _SPEECH_EVENTS: dict[str, EventKind] = {
 }
 
 
+def entity_polarity(entity: Any) -> str:
+    """How this entity's value was meant, preferring what perception decided.
+
+    Perception sees the sentence and can tell which phrase a negation governs, so its
+    own judgement wins where it made one. The text fallback reads the entity's evidence
+    slice -- the span quoted for *this* value -- and exists because the field is
+    optional: an older or terser perception result must not silently make every
+    rejection a choice again.
+    """
+    stated = getattr(entity, "polarity", None)
+    if stated in (ASSERT, RETRACT, INQUIRE):
+        return stated
+    return polarity_for(getattr(entity, "source_text", None))
+
+
 def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
                              turn_id: str) -> tuple[MemoryCandidate, ...]:
-    """Map this turn's perception entities to profile candidates."""
+    """Map this turn's asserted perception entities to profile candidates.
+
+    A rejected or questioned value is skipped here rather than filtered later, because
+    a profile candidate *is* an assertion that this is the customer's choice. The
+    rejection is not discarded: :func:`retraction_candidates` keeps it as episode
+    history, where "khong lay mau den nua" is useful and harmless.
+    """
     proposals: list[MemoryCandidate] = []
+    # Identical proposals are one proposal. A customer who says the same colour twice in
+    # a turn has made one choice, and emitting it twice would inflate the turn's
+    # operation count with a write the engine then has to recognise as a replay.
+    seen: set[str] = set()
+    # What this turn rejected, per key. Carried onto the asserting candidate so the
+    # reconciler can tell an explicit change of mind from a passing mention: the first
+    # may overwrite a confirmed value, the second may not.
+    retracted = _retracted_by_key(entities, turn_id=turn_id)
     for entity in entities:
         name = getattr(entity, "name", None)
         if name is None or getattr(entity, "source_turn_id", None) != turn_id:
@@ -43,15 +76,108 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
         spec = keys.spec_for_entity(name)
         if spec is None:
             continue
+        # Only a rejection is blocked here. A questioned value is still an observation
+        # of what the customer wants -- in this domain they routinely state a
+        # requirement as a question ("phong 35m2 thi dung may nao?", "con size 39 mau
+        # den khong?") -- and dropping those discarded 13 of 31 entities on the official
+        # scenarios, which showed up as carry-over collapsing and the agent re-asking
+        # what it had thrown away. It is admitted as `stated`, so it still cannot
+        # confirm anything or overwrite a confirmed value; that gate is elsewhere.
+        if entity_polarity(entity) == RETRACT:
+            continue
+        value = getattr(entity, "value", None)
+        identity = candidate_identity(
+            session_ref=source.business_session_ref, turn_ref=turn_id,
+            target="profile_fact", canonical_key=spec.canonical_key, value=value)
+        if identity in seen:
+            continue
+        seen.add(identity)
         proposals.append(MemoryCandidate(
-            candidate_id=f"cand-{turn_id}-{spec.canonical_key}",
+            # Includes the value, because a turn can offer two values for one key --
+            # "khong lay mau den nua, cho anh mau trang" -- and keying on the canonical
+            # key alone gave both the same id, so the second silently overwrote the
+            # first and the rejected colour became current.
+            candidate_id=identity,
             target="profile_fact",
             canonical_key=spec.canonical_key,
-            value=getattr(entity, "value", None),
+            value=value,
             proposed_confirmation=ConfirmationStatus.STATED,
             provenance=source.speech(getattr(entity, "source_text", None)),
             times=source.times(),
-            actor_kind="customer"))
+            actor_kind="customer",
+            payload={"retracts": retracted.get(spec.canonical_key, [])}))
+    return tuple(proposals)
+
+
+def _retracted_by_key(entities: Iterable[Any], *, turn_id: str) -> dict[str, list[Any]]:
+    """Values this turn refused, grouped by the key they belong to."""
+    rejected: dict[str, list[Any]] = {}
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if name is None or getattr(entity, "source_turn_id", None) != turn_id:
+            continue
+        if entity_polarity(entity) != RETRACT:
+            continue
+        spec = keys.spec_for_entity(name)
+        if spec is None:
+            continue
+        rejected.setdefault(spec.canonical_key, []).append(getattr(entity, "value", None))
+    return rejected
+
+
+def retraction_candidates(entities: Iterable[Any], source: TurnSource, *,
+                          turn_id: str) -> tuple[MemoryCandidate, ...]:
+    """Keep what the customer ruled out, as history rather than as a fact.
+
+    "Khong lay mau den nua" is worth remembering -- it is why the choice changed, and
+    an agent that offers black again on the next call has forgotten something the
+    customer said. What it must never become is ``need.color = den``, which is what
+    happened when every mentioned value was treated as a choice.
+
+    An episode event, so it is sourced, ordered and bounded by the call, and carries no
+    claim about what the customer currently wants.
+    """
+    proposals: list[MemoryCandidate] = []
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if name is None or getattr(entity, "source_turn_id", None) != turn_id:
+            continue
+        if entity_polarity(entity) != RETRACT:
+            continue
+        spec = keys.spec_for_entity(name)
+        if spec is None:
+            continue
+        value = getattr(entity, "value", None)
+        text = getattr(entity, "source_text", None)
+        proposals.append(candidate_from_speech_event(
+            # An existing kind, not a new one: the schema constrains this column, and
+            # "the customer moved off this value" is what preference_changed means.
+            kind=EventKind.PREFERENCE_CHANGED, text=text, source=source,
+            turn_id=turn_id,
+            payload={"canonical_key": spec.canonical_key, "rejected_value": value}))
+    return tuple(proposals)
+
+
+def speech_event_candidates(entities: Iterable[Any], source: TurnSource, *,
+                            turn_id: str) -> tuple[MemoryCandidate, ...]:
+    """Capture sourced customer events without putting an LLM on the write path.
+
+    Profile facts and episodic events intentionally remain separate candidates: an
+    objection can be useful history even where its structured fact is later deferred.
+    """
+    proposals: list[MemoryCandidate] = []
+    for entity in entities:
+        name = getattr(entity, "name", None)
+        if (name not in _SPEECH_EVENTS
+                or getattr(entity, "source_turn_id", None) != turn_id):
+            continue
+        value = getattr(entity, "value", None)
+        text = getattr(entity, "source_text", None) or (str(value) if value is not None else None)
+        payload = ({"statement": str(value)} if name == "objection" and value is not None
+                   else {"callback_at": value} if name == "callback_at" else {})
+        proposals.append(candidate_from_speech_event(
+            kind=_SPEECH_EVENTS[name], text=text, source=source, turn_id=turn_id,
+            payload=payload))
     return tuple(proposals)
 
 

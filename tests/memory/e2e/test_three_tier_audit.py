@@ -149,7 +149,11 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         state = await runtime.session_state("call-a")
         working = working_projection(state)
         self.assertEqual(working["current_product"], SKU)
-        self.assertEqual(working["confirmed"]["color"], "trắng")
+        # The canonical code, not the spoken word. "color" is a closed vocabulary --
+        # COLORS is {den, trang, xam, navy, be}, the official scenarios score
+        # "color": "den", and the catalog names variants SKU-SN-CAS-39-TRANG. A value
+        # stored with its diacritics would match none of those.
+        self.assertEqual(working["confirmed"]["color"], "trang")
         self.assertEqual(working["cart"], [{"sku": SKU, "qty": 1}])
         self.assertEqual(quote_status(state), ("valid", None))
         self.assertEqual(working["quote"]["prices"], {SKU: PRICE})
@@ -161,7 +165,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         await self._call_a()
         facts = {f.btc_export_key: f for f in
                  self.services.recall_engine(CALL_A).profile_view(CUSTOMER).facts}
-        self.assertEqual(facts["color"].value, "trắng")
+        self.assertEqual(facts["color"].value, "trang")
         self.assertEqual(str(facts["color"].confirmation_status), "confirmed")
 
     async def test_the_lookup_becomes_an_episode_event_without_its_price(self):
@@ -197,7 +201,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
 
         profile = (await runtime_b.session_state("call-b"))["retrieval_context"]["profile"]
         self.assertEqual(profile["customer_ref"], CUSTOMER)
-        self.assertEqual(profile["data"]["color"]["value"], "trắng")
+        self.assertEqual(profile["data"]["color"]["value"], "trang")
         self.assertEqual(profile["data"]["color"]["confirmation"], "confirmed")
         self.assertIn("color", profile["must_not_ask"])
 

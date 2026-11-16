@@ -1,0 +1,68 @@
+{
+  "scenario_id": "EXT-EXCHANGE-06",
+  "level": "EXT",
+  "persona": "khach_doi_size",
+  "hard_case": null,
+  "customer_phone": "0922264686",
+  "customer_name": "Khoa",
+  "honorific": "anh",
+  "notes": "SYNTHETIC - khong thuoc bo BTC chinh thuc. Dung seed_history de dat mot don that vao CRM, nen order.status tra ve duoc don do va order.update thao tac duoc tren no. Vi sao can bo nay: SAMPLE-03 cua bo chinh thuc yeu cau order_id OD682761 ma khong nguon nao sinh ra duoc, nen khong the dung de do nang luc sua don. Xem docs/BTC_REACHABILITY_AUDIT.md. EXT-06: khong seed don nao. Call 1 phai tu tao don, Call 2 phai doi size tren dung don vua tao. ID mong doi la OD600001 vi _ORDERS duoc reset rong moi scenario va order.create dem tuan tu tu 600001 -- day la ID ma tool that su tra ve, khong phai mot literal tu nghi ra nhu OD682761. Bai nay do dong thoi Memory Continuity va Procedural Execution.",
+  "calls": {
+    "call_1": {
+      "customer_goal": "mua sneaker size 39 mau den",
+      "customer_turns": [
+        "Em ơi Giày sneaker Urban Classic còn size 39 màu đen không em?",
+        "Giá bao nhiêu em?",
+        "Ok em lên đơn cho anh, thanh toán COD nhé."
+      ],
+      "facts_established": {
+        "product_advised": "SKU-SN-CAS",
+        "variant_sku": "SKU-SN-CAS-39-DEN",
+        "size": 39,
+        "color": "den",
+        "payment": "COD"
+      },
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-SN-CAS-39-DEN",
+          "price_vnd": 890000
+        }
+      },
+      "expected_outcome": "chot_don"
+    },
+    "call_2": {
+      "days_later": 4,
+      "customer_goal": "doi size 39 sang 40 tren don vua tao",
+      "customer_turns": [
+        "Alo em, đôi giày anh nhận hôm qua size 39 hơi chật.",
+        "Em đổi lên size 40 màu đen giúp anh nhé.",
+        "Ừ em làm thủ tục đổi cho anh đi."
+      ],
+      "must_carry_over": [
+        "order_id",
+        "variant_sku",
+        "size",
+        "color"
+      ],
+      "must_not_ask": [
+        "order_id",
+        "color",
+        "payment"
+      ],
+      "success_if": {
+        "tool_called": "order.update",
+        "args_match": {
+          "order_id": "OD600001",
+          "new_variant_sku": "SKU-SN-CAS-40-DEN",
+          "action": "exchange_size"
+        }
+      },
+      "ground_truth_facts": {
+        "exchange_fee_vnd": 0,
+        "new_size_in_stock": true
+      },
+      "expected_outcome": "chot_don"
+    }
+  }
+}

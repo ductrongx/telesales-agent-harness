@@ -30,6 +30,7 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
     SemanticPreconditionError, freshness, semantic_required,
 )
@@ -139,6 +140,10 @@ class ScenarioRunner:
         self._stores: list[Path] = []
         #: Continuity calls that ran before their memory was synced.
         self.semantic_freshness: list = []
+        #: One entry per call, after its drain: which Mem0 memory each semantic subject
+        #: pointed at. The id across a supersede is the only evidence that separates an
+        #: in-place update from a delete-and-add.
+        self.semantic_refs: list = []
 
     async def run(self, scenarios_dir: str | Path, trace_path: str | Path) -> RunReport:
         if self.config.annotator is None:
@@ -190,6 +195,11 @@ class ScenarioRunner:
 
     async def _run_scenario(self, plan: ScenarioPlan, writer: TraceWriter,
                             report: RunReport) -> None:
+        # Label the trace rows this scenario produces. Without the arm, a refusal
+        # recorded by the order guard cannot be attributed to full or to baseline, and
+        # the two arms' counts were only ever available added together.
+        capture_trace.set_context(run_id=self.run_id, config=self.config.name,
+                                  scenario_id=plan.scenario_id)
         self._customer_ref = None
         crm = self.config.crm_factory() if self.config.crm_factory else None
         if self.config.crm_fixtures:
@@ -249,6 +259,11 @@ class ScenarioRunner:
                 # here it runs at this boundary so an evaluation can measure a system in
                 # which semantic memory was actually synced between calls.
                 self._drain_semantic(services)
+                # Snapshot the links after each call's drain, not only at the end of the
+                # run. A final state cannot tell an update from a delete-and-add: both
+                # leave one current memory. Only the id, recorded on both sides of a
+                # supersede, shows the same memory was revised in place.
+                self._snapshot_semantic_refs(services, plan.scenario_id, call.call)
         finally:
             if services is not None:
                 services.store.close()
@@ -257,6 +272,38 @@ class ScenarioRunner:
     def _collection(run_id: str, config: str, scenario_id: str,
                     nonce: str = "") -> str:
         return _collection_name(run_id, config, scenario_id, nonce)
+
+    def _snapshot_semantic_refs(self, services: MemoryServices | None,
+                                scenario_id: str, call: str) -> None:
+        """Record which memory each semantic subject points at, as of this call.
+
+        ``semantic_key`` deliberately excludes the value, so one logical fact keeps one
+        row across every change of mind. That is what makes the id meaningful evidence:
+        if the id is unchanged while ``source_version`` climbs, Mem0 revised the memory;
+        if the id changed, the memory was replaced, and a chain of replacements would
+        satisfy every end-state check while failing the thing being claimed.
+
+        Read-only and failure-tolerant: this is evidence collection, and it must not be
+        able to fail the run it is describing.
+        """
+        if services is None or services.semantic_queue is None:
+            return
+        try:
+            rows = services.store.connection.execute(
+                "SELECT semantic_key, customer_ref, mem0_id, source_version, sync_status "
+                "FROM mem0_sync_ref ORDER BY semantic_key").fetchall()
+        except Exception as error:  # noqa: BLE001 - recorded, never raised
+            self.semantic_refs.append({"scenario_id": scenario_id, "call": call,
+                                       "error": f"{type(error).__name__}: {error}"})
+            return
+        self.semantic_refs.append({
+            "scenario_id": scenario_id, "call": call,
+            "refs": [{"semantic_key": row["semantic_key"],
+                      "customer_ref": row["customer_ref"],
+                      "mem0_id": row["mem0_id"],
+                      "source_version": row["source_version"],
+                      "sync_status": row["sync_status"]} for row in rows],
+        })
 
     def _drain_semantic(self, services: MemoryServices | None) -> None:
         """Sync queued memories to Mem0, if a backend is configured and reachable.

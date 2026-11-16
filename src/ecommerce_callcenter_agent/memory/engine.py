@@ -78,6 +78,34 @@ class TurnWriteResult:
                      if not outcome.committed and not outcome.deferred)
 
 
+#: Reconciler outcomes that lose information and so are worth a row. NO_OP is not
+#: among them: a restatement of a value already stored loses nothing, and auditing it
+#: would turn the refusal table into a second ledger of every turn.
+def _operation_id(source: TurnSource, candidate: MemoryCandidate) -> str:
+    """The durable name of one write, derived from the candidate rather than its slot.
+
+    This used to be the candidate's position in the turn's list. Position is not an
+    identity: re-running a turn whose entities came back in a different order pointed an
+    operation id at a different payload, which the ledger refuses as an
+    ``IdempotencyConflict`` -- so a legitimate retry failed rather than replayed. The
+    candidate id is content-addressed, so the same proposal keeps the same operation
+    however the turn was ordered.
+    """
+    return f"{source.business_session_ref}|{source.source_turn_ref}|{candidate.candidate_id}"
+
+
+_AUDITED_REFUSALS = frozenset({WriteOp.DEFER, WriteOp.REJECT})
+
+
+def _refusal_audit_id(candidate: MemoryCandidate, reason: str) -> str:
+    """Stable per candidate and reason, so a customer who repeats themselves across
+    calls stays one open question rather than a row per attempt."""
+    import hashlib
+
+    material = f"{candidate.candidate_id}|{reason}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
+
+
 class WriteEngine:
     """Runs L1..L5 for a turn's candidates."""
 
@@ -107,8 +135,8 @@ class WriteEngine:
             stack.enter_context(transaction())
             fingerprints = {}
             from ecommerce_callcenter_agent.memory.sqlite_store import payload_fingerprint
-            for index, candidate in enumerate(candidates):
-                operation_id = f'{source.business_session_ref}|{source.source_turn_ref}|{index}'
+            for candidate in candidates:
+                operation_id = _operation_id(source, candidate)
                 fingerprint = payload_fingerprint({
                     'candidate': candidate.model_dump(
                         mode='json', exclude={'times': {'recorded_at'}}),
@@ -135,8 +163,8 @@ class WriteEngine:
         outcomes: list[CandidateOutcome] = []
         events: list[AppendResult] = []
         queued: list[str] = []
-        for index, candidate in enumerate(candidates):
-            operation_id = f"{source.business_session_ref}|{source.source_turn_ref}|{index}"
+        for candidate in candidates:
+            operation_id = _operation_id(source, candidate)
             prior = None
             # Identity is checked before reading any private receipt. Check the key before
             # admission so even an invalid replacement payload cannot reuse a committed ID.
@@ -215,9 +243,34 @@ class WriteEngine:
             times=candidate.times,
             operation_id=operation_id,
             evidence=self._evidence_for(candidate, source),
-            btc_call_ref=source.btc_call_ref)
+            btc_call_ref=source.btc_call_ref,
+            # What the same turn rejected. Lets the reconciler tell a change of mind
+            # from a passing mention, which is the difference between a stated value
+            # that may overwrite a confirmed one and a stated value that may not.
+            retracts=tuple((candidate.payload or {}).get("retracts") or ()))
+        # A reconciler refusal is as much a "this did not become a fact" as an
+        # admission one, and admission_audit is where that is recorded. Without this
+        # the only trace was a per-session pending_items entry, so once the call ended
+        # a dropped value and a value never heard were indistinguishable -- which is
+        # how a missing supersede sent an investigation to perception first.
+        if decision.op in _AUDITED_REFUSALS:
+            self._audit_refusal(candidate, decision)
         return CandidateOutcome(candidate.candidate_id, admitted, decision,
                                 self.profile.apply(decision))
+
+    def _audit_refusal(self, candidate: MemoryCandidate,
+                       decision: ProfileDecision) -> None:
+        """Record that this candidate was not written, and why. Never the value.
+
+        Same rule as an admission refusal: the reason is auditable, the content that
+        caused it is not, because this table is read by people diagnosing runs.
+        """
+        self._store.record_admission(
+            _refusal_audit_id(candidate, decision.reason_code or str(decision.op)),
+            candidate.candidate_id, str(decision.op), decision.reason_code,
+            business_session_ref=candidate.provenance.source_session_ref,
+            source_turn_ref=candidate.provenance.source_turn_ref,
+            canonical_key=candidate.canonical_key)
 
     def _write_quote(self, candidate: MemoryCandidate, admitted: AdmissionResult,
                      episode: Episode | None, source: TurnSource,

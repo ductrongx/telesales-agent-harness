@@ -54,6 +54,7 @@ _RUNNER_STORES: list = []
 #: Continuity calls that ran before their memory had synced. A freshness failure, not
 #: an agent failure, and reported as its own thing so the two are never merged.
 _FRESHNESS: list = []
+_SEMANTIC_REFS: list = []
 
 #: One per invocation. Recorded in the manifest, and part of every Mem0 namespace, so a
 #: report can prove the memories it found belong to the run it is describing.
@@ -136,6 +137,7 @@ async def run_both(args) -> dict[str, Any]:
                 result = await runner.run(args.scenarios, out / f"{name}.jsonl")
                 runner_stores = runner._stores
                 _FRESHNESS.extend(runner.semantic_freshness)
+                _SEMANTIC_REFS.extend(runner.semantic_refs)
             _RUNNER_STORES.extend(runner_stores)
             runs[name] = {
                 "trace": str(result.trace_path), "rows": result.rows,
@@ -261,6 +263,9 @@ def main(argv=None) -> int:
     manifest["conditions"]["semantic_memory"].update(
         postflight(_RUNNER_STORES, semantic).as_dict())
     manifest["conditions"]["semantic_memory"]["freshness_failures"] = _FRESHNESS[:20]
+    # Per call, so a reader can follow one memory id across the supersedes rather than
+    # taking the end state on trust: an update and a delete-and-add end identically.
+    manifest["conditions"]["semantic_memory"]["ref_timeline"] = _SEMANTIC_REFS[:40]
     if _FRESHNESS and manifest["status"] == "completed":
         # A call that was supposed to remember ran before its memory existed. The trace
         # still diagnoses, but its carry-over cannot be read as the agent's doing.

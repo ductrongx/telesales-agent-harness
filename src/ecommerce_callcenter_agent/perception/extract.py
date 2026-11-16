@@ -545,7 +545,13 @@ async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
         sources.setdefault(origin, []).append((message.content, role))
         context.append({"role": message.type, "turn_id": origin, "text": message.content})
     prompt = RECORDING_PERCEPTION_PROMPT if recording_context else PERCEPTION_PROMPT
-    candidates = catalog_candidates(cleaned) if recording_context else None
+    # Every turn, not only a recording. The sku rule rejects a value that is neither quoted
+    # verbatim nor "in the catalog/candidates of the turn", and with no candidates the second
+    # half of that test could never pass -- so in chat a customer saying "lấy máy X" had their
+    # product dropped, working memory got no product slot, and everything scoped to a product
+    # (colour, size, cart) had nothing to hang off. The candidates are derived from the
+    # customer's own words, so this grounds the value rather than loosening the check.
+    candidates = catalog_candidates(cleaned)
     drafts = _draft_entities(text, turn_id, call_date, recording_context, candidates, canonical=cleaned)
     evidence_index = EvidenceIndex(text, cleaned)
     payload = {

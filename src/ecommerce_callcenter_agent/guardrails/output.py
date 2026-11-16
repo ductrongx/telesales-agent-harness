@@ -40,16 +40,66 @@ def render_chat_payload(value):
     return result
 
 
-_ORDER_CREATED = re.compile(
-    r"(?:\b(?:đã|vừa)\s+(?:tạo|đặt)\s+(?:thành công\s+)?đơn\b|"
-    r"\bđơn\s+hàng\s+(?:đã\s+)?(?:được\s+)?(?:tạo|đặt)\b)", re.IGNORECASE)
+#: Something that makes a clause about an order.
+_ORDER_SUBJECT = re.compile(r"\bđơn\b", re.IGNORECASE)
+
+#: A clause asserting the order now exists. Matched apart from the subject rather than
+#: adjacent to it: the agent said "Đơn hàng Giày sneaker Urban Classic size 39 màu đen,
+#: giá 890.000 đồng, thanh toán COD đã được tạo thành công", with nine words between
+#: "đơn hàng" and "đã được tạo", and the adjacent pattern that preceded this missed it.
+#: The order did not exist -- order.create had been refused by the guard -- and the
+#: customer was told it did.
+_CREATED_CLAIM = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:tạo|đặt|lên)\b"
+    r"|\b(?:tạo|đặt|lên)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b"
+    r"|\bđặt\s+hàng\s+thành\s+công\b", re.IGNORECASE)
+
+#: A clause asserting the order was changed. Separate from creation because the
+#: evidence differs: a successful order.update proves a change, never a creation.
+_UPDATED_CLAIM = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:cập\s+nhật|đổi|sửa|thay\s+đổi|hủy)\b"
+    r"|\b(?:cập\s+nhật|đổi|sửa)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b",
+    re.IGNORECASE)
+
+#: Words that turn the claim into its opposite, a condition, or a plan. "Đơn chưa được
+#: tạo" is a true statement and must pass; "em sẽ tạo đơn" is a promise, not a claim.
+_CLAIM_NEGATED = re.compile(
+    r"\b(?:chưa|không|chẳng|sẽ|nếu|muốn|cần|vui\s+lòng|có\s+thể|đang)\b",
+    re.IGNORECASE)
 _CURRENT_PRICE = re.compile(r"\bgiá\s+(?:hôm nay|hiện tại)\b", re.IGNORECASE)
-_INVENTORY = re.compile(r"\b(?:còn hàng|còn tồn|hết hàng)\b", re.IGNORECASE)
+#: Any claim about whether stock exists, positive or negative. The negative half was
+#: missing, and that is the whole of the defect: the agent said "không có sẵn ... trong
+#: catalog" and "không có ... trong kho" about variants holding 5 and 9 units, and both
+#: sentences passed a guard watching only for "còn hàng" and "hết hàng". A guard whose
+#: coverage depends on which synonym the model reached for is not a guard.
+#:
+#: Every alternative is anchored on a word that makes the sentence about availability,
+#: which a first attempt was not, and five recorded replies showed why. A bare "không
+#: còn" caught "không còn chương trình giảm 500k" and "không còn phí 20.000đ" -- a promo
+#: and a fee, neither of them stock. A negation allowed to sit several tokens from "tồn
+#: kho" caught "chưa thể kiểm tra giá và tồn kho", where the agent was saying it had
+#: *not* checked, and also "máy lọc không khí ... giá, tồn kho", because this catalog
+#: sells an air purifier and "không" is inside its name. Hence "không/chưa có", never a
+#: bare "không", and a named subject after "hết".
+_INVENTORY = re.compile(
+    r"\b(?:còn hàng|còn tồn|hết hàng|không còn hàng|không có hàng|chưa có hàng"
+    r"|không có sẵn|chưa có sẵn|đang hết)\b"
+    r"|\bhết\s+(?:hàng|size|màu|mẫu|rồi)\b"
+    r"|(?:không|chưa)\s+có\s+(?:\S+\s+){0,8}?(?:trong\s+kho|tồn\s+kho)",
+    re.IGNORECASE)
+
+#: A claim that the product is not carried at all, which is a different assertion from
+#: stock and takes different evidence. Same anchoring rule: "không/chưa có", so that a
+#: sentence merely mentioning the catalog is not read as denying something is in it.
+_NOT_IN_CATALOG = re.compile(
+    r"(?:không|chưa|chẳng)\s+có\s+(?:\S+\s+){0,8}?"
+    r"(?:catalog|danh\s+mục|danh\s+sách\s+sản\s+phẩm)",
+    re.IGNORECASE)
 
 
-def _successful_tools(state: Mapping) -> set[str]:
-    """Names of tools that returned a usable result in this turn/session state."""
-    successful: set[str] = set()
+def _traces(state: Mapping) -> list[Mapping]:
+    """Tool traces from this turn that returned a usable result."""
+    usable: list[Mapping] = []
     for trace in state.get("tool_calls") or []:
         if not isinstance(trace, Mapping) or not isinstance(trace.get("name"), str):
             continue
@@ -58,10 +108,153 @@ def _successful_tools(state: Mapping) -> set[str]:
             continue
         if isinstance(result, Mapping) and result.get("ok") is False:
             continue
-        # Traces carry the stable business name (for example ``pricing.get_quote``),
-        # not the transport/MCP method name (``pricing_get_quote``).
-        successful.add(trace["name"])
-    return successful
+        usable.append(trace)
+    return usable
+
+
+def _successful_tools(state: Mapping) -> set[str]:
+    """Names of tools that returned a usable result in this turn/session state."""
+    # Traces carry the stable business name (for example ``pricing.get_quote``), not the
+    # transport/MCP method name (``pricing_get_quote``).
+    return {trace["name"] for trace in _traces(state)}
+
+
+#: Everything besides ``sku`` that narrows a catalog search. Filters are conjunctive,
+#: so any one of these can empty a result on its own -- which means the search says
+#: nothing about whether the sku exists.
+_NARROWING_ARGS = ("query", "category", "max_price_vnd", "min_room_area_m2")
+
+
+def _proves_absence(state: Mapping) -> bool:
+    """Whether anything here actually shows the sku is not carried.
+
+    A free-text ``catalog.search`` miss does not. Matching is token-AND substring over
+    name, brand, category and SKU with no accent folding, so "urban classic trắng 38"
+    returns nothing for a product that exists in three colours -- the catalog stores
+    "trang", and 38 is in no parent SKU. Treating that as proof of absence is the bug
+    this function prevents; without it, widening the stock pattern would only move the
+    ungrounded claim from "trong kho" to "trong catalog".
+
+    A sku probe only proves absence when **nothing else narrowed it**. The agent called
+    ``catalog.search(sku="SKU-SN-CAS-38-XAM", query=..., category="giay")`` and got
+    nothing: the sku is real with nine units in stock, and what emptied the result was
+    a category that is not a prefix of "thoi-trang/giay". An earlier version of this
+    function accepted any empty search carrying a ``sku`` argument, so it would have
+    certified a product that exists.
+
+    What does prove it: a sku-only search that came back empty, or an
+    ``inventory.check`` that did not recognise the sku.
+    """
+    for trace in _traces(state):
+        result = trace.get("result")
+        if not isinstance(result, Mapping):
+            continue
+        args = trace.get("args") if isinstance(trace.get("args"), Mapping) else {}
+        if (trace["name"] == "catalog.search" and args.get("sku")
+                and not result.get("items")
+                and not any(args.get(name) for name in _NARROWING_ARGS)):
+            return True
+        if trace["name"] == "inventory.check" and result.get("error") == "unknown_sku":
+            return True
+    return False
+
+
+#: A question particle after the assertion. The agent asking whether an order was
+#: created must not be read as it saying one was.
+_CLAIM_QUESTION = re.compile(
+    r"(?<!\w)(?:chưa|đúng không|phải không|chứ|à)(?!\w)", re.IGNORECASE)
+
+
+#: Where a clause ends. A full stop between digits is a thousands separator, not a
+#: sentence end: splitting on it once put the order subject in one clause and its
+#: "đã được tạo" in the next, so the two never met and the false claim passed.
+_CLAUSE_BOUNDARY = (
+    r"(?<!\d)[.!?;\n]+(?!\d)"
+    r"|,\s*(?=(?:tuy nhiên|nhưng|và|em|anh|chị)\b)")
+
+
+def _clauses(reply: str) -> list[str]:
+    """The reply split where a claim cannot span.
+
+    Clause-wise rather than whole-reply, so "Đơn chưa được tạo. Em đã kiểm tra" does not
+    read as a creation claim because some later clause contains "đã".
+    """
+    # A full stop between digits is a thousands separator here, not a sentence end.
+    # Splitting on it put "Đơn hàng ... 890" in one clause and "000 đồng ... đã được
+    # tạo" in the next, so the subject and its claim never met and the sentence passed.
+    boundary = _CLAUSE_BOUNDARY
+    return [part for part in re.split(boundary, reply or "") if part.strip()]
+
+
+def _completion_claim(reply: str) -> str | None:
+    """Whether this reply tells the customer an order is now done, and which kind.
+
+    Returns ``"created"``, ``"updated"`` or ``None``. A question is not a claim, and a
+    negated or planned statement is not a claim -- blocking those would stop the agent
+    saying true and useful things.
+    """
+    for clause in _clauses(reply):
+        if not _ORDER_SUBJECT.search(clause):
+            continue
+        start = _claim_start(clause)
+        if start is None:
+            continue
+        # Negation is read before the assertion and the question particle after it.
+        # Vietnamese marks a yes/no question at the end -- "Đơn hàng đã được tạo chưa
+        # ạ?" is the agent asking, not telling -- and the splitter has already taken
+        # the question mark away as a boundary, so the particle is the signal left.
+        if _CLAIM_NEGATED.search(clause[:start]):
+            continue
+        if _CLAIM_QUESTION.search(clause[start:]):
+            continue
+        if _UPDATED_CLAIM.search(clause):
+            return "updated"
+        if _CREATED_CLAIM.search(clause):
+            return "created"
+    return None
+
+
+def _claim_start(clause: str) -> int | None:
+    """Where the completion assertion begins, so negation is read before it only."""
+    found = [match.start() for pattern in (_UPDATED_CLAIM, _CREATED_CLAIM)
+             for match in [pattern.search(clause)] if match]
+    return min(found) if found else None
+
+
+def _order_evidence(state: Mapping) -> dict[str, bool]:
+    """What the commerce tools actually confirmed this turn.
+
+    Results, not tool names. A pricing call is never evidence of an order however it
+    went: ``pricing.quote_order`` succeeding is what the agent mistook for a created
+    order. ``order.create`` has to have returned an id, and ``order.update`` a ticket
+    without an error.
+
+    ``order.status`` can show that an order already exists, which grounds a statement
+    about one the customer placed earlier -- but only for orders it returned that belong
+    to this caller. The tool ORs its selectors, so a lookup by ``order_id`` alone can
+    return somebody else's order, and that must not become evidence about this one.
+    """
+    evidence = {"created": False, "updated": False}
+    for trace in _traces(state):
+        name, result = trace["name"], trace.get("result")
+        if not isinstance(result, Mapping) or result.get("error"):
+            continue
+        args = trace.get("args") if isinstance(trace.get("args"), Mapping) else {}
+        if name == "order.create" and result.get("order_id"):
+            evidence["created"] = True
+        elif name == "order.update" and result.get("order_id"):
+            evidence["updated"] = True
+        elif name == "order.status":
+            phone = args.get("customer_phone")
+            for order in result.get("orders") or []:
+                if not isinstance(order, Mapping) or not order.get("order_id"):
+                    continue
+                if phone and order.get("customer_phone") != phone:
+                    continue
+                if not phone:
+                    continue
+                evidence["created"] = True
+    return evidence
 
 
 def grounded_output(reply: str, state: Mapping) -> str:
@@ -72,10 +265,27 @@ def grounded_output(reply: str, state: Mapping) -> str:
     live inventory are impossible to verify from those projections alone.
     """
     tools = _successful_tools(state)
-    if _ORDER_CREATED.search(reply) and "order.create" not in tools:
+    # Checked against what the commerce system did, not against which tool ran. The
+    # agent announced a created order while order.create was refused by the guard, and
+    # the only call it had made was a price quote. Nothing here creates the order to
+    # make the sentence true: order_create has no idempotency key, so a response is
+    # never a reason to retry a write.
+    claim = _completion_claim(reply)
+    if claim == "created" and not _order_evidence(state)["created"]:
         return "Tôi chưa có kết quả tạo đơn được xác minh. Tôi sẽ kiểm tra lại trước khi xác nhận."
+    if claim == "updated" and not _order_evidence(state)["updated"]:
+        return ("Tôi chưa có kết quả cập nhật đơn được xác minh. "
+                "Tôi sẽ kiểm tra lại trước khi xác nhận.")
     if _CURRENT_PRICE.search(reply) and not ({"pricing.get_quote", "pricing.quote_order"} & tools):
         return "Tôi chưa có báo giá hiện hành được xác minh. Tôi cần tra cứu lại giá trước khi xác nhận."
+    # Checked before the stock rule: "không có trong catalog" is an availability claim
+    # too, and an unrecognised sku grounds it where an inventory count never could.
+    if _NOT_IN_CATALOG.search(reply) and not _proves_absence(state):
+        return ("Tôi chưa xác minh được sản phẩm này có trong danh mục hay không. "
+                "Tôi cần tra cứu lại theo mã sản phẩm trước khi xác nhận.")
+    # Stock is inventory's answer alone. A sku the catalog does not carry cannot be in
+    # stock either, but that is a different claim with different evidence, and letting
+    # a catalog probe ground a stock sentence would put the two back together.
     if _INVENTORY.search(reply) and "inventory.check" not in tools:
         return "Tôi chưa có kết quả tồn kho được xác minh. Tôi cần kiểm tra lại trước khi xác nhận."
     return reply
