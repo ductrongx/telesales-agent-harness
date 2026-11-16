@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sys
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,7 @@ from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 from ecommerce_callcenter_agent.improvement.service import ImprovementService
 from ecommerce_callcenter_agent.improvement.store import ImprovementStore, content_hash
+from ecommerce_callcenter_agent.llm.usage import METER
 
 
 def sha256_files(paths) -> str:
@@ -27,6 +29,17 @@ def sha256_files(paths) -> str:
     for path in sorted(paths):
         digest.update(path.name.encode("utf-8")); digest.update(b"\0")
         digest.update(path.read_bytes()); digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def implementation_hash() -> str:
+    paths = sorted((ROOT / "src").rglob("*.py")) + sorted(
+        (ROOT / "src/ecommerce_callcenter_agent/skills").rglob("*.md"))
+    paths += [Path(__file__).resolve(), ROOT / "evals/reference_eval.py"]
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.relative_to(ROOT).as_posix().encode())
+        digest.update(b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
 
 
@@ -71,6 +84,7 @@ def main(argv=None) -> int:
     parser.add_argument("--turn-timeout", type=float, default=120.0)
     args = parser.parse_args(argv)
     load_dotenv(ROOT / ".env", override=False)
+    METER.reset()
     scenarios_path = Path(args.scenarios).resolve()
     plans = load_scenarios(scenarios_path)
     if not plans:
@@ -89,6 +103,13 @@ def main(argv=None) -> int:
         "model_config_sha256": hashlib.sha256((ROOT / "configs/model.yaml").read_bytes()).hexdigest(),
         "scorer_sha256": hashlib.sha256((ROOT / "evals/reference_eval.py").read_bytes()).hexdigest(),
         "status": "failed",
+        "turn_timeout": args.turn_timeout,
+        "implementation_sha256": implementation_hash(),
+        "git_commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "runtime_settings": {key: os.environ.get(key, default) for key, default in (
+            ("SUDO_SKILL_RUNTIME", "off"), ("SUDO_MEM0_RUNTIME", "0"),
+            ("SUDO_MEM0_OPTIONAL", "0"), ("SUDO_MEM0_TRANSPORT", "auto"))},
     }
     try:
         report = asyncio.run(run(args, output, manifest))
@@ -103,6 +124,7 @@ def main(argv=None) -> int:
         manifest["status"] = "completed"
     except Exception as error:
         manifest["error"] = f"{type(error).__name__}: {error}"
+    manifest["llm_usage"] = METER.snapshot()
     (output / "run.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     if manifest["status"] != "completed":
         print("C.5 run failed: " + manifest["error"])

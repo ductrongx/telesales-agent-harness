@@ -85,6 +85,9 @@ for development-data requirements, review/release commands, and Round 0/Round 1 
 This is separate from C.4's `full` versus `baseline_no_memory` run.
 Implementation scope, measured results and remaining Issue #23 acceptance gaps are in
 [the C5 handoff](docs/ISSUE_23_HANDOFF.md).
+The latest [65-scenario paired experiment](docs/evidence/issue-23/expanded-20261116-report.md)
+reports regressions as well as gains; it does not establish an overall efficacy improvement.
+See [expanded experiment commands](docs/C5_EXPANDED_EXPERIMENT.md) to reproduce the protocol.
 
 ### Import test set từ Excel
 

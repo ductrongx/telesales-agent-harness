@@ -3,6 +3,23 @@
 Related issue: [#23](https://github.com/ductrongx/ecommerce-callcenter-agent/issues/23).
 Operator commands: [C5_IMPROVEMENT.md](C5_IMPROVEMENT.md).
 
+## Latest expanded measurement
+
+The [65-scenario paired report](evidence/issue-23/expanded-20261116-report.md) supersedes
+the small sample below as the latest efficacy evidence. Both final arms ran 601 trace
+rows, with the same source/configuration and no failed turns. TSR was 10/65 → 6/65,
+RQR 5.9% → 10.0%, CCR 21.0% → 20.5%, price/promo hallucination 34.4% → 25.5%, guardrail
+violations 0 → 0. The bank was used in 10/601 rows; three of four regressed scenarios
+received no exemplar, so one stochastic pair cannot attribute the global decline
+wholly to the bank. The observed result does not justify activating this release or
+closing Issue #23's efficacy gap.
+
+The delegated reviewer approved three of nine drafts and rejected six. Failed setup
+diagnostics and an eight-case development encoding problem are disclosed in that
+report, with raw history retained and no released examples from damaged inputs.
+The valid 65-case evaluation inputs were unaffected. Final validation: **216 tests passed**.
+Reproduction: [C5_EXPANDED_EXPERIMENT.md](C5_EXPANDED_EXPERIMENT.md).
+
 ## What this change implements
 
 The chosen M1 mechanism is an Exemplar Bank. Successful development calls provide
@@ -100,8 +117,10 @@ caused the metric changes. The suite was repeatedly inspected while debugging, s
 this is a same-suite development comparison, not unseen held-out generalization.
 There are fewer than 100 turns, so p95 is descriptive only. ASR and WER/CER were not
 changed or measured. The latest main also documents an unreachable fixed literal in
-SAMPLE-03; see [BTC_REACHABILITY_AUDIT.md](BTC_REACHABILITY_AUDIT.md). Keep that case
-and its scorer unchanged when comparing historical runs.
+SAMPLE-03; see [BTC_REACHABILITY_AUDIT.md](BTC_REACHABILITY_AUDIT.md). The current
+reference scorer also accepts earlier-created order IDs as aliases in later calls;
+the literal ID alone is not proof of unreachability. The expanded C5 audit passes the
+same prior-call context as the scorer. Keep the case and scorer unchanged.
 
 Historical artifact directories (local, ignored by Git):
 

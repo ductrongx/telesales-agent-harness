@@ -32,7 +32,9 @@ class RetrievalTests(unittest.TestCase):
 
     def test_intent_preserves_negation_and_distinguishes_support_from_confirmation(self):
         for text in ("Tôi chưa muốn đặt hàng", "Không đặt hàng đâu", "Đặt hàng thế nào?",
-                     "Nếu còn hàng thì tôi đặt hàng", "Tôi chỉ hỏi giá trước"):
+                     "Nếu còn hàng thì tôi đặt hàng", "Tôi chỉ hỏi giá trước",
+                     "Tôi muốn biết giá trước khi quyết định đặt hàng",
+                     "Kiểm tra giá để tôi xác nhận đặt hàng sau"):
             with self.subTest(text=text):
                 self.assertNotEqual(infer_intent(text), "order_confirmation")
                 self.assertEqual(retrieve([example()], text), [])

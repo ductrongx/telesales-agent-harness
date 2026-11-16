@@ -10,12 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
-from evals.reference_eval import check_call, evaluate, load_scenarios, load_trace
+from evals.reference_eval import check_call, created_order_ids, evaluate, load_scenarios, load_trace
 from ecommerce_callcenter_agent.improvement.candidates import infer_intent
 
 
 FIXED_FIELDS = ("dataset_sha256", "n_scenarios", "config", "memory_mode",
-                "model_alias", "model_config_sha256", "mcp_config_sha256", "scorer_sha256")
+                "model_alias", "model_config_sha256", "mcp_config_sha256", "scorer_sha256",
+                "implementation_sha256", "runtime_settings", "execution_settings", "turn_timeout")
 METRICS = (
     ("RQR", ("repeat_question_rate", "value")),
     ("CCR", ("context_carryover_rate", "value")),
@@ -49,7 +50,9 @@ def outcome_map(scenarios, trace):
     for sid, scenario in scenarios.items():
         for call, spec in scenario["calls"].items():
             if spec.get("success_if"):
-                passed, reasons = check_call(spec, trace.get((sid, call), []))
+                earlier = [row for prior in sorted(scenario["calls"]) if prior < call
+                           for row in trace.get((sid, prior), [])]
+                passed, reasons = check_call(spec, trace.get((sid, call), []), created_order_ids(earlier))
                 result[(sid, call)] = {"passed": passed, "reasons": reasons}
     return result
 

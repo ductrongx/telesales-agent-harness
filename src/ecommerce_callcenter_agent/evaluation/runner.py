@@ -79,6 +79,22 @@ class TurnProgress:
     turns_failed: int
 
 
+def evaluation_customer(plan: ScenarioPlan) -> dict | None:
+    """Synthetic registration is opt-in; existing BTC CRM ambiguity stays intact."""
+    if not plan.raw.get("synthetic_customer", plan.scenario_id.startswith("C5")):
+        return None
+    identities = {}
+    for call in plan.calls:
+        for key, value in call.identifiers.items():
+            if key in {"zalo_id", "fb_id"}:
+                prior = identities.setdefault(key, value)
+                if prior != value:
+                    raise ValueError(f"{plan.scenario_id}: conflicting synthetic {key} values")
+    return {"customer_id": f"eval:{plan.scenario_id}", "phone": plan.customer_phone,
+            "name": plan.customer_name or plan.scenario_id,
+            "honorific": plan.honorific or "bạn", **identities}
+
+
 @dataclass
 class RunConfig:
     """How to build the agent for one configuration.
@@ -203,22 +219,11 @@ class ScenarioRunner:
         self._customer_ref = None
         crm = self.config.crm_factory() if self.config.crm_factory else None
         if self.config.crm_fixtures:
-            identities = {}
-            for call in plan.calls:
-                for key, value in call.identifiers.items():
-                    if key in {"zalo_id", "fb_id"}:
-                        prior = identities.setdefault(key, value)
-                        if prior != value:
-                            raise ValueError(
-                                f"{plan.scenario_id}: conflicting synthetic {key} values")
-            synthetic_customer = {
-                "customer_id": f"eval:{plan.scenario_id}",
-                "phone": plan.customer_phone,
-                "name": plan.customer_name or plan.scenario_id,
-                "honorific": plan.honorific or "bạn",
-                **identities,
-            }
-            await crm.begin_scenario(plan.scenario_id, synthetic_customer)
+            customer = evaluation_customer(plan)
+            if customer is None:
+                await crm.begin_scenario(plan.scenario_id)
+            else:
+                await crm.begin_scenario(plan.scenario_id, customer)
         services = self._services(plan)
         runtime = AgentRuntime(
             self.config.client_factory(),

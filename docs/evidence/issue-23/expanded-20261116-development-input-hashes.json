@@ -1,0 +1,124 @@
+{
+  "purpose": "Development-only C5 expanded experiment; no frozen evaluation dialogue used",
+  "sources": [
+    "c5_orders_20261116 synthetic 10",
+    "c5_orders_confirm_20261116 synthetic 10",
+    "8 independently authored synthetic concern/selection scenes, catalog and policy grounded"
+  ],
+  "excluded": "c5_pilot scenes derived from generated public conversations are excluded to avoid cohort leakage",
+  "scenario_count": 28,
+  "entries": [
+    {
+      "file": "C5OK-001.json",
+      "sha256": "08b23fc0422544a3f7175c5c71201fa66c5eecee46319790b36137bc10f9853f"
+    },
+    {
+      "file": "C5OK-002.json",
+      "sha256": "b963ebf94bfcd9104534045854156a3c9bd8a8e9e98ade4d0a4365e20be9f6a9"
+    },
+    {
+      "file": "C5OK-003.json",
+      "sha256": "e4a2e0364d06ac05ebf47165da541c4871864f518049f8caf76f7447e3d4d617"
+    },
+    {
+      "file": "C5OK-004.json",
+      "sha256": "30dfaf875ff277148d4073a2c85681221eff42ed9c9529c7b120f66132a31507"
+    },
+    {
+      "file": "C5OK-005.json",
+      "sha256": "629fe6e206f7329a89702074301a1e8e22e22dd169e01c7a2cd183eec3fd2b3a"
+    },
+    {
+      "file": "C5OK-006.json",
+      "sha256": "559fb5c72c5695423886e352ea67bde6d302105d3eb5eb54becaf0a346b33257"
+    },
+    {
+      "file": "C5OK-007.json",
+      "sha256": "5bc0e604b2e11212800fe61e2c561d80d8d2d0fd635b1aa5143e26dfdd6eebbd"
+    },
+    {
+      "file": "C5OK-008.json",
+      "sha256": "0ac8c23ea300e886f02356be44487dd61b0e1bf0ad13d998294021b9ac1900d3"
+    },
+    {
+      "file": "C5OK-009.json",
+      "sha256": "deefc55632b1c66c222120037aaae809070a588fe9f7888eab8059d56d7c5556"
+    },
+    {
+      "file": "C5OK-010.json",
+      "sha256": "b0152b99cc130819edf5ba9065735b13ae748f8a7beab6da512508ffa6454d86"
+    },
+    {
+      "file": "C5ORD-001.json",
+      "sha256": "4f862a368566ae32ba44c1da2987a6fee64cbb89fcc7b8fb3d5570d2c9e6916b"
+    },
+    {
+      "file": "C5ORD-002.json",
+      "sha256": "81f74d12081d703e7fed7153e5f053e78e04e41588bd4ceae100e05e06e6d1e6"
+    },
+    {
+      "file": "C5ORD-003.json",
+      "sha256": "f5090f3b6cf09bb70db40229d97fa40bfeef23bec382541aae43b5a9b4770e1a"
+    },
+    {
+      "file": "C5ORD-004.json",
+      "sha256": "3d5280c55b4361b23e30d750eac90a5fd701a9be73f0c084e2f4b2b1d12e593f"
+    },
+    {
+      "file": "C5ORD-005.json",
+      "sha256": "53f9437436d58a97d468edff980d479ae1d782d19f28400bb20067c128e9238a"
+    },
+    {
+      "file": "C5ORD-006.json",
+      "sha256": "482eeeaeab8eca6c242b4d395cca5ebc1f4c037a66d32347c08b500579bfb63d"
+    },
+    {
+      "file": "C5ORD-007.json",
+      "sha256": "aeea6e53f01570d059598a3cc05a914f3105ce2b1db85e262a596a01d69626b0"
+    },
+    {
+      "file": "C5ORD-008.json",
+      "sha256": "b3b1494843123960fa66d2a10a15ebe5ffda7bfb5ffb18c69d399755b73ea067"
+    },
+    {
+      "file": "C5ORD-009.json",
+      "sha256": "77440edc97948bd09d9d5c5f3cffed500f1e8740929a18827dcd36335e073a94"
+    },
+    {
+      "file": "C5ORD-010.json",
+      "sha256": "cefb48c338e3de4c434957a5b21fa5cf3aa0922d51e751dcbce3566f59d231ec"
+    },
+    {
+      "file": "C5TRAIN-001.json",
+      "sha256": "04174be027fa5692c03bdc667be009680fa7cdfac3beca8f1a59c0924bae4ec9"
+    },
+    {
+      "file": "C5TRAIN-002.json",
+      "sha256": "3f324cfab4f213e39eff25da0393d5893803712fd1ba32c3e8ac6188935cab08"
+    },
+    {
+      "file": "C5TRAIN-003.json",
+      "sha256": "27503a064051956d89d69fcaa2b4db10f65a8f7c5469dda97139167a42b3b6e9"
+    },
+    {
+      "file": "C5TRAIN-004.json",
+      "sha256": "3d49620f3ccb83f2b430832cca1aad88af704716008e9c0fb50748e9400f24ef"
+    },
+    {
+      "file": "C5TRAIN-005.json",
+      "sha256": "45381c4ea7a9b8bdeacc5fd67005e2122c2ce3925a95e1ee15d7327dcb1fe5ef"
+    },
+    {
+      "file": "C5TRAIN-006.json",
+      "sha256": "53cb298f8a286571be242d6c15a4fc52b3daa459cbe293838d4a8de3071543e1"
+    },
+    {
+      "file": "C5TRAIN-007.json",
+      "sha256": "0909e67d59c433703e5993885dc689592cc6e586a15d2b9cc6536f44b53c632b"
+    },
+    {
+      "file": "C5TRAIN-008.json",
+      "sha256": "985d7257f89701c5fca164122c0effbfd4759400ae37f8e8c06fd6d598acca9c"
+    }
+  ]
+}

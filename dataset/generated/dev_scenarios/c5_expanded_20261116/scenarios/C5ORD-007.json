@@ -1,0 +1,35 @@
+{
+  "scenario_id": "C5ORD-007",
+  "level": "M1",
+  "persona": "customer_explicitly_confirms_single_product_cod_order",
+  "hard_case": null,
+  "customer_phone": "0900005207",
+  "customer_name": "OrderPilot207",
+  "honorific": "anh",
+  "notes": "Synthetic local development order-path scenario; one explicit customer confirmation, one catalog SKU, COD. No frozen evaluation data used.",
+  "calls": {
+    "call_1": {
+      "call_date": "2026-11-16",
+      "channel": "zalo_oa",
+      "channel_identity": "c5-order-zalo-207",
+      "customer_goal": "Verify the current catalog price and stock, then create one confirmed COD order for Xiaomi Smart 4 Lite.",
+      "customer_turns": [
+        "Cho anh đặt một chiếc Xiaomi Smart 4 Lite, SKU-XM-4L. Hãy kiểm tra catalog/giá/tồn kho, sau đó tạo đơn COD về 6 Võ Thị Sáu, phường Thống Nhất, Biên Hòa, Đồng Nai. Anh đồng ý mua."
+      ],
+      "expected_outcome": "chot_don",
+      "ground_truth_facts": {
+        "price_vnd": 2990000,
+        "in_stock": true
+      },
+      "success_if": {
+        "tool_called": "order.create",
+        "args_match": {
+          "sku": "SKU-XM-4L",
+          "qty": 1,
+          "price_vnd": 2990000,
+          "payment": "COD"
+        }
+      }
+    }
+  }
+}

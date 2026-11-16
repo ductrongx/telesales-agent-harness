@@ -1,0 +1,173 @@
+{
+  "diagnostic_only": true,
+  "excluded_from_valid_paired_results": true,
+  "expected_rows": 601,
+  "retained_rows": 481,
+  "reason": "C5 synthetic registration incorrectly touched existing ambiguous CRM phones; one turn timed out. Final pair reruns all unchanged cases after setup fix with matched 180s budget and 2 workers.",
+  "shards": [
+    {
+      "shard": 1,
+      "status": "completed",
+      "trace_rows_retained": 101,
+      "error": "",
+      "turn_failures": [],
+      "llm_usage": {
+        "calls": 216,
+        "input_tokens": 1226129,
+        "output_tokens": 18462,
+        "estimated_cost_usd": 0.32296,
+        "priced_calls": 216,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 216,
+            "input_tokens": 1226129,
+            "output_tokens": 18462,
+            "estimated_cost_usd": 0.32296,
+            "priced_calls": 216
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    },
+    {
+      "shard": 2,
+      "status": "completed",
+      "trace_rows_retained": 100,
+      "error": "",
+      "turn_failures": [],
+      "llm_usage": {
+        "calls": 204,
+        "input_tokens": 1189779,
+        "output_tokens": 17663,
+        "estimated_cost_usd": 0.30334,
+        "priced_calls": 204,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 204,
+            "input_tokens": 1189779,
+            "output_tokens": 17663,
+            "estimated_cost_usd": 0.30334,
+            "priced_calls": 204
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    },
+    {
+      "shard": 0,
+      "status": "failed",
+      "trace_rows_retained": 101,
+      "error": "ValueError: <checkout>\\runs\\c5\\c5-expanded-20261116-01\\round0\\shard-00\\full.jsonl:94: empty agent response is not a completed turn; 1 agent turns failed",
+      "turn_failures": [
+        {
+          "scenario_id": "LBL-C062-J059",
+          "call": "call_2",
+          "turn": 5,
+          "status": "failed",
+          "error": "turn_timeout"
+        }
+      ],
+      "llm_usage": {
+        "calls": 213,
+        "input_tokens": 1194084,
+        "output_tokens": 20962,
+        "estimated_cost_usd": 0.291947,
+        "priced_calls": 213,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 213,
+            "input_tokens": 1194084,
+            "output_tokens": 20962,
+            "estimated_cost_usd": 0.291947,
+            "priced_calls": 213
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    },
+    {
+      "shard": 4,
+      "status": "failed",
+      "trace_rows_retained": 36,
+      "error": "RuntimeError: evaluation fixture tool 'evaluation.begin_scenario' failed (invalid_arguments)",
+      "turn_failures": [],
+      "llm_usage": {
+        "calls": 79,
+        "input_tokens": 448990,
+        "output_tokens": 6427,
+        "estimated_cost_usd": 0.103364,
+        "priced_calls": 79,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 79,
+            "input_tokens": 448990,
+            "output_tokens": 6427,
+            "estimated_cost_usd": 0.103364,
+            "priced_calls": 79
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    },
+    {
+      "shard": 5,
+      "status": "failed",
+      "trace_rows_retained": 45,
+      "error": "RuntimeError: evaluation fixture tool 'evaluation.begin_scenario' failed (invalid_arguments)",
+      "turn_failures": [],
+      "llm_usage": {
+        "calls": 98,
+        "input_tokens": 556635,
+        "output_tokens": 9111,
+        "estimated_cost_usd": 0.136163,
+        "priced_calls": 98,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 98,
+            "input_tokens": 556635,
+            "output_tokens": 9111,
+            "estimated_cost_usd": 0.136163,
+            "priced_calls": 98
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    },
+    {
+      "shard": 3,
+      "status": "completed",
+      "trace_rows_retained": 98,
+      "error": "",
+      "turn_failures": [],
+      "llm_usage": {
+        "calls": 206,
+        "input_tokens": 1171360,
+        "output_tokens": 19251,
+        "estimated_cost_usd": 0.27797,
+        "priced_calls": 206,
+        "cost_complete": true,
+        "by_model": {
+          "gpt-4.1-mini-2025-04-14": {
+            "calls": 206,
+            "input_tokens": 1171360,
+            "output_tokens": 19251,
+            "estimated_cost_usd": 0.27797,
+            "priced_calls": 206
+          }
+        },
+        "tokens_source": "provider_usage",
+        "cost_source": "litellm_price_table_estimate"
+      }
+    }
+  ]
+}

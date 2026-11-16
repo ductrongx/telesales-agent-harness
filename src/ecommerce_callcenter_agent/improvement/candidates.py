@@ -63,6 +63,7 @@ def infer_intent(text: str) -> str:
     # process questions (including 'chưa muốn đặt hàng' and 'đặt hàng thế nào?').
     undecided = re.search(
         r"\b(?:chưa|không|đừng|khoan|chờ|nếu|khi nào|cân nhắc|suy nghĩ|"
+        r"trước khi|sau khi|để (?:tôi|anh|chị|em|mình)(?: có thể)? (?:quyết định|xác nhận)|"
         r"đặt hàng (?:thế nào|như thế nào|ra sao)|cách đặt|hướng dẫn đặt)\b", normalized)
     if _ORDER_CONFIRMATION.search(normalized) and not undecided:
         return "order_confirmation"

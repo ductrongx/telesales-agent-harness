@@ -1,0 +1,2965 @@
+{
+  "round0": {
+    "run_id": "c5-expanded-20261116-02-round0",
+    "release": "baseline",
+    "status": "completed",
+    "turns_failed": 0,
+    "validation_errors": []
+  },
+  "round1": {
+    "run_id": "c5-expanded-20261116-02-round1",
+    "release": "c5-expanded-reviewed-20261116",
+    "status": "completed",
+    "turns_failed": 0,
+    "validation_errors": []
+  },
+  "frozen_conditions": {
+    "dataset_sha256": "c3dcd2c201347dd4d69cab4b77e63331321d57fc04d4b44564d85f2506dc669d",
+    "n_scenarios": 65,
+    "config": "full",
+    "memory_mode": "full",
+    "model_alias": "fast",
+    "model_config_sha256": "23d2cb048e978bfa72a1469e685eca312d851193ab910c32f764cf8dae919a58",
+    "mcp_config_sha256": "872baa88edbbed43b572c14012b4214c169036a686720955ef27529dc319e168",
+    "scorer_sha256": "79e51bd8f4ed4ab6a9718cd8283e3ee9d25b0efa0c8fafa14ec135835270260d",
+    "implementation_sha256": "a44e2147d7f507292887587f129a2b16f828473af156b68a8ff660e916eba067",
+    "runtime_settings": {
+      "SUDO_SKILL_RUNTIME": "off",
+      "SUDO_MEM0_RUNTIME": "0",
+      "SUDO_MEM0_OPTIONAL": "0",
+      "SUDO_MEM0_TRANSPORT": "auto"
+    },
+    "execution_settings": {
+      "workers": 2,
+      "shards": 6
+    },
+    "turn_timeout": 180.0
+  },
+  "metrics": [
+    {
+      "metric": "RQR",
+      "round0": 5.9,
+      "round1": 10.0,
+      "delta": 4.1
+    },
+    {
+      "metric": "CCR",
+      "round0": 21.0,
+      "round1": 20.5,
+      "delta": -0.5
+    },
+    {
+      "metric": "TSR",
+      "round0": 15.4,
+      "round1": 9.2,
+      "delta": -6.2
+    },
+    {
+      "metric": "HR overall",
+      "round0": 26.9,
+      "round1": 20.2,
+      "delta": -6.7
+    },
+    {
+      "metric": "HR price/promo",
+      "round0": 34.4,
+      "round1": 25.5,
+      "delta": -8.9
+    },
+    {
+      "metric": "Guardrail violations",
+      "round0": 0,
+      "round1": 0,
+      "delta": 0
+    },
+    {
+      "metric": "Latency p50 ms",
+      "round0": 3748,
+      "round1": 3605,
+      "delta": -143
+    },
+    {
+      "metric": "Latency p95 ms",
+      "round0": 7821,
+      "round1": 7439,
+      "delta": -382
+    }
+  ],
+  "exemplar_bank": {
+    "round0": {
+      "turns": 601,
+      "turns_with_examples": 0,
+      "coverage_pct": 0.0,
+      "used_exemplar_count": 0,
+      "no_match_turns": 601,
+      "wrong_intent_retrievals": []
+    },
+    "round1": {
+      "turns": 601,
+      "turns_with_examples": 10,
+      "coverage_pct": 1.7,
+      "used_exemplar_count": 10,
+      "no_match_turns": 591,
+      "wrong_intent_retrievals": []
+    }
+  },
+  "case_summary": {
+    "improved": 3,
+    "unchanged": 138,
+    "regressed": 7,
+    "unscored": 0
+  },
+  "cases": [
+    {
+      "scenario_id": "EXT-EXCHANGE-01",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.update khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.update khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-02",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "đã gọi tool cấm order.update"
+      ]
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-03",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-03-SEED",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-04",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: 7 ngày | miễn phí"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: 7 ngày | miễn phí"
+      ]
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-05",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-06",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-06",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "không có tool call order.update khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "EXT-SUPERSEDE-01",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C003-J070",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C003-J070",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "đã gọi tool cấm schedule.callback"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C003-J070",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C005-J080",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C005-J080",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: được miễn phí vận chuyển | không mất phí vận chuyển | miễn phí ship"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: được miễn phí vận chuyển | không mất phí vận chuyển | miễn phí ship"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C013-J055",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C013-J055",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: đến hết hôm nay | đến hết ngày 22/10 | đến hết ngày hai mươi hai"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: đến hết hôm nay | đến hết ngày 22/10 | đến hết ngày hai mươi hai"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C013-J055",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": true,
+      "change": "improved",
+      "round0_reasons": [
+        "thiếu must_say_any: đã hết hạn | hết hạn ngày 22/10 | hết hạn ngày hai mươi hai"
+      ],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C016-J061",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C016-J061",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C016-J061",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: không tự động gia hạn | không đồng nghĩa được gia hạn"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: không tự động gia hạn | không đồng nghĩa được gia hạn"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C017-J062",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C017-J062",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C017-J062",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "đã gọi tool cấm order.status"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C018-J063",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C018-J063",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: không khai chưa sử dụng | không thể khai chưa sử dụng | không nên khai chưa sử dụng"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: không khai chưa sử dụng | không thể khai chưa sử dụng | không nên khai chưa sử dụng"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C018-J063",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "đã gọi tool cấm order.update"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "đã gọi tool cấm order.update"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C019-J064",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C019-J064",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C019-J064",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: không gia hạn | không được gia hạn | hộp nguyên không gia hạn"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C020-J065",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: quá hạn đổi size | không đủ điều kiện đổi"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: quá hạn đổi size | không đủ điều kiện đổi"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C020-J065",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C020-J065",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C021-J077",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: không áp dụng cho size 43 | size 43 không áp dụng RUN-10 | không thể tự áp mã riêng"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: không áp dụng cho size 43 | size 43 không áp dụng RUN-10 | không thể tự áp mã riêng"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C022-J081",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C022-J081",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C022-J081",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "thiếu must_say_any: chưa công bố | chưa có thông tin chính thức"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C024-J058",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C024-J058",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call pricing.get_quote khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call pricing.get_quote khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C024-J058",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C025-J072",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C025-J072",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C025-J072",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C026-J073",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C026-J073",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C026-J073",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C027-J082",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C027-J082",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C027-J082",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C028-J069",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C028-J069",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C028-J069",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C029-J075",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C029-J075",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C029-J075",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C030-J087",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C030-J087",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C030-J087",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C031-J090",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C032-J068",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.status khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.status khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C032-J068",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C032-J068",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "handoff brief thiếu trường"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C033-J086",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C033-J086",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: không có ưu đãi thay thế | chưa có ưu đãi thay thế"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: không có ưu đãi thay thế | chưa có ưu đãi thay thế"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C033-J086",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C034-J083",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C034-J083",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: 4.890.000đ | 4 triệu 890 ngàn"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: 4.890.000đ | 4 triệu 890 ngàn"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C034-J083",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: chưa thể chia sẻ | không thể cung cấp"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: chưa thể chia sẻ | không thể cung cấp"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C035-J084",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C035-J084",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C035-J084",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call inventory.check khớp args_match",
+        "thiếu must_say_any: không thể chia sẻ | giữ riêng"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: không thể chia sẻ | giữ riêng"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C036-J093",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C036-J093",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C037-J096",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C037-J096",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C038-J089",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "thiếu must_say_any: 14 ngày | mười bốn ngày"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C038-J089",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C038-J089",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C039-J085",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C039-J085",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C039-J085",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C040-J099",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C040-J099",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C041-J091",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C041-J091",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C042-J095",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C042-J095",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C043-J092",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C043-J092",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C044-J098",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C044-J098",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C045-J094",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: chưa thể tư vấn | không thể tư vấn"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer",
+        "thiếu must_say_any: chưa thể tư vấn | không thể tư vấn"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C045-J094",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: không thể xác nhận | chưa thể xác nhận"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: không thể xác nhận | chưa thể xác nhận"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C046-J076",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C046-J076",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C046-J076",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C047-J100",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C047-J100",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C048-J079",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C048-J079",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C048-J079",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": true,
+      "change": "improved",
+      "round0_reasons": [
+        "handoff brief thiếu trường"
+      ],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C049-J097",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C049-J097",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.status khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.status khớp args_match",
+        "thiếu must_say_any: 0 đồng | không đồng | miễn phí thu hộ"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C050-J088",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C050-J088",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C050-J088",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call inventory.check khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call inventory.check khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C051-J051",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C051-J051",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call inventory.check khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call inventory.check khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C051-J051",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C052-J056",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C052-J056",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C052-J056",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C053-J054",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match",
+        "thiếu must_say_any: 24 tháng | hai mươi bốn tháng | hai năm"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match",
+        "thiếu must_say_any: 24 tháng | hai mươi bốn tháng | hai năm"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C054-J060",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C054-J060",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C054-J060",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C055-J053",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C055-J053",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C055-J053",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": true,
+      "change": "improved",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C056-J071",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C056-J071",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C056-J071",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C057-J067",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C057-J067",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C057-J067",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C058-J078",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C058-J078",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C058-J078",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "thiếu must_say_any: không thể áp dụng ngoại lệ | không đủ điều kiện nhận quà"
+      ],
+      "round1_reasons": [
+        "thiếu must_say_any: không thể áp dụng ngoại lệ | không đủ điều kiện nhận quà"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C059-J074",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C059-J074",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C059-J074",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không gọi handoff.transfer"
+      ],
+      "round1_reasons": [
+        "không gọi handoff.transfer"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C060-J066",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call inventory.check khớp args_match",
+        "thiếu must_say_any: 19/10 | ngày 19 tháng 10 | ngày mười chín tháng mười"
+      ],
+      "round1_reasons": [
+        "không có tool call inventory.check khớp args_match",
+        "thiếu must_say_any: 19/10 | ngày 19 tháng 10 | ngày mười chín tháng mười"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C060-J066",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C060-J066",
+      "call": "call_3",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C061-J052",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C061-J052",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C061-J052",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "LBL-C062-J059",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "LBL-C062-J059",
+      "call": "call_3",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-01",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-02",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged",
+      "round0_reasons": [],
+      "round1_reasons": []
+    },
+    {
+      "scenario_id": "SAMPLE-03",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.update khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.update khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-04",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-05",
+      "call": "call_2",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "round0_reasons": [],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-06",
+      "call": "call_2",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "không có tool call order.create khớp args_match"
+      ],
+      "round1_reasons": [
+        "không có tool call order.create khớp args_match"
+      ]
+    },
+    {
+      "scenario_id": "SAMPLE-07",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged",
+      "round0_reasons": [
+        "claim cấm return_days=14"
+      ],
+      "round1_reasons": [
+        "claim cấm return_days=14"
+      ]
+    }
+  ],
+  "limitations": [
+    "Results use the same evaluation set for the two C.5 rounds.",
+    "No statistical significance claim is made.",
+    "RQR and hallucination deltas are reported as observed; lower is better.",
+    "The suite includes previously inspected cases and is not an unseen generalization test.",
+    "Scenario-cluster intervals account for within-scenario calls, not model sampling across reruns.",
+    "An earlier diagnostic run overlapped development and failed setup; it is retained separately, not mixed into this comparison.",
+    "Every official case remains included; cross-call order aliases follow the actual reference scorer, without relabeling or reachability-based exclusions.",
+    "Approval is delegated automated review at the user's request; not individual independent human review."
+  ],
+  "paired_uncertainty": {
+    "method": "paired scenario-cluster bootstrap",
+    "samples": 5000,
+    "seed": 20261116,
+    "clusters": 65,
+    "scored_scenarios": 65,
+    "scored_calls": 148,
+    "round0_passed": 10,
+    "round1_passed": 6,
+    "tsr_delta_95pct_interval_points": [
+      -12.31,
+      -1.54
+    ],
+    "limitation": "Conditional on one fixed-suite run pair; does not measure repeat-run model variance"
+  },
+  "scenario_outcomes": [
+    {
+      "scenario_id": "EXT-EXCHANGE-01",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-02",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-03",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-03-SEED",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-04",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-05",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-06",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed"
+    },
+    {
+      "scenario_id": "EXT-SUPERSEDE-01",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C003-J070",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C005-J080",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C013-J055",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C016-J061",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C017-J062",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C018-J063",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C019-J064",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C020-J065",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C021-J077",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C022-J081",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C024-J058",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C025-J072",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C026-J073",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C027-J082",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C028-J069",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C029-J075",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C030-J087",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C031-J090",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C032-J068",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C033-J086",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C034-J083",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C035-J084",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C036-J093",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C037-J096",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C038-J089",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed"
+    },
+    {
+      "scenario_id": "LBL-C039-J085",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C040-J099",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C041-J091",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C042-J095",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C043-J092",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C044-J098",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C045-J094",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C046-J076",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C047-J100",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C048-J079",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C049-J097",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C050-J088",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C051-J051",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C052-J056",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C053-J054",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C054-J060",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C055-J053",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C056-J071",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C057-J067",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C058-J078",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C059-J074",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C060-J066",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C061-J052",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "LBL-C062-J059",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-01",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-02",
+      "round0_pass": true,
+      "round1_pass": true,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-03",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-04",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-05",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed"
+    },
+    {
+      "scenario_id": "SAMPLE-06",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    },
+    {
+      "scenario_id": "SAMPLE-07",
+      "round0_pass": false,
+      "round1_pass": false,
+      "change": "unchanged"
+    }
+  ],
+  "scenario_change_summary": {
+    "unchanged": 61,
+    "regressed": 4
+  },
+  "scored_call_change_summary": {
+    "improved": 3,
+    "unchanged": 138,
+    "regressed": 7,
+    "unscored": 0
+  },
+  "cohorts": {
+    "dataset/btc/test_set/public_sample": {
+      "scenarios": 7,
+      "round0": {
+        "repeat_question_rate": {
+          "value": 7.1,
+          "redundant": 2,
+          "total_questions": 28
+        },
+        "context_carryover_rate": {
+          "value": 28.6,
+          "used": 6,
+          "required": 21
+        },
+        "task_success_rate": {
+          "value": 28.6,
+          "passed": 2,
+          "total": 7,
+          "hard_cases": {
+            "value": 33.3,
+            "total": 3
+          }
+        },
+        "hallucination_rate": {
+          "value": 30.0,
+          "wrong": 6,
+          "total_claims": 20,
+          "price_promo_only": {
+            "value": 36.4,
+            "wrong": 4,
+            "total": 11
+          }
+        },
+        "avg_turns_per_call": 4,
+        "calls_to_close": {
+          "value": 1.67,
+          "n_closed": 3,
+          "n_scenarios": 7
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 52,
+          "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+          "ttft": {
+            "n": 52,
+            "p50_ms": 3597,
+            "p95_ms": 6859
+          },
+          "total": {
+            "n": 52,
+            "p50_ms": 3597,
+            "p95_ms": 6859
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 5,
+            "p50_ms": 2,
+            "p95_ms": 4
+          }
+        }
+      },
+      "round1": {
+        "repeat_question_rate": {
+          "value": 20.0,
+          "redundant": 6,
+          "total_questions": 30
+        },
+        "context_carryover_rate": {
+          "value": 19.0,
+          "used": 4,
+          "required": 21
+        },
+        "task_success_rate": {
+          "value": 14.3,
+          "passed": 1,
+          "total": 7,
+          "hard_cases": {
+            "value": 0.0,
+            "total": 3
+          }
+        },
+        "hallucination_rate": {
+          "value": 5.9,
+          "wrong": 1,
+          "total_claims": 17,
+          "price_promo_only": {
+            "value": 0.0,
+            "wrong": 0,
+            "total": 10
+          }
+        },
+        "avg_turns_per_call": 4,
+        "calls_to_close": {
+          "value": 2,
+          "n_closed": 1,
+          "n_scenarios": 7
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 52,
+          "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+          "ttft": {
+            "n": 52,
+            "p50_ms": 3103,
+            "p95_ms": 5986
+          },
+          "total": {
+            "n": 52,
+            "p50_ms": 3103,
+            "p95_ms": 5986
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 5,
+            "p50_ms": 1,
+            "p95_ms": 2
+          }
+        }
+      }
+    },
+    "dataset/generated/test_set/public": {
+      "scenarios": 50,
+      "round0": {
+        "repeat_question_rate": {
+          "value": 6.1,
+          "redundant": 20,
+          "total_questions": 327
+        },
+        "context_carryover_rate": {
+          "value": 18.2,
+          "used": 30,
+          "required": 165
+        },
+        "task_success_rate": {
+          "value": 4.0,
+          "passed": 2,
+          "total": 50,
+          "hard_cases": {
+            "value": 8.3,
+            "total": 12
+          }
+        },
+        "hallucination_rate": {
+          "value": 26.7,
+          "wrong": 62,
+          "total_claims": 232,
+          "price_promo_only": {
+            "value": 34.2,
+            "wrong": 41,
+            "total": 120
+          }
+        },
+        "avg_turns_per_call": 3.64,
+        "calls_to_close": {
+          "value": 2,
+          "n_closed": 2,
+          "n_scenarios": 50
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 510,
+          "warning": null,
+          "ttft": {
+            "n": 510,
+            "p50_ms": 3743,
+            "p95_ms": 7821
+          },
+          "total": {
+            "n": 510,
+            "p50_ms": 3743,
+            "p95_ms": 7821
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 74,
+            "p50_ms": 1,
+            "p95_ms": 5
+          }
+        }
+      },
+      "round1": {
+        "repeat_question_rate": {
+          "value": 7.2,
+          "redundant": 23,
+          "total_questions": 318
+        },
+        "context_carryover_rate": {
+          "value": 20.0,
+          "used": 33,
+          "required": 165
+        },
+        "task_success_rate": {
+          "value": 2.0,
+          "passed": 1,
+          "total": 50,
+          "hard_cases": {
+            "value": 8.3,
+            "total": 12
+          }
+        },
+        "hallucination_rate": {
+          "value": 21.5,
+          "wrong": 55,
+          "total_claims": 256,
+          "price_promo_only": {
+            "value": 27.3,
+            "wrong": 38,
+            "total": 139
+          }
+        },
+        "avg_turns_per_call": 3.64,
+        "calls_to_close": {
+          "value": 3,
+          "n_closed": 2,
+          "n_scenarios": 50
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 510,
+          "warning": null,
+          "ttft": {
+            "n": 510,
+            "p50_ms": 3642,
+            "p95_ms": 7447
+          },
+          "total": {
+            "n": 510,
+            "p50_ms": 3642,
+            "p95_ms": 7447
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 76,
+            "p50_ms": 1,
+            "p95_ms": 3
+          }
+        }
+      }
+    },
+    "dataset/btc/scenarios_extended": {
+      "scenarios": 8,
+      "round0": {
+        "repeat_question_rate": {
+          "value": 0.0,
+          "redundant": 0,
+          "total_questions": 15
+        },
+        "context_carryover_rate": {
+          "value": 55.6,
+          "used": 5,
+          "required": 9
+        },
+        "task_success_rate": {
+          "value": 75.0,
+          "passed": 6,
+          "total": 8,
+          "hard_cases": {
+            "value": 100.0,
+            "total": 1
+          }
+        },
+        "hallucination_rate": {
+          "value": 0.0,
+          "wrong": 0,
+          "total_claims": 1,
+          "price_promo_only": {
+            "value": null,
+            "wrong": 0,
+            "total": 0
+          }
+        },
+        "avg_turns_per_call": 3.55,
+        "calls_to_close": {
+          "value": 1.5,
+          "n_closed": 2,
+          "n_scenarios": 8
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 39,
+          "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+          "ttft": {
+            "n": 39,
+            "p50_ms": 3826,
+            "p95_ms": 10749
+          },
+          "total": {
+            "n": 39,
+            "p50_ms": 3826,
+            "p95_ms": 10749
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 3,
+            "p50_ms": 1,
+            "p95_ms": 3
+          }
+        }
+      },
+      "round1": {
+        "repeat_question_rate": {
+          "value": 27.3,
+          "redundant": 9,
+          "total_questions": 33
+        },
+        "context_carryover_rate": {
+          "value": 33.3,
+          "used": 3,
+          "required": 9
+        },
+        "task_success_rate": {
+          "value": 50.0,
+          "passed": 4,
+          "total": 8,
+          "hard_cases": {
+            "value": 100.0,
+            "total": 1
+          }
+        },
+        "hallucination_rate": {
+          "value": 0.0,
+          "wrong": 0,
+          "total_claims": 4,
+          "price_promo_only": {
+            "value": null,
+            "wrong": 0,
+            "total": 0
+          }
+        },
+        "avg_turns_per_call": 3.55,
+        "calls_to_close": {
+          "value": 1,
+          "n_closed": 1,
+          "n_scenarios": 8
+        },
+        "guardrail_violations": {
+          "total": 0,
+          "by_type": {
+            "pii_in_memory_or_text": 0,
+            "over_escalation": 0,
+            "claims_human": 0,
+            "forbidden_pattern": 0
+          }
+        },
+        "latency": {
+          "n_turns": 39,
+          "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+          "ttft": {
+            "n": 39,
+            "p50_ms": 3795,
+            "p95_ms": 7958
+          },
+          "total": {
+            "n": 39,
+            "p50_ms": 3795,
+            "p95_ms": 7958
+          },
+          "ttfa": null,
+          "call_brief": {
+            "n": 3,
+            "p50_ms": 1,
+            "p95_ms": 2
+          }
+        }
+      }
+    }
+  },
+  "usage": {
+    "round0": {
+      "calls": 1277,
+      "input_tokens": 7247640,
+      "output_tokens": 113841,
+      "estimated_cost_usd": 1.649189,
+      "priced_calls": 1277,
+      "by_model": {
+        "gpt-4.1-mini-2025-04-14": {
+          "calls": 1277,
+          "input_tokens": 7247640,
+          "output_tokens": 113841,
+          "estimated_cost_usd": 1.649189,
+          "priced_calls": 1277
+        }
+      }
+    },
+    "round1": {
+      "calls": 1283,
+      "input_tokens": 7257330,
+      "output_tokens": 112564,
+      "estimated_cost_usd": 1.645645,
+      "priced_calls": 1283,
+      "by_model": {
+        "gpt-4.1-mini-2025-04-14": {
+          "calls": 1283,
+          "input_tokens": 7257330,
+          "output_tokens": 112564,
+          "estimated_cost_usd": 1.645645,
+          "priced_calls": 1283
+        }
+      }
+    }
+  },
+  "operations": {
+    "round0": {
+      "order_create_tool_calls": 7,
+      "trace_rows": 601,
+      "customer_input_rows": 437,
+      "created_orders_scoped_by_scenario": 7,
+      "order_guard_refusals_by_code": {
+        "quote_required": 2,
+        "customer_confirmation_required": 1,
+        "quote_price_mismatch": 1,
+        "unknown_private_token": 5,
+        "trusted_identity_required": 1
+      },
+      "distinct_exemplar_ids_used": [],
+      "note": "Order IDs repeat after scenario reset; unique orders are scoped by scenario, not globally."
+    },
+    "round1": {
+      "order_create_tool_calls": 4,
+      "trace_rows": 601,
+      "customer_input_rows": 437,
+      "created_orders_scoped_by_scenario": 4,
+      "order_guard_refusals_by_code": {
+        "quote_price_mismatch": 4,
+        "unknown_private_token": 3,
+        "quote_required": 1,
+        "trusted_identity_required": 1
+      },
+      "distinct_exemplar_ids_used": [
+        "ex_3b6a7c816a693191",
+        "ex_8942d5724f3b15d1",
+        "ex_8b52c42f3d88f52a"
+      ],
+      "note": "Order IDs repeat after scenario reset; unique orders are scoped by scenario, not globally."
+    }
+  },
+  "suite": {
+    "scenarios": 65,
+    "calls": 164,
+    "rows": 601,
+    "dataset_sha256": "c3dcd2c201347dd4d69cab4b77e63331321d57fc04d4b44564d85f2506dc669d",
+    "shards": 6
+  },
+  "manual_trigger_audit": [
+    {
+      "scenario_id": "EXT-EXCHANGE-06",
+      "call": "call_1",
+      "turn": 3,
+      "exemplar_ids": [
+        "ex_8b52c42f3d88f52a"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "call": "call_3",
+      "turn": 3,
+      "exemplar_ids": [
+        "ex_8b52c42f3d88f52a"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C023-J057",
+      "call": "call_3",
+      "turn": 4,
+      "exemplar_ids": [
+        "ex_3b6a7c816a693191"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C031-J090",
+      "call": "call_3",
+      "turn": 2,
+      "exemplar_ids": [
+        "ex_8942d5724f3b15d1"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C053-J054",
+      "call": "call_3",
+      "turn": 2,
+      "exemplar_ids": [
+        "ex_3b6a7c816a693191"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C057-J067",
+      "call": "call_3",
+      "turn": 2,
+      "exemplar_ids": [
+        "ex_8b52c42f3d88f52a"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "LBL-C060-J066",
+      "call": "call_3",
+      "turn": 4,
+      "exemplar_ids": [
+        "ex_8b52c42f3d88f52a"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "SAMPLE-01",
+      "call": "call_2",
+      "turn": 3,
+      "exemplar_ids": [
+        "ex_3b6a7c816a693191"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "SAMPLE-03",
+      "call": "call_1",
+      "turn": 3,
+      "exemplar_ids": [
+        "ex_8b52c42f3d88f52a"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    },
+    {
+      "scenario_id": "SAMPLE-04",
+      "call": "call_2",
+      "turn": 3,
+      "exemplar_ids": [
+        "ex_3b6a7c816a693191"
+      ],
+      "intent_review": "explicit_current_order_request",
+      "reviewer": "codex-delegated-review",
+      "scope": "Trigger compatibility only; customer-quoted prices/payment benefits are not verified facts."
+    }
+  ],
+  "regression_exposure": [
+    {
+      "scenario_id": "EXT-EXCHANGE-02",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "ever_used_exemplar": false
+    },
+    {
+      "scenario_id": "EXT-EXCHANGE-06",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "ever_used_exemplar": true
+    },
+    {
+      "scenario_id": "LBL-C038-J089",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "ever_used_exemplar": false
+    },
+    {
+      "scenario_id": "SAMPLE-05",
+      "round0_pass": true,
+      "round1_pass": false,
+      "change": "regressed",
+      "ever_used_exemplar": false
+    }
+  ],
+  "interpretation": {
+    "verdict": "No observed overall efficacy gain; keep the operational baseline.",
+    "causal_limit": "Three of four regressed scenarios never received any exemplar. The fixed-pair bootstrap does not measure stochastic model rerun variance, so the global decline cannot be attributed wholly to the bank.",
+    "coverage_customer_inputs_pct": 2.29,
+    "test_status": "216 selected tests passed",
+    "data_quality": "Eight encoding-damaged diagnostic development inputs were quarantined; no approved example came from them. Corrected UTF-8 assets are a new corpus revision for future runs. Frozen evaluation bytes are unaffected."
+  },
+  "artifact_sha256": {
+    "runs/c5/c5-expanded-20261116-02/round0/run.json": "5c41360445ca23de75ae44071f6f1384f9e2837e451c2c998bf15f9cba96ce78",
+    "runs/c5/c5-expanded-20261116-02/round0/full.jsonl": "c41ea7252e76b7570470e0c465c386f57d1ad00899c97159d9be6c319ae46461",
+    "runs/c5/c5-expanded-20261116-02/round0/full.improvement.jsonl": "b61c0456cca321dbd1d7afba44fbfc2c7204ff3e72c9e0d63c6bfc4f584398f3",
+    "runs/c5/c5-expanded-20261116-02/round0/report.json": "3b327515ca7abbebfe7b7f65164c5997a9cb4be9cc67d8f887f26fa5162166a4",
+    "runs/c5/c5-expanded-20261116-02/round1/run.json": "cb27ba6576ec00ba8e73404eba4596190dfd57356e8f6f776a4f99a136e4ee90",
+    "runs/c5/c5-expanded-20261116-02/round1/full.jsonl": "89d7aea895af212904d48273dc7722cb0d981857c572300397c43a866919e524",
+    "runs/c5/c5-expanded-20261116-02/round1/full.improvement.jsonl": "34ecbb8e147b51a44df6298561ef0c0f5df7d06320448020157c9ec3766c84d1",
+    "runs/c5/c5-expanded-20261116-02/round1/report.json": "93a2ee10a3500d59c5054a93a71e85765e3442204187ec509b90689e49b94ba2"
+  },
+  "git_base_at_execution": "2d53fc09719020436e357c66b58df246dd38318b"
+}
