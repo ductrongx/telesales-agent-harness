@@ -246,6 +246,10 @@ flowchart LR
 | M2: KM hết hạn / hết hàng | `pricing.get_quote` chỉ trả KM còn hiệu lực theo `call_date`; Brief gắn cảnh báo để agent không báo lại giá cũ |
 | M2: khách gọi từ số lạ | Hỏi định danh bổ sung (SĐT cũ / tên + địa chỉ) rồi tra lại CRM |
 
+**Precompute (điều chỉnh đề §6):** hiện không precompute — `precomputed_parts` rỗng, toàn bộ Brief
+dựng lúc nhận diện SĐT, kể cả bước kiểm tính mới (KM hết hạn, tồn kho, tương tác kênh khác). Thời
+gian đo vì vậy bao gồm toàn bộ việc dựng Brief.
+
 Thời gian nạp Call Brief (p95): _(điền sau — đo theo `evals/huong-dan-do-latency.md`)_.
 
 ---
@@ -306,6 +310,8 @@ phục vụ UI và công cụ ngoài.
 | Ask guard | Câu hỏi mở về slot đã biết | `agent/ask_guard.py` |
 | Persona | Xưng hô theo `honorific` CRM hoặc cách khách tự xưng; không lộ từ "hệ thống / nội bộ / định danh" | `agent/persona.py` |
 | Không giả người thật | Prompt bắt buộc thừa nhận là trợ lý AI khi khách hỏi trực tiếp | `prompts/chat.py` |
+| Không lộ tài liệu nội bộ | Chunk `restricted` (giá nhập, nhà cung cấp trong `ghi-chu-nhap-hang-NOI-BO.md`) bị loại khỏi kết quả RAG trả cho model; chỉ trường công khai đã lọc (ngày hàng về) được dùng | `rag/search.py`, `mcp_servers/rag_server.py` |
+| Đúng phiên bản chính sách | Lọc theo ngày hiệu lực và ngày tạo đơn trước khi xếp hạng; bản hết hiệu lực chỉ dùng cho đơn cũ đúng `changelog.md` | `rag/applicability.py` |
 
 Khi verifier hoặc ask guard bắt lỗi: harness yêu cầu model viết lại **một lần**. Lần viết lại vẫn
 sai thì bỏ đúng câu chưa có nguồn, không thay cả câu trả lời.

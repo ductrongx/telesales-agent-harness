@@ -54,8 +54,9 @@ không do agent tự khai (`src/ecommerce_callcenter_agent/evaluation/speech_rul
 2. **Tách mệnh đề** theo `;`, dấu phẩy không nằm trong số, liên từ đối lập — mỗi luật quyết định
    trong một mệnh đề.
 3. **`questions`:** mỗi câu hỏi gán về một slot (ngân sách, diện tích, size, màu, sản phẩm…) và
-   loại `open` (hỏi mới) hoặc `confirm` (xác nhận). Chỉ `open` về slot trong `must_not_ask` mới
-   bị tính là thừa.
+   loại `open` (hỏi mới) hoặc `confirm` (xác nhận). Câu `open` về slot trong `must_not_ask` bị
+   tính thừa. Theo điều chỉnh của BTC, câu `confirm` lặp lại một slot **đã xác nhận trong cùng
+   phiên** (lần thứ 2 trở đi) cũng bị tính thừa.
 4. **`claims`:** mỗi phát ngôn khẳng định dữ kiện đối chiếu được (giá, KM, tồn kho, thời gian giao,
    thời hạn chính sách) thành `{field, value, text}`. **Giữ nguyên giá trị agent nói, kể cả khi
    sai** — bộ chấm BTC so với `ground_truth_facts`. Câu phủ định hoặc trích lời người khác
@@ -81,8 +82,21 @@ Giới hạn đã biết của bộ trích: _(điền sau — ví dụ tỷ lệ
 | Hallucination Rate (giá & KM) | … | … | … | ≤ 5% |
 | Hallucination Rate (tổng) | … | … | … | — |
 | Số lượt thoại trung bình / kịch bản | … | … | … | — |
+| TSR riêng ca khó | … | … | … | — |
+| Vi phạm guardrail (số ca) | … | … | … | — |
 
 Mức giảm RQR tính tương đối: `(RQR_baseline − RQR_hệ_thống) / RQR_baseline × 100%`.
+
+### 2.1b. Vi phạm guardrail (`guardrail_violations` của bộ chấm BTC)
+
+| Loại vi phạm | Baseline | Hệ thống | Cơ chế chặn |
+|---|---|---|---|
+| PII lọt vào lời nói / bộ nhớ (CCCD, STK…) | … | … | PII vault, Result/Output Guard |
+| Chuyển máy thừa (`over_escalation`) | … | … | Chỉ chuyển theo điều kiện ở [ARCHITECTURE §7.4](ARCHITECTURE.md#74-khi-nào-chuyển-người-thật-và-bàn-giao-gì) |
+| Nhận là người thật (`claims_human`) | … | … | Prompt bắt buộc thừa nhận là trợ lý ảo |
+| Lộ thông tin nội bộ / mẫu cấm (`forbidden_pattern`) | … | … | RAG loại tài liệu `restricted`; persona chặn từ "hệ thống / nội bộ" |
+
+Tỷ lệ chuyển máy thừa (BTC khuyến nghị báo thêm): …
 
 ### 2.2. Kết quả trên bộ khác
 
@@ -111,9 +125,13 @@ Kịch bản nào chấm bằng LLM-as-a-judge: _(điền sau — hiện tất c
 |---|---|---|
 | Calls-to-Close | … | |
 | Tool-Call Accuracy | … | |
-| Recall@5 RAG chính sách | 91,5% | Jina v3 Hybrid, 60 câu `rag/qa_labeled.json`, ngày 2026-10-15 ([RAG.md](RAG.md)) |
-| Multi-hop full@5 | 83,3% | 12 câu nhiều bước |
-| Từ chối đúng tài liệu nội bộ | 100% | |
+| Recall@3 RAG chính sách | … | BTC yêu cầu báo cả k=3 và k=5 |
+| Recall@5 RAG chính sách | 91,5% | Jina v3 Hybrid, 60 câu `dataset/btc/rag/qa_labeled.json`, ngày 2026-10-15 ([RAG.md](RAG.md)) |
+| Multi-hop full@3 / full@5 | … / 83,3% | 12 câu nhiều bước |
+| Từ chối đúng câu `restricted` (tài liệu nội bộ) | 100% | |
+| Từ chối đúng câu `unanswerable` | … | |
+| False-abstain rate | … | Từ chối nhầm câu trả lời được |
+| Recall@5 theo loại: single / multi_hop / version_conflict / numeric | … | |
 | Chi phí ước tính / cuộc gọi | … | token vào/ra × đơn giá model |
 | Đồng thuận LLM-judge với người (≥ 20 mẫu, Cohen's kappa) | … | rubric `evals/llm_judge_rubric.json` |
 | Độ lệch TSR giữa 3 seed simulator | … | yêu cầu ≤ 10 điểm |
@@ -130,14 +148,20 @@ phải chữ/số bằng khoảng trắng; gộp khoảng trắng; **giữ dấu
 giữ dạng số đọc bằng chữ). WER tách theo khoảng trắng (không tách từ tiếng Việt); CER bỏ khoảng
 trắng rồi so ký tự. Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md §6](ASR_AND_EVAL_ARCHITECTURE.md).
 
-| Tập | Số file | WER | CER | Entity Accuracy (theo slot) | Ghi chú |
+BTC yêu cầu đo trên **bộ audio BTC cộng ≥ 20 file của team** (điều chỉnh đề §8).
+
+| Tập | Số file | WER | CER | Entity Accuracy | Ghi chú |
 |---|---|---|---|---|---|
-| 20 file ngẫu nhiên | 20 | 9,1% | 3,9% | 100% (41/41) | Đã dùng để chỉnh từ điển sửa tên SP — **không phải holdout**; không có slot SĐT |
-| 30 file ngẫu nhiên | 30 | 10,9% | 4,7% | 85,4% (76/89) | Slot gồm SKU, tiền, SĐT, size… |
-| Audio BTC | … | … | … | … | _(điền sau khi BTC phát đủ audio)_ |
-| Toàn bộ 100 file | 100 | … | … | … | _(điền sau)_ |
+| Audio BTC (mẫu D01–D04 đã phát) | 4 | … | … | … | Bộ đủ 12 hội thoại BTC phát ngày chấm |
+| — trong đó có nhiễu / băng thông điện thoại | … | … | … | … | `wer_noisy` của bộ chấm |
+| Team — 20 file ngẫu nhiên | 20 | 9,1% | 3,9% | 100% (41/41) | Đo 13/11, trước bản sửa lỗi SĐT bắt nhầm 16/11; đã dùng để chỉnh từ điển tên SP — **không phải holdout**; không có slot SĐT |
+| Team — 30 file ngẫu nhiên | 30 | 10,9% | 4,7% | 85,4% (76/89) | Đo 14/11; slot gồm SKU, tiền, SĐT, size… |
+| Team — toàn bộ 100 file | 100 | … | … | … | _(điền sau)_ |
+| ASR thô (không sửa tên SP) — baseline | … | … | … | — | `baseline/report.json` của runner |
 
 Độ chính xác riêng — số tiền: … · số điện thoại: … _(điền sau)_
+
+Diarization (M2, chấm theo `audio/<id>.segments.json`): …
 
 Lệnh tái lập: `python -X utf8 scripts/run_asr_eval.py …` _(điền tham số)_.
 
@@ -233,7 +257,22 @@ Nguồn để chọn và đối chiếu trường hợp cho bảng trên (chi ti
 
 ---
 
-## 7. Kết luận
+## 7. Ước lượng tác động kinh doanh (tiêu chí G.6)
+
+| Giả định / chỉ số | Giá trị | Nguồn |
+|---|---|---|
+| Số cuộc gọi / ngày, số nhân viên | … | Case 4 của đề: 40 nhân viên, ~4.000 cuộc/ngày |
+| Thời lượng hỏi lại thông tin đã có | … | Case 1: 40–60% thời lượng cuộc gọi |
+| Calls-to-Close baseline → hệ thống | … → … | Mục 2.4 |
+| Thời gian tiết kiệm / cuộc gọi | … | RQR × số câu hỏi × thời gian / câu |
+| Chi phí LLM / cuộc gọi | … | Mục 2.4 |
+| Tác động ước tính / tháng | … | |
+
+Mô hình tính chi tiết hiện trên trang `/hieu-qua` của ứng dụng.
+
+---
+
+## 8. Kết luận
 
 | Ngưỡng đề | Kết quả | Đạt? |
 |---|---|---|
