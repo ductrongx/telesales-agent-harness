@@ -156,7 +156,10 @@ class EvaluationFixtureMCPTests(unittest.IsolatedAsyncioTestCase):
                             group = "orders" if id_key == "order_id" else "sessions"
                             matches = [item for item in record[group]
                                        if item[id_key] == entry[id_key]]
-                            self.assertEqual(matches, [entry])
+                            self.assertEqual(len(matches), 1)
+                            # seed_history overlays the supplied fields; richer
+                            # seeded CRM records retain fields such as tracking.
+                            self.assertEqual({key: matches[0][key] for key in entry}, entry)
 
 
 if __name__ == "__main__":

@@ -54,3 +54,7 @@ access_token
 # Evaluation output: traces, per-scenario SQLite stores, graded reports.
 runs/
 .mem0_token
+
+# C5 local scratch and operator databases (never publish customer/runtime data).
+/.tmp/
+/data/*.sqlite3*

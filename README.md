@@ -83,6 +83,8 @@ release pinned when the agent runtime starts. It uses a separate SQLite database
 with `C5_DB_PATH` (or `API_IMPROVEMENT_DB`). See [the operator guide](docs/C5_IMPROVEMENT.md)
 for development-data requirements, review/release commands, and Round 0/Round 1 evaluation.
 This is separate from C.4's `full` versus `baseline_no_memory` run.
+Implementation scope, measured results and remaining Issue #23 acceptance gaps are in
+[the C5 handoff](docs/ISSUE_23_HANDOFF.md).
 
 ### Import test set từ Excel
 

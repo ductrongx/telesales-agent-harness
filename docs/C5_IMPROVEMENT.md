@@ -45,28 +45,30 @@ review, activation, or rollback tool.
 ## Development feedback run
 
 Use a development or authorized operational scenario directory with real agent runs and
-evaluator labels. The repository checkout has BTC frozen sample scenarios, but no separate
-development corpus. Do not point this workflow at `dataset/btc/test_set` or another frozen
+evaluator labels. This change includes a synthetic development corpus under
+`dataset/generated/dev_scenarios/c5_orders_confirm_20261116/scenarios`. Do not point this workflow at `dataset/btc/test_set` or another frozen
 evaluation set: ingestion and proposal generation reject paths named `test_set`, and using
 evaluation examples to create a proposal would leak the benchmark into Round 1.
 
 ```powershell
+$py = ".\.venv-rag-cpu\Scripts\python.exe"
 $db = "data/improvement.sqlite3"
-$dev = "<development-scenarios>"
+$dev = "dataset/generated/dev_scenarios/c5_orders_confirm_20261116/scenarios"
 $run = "dev-20261111-01"
 $out = "runs/c5/development"
 
-uv run python scripts/run_c5_eval.py `
+& $py -X utf8 scripts/run_c5_eval.py `
   --scenarios $dev --release baseline --run-id $run --out $out --db $db
-uv run python evals/reference_eval.py `
+& $py -X utf8 evals/reference_eval.py `
   --scenarios $dev --trace "$out/full.jsonl" --out "$out/report.json"
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
   feedback ingest --trace "$out/full.jsonl" --scenarios $dev `
   --eval-report "$out/report.json"
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
   proposal generate --trace "$out/full.jsonl" --scenarios $dev --run-id $run
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db proposal list
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db proposal show <proposal-id>
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db proposal list
+$proposalId = "ex_REPLACE_WITH_ID_FROM_LIST"
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db proposal show $proposalId
 ```
 
 Ingestion validates the BTC trace against the bundled schema and exact scenario coverage,
@@ -93,7 +95,7 @@ that already has ingested feedback:
 ```powershell
 $env:TEMP = Join-Path (Get-Location) ".tmp"
 $env:TMP = $env:TEMP
-uv run python scripts/c5_extractor_smoke.py --db $db --trace runs/c5/development/full.jsonl `
+& $py -X utf8 scripts/c5_extractor_smoke.py --db $db --trace runs/c5/development/full.jsonl `
   --scenarios $dev --run-id $run --model fast
 ```
 
@@ -109,22 +111,22 @@ and evidence references. Keep at least one rejected and one approved proposal in
 demo; a release can contain only approved proposals.
 
 ```powershell
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
-  proposal reject <proposal-id> --reason "Evidence is incomplete"
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
-  proposal approve <proposal-id> --reason "Verified outcome and safe strategy"
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
-  release create c5-v1 --approved-proposals <approved-proposal-id>
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
+  proposal reject $proposalId --reason "Evidence is incomplete"
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
+  proposal approve $proposalId --reason "Verified outcome and safe strategy"
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
+  release create c5-v1 --approved-proposals $proposalId
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
   release activate c5-v1 --reason "Approved C.5 release"
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db release status
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db release status
 ```
 
 Activation moves one pointer and appends an audit entry. Release manifests are content-hashed
 and immutable. Rollback retains all releases and decisions:
 
 ```powershell
-uv run python -m ecommerce_callcenter_agent.improvement.cli --db $db `
+& $py -X utf8 -m ecommerce_callcenter_agent.improvement.cli --db $db `
   release rollback --to baseline --reason "Round 1 regression"
 ```
 
@@ -140,16 +142,16 @@ per turn; the BTC trace itself is unchanged and must validate against its origin
 
 ```powershell
 $frozen = "dataset/btc/test_set/public_sample"
-uv run python scripts/run_c5_eval.py --scenarios $frozen --release baseline `
+& $py -X utf8 scripts/run_c5_eval.py --scenarios $frozen --release baseline `
   --run-id c5-round0 --out runs/c5/round0 --db $db
-uv run python evals/reference_eval.py --scenarios $frozen `
+& $py -X utf8 evals/reference_eval.py --scenarios $frozen `
   --trace runs/c5/round0/full.jsonl --out runs/c5/round0/report.json
 
-uv run python scripts/run_c5_eval.py --scenarios $frozen --release c5-v1 `
+& $py -X utf8 scripts/run_c5_eval.py --scenarios $frozen --release c5-v1 `
   --run-id c5-round1 --out runs/c5/round1 --db $db
-uv run python evals/reference_eval.py --scenarios $frozen `
+& $py -X utf8 evals/reference_eval.py --scenarios $frozen `
   --trace runs/c5/round1/full.jsonl --out runs/c5/round1/report.json
-uv run python scripts/compare_c5_runs.py --scenarios $frozen `
+& $py -X utf8 scripts/compare_c5_runs.py --scenarios $frozen `
   --round0 runs/c5/round0 --round1 runs/c5/round1 `
   --out runs/c5/comparison.json
 ```
@@ -186,7 +188,7 @@ It retains feedback, review records and immutable releases for reproducibility.
 If an active release contains these proposals, cleanup selects baseline; activating
 a release containing superseded proposals is blocked. LLM proposals are retained.
 
-The Streamlit workspace has a **C.5 Proposal** tab for one fixed, synthetic positive-control scene (`C5OK-007`). It uses the BTC evaluation commerce fixture, so any created order is isolated test data. The tab can launch the C5 runner, evaluator, feedback ingest, and proposal generation, then show the order result and pending proposal detail.
+The Streamlit workspace has a **Proposal** tab for one fixed, synthetic positive-control scene (`C5OK-007`). It uses the BTC evaluation commerce fixture, so any created order is isolated test data. The tab can launch the C5 runner, evaluator, feedback ingest, and proposal generation, then show the order result and pending proposal detail.
 
 Enable it in the repository `.env` before starting the backend:
 
@@ -197,7 +199,7 @@ UI_API_BASE_URL=http://127.0.0.1:8000
 UI_API_TIMEOUT=660
 ```
 
-Restart the backend and Streamlit after changing `.env`. In **Hiệu quả & demo → C.5 Proposal**, inspect the two customer turns, press **Chạy scene C5 giả lập**, then read the returned order ID, task success, proposal ID, and evidence. The API feature is disabled by default. Keep this local backend on `127.0.0.1`; its existing API does not authenticate callers.
+Restart the backend and Streamlit after changing `.env`. In **Hiệu quả & demo → Proposal**, inspect the two customer turns, press **Chạy scene C5 giả lập**, then read the returned order ID, task success, proposal ID, and evidence. The API feature is disabled by default. Keep this local backend on `127.0.0.1`; its existing API does not authenticate callers.
 
 ### Positive-control scene and provenance
 
