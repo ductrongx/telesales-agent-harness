@@ -56,14 +56,27 @@ class TrustedContext:
 
     Only host code should build one. It is deliberately not parsed from tool arguments, so a model
     cannot mint one by emitting a field.
+
+    ``identifiers`` carries the channel identity the host resolved -- phone, zalo_id, fb_id -- and
+    is how a verified identity reaches commerce authorization. It rides on this object rather than
+    in tool arguments for exactly the reason above: arguments are model-writable and this is not.
+    The server resolves the identifiers against CRM itself and binds only on a unique match, so
+    this presents what the gateway observed rather than asserting who the customer is.
     """
 
-    __slots__ = ("reason",)
+    __slots__ = ("reason", "identifiers")
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, identifiers: dict[str, str] | None = None) -> None:
         if not reason.strip():
             raise ValueError("TrustedContext requires a reason")
+        clean = {key: value.strip()
+                 for key, value in (identifiers or {}).items()
+                 if key in {"phone", "zalo_id", "fb_id"}
+                 and isinstance(value, str) and value.strip()}
+        if identifiers and not clean:
+            raise ValueError("TrustedContext identifiers must include phone, zalo_id, or fb_id")
         self.reason = reason
+        self.identifiers: dict[str, str] | None = clean or None
 
 
 @dataclass(frozen=True)
@@ -195,6 +208,10 @@ class CommerceMCPClient:
         self._by_business: dict[str, str] = {}
         self._lock = asyncio.Lock() if serialize else None
         self._closed = False
+        #: Identifiers the server session is currently bound to, so a verified identity costs one
+        #: round-trip per call rather than one per tool call. None means nothing is bound, which
+        #: is also the state the server starts and resets to.
+        self._bound: dict[str, str] | None = None
 
     @classmethod
     def from_config(
@@ -217,6 +234,7 @@ class CommerceMCPClient:
             keep_alive=False,
         )
         self._client = Client(transport)
+        self._bound = None   # a fresh subprocess has nobody bound
         try:
             await self._client.__aenter__()
         except Exception as exc:
@@ -267,6 +285,10 @@ class CommerceMCPClient:
         if not result.ok:
             code = result.error.code if result.error else "unknown_error"
             raise RuntimeError(f"evaluation fixture tool {name!r} failed ({code})")
+        if name == "evaluation.begin_scenario":
+            # The server drops its verified identity when a scenario begins, so a cached binding
+            # here would claim an identity the server no longer holds.
+            self.forget_identity()
 
     async def __aexit__(
         self,
@@ -394,6 +416,11 @@ class CommerceMCPClient:
             return fail("validation", "invalid_timeout", "timeout must be positive",
                         mcp_name=resolved)
 
+        if trusted_context is not None and trusted_context.identifiers:
+            bind_problem = await self._bind_identity(trusted_context.identifiers, deadline)
+            if bind_problem is not None:
+                return fail(*bind_problem, mcp_name=resolved)
+
         try:
             if self._lock is not None:
                 async with self._lock:
@@ -415,6 +442,39 @@ class CommerceMCPClient:
                         f"unexpected MCP failure: {type(exc).__name__}: {exc}", mcp_name=resolved)
 
         return self._classify(spec, args, outcome, started, correlation_id)
+
+    async def _bind_identity(
+        self, identifiers: dict[str, str], deadline: float
+    ) -> tuple[ErrorKind, str, str] | None:
+        """Bind the server session to a verified customer, or explain why it cannot be.
+
+        Returns None on success, including when the binding is already in place. A server with
+        no ``session.bind_call`` is left alone, so this client still works against one that
+        predates commerce authorization.
+        """
+        if self._bound == identifiers:
+            return None
+        if self.resolve("session.bind_call") is None:
+            return None
+        self._bound = None
+        try:
+            outcome = await self._invoke("session_bind_call", dict(identifiers), deadline)
+        except Exception as exc:  # noqa: BLE001 - surfaced as a typed failure below
+            return ("transport", "identity_bind_failed",
+                    f"could not bind a verified identity: {type(exc).__name__}: {exc}")
+        payload = getattr(outcome, "data", None)
+        if not isinstance(payload, dict) or payload.get("bound") is not True:
+            reason = payload.get("reason") if isinstance(payload, dict) else "unknown"
+            # Fail closed: an unverified caller is refused here rather than passed through for
+            # the order tools to decide.
+            return ("validation", "identity_not_verified",
+                    f"no verified customer identity for this call ({reason})")
+        self._bound = dict(identifiers)
+        return None
+
+    def forget_identity(self) -> None:
+        """Drop the cached binding, for when the server's own binding is known to be gone."""
+        self._bound = None
 
     async def _invoke(self, mcp_name: str, args: dict[str, Any], deadline: float):
         client = self._require_session()
@@ -463,6 +523,12 @@ class CommerceMCPClient:
         if getattr(outcome, "is_error", False):
             message = _text_of(outcome)
             lowered = message.lower()
+            if "unauthorized" in lowered:
+                # A refused call, not a broken one: this caller may not act on this object. Kept
+                # out of the protocol bucket so a security denial is never read, by a person or
+                # by the eval taxonomy, as a server defect.
+                return result("error",
+                              error=ToolFailure("validation", "unauthorized", message))
             kind: ErrorKind = (
                 "validation" if any(m in lowered for m in _VALIDATION_MARKERS) else "protocol"
             )

@@ -29,6 +29,8 @@ A single name cannot satisfy all three layers, which is why every result carries
 | `order.update` | `order_update` | yes, owned order only | model_safe |
 | `schedule.callback` | `schedule_callback` | yes, host binds identity | model_safe |
 | `handoff.transfer` | `handoff_transfer` | yes, host binds identity | model_safe |
+| `session.bind_call` | `session_bind_call` | **no** | trusted |
+| `session.end_call` | `session_end_call` | **no** | trusted |
 
 `ToolResult.business_name` is the value a trace must record. Writing the MCP name into the trace
 makes the BTC scorer find no matching `tool_called` and count a correct turn as a failure.
@@ -144,15 +146,22 @@ BTC does not decrement stock.
 
 ### `order.status` → `order_status`
 
-Server accepts `order_id` and/or trusted `customer_phone`; at least one nonblank selector
-is required. **BTC combines these selectors with OR**, not AND. The agent host therefore
-requires an exact owned `order_id` and sends no phone for this lookup.
+Requires a bound identity (see **Commerce authorization**) and exactly one selector:
+`order_id` or `customer_phone`. **BTC combines selectors with OR**, not AND, and an OR of
+two identities is not an identity -- so supplying both is rejected as `ambiguous_selector`
+rather than silently narrowed. A `customer_phone` that is not the bound customer's is
+refused. An `order_id` the bound customer does not own returns `{"orders": []}`, the same
+answer as an id that never existed, so a refusal cannot be used to discover which orders
+exist or whose they are.
 
 ### `order.update` → `order_update`
 
 Required: `order_id`, `action`, `on`. Optional: `new_variant_sku`, `reason`.
 Actions: `exchange_size`, `exchange_product`, `return`, `update_address`.
-The host checks order ownership and overwrites `on` with the call date. BTC owns exchange
+Requires a bound identity. An order the bound customer does not own returns
+`{"error": "order_not_found"}` and is refused *before* BTC is reached, so a denied update
+has no side effect at all: no ticket, no exchange count, nothing a later call can read back.
+The host also checks ownership and overwrites `on` with the call date. BTC owns exchange
 fees, replacement availability, price differences and refund amounts.
 `update_address` only records BTC's acknowledgement/ticket; it does not edit the stored address.
 
@@ -187,10 +196,50 @@ Unknown/unresolved tokens are rejected. Arguments and results entering graph sta
 trace are masked, including addresses returned by order status. This does not change the
 existing masked `AgentResponse.reply` behavior.
 
-**This is not authentication.** `resolved` is a CRM association; the stdio mock server has
-no server-side tenant/customer authentication. `model_safe` means discoverable to the
-planner, not permission for an arbitrary external caller to read or mutate any order.
-External callers must supply their own authorization boundary.
+### Commerce authorization
+
+Object-level authorization for the order tools lives in the commerce server, not only in the
+agent. The agent's tool node still refuses an unowned `order_id`, but a check that lives only
+in the caller protects only the orchestrated path: before this, calling the server directly
+returned any order by `order_id` and updated it, with no identity supplied at all.
+
+Identity is not a tool argument. `customer_phone` is one, and an argument is whatever the
+caller wrote -- its old description said "trusted host-resolved", which was an assumption, not
+a guarantee. The verified customer is held per connection and set only through
+`session.bind_call`, a trusted tool the model never sees. The host passes the channel
+identifiers the gateway observed; the server resolves them against CRM itself, ANDing every
+identifier given, and binds **only on a unique match**. An unknown caller, or one whose phone
+belongs to two customers, binds nobody and the order tools then refuse. There is no argument
+by which a caller can assert who it is.
+
+| Situation | Result |
+|---|---|
+| No binding | `unauthorized` (fail closed) |
+| `customer_phone` is not the bound customer's | `unauthorized` |
+| `order_id` + `customer_phone` together | `invalid_argument: ambiguous_selector` |
+| `order_id` the bound customer does not own | reads `{"orders": []}`; updates `{"error": "order_not_found"}`, no side effect |
+| Phone shared by two customers | binds nobody; `{"bound": false, "reason": "ambiguous"}` |
+
+Ownership has two authorities, one per store: an order created in this process is owned by the
+customer bound when it was created, and a CRM-seeded order by the record that holds it. A
+recorded owner counts only while that runtime order still exists, because `order.create`
+numbers from `OD600001` again whenever the runtime store is cleared, so a record that outlived
+its order would hand the next scenario's `OD600001` to the previous scenario's customer.
+`evaluation.begin_scenario` drops the binding and the ownership records, so no identity
+carries across a scenario, run or arm -- the server process outlives all three.
+
+Refusals are audited server-side (`_DENIALS`, plus a WARNING log) and never say anything in the
+payload that the caller was not entitled to know. The client reports a denial as kind
+`validation`, code `unauthorized`, so a security refusal is never read as a protocol fault.
+
+**This is still not authentication of a person.** `resolved` remains a CRM association: a
+caller presenting a phone number is not proof that they are its owner, and the mock server has
+no credential for the customer. What changed is that an authenticated-by-assumption *argument*
+no longer decides authorization -- the server does, against its own data, for every caller
+including one that skips the orchestrator. The remaining trust boundary is the transport: a
+stdio server's only client is the parent process that spawned it, so whoever can speak to it is
+the host. A shared or networked transport would need a real caller credential on
+`session.bind_call` before the same guarantees hold.
 
 
 
