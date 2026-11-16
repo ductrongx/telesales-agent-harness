@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
-from evals.reference_eval import wer_cer
+from dataset.btc.eval.reference_eval import wer_cer
 from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.contracts import AudioMetadata
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline

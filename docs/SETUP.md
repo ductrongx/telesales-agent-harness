@@ -1,0 +1,115 @@
+# Cài đặt chi tiết
+
+README có phần chạy nhanh. Tài liệu này giải thích từng bước, các model, cách cài offline và xử lý lỗi.
+
+## 1. Yêu cầu
+
+| Thành phần | Ghi chú |
+|---|---|
+| Python 3.12 | `uv` tự cài nếu máy chưa có |
+| [uv](https://docs.astral.sh/uv/) | Quản lý môi trường và dependency |
+| API key LLM | Mặc định `OPENAI_API_KEY` (model alias `fast` trong `configs/model.yaml`) |
+| Dung lượng đĩa | ~3 GB: thư viện (gồm PyTorch CPU) + Jina v3 (~1,1 GB) + Whisper small (~0,5 GB) |
+| Mạng | Lần đầu để tải thư viện và model; sau đó chạy offline được (trừ LLM API) |
+
+Không cần GPU. Toàn bộ model local chạy trên CPU.
+
+## 2. Các bước
+
+```powershell
+uv sync                                   # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx
+Copy-Item .env.example .env               # Linux/macOS: cp .env.example .env
+# mở .env, điền OPENAI_API_KEY
+uv run python scripts/setup.py            # kiểm tra key, dựng index, tải model
+```
+
+`scripts/setup.py` in `[ok]` / `[FAIL]` cho từng bước và nói cách sửa khi lỗi:
+
+| Bước | Làm gì |
+|---|---|
+| `config` | Kiểm tra `.env` có key cho model runtime. Thiếu `.env` thì tạo từ `.env.example` |
+| `index` | Dựng index chính sách `outputs/rag/index.json` từ `dataset/btc/policy/` |
+| `rag` | Tải Jina v3 (revision cố định) vào `data/rag/models/`, mã hóa sẵn các đoạn chính sách |
+| `asr` | Tải faster-whisper `small` vào cache Hugging Face |
+| `diarization` | Chỉ khi `--all`: model tách người nói vào `models/diarization/` |
+
+Tùy chọn: `--all` (thêm model tách người nói), `--check` (chỉ kiểm tra, không tải), `--skip-models`.
+
+Index chính sách cũng **tự dựng** khi agent chạy lần đầu nếu chưa có, nên quên bước này không làm
+hỏng eval.
+
+## 3. Model
+
+| Model | Dùng cho | Dung lượng | Cần khi |
+|---|---|---|---|
+| Jina Embeddings v3 (`jinaai/jina-embeddings-v3`) | Tool `policy.search` — tìm chính sách theo ngữ nghĩa | ~1,1 GB | Chạy agent (eval, demo) |
+| faster-whisper `small` (`Systran/faster-whisper-small`) | ASR tiếng Việt | ~0,5 GB | Xử lý file ghi âm, đánh giá ASR |
+| sherpa-onnx (segmentation + embedding) | Tách người nói | ~45 MB | Đánh giá ASR, tải file ghi âm trên UI |
+| pyannote speaker-diarization-3.1 | Tách người nói (thay thế) | — | Chỉ khi chọn backend pyannote; cần `HF_TOKEN` |
+| BGE-M3 (`BAAI/bge-m3`) | Encoder RAG để so sánh | ~4,3 GB | Không bắt buộc |
+| ZeroTTS + 5 voice pack | Sinh audio dataset | ~1 GB | Chỉ khi tái tạo dataset |
+
+Truy hồi chính sách **tự động mỗi lượt** dùng BM25 (`SUDO_POLICY_MODE=linked`), không cần model.
+
+### Không vào được Hugging Face
+
+**Cài offline từ gói ZIP:** đặt `sudo-jina-v3-cpu.zip` ở thư mục gốc repo (không giải nén) rồi chạy
+
+```powershell
+.\scripts\setup_offline_rag_models.ps1 -JinaZip .\sudo-jina-v3-cpu.zip
+```
+
+Whisper offline: chép thư mục model faster-whisper vào máy, đặt `API_ASR_MODEL=<đường dẫn>` trong
+`.env` (hoặc `--asr-model` khi chạy `run_asr_eval.py`).
+
+**Chạy không cần model nào:** thêm `SUDO_RAG_MCP_MODEL=linked` vào `.env`. Tool `policy.search`
+chuyển sang BM25. Hệ thống vẫn chạy đủ, nhưng tìm chính sách kém Jina (Recall@5 88,1% so với 93,2%,
+[RAG.md](RAG.md)), nên số đánh giá có thể khác cấu hình mặc định. Baseline và full phải cùng cấu hình.
+
+## 4. Dữ liệu không nằm trong git
+
+| Dữ liệu | Đặt vào | Tải |
+|---|---|---|
+| 100 file audio của team (WAV, ~450 MB) | `dataset/generated/audio_zerotts/cloned/` | [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) |
+
+Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth và bộ test đã có trong git.
+
+## 5. Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `OPENAI_API_KEY` | — | Key cho model `fast` (bắt buộc) |
+| `DEEPSEEK_API_KEY` | — | Model dự phòng; không có thì tắt fallback, hệ thống vẫn chạy |
+| `API_MODEL` | `fast` | Alias model runtime trong `configs/model.yaml` |
+| `API_MEMORY_DB` | tắt | File SQLite bộ nhớ dài hạn cho backend; bỏ trống = không có bộ nhớ |
+| `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |
+| `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây) |
+| `API_ASR_MODEL` | `small` | Model Whisper hoặc thư mục weights local |
+| `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
+| `SUDO_POLICY_MODE` | `linked` | Truy hồi tự động mỗi lượt: `linked`, `hybrid`, `dense`, `off` |
+| `SUDO_MEM0_RUNTIME` | `0` | `1` để bật tầng semantic Mem0 (cần extra `mem0`) |
+
+Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
+
+## 6. Extra tùy chọn
+
+| Extra | Dùng cho |
+|---|---|
+| `mem0` | Tầng recall ngữ nghĩa Mem0 |
+| `audio-pyannote` | Backend tách người nói pyannote |
+| `tts` | Sinh audio dataset bằng ZeroTTS |
+
+Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra sẽ **gỡ** các extra đã cài
+trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra mem0 --extra tts`.
+
+## 7. Xử lý lỗi thường gặp
+
+| Triệu chứng | Nguyên nhân | Cách sửa |
+|---|---|---|
+| `setup.py` báo `[FAIL] config` | Chưa điền key | Điền `OPENAI_API_KEY` trong `.env` |
+| `KeyError: No model has an API key` | Không có key nào trong môi trường | Như trên; chạy lệnh từ thư mục gốc repo để `.env` được đọc |
+| `[FAIL] rag` khi tải Jina | Không vào được Hugging Face | Cài offline từ ZIP, hoặc `SUDO_RAG_MCP_MODEL=linked` |
+| `IndexFormatError: Unsupported artifact version` | Index cũ từ phiên bản khác | Xóa `outputs/rag/index.json` rồi chạy lại (index tự dựng) |
+| Lượt đầu tiên của agent rất chậm | Jina nạp vào RAM lần đầu | Bình thường; chạy `setup.py` trước để mã hóa sẵn |
+| `run_eval.py`: `Output already contains run.json` | Trùng tên output | Đổi tên file `--out` |
+| `run_asr_eval.py` báo thư mục `--out` đã tồn tại | Runner không ghi đè | Dùng thư mục mới |

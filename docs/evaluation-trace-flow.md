@@ -250,7 +250,7 @@ Chỉ `load_trace` của BTC không phải bộ validate schema đầy đủ.
 Sau khi xuất trace xong, tự chạy bước chấm bằng file BTC nguyên bản:
 
 ```powershell
-uv run python -X utf8 evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace runs/btc-check-01/full.jsonl --baseline runs/btc-check-01/baseline_no_memory.jsonl --out runs/btc-check-01/report-btc.json
+uv run python -X utf8 dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace runs/btc-check-01/full.jsonl --baseline runs/btc-check-01/baseline_no_memory.jsonl --out runs/btc-check-01/report-btc.json
 ```
 
 Rule là deterministic trên cùng artifact. Tuy nhiên toàn bộ agent dùng LLM nên hội thoại

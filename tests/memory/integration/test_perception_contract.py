@@ -80,7 +80,7 @@ class PerceptionVocabularyTests(unittest.TestCase):
         self.assertEqual(
             speech_keys(named=False), sorted(UNREACHABLE_FROM_SPEECH),
             "the gap between the perception prompt and the memory registry moved. If a slot "
-            "name was added to the prompt, re-run scripts/run_memory_eval.py and show the carryover "
+            "name was added to the prompt, re-run scripts/dev/run_memory_eval.py and show the carryover "
             "did not fall before removing the key from this list: adding names has already "
             "been measured once and cost half the metric.")
 

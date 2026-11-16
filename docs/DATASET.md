@@ -36,17 +36,17 @@ flowchart LR
    loại kịch bản, kênh từng phiên và chuỗi sự kiện, để **ưu tiên khách đa phiên** đúng như đề yêu cầu.
 2. **Sinh hội thoại:** một LLM đóng vai khách, một LLM đóng vai nhân viên, có ranh giới thông tin giữa
    hai vai (vai khách không biết giá nội bộ). Giá/KM/tồn kho bám catalog BTC theo ngày của phiên.
-   Pipeline: `scripts/generate_dataset.py`.
+   Pipeline: `scripts/dataset/generate_dataset.py`.
 3. **Kiểm định:** LLM judge chấm từng phiên theo rubric (`dataset/genaration/ground_truth_rubric.py`).
    Phiên không đạt được sinh lại riêng.
 4. **Ground truth ASR:** chuyển hội thoại hotline sang dạng nói tự nhiên (số đọc bằng chữ), kèm entity
    chuẩn (tiền, SĐT, SKU). LLM thứ hai review lại. Kết quả: 100/100 phiên đạt, điểm trung bình 5,0/5
    (`dataset/generated/asr/judge_summary.json`).
 5. **Audio:** ZeroTTS chạy local trên CPU, giọng clone theo vùng miền cho từng vai.
-   Pipeline: `scripts/generate_tts.py`, notebook Kaggle: `dataset/genaration/tts/kaggle_tts.ipynb`.
-6. **Bộ test:** gán nhãn hội thoại thành kịch bản theo định dạng BTC (`scripts/generate_label_test.py`),
+   Pipeline: `scripts/dataset/generate_tts.py`, notebook Kaggle: `dataset/genaration/tts/kaggle_tts.ipynb`.
+6. **Bộ test:** gán nhãn hội thoại thành kịch bản theo định dạng BTC (`scripts/dataset/generate_label_test.py`),
    đáp án giá/tồn kho tính bằng `dataset/btc/eval/mock_tools.py`, không tính tay. Kiểm định bằng
-   `scripts/validate_test_set.py`.
+   `scripts/dataset/validate_test_set.py`.
 
 Toàn bộ dữ liệu hội thoại được sinh bằng LLM đóng vai + TTS (đề cho phép, mục C.1).
 **Không dùng ghi âm khách hàng thật.**
@@ -139,15 +139,15 @@ Số kịch bản khó trong bộ public: _(điền sau)_.
 
 ```powershell
 # Hội thoại (cần API key trong .env)
-uv run python scripts/generate_dataset.py
+uv run python scripts/dataset/generate_dataset.py
 # Ground truth ASR
-uv run python scripts/generate_ground_truth.py
+uv run python scripts/dataset/generate_ground_truth.py
 # Audio (cần model ZeroTTS trong models/zerotts/)
-uv run python scripts/generate_tts.py
+uv run python scripts/dataset/generate_tts.py
 # Thống kê phân bố
 uv run python dataset/genaration/dataset_stats.py
 # Kiểm định bộ test
-uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set
+uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
 ```
 
 Toàn bộ tham số và cách resume: [dataset_generation.md](dataset_generation.md).

@@ -32,7 +32,7 @@ def _operations(client):
 
 def _evidence():
     st.subheader("So sánh trên cùng bộ kiểm thử")
-    st.caption("Tải report JSON do evals/reference_eval.py sinh. UI chỉ đọc kết quả, không chấm lại và không tạo số liệu thay thế.")
+    st.caption("Tải report JSON do dataset/btc/eval/reference_eval.py sinh. UI chỉ đọc kết quả, không chấm lại và không tạo số liệu thay thế.")
     upload = st.file_uploader("Báo cáo BTC (.json)", type=["json"], key="btc-report-upload",
                               help="Chọn report-btc.json của run đã chấm; tối đa 2 MiB.")
     if upload is None:

@@ -13,7 +13,7 @@ A single name cannot satisfy all three layers, which is why every result carries
 
 | Layer | Constraint | Form used |
 |---|---|---|
-| BTC scorer / trace | exact match on dotted names (`evals/reference_eval.py:157`) | `inventory.check` |
+| BTC scorer / trace | exact match on dotted names (`dataset/btc/eval/reference_eval.py:157`) | `inventory.check` |
 | MCP transport | accepts either | `inventory_check` |
 | LLM provider | `^[a-zA-Z0-9_-]{1,64}$`, dots rejected | `inventory_check` |
 

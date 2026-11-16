@@ -2,7 +2,7 @@
 
 Version 2. The rules are written against *classes* of Vietnamese agent wording, found by
 reading random samples of utterances the rules had never been tuned on (see
-``scripts/sample_extraction.py``), not against the wording of particular test calls.
+``scripts/dev/sample_extraction.py``), not against the wording of particular test calls.
 
 Design, in the order the text is processed:
 

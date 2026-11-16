@@ -54,3 +54,11 @@ access_token
 # Evaluation output: traces, per-scenario SQLite stores, graded reports.
 runs/
 .mem0_token
+
+# Outputs of the README commands run from the repository root.
+/data/
+*.sqlite3
+*.sqlite3-*
+/*.jsonl
+/*.run/
+/report.json

@@ -360,7 +360,7 @@ flowchart TB
 | [`budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 233 | Gom message thành block không cắt lẻ cặp tool, kế hoạch tóm tắt, validator, giữ lại giá cũ trong lịch sử |
 | [`memory.py`](../src/ecommerce_callcenter_agent/agent/memory.py) | 488 | Cầu nối agent ↔ memory: dựng subject, thu candidate, chụp quote, nối journey, đọc recall, đóng phiên |
 | [`nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 11 | Hai node: ghi slot/cart, và chụp quote giữa `tool` với `observe` |
-| [`nodes/summarise.py`](../src/ecommerce_callcenter_agent/agent/nodes/summarise.py) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
+| ``nodes/summarise.py`` (đã gỡ) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
 
 **Migration SQL — `src/ecommerce_callcenter_agent/memory/migrations/`**
 
@@ -375,10 +375,10 @@ flowchart TB
 | File | Dòng | Làm gì |
 |---|---|---|
 | [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
-| [`watch_memory.py`](../scripts/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
-| [`run_memory_eval.py`](../scripts/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
+| [`watch_memory.py`](../scripts/dev/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
+| [`run_memory_eval.py`](../scripts/dev/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
 | [`audit_memory.py`](../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
-| [`demo_memory.py`](../scripts/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
+| [`demo_memory.py`](../scripts/dev/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
 
 **Test — 816 test, ~4 600 dòng**
 
@@ -568,7 +568,7 @@ Rule có thể có false positive/false negative, cần kiểm tay evidence; kh�
 
 ### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
 
-Chạy bằng [`scripts/run_memory_eval.py`](../scripts/run_memory_eval.py), chấm bằng script của BTC
+Chạy bằng [`scripts/dev/run_memory_eval.py`](../scripts/dev/run_memory_eval.py), chấm bằng script của BTC
 (`reference_eval.py`). Hai cấu hình **cùng graph, cùng tool, cùng prompt**, khác đúng một
 thứ: `memory=None`.
 
@@ -745,19 +745,19 @@ không nói agent tư vấn tốt.
 python -m unittest discover -s tests -q              # 816 test, ~3 phút
 python -m unittest tests.memory.e2e.test_acceptance  # nghiệm thu, ~17s
 python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một kịch bản
-python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
+python scripts\dev\demo_memory.py                        # 2 cuộc gọi, không cần credentials
 ```
 
 **Một harness, hai lệnh vào.** `run_eval.py` ở **gốc repo** chạy `full` +
 `baseline_no_memory`, trích trace bằng rule và ghi manifest `run.json`; **không chấm metric**.
-`scripts/run_memory_eval.py --label <tên>` chỉ gọi lại harness này vào `runs/<tên>/`;
+`scripts/dev/run_memory_eval.py --label <tên>` chỉ gọi lại harness này vào `runs/<tên>/`;
 không duy trì thêm một implementation khác. `audit_memory.py` đọc layout mới này.
 Mỗi lần chạy dùng directory mới; trace/DB đã tồn tại sẽ bị từ chối để tránh nhiễm dữ liệu.
 
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
 ```powershell
-python -X utf8 scripts/run_memory_eval.py --label baseline-02
+python -X utf8 scripts/dev/run_memory_eval.py --label baseline-02
 python -X utf8 scripts/dev/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
@@ -778,7 +778,7 @@ Trong lúc chat: `/working` · `/memory` · `/trace` · `/status` · `/newcall` 
 
 ```powershell
 python -X utf8 scripts\chat_memory.py     # terminal 1: hội thoại + menu quy trình
-python -X utf8 scripts\watch_memory.py    # terminal 2: đã lưu gì, cấu trúc DB, độ trễ
+python -X utf8 scripts\dev\watch_memory.py    # terminal 2: đã lưu gì, cấu trúc DB, độ trễ
 ```
 
 Menu có 3 chế độ: cuộc gọi đầu (xoá sạch rồi bắt đầu), **khách gọi lại** (giữ bộ nhớ, phiên
@@ -889,7 +889,7 @@ khoá con số lại: thêm tên slot vào prompt sẽ làm test đỏ kèm yêu
 #### Đã thử thêm 7 tên slot vào prompt — và nó làm CCR tệ đi
 
 Thêm `blocker`, `competitor_price_vnd`, `delivery_area`, `has_children`, `honorific`,
-`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/run_memory_eval.py`:
+`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/dev/run_memory_eval.py`:
 
 | Cấu hình | Các lần chạy (CCR %) | Trung bình |
 |---|---|---|
@@ -973,7 +973,7 @@ Semantic mặc định tắt; SQLite vẫn hoạt động độc lập.
 
 ```powershell
 # Local SDK; giữ các extra khác mà ứng dụng của bạn đang dùng.
-uv sync --extra rag-e5 --extra mem0
+uv sync --extra mem0
 $env:SUDO_MEM0_RUNTIME = "1"
 $env:SUDO_MEM0_TRANSPORT = "local"
 ```

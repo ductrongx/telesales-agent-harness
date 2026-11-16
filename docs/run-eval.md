@@ -6,7 +6,7 @@ Chạy các lệnh PowerShell dưới đây **tại thư mục gốc repo**. M�
 
 Cài thư viện và kích hoạt môi trường **một lần** trước khi chạy eval (không cài chung extra `tts`):
 ```powershell
-uv sync --extra rag-e5
+uv sync
 .\.venv\Scripts\Activate.ps1
 ```
 Các lệnh bên dưới dùng `python` trong môi trường đã kích hoạt, không cần lặp lại `uv run` hay `--extra`.
@@ -119,7 +119,7 @@ Kiểm chứng BTC 11/2026:
 
 ```powershell
 python -X utf8 scripts/run_rag_eval.py `
-  --qa rag/qa_labeled.json `
+  --qa dataset/btc/rag/qa_labeled.json `
   --model jina-v3 --mode hybrid `
   --out "$out/rag"
 if ($LASTEXITCODE -ne 0) { throw "Eval RAG lỗi; xem $out/rag/run.json" }
@@ -130,7 +130,7 @@ Runner tự ingest policy, chạy QA và in điểm RAG ra terminal; chưa lưu 
 ## 4. Chạy reference: lưu report tổng
 
 ```powershell
-python -X utf8 evals/reference_eval.py `
+python -X utf8 dataset/btc/eval/reference_eval.py `
   --scenarios $scenarios `
   --trace "$out/agent/full.jsonl" `
   --baseline "$out/agent/baseline_no_memory.jsonl" `
@@ -147,14 +147,14 @@ Kết quả chính:
 | `rag/` | `labels/qa_labeled.json`, `results/rag_results.json` và manifest |
 | **`report.json`** | Điểm Agent (`system`, `baseline`, `comparison`) và RAG (`rag`) |
 
-Reference chỉ chấm artifact, không chạy lại Agent/model. Nó đọc labels cố định tại `rag/qa_labeled.json`, nên phải giữ cùng bộ QA với bước 3. Report này không gồm ASR/TTS hay LLM-judge chất lượng câu trả lời; RAG chỉ chấm retrieval và abstain.
+Reference chỉ chấm artifact, không chạy lại Agent/model. Nó đọc labels cố định tại `dataset/btc/rag/qa_labeled.json`, nên phải giữ cùng bộ QA với bước 3. Report này không gồm ASR/TTS hay LLM-judge chất lượng câu trả lời; RAG chỉ chấm retrieval và abstain.
 
 ## 5. Eval ASR offline: audio → hypotheses → điểm
 
 Cài thêm dependency audio vào môi trường dự án:
 
 ```powershell
-uv sync --locked --extra rag-e5 --extra audio --extra audio-diarization
+uv sync --locked
 uv run --no-sync python scripts/download_diarization_models.py --backend sherpa-onnx
 ```
 
@@ -277,7 +277,7 @@ ID thiếu audio/ASR lỗi vẫn có prediction rỗng để không bị bỏ qu
 hoặc perception lỗi sau ASR, runner giữ transcript để WER không thành lỗi xóa toàn bộ;
 run vẫn failed, mã lỗi/stage được ghi an toàn. Subset chỉ qua lựa chọn rõ ràng.
 
-WER/CER dùng `evals/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
+WER/CER dùng `dataset/btc/eval/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
 
 ### Kiểm chứng regex correction và dạng đọc mã
 

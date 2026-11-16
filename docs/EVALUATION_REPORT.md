@@ -63,7 +63,7 @@ không do agent tự khai (`src/ecommerce_callcenter_agent/evaluation/speech_rul
    ("giá hôm trước là…", "không phải 14 ngày như trên web") không tính là claim.
 5. **`facts_used`:** đối chiếu bản chụp bộ nhớ trước cuộc gọi với lời agent và tham số tool ở lượt đó.
 
-Luật được viết theo **lớp cách nói** rút từ mẫu ngẫu nhiên (`scripts/sample_extraction.py`), không
+Luật được viết theo **lớp cách nói** rút từ mẫu ngẫu nhiên (`scripts/dev/sample_extraction.py`), không
 theo lời thoại của kịch bản test cụ thể. Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 
 Giới hạn đã biết của bộ trích: _(điền sau — ví dụ tỷ lệ trích nhầm đo trên mẫu chấm tay)_.
@@ -133,7 +133,7 @@ Kịch bản nào chấm bằng LLM-as-a-judge: _(điền sau — hiện tất c
 | False-abstain rate | … | Từ chối nhầm câu trả lời được |
 | Recall@5 theo loại: single / multi_hop / version_conflict / numeric | … | |
 | Chi phí ước tính / cuộc gọi | … | token vào/ra × đơn giá model |
-| Đồng thuận LLM-judge với người (≥ 20 mẫu, Cohen's kappa) | … | rubric `evals/llm_judge_rubric.json` |
+| Đồng thuận LLM-judge với người (≥ 20 mẫu, Cohen's kappa) | … | rubric `dataset/btc/eval/llm_judge_rubric.json` |
 | Độ lệch TSR giữa 3 seed simulator | … | yêu cầu ≤ 10 điểm |
 
 ---
@@ -169,7 +169,7 @@ Lệnh tái lập: `python -X utf8 scripts/run_asr_eval.py …` _(điền tham s
 
 ## 4. Hiệu năng
 
-Đo theo `evals/huong-dan-do-latency.md`: ≥ 100 lượt, bỏ 3 lượt khởi động.
+Đo theo `dataset/btc/eval/huong-dan-do-latency.md`: ≥ 100 lượt, bỏ 3 lượt khởi động.
 
 | Chỉ tiêu | M1 | p50 | p95 | Số lượt đo |
 |---|---|---|---|---|

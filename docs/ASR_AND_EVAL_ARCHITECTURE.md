@@ -33,14 +33,14 @@ Một full-call audio chứa 10 lượt A/C vẫn chỉ là **một file** khi k
 
 | Nguồn | Phần áp dụng |
 |---|---|
-| [Đề PDF](docs/SUDO%20CODE%202026%20-%20Đề%20Bài%20Dự%20Án%20Cuối%20Kì.pdf) | C.1: dữ liệu/ASR/text/extract/PII; C.2: harness/fallback; C.4 và A.5: metric; D: ASR local |
-| [Điều chỉnh đề](dataset/btc/DIEU-CHINH-DE.md) | §8: audio BTC + ≥20 file nhóm; §11: input ASR lỗi/teencode; §1: latency |
-| [Giải đáp mentor](dataset/btc/GIAI-DAP-MENTOR.md) | Team 10: metric agent chạy trên text, audio dùng đo ASR rồi đi cùng pipeline; Team 5: từng lượt, UI, latency |
-| [README BTC](dataset/btc/README.md) | Bộ public/ẩn, định dạng xuất, evaluator chính thức |
-| [Ground truth BTC](dataset/btc/asr/ground_truth.json) | `normalization_rule`, `full_text`, `entities`, `turns`, định dạng hypotheses |
-| [Evaluator BTC nguyên gốc](dataset/btc/eval/reference_eval.py) | `wer_cer()` và CLI thực sự đang làm gì |
-| [Quy định latency](dataset/btc/eval/huong-dan-do-latency.md) | ASR offline đo riêng, không cộng vào TTFT chat |
-| [Schema scenario](dataset/btc/schemas/scenario_format.md), [schema trace](dataset/btc/schemas/trace_log.schema.json) | Từng `customer_turns`, override `customer_turns_asr`, trace mỗi lượt |
+| [Đề PDF](SUDO%20CODE%202026%20-%20Đề%20Bài%20Dự%20Án%20Cuối%20Kì.pdf) | C.1: dữ liệu/ASR/text/extract/PII; C.2: harness/fallback; C.4 và A.5: metric; D: ASR local |
+| [Điều chỉnh đề](../dataset/btc/DIEU-CHINH-DE.md) | §8: audio BTC + ≥20 file nhóm; §11: input ASR lỗi/teencode; §1: latency |
+| [Giải đáp mentor](../dataset/btc/GIAI-DAP-MENTOR.md) | Team 10: metric agent chạy trên text, audio dùng đo ASR rồi đi cùng pipeline; Team 5: từng lượt, UI, latency |
+| [README BTC](../dataset/btc/README.md) | Bộ public/ẩn, định dạng xuất, evaluator chính thức |
+| [Ground truth BTC](../dataset/btc/asr/ground_truth.json) | `normalization_rule`, `full_text`, `entities`, `turns`, định dạng hypotheses |
+| [Evaluator BTC nguyên gốc](../dataset/btc/eval/reference_eval.py) | `wer_cer()` và CLI thực sự đang làm gì |
+| [Quy định latency](../dataset/btc/eval/huong-dan-do-latency.md) | ASR offline đo riêng, không cộng vào TTFT chat |
+| [Schema scenario](../dataset/btc/schemas/scenario_format.md), [schema trace](../dataset/btc/schemas/trace_log.schema.json) | Từng `customer_turns`, override `customer_turns_asr`, trace mỗi lượt |
 
 Nếu mô tả dataset và code chấm không khớp, phải công khai khác biệt; không âm thầm sửa evaluator/đáp án để lấy điểm tốt. Chi tiết ở mục 9.
 
@@ -369,14 +369,14 @@ Working memory cập nhật theo lượt để hỗ trợ bàn giao giữa cuộ
 
 | Thành phần | Hiện trạng từ code | Quyết định thiết kế |
 |---|---|---|
-| [Audio API](src/ecommerce_callcenter_agent/api/audio.py) | Multipart `file` + metadata recording; trả `AudioResponse` PII-safe | Không gọi agent/tools/memory; filename không tạo path |
-| [Audio service](src/ecommerce_callcenter_agent/audio/pipeline.py) | Decode/ASR → sửa tên/mã → PII/ITN → core extraction → hai projection | Upload và runner dùng cùng correction/extraction; text WER lấy trước ITN |
-| [Audio contracts](src/ecommerce_callcenter_agent/audio/contracts.py) | `AudioMetadata`, `AudioResponse`, `AudioProcessingResult`, `ASRHypothesis` | Hypothesis text sau bước 1 + entities sau ITN chỉ trusted-local; API chỉ serialize response |
-| [Runtime](src/ecommerce_callcenter_agent/agent/runtime.py) | Mask input → pipeline block chat → graph; `perceive_only=True` vẫn độc lập | Giữ owner/replay và customer facts guardrail |
-| [Perception pipeline](src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current + 3 prior state turns; `prepare_recording` batch nhiều turn | Cùng core/guardrail, không double-extract và không coi recording là lượt khách |
-| [Normalizers](src/ecommerce_callcenter_agent/perception/audio_text.py) | Chat: `normalize.py`; audio: `audio_text.py` + `numbers.py` | Rule/parser local, giữ source evidence khác canonical view |
-| [Extractor](src/ecommerce_callcenter_agent/perception/extract.py) | Instruction theo context, cùng client/schema/validation | Chỉ recording được giữ giá/SKU/promo quan sát; không nới guard chat |
-| [Runners](scripts/run_asr_eval.py), [Agent runner](run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
+| [Audio API](../src/ecommerce_callcenter_agent/api/audio.py) | Multipart `file` + metadata recording; trả `AudioResponse` PII-safe | Không gọi agent/tools/memory; filename không tạo path |
+| [Audio service](../src/ecommerce_callcenter_agent/audio/pipeline.py) | Decode/ASR → sửa tên/mã → PII/ITN → core extraction → hai projection | Upload và runner dùng cùng correction/extraction; text WER lấy trước ITN |
+| [Audio contracts](../src/ecommerce_callcenter_agent/audio/contracts.py) | `AudioMetadata`, `AudioResponse`, `AudioProcessingResult`, `ASRHypothesis` | Hypothesis text sau bước 1 + entities sau ITN chỉ trusted-local; API chỉ serialize response |
+| [Runtime](../src/ecommerce_callcenter_agent/agent/runtime.py) | Mask input → pipeline block chat → graph; `perceive_only=True` vẫn độc lập | Giữ owner/replay và customer facts guardrail |
+| [Perception pipeline](../src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current + 3 prior state turns; `prepare_recording` batch nhiều turn | Cùng core/guardrail, không double-extract và không coi recording là lượt khách |
+| [Normalizers](../src/ecommerce_callcenter_agent/perception/audio_text.py) | Chat: `normalize.py`; audio: `audio_text.py` + `numbers.py` | Rule/parser local, giữ source evidence khác canonical view |
+| [Extractor](../src/ecommerce_callcenter_agent/perception/extract.py) | Instruction theo context, cùng client/schema/validation | Chỉ recording được giữ giá/SKU/promo quan sát; không nới guard chat |
+| [Runners](../scripts/run_asr_eval.py), [Agent runner](../run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
 
 `perceive_only=True` hiện là extraction độc lập: không load lịch sử/checkpoint/memory, không identity/tools. Muốn đánh giá câu “mẫu đó” cần ngữ cảnh, gọi lõi Perceive với prefix context được kiểm soát; không giả định perceive-only hiện tự nhớ lượt trước.
 
@@ -592,7 +592,7 @@ Không có mẫu phone trong subset thì Phone Accuracy phải là `N/A` với m
 
 Đã đồng bộ mô tả với evaluator BTC cập nhật 11/2026; hai bản scorer hiện có cùng nội dung:
 
-| Hành vi | Ground truth mô tả | `dataset/btc/eval/reference_eval.py` nguyên gốc | `evals/reference_eval.py` local |
+| Hành vi | Ground truth mô tả | `dataset/btc/eval/reference_eval.py` nguyên gốc | `dataset/btc/eval/reference_eval.py` local |
 |---|---|---|---|
 | Multi-value ở cấp dialogue | Khớp bất kỳ giá trị trong list | Scalar prediction được so với từng phần tử list | Cùng hành vi BTC |
 | Entity theo turn | Có nếu hypotheses có `idx` | Có `entity_accuracy_per_turn` | Cùng hành vi BTC |
@@ -615,7 +615,7 @@ Per-turn vẫn so giá trị dưới dạng string, không làm any-match list n
 
 ## 10. Đánh giá agent theo turn là một suite khác
 
-[Giải đáp mentor Team 10](dataset/btc/GIAI-DAP-MENTOR.md) quy định RQR/CCR/TSR/HR chạy trên text. Runner hiện tại ưu tiên `customer_turns_asr` nếu scenario có; đây là text lỗi do scenario cung cấp, **không phải bằng chứng model ASR local đã chạy trên WAV**.
+[Giải đáp mentor Team 10](../dataset/btc/GIAI-DAP-MENTOR.md) quy định RQR/CCR/TSR/HR chạy trên text. Runner hiện tại ưu tiên `customer_turns_asr` nếu scenario có; đây là text lỗi do scenario cung cấp, **không phải bằng chứng model ASR local đã chạy trên WAV**.
 
 | Suite | Input | Output được chấm | Metric |
 |---|---|---|---|
