@@ -21,7 +21,7 @@ if importlib.util.find_spec("fastmcp") is None:
         "fastmcp is not installed; see docs/COMMERCE_MCP_A1_A2_A3.md section 7")
 
 from ecommerce_callcenter_agent.mcp_servers import commerce_server as cs
-from tests.test_commerce_mcp_server import _shared_phone, _sole_phone
+from tests.test_commerce_mcp_server import _shared_phone
 from ecommerce_callcenter_agent.tools.mcp_client import (
     CommerceMCPClient,
     ServerConfig,
@@ -38,9 +38,6 @@ SKU_DATED = "SKU-MB-STR1"
 SKU_UNKNOWN = "SKU-DOES-NOT-EXIST"
 # Fixtures derived from the dataset, so no CRM identifier is hardcoded here (H07).
 SHARED_PHONE = _shared_phone()
-# Commerce authorization binds a session only on a unique CRM match, so an order path needs
-# a phone that identifies one customer; the shared one deliberately identifies nobody.
-SOLE_PHONE = _sole_phone()
 UNUSED_PHONE = "0000000000"
 
 #: The real server needs this interpreter to have fastmcp; the config substitutes sys.executable.
@@ -89,15 +86,6 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         async with client() as mcp:
             names = [t.mcp_name for t in await mcp.list_tools()]
         self.assertNotIn("crm_get_customer", names)
-
-    async def test_model_safe_listing_hides_the_identity_binding_tools(self):
-        """Commerce authorization rests on these: a model that could bind could bind as anyone."""
-        async with client() as mcp:
-            names = [t.mcp_name for t in await mcp.list_tools()]
-            refused = await mcp.call_tool("session_bind_call", {"phone": SOLE_PHONE})
-        self.assertNotIn("session_bind_call", names)
-        self.assertNotIn("session_end_call", names)
-        self.assertEqual(refused.error.code, "trusted_tool_requires_context")
 
 
 
@@ -218,19 +206,18 @@ class ErrorTaxonomyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cod_business_refusal_is_retained_in_tool_call_result(self):
         async with client() as mcp:
-            identity = TrustedContext("resolved customer", {"phone": SOLE_PHONE})
             quote = await mcp.call_tool(
                 "pricing_quote_order", {"lines": [{"sku": SKU_AIR, "qty": 3}],
-                                        "on": REF_DATE, "customer_phone": SOLE_PHONE},
-                trusted_context=identity,
+                                        "on": REF_DATE, "customer_phone": SHARED_PHONE},
+                trusted_context=TrustedContext("resolved customer"),
             )
             prices = [unit["final_price_vnd"] for unit in quote.data["units"]]
             result = await mcp.call_tool(
                 "order_create",
-                {"customer_phone": SOLE_PHONE, "on": REF_DATE, "payment": "COD",
+                {"customer_phone": SHARED_PHONE, "on": REF_DATE, "payment": "COD",
                  "lines": [{"sku": SKU_AIR, "qty": 1, "price_vnd": price}
                            for price in prices]},
-                trusted_context=identity,
+                trusted_context=TrustedContext("resolved customer"),
             )
         self.assertEqual(result.error.kind, "business")
         self.assertEqual(result.error.code, "cod_limit_exceeded")
@@ -242,9 +229,9 @@ class ErrorTaxonomyTests(unittest.IsolatedAsyncioTestCase):
         async with client() as mcp:
             result = await mcp.call_tool(
                 "order_create",
-                {"customer_phone": SOLE_PHONE, "on": REF_DATE, "sku": SKU_AIR,
+                {"customer_phone": SHARED_PHONE, "on": REF_DATE, "sku": SKU_AIR,
                  "price_vnd": 1, "lines": [{"sku": SKU_AIR, "qty": 1, "price_vnd": 1}]},
-                trusted_context=TrustedContext("resolved customer", {"phone": SOLE_PHONE}),
+                trusted_context=TrustedContext("resolved customer"),
             )
         self.assertEqual(result.error.kind, "validation")
     async def test_empty_catalog_result_is_success_not_an_error(self):

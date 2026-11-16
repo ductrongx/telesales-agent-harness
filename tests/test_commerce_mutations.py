@@ -20,13 +20,6 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.phone = next(row["phone"] for row in self.btc.CRM
                           if row["customer_id"] == "C001")
         self.on = self.btc.REF
-        # This test drives the server as the trusted host would, so it binds the verified
-        # customer first. The order tools refuse an unidentified caller, which is the point of
-        # commerce authorization: ownership is checked at the backend, not only in the agent.
-        self.addCleanup(cs.session_end_call)
-        bound = (await self.client.call_tool(
-            "session_bind_call", {"phone": self.phone})).data
-        self.assertTrue(bound["bound"], bound)
 
     async def call(self, name, **args):
         return (await self.client.call_tool(name, args)).data

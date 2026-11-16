@@ -54,24 +54,7 @@ def _shared_phone():
     return sorted(shared)[0]
 
 
-def _sole_phone():
-    """A phone belonging to exactly one customer, derived from the dataset like the shared one.
-
-    Commerce authorization binds a session only on a unique CRM match, so a test that needs a
-    working order path needs a phone that identifies somebody. ``SHARED_PHONE`` is deliberately
-    the opposite and binds nobody.
-    """
-    counts: dict[str, int] = {}
-    for customer in ORACLE.CRM:
-        counts[customer["phone"]] = counts.get(customer["phone"], 0) + 1
-    sole = sorted(phone for phone, count in counts.items() if count == 1)
-    if not sole:
-        raise unittest.SkipTest("dataset has no uniquely owned phone")
-    return sole[0]
-
-
 SHARED_PHONE = _shared_phone()             # one phone, several customers
-SOLE_PHONE = _sole_phone()                 # one phone, exactly one customer
 UNUSED_PHONE = "0000000000"                # deliberately absent from the seed
 
 

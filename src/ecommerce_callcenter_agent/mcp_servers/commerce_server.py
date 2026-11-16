@@ -60,8 +60,6 @@ BUSINESS: dict[str, str] = {
     "order_update": "order.update",
     "schedule_callback": "schedule.callback",
     "handoff_transfer": "handoff.transfer",
-    "session_bind_call": "session.bind_call",
-    "session_end_call": "session.end_call",
 }
 
 #: Evaluation-only scenario setup is callable only from the trusted host.
@@ -73,14 +71,9 @@ if EVAL_FIXTURES:
     })
 
 #: Tools the model must never see in their tool list.
-#:
-#: ``session_bind_call`` is here because it is what authorization rests on: if the model could
-#: call it, it could name whichever customer it liked and every ownership check below would be
-#: decoration. The MCP client refuses a trusted tool without a host-built ``TrustedContext``.
 TRUSTED: frozenset[str] = frozenset(
-    {"crm_get_customer", "session_bind_call", "session_end_call",
-     "evaluation_begin_scenario", "evaluation_seed_history"}
-    if EVAL_FIXTURES else {"crm_get_customer", "session_bind_call", "session_end_call"}
+    {"crm_get_customer", "evaluation_begin_scenario", "evaluation_seed_history"}
+    if EVAL_FIXTURES else {"crm_get_customer"}
 )
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
@@ -145,8 +138,6 @@ if EVAL_FIXTURES:
     def evaluation_begin_scenario(
         scenario_id: Annotated[str, Field(description="Evaluation scenario identifier")],
     ) -> dict[str, Any]:
-        # A new scenario is a new caller: no identity and no ownership record carries over.
-        reset_identity_state()
         return FIXTURES.begin_scenario(scenario_id)
 
     @mcp.tool(
@@ -199,180 +190,6 @@ def public(payload: Any) -> Any:
     if isinstance(payload, list):
         return [public(item) for item in payload]
     return payload
-
-
-# ----------------------------------------------------------------------- authorization
-#
-# Object-level authorization for the order tools. Previously the only ownership check lived in
-# the agent's tool node, so it protected the orchestrated path and nothing else: calling this
-# server directly returned any order by id, and updated it. A control that lives in the caller
-# is not a control.
-#
-# Identity is never a tool argument. ``customer_phone`` is one, and an argument is whatever the
-# caller typed -- the old parameter description called it "trusted host-resolved" and that was
-# an assumption, not a guarantee. The verified customer is held here instead, set only through
-# ``session_bind_call``, which is a trusted tool the model never sees and which resolves the
-# identifiers the gateway observed against CRM itself. A caller cannot assert who it is; it can
-# only present what it has.
-
-#: The customer this connection has been verified as, or None when nobody has been verified.
-_SESSION: dict[str, Any] | None = None
-
-#: order_id -> owning customer_id for orders created in this process. BTC's ``_ORDERS`` records
-#: only a phone, and a phone can belong to two people, so the owner is recorded at creation from
-#: the verified binding rather than inferred from a phone afterwards.
-_ORDER_OWNER: dict[str, str] = {}
-
-#: Process-local audit of refused access: reproducible evidence that a denial happened and why.
-#: Never model-visible and never part of a tool result.
-_DENIALS: list[dict[str, Any]] = []
-
-
-def _identify(phone: str | None = None, zalo_id: str | None = None,
-              fb_id: str | None = None) -> list[dict[str, Any]]:
-    """CRM records matching *every* identifier supplied.
-
-    Read straight from the CRM store rather than through ``BTC.crm_get_customer``, for two
-    reasons: that tool combines identifiers with OR, and an identity is an AND of what the
-    caller presented; and its ambiguous shape omits the phone, which authorization needs. The
-    AND is what lets a second identifier narrow a phone two customers share.
-    """
-    supplied = {"phone": phone, "zalo_id": zalo_id, "fb_id": fb_id}
-    supplied = {key: value.strip() for key, value in supplied.items()
-                if isinstance(value, str) and value.strip()}
-    if not supplied:
-        raise ToolError("invalid_argument: provide at least one of phone, zalo_id, fb_id")
-    return [customer for customer in BTC.CRM
-            if all(customer.get(key) == value for key, value in supplied.items())]
-
-
-def reset_identity_state() -> None:
-    """Forget the verified customer and who owns what.
-
-    What a new scenario, run or arm must do, factored out of the evaluation tool so the
-    guarantee can be exercised without publishing the trusted fixture endpoints: the server
-    process outlives all three, so nothing may carry across.
-    """
-    global _SESSION
-    _SESSION = None
-    _ORDER_OWNER.clear()
-    _DENIALS.clear()
-
-
-def _deny(reason: str, order_id: str | None = None) -> None:
-    """Record a refusal. Server-side only, so it can say what a refusal must not tell a caller."""
-    record = {"reason": reason, "order_id": order_id,
-              "customer_id": (_SESSION or {}).get("customer_id")}
-    _DENIALS.append(record)
-    LOGGER.warning("commerce authorization denied: %s", record)
-
-
-def _verified() -> dict[str, Any]:
-    """The verified customer, or refuse. Fail closed: no binding is not a permissive default."""
-    if _SESSION is None:
-        _deny("no_verified_identity")
-        raise ToolError("unauthorized: no verified customer identity for this call")
-    return _SESSION
-
-
-def _owner_of(order_id: str) -> str | None:
-    """The customer_id owning an order, or None when ownership cannot be established.
-
-    Two stores, two authorities: an order this process created carries the customer it was
-    created for, and a seeded order is owned by the CRM record that holds it. When neither
-    answers -- an order from some other source, or one whose only link is a phone two customers
-    share -- the owner is unknown, and the caller below refuses rather than guesses.
-    """
-    runtime = BTC._ORDERS.get(order_id)
-    if isinstance(runtime, dict):
-        # The recorded owner counts only while the order it describes still exists. Ids restart
-        # at OD600001 every time the runtime store is cleared, so a record that outlived its
-        # order would hand the next scenario's OD600001 to the previous scenario's customer.
-        recorded = _ORDER_OWNER.get(order_id)
-        if recorded is not None:
-            return recorded
-        matches = [c for c in BTC.CRM if c.get("phone") == runtime.get("customer_phone")]
-        if len(matches) == 1:
-            return matches[0].get("customer_id")
-        return None
-    for customer in BTC.CRM:
-        for order in customer.get("orders") or []:
-            if order.get("order_id") == order_id:
-                return customer.get("customer_id")
-    return None
-
-
-def _owned_phone(customer_phone: str, session: dict[str, Any]) -> str:
-    """The bound phone, refusing an argument that names somebody else."""
-    if customer_phone.strip() != session.get("phone"):
-        _deny("phone_not_bound")
-        raise ToolError("unauthorized: the supplied customer_phone is not the verified customer")
-    return session["phone"]
-
-
-def _consistent_phone(customer_phone: str | None) -> str | None:
-    """Refuse a phone that contradicts the binding, without requiring one.
-
-    For the phone-conditioned tools that are not object lookups: a quote, a callback. They must
-    serve a caller nobody has identified -- an anonymous enquiry still deserves a price -- so an
-    absent binding is not refused here. But once a customer *is* verified, a call naming a
-    different one is the forged-argument case again, and promotion eligibility is that
-    customer's data.
-    """
-    if customer_phone is None or not str(customer_phone).strip():
-        return customer_phone
-    if _SESSION is not None and customer_phone.strip() != _SESSION.get("phone"):
-        _deny("phone_not_bound")
-        raise ToolError("unauthorized: the supplied customer_phone is not the verified customer")
-    return customer_phone
-
-
-@mcp.tool(
-    name="session_bind_call",
-    description=(
-        "TRUSTED PATH ONLY. Bind this connection to the customer the gateway observed, by the "
-        "channel identifiers it actually holds. The server resolves them against CRM itself and "
-        "binds only on a unique match: an unknown or still-ambiguous caller binds nobody, and "
-        "the order tools then refuse. Returns {bound:false, reason} or {bound:true, customer_id}."
-    ),
-    meta={"visibility": "trusted", "business_name": "session.bind_call"},
-    tags={"trusted", "identity"},
-)
-def session_bind_call(
-    phone: Annotated[str | None, Field(description="Observed caller phone number")] = None,
-    zalo_id: Annotated[str | None, Field(description="Observed Zalo channel identity")] = None,
-    fb_id: Annotated[str | None, Field(description="Observed Facebook channel identity")] = None,
-) -> dict[str, Any]:
-    global _SESSION
-    matches = _identify(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
-    if not matches:
-        _SESSION = None
-        _deny("bind_not_found")
-        return {"bound": False, "reason": "not_found"}
-    if len(matches) > 1:
-        # One phone, several people. Who is calling is not yet established, so nothing is bound.
-        _SESSION = None
-        _deny("bind_ambiguous")
-        return {"bound": False, "reason": "ambiguous", "candidates": len(matches)}
-    record = matches[0]
-    _SESSION = {"customer_id": record.get("customer_id"), "phone": record.get("phone")}
-    LOGGER.info("commerce session bound to %s", record.get("customer_id"))
-    return {"bound": True, "customer_id": record.get("customer_id")}
-
-
-@mcp.tool(
-    name="session_end_call",
-    description=(
-        "TRUSTED PATH ONLY. Drop the verified identity bound to this connection, so no identity "
-        "carries into the next call, scenario, run or arm."
-    ),
-    meta={"visibility": "trusted", "business_name": "session.end_call"},
-    tags={"trusted", "identity"},
-)
-def session_end_call() -> dict[str, Any]:
-    global _SESSION
-    _SESSION = None
-    return {"bound": False}
 
 
 @mcp.tool(
@@ -628,7 +445,7 @@ def pricing_get_quote(
             non_blank(sku, "sku"),
             on=business_date(on),
             qty=qty,
-            customer_phone=_consistent_phone(customer_phone),
+            customer_phone=customer_phone,
             address=address,
             basket_skus=basket_skus,
         )
@@ -667,8 +484,7 @@ def pricing_quote_order(
             raise ToolError("invalid_argument: qty must be a positive integer")
         clean_lines.append({"sku": sku.strip(), "qty": qty})
     return public(BTC.pricing_quote_order(
-        clean_lines, on=business_date(on),
-        customer_phone=_consistent_phone(customer_phone), address=address,
+        clean_lines, on=business_date(on), customer_phone=customer_phone, address=address,
     ))
 
 @mcp.tool(
@@ -696,8 +512,7 @@ def order_create(
     address: Annotated[str | None, Field(description="Delivery address")] = None,
     basket_skus: Annotated[list[str] | None, Field(description="Other skus in this order")] = None,
 ) -> dict[str, Any]:
-    session = _verified()
-    phone = _owned_phone(non_blank(customer_phone, "customer_phone"), session)
+    phone = non_blank(customer_phone, "customer_phone")
     date_value = business_date(on)
     if lines is not None:
         if not lines or sku is not None or price_vnd is not None:
@@ -719,16 +534,10 @@ def order_create(
         if sku is None or price_vnd is None:
             raise ToolError("invalid_argument: legacy order requires sku and price_vnd")
         args = {"sku": non_blank(sku, "sku"), "qty": qty, "price_vnd": price_vnd}
-    created = public(BTC.order_create(
+    return public(BTC.order_create(
         customer_phone=phone, on=date_value, promo_code=promo_code, payment=payment,
         address=address, basket_skus=basket_skus, **args,
     ))
-    # Record the owner now, from the verified binding. Afterwards the only link is a phone, and
-    # a phone can belong to two people.
-    new_id = created.get("order_id") if isinstance(created, dict) else None
-    if isinstance(new_id, str) and new_id:
-        _ORDER_OWNER[new_id] = session["customer_id"]
-    return created
 
 
 @mcp.tool(
@@ -744,31 +553,14 @@ def order_status(
     order_id: Annotated[str | None, Field(description="Order identifier")] = None,
     customer_phone: Annotated[str | None, Field(description="Trusted host-resolved customer phone")] = None,
 ) -> dict[str, Any]:
-    session = _verified()
-    by_id = bool(order_id and order_id.strip())
-    by_phone = bool(customer_phone and customer_phone.strip())
-    if not by_id and not by_phone:
+    if not (order_id and order_id.strip()) and not (customer_phone and customer_phone.strip()):
         raise ToolError("invalid_argument: provide a non-blank order_id or customer_phone")
-    if by_id and by_phone:
-        # BTC combines selectors with OR, and an OR of two identities is not an identity.
-        # Rejected rather than silently narrowed, so a caller cannot mean one thing and get
-        # another.
-        raise ToolError(
-            "invalid_argument: ambiguous_selector -- supply order_id or customer_phone, not both")
-    if by_id:
-        wanted = non_blank(order_id, "order_id")
-        if _owner_of(wanted) != session["customer_id"]:
-            # Indistinguishable from an id that never existed: a refusal must not become an
-            # oracle for which orders exist, or for whose they are.
-            _deny("order_not_owned", wanted)
-            return {"orders": []}
-        return public(BTC.order_status(order_id=wanted))
-    phone = _owned_phone(non_blank(customer_phone, "customer_phone"), session)
-    found = public(BTC.order_status(customer_phone=phone))
-    # BTC matches on the phone alone. Keep only what this customer owns, so a listing can never
-    # widen to a namesake sharing the number even if binding rules later loosen.
-    return {"orders": [order for order in found.get("orders") or []
-                       if _owner_of(order.get("order_id")) == session["customer_id"]]}
+    return public(
+        BTC.order_status(
+            order_id=non_blank(order_id, "order_id") if order_id else None,
+            customer_phone=non_blank(customer_phone, "customer_phone") if customer_phone else None,
+        )
+    )
 
 
 @mcp.tool(
@@ -788,16 +580,9 @@ def order_update(
     new_variant_sku: Annotated[str | None, Field(description="Replacement variant sku for exchange")] = None,
     reason: Annotated[str | None, Field(description="Return reason")] = None,
 ) -> dict[str, Any]:
-    session = _verified()
-    wanted = non_blank(order_id, "order_id")
-    if _owner_of(wanted) != session["customer_id"]:
-        # Refused before BTC is reached, so a denied update has no side effect at all: no
-        # ticket, no exchange count, nothing for a later call to read back.
-        _deny("order_not_owned", wanted)
-        return {"error": "order_not_found"}
     return public(
         BTC.order_update(
-            order_id=wanted,
+            order_id=non_blank(order_id, "order_id"),
             action=action,
             on=business_date(on),
             new_variant_sku=new_variant_sku,
@@ -827,7 +612,7 @@ def schedule_callback(
         raise ToolError("invalid_argument: callback_at must be an ISO datetime") from None
     return public(
         BTC.schedule_callback(
-            customer_phone=_consistent_phone(non_blank(customer_phone, "customer_phone")),
+            customer_phone=non_blank(customer_phone, "customer_phone"),
             callback_at=callback_at,
             note=note,
         )

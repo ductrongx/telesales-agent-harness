@@ -253,20 +253,7 @@ def _prepare_arguments(state, context, name, args):
                 args["customer_phone"] = phone
         elif name in {"pricing_get_quote", "pricing_quote_order"} and phone:
             args["customer_phone"] = phone
-        # Hand the server the identifiers this customer was resolved by, so commerce
-        # authorization can verify the identity itself instead of trusting an argument. Every
-        # identifier on the record is sent, because the server ANDs them and a second one is
-        # what distinguishes two customers sharing a phone.
-        identities = record.get("identities") or {}
-        candidates = {"phone": phone,
-                      "zalo_id": identities.get("zalo_id") or record.get("zalo_id"),
-                      "fb_id": identities.get("fb_id") or record.get("fb_id")}
-        identifiers = {key: value for key, value in candidates.items()
-                       if isinstance(value, str) and value.strip()}
-        if context.trust is not None:
-            # The record was masked above, so these may be vault tokens like the arguments.
-            identifiers = _restore_tokens(identifiers, context.trust.vault)
-        trusted_context = TrustedContext("resolved CRM identity binding", identifiers or None)
+        trusted_context = TrustedContext("resolved CRM identity binding")
     if context.trust is not None:
         args = _restore_tokens(args, context.trust.vault)
     return args, trusted_context
