@@ -267,7 +267,7 @@ flowchart LR
 dựng lúc nhận diện SĐT, kể cả bước kiểm tính mới (KM hết hạn, tồn kho, tương tác kênh khác). Thời
 gian đo vì vậy bao gồm toàn bộ việc dựng Brief.
 
-Thời gian nạp Call Brief (p95): _(điền sau — đo theo `dataset/btc/eval/huong-dan-do-latency.md`)_.
+Thời gian nạp Call Brief (p95): _(điền sau — đo theo `evals/huong-dan-do-latency.md`)_.
 
 ---
 

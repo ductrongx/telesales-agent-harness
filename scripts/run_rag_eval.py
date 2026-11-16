@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
-from dataset.btc.eval.reference_eval import rag_eval
+from evals.reference_eval import rag_eval
 from ecommerce_callcenter_agent.rag import AccessContext, PolicyContext, PolicyPipeline, ingest_policy
 from ecommerce_callcenter_agent.rag.model_encoders import MODELS
 from ecommerce_callcenter_agent.rag.selected import EmbeddingPolicySearch
@@ -168,7 +168,7 @@ def run(args: argparse.Namespace) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--qa", type=Path, default=ROOT / "dataset/btc/rag/qa_labeled.json")
+    parser.add_argument("--qa", type=Path, default=ROOT / "rag/qa_labeled.json")
     parser.add_argument("--corpus", type=Path, default=ROOT / "dataset/btc/policy")
     parser.add_argument("--index", type=Path, default=ROOT / "outputs/rag/index.json")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data/rag")

@@ -10,7 +10,7 @@ measuring nothing. Only the second is unreachable, and saying so requires proof 
 the seed data, a tool's return value, or an identifier-generation rule. Repeated agent
 failure is not evidence.
 
-Reproduce with `python scripts/dev/reachability_audit.py` — read-only, and it touches neither
+Reproduce with `python evals/reachability_audit.py` — read-only, and it touches neither
 the official scenarios nor the evaluator.
 
 Audited at revision `9a0c84e`.

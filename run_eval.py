@@ -2,7 +2,7 @@
 
     uv run python run_eval.py --scenarios dataset/btc/test_set/public_sample --out runs/new-run
 
-Run dataset/btc/eval/reference_eval.py separately to grade the exported JSONL files.
+Run evals/reference_eval.py separately to grade the exported JSONL files.
 Extraction uses rules only; model credentials are needed for the agent itself.
 """
 from __future__ import annotations
@@ -327,7 +327,7 @@ def main(argv=None) -> int:
             info["trace"] = str(trace_file)
         print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
     print(f"Run manifest (not a grading report): {out / 'run.json'}")
-    print("Grade separately with dataset/btc/eval/reference_eval.py.")
+    print("Grade separately with evals/reference_eval.py.")
     return 0
 
 

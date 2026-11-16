@@ -44,7 +44,7 @@ Kích hoạt môi trường một lần (`.\.venv\Scripts\Activate.ps1`, Linux/m
 ```powershell
 python run_eval.py --scenarios <thư mục kịch bản> --config full --out <trace full.jsonl>
 python run_eval.py --scenarios <thư mục kịch bản> --config baseline_no_memory --out <trace baseline.jsonl>
-python dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
+python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
 ```
 
 - `<thư mục kịch bản>`: định dạng như `dataset/btc/test_set/public_sample/`.
@@ -57,7 +57,7 @@ python dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> 
 ```powershell
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config full --out full.jsonl
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config baseline_no_memory --out baseline.jsonl
-python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
+python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
 ```
 
 Bộ test có sẵn (thay vào `--scenarios`):
@@ -74,7 +74,7 @@ chạy cần tên file mới. Chạy nhanh hơn: thêm `--workers 4`.
 
 ## 3. Đánh giá RAG và ASR
 
-Mỗi phần gồm hai bước: chạy runner để tạo kết quả, rồi chấm bằng bộ chấm BTC. Runner cũng in điểm
+Mỗi phần gồm hai bước: chạy runner để tạo kết quả, rồi chấm bằng `evals/reference_eval.py`. Runner cũng in điểm
 ra terminal. `<...>` là chỗ cần thay; thư mục kết quả phải là thư mục **mới**.
 
 ### 3.1. RAG — Recall@3/@5, từ chối đúng
@@ -83,24 +83,24 @@ ra terminal. `<...>` là chỗ cần thay; thư mục kết quả phải là th�
 
 ```powershell
 python scripts/run_rag_eval.py --qa <file câu hỏi có nhãn> --out <thư mục kết quả RAG>
-python dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json
+python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json
 ```
 
 | Tham số | Ý nghĩa | Mặc định |
 |---|---|---|
-| `--qa` | File câu hỏi có nhãn | `dataset/btc/rag/qa_labeled.json` (60 câu của BTC) |
+| `--qa` | File câu hỏi có nhãn | `rag/qa_labeled.json` (60 câu của BTC) |
 | `--out` | Thư mục kết quả, chứa `results/rag_results.json` | `outputs/rag/eval/<model>-<mode>-<thời gian>` |
 | `--model`, `--mode` | Encoder và cách xếp hạng | `jina-v3`, `hybrid` |
 | `--call-date` | Ngày nghiệp vụ để lọc phiên bản chính sách | `2026-10-15` |
 
 Bộ chấm BTC bắt buộc có `--scenarios` và `--trace`, nên lệnh chấm cần một trace agent (mục 2).
-Bộ chấm luôn so với nhãn ở `dataset/btc/rag/qa_labeled.json`; đổi `--qa` chỉ đổi điểm runner in ra.
+Bộ chấm luôn so với nhãn ở `rag/qa_labeled.json`; đổi `--qa` chỉ đổi điểm runner in ra.
 
 **Ví dụ** với bộ câu hỏi của BTC:
 
 ```powershell
-python scripts/run_rag_eval.py --qa dataset/btc/rag/qa_labeled.json --out runs/rag
-python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --rag runs/rag/results/rag_results.json
+python scripts/run_rag_eval.py --qa rag/qa_labeled.json --out runs/rag
+python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --rag runs/rag/results/rag_results.json
 ```
 
 ### 3.2. ASR — WER, CER, Entity Accuracy
@@ -109,7 +109,7 @@ python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/publi
 
 ```powershell
 python scripts/run_asr_eval.py --ground-truth <file ground_truth.json> --audio-dir <thư mục audio> --out <thư mục kết quả ASR>
-python dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --asr <thư mục kết quả ASR>
+python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --asr <thư mục kết quả ASR>
 ```
 
 Audio đặt phẳng trong một thư mục, **tên file trùng ID trong ground truth** (`D01.wav`, `S001-1.wav`…),
@@ -128,7 +128,7 @@ mỗi ID một file.
 ```powershell
 # Audio BTC
 python scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/audio --out runs/asr-btc
-python dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --asr runs/asr-btc
+python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --asr runs/asr-btc
 
 # 20 file ngẫu nhiên của team (audio tải ở docs/SETUP.md §4)
 python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/audio_zerotts/cloned --sample-size 20 --out runs/asr-team
@@ -137,7 +137,7 @@ python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth
 ### 3.3. Chấm gộp Agent + RAG + ASR vào một report
 
 ```powershell
-python dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json --asr <thư mục kết quả ASR> --out <file report.json>
+python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json --asr <thư mục kết quả ASR> --out <file report.json>
 ```
 
 Tùy chọn khác và cách đọc kết quả: [docs/run-eval.md](docs/run-eval.md).
@@ -217,9 +217,11 @@ Chi tiết: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ├── apps/                    # Giao diện Streamlit
 ├── configs/                 # model.yaml, mcp.json, từ điển ASR
 ├── dataset/
-│   ├── btc/                 # Dữ liệu và bộ chấm của BTC (giữ nguyên)
+│   ├── btc/                 # Dữ liệu BTC (giữ nguyên, để tham khảo)
 │   ├── genaration/          # Pipeline sinh dữ liệu
 │   └── generated/           # Hội thoại, ground truth ASR, bộ test của team
+├── evals/                   # Bộ chấm dùng cho dự án (reference_eval), rubric, audit kịch bản
+├── rag/                     # Nhãn câu hỏi RAG mà evals/reference_eval.py đọc
 ├── scripts/                 # setup, đánh giá RAG/ASR, chat terminal
 │   ├── dataset/             # Sinh và kiểm định dataset
 │   └── dev/                 # Công cụ phân tích khi phát triển

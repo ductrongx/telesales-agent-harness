@@ -76,7 +76,7 @@ Không dùng `SUDO_MEM0_OPTIONAL=1` để biến lỗi backend thành benchmark 
 Chấm riêng Agent bằng đúng BTC scorer, không cần chạy eval ASR:
 
 ```powershell
-python -X utf8 dataset/btc/eval/reference_eval.py `
+python -X utf8 evals/reference_eval.py `
   --scenarios $scenarios `
   --trace "$out/agent/full.jsonl" `
   --baseline "$out/agent/baseline_no_memory.jsonl" `
@@ -119,7 +119,7 @@ Kiểm chứng BTC 11/2026:
 
 ```powershell
 python -X utf8 scripts/run_rag_eval.py `
-  --qa dataset/btc/rag/qa_labeled.json `
+  --qa rag/qa_labeled.json `
   --model jina-v3 --mode hybrid `
   --out "$out/rag"
 if ($LASTEXITCODE -ne 0) { throw "Eval RAG lỗi; xem $out/rag/run.json" }
@@ -130,7 +130,7 @@ Runner tự ingest policy, chạy QA và in điểm RAG ra terminal; chưa lưu 
 ## 4. Chạy reference: lưu report tổng
 
 ```powershell
-python -X utf8 dataset/btc/eval/reference_eval.py `
+python -X utf8 evals/reference_eval.py `
   --scenarios $scenarios `
   --trace "$out/agent/full.jsonl" `
   --baseline "$out/agent/baseline_no_memory.jsonl" `
@@ -147,7 +147,7 @@ Kết quả chính:
 | `rag/` | `labels/qa_labeled.json`, `results/rag_results.json` và manifest |
 | **`report.json`** | Điểm Agent (`system`, `baseline`, `comparison`) và RAG (`rag`) |
 
-Reference chỉ chấm artifact, không chạy lại Agent/model. Nó đọc labels cố định tại `dataset/btc/rag/qa_labeled.json`, nên phải giữ cùng bộ QA với bước 3. Report này không gồm ASR/TTS hay LLM-judge chất lượng câu trả lời; RAG chỉ chấm retrieval và abstain.
+Reference chỉ chấm artifact, không chạy lại Agent/model. Nó đọc labels cố định tại `rag/qa_labeled.json`, nên phải giữ cùng bộ QA với bước 3. Report này không gồm ASR/TTS hay LLM-judge chất lượng câu trả lời; RAG chỉ chấm retrieval và abstain.
 
 ## 5. Eval ASR offline: audio → hypotheses → điểm
 
@@ -277,7 +277,7 @@ ID thiếu audio/ASR lỗi vẫn có prediction rỗng để không bị bỏ qu
 hoặc perception lỗi sau ASR, runner giữ transcript để WER không thành lỗi xóa toàn bộ;
 run vẫn failed, mã lỗi/stage được ghi an toàn. Subset chỉ qua lựa chọn rõ ràng.
 
-WER/CER dùng `dataset/btc/eval/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
+WER/CER dùng `evals/reference_eval.py::wer_cer()` trên cặp artifact đã normalize. Runner tính lại entity accuracy theo exact-match sau ITN, so mọi occurrence dự đoán với mọi giá trị reference; một giá trị khớp là đúng. Điều này tránh hạn chế của scorer hiện tại khi so predicted list như một chuỗi. Chạy scorer riêng với `--asr "$asrOut"` vẫn chấm được WER/CER, nhưng entity accuracy của scorer riêng có thể khác khi prediction chứa nhiều giá trị.
 
 ### Kiểm chứng regex correction và dạng đọc mã
 
@@ -430,7 +430,7 @@ so với baseline cùng lượt, nhưng chỉ bảy mẫu, một lượt model k
 đạt chất lượng production. `report-btc.json` là điểm chấm chính thức của lần đo.
 
 ```bash
-.venv/Scripts/python.exe -X utf8 dataset/btc/eval/reference_eval.py \
+.venv/Scripts/python.exe -X utf8 evals/reference_eval.py \
   --scenarios dataset/btc/test_set/public_sample \
   --trace outputs/eval/three-layer-final-20261114-171202/full.jsonl \
   --baseline outputs/eval/three-layer-final-20261114-171202/baseline_no_memory.jsonl \

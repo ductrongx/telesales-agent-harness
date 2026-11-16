@@ -19,7 +19,7 @@
 Mô tả dataset và cách sinh: [DATASET.md](DATASET.md).
 
 **Kịch bản không thể đạt về dữ liệu:** audit [BTC_REACHABILITY_AUDIT.md](BTC_REACHABILITY_AUDIT.md)
-(`python scripts/dev/reachability_audit.py`) kiểm từng `success_if` của 7 kịch bản mẫu chỉ dựa trên
+(`python evals/reachability_audit.py`) kiểm từng `success_if` của 7 kịch bản mẫu chỉ dựa trên
 seed và kết quả tool: 6 đạt được, **SAMPLE-03/call_2 không thể đạt** (mã đơn `OD682761` không tồn tại
 trong dữ liệu nên không lệnh `order.update` nào thỏa được). Báo cáo TSR trên bộ mẫu cần ghi chú điểm này.
 
@@ -47,7 +47,7 @@ cấu hình, `reference_eval.py` của BTC chấm và in bảng A.6.
 ```powershell
 python run_eval.py --scenarios dataset/generated/test_set/public --config full --out runs/report/full.jsonl
 python run_eval.py --scenarios dataset/generated/test_set/public --config baseline_no_memory --out runs/report/baseline.jsonl
-python dataset/btc/eval/reference_eval.py --scenarios dataset/generated/test_set/public --trace runs/report/full.jsonl --baseline runs/report/baseline.jsonl
+python evals/reference_eval.py --scenarios dataset/generated/test_set/public --trace runs/report/full.jsonl --baseline runs/report/baseline.jsonl
 ```
 
 Hướng dẫn chi tiết: [run-eval.md](run-eval.md).
@@ -134,14 +134,14 @@ Kịch bản nào chấm bằng LLM-as-a-judge: _(điền sau — hiện tất c
 | Calls-to-Close | … | |
 | Tool-Call Accuracy | … | |
 | Recall@3 RAG chính sách | … | BTC yêu cầu báo cả k=3 và k=5 |
-| Recall@5 RAG chính sách | 91,5% | Jina v3 Hybrid, 60 câu `dataset/btc/rag/qa_labeled.json`, ngày 2026-10-15 ([RAG.md](RAG.md)) |
+| Recall@5 RAG chính sách | 91,5% | Jina v3 Hybrid, 60 câu `rag/qa_labeled.json`, ngày 2026-10-15 ([RAG.md](RAG.md)) |
 | Multi-hop full@3 / full@5 | … / 83,3% | 12 câu nhiều bước |
 | Từ chối đúng câu `restricted` (tài liệu nội bộ) | 100% | |
 | Từ chối đúng câu `unanswerable` | … | |
 | False-abstain rate | … | Từ chối nhầm câu trả lời được |
 | Recall@5 theo loại: single / multi_hop / version_conflict / numeric | … | |
 | Chi phí ước tính / cuộc gọi | … | token vào/ra × đơn giá model |
-| Đồng thuận LLM-judge với người (≥ 20 mẫu, Cohen's kappa) | … | rubric `dataset/btc/eval/llm_judge_rubric.json` |
+| Đồng thuận LLM-judge với người (≥ 20 mẫu, Cohen's kappa) | … | rubric `evals/llm_judge_rubric.json` |
 | Độ lệch TSR giữa 3 seed simulator | … | yêu cầu ≤ 10 điểm |
 
 ---
@@ -177,7 +177,7 @@ Lệnh tái lập: `python -X utf8 scripts/run_asr_eval.py …` _(điền tham s
 
 ## 4. Hiệu năng
 
-Đo theo `dataset/btc/eval/huong-dan-do-latency.md`: ≥ 100 lượt, bỏ 3 lượt khởi động.
+Đo theo `evals/huong-dan-do-latency.md`: ≥ 100 lượt, bỏ 3 lượt khởi động.
 
 | Chỉ tiêu | M1 | p50 | p95 | Số lượt đo |
 |---|---|---|---|---|

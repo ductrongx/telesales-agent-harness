@@ -762,7 +762,7 @@ python -X utf8 scripts/dev/audit_memory.py runs/baseline-02   # vì sao từng m
 ```
 
 Ghi `runs/<label>/{full,baseline_no_memory}.jsonl`, raw/evidence sidecar và manifest `run.json`.
-Chạy `dataset/btc/eval/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
+Chạy `evals/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
 harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — đây là artifact.
 
 **Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](archive/MEMORY_TERMINAL_UAT.md):

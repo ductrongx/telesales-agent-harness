@@ -38,8 +38,8 @@ Một full-call audio chứa 10 lượt A/C vẫn chỉ là **một file** khi k
 | [Giải đáp mentor](../dataset/btc/GIAI-DAP-MENTOR.md) | Team 10: metric agent chạy trên text, audio dùng đo ASR rồi đi cùng pipeline; Team 5: từng lượt, UI, latency |
 | [README BTC](../dataset/btc/README.md) | Bộ public/ẩn, định dạng xuất, evaluator chính thức |
 | [Ground truth BTC](../dataset/btc/asr/ground_truth.json) | `normalization_rule`, `full_text`, `entities`, `turns`, định dạng hypotheses |
-| [Evaluator BTC nguyên gốc](../dataset/btc/eval/reference_eval.py) | `wer_cer()` và CLI thực sự đang làm gì |
-| [Quy định latency](../dataset/btc/eval/huong-dan-do-latency.md) | ASR offline đo riêng, không cộng vào TTFT chat |
+| [Evaluator BTC nguyên gốc](../evals/reference_eval.py) | `wer_cer()` và CLI thực sự đang làm gì |
+| [Quy định latency](../evals/huong-dan-do-latency.md) | ASR offline đo riêng, không cộng vào TTFT chat |
 | [Schema scenario](../dataset/btc/schemas/scenario_format.md), [schema trace](../dataset/btc/schemas/trace_log.schema.json) | Từng `customer_turns`, override `customer_turns_asr`, trace mỗi lượt |
 
 Nếu mô tả dataset và code chấm không khớp, phải công khai khác biệt; không âm thầm sửa evaluator/đáp án để lấy điểm tốt. Chi tiết ở mục 9.
@@ -557,7 +557,7 @@ Chỉ thêm `turns` nếu thật sự có prediction/alignment. `turns[].idx` l�
 Sau khi đã tạo thật `ground_truth.json` và `hypotheses.json` trong một directory, chạy từ root bằng Python môi trường dự án:
 
 ```powershell
-python -X utf8 -c "import importlib.util,json; s=importlib.util.spec_from_file_location('btc_reference','dataset/btc/eval/reference_eval.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); r=m.wer_cer('outputs/asr/my-run/post/team'); print(json.dumps(r,ensure_ascii=False,indent=2)); raise SystemExit(1 if r is None else 0)"
+python -X utf8 -c "import importlib.util,json; s=importlib.util.spec_from_file_location('btc_reference','evals/reference_eval.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); r=m.wer_cer('outputs/asr/my-run/post/team'); print(json.dumps(r,ensure_ascii=False,indent=2)); raise SystemExit(1 if r is None else 0)"
 ```
 
 Đổi `outputs/asr/my-run/post/team` thành directory artifact thực. Đây là **lệnh gọi scorer có sẵn**, không phải lệnh inference ASR; hiện chưa có runner inference ASR trong repo. `wer_cer()` trả `None` nếu thiếu một trong hai file. Directory có file nhưng thiếu prediction IDs vẫn cần coverage validator riêng.
@@ -565,7 +565,7 @@ python -X utf8 -c "import importlib.util,json; s=importlib.util.spec_from_file_l
 CLI BTC hiện bắt buộc cả `--scenarios` và `--trace`, kể cả khi dùng `--asr`. Khi đã có trace hợp lệ, có thể tạo report tổng bằng lệnh hiện hữu sau (các file output phải có thật):
 
 ```powershell
-python -X utf8 dataset/btc/eval/reference_eval.py `
+python -X utf8 evals/reference_eval.py `
   --scenarios dataset/btc/test_set/public_sample `
   --trace outputs/eval/my-run/agent/full.jsonl `
   --baseline outputs/eval/my-run/agent/baseline_no_memory.jsonl `
@@ -592,7 +592,7 @@ Không có mẫu phone trong subset thì Phone Accuracy phải là `N/A` với m
 
 Đã đồng bộ mô tả với evaluator BTC cập nhật 11/2026; hai bản scorer hiện có cùng nội dung:
 
-| Hành vi | Ground truth mô tả | `dataset/btc/eval/reference_eval.py` nguyên gốc | `dataset/btc/eval/reference_eval.py` local |
+| Hành vi | Ground truth mô tả | `evals/reference_eval.py` nguyên gốc | `evals/reference_eval.py` local |
 |---|---|---|---|
 | Multi-value ở cấp dialogue | Khớp bất kỳ giá trị trong list | Scalar prediction được so với từng phần tử list | Cùng hành vi BTC |
 | Entity theo turn | Có nếu hypotheses có `idx` | Có `entity_accuracy_per_turn` | Cùng hành vi BTC |
