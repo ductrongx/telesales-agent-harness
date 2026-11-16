@@ -308,3 +308,18 @@ class RagTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnsurePolicyIndexTests(unittest.TestCase):
+    """A fresh clone has no index; the agent builds it instead of asking for a manual step."""
+
+    def test_a_missing_index_is_built_and_an_existing_one_is_left_alone(self):
+        from ecommerce_callcenter_agent.rag import ensure_policy_index
+
+        with workspace_directory() as directory:
+            index = directory / "nested" / "index.json"
+            self.assertEqual(ensure_policy_index(index, ROOT / "dataset/btc/policy"), index)
+            self.assertGreater(len(PolicySearch(index).chunks), 0)
+            index.write_text("not an index", encoding="utf-8")
+            ensure_policy_index(index, ROOT / "dataset/btc/policy")
+            self.assertEqual(index.read_text(encoding="utf-8"), "not an index")

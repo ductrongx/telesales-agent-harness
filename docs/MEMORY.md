@@ -1,14 +1,12 @@
 # Memory — ba tầng
 
-> Owner: Lan (@nttuyetlan) · Branch `feat/memory-core` · **chưa push, chưa merge**
->
-> Tài liệu duy nhất của phần memory: **ba tầng, hai cầu nối giữa chúng, các luồng chính, và
-> những chỗ dễ sai**. Ba doc thiết kế cũ (`DESIGN_MEMORY*.md`) đã xoá khỏi cây làm việc, còn
-> đọc được trong git tại commit `86b4617`.
+> Memory core do Lan (@nttuyetlan) bàn giao; đã nối vào runtime, API, CLI và eval.
+> Các số đo/test count trong những mục lịch sử bên dưới không phải kết quả nghiệm thu
+> của checkout hiện tại. Cấu hình semantic và worker: [mục Mem0](#mem0--tích-hợp-với-memory-nghiệp-vụ).
 
 | Tầng | Trạng thái |
 |---|---|
-| **Working** — trong phiên: slot, cart, quote, summary | đã triển khai (§2) |
+| **Working** — trong phiên: slot, cart, quote, call brief | đã triển khai (§2) |
 | **Profile** — fact bền xuyên phiên: evidence, TTL, revision | đã triển khai (§4, §6) |
 | **Episodic** — phiên, sự kiện, kết quả, journey | đã triển khai, **journey đã nối vào runtime** (§9.4) |
 | **Promotion** — Working → dài hạn | đã triển khai (§2.4) |
@@ -19,11 +17,28 @@
 | Code | 14 bảng, 5 tầng ghi, 8 MCP tool, 13 node graph, **816 test pass** |
 | Tích hợp | nhớ qua restart; 12/12 kịch bản nghiệm thu có test chạy được (§10.1) |
 | Đo lường | **đã chạy** — CCR **0 % → ~35 %** (7.4/21) trên 7 sample BTC (§9) |
-| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/MEMORY_TERMINAL_UAT.md`) |
+| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/archive/MEMORY_TERMINAL_UAT.md`) |
 | Duyệt | **chưa** — mentor chưa review, chưa push |
 
 **Đọc §0 trước** nếu chỉ có vài phút: toàn bộ pipeline, từng khâu giải quyết được gì, và nghẽn
 còn lại nằm ở đâu cùng owner của nó.
+
+### Luồng tích hợp hiện tại
+
+- Facebook (`chat_fanpage`), Zalo (`zalo_oa`) và các kênh text dùng normalize chat/teencode.
+- Hotline nhận transcript, bảo vệ cả số điện thoại đọc bằng lời trong PII vault của phiên,
+  rồi normalize tiền/ngày qua nhánh audio ITN. Không áp từ điển chat lên hotline.
+- Eval Agent đọc text BTC có sẵn; `customer_turns_asr` được ưu tiên khi có.
+  Không chạy Whisper/ASR hoặc diarization trong eval Agent.
+- Sau identity đã resolve, retrieval nạp Profile/Episodic và semantic nếu được bật,
+  tạo Compact Call Brief rồi mới đưa vào reasoning. Sau output guard mới ghi memory.
+- API dùng `API_MEMORY_DB`; CLI dùng `--memory-db`; thiếu DB nghĩa là memory dài hạn
+  chưa bật. `full` trong eval luôn có DB riêng, `baseline_no_memory` không có memory.
+- API, CLI, chat terminal và eval cùng dùng `MemoryServices.with_mem0`.
+  `SUDO_MEM0_RUNTIME=1` bật semantic; worker dùng cùng transport local/HTTP.
+- Xóa khách chặn recall ngay bằng tombstone, scrub payload outbox và giữ remote refs
+  để retry nếu Mem0 không xác nhận xóa. Kết quả xóa báo riêng trạng thái semantic.
+
 
 ---
 
@@ -180,8 +195,8 @@ flowchart TB
 
 | Cầu | Luật |
 |---|---|
-| **Promotion** | Chỉ slot `confirmed` đi lên Profile. Một lần nhắc không phải một lần đồng ý. Giá **không bao giờ** đi lên: Episodic chỉ ghi *"đã tra giá SKU này ngày này"* |
-| **Recall** | Đưa về điều khách đã xác nhận, **không bao giờ đưa về một con số giá**. Khuyến mãi có thể đã hết giữa hai cuộc gọi |
+| **Promotion** | Registry/admission cho phép lưu lời khách dưới nhãn `stated`; bằng chứng Working mới nâng thành `confirmed`. Giá đã báo chỉ nằm ở quote history, không thành sở thích Profile. |
+| **Recall** | Trả fact kèm trạng thái và giá lịch sử kèm ngày/nhãn không hiện hành; giá, tồn kho và khuyến mãi hiện tại vẫn phải gọi tool. |
 
 Và một ranh giới nữa: `call_brief` **không phải bằng chứng**. Nó nhắc lại điều đã xảy ra, kèm
 ngày; thứ ghi vào Profile/Episodic vẫn phải từ phát biểu gốc hoặc sự kiện tool, và giá hiện
@@ -254,25 +269,17 @@ Tới lượt đó perception không còn entity màu nào để đề xuất, n
 Giá trị được xác nhận trong lượt này vì vậy **được đề xuất lại** kèm evidence của chính slot.
 Slot không có evidence thì không đề xuất gì.
 
-### 2.5. Hội thoại dài — tóm tắt trước, cắt sau
+### 2.5. Hội thoại dài — cắt block, không có rolling summary
 
-Thứ tự là luật: tóm tắt được viết và **kiểm xong** rồi mới được bỏ block ra khỏi context. Đảo
-lại là tóm tắt thứ đã mất.
+`agent/budget.py::build_context` giới hạn phần hội thoại ở mức mặc định 4.000 token:
+cắt block cũ trước, giữ ít nhất bốn block gần nhất và lượt đang trả lời. Tool call và
+kết quả đi cùng block, không cắt rời. Checkpoint vẫn giữ lịch sử đầy đủ trong RAM;
+chỉ request gửi model được thu gọn và báo `trimmed_messages`/`over_budget`.
 
-| Tình huống | Hành vi |
-|---|---|
-| Lịch sử còn ngắn | không tóm tắt, không cắt |
-| Vượt ngưỡng | gấp các block cũ nhất, giữ 4 block gần nhất |
-| Block còn tool call chưa có kết quả | **không gấp** — kết quả chưa về, tóm tắt không thể bịa ra |
-| Tóm tắt thất bại | **không block nào bị đánh dấu đã gấp**; lịch sử nguyên vẹn, báo vượt ngân sách |
-
-Cắt theo **block**, không theo message: một AIMessage có tool call sở hữu các ToolMessage trả
-lời nó, bỏ lẻ một nửa thì provider từ chối request.
-
-**Summary được kiểm, không được tin.** Mọi con số trong tóm tắt phải có trong đoạn văn bản
-nguồn. Gấp hội thoại là chỗ duy nhất một con số bịa — một mức giá không ai báo — có thể được
-rửa thành thứ agent sau đó coi là đã xác lập. Độ dài kiểm theo đúng bound 20..800 của Episode,
-vì handoff brief dùng lại chính đoạn text này.
+Không còn node tạo rolling summary trước khi cắt. Summary Episode là dữ liệu đóng
+cuộc gọi do host cung cấp, khác với Compact Call Brief dựng từ dữ liệu recall.
+Call Brief có ngân sách mặc định 800 token; nếu phần bắt buộc vẫn vượt ngân sách,
+code báo `mandatory_overflow` thay vì bỏ `must_not_ask` hoặc cảnh báo stale.
 
 ---
 
@@ -353,7 +360,7 @@ flowchart TB
 | [`budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 233 | Gom message thành block không cắt lẻ cặp tool, kế hoạch tóm tắt, validator, giữ lại giá cũ trong lịch sử |
 | [`memory.py`](../src/ecommerce_callcenter_agent/agent/memory.py) | 488 | Cầu nối agent ↔ memory: dựng subject, thu candidate, chụp quote, nối journey, đọc recall, đóng phiên |
 | [`nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 11 | Hai node: ghi slot/cart, và chụp quote giữa `tool` với `observe` |
-| [`nodes/summarise.py`](../src/ecommerce_callcenter_agent/agent/nodes/summarise.py) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
+| ``nodes/summarise.py`` (đã gỡ) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
 
 **Migration SQL — `src/ecommerce_callcenter_agent/memory/migrations/`**
 
@@ -368,10 +375,10 @@ flowchart TB
 | File | Dòng | Làm gì |
 |---|---|---|
 | [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
-| [`watch_memory.py`](../scripts/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
-| [`run_memory_eval.py`](../scripts/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
-| [`audit_memory.py`](../scripts/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
-| [`demo_memory.py`](../scripts/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
+| [`watch_memory.py`](../scripts/dev/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
+| [`run_memory_eval.py`](../scripts/dev/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
+| [`audit_memory.py`](../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
+| [`demo_memory.py`](../scripts/dev/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
 
 **Test — 816 test, ~4 600 dòng**
 
@@ -561,7 +568,7 @@ Rule có thể có false positive/false negative, cần kiểm tay evidence; kh�
 
 ### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
 
-Chạy bằng [`scripts/run_memory_eval.py`](../scripts/run_memory_eval.py), chấm bằng script của BTC
+Chạy bằng [`scripts/dev/run_memory_eval.py`](../scripts/dev/run_memory_eval.py), chấm bằng script của BTC
 (`reference_eval.py`). Hai cấu hình **cùng graph, cùng tool, cùng prompt**, khác đúng một
 thứ: `memory=None`.
 
@@ -653,7 +660,7 @@ như dự đoán: nó nối và truy hồi lịch sử, không trích thêm fact
 
 ### 9.5. PR-13 — audit từng khoá: 14 mục thiếu, bốn lý do khác nhau
 
-Một con số CCR không nói được nên sửa gì. [`scripts/audit_memory.py`](../scripts/audit_memory.py)
+Một con số CCR không nói được nên sửa gì. [`scripts/dev/audit_memory.py`](../scripts/dev/audit_memory.py)
 đọc một lần chạy đã xong rồi phân loại **từng** kỳ vọng theo bước nó dừng lại.
 
 ```powershell
@@ -738,27 +745,27 @@ không nói agent tư vấn tốt.
 python -m unittest discover -s tests -q              # 816 test, ~3 phút
 python -m unittest tests.memory.e2e.test_acceptance  # nghiệm thu, ~17s
 python -m unittest tests.memory.e2e.test_three_tier_audit   # ba tầng, một kịch bản
-python scripts\demo_memory.py                        # 2 cuộc gọi, không cần credentials
+python scripts\dev\demo_memory.py                        # 2 cuộc gọi, không cần credentials
 ```
 
 **Một harness, hai lệnh vào.** `run_eval.py` ở **gốc repo** chạy `full` +
 `baseline_no_memory`, trích trace bằng rule và ghi manifest `run.json`; **không chấm metric**.
-`scripts/run_memory_eval.py --label <tên>` chỉ gọi lại harness này vào `runs/<tên>/`;
+`scripts/dev/run_memory_eval.py --label <tên>` chỉ gọi lại harness này vào `runs/<tên>/`;
 không duy trì thêm một implementation khác. `audit_memory.py` đọc layout mới này.
 Mỗi lần chạy dùng directory mới; trace/DB đã tồn tại sẽ bị từ chối để tránh nhiễm dữ liệu.
 
 **Benchmark** (cần credentials, ~10 phút cho 7 kịch bản × 2 cấu hình):
 
 ```powershell
-python -X utf8 scripts/run_memory_eval.py --label baseline-02
-python -X utf8 scripts/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
+python -X utf8 scripts/dev/run_memory_eval.py --label baseline-02
+python -X utf8 scripts/dev/audit_memory.py runs/baseline-02   # vì sao từng mục thiếu
 ```
 
 Ghi `runs/<label>/{full,baseline_no_memory}.jsonl`, raw/evidence sidecar và manifest `run.json`.
-Chạy `dataset/btc/eval/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
+Chạy `evals/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
 harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — đây là artifact.
 
-**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](MEMORY_TERMINAL_UAT.md):
+**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](archive/MEMORY_TERMINAL_UAT.md):
 
 ```powershell
 python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db
@@ -771,7 +778,7 @@ Trong lúc chat: `/working` · `/memory` · `/trace` · `/status` · `/newcall` 
 
 ```powershell
 python -X utf8 scripts\chat_memory.py     # terminal 1: hội thoại + menu quy trình
-python -X utf8 scripts\watch_memory.py    # terminal 2: đã lưu gì, cấu trúc DB, độ trễ
+python -X utf8 scripts\dev\watch_memory.py    # terminal 2: đã lưu gì, cấu trúc DB, độ trễ
 ```
 
 Menu có 3 chế độ: cuộc gọi đầu (xoá sạch rồi bắt đầu), **khách gọi lại** (giữ bộ nhớ, phiên
@@ -882,7 +889,7 @@ khoá con số lại: thêm tên slot vào prompt sẽ làm test đỏ kèm yêu
 #### Đã thử thêm 7 tên slot vào prompt — và nó làm CCR tệ đi
 
 Thêm `blocker`, `competitor_price_vnd`, `delivery_area`, `has_children`, `honorific`,
-`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/run_memory_eval.py`:
+`objection`, `payment` vào `PERCEPTION_PROMPT`, đo bằng `scripts/dev/run_memory_eval.py`:
 
 | Cấu hình | Các lần chạy (CCR %) | Trung bình |
 |---|---|---|
@@ -933,3 +940,104 @@ và CCR đi từ ~17 % lên **38.1 %**.
    một sản phẩm; giỏ nhiều dòng và journey nhiều cuộc cùng một nhu cầu là cùng một việc.
 4. **Chuyển EF-01 cho BTC/mentor** — cần câu trả lời trước khi tin con số `memory_checks`.
 5. **Chuyển `test_cli` flake cho owner CLI** — biểu hiện thứ hai chưa có giả thuyết.
+
+## Mem0 — tích hợp với memory nghiệp vụ
+
+### Nguồn dữ liệu chuẩn
+
+SQLite giữ Profile, Episode/Event, Journey, Quote History, evidence, revision, TTL và
+operation ledger. Mem0 là lớp tìm lại theo ngữ nghĩa, không thay thế dữ liệu nghiệp vụ
+và không được dùng làm bằng chứng giá/tồn kho/khuyến mãi hiện hành.
+
+Migration 006 thay `mem0_queue`/`mem0_memory_link` bằng:
+
+| Bảng | Trách nhiệm |
+|---|---|
+| `mem0_sync_outbox` | Job từ write đã commit, identity subject, version, payload an toàn, lease/retry |
+| `mem0_sync_ref` | Subject/customer → remote memory ID và trạng thái đồng bộ |
+| `deletion_marker` | Chặn capture, worker và recall của khách đã yêu cầu xóa |
+
+`WriteEngine` ghi domain data và outbox trên **cùng connection/transaction**.
+Replay dùng operation ledger/fingerprint, không queue lại một write đã commit.
+Worker dựng nội dung từ record có cấu trúc và gọi Mem0 với `infer=False`;
+không có bước LLM extraction trong worker. Embedding vẫn cần backend/model.
+
+### Bật ở ứng dụng
+
+Memory dài hạn cần DB: `API_MEMORY_DB` ở API, `--memory-db` ở CLI, hoặc `--db`
+ở `scripts/chat_memory.py`. Không cấu hình DB thì runtime không có memory dài hạn.
+Eval `full` luôn tạo DB riêng theo scenario; `baseline_no_memory` không gắn memory.
+
+API, CLI, terminal chat và eval cùng dùng `MemoryServices.with_mem0`.
+Semantic mặc định tắt; SQLite vẫn hoạt động độc lập.
+
+```powershell
+# Local SDK; giữ các extra khác mà ứng dụng của bạn đang dùng.
+uv sync --extra mem0
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "local"
+```
+
+Local cần `OPENAI_API_KEY`, dùng embedding mặc định `text-embedding-3-small`.
+`MEM0_EMBED_MODEL`, `MEM0_LLM_MODEL` và `MEM0_COLLECTION` là các override.
+LLM model được cấu hình cho SDK nhưng structured writes không gọi extraction LLM.
+
+HTTP dùng service trong `docker/mem0_service/`:
+
+```powershell
+$env:SUDO_MEM0_RUNTIME = "1"
+$env:SUDO_MEM0_TRANSPORT = "http"
+$env:MEM0_SERVICE_URL = "http://127.0.0.1:8077"
+# Đặt MEM0_SERVICE_TOKEN và OPENAI_API_KEY trong môi trường; không ghi token vào repo.
+docker compose -f docker/mem0_service/docker-compose.yml up -d --build
+```
+
+`auto` chọn HTTP khi có service token, local nếu không có.
+`http` thiếu token hoặc backend được yêu cầu nhưng không khởi tạo được sẽ fail,
+không tự đổi sang backend khác. Chỉ dùng `SUDO_MEM0_OPTIONAL=1` khi chủ động
+chấp nhận semantic không hoạt động; không dùng tùy chọn đó để nghiệm thu benchmark.
+
+### Worker vận hành
+
+Worker không nằm trên reply path. Chạy định kỳ ở host với **cùng DB, transport và
+collection** của ứng dụng. CLI đọc biến môi trường của tiến trình; có thể nạp `.env`
+vào shell trước khi chạy.
+
+```powershell
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --status
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --once --customer C-EXAMPLE
+```
+
+`--collection` chọn namespace khác mặc định. Local và HTTP cùng nhận namespace đó;
+eval tách namespace theo run/arm/scenario, không dùng chung vector store giữa các lần chạy.
+Worker có lease, retry giới hạn và giữ job `needs_reconcile` khi chưa xác nhận remote write.
+Không coi queue còn pending/retry/dead-letter/unverified là đã đồng bộ xong.
+
+### Xóa dữ liệu
+
+`AgentRuntime.erase_customer` là đường trusted, không cho model gọi. SQL ghi tombstone,
+xóa dữ liệu nghiệp vụ, scrub nội dung outbox và đánh dấu remote refs `deleted` trước
+khi gọi remote. Recall bị chặn ngay cả khi Mem0 chưa xóa được.
+
+Kết quả trả `store_is_clear` cho SQL và `semantic.complete` cho remote.
+Lỗi remote giữ refs để retry và xuất hiện trong `unreachable`, không báo quên hoàn toàn.
+MCP trusted `memory.erase` dùng cùng logic; không thể xóa checkpoint/vault ở tiến trình gọi.
+
+```powershell
+# Chỉ chạy cho yêu cầu xóa đã được xác minh; cũng xóa memory nghiệp vụ trong DB.
+python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --erase C-EXAMPLE
+```
+
+WAL, backups, trace xuất ra ngoài và CRM không tự biến mất. Không có backfill/rebuild
+tự động cho các record cũ chưa được queue; bật semantic không đồng nghĩa dữ liệu cũ
+đã được đồng bộ. Telemetry Mem0 bị tắt trước import; embedding có thể gửi nội dung
+an toàn ra provider nên đây không phải hệ thống hoàn toàn offline.
+
+### Eval
+
+Runner drain worker sau mỗi call, trước call tiếp nối, và ghi preflight/postflight,
+queue counts, unresolved refs cùng freshness vào `run.json`. Chỉ nhận một run semantic
+khi manifest `completed`; `incomplete_semantic_sync` là diagnostic, không phải nghiệm thu.
+Trace BTC giữ nguyên schema, `memory_writes` báo write nghiệp vụ, không coi enqueue
+là remote write thành công. Lệnh xuất trace và chấm riêng: [run-eval.md](run-eval.md).

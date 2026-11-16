@@ -12,7 +12,7 @@ Nếu chưa có `.env`, sao chép `.env.example` rồi điền cấu hình:
 
 - `CUSTOMER_LLM_PROVIDER`, `CUSTOMER_LLM_MODEL`: model đóng vai khách.
 - `SALES_LLM_PROVIDER`, `SALES_LLM_MODEL`: model đóng vai nhân viên tư vấn.
-- `JUDGE_LLM_PROVIDER`, `JUDGE_LLM_MODEL`: model review hội thoại; exporter ground truth riêng cũng dùng cấu hình này để chuyển spoken text, trích entity và kiểm tra giữ nguyên nội dung. Mặc định dùng cấu hình sales nếu không khai báo riêng.
+- `JUDGE_LLM_PROVIDER`, `JUDGE_LLM_MODEL`: model review hội thoại; exporter ground truth riêng cũng dùng cấu hình này để chuyển spoken text, trích entity và kiểm tra giữ nguyên nội dung. `.env.example` chọn OpenAI `gpt-6.1-sol` cho judge, `gpt-6-luna` cho customer/sales. Nếu không khai báo judge riêng, loader vẫn dùng cấu hình sales. Judge JSON không gọi tool; runtime tool-calling Sol dùng Responses API riêng trong `configs/model.yaml`.
 - `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`: key cho provider được chọn. Pipeline hiện hỗ trợ `openai` và `deepseek`.
 - Agent cố định nữ miền Nam (`agent_gender: f`, `agent_region: nam`) cả metadata và hướng dẫn lời thoại, không cấu hình bằng `.env`. Customer dùng `voice_region` của phiên nếu có, nếu không dùng vùng trong CRM (`bac`, `trung`, `nam`). TTS hỗ trợ mapping voice pack theo vùng; preset mặc định chưa được xác nhận accent Bắc/Trung/Nam.
 - Đã cập nhật metadata agent trong 5 conversation và 6 call ground truth của pilot, giữ nguyên customer/lời thoại/entity; hai test policy và cả hai validator output đã qua. Không gọi lại LLM hoặc sinh audio khi đổi metadata.
@@ -43,7 +43,7 @@ Raw conversation is not entity-labeled, has no ground truth/transcript/audio_pat
 JSONL seed → raw customer/sales conversation (mọi channel) → judge quality review → lưu output
 ```
 
-Generator conversation không trích entity, không ghi ground truth, transcript ASR hay `audio_path`, và không tạo audio. Export ASR/TTS là bước riêng bằng `scripts/generate_ground_truth.py` (mục 7); không ghép labeling vào lúc sinh conversation.
+Generator conversation không trích entity, không ghi ground truth, transcript ASR hay `audio_path`, và không tạo audio. Export ASR/TTS là bước riêng bằng `scripts/dataset/generate_ground_truth.py` (mục 7); không ghép labeling vào lúc sinh conversation.
 
 Các khách có thể chạy song song; các phiên của cùng khách chạy tuần tự và dùng lịch sử đã sinh.
 
@@ -93,14 +93,14 @@ tự đổi; dùng output mới hoặc `--overwrite` có chủ đích rồi expo
 ### Kiểm tra lựa chọn seed, không gọi API hoặc ghi dữ liệu
 
 ```powershell
-uv run python scripts/generate_dataset.py --dry-run --sample 3
-uv run python scripts/generate_dataset.py --dry-run --sample-sessions 20 --shuffle-seed 42
+uv run python scripts/dataset/generate_dataset.py --dry-run --sample 3
+uv run python scripts/dataset/generate_dataset.py --dry-run --sample-sessions 20 --shuffle-seed 42
 ```
 
 ### Sinh thử một nhóm nhỏ
 
 ```powershell
-uv run python scripts/generate_dataset.py --sample 3 --workers 2 --output-dir dataset/generated_v2 --tag v2
+uv run python scripts/dataset/generate_dataset.py --sample 3 --workers 2 --output-dir dataset/generated_v2 --tag v2
 ```
 
 ### Pilot ngẫu nhiên 10 kịch bản đã chạy
@@ -112,7 +112,7 @@ ghi seed 20261112 và pool 24 khách có một journey độc lập; `provenance
 ghi model, prompt hashes và lệnh chạy. Seed tái lập lựa chọn, không tái lập
 nguyên văn phản hồi LLM.
 
-[Báo cáo đánh giá pilot](../dataset/generated/pilot_random10_20261112/evaluation_report.md)
+`dataset/generated/pilot_random10_20261112/evaluation_report.md` (không nằm trong git)
 đối chiếu yêu cầu hai vai/vùng miền/chuyển máy và nguồn BTC. Judge cho trung bình
 4,5/5 nhưng vẫn có chuyển máy lặp qua nhiều phiên; chưa duyệt toàn bộ pilot
 làm dữ liệu chuẩn, chưa chạy full. Không nhầm schema nội bộ đã validate với
@@ -122,7 +122,7 @@ schema nộp BTC, và không coi metadata vùng miền là bằng chứng accent
 ### Sinh theo ngân sách số phiên, giữ trọn hành trình khách
 
 ```powershell
-uv run python scripts/generate_dataset.py --sample-sessions 20 --shuffle-seed 42 --workers 4 --output-dir dataset/generated_v5 --tag v5-random20
+uv run python scripts/dataset/generate_dataset.py --sample-sessions 20 --shuffle-seed 42 --workers 4 --output-dir dataset/generated_v5 --tag v5-random20
 ```
 
 `--sample-sessions` là số phiên tối đa, không bảo đảm luôn đủ đúng số yêu cầu: khách không vừa ngân sách còn lại sẽ bị bỏ qua, không cắt mất lịch sử của khách.
@@ -130,7 +130,7 @@ uv run python scripts/generate_dataset.py --sample-sessions 20 --shuffle-seed 42
 ### Chọn khách cụ thể
 
 ```powershell
-uv run python scripts/generate_dataset.py --customer C001 --workers 1 --output-dir dataset/generated_c001 --tag c001-v1
+uv run python scripts/dataset/generate_dataset.py --customer C001 --workers 1 --output-dir dataset/generated_c001 --tag c001-v1
 ```
 
 Có thể lặp `--customer` để chọn nhiều khách. Dùng ID tồn tại trong seed.
@@ -139,25 +139,25 @@ Có thể lặp `--customer` để chọn nhiều khách. Dùng ID tồn tại t
 
 Chỉ thực hiện full run sau khi người dùng duyệt pilot 5 khách; không chạy full trước khi được duyệt.
 
-Validator output kiểm tra cấu trúc conversation và review; không gọi API, không ghi dữ liệu. Có thể kiểm tra riêng schema ground truth BTC độc lập bằng `uv run python scripts/validate_dataset.py --ground-truth dataset/btc/asr/ground_truth.json`.
+Validator output kiểm tra cấu trúc conversation và review; không gọi API, không ghi dữ liệu. Có thể kiểm tra riêng schema ground truth BTC độc lập bằng `uv run python scripts/dataset/validate_dataset.py --ground-truth dataset/btc/asr/ground_truth.json`.
 
 ### Chấm lại dữ liệu đã có, không sinh lại hội thoại
 
 ```powershell
-uv run python scripts/generate_dataset.py --customer C001 --review-existing --output-dir dataset/generated_c001 --tag judge-v2
+uv run python scripts/dataset/generate_dataset.py --customer C001 --review-existing --output-dir dataset/generated_c001 --tag judge-v2
 ```
 
 Lệnh vẫn gọi judge API, thêm nhận xét vào log và cập nhật judge summary; không sửa conversation đã lưu.
 ### Xem toàn bộ tùy chọn
 
 ```powershell
-uv run python scripts/generate_dataset.py --help
+uv run python scripts/dataset/generate_dataset.py --help
 ```
 
 ### Chạy cả ba bước bằng PowerShell
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate_all.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dataset\generate_all.ps1
 ```
 
 Script chạy tuần tự full dataset → ground truth hotline → audio, mặc định
@@ -176,13 +176,13 @@ Không xóa conversation, audio hoặc dữ liệu BTC.
 
 ```powershell
 # Xóa ground truth/review cũ, gen lại đúng tập 100 cuộc rồi tạo WAV
-.\scripts\generate_all.ps1 -AudioCount 100 -ResetGroundTruth
+.\scripts\dataset\generate_all.ps1 -AudioCount 100 -ResetGroundTruth
 
 # Tiếp tục cùng tập 100 cuộc sau khi gián đoạn
-.\scripts\generate_all.ps1 -AudioCount 100
+.\scripts\dataset\generate_all.ps1 -AudioCount 100
 
 # Chỉ xuất ground truth, không chạy conversation/TTS
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --max-dialogues 100
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --max-dialogues 100
 ```
 
 CLI exporter không truyền `--max-dialogues` vẫn chọn toàn bộ hotline.
@@ -197,7 +197,7 @@ ngoài ngân sách 100 cuộc. 17 test exporter/resume qua; dry-run PowerShell c
 Kiểm tra mà không gọi API/sinh audio:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate_all.ps1 -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dataset\generate_all.ps1 -DryRun
 ```
 
 Dry-run không tạo đầu vào cho bước kế tiếp: bước ground truth cần conversation
@@ -247,16 +247,24 @@ Dry-run không tạo đầu vào cho bước kế tiếp: bước ground truth c
 
 ### File tham chiếu để làm test set sau này
 
-`testset.json` and `private_test.json` stay at the dataset root and contain only selected scenario references, not dialogue, calls, labels, expected outcomes, success_if or ground truth:
+`testset.json` and `private_test.json` stay at the dataset root and contain selected scenario references with a reviewed BTC level and its rationale, not dialogue, calls, expected outcomes, success_if or ground truth:
 
 ```json
 {
   "conversation_source": "conversation/conversations.jsonl",
-  "scenarios": [{"customer_id": "C051", "journey_id": "J051"}]
+  "scenarios": [{"customer_id": "C051", "journey_id": "J051", "level": "M1", "level_reason": "Tiếp nối nhu cầu; yêu cầu KM hết hạn là ca khó M1 theo C.4."}]
 }
 ```
 
 The reference lists do not assert that a journey has been generated or is ready for testing.
+Each reference requires `level: "M1" | "M2"`; `level_reason` records the content-based
+decision. The label pipeline preserves this level and rejects missing/invalid levels.
+Do not infer difficulty from call count, channel count, tags or a target ratio.
+BTC C.4 explicitly includes changed minds, contradictory prior information, expired
+promotion requests and unanswerable questions in M1 hard cases. M2 requires an
+actual advanced behavior, such as TTL/identity-poisoning defenses, complex promotion
+conditions, changing inventory, historical policy versions, order tracking or deletion.
+The ≥20 + ≥5 hard / ≥40 thresholds describe completion levels, not label quotas.
 The dataset CLI roots remain the directories passed to `--output-dir`; the ground-truth exporter
 reads `<dataset>/conversation/conversations.jsonl` and still writes to `<dataset>/asr/`.
 
@@ -269,7 +277,7 @@ expected facts vào memory. Luồng import Excel `test_set/public` là luồng r
 Đã gọi API thật với 5 khách, giữ trọn 12 phiên thuộc 5 scenario:
 
 ```powershell
-uv run python scripts/generate_dataset.py --customer C001 --customer C013 --customer C016 --customer C033 --customer C041 --workers 5 --tag raw-conversation-pilot
+uv run python scripts/dataset/generate_dataset.py --customer C001 --customer C013 --customer C016 --customer C033 --customer C041 --workers 5 --tag raw-conversation-pilot
 ```
 
 Output hiện có 144 turns: 6 phiên hotline, 3 Facebook, 3 Zalo. Validator raw
@@ -299,15 +307,15 @@ qua 31 test; validator ground truth BTC độc lập vẫn đọc đủ 4 dialog
 Sau khi chỉnh prompt/model, kiểm tra lựa chọn rồi mới gọi LLM:
 
 ```powershell
-uv run python scripts/generate_dataset.py --retry-failed --output-dir dataset/generated --dry-run
-uv run python scripts/generate_dataset.py --retry-failed --output-dir dataset/generated --workers 4 --tag retry-v2
+uv run python scripts/dataset/generate_dataset.py --retry-failed --output-dir dataset/generated --dry-run
+uv run python scripts/dataset/generate_dataset.py --retry-failed --output-dir dataset/generated --workers 4 --tag retry-v2
 ```
 
 Giới hạn theo khách hoặc phiên cụ thể:
 
 ```powershell
-uv run python scripts/generate_dataset.py --retry-failed --customer C032 --output-dir dataset/generated
-uv run python scripts/generate_dataset.py --retry-failed --session-id S069-1 --session-id S068-1 --output-dir dataset/generated
+uv run python scripts/dataset/generate_dataset.py --retry-failed --customer C032 --output-dir dataset/generated
+uv run python scripts/dataset/generate_dataset.py --retry-failed --session-id S069-1 --session-id S068-1 --output-dir dataset/generated
 ```
 
 - Chọn theo review **cuối cùng trong log**, đối chiếu `score < --min-score` hiện tại,
@@ -329,8 +337,8 @@ uv run python scripts/generate_dataset.py --retry-failed --session-id S069-1 --s
 PowerShell có chế độ chỉ retry conversation, không chạy lại hai bước ASR/TTS:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate_all.ps1 -RetryFailed -DryRun
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate_all.ps1 -RetryFailed -Workers 4
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dataset\generate_all.ps1 -RetryFailed -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dataset\generate_all.ps1 -RetryFailed -Workers 4
 ```
 
 Trong PowerShell có thể lọc bằng `-SessionId S069-1,S068-1`. Chỉ chạy lại export
@@ -381,9 +389,9 @@ hoặc bỏ schema để ép lưu.
 ## 7. Xuất ground truth hotline theo BTC
 
 ```powershell
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --dry-run
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated
-uv run python scripts/validate_dataset.py --ground-truth dataset/generated/asr/ground_truth.json
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --dry-run
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated
+uv run python scripts/dataset/validate_dataset.py --ground-truth dataset/generated/asr/ground_truth.json
 ```
 
 Implementation: `dataset/genaration/load_ground_truth.py`. `--dataset` là dataset root;
@@ -397,7 +405,7 @@ Mặc định resume, bỏ qua call đã đạt review và có source hash khớ
 Ví dụ xuất một call vào thư mục thử riêng:
 
 ```powershell
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --dialogue-id S001-1 --output-dir outputs/ground_truth_smoke
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --dialogue-id S001-1 --output-dir outputs/ground_truth_smoke
 ```
 
 Exporter gọi LLM để giữ nguyên thứ tự/speaker và chuyển lời thoại sang dạng đọc:
@@ -504,17 +512,17 @@ Các file nằm riêng trong ASR, không trộn với review conversation ở da
 
 ```powershell
 # Resume: chỉ làm call thiếu, lỗi hoặc source đã đổi
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated
 
 # Xem lựa chọn trước, rồi chỉ retry những call lỗi theo review mới nhất
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --retry-failed --dry-run
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --retry-failed --tag gt-v2
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --retry-failed --dry-run
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --retry-failed --tag gt-v2
 
 # Lọc một call; không thay các call đạt khác
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --retry-failed --dialogue-id S006-1
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --retry-failed --dialogue-id S006-1
 
 # PowerShell: chỉ retry ground truth, không chạy conversation/audio
-.\scripts\generate_all.ps1 -RetryGroundTruth
+.\scripts\dataset\generate_all.ps1 -RetryGroundTruth
 ```
 
 `--retry-failed` không dùng cùng `--overwrite`. File GT cũ chưa có source hash/
@@ -562,8 +570,8 @@ Notebook dùng môi trường Python 3.12; cài và chạy bằng:
 
 ```powershell
 uv sync --extra tts
-uv run --extra tts python scripts/generate_tts.py --dialogue-id S001-1 --dry-run
-uv run --extra tts python scripts/generate_tts.py --dialogue-id S001-1
+uv run --extra tts python scripts/dataset/generate_tts.py --dialogue-id S001-1 --dry-run
+uv run --extra tts python scripts/dataset/generate_tts.py --dialogue-id S001-1
 ```
 
 TTS chỉ dùng ground truth độc lập đã chuẩn bị; không dùng các conversation raw như thể chúng đã được gán nhãn.
@@ -575,7 +583,7 @@ qua. Pipeline chạy CPU, model có sample rate 48 kHz. Không cần GPU.
 Sinh toàn bộ hội thoại hotline đã có trong ground truth:
 
 ```powershell
-uv run --extra tts python scripts/generate_tts.py
+uv run --extra tts python scripts/dataset/generate_tts.py
 ```
 
 Config mặc định là `dataset/genaration/tts/config.yml`; đường dẫn tương đối tính
@@ -620,7 +628,7 @@ bằng tài khoản được phép, rồi tải ZIP từ Voice Library. Không c
 thành `voice.npz` bằng cách đổi đuôi hoặc tạo latents giả.
 
 ```powershell
-uv run --extra tts --frozen python scripts/generate_tts.py --voice-pack "D:/Downloads/giong-cua-ban.zip" --config dataset/genaration/tts/config.yml --max-samples 1
+uv run --extra tts --frozen python scripts/dataset/generate_tts.py --voice-pack "D:/Downloads/giong-cua-ban.zip" --config dataset/genaration/tts/config.yml --max-samples 1
 ```
 
 Đây là ví dụ đường dẫn do người dùng cung cấp. Import in tên pack thực tế;
@@ -705,7 +713,7 @@ chưa chạy trên hạ tầng Kaggle.
 
 ### Notebook Kaggle
 
-Import [`kaggle_tts.ipynb`](../kaggle_tts.ipynb) ở root vào Kaggle. Bật Internet
+Import [`kaggle_tts.ipynb`](../dataset/genaration/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
 (không cần GPU); chạy các cell theo thứ tự. Notebook clone public/private
 (Kaggle Secret `GITHUB_TOKEN`), cài môi trường uv Python 3.12, tạo config riêng,
 dry-run, gen/nghe mẫu, gen full và nén WAV. Mặc định `RUN_FULL = False`; chỉ bật
@@ -717,22 +725,22 @@ Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn
 ## 9. Label conversation thành testset BTC
 
 Luồng riêng tại `dataset/genaration/label_test/`, entrypoint
-`scripts/generate_label_test.py`. Không sửa raw conversation, manifest tham chiếu,
+`scripts/dataset/generate_label_test.py`. Không sửa raw conversation, manifest tham chiếu,
 ground truth ASR, WAV hoặc các file scenario đã import từ Excel.
 
 ```powershell
 # Xem phạm vi, không gọi API/ghi output
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run
 
 # Public và private theo tên manifest; output-dir là ROOT, script tự thêm split
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --output-dir dataset/generated/test_set --tag labels-v1
-uv run python scripts/generate_label_test.py --references dataset/generated/private_test.json --output-dir dataset/generated/test_set --tag labels-v1
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --output-dir dataset/generated/test_set --tag labels-v1
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/private_test.json --output-dir dataset/generated/test_set --tag labels-v1
 
 # Có thể nhận cả hai manifest trong một lệnh
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --references dataset/generated/private_test.json
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --references dataset/generated/private_test.json
 
 # Chỉ một scenario; ID ổn định từ (customer_id, journey_id)
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --scenario-id LBL-C003-J070
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --scenario-id LBL-C003-J070
 ```
 
 Tên custom manifest cần `--split public|private`. Không cho ghi manifest private
@@ -759,8 +767,9 @@ thường nếu mới label pilot và còn scenario chưa chạy.
 
 ### Nguồn, oracle và rubric
 
-- Python join đúng `(customer_id, journey_id)`, cố định identity/kênh/ngày/thứ tự
-  call và copy nguyên văn lượt C thành `customer_turns`. LLM chỉ trả nhãn.
+- Python join đúng `(customer_id, journey_id)`, giữ level đã phân loại trong manifest,
+  cố định identity/kênh/ngày/thứ tự call và copy nguyên văn lượt C thành
+  `customer_turns`. LLM chỉ trả nhãn.
 - Context chứa source A/C, history thật trước scenario, schema/keys/tool BTC và
   registry slot/TTL runtime. Không dùng hidden blocker, ngân sách private hoặc
   expected outcome trong seed làm bằng chứng khách đã nói.
@@ -823,17 +832,17 @@ mọi ngữ nghĩa; vẫn cần đọc pilot trước khi dùng làm benchmark.
 
 ```powershell
 # Cùng lệnh: bỏ qua file đạt có source/contract hash và artifact hash còn khớp
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json
 
 # Chỉ thử lại review failed mới nhất, kèm candidate và feedback cũ
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --retry-failed --tag repair-v2
-uv run python scripts/generate_label_test.py --references dataset/generated/private_test.json --retry-failed --tag repair-v2
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --retry-failed --tag repair-v2
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/private_test.json --retry-failed --tag repair-v2
 
 # Nâng model + reasoning riêng cho retry (không đổi model sinh hội thoại)
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --retry-failed --retry-model gpt-6.1-sol --retry-reasoning-effort high --max-repairs 2 --tag repair-v11
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --retry-failed --retry-model gpt-6.1-sol --retry-reasoning-effort high --max-repairs 2 --tag repair-v11
 
 # Giới hạn case để chỉnh prompt/kiểm tra
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --retry-failed --scenario-id LBL-C003-J070
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --retry-failed --scenario-id LBL-C003-J070
 ```
 
 Retry nạp candidate/evidence cũ, khôi phục basket requests đã resolve từ review log
@@ -864,8 +873,10 @@ Smoke `repair-v11`: ba scenario public retry đã qua validator và judge 5/5 b�
 `--overwrite` chủ động label lại các case được chọn; không dùng cùng retry.
 Nếu replacement failed, giữ nguyên file đạt cũ và ghi trạng thái failed mới trong
 review; không xuất candidate lỗi. Không có việc phù hợp/dry-run thì không gọi API
-hoặc ghi lại output. Nếu nguồn/oracle/contract thay đổi, resume đánh dấu stale và
-làm lại case liên quan. Đổi prompt không tự invalid các case đã đạt.
+hoặc ghi lại output. Nếu nguồn/oracle/contract hoặc level trong manifest thay đổi,
+resume đánh dấu stale và làm lại case liên quan. Đổi prompt không tự invalid các
+case đã đạt. Khi sửa level ở file đã xuất, giữ nguyên log/hash review lịch sử;
+review cũ không chứng minh level mới đã được judge duyệt.
   Nâng rubric version sẽ đổi hash: các file đã đạt theo rubric cũ vẫn được giữ
   nguyên, nhưng summary có thể đánh dấu stale. `--retry-failed` không relabel các
   case đã đạt đó; resume thông thường mới xử lý stale.

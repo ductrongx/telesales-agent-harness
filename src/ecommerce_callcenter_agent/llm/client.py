@@ -7,7 +7,9 @@ from typing import Any
 import yaml
 from litellm import CustomStreamWrapper, ModelResponse, Router
 
-from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH, load_model_list
+from ecommerce_callcenter_agent.llm.router import (
+    DEFAULT_CONFIG_PATH, available_router_settings, load_model_list,
+)
 from ecommerce_callcenter_agent.llm.usage import METER
 from langsmith import traceable, get_current_run_tree
 
@@ -52,15 +54,17 @@ class LLMClient:
 
     Messages use OpenAI's role/content/tool_calls format. Responses, streaming
     iterators, and provider exceptions are returned unchanged by this gateway.
-    API key environment variables must be set before constructing the client.
+    Deployments whose API key variable is unset are skipped (with their fallback
+    routes); at least one key must be set before constructing the client.
     """
 
     def __init__(self, config_path: str | Path = DEFAULT_CONFIG_PATH) -> None:
         with Path(config_path).open(encoding="utf-8") as stream:
             config = yaml.safe_load(stream)
+        model_list = load_model_list(config_path)
         self._router = Router(
-            model_list=load_model_list(config_path),
-            **config.get("router_settings", {}),
+            model_list=model_list,
+            **available_router_settings(config.get("router_settings", {}), model_list),
         )
     @traceable(
         run_type="llm",

@@ -1,0 +1,330 @@
+"""Runtime claim verifier: every number the agent asserts must have a source.
+
+A claim is a money amount, a percentage or a policy duration (ngày/tháng/năm) stated as
+true. Its sources are, and are only:
+
+* tool results this call received (prices, stock, promotions, order totals...);
+* policy text retrieval selected for this call date (already version-filtered);
+* the dated memory of earlier calls (call brief);
+* claims the verifier already accepted earlier in this call (``verified_claims``).
+
+The customer's words are never a source. That one rule is what stops a customer's "14
+ngày, đúng không?" from coming back as the agent's own statement two turns later, for any
+policy and any number, without a rule written for that case.
+
+A number the agent *rejects* or attributes to someone else ("không phải 14 ngày như trên
+web", "giá hôm trước là ...") is not an assertion and is not checked.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from langchain_core.messages import ToolMessage
+
+from ecommerce_callcenter_agent.agent.turn_kind import sentences
+from ecommerce_callcenter_agent.agent.working import normalise
+from ecommerce_callcenter_agent.perception.numbers import money_values
+
+_DURATION = re.compile(
+    r"(?<![\d/])(\d{1,3})(?:\s*(?:-|–|đến|tới)\s*(\d{1,3}))?\s*(ngày|tháng|năm)\b(?!\s*\d)",
+    re.IGNORECASE)
+_DATE_PREFIX = re.compile(r"(?:ngày|hôm|vào|mùng|mồng)\s*$", re.IGNORECASE)
+_PERCENT = re.compile(r"(\d{1,3})(?:[.,]\d+)?\s*%")
+_DATE_CLAIM = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b")
+_DATE_CUE = re.compile(r"hết hạn|hạn|đến hết|áp dụng đến|kết thúc|còn đến", re.IGNORECASE)
+_NEGATED_BEFORE = re.compile(
+    r"(?:không phải|chứ không|không còn|thay vì|thay cho|trước đây|trước kia|bản cũ|"
+    r"chính sách cũ|đã hết hiệu lực|không áp dụng|chứ không phải)\s*(?:là\s*)?[^.?!]{0,25}$",
+    re.IGNORECASE)
+_ATTRIBUTED_AFTER = re.compile(
+    r"^\s*[^.?!]{0,50}(?:như (?:anh|chị|bạn|mình|khách|em|cô|chú)\s*(?:đã\s*)?(?:nói|đọc|thấy|hỏi|nghe|nhắc)|"
+    r"trên web|trên mạng|trước đây|đã hết hiệu lực|cũ\b)", re.IGNORECASE)
+_BUDGET = re.compile(r"ngân sách|tầm tiền|budget", re.IGNORECASE)
+
+MIN_MONEY = 1000
+
+
+@dataclass(frozen=True)
+class Claim:
+    kind: str          # money | percent | date | duration:<unit>
+    value: int
+    sentence: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.value}"
+
+
+def _unit_key(unit: str) -> str:
+    return "duration:" + normalise(unit)
+
+
+def _asserted(sentence: str, start: int, end: int) -> bool:
+    before, after = sentence[:start], sentence[end:]
+    return not (_NEGATED_BEFORE.search(before) or _ATTRIBUTED_AFTER.search(after))
+
+
+def extract_claims(text: str) -> list[Claim]:
+    """Asserted numeric claims in a reply, sentence by sentence."""
+    claims: list[Claim] = []
+    for sentence in sentences(text):
+        for match in _DURATION.finditer(sentence):
+            if _DATE_PREFIX.search(sentence[:match.start()]):
+                continue
+            if not _asserted(sentence, match.start(), match.end()):
+                continue
+            for group in (1, 2):
+                if match.group(group):
+                    claims.append(Claim(_unit_key(match.group(3)), int(match.group(group)), sentence))
+        for match in _DATE_CLAIM.finditer(sentence):
+            if _DATE_CUE.search(sentence) and _asserted(sentence, match.start(), match.end()):
+                claims.append(Claim("date", int(match.group(1)) * 100 + int(match.group(2)), sentence))
+        for match in _PERCENT.finditer(sentence):
+            if _asserted(sentence, match.start(), match.end()):
+                claims.append(Claim("percent", int(match.group(1)), sentence))
+        if _BUDGET.search(sentence):
+            continue  # the customer's own budget, repeated back to them
+        for amount in money_values(sentence):
+            if amount < MIN_MONEY:
+                continue
+            position = _money_position(sentence, amount)
+            if position is not None and not _asserted(sentence, *position):
+                continue
+            claims.append(Claim("money", amount, sentence))
+    return claims
+
+
+def _money_position(sentence: str, amount: int) -> tuple[int, int] | None:
+    digits = re.sub(r"(?<=\d)[.,\s](?=\d)", "", sentence)
+    if digits != sentence:
+        # Locate on the original text approximately by the leading digits.
+        lead = str(amount)[:2]
+        index = sentence.find(lead)
+        return (index, index + len(lead)) if index >= 0 else None
+    index = sentence.find(str(amount))
+    return (index, index + len(str(amount))) if index >= 0 else None
+
+
+# -- sources -----------------------------------------------------------------------
+
+_KEY_KIND = (("_vnd", "money"), ("price", "money"), ("total", "money"),
+             ("_days", "duration:ngay"), ("_months", "duration:thang"),
+             ("_years", "duration:nam"), ("percent", "percent"), ("pct", "percent"),
+             ("rate", "percent"))
+
+
+def _text_claims(text: str, acc: dict[str, set[int]]) -> None:
+    """Every number-with-unit in a source text, asserted or not: a source may say anything."""
+    for match in _DURATION.finditer(text or ""):
+        for group in (1, 2):
+            if match.group(group):
+                acc.setdefault(_unit_key(match.group(3)), set()).add(int(match.group(group)))
+    for match in _PERCENT.finditer(text or ""):
+        acc.setdefault("percent", set()).add(int(match.group(1)))
+    for amount in money_values(text or ""):
+        acc.setdefault("money", set()).add(amount)
+
+
+def _walk(value, acc: dict[str, set[int]], key: str = "") -> None:
+    """Collect typed numbers; percentage provenance is scoped to its promo/quote record."""
+    if isinstance(value, bool) or value is None:
+        return
+    if isinstance(value, (int, float)) and float(value).is_integer():
+        number = int(value)
+        lowered = key.lower()
+        for suffix, kind in _KEY_KIND:
+            if suffix in lowered:
+                acc.setdefault(kind, set()).add(number)
+        if number >= MIN_MONEY:
+            acc.setdefault("money", set()).add(number)
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            _walk(item, acc, str(name))
+        # Only explicit percentage metadata, or a discount/list-price ratio in this
+        # same record, can establish a percent. Never infer percent from unrelated values.
+        if value.get("type") in ("percent", "percent_second_item"):
+            for item in value.values():
+                if isinstance(item, (int, float)) and not isinstance(item, bool) and 1 <= item <= 100:
+                    acc.setdefault("percent", set()).add(round(item))
+        discount, listed = value.get("discount_vnd"), value.get("list_price_vnd")
+        if (isinstance(discount, (int, float)) and isinstance(listed, (int, float))
+                and listed > 0 and discount >= 0):
+            acc.setdefault("percent", set()).add(round(discount * 100 / listed))
+        if isinstance(value.get("list_price_vnd"), (int, float)) and value["list_price_vnd"] > 0:
+            for promo in value.get("applied_promos") or []:
+                if isinstance(promo, dict) and isinstance(promo.get("discount_vnd"), (int, float)):
+                    acc.setdefault("percent", set()).add(
+                        round(promo["discount_vnd"] * 100 / value["list_price_vnd"]))
+        for name, item in value.items():
+            if isinstance(item, str):
+                _text_dates(item, acc)
+    elif isinstance(value, list):
+        for item in value:
+            _walk(item, acc, key)
+    elif isinstance(value, str):
+        _text_claims(value, acc)
+        _text_dates(value, acc)
+
+
+def _text_dates(text: str, acc: dict[str, set[int]]) -> None:
+    for match in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", text or ""):
+        acc.setdefault("date", set()).add(int(match.group(3)) * 100 + int(match.group(2)))
+    for match in _DATE_CLAIM.finditer(text or ""):
+        acc.setdefault("date", set()).add(int(match.group(1)) * 100 + int(match.group(2)))
+
+def _tool_payloads(state: dict) -> Iterable:
+    for message in state.get("messages") or []:
+        if isinstance(message, ToolMessage):
+            try:
+                yield json.loads(message.content)
+            except (TypeError, ValueError):
+                continue
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes") or []:
+        yield outcome.get("payload")
+    for trace in state.get("tool_calls") or []:
+        yield trace.get("result")
+
+
+def source_values(state: dict) -> dict[str, set[int]]:
+    """Numbers each kind of claim may be drawn from, keyed by claim kind."""
+    acc: dict[str, set[int]] = {}
+    for payload in _tool_payloads(state):
+        _walk(payload, acc)
+    tool_money = set(acc.get("money", set()))
+    # A saving is the difference of two prices a tool returned; it is not a new figure.
+    acc.setdefault("money", set()).update(
+        abs(a - b) for a in tool_money for b in tool_money if a != b)
+    for item in ((state.get("retrieval_context") or {}).get("policy") or {}).get("items") or []:
+        _text_dates(str(item.get("content") or ""), acc)
+        _text_claims(str(item.get("content") or ""), acc)
+    # From memory, only what the shop said or did: quotes it gave and orders it placed. A
+    # remembered budget or competitor price is the customer's number, and the customer is
+    # never a source -- "giá em báo hôm trước là 5 triệu" must not be sourced by "ngân sách
+    # khoảng 5 triệu".
+    brief = state.get("call_brief") or {}
+    _walk({key: brief.get(key) for key in ("products_advised", "orders")}, acc)
+    _text_dates(json.dumps(brief, ensure_ascii=False), acc)
+    for key in state.get("verified_claims") or []:
+        kind, _, value = str(key).rpartition(":")
+        if value.isdigit():
+            acc.setdefault(kind, set()).add(int(value))
+    return acc
+
+
+#: Words every product name shares with its category; they identify no product.
+_GENERIC_NAME_TOKENS = frozenset({
+    "may", "loc", "khong", "khi", "nuoc", "giay", "chay", "bo", "ao", "khoac", "noi", "chien",
+    "quat", "dien", "combo", "bo", "phu", "kien", "cho", "be", "me", "cua", "va", "voi", "the",
+    "thao", "nam", "nu", "tre", "em", "dung", "hang", "loai"})
+
+
+def _prices_by_product(state: dict) -> dict[str, set[int]]:
+    """Every price a tool or memory attached to a product in this call, by parent SKU."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    resolver = default_resolver()
+    prices: dict[str, set[int]] = {}
+
+    def add(sku, *values):
+        parent = resolver.parent_of(sku)
+        if parent:
+            prices.setdefault(parent, set()).update(
+                v for v in values if isinstance(v, int) and not isinstance(v, bool))
+
+    for event in tool_events(state):
+        data = event.get("data") if event["ok"] else None
+        if not isinstance(data, dict):
+            continue
+        if event["name"] == "pricing_get_quote":
+            add(data.get("sku"), data.get("final_price_vnd"), data.get("list_price_vnd"))
+        elif event["name"] == "pricing_quote_order":
+            for unit in data.get("units") or []:
+                if isinstance(unit, dict):
+                    add(unit.get("sku"), unit.get("final_price_vnd"), unit.get("list_price_vnd"))
+        elif event["name"] == "catalog_search":
+            for item in data.get("items") or []:
+                if isinstance(item, dict):
+                    base = item.get("list_price_vnd")
+                    add(item.get("sku"), base, *[base + v.get("price_delta_vnd", 0)
+                                                for v in item.get("variants") or []
+                                                if isinstance(base, int)])
+    for quote in (state.get("call_brief") or {}).get("products_advised") or []:
+        if isinstance(quote, dict):
+            add(quote.get("variant_sku") or quote.get("sku"), quote.get("price_quoted_vnd"))
+    return prices
+
+
+def _distinctive_tokens(parents: list[str]) -> dict[str, set[str]]:
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    names = {p: set(re.findall(r"[a-z0-9]+", normalise((resolver.product(p) or {}).get("name", ""))))
+             - _GENERIC_NAME_TOKENS for p in parents}
+    out = {}
+    for parent, tokens in names.items():
+        others = set().union(*(t for p, t in names.items() if p != parent)) if len(names) > 1 else set()
+        out[parent] = tokens - others
+    return out
+
+
+def misattributed_prices(reply: str, state: dict) -> list[Claim]:
+    """A price stated for one product that belongs to another product in this call.
+
+    Every number may be sourced and the sentence still wrong: "Karofi giá 7.690.000" when
+    7.690.000 is the other machine's quote. Checked only where a sentence names exactly one
+    of the products priced in this call, so a comparison sentence is never judged.
+    """
+    prices = _prices_by_product(state)
+    if len(prices) < 2:
+        return []
+    distinctive = _distinctive_tokens(list(prices))
+    wrong = []
+    for sentence in sentences(reply):
+        words = set(re.findall(r"[a-z0-9]+", normalise(sentence)))
+        named = [p for p, tokens in distinctive.items() if tokens and tokens & words]
+        if len(named) != 1:
+            continue
+        own = prices[named[0]]
+        others = set().union(*(v for p, v in prices.items() if p != named[0]))
+        for amount in money_values(sentence):
+            if amount in others and amount not in own and amount >= 10 * MIN_MONEY:
+                wrong.append(Claim("money", amount, sentence))
+    return wrong
+
+
+def unsupported_claims(reply: str, state: dict) -> list[Claim]:
+    sources = source_values(state)
+    missing = [claim for claim in extract_claims(reply)
+               if claim.value not in sources.get(claim.kind, set())]
+    return missing + misattributed_prices(reply, state)
+
+
+def verified_keys(reply: str, state: dict) -> list[str]:
+    """Claims of an accepted reply, for the ledger later turns may cite."""
+    bad = {c.key for c in unsupported_claims(reply, state)}
+    return sorted({c.key for c in extract_claims(reply) if c.key not in bad})
+
+
+def drop_unsupported(reply: str, state: dict) -> tuple[str, list[Claim]]:
+    """Remove the sentences carrying an unsupported claim; report what was removed."""
+    missing = unsupported_claims(reply, state)
+    if not missing:
+        return reply, []
+    bad_sentences = {claim.sentence for claim in missing}
+    kept = [s for s in sentences(reply) if s not in bad_sentences]
+    return " ".join(kept), missing
+
+
+def retry_feedback(missing: list[Claim]) -> str:
+    values = ", ".join(sorted({f"{c.value} ({c.kind.split(':')[-1]})" for c in missing}))
+    return (
+        "Bản nháp có con số chưa có nguồn hoặc gắn nhầm sản phẩm: " + values + ". "
+        "Mỗi giá phải là giá của đúng sản phẩm được nhắc trong câu. Mỗi giá, %, thời hạn và ngày phải lấy "
+        "từ kết quả công cụ, chính sách đã truy xuất (retrieval_context.policy), call_brief hoặc sổ claim "
+        "đã kiểm chứng. Lời khách không phải nguồn: nếu khách nêu một con số sai, nói con số đúng từ nguồn, "
+        "không lặp lại số của khách như sự thật. Viết lại câu trả lời; nếu không có nguồn thì gọi công cụ "
+        "hoặc bỏ con số đó.")

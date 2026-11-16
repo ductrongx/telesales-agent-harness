@@ -66,10 +66,12 @@ class ToolContractTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[2] / "src"
                   / "ecommerce_callcenter_agent" / "mcp_servers"
                   / "commerce_server.py").read_text(encoding="utf-8")
+        # The description may be one string or several adjacent literals over lines.
         match = re.search(
-            r'action: Annotated\[str, Field\(description="([^"]+)"\)\]', source)
+            r'action: Annotated\[str, Field\(\s*description=((?:"[^"]*"\s*)+)', source)
         assert match, "could not read order_update's action description"
-        return set(re.findall(r"[a-z_]+_[a-z_]+|return", match[1]))
+        description = "".join(re.findall(r'"([^"]*)"', match[1]))
+        return set(re.findall(r"[a-z]+_[a-z_]+|return", description))
 
     def test_every_action_the_tool_accepts_is_named(self):
         _, body = frontmatter_and_body()

@@ -17,6 +17,7 @@ import unittest
 from datetime import date
 
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
+from ecommerce_callcenter_agent.agent.memory import MemoryServices, erase_customer
 from ecommerce_callcenter_agent.memory.batch_worker import BatchWorker
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.engine import WriteEngine
@@ -219,6 +220,73 @@ class PartialFailureTests(ErasureTestCase):
         self.assertTrue(report["complete"])
         self.assertEqual(gateway.memories, {})
         self.assertEqual(self.outbox.refs_for(CUSTOMER), [])
+
+
+class ApplicationErasureTests(ErasureTestCase):
+    def test_application_erases_sql_queue_and_remote_semantic_memory(self):
+        self.call()
+        services = MemoryServices(
+            store=self.store, semantic=GatewaySemanticMemory(self.gateway, self.outbox))
+
+        result = erase_customer({}, services, customer_ref=CUSTOMER, reason="verified request")
+
+        self.assertTrue(result.store_is_clear)
+        self.assertTrue(result.semantic["complete"])
+        self.assertEqual(result.semantic["memories_removed"], 1)
+        self.assertEqual(self.gateway.memories, {})
+        self.assertEqual(self.outbox.refs_for(CUSTOMER), [])
+        payloads = self.store.connection.execute(
+            "SELECT safe_payload_json FROM mem0_sync_outbox WHERE customer_ref = ?",
+            (CUSTOMER,)).fetchall()
+        self.assertEqual([row["safe_payload_json"] for row in payloads], ["{}"])
+
+    def test_application_reports_remote_failure_and_blocks_recall_until_retry(self):
+        class Offline(RecordingGateway):
+            def delete_one(self, *, mem0_id):
+                raise ConnectionError("offline")
+
+        self.gateway = Offline()
+        self.worker = BatchWorker(self.outbox, self.gateway)
+        self.call()
+        view = GatewaySemanticMemory(self.gateway, self.outbox)
+        services = MemoryServices(store=self.store, semantic=view)
+
+        result = erase_customer({}, services, customer_ref=CUSTOMER, reason="verified request")
+
+        self.assertTrue(result.store_is_clear)
+        self.assertFalse(result.semantic["complete"])
+        self.assertTrue(result.semantic["failed"])
+        self.assertTrue(any("Mem0" in copy for copy in result.unreachable))
+        self.assertTrue(self.gateway.memories)
+        self.assertEqual(view.search(customer_ref=CUSTOMER, query="", scope="profile"), [])
+        self.assertEqual(self.outbox.refs_for(CUSTOMER)[0].sync_status, "deleted")
+
+    def test_store_erasure_alone_blocks_old_semantic_refs(self):
+        self.call()
+        self.store.erase_customer(CUSTOMER, "verified request")
+        view = GatewaySemanticMemory(self.gateway, self.outbox)
+        self.assertEqual(view.search(customer_ref=CUSTOMER, query="", scope="profile"), [])
+        self.assertTrue(self.outbox.tombstoned(CUSTOMER))
+
+    def test_erasure_cli_blocks_recall_even_when_the_remote_backend_cannot_start(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from ecommerce_callcenter_agent.memory.batch_worker import main
+
+        self.call()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "memory.sqlite3"
+            with SqliteMemoryStore(path) as disk:
+                self.store.connection.backup(disk.connection)
+            with patch("ecommerce_callcenter_agent.memory.batch_worker._open_gateway",
+                       return_value=None):
+                self.assertEqual(main(["--db", str(path), "--erase", CUSTOMER]), 3)
+            with SqliteMemoryStore(path) as disk:
+                outbox = SyncOutbox(disk.connection)
+                self.assertTrue(outbox.tombstoned(CUSTOMER))
+                self.assertTrue(all(count == 0 for count in disk.erasure_report(CUSTOMER).values()))
+                self.assertEqual(outbox.refs_for(CUSTOMER)[0].sync_status, "deleted")
 
 
 if __name__ == "__main__":

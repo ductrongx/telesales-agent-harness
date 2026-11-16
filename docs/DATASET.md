@@ -1,0 +1,154 @@
+# Mô tả Dataset
+
+> Tài liệu nộp BTC theo mục F: **bộ dữ liệu + mô tả ngắn: cách sinh, phân bố, hạn chế, cách xử lý
+> thông tin cá nhân**. Hướng dẫn chạy chi tiết từng lệnh: [dataset_generation.md](dataset_generation.md).
+> Những chỗ ghi _(điền sau)_ là số liệu chưa đo.
+
+## 1. Thành phần
+
+| Thành phần | Vị trí | Nguồn |
+|---|---|---|
+| Catalog, khuyến mãi, tồn kho theo ngày, CRM seed | `dataset/btc/catalog/` | BTC phát, giữ nguyên |
+| Chính sách, FAQ, playbook (14 tài liệu, 99 chunk) | `dataset/btc/policy/` | BTC phát, giữ nguyên |
+| Kịch bản test mẫu BTC (7) | `dataset/btc/test_set/public_sample/` | BTC phát |
+| Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/genaration/input_data/` | Team tự thiết kế |
+| Hội thoại đã sinh | `dataset/generated/conversation/conversations.jsonl` | Team sinh bằng LLM |
+| Ground truth ASR (transcript dạng nói + entity) | `dataset/generated/asr/ground_truth.json` | Team sinh bằng LLM, LLM thứ hai review |
+| Audio (100 WAV) | `dataset/generated/audio_zerotts/cloned/` — không nằm trong git, tải tại [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) | TTS từ ground truth |
+| Bộ test của team: public (51) / private (12) | `dataset/generated/test_set/` | Gán nhãn từ hội thoại đã sinh |
+
+## 2. Cách sinh
+
+```mermaid
+flowchart LR
+    SEED["Seed Excel<br/>khách · hành trình · coverage matrix"] --> GEN["LLM đóng 2 vai<br/>khách + nhân viên"]
+    BTC["Catalog · KM · chính sách BTC"] --> GEN
+    GEN --> JUDGE["LLM judge<br/>rubric từng phiên"]
+    JUDGE --> CONV["conversations.jsonl"]
+    CONV --> GT["Ground truth ASR<br/>dạng nói + entity"]
+    GT --> TTS["ZeroTTS local<br/>giọng clone theo vùng miền"]
+    TTS --> WAV["100 file WAV"]
+    CONV --> LBL["Gán nhãn kịch bản<br/>must_not_ask · must_carry_over · success_if"]
+    LBL --> TEST["test_set public / private"]
+```
+
+1. **Seed có chủ đích** (`dataset_seed.xlsx`, `coverage_matrix.jsonl`): mỗi khách được gán persona,
+   loại kịch bản, kênh từng phiên và chuỗi sự kiện, để **ưu tiên khách đa phiên** đúng như đề yêu cầu.
+2. **Sinh hội thoại:** một LLM đóng vai khách, một LLM đóng vai nhân viên, có ranh giới thông tin giữa
+   hai vai (vai khách không biết giá nội bộ). Giá/KM/tồn kho bám catalog BTC theo ngày của phiên.
+   Pipeline: `scripts/dataset/generate_dataset.py`.
+3. **Kiểm định:** LLM judge chấm từng phiên theo rubric (`dataset/genaration/ground_truth_rubric.py`).
+   Phiên không đạt được sinh lại riêng.
+4. **Ground truth ASR:** chuyển hội thoại hotline sang dạng nói tự nhiên (số đọc bằng chữ), kèm entity
+   chuẩn (tiền, SĐT, SKU). LLM thứ hai review lại. Kết quả: 100/100 phiên đạt, điểm trung bình 5,0/5
+   (`dataset/generated/asr/judge_summary.json`).
+5. **Audio:** ZeroTTS chạy local trên CPU, giọng clone theo vùng miền cho từng vai.
+   Pipeline: `scripts/dataset/generate_tts.py`, notebook Kaggle: `dataset/genaration/tts/kaggle_tts.ipynb`.
+6. **Bộ test:** gán nhãn hội thoại thành kịch bản theo định dạng BTC (`scripts/dataset/generate_label_test.py`),
+   đáp án giá/tồn kho tính bằng `dataset/btc/eval/mock_tools.py`, không tính tay. Kiểm định bằng
+   `scripts/dataset/validate_test_set.py`.
+
+Toàn bộ dữ liệu hội thoại được sinh bằng LLM đóng vai + TTS (đề cho phép, mục C.1).
+**Không dùng ghi âm khách hàng thật.**
+
+## 3. Phân bố
+
+Nguồn số liệu: `dataset/generated/dataset_summary.json` (tạo bằng `dataset/genaration/dataset_stats.py`).
+
+### 3.1. Đối chiếu yêu cầu C.1
+
+| Hạng mục | M1 | M2 | Team | Đạt |
+|---|---|---|---|---|
+| Số cuộc hội thoại (transcript) | ≥ 120 | ≥ 250 | **260 phiên** (1.400 lượt) | M2 |
+| Audio | ≥ 40 cuộc / ≥ 1 giờ | ≥ 100 / ≥ 3 giờ | **100 file / 81,7 phút** | M1 |
+| Khách đa phiên (≥ 2 cuộc) | ≥ 30 | ≥ 60, có khách ≥ 3 phiên | **62 khách**, 61 khách ≥ 3 phiên | M2 |
+| Khách có cả gọi + chat | ≥ 10 | ≥ 30 | **39 khách** | M2 |
+| Ngành hàng · vùng miền | 1 · 2 | 3 · 3 | **3 ngành** (gia dụng, thời trang, mẹ & bé) · **3 miền** (Bắc 30, Trung 36, Nam 34 hành trình) | M2 |
+| Audio có nhiễu | — | ≥ 20% | _(điền sau — chưa trộn nhiễu)_ | — |
+| Catalog SKU | ≥ 30 | ≥ 100 | **40 SKU** (catalog BTC) | M1 |
+
+### 3.2. Theo kênh và số phiên
+
+| Kênh | Số phiên |
+|---|---|
+| Hotline | 198 |
+| Zalo OA | 35 |
+| Fanpage | 27 |
+
+| Số phiên / hành trình | Số hành trình |
+|---|---|
+| 1 | 10 |
+| 2 | 20 |
+| 3 | 70 |
+
+### 3.3. Persona
+
+| Persona | Mức đề | Khách | Hành trình | Phiên |
+|---|---|---|---|---|
+| Khách do dự cần hỏi người nhà | M1 | 14 | 14 | 40 |
+| Khách so giá | M1 | 15 | 15 | 39 |
+| Khách đã mua gọi lại đổi size / khiếu nại | M1 | 7 | 12 | 36 |
+| Khách hỏi nhiều không mua | M2 | 10 | 12 | 31 |
+| Khách gọi lần 3 hết kiên nhẫn | M2 | 10 | 12 | 36 |
+| Khách đa kênh có thông tin mâu thuẫn | thêm | 8 | 8 | 22 |
+| Khách hỏi ngoài tài liệu | thêm | 8 | 8 | 15 |
+| Khách mua nhiều món | thêm | 5 | 5 | 8 |
+| Khách đa kênh Fanpage → hotline | thêm | 3 | 4 | 9 |
+| Hai người dùng chung SĐT | thêm | 3 | 5 | 14 |
+| Khách ngoài phạm vi, cần chuyển máy | thêm | 3 | 3 | 5 |
+| Khách quay lại sau 8 tháng (TTL) | thêm | 1 | 2 | 5 |
+
+38 loại kịch bản, trong đó các ca khó theo đề: khách đổi ý, thông tin mâu thuẫn phiên trước, đòi KM
+đã hết hạn, hỏi thông tin không có trong tài liệu, cộng thêm SĐT dùng chung, yêu cầu xóa dữ liệu,
+thông tin nội bộ không được lộ, ranh giới tư vấn y tế.
+
+### 3.4. Bộ test
+
+| Bộ | Số kịch bản | Dùng để |
+|---|---|---|
+| BTC public sample | 7 | Kiểm tra script chạy đúng định dạng BTC |
+| Team public | 51 (68 cuộc gọi) | Bộ test chính: bảng so sánh baseline, đo vòng 0 → vòng 1 |
+| Team private | 12 | Holdout, không dùng để sửa hệ thống |
+| Kịch bản mở rộng (`dataset/btc/scenarios_extended/`) | 7 | Tổng hợp để thử hành vi bộ mẫu không có (đổi ý 3 lần, đổi trả); báo cáo riêng |
+
+Số kịch bản khó trong bộ public: _(điền sau)_.
+
+## 4. Xử lý thông tin cá nhân
+
+| Nội dung | Cách xử lý |
+|---|---|
+| Danh tính khách | Lấy từ CRM seed của BTC (dữ liệu giả lập), không có người thật |
+| Giọng nói | TTS từ giọng clone; không dùng ghi âm khách thật |
+| Khi chạy hệ thống | SĐT, CCCD, địa chỉ được token hóa trước khi gửi ra model ngoài; log và trace đã che (`guardrails/pii.py`) |
+| Bộ nhớ dài hạn | Không lưu CCCD, số tài khoản, nội dung y tế |
+| Kiểm tra rò rỉ | `tests/test_evidence_sanitation.py` kiểm không có định danh CRM nằm ngoài dataset; `scripts/dev/check_test_leak.py` kiểm câu thoại test không lọt vào mã nguồn |
+| Xóa theo yêu cầu | `memory.erase` xóa toàn bộ bộ nhớ một khách |
+
+## 5. Hạn chế
+
+- **Dữ liệu tổng hợp:** hội thoại do LLM sinh nên mượt và đúng ngữ pháp hơn thực tế; ít câu cụt,
+  nói chen, ngập ngừng hơn cuộc gọi thật.
+- **Audio sạch:** chưa trộn nhiễu đường phố/sóng yếu, nên WER đo được là cận dưới so với thực tế.
+- **Tổng thời lượng audio 81,7 phút:** đạt M1 (≥ 1 giờ), chưa đạt M2 (≥ 3 giờ).
+- **Catalog 40 SKU:** dùng nguyên catalog BTC để giá/KM khớp với bộ chấm; chưa đạt M2 (≥ 100 SKU).
+- **Giọng vùng miền** thể hiện qua giọng TTS, không chèn từ địa phương vào lời thoại.
+- **Cùng họ model sinh và chạy:** hội thoại sinh bằng LLM có thể dễ hơn với agent dùng LLM tương tự;
+  bộ private giữ riêng để giảm thiên lệch này.
+- _(điền thêm sau khi phân tích)_
+
+## 6. Tái tạo dữ liệu
+
+```powershell
+# Hội thoại (cần API key trong .env)
+uv run python scripts/dataset/generate_dataset.py
+# Ground truth ASR
+uv run python scripts/dataset/generate_ground_truth.py
+# Audio (cần model ZeroTTS trong models/zerotts/)
+uv run python scripts/dataset/generate_tts.py
+# Thống kê phân bố
+uv run python dataset/genaration/dataset_stats.py
+# Kiểm định bộ test
+uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
+```
+
+Toàn bộ tham số và cách resume: [dataset_generation.md](dataset_generation.md).

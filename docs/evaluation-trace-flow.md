@@ -296,7 +296,7 @@ chứng minh đạt yêu cầu mọi test ẩn hoặc rule có precision/recall 
 - Smoke CLI dùng scripted client, nhưng runtime/graph/store/rules thật:
   `runs/btc-trace-only-scripted-smoke-20261107/output/`. Sau bước chạy chỉ có trace,
   sidecar, DB và `run.json`; manifest không có `metrics`, không sinh report điểm.
-- Sau đó mới chạy CLI `dataset/btc/eval/reference_eval.py` riêng, tạo `report-btc.json`.
+- Sau đó mới chạy CLI `evals/reference_eval.py` riêng, tạo `report-btc.json`.
   Phép kiểm này xác nhận hai bước không phụ thuộc việc runner tự chấm.
 - Smoke LLM thật trên SAMPLE-01 tại `runs/btc-trace-only-smoke-20261107/output/`
   có một `execution_error` ở full/call_2/turn_2. Runner đã lưu trace chẩn đoán,

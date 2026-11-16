@@ -105,6 +105,9 @@ def _order_fixture(order, on):
 
 def build_context(reference: dict, rows: list[dict], seed: SeedData, contracts: dict) -> dict:
     cid, jid = reference["customer_id"], reference["journey_id"]
+    level = reference.get("level")
+    if level not in ("M1", "M2"):
+        raise ValueError(f"{cid}/{jid}: explicit BTC level M1 or M2 is required")
     row = next(r for r in rows if (r["customer_id"], r["journey_id"]) == (cid, jid))
     sessions = sorted(row["sessions"], key=lambda s: (s["call_date"], s["journey_id"], s["session_index"]))
     if not 1 <= len(sessions) <= 3:
@@ -125,7 +128,7 @@ def build_context(reference: dict, rows: list[dict], seed: SeedData, contracts: 
                     "text": turn["text"], "value": turn["text"],
                 }
     skeleton = {
-        "scenario_id": scenario_id, "level": "M2", "persona": sessions[0]["persona_id"],
+        "scenario_id": scenario_id, "level": level, "persona": sessions[0]["persona_id"],
         "hard_case": HARD_CASE_BY_TYPE.get(sessions[0]["scenario_type"]),
         "customer_phone": row["phone"],
         "customer_name": row["name"], "honorific": row["honorific"], "notes": "", "calls": {},

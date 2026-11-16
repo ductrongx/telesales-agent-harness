@@ -62,7 +62,7 @@ try {
             $env:TRANSFORMERS_OFFLINE = "0"
             foreach ($model in $missingModels) {
                 Write-Host "No ZIP for $model; loading its pinned revision from the local cache or Hugging Face."
-                & $python (Join-Path $PSScriptRoot "search_rag.py") `
+                & $python (Join-Path $PSScriptRoot "dev\search_rag.py") `
                     "Dieu kien doi tra la gi?" --model $model --mode hybrid
                 if ($LASTEXITCODE -ne 0) { throw "Could not load $model from Hugging Face. Check Internet access and retry." }
             }
@@ -71,7 +71,7 @@ try {
             $env:TRANSFORMERS_OFFLINE = $oldTransformersOffline
         }
     }
-    Write-Host "Setup complete. Search with: .\.venv-rag-cpu\Scripts\python.exe scripts\search_rag.py '...'"
+    Write-Host "Setup complete. Search with: .\.venv-rag-cpu\Scripts\python.exe scripts\dev\search_rag.py '...'"
 } finally {
     Pop-Location
 }

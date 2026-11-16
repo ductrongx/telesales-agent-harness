@@ -51,7 +51,7 @@ evaluation set: ingestion and proposal generation reject paths named `test_set`,
 evaluation examples to create a proposal would leak the benchmark into Round 1.
 
 ```powershell
-$py = ".\.venv-rag-cpu\Scripts\python.exe"
+$py = ".\.venv\Scripts\python.exe"
 $db = "data/improvement.sqlite3"
 $dev = "dataset/generated/dev_scenarios/c5_orders_confirm_20261116/scenarios"
 $run = "dev-20261111-01"
@@ -213,7 +213,7 @@ Restart the backend and Streamlit after changing `.env`. In **Hiệu quả & dem
 That prior run created order `OD600001` and generated pending proposal `ex_47721577d09690ca`. The dialogue and scenario are a positive control, not a guarantee that a future model run will repeat the exact outcome; if it does not create an order, the UI shows rejected tool reasons and evaluator failures. Review the proposal in the UI or run:
 
 ```powershell
-$py = ".\.venv-rag-cpu\Scripts\python.exe"
+$py = ".\.venv\Scripts\python.exe"
 $db = "data/c5_orders_20261116.sqlite3"
 & $py -m ecommerce_callcenter_agent.improvement.cli --db $db proposal show ex_47721577d09690ca
 ```

@@ -23,7 +23,7 @@ class LabelContextProjectionTests(unittest.TestCase):
 
     def context(self):
         row = row_for(self.seed, "C001", "J001")
-        return build_context({"customer_id": "C001", "journey_id": "J001"}, [row], self.seed, self.contracts)
+        return build_context({"customer_id": "C001", "journey_id": "J001", "level": "M1"}, [row], self.seed, self.contracts)
 
     def test_projection_preserves_resolvable_evidence_and_canonical_payload(self):
         ctx = self.context()
@@ -46,7 +46,7 @@ class LabelContextProjectionTests(unittest.TestCase):
     def test_spoken_alternative_and_unchosen_color_variants_remain_available(self):
         row = row_for(self.seed, "C001", "J001")
         row["sessions"][0]["turns"][0]["text"] = "Chị muốn xem RunLite 1 và SKU-AP-X."
-        ctx = build_context({"customer_id": "C001", "journey_id": "J001"}, [row], self.seed, self.contracts)
+        ctx = build_context({"customer_id": "C001", "journey_id": "J001", "level": "M1"}, [row], self.seed, self.contracts)
         products = ctx["payload"]["oracle_by_call"]["call_1"]["products"]
         self.assertIn("SKU-AP-X", products)
         self.assertIn("SKU-SN-RUN1-43-DEN", products)

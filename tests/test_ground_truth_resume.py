@@ -213,7 +213,7 @@ class GroundTruthResumeTests(unittest.TestCase):
             self.assertEqual(self.summary(root)["failed_sessions"], ["S1"])
 
     def test_cli_reports_failure_exit_status_and_rejects_unsafe_modes(self):
-        cli = runpy.run_path(str(ROOT / "scripts/generate_ground_truth.py"))
+        cli = runpy.run_path(str(ROOT / "scripts/dataset/generate_ground_truth.py"))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli["parse_args"](["--dataset", ".", "--retry-failed", "--overwrite"])
         with tempfile.TemporaryDirectory() as directory:

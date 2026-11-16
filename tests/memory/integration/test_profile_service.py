@@ -298,6 +298,31 @@ class TtlAndProvenanceTests(ProfileServiceTestCase):
         current = self.service.current_fact(CUSTOMER, "trait.room_area_m2")
         self.assertEqual(current.valid_until, date(2027, 3, 1))
 
+    def test_repeated_expired_value_gets_fresh_provenance_without_inventing_confirmation(self):
+        self.write(key="need.budget_vnd", value=5000000,
+                   confirmation=ConfirmationStatus.CONFIRMED)
+        later = date(2027, 2, 1)
+        self.service = ProfileService(self.store, FixedClock(later))
+        decision, receipt = self.write(key="need.budget_vnd", value=5000000,
+                                       turn="turn9", effective=later)
+        self.assertEqual(decision.op, WriteOp.SUPERSEDE)
+        self.assertEqual(receipt.commit_status, CommitStatus.COMMITTED)
+        fact = self.service.current_fact(CUSTOMER, "need.budget_vnd")
+        self.assertTrue(fact.is_fresh_at(later))
+        self.assertEqual(fact.confirmation_status, ConfirmationStatus.STATED)
+        self.assertEqual(fact.provenance.source_turn_ref, "turn9")
+        self.assertEqual(fact.revision, 2)
+
+    def test_backdated_restatement_cannot_refresh_an_expired_fact(self):
+        self.write(key="need.budget_vnd", value=5000000)
+        self.service = ProfileService(self.store, FixedClock(date(2027, 2, 1)))
+        decision, receipt = self.write(key="need.budget_vnd", value=5000000,
+                                       turn="turn9", effective=CALL_DATE)
+        self.assertEqual(decision.op, WriteOp.NO_OP)
+        self.assertIsNone(receipt)
+        self.assertFalse(self.service.current_fact(CUSTOMER, "need.budget_vnd").is_fresh_at(
+            date(2027, 2, 1)))
+
     def test_each_ttl_group_lands_where_the_business_spec_puts_it(self):
         cases = {
             "trait.room_area_m2": (22, date(2027, 10, 15)),

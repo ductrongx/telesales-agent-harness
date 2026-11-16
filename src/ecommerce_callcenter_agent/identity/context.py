@@ -35,12 +35,24 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         "pending_items": [p for p in state.get("pending_items", [])
                           if p["subject_ref"].startswith("public:")],
         "quote_snapshot": None, "cart": [],
+        # These candidates contain this speaker's private utterances. Never carry them
+        # across a speaker/identity boundary, even when the new speaker is unresolved.
+        "deferred_candidates": [],
         # Catalog mappings are public facts, but their keys are things this caller
         # said, so they go with the rest of the private context.
         "resolved_skus": {}, "known_products": [],
         "tool_calls": [], "turn_results": {},
         "messages": [RemoveMessage(id=m.id) for m in state.get("messages", [])
-                     if m.id and m.id not in keep_ids],
+                     if m.id and m.id not in keep_ids] + [
+            # The words of the turn being answered belong to whoever is speaking now. They
+            # were tagged private under the previous identity; left so, an unresolved
+            # speaker's request would carry no customer message at all and the provider
+            # refuses an empty conversation.
+            m.model_copy(update={"additional_kwargs": {
+                **m.additional_kwargs, "visibility": "conversation"}})
+            for m in retained
+            if m.id and m.additional_kwargs.get("turn_id") == turn_id
+            and m.additional_kwargs.get("visibility") == "private"],
     }
     if perception:
         update["perception"] = perception

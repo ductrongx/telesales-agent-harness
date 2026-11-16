@@ -59,6 +59,13 @@ async def resolve_identity(identifiers: dict[str, str],
                           if key not in {"found", "ambiguous"} and not key.startswith("_")}
         groups.append(group)
 
+    # A chat account the CRM has never seen is not evidence against the phone the customer
+    # just gave: it is a channel not linked yet. Only a phone miss, or a channel that is
+    # known and belongs to someone else (empty intersection below), is "not found".
+    kinds = list(identifiers)
+    phone_found = "phone" in kinds and bool(groups[kinds.index("phone")])
+    if phone_found:
+        groups = [group for kind, group in zip(kinds, groups) if group or kind == "phone"]
     if any(not group for group in groups):
         return _result("not_found", "not_found", identifiers, prior_identity)
     common = set(groups[0]).intersection(*(set(group) for group in groups[1:]))

@@ -1,7 +1,9 @@
 """Deterministic BTC annotations from emitted speech and prior-call memory.
 
-No model calls and no scenario answers. Evidence records explain which explicit rule
-credited a fact; they are an audit trail, not a proof of unrestricted Vietnamese semantics.
+The ``facts_used`` rules are a group measurement, not authoritative semantics. Existing
+trace rows do not retain prior-fact values in a reconstructable form; rescore cannot
+recompute those annotations. CCR comparisons that depend on ``facts_used`` therefore
+apply only between new runs annotated with the same rules.
 """
 from __future__ import annotations
 
@@ -11,8 +13,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 from ecommerce_callcenter_agent.evaluation.speech_rules import (
-    extract_claims, extract_questions, normalize,
+    canonical, extract_claims, extract_questions, normalize, product_mentions,
 )
 
 
@@ -28,6 +31,8 @@ class Claim(BaseModel):
     field: str = Field(min_length=1)
     value: Any
     text: str = Field(min_length=1)
+    #: The catalog product the figure is about, when the reply names one (extractor v2).
+    sku: str | None = None
 
 
 class FactEvidence(BaseModel):
@@ -76,9 +81,44 @@ _ARGS = {
     "payment": {"payment", "payment_method"}, "promo_code": {"promo_code"},
     "delivery_area": {"delivery_area", "district", "province"},
 }
-
-
 def _value_matches(value: Any, text: str, key: str) -> bool:
+    """Match speech to a prior fact; measurement rules are heuristic, not semantics."""
+
+    if key in {"product_advised", "variant_sku"} and isinstance(value, str):
+        resolver = default_resolver()
+        if not resolver.parent_of(value):
+            return False
+        matches = [sku for _, sku in product_mentions(text)
+                   if resolver.same_product(value, sku)]
+        if not matches:
+            return False
+        if key == "product_advised" or not resolver.is_variant(value):
+            return True
+        variant = resolver.variant(value) or {}
+        folded = normalize(canonical(text))
+        size = variant.get("size")
+        color = variant.get("color")
+        size_match = (size is None or re.search(
+            r"(?:size|co(?: giay| ao)?|kich co)\s*" + re.escape(normalize(str(size))) + r"(?!\w)",
+            folded) is not None)
+        color_match = (color is None or re.search(
+            r"(?<!\w)" + re.escape(normalize(str(color))) + r"(?!\w)", folded) is not None)
+        return size_match and color_match
+    if key == "order_id" and isinstance(value, str):
+        digits = re.sub(r"\D", "", value)
+        if not digits:
+            return False
+        digit_pattern = r"[.\s-]*".join(map(re.escape, digits))
+        folded = normalize(text)
+        return re.search(r"(?:don|od)\s*(?:so\s*)?" + digit_pattern
+                         + r"(?!\d)(?!\s*(?:dong|d\b))", folded) is not None
+    if key == "size" and (isinstance(value, (int, float)) and not isinstance(value, bool)
+                          or isinstance(value, str) and value.strip().isdigit()):
+        size = str(int(value))
+        folded = normalize(canonical(text))
+        return re.search(
+            r"(?:size|co(?: giay| ao)?|kich co)\s*" + re.escape(size) + r"(?!\d)",
+            folded) is not None
     folded = normalize(text)
     if isinstance(value, bool):
         if key != "has_children":
@@ -93,8 +133,11 @@ def _value_matches(value: Any, text: str, key: str) -> bool:
             matches = re.findall(r"(?:size|co(?: giay| ao)?)\s*(\d+)", folded)
         else:
             # Reuse claim amount parsing, without interpreting tool results as speech.
+            # A previous call's price recalled as such ("giá hôm trước em báo là X") is the
+            # carry-over itself, so it counts alongside today's figures.
             monetary = [claim["value"] for claim in extract_claims(text)
-                        if claim["field"] in {"price_vnd", "list_price_vnd", "exchange_fee_vnd"}]
+                        if claim["field"] in {"price_vnd", "list_price_vnd", "exchange_fee_vnd",
+                                              "previous_price_vnd"}]
             if key in {"budget_vnd", "competitor_price_vnd"}:
                 from ecommerce_callcenter_agent.evaluation.speech_rules import numeric_values
                 windows = re.findall(

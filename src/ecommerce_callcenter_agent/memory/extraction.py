@@ -86,6 +86,16 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
         if entity_polarity(entity) == RETRACT:
             continue
         value = getattr(entity, "value", None)
+        if spec.value_type == "object" and isinstance(value, str) and value.strip():
+            # Perception emits a canonical code ("can hoi chong"); the registry stores an
+            # object so a blocker can carry more than its code. Without this every stated
+            # blocker was rejected as value_type_mismatch and never reached the next call.
+            value = {"key": value.strip(), "label": value.strip()}
+        if spec.value_type == "string" and isinstance(value, int) and not isinstance(value, bool):
+            # Perception reads "size 41" as the number 41; the registry stores sizes as
+            # text ("41", "XL"). Lossless, and otherwise a stated size never got stored.
+            value = str(value)
+        # Identity over the normalised value, so "41" and 41 are one proposal.
         identity = candidate_identity(
             session_ref=source.business_session_ref, turn_ref=turn_id,
             target="profile_fact", canonical_key=spec.canonical_key, value=value)

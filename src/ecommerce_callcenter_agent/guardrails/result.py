@@ -42,11 +42,26 @@ def mask_crm(value, vault):
 def check_result(update: dict, context: LLMContext) -> dict:
     """Sanitize model/business payloads, retaining message IDs and reducer commands."""
     result = dict(update)
-    for key in ("retrieval_context", "working_slots", "confirmed_slots", "pending_items",
+    for key in ("working_slots", "confirmed_slots", "pending_items",
                 "profile_update",
                 "cart", "final_response"):
         if key in result:
             result[key] = safe_payload(result[key], context)
+    if "retrieval_context" in result:
+        original = result["retrieval_context"]
+        retrieval = safe_payload(original, context)
+        # These markers are host-owned protocol IDs, not customer text. Masking a numeric
+        # UUID here makes retrieval_needed() loop forever because the turn never matches.
+        for group, fields in (
+            ("policy", ("refreshed_for_turn_id",)),
+            ("episodic", ("snapshot_scope",)),
+            ("status", ("policy_turn_id", "profile_turn_id", "episodic_scope")),
+        ):
+            if isinstance(original.get(group), dict):
+                for field in fields:
+                    if field in original[group]:
+                        retrieval[group][field] = original[group][field]
+        result["retrieval_context"] = retrieval
     if "quote_snapshot" in result:
         # These host-owned links must equal AIMessage.tool_calls[].id, even with numeric runs.
         snapshot = result["quote_snapshot"]

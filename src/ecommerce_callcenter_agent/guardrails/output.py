@@ -106,17 +106,33 @@ def _traces(state: Mapping) -> list[Mapping]:
         result = trace.get("result")
         if result is None:
             continue
+        # An error result stays: "unknown_sku" is itself evidence of absence. Callers that
+        # need a *successful* result (``_successful_tools``) filter errors themselves.
         if isinstance(result, Mapping) and result.get("ok") is False:
             continue
         usable.append(trace)
     return usable
 
 
+def _call_events(state: Mapping) -> list[dict]:
+    """Successful tool events from earlier turns of this call (``tool_calls`` is this turn only)."""
+    if not state.get("messages"):
+        return []
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    return [event for event in tool_events(dict(state))
+            if event["ok"] and isinstance(event.get("name"), str)]
+
+
 def _successful_tools(state: Mapping) -> set[str]:
-    """Names of tools that returned a usable result in this turn/session state."""
+    """Names of tools that returned a usable result in this call."""
     # Traces carry the stable business name (for example ``pricing.get_quote``), not the
-    # transport/MCP method name (``pricing_get_quote``).
-    return {trace["name"] for trace in _traces(state)}
+    # transport/MCP method name (``pricing_get_quote``). A quote taken two turns ago in
+    # the same call is the same business date and still evidence.
+    names = {trace["name"] for trace in _traces(state)
+             if not (isinstance(trace.get("result"), Mapping) and trace["result"].get("error"))}
+    names.update(event["name"].replace("_", ".", 1) for event in _call_events(state))
+    return names
 
 
 #: Everything besides ``sku`` that narrows a catalog search. Filters are conjunctive,
@@ -254,6 +270,13 @@ def _order_evidence(state: Mapping) -> dict[str, bool]:
                 if not phone:
                     continue
                 evidence["created"] = True
+    # An order created or updated in an earlier turn of this call is still true now.
+    for event in _call_events(state):
+        data = event.get("data") or {}
+        if event["name"] == "order_create" and data.get("order_id"):
+            evidence["created"] = True
+        elif event["name"] == "order_update" and data.get("order_id"):
+            evidence["updated"] = True
     return evidence
 
 
@@ -265,30 +288,37 @@ def grounded_output(reply: str, state: Mapping) -> str:
     live inventory are impossible to verify from those projections alone.
     """
     tools = _successful_tools(state)
-    # Checked against what the commerce system did, not against which tool ran. The
-    # agent announced a created order while order.create was refused by the guard, and
-    # the only call it had made was a price quote. Nothing here creates the order to
-    # make the sentence true: order_create has no idempotency key, so a response is
-    # never a reason to retry a write.
-    claim = _completion_claim(reply)
-    if claim == "created" and not _order_evidence(state)["created"]:
-        return "Tôi chưa có kết quả tạo đơn được xác minh. Tôi sẽ kiểm tra lại trước khi xác nhận."
-    if claim == "updated" and not _order_evidence(state)["updated"]:
-        return ("Tôi chưa có kết quả cập nhật đơn được xác minh. "
-                "Tôi sẽ kiểm tra lại trước khi xác nhận.")
-    if _CURRENT_PRICE.search(reply) and not ({"pricing.get_quote", "pricing.quote_order"} & tools):
-        return "Tôi chưa có báo giá hiện hành được xác minh. Tôi cần tra cứu lại giá trước khi xác nhận."
-    # Checked before the stock rule: "không có trong catalog" is an availability claim
-    # too, and an unrecognised sku grounds it where an inventory count never could.
-    if _NOT_IN_CATALOG.search(reply) and not _proves_absence(state):
-        return ("Tôi chưa xác minh được sản phẩm này có trong danh mục hay không. "
-                "Tôi cần tra cứu lại theo mã sản phẩm trước khi xác nhận.")
-    # Stock is inventory's answer alone. A sku the catalog does not carry cannot be in
-    # stock either, but that is a different claim with different evidence, and letting
-    # a catalog probe ground a stock sentence would put the two back together.
-    if _INVENTORY.search(reply) and "inventory.check" not in tools:
-        return "Tôi chưa có kết quả tồn kho được xác minh. Tôi cần kiểm tra lại trước khi xác nhận."
-    return reply
+    # Checked against what the commerce system did, not against which tool ran: the agent
+    # once announced a created order while order.create had been refused and only a price
+    # quote had run. Nothing here creates the order to make the sentence true --
+    # order_create has no idempotency key, so a response is never a reason to retry.
+    evidence = _order_evidence(state)
+    checks = (
+        (lambda text: _completion_claim(text) == "created", not evidence["created"],
+         "Em chưa có kết quả tạo đơn được xác minh, em kiểm tra lại rồi xác nhận với mình ạ."),
+        (lambda text: _completion_claim(text) == "updated", not evidence["updated"],
+         "Em chưa có kết quả cập nhật đơn được xác minh, em kiểm tra lại rồi xác nhận với mình ạ."),
+        (_CURRENT_PRICE.search, not ({"pricing.get_quote", "pricing.quote_order"} & tools),
+         "Em chưa có báo giá hiện hành được xác minh, em tra cứu lại giá rồi báo mình ạ."),
+        # Before the stock rule: "không có trong catalog" is an availability claim too, and
+        # an unrecognised sku grounds it where an inventory count never could.
+        (_NOT_IN_CATALOG.search, not _proves_absence(state),
+         "Em chưa xác minh được sản phẩm này có trong danh mục hay không, em tra lại theo mã sản phẩm rồi báo mình ạ."),
+        (_INVENTORY.search, "inventory.check" not in tools,
+         "Em chưa có kết quả tồn kho được xác minh, em kiểm tra lại rồi báo mình ạ."),
+    )
+    notes: list[str] = []
+    for claims, unsupported, note in checks:
+        if not unsupported or not claims(reply):
+            continue
+        # Remove only the sentences making the unverified claim: the advice around them
+        # (which product fits, a question back to the customer) is still the answer. The
+        # note then tells the customer what is not yet verified.
+        kept = [sentence for sentence in re.split(r"(?<=[.!?])\s+", reply)
+                if sentence.strip() and not claims(sentence)]
+        reply = " ".join(kept).strip()
+        notes.append(note)
+    return " ".join([reply, *notes]).strip() if notes else reply
 
 
 def validate_output(reply: object, state: Mapping | None = None) -> str:

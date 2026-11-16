@@ -28,7 +28,8 @@ def row(*entities):
 
 
 def entity(turn, name, value, evidence):
-    return {"name": name, "value": value, "source_turn_id": turn, "source_text": evidence}
+    return {"name": name, "value": value, "source_turn_id": turn, "source_text": evidence,
+            "polarity": "assert"}
 
 
 class RecordingRecoveryTests(unittest.IsolatedAsyncioTestCase):

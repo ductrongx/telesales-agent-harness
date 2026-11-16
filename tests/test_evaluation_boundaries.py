@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ecommerce_callcenter_agent.evaluation.runner import FULL, RunConfig, ScenarioRunner
 from tests.memory.e2e.test_evaluation_adapter import (
@@ -105,3 +106,27 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "seed_history"):
             await self.runner().run(self.scenarios, self.trace)
         self.assertFalse(self.trace.exists())
+
+    async def test_continuity_records_unsynced_memory_at_the_call_boundary(self):
+        runner = self.runner()
+        with patch("ecommerce_callcenter_agent.evaluation.runner.semantic_required", return_value=True), \
+                patch.object(ScenarioRunner, "_drain_semantic"):
+            await runner.run(self.scenarios, self.trace)
+        self.assertTrue(any(item["call"] == "call_2" and item["outstanding"].get("pending", 0) > 0
+                            for item in runner.semantic_freshness))
+
+
+class NamespaceIsolationTests(unittest.TestCase):
+    def test_long_names_and_sanitized_aliases_do_not_share_a_collection(self):
+        from ecommerce_callcenter_agent.evaluation.runner import _collection_name
+        cases = [
+            ("run" * 50, "full", "scenario-a", "nonce"),
+            ("run" * 50, "full", "scenario-b", "nonce"),
+            ("run" * 50, "full", "scenario-a", "other-nonce"),
+            ("run" * 50, "baseline_no_memory", "scenario-a", "nonce"),
+            ("run" * 50, "full", "scenario/a", "nonce"),
+            ("run" * 50, "full", "scenario_a", "nonce"),
+        ]
+        collections = [_collection_name(*case) for case in cases]
+        self.assertEqual(len(set(collections)), len(cases))
+        self.assertTrue(all(len(name) <= 64 for name in collections))

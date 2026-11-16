@@ -13,27 +13,47 @@ from __future__ import annotations
 
 import json
 
-from langchain_core.messages import AIMessage, SystemMessage, convert_to_openai_messages
+from langchain_core.messages import (
+    AIMessage, HumanMessage, SystemMessage, convert_to_openai_messages,
+)
 
 from ecommerce_callcenter_agent.agent.brief import compact_call_brief, prompt_brief
+from ecommerce_callcenter_agent.agent.advisor import advice_check, recommendation
 from ecommerce_callcenter_agent.agent.budget import build_context
+from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+from ecommerce_callcenter_agent.agent.checkout import checkout_projection, checkout_view
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_projection
+from ecommerce_callcenter_agent.agent.persona import persona_projection
 from ecommerce_callcenter_agent.agent.state import AgentState
+from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 from ecommerce_callcenter_agent.agent.working import working_projection
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
 
-#: Appended when the host asks for a closing turn with no new customer utterance.
-FINAL_CONTINUATION_PROMPT = (
-    "Đây là lượt tiếp nối cuối cuộc gọi do host yêu cầu, KHÔNG có lời khách mới. "
-    "Đọc lại giỏ/báo giá hoặc đơn đã tạo từ kết quả công cụ thật. "
-    "Chỉ hoàn tất hành động khách đã xác nhận trong lời thật trước đó; "
-    "không suy diễn sự đồng ý mới, không thêm sản phẩm hay tạo đơn khác. "
-    "Nếu thiếu xác nhận/dữ kiện, nêu rõ phần còn thiếu và không tạo đơn. "
-    "Nếu tạo đơn đã thành công hoặc kết quả chưa rõ, không tạo lại; "
-    "kiểm tra đơn hiện có khi cần. Lỗi nghiệp vụ đã xác nhận không tạo đơn "
-    "có thể xử lý lại chỉ khi phù hợp lựa chọn thật của khách."
+#: A host continuation: the call is ending and there are no new customer words.
+CONTINUATION_NOTE = (
+    "Lượt này host gửi khi cuộc gọi kết thúc, KHÔNG có lời khách mới. Nếu khách đã yêu cầu rõ một việc "
+    "(lên đơn, đổi size, hẹn gọi lại...) mà chưa có kết quả công cụ thành công, hãy làm ngay bằng công cụ "
+    "rồi báo kết quả ngắn gọn. Không suy diễn đồng ý mới, không tạo lại đơn đã tạo. Nếu không còn việc gì, "
+    "chỉ chào tạm biệt một câu, không tóm tắt lại cuộc gọi."
+)
+FINAL_CONTINUATION_PROMPT = CONTINUATION_NOTE
+
+#: Private actions need a resolved customer. Said in the turn that needs it, not discovered
+#: when a tool refuses at the end of the call.
+IDENTITY_PRECONDITION_PROMPT = (
+    "Khách chưa được nhận diện mà yêu cầu này cần hồ sơ khách (đặt/đổi/tra đơn, lịch sử lần trước). "
+    "Ngay trong lượt này, xin số điện thoại đặt hàng một cách tự nhiên; vẫn trả lời phần công khai "
+    "(sản phẩm, giá, chính sách). Không nhắc tới hệ thống, định danh hay giới hạn nội bộ."
+)
+
+_PRIVATE_KINDS = {"decision", "opening_returning"}
+
+NO_HISTORY_OPENING_PROMPT = (
+    "LOẠI LƯỢT: khách nói đã liên hệ trước, nhưng KHÔNG có dữ liệu nào về lần trước (resume_plan "
+    "trống). Không nói 'em nhớ', không nêu giá, ngày hay nội dung đã báo lần trước. Dùng đúng sản phẩm "
+    "khách vừa nhắc (tra catalog/giá hôm nay nếu cần) và hỏi khách đang cần gì tiếp; tối đa 3 câu."
 )
 
 DATA_BLOCK_HEADER = "Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"
@@ -50,7 +70,8 @@ def application_data(state: AgentState, plan) -> dict:
     pending = [item for item in state["pending_items"] if identity["status"] == "resolved"
                or item["subject_ref"].startswith(("public:", "identity:"))]
     data = {
-        "perception": state.get("perception"),
+        # No raw perception: the model reads the customer's own words in the history, and
+        # a second, machine-extracted copy of them only gives it two versions to reconcile.
         "identity": {key: identity[key] for key in
                      ("status", "customer_ref", "identifiers", "matches", "reason")},
         # Policy and lookup status only; the node owns that shape.
@@ -71,8 +92,76 @@ def application_data(state: AgentState, plan) -> dict:
                     "over_budget": plan.over_budget},
         "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"],
         "last_result": orchestration["last_result"],
+        # Derived transaction state -- what is quoted, heard and agreed -- as information.
+        # The model decides; this only tells it what is still missing.
+        "checkout": checkout_projection(state),
+        "persona": persona_projection(state),
     }
+    resume = resume_plan(state)
+    if resume:
+        data["resume_plan"] = resume
+    pick = recommendation(state)
+    if pick:
+        # The one product that fits the customer's stated needs among those looked up.
+        data["recommendation"] = pick
+    focus = (checkout_view(state).get("focus") or {}).get("parent_sku")
+    check = advice_check(state, focus)
+    if check:
+        # A fact, not an instruction: the product being discussed misses a stated need.
+        data["advice_check"] = check
     return data
+
+
+def resume_plan(state: AgentState) -> dict | None:
+    """For a returning customer: recap, focus product, dated price, blockers, next step.
+
+    Built by code from the brief so every returning call opens the same way, whatever the
+    scenario: the model is handed a plan rather than asked to find one in JSON.
+    """
+    brief = state.get("call_brief") or {}
+    if not brief.get("is_returning"):
+        return None
+    view = checkout_view(state)
+    focus = view.get("focus") or {}
+    resolver = default_resolver()
+    previous = next((q for q in brief.get("products_advised") or []
+                     if isinstance(q, dict) and resolver.same_product(
+                         q.get("variant_sku") or q.get("sku"), focus.get("parent_sku"))), None)
+    plan = {
+        "product": focus.get("name"), "sku": view.get("target_sku") or focus.get("parent_sku"),
+        "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
+        "quoted_on": (previous or {}).get("quoted_on"),
+        "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),
+        "blockers": brief.get("open_blockers") or [],
+        "last_session": brief.get("last_session"),
+        "next_step": brief.get("pending_task") or brief.get("suggested_next_action")
+        or ("chốt đơn nếu khách sẵn sàng" if focus else "hỏi nhu cầu hiện tại"),
+    }
+    return {key: value for key, value in plan.items() if value not in (None, [], "")}
+
+
+def turn_contract(state: AgentState, context: LLMContext) -> str:
+    """The few situational notes the model cannot see for itself, or "".
+
+    Not a style contract per turn kind: how long to talk and what to say is the model's
+    judgement, guided by the system prompt. These are facts about the situation:
+    a host continuation has no new customer words; a customer who mentions an earlier call
+    with no history on record must not be given an invented recap; a private request from
+    an unidentified customer needs the order phone first.
+    """
+    turn = classify_turn(state, continuation=context.final_continuation)
+    parts = []
+    if context.final_continuation:
+        parts.append(CONTINUATION_NOTE)
+    elif turn["kind"] == "opening_returning" and not resume_plan(state):
+        parts.append(NO_HISTORY_OPENING_PROMPT)
+    private = turn["kind"] in _PRIVATE_KINDS or turn.get("order_intent") or turn.get("returning")
+    phone_given = any(
+        isinstance(m, HumanMessage) and isinstance(m.content, str) and "[[PHONE_" in m.content
+        for m in state.get("messages") or [])
+    if private and state["identity"]["status"] != "resolved" and not phone_given:
+        parts.append(IDENTITY_PRECONDITION_PROMPT)
+    return " ".join(parts)
 
 
 def _repair_invalid_tool_calls(history: list) -> list:
@@ -113,11 +202,14 @@ def build_request(state: AgentState, context: LLMContext,
     # them, so a trim can never be what decides whether a private message was shown.
     allowed = [message for message in state["messages"] if identity["status"] == "resolved"
                or message.additional_kwargs.get("visibility") != "private"]
-    # Summary first, then the blocks it does not cover, with superseded prices withheld.
+    # Keep whole history blocks within budget, with superseded prices withheld.
     # The checkpoint keeps the full history; this narrows one request.
     plan = build_context(allowed, state)
+    # The turn contract sits just before the data block, which stays the last message.
+    note = turn_contract(state, context)
     history = [
         SystemMessage(content=CHAT_SYSTEM_PROMPT), *plan.messages,
+        *([SystemMessage(content=note)] if note else []),
         SystemMessage(content=DATA_BLOCK_HEADER + json.dumps(
             application_data(state, plan), ensure_ascii=False)),
     ]
@@ -125,8 +217,7 @@ def build_request(state: AgentState, context: LLMContext,
         # After the data block, so the procedure is read against the evidence rather
         # than before it, and separate from the brief and the policy context: those
         # carry what is known, this carries what to do, and mixing them would make the
-        # budgets meaningless.
+        # budgets meaningless. (The final-continuation note is already one of the
+        # situational notes above, so it is not appended a second time here.)
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
-    if context.final_continuation:
-        history.append(SystemMessage(content=FINAL_CONTINUATION_PROMPT))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))

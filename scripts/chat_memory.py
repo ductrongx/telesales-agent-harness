@@ -196,7 +196,7 @@ def menu_panel(db: Path, snapshot: dict) -> Panel:
 def steps_panel(mode: str, session: str, date: str) -> Panel:
     common = [
         "Mở terminal thứ hai và chạy:",
-        "    python -X utf8 scripts/watch_memory.py",
+        "    python -X utf8 scripts/dev/watch_memory.py",
         "",
     ]
     if mode == "1":
@@ -480,7 +480,7 @@ async def chat(args) -> int:
         console.print(steps_panel(mode, args.session, args.date))
     store = SqliteMemoryStore(db)
     store.migrate()
-    services = None if args.baseline else WatchedServices(store=store)
+    services = None if args.baseline else WatchedServices.with_mem0(store)
     trace_path = trace_file(db)
     try:
         return await _loop(args, db, services, trace_path)
@@ -611,7 +611,7 @@ async def _loop(args, db, services, trace_path: Path) -> int:
                               ("" if args.langsmith
                                else "  — bật lại bằng --langsmith", "dim")),
                 Text.assemble(("Theo dõi", "dim"),
-                              ("  python -X utf8 scripts/watch_memory.py", "cyan"),
+                              ("  python -X utf8 scripts/dev/watch_memory.py", "cyan"),
                               (f" --db {db}", "cyan")),
                 Text.assemble(("Lệnh    ", "dim"),
                               ("/help  /status  /working  /memory  /trace  /newcall  "

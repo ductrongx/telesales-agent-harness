@@ -443,21 +443,20 @@ async def memory_erase(
     customer_ref: Annotated[str, Field(description="Verified customer id")],
     reason: Annotated[str, Field(description="Why, recorded on the deletion marker")],
 ) -> dict[str, Any]:
-    from ecommerce_callcenter_agent.agent.memory import UNREACHABLE_COPIES
+    from ecommerce_callcenter_agent.agent.memory import MemoryServices, erase_customer
 
     db = store()
     customer = non_blank(customer_ref, "customer_ref")
-    sessions = db.sessions_for(customer)
-    before = db.erasure_report(customer)
-    db.erase_customer(customer, non_blank(reason, "reason"))
-    after = db.erasure_report(customer)
+    result = erase_customer({}, MemoryServices(store=db), customer_ref=customer,
+                            reason=non_blank(reason, "reason"))
     return {
-        "customer_ref": customer, "sessions": list(sessions),
-        "before": before, "after": after,
-        "store_is_clear": all(count == 0 for count in after.values()),
+        "customer_ref": customer, "sessions": list(result.sessions),
+        "before": result.before, "after": result.after,
+        "store_is_clear": result.store_is_clear,
+        "semantic": result.semantic,
         # Named rather than claimed: this process cannot reach any of them, and the caller's
         # vault is on the other side of this boundary.
-        "unreachable": list(UNREACHABLE_COPIES) + [
+        "unreachable": list(result.unreachable) + [
             "the calling process's PII vault and graph checkpoints"],
     }
 

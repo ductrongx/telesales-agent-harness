@@ -698,7 +698,7 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
                     return _json_response({"intent": "hoi san pham", "uncertainties": [],
                         # Each quote is a verbatim slice of the message below; perception
                         # rejects an entity whose evidence is not.
-                        "entities": [entity("sku", "SKU-AP-X", "turn-1", "lấy máy X"),
+                        "entities": [entity("sku", "SKU-AP-X", "turn-1", "lấy SKU-AP-X"),
                                      entity("color", "đen", "turn-1", "bản đen"),
                                      entity("room_area_m2", 25, "turn-1", "Phòng 25m2")]})
                 self.histories.append(messages)
@@ -708,7 +708,7 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         runtime = AgentRuntime(client, policy_search=lambda *args, **kwargs: SearchResult("no_result"))
         response = await runtime.run(AgentRequest(
             session_id="w1", turn_id="turn-1",
-            message="Phòng 25m2, chị lấy máy X bản đen.",
+            message="Phòng 25m2, chị lấy SKU-AP-X bản đen.",
             channel="web_chat", call_date="2026-10-20", identifiers={}))
         self.assertEqual(response.status, "completed")
 

@@ -17,7 +17,9 @@ class SpeechRulesTests(unittest.TestCase):
         self.assertEqual(rows[0]["slot"], "color")
 
     def test_unknown_question_retained(self):
-        self.assertEqual(extract_questions("Chị cần em hỗ trợ thêm việc gì ạ" )[0]["slot"], "other")
+        # A courtesy question is labelled as such, never as a harmless "other".
+        self.assertEqual(extract_questions("Chị cần em hỗ trợ thêm việc gì ạ" )[0]["slot"], "courtesy")
+        self.assertEqual(extract_questions("Chị có máy cũ đó không ạ?")[0]["slot"], "unknown")
 
     def test_negation_and_abstention(self):
         claims = extract_claims("Sản phẩm hiện không còn hàng.")
@@ -72,7 +74,7 @@ class SpeechRulesTests(unittest.TestCase):
 
     def test_live_polite_offers_are_not_confirmations_or_redundant_product_questions(self):
         rows = extract_questions("Chị có muốn em hỗ trợ đặt hàng hoặc tư vấn thêm không ạ?")
-        self.assertEqual([(q["slot"], q["type"]) for q in rows], [("other", "open")])
+        self.assertEqual([(q["slot"], q["type"]) for q in rows], [("action_offer", "open")])
         self.assertEqual(extract_questions(
             "Khi nào cần thêm thông tin, chị gọi lại em nhé."), [])
         self.assertEqual(extract_questions(

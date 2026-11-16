@@ -219,8 +219,17 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
                  }]}}
         context = _policy_context(current.content, state)
         self.assertEqual(context.order_created_at, date(2026, 8, 1))
+        # A perceived value that disagrees with the words is never used; the date the
+        # customer actually said in this turn still is.
         state["perception"]["entities"][0]["value"] = "2026-08-02"
-        self.assertIsNone(_policy_context(current.content, state).order_created_at)
+        self.assertEqual(_policy_context(current.content, state).order_created_at,
+                         date(2026, 8, 1))
+        # Words from an earlier turn are not this turn's evidence.
+        state["perception"]["entities"] = []
+        state["messages"] = [HumanMessage(content="Cho mình hỏi điều kiện đổi trả",
+                                          additional_kwargs={"turn_id": "new",
+                                                             "visibility": "conversation"})]
+        self.assertIsNone(_policy_context("điều kiện đổi trả", state).order_created_at)
 
     async def test_real_policy_api_through_the_agent_graph_when_index_is_available(self):
         from ecommerce_callcenter_agent.rag.selected import DEFAULT_INDEX

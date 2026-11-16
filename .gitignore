@@ -58,3 +58,10 @@ runs/
 # C5 local scratch and operator databases (never publish customer/runtime data).
 /.tmp/
 /data/*.sqlite3*
+# Outputs of the README commands run from the repository root.
+/data/
+*.sqlite3
+*.sqlite3-*
+/*.jsonl
+/*.run/
+/report.json

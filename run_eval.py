@@ -2,7 +2,7 @@
 
     uv run python run_eval.py --scenarios dataset/btc/test_set/public_sample --out runs/new-run
 
-Run dataset/btc/eval/reference_eval.py separately to grade the exported JSONL files.
+Run evals/reference_eval.py separately to grade the exported JSONL files.
 Extraction uses rules only; model credentials are needed for the agent itself.
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
     preflight, provenance, semantic_required, verdict,
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
+from ecommerce_callcenter_agent.evaluation.speech_rules import extractor_fingerprint
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 
 
@@ -122,16 +123,25 @@ async def run_both(args) -> dict[str, Any]:
             progress.update(task, location=location)
             if not console.is_terminal:
                 console.print(Text(location))
-            async with CommerceMCPClient.from_config(
-                    args.mcp_config, evaluation_mode=True) as commerce, \
-                    CommerceMCPClient.from_config(
-                        args.mcp_config, server="rag") as rag:
+            from contextlib import AsyncExitStack
+
+            async with AsyncExitStack() as stack:
+                # One commerce server per concurrent scenario (its fixture state is reset per
+                # scenario); one policy server for all, since it is stateless and holds the
+                # embedding model, the only large thing in memory.
+                pool = [await stack.enter_async_context(CommerceMCPClient.from_config(
+                    args.mcp_config, evaluation_mode=True))
+                    for _ in range(max(1, args.workers))]
+                rag = await stack.enter_async_context(CommerceMCPClient.from_config(
+                    args.mcp_config, server="rag"))
+                commerce = pool[0]
                 config = RunConfig(
                     name=name, client_factory=LLMClient, crm_factory=lambda: commerce,
                     rag_client_factory=lambda: rag,
                     model=args.model, with_memory=with_memory,
                     db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
-                    on_progress=on_progress, crm_fixtures=True)
+                    on_progress=on_progress, crm_fixtures=True,
+                    crm_pool=pool if len(pool) > 1 else None)
                 runner = ScenarioRunner(config, run_id=args.run_id,
                                         run_nonce=_RUN_NONCE)
                 result = await runner.run(args.scenarios, out / f"{name}.jsonl")
@@ -173,6 +183,7 @@ def _conditions(args) -> dict:
         index["parser_version"] = built.get("parser_version")
     return {
         "model_alias": args.model,
+        "workers": getattr(args, "workers", 1),
         "model_resolved": deployed_model(),
         "policy_mode": os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE),
         "policy_top_k": 5,
@@ -206,12 +217,32 @@ def main(argv=None) -> int:
     parser.add_argument("--turn-timeout", type=float, default=120.0)
     # A diagnostic ablation compares one arm against an earlier run of the same arm, and
     # paying for the other arm again would buy nothing.
-    parser.add_argument("--configs", nargs="+", choices=[FULL, BASELINE],
-                        default=[FULL, BASELINE],
-                        help="which arms to run (default: both)")
+    arms = parser.add_mutually_exclusive_group()
+    arms.add_argument("--configs", nargs="+", choices=[FULL, BASELINE],
+                      default=[FULL, BASELINE],
+                      help="which arms to run (default: both)")
+    # The form BTC's cross-grading runs (dataset/btc/README.md): one arm, and --out names
+    # the trace file itself rather than a directory.
+    arms.add_argument("--config", choices=[FULL, BASELINE],
+                      help="run one arm; with --out <file>.jsonl the trace is written there")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="scenarios run concurrently per arm, each with its own commerce "
+                             "server (default 1: one after another)")
     args = parser.parse_args(argv)
+    if args.config:
+        args.configs = [args.config]
+    # BTC form: `--out trace.jsonl`. The trace lands at that path; the manifest, memory
+    # databases and annotations go to a sibling `<name>.run/` directory.
+    trace_file = Path(args.out) if args.out.endswith(".jsonl") else None
+    if trace_file is not None:
+        if len(args.configs) != 1:
+            parser.error("--out <file>.jsonl needs exactly one arm: pass --config")
+        args.out = str(trace_file.with_suffix(".run"))
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
+    # Before the manifest reads the index hash, so a fresh clone records the index it ran on.
+    from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+    ensure_policy_index()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "run.json").exists():
@@ -220,7 +251,9 @@ def main(argv=None) -> int:
         "run_id": args.run_id, "run_nonce": _RUN_NONCE,
         "scenarios": str(args.scenarios), "model": args.model,
         "status": "failed", "runs": {},
-        "extraction": {"method": "deterministic rules", "version": 1,
+        # Version and content hash of the question/claim extractor, so a grader can check
+        # that both arms -- and any rescoring -- used exactly the same rules.
+        "extraction": {**extractor_fingerprint(),
                        "extra_llm_calls": 0, "evidence": "*.annotations.jsonl"},
         # Everything that must be identical between the two arms, recorded so a later run
         # can be shown to be comparable rather than assumed to be. The arms differ in
@@ -271,6 +304,14 @@ def main(argv=None) -> int:
         # still diagnoses, but its carry-over cannot be read as the agent's doing.
         manifest["status"] = INCOMPLETE
     manifest["status"] = verdict(semantic, manifest["status"])
+    if manifest["status"] != "completed":
+        # Semantic verdicts can downgrade an otherwise clean export after postflight;
+        # preserve an underlying failure when present, otherwise explain the downgrade.
+        manifest.setdefault(
+            "error",
+            f"Run status: {manifest['status']}; see conditions.semantic_memory "
+            "and validation_errors for diagnostics.",
+        )
     (out / "run.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     if manifest["status"] != "completed":
@@ -278,6 +319,12 @@ def main(argv=None) -> int:
         print(f"Diagnostic artifacts: {out}")
         return 1
     for name, info in manifest["runs"].items():
+        if trace_file is not None:
+            import shutil
+
+            trace_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(info["trace"], trace_file)
+            info["trace"] = str(trace_file)
         print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
     print(f"Run manifest (not a grading report): {out / 'run.json'}")
     print("Grade separately with evals/reference_eval.py.")

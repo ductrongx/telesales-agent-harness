@@ -1,0 +1,35 @@
+{
+  "description": "Anti-overfitting splits. public_sample is for final confirmation only; never read its traces to tune. dev: traces may be read. holdout: numbers only, nobody reads traces.",
+  "source": "dataset/generated/test_set",
+  "dev": [
+    "public/LBL-C013-J055",
+    "public/LBL-C016-J061",
+    "public/LBL-C023-J057",
+    "public/LBL-C024-J058",
+    "public/LBL-C031-J090",
+    "public/LBL-C037-J096",
+    "public/LBL-C044-J098",
+    "public/LBL-C049-J097",
+    "public/LBL-C051-J051",
+    "public/LBL-C060-J066",
+    "public/LBL-C061-J052"
+  ],
+  "holdout": [
+    "private/LBL-C001-J001",
+    "private/LBL-C004-J004",
+    "private/LBL-C010-J010",
+    "private/LBL-C034-J034",
+    "private/LBL-C035-J035",
+    "private/LBL-C038-J038"
+  ],
+  "confirmation": "dataset/btc/test_set/public_sample",
+  "dev_targets": [
+    "public/LBL-C024-J058",
+    "public/LBL-C031-J090",
+    "public/LBL-C053-J054",
+    "public/LBL-C057-J067",
+    "public/LBL-C061-J052",
+    "public/LBL-C062-J059"
+  ],
+  "dev_targets_note": "Dev scenarios that measure all three targets at once: must_not_ask (RQR), order.create (TSR), price ground truth (HR)."
+}

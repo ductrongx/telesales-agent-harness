@@ -123,10 +123,11 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
     async def _call_a(self):
         """Choose the product, confirm the colour, take a quote, ask for a callback."""
         script = Script([
-            {"entities": [{"name": "sku", "value": SKU, "source_text": f"lấy {SKU}"}],
+            {"entities": [{"name": "sku", "value": SKU, "source_text": f"lấy {SKU}",
+                           "polarity": "assert"}],
              "reply": "Dạ em ghi nhận máy đó ạ."},
             {"entities": [{"name": "color", "value": "trắng",
-                           "source_text": "bản màu trắng"}],
+                           "source_text": "bản màu trắng", "polarity": "assert"}],
              "reply": "Dạ chị chọn bản màu trắng đúng không ạ?"},
             {"reply": "Dạ vâng, em chốt bản trắng ạ.", "calls": None},
             {"calls": ("pricing_get_quote", {"sku": SKU, "on": CALL_A}),
@@ -237,8 +238,15 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         state = await runtime_b.session_state("call-b")
         working = working_projection(state)
         self.assertEqual(working["cart"], [])
-        self.assertEqual(working["quote"], {"status": "none"})
-        self.assertNotIn(str(PRICE), json.dumps(working, ensure_ascii=False))
+        # The host may re-quote the product a returning caller was advised (Resume Plan).
+        # Then the stated price is today's tool result, never the stored one.
+        self.assertIn(working["quote"]["status"], {"none", "valid"})
+        if working["quote"]["status"] == "valid":
+            self.assertEqual(working["quote"]["quoted_on"], CALL_B)
+            self.assertTrue(any(m.type == "tool" and m.name == "pricing_get_quote"
+                                for m in state["messages"]))
+        else:
+            self.assertNotIn(str(PRICE), json.dumps(working, ensure_ascii=False))
 
         # The figure is in the prompt exactly once, dated, and marked as not current.
         history = state["retrieval_context"]["commerce"]["quotes_history"]
@@ -248,7 +256,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
                                if m["role"] == "system"
                                and "Dữ liệu do ứng dụng cung cấp" in m["content"]
                                ][-1].split("\n", 1)[1])
-        self.assertEqual(app_data["working"]["quote"], {"status": "none"})
+        self.assertEqual(app_data["working"]["quote"].get("quoted_on", CALL_B), CALL_B)
         # Customer memory reaches the prompt through the brief now, not as a raw group.
         self.assertFalse(
             app_data["call_brief"]["products_advised"][0]["is_current_price"])
@@ -277,7 +285,7 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         # The quote is a verbatim slice of the message, capital letter included: perception
         # refuses an entity whose evidence is not found in the text it came from.
         script = Script([{"entities": [{"name": "room_area_m2", "value": 25,
-                                        "source_text": "Phòng 25 mét vuông"}],
+                                        "source_text": "Phòng 25 mét vuông", "polarity": "assert"}],
                           "reply": "Dạ em ghi nhận ạ."}])
         runtime_b = self.runtime(script)
         response = await runtime_b.run(ask("Phòng 25 mét vuông em nhé.", session="call-b",

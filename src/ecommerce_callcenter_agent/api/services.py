@@ -59,7 +59,7 @@ async def open_services(settings: Settings):
 
             store = resources.enter_context(SqliteMemoryStore(settings.memory_db))
             store.migrate()
-            memory = MemoryServices(store=store)
+            memory = MemoryServices.with_mem0(store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
                                improvement_service=_improvement_service(resources, settings))

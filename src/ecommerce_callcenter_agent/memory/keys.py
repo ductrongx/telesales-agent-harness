@@ -14,7 +14,7 @@ REGISTRY_VERSION = 1
 
 
 class TtlClass(StrEnum):
-    """Validity groups from business_process_spec.md §6.2."""
+    """Validity groups from docs/archive/business_process_spec.md §6.2."""
 
     TRAIT_12M = "trait_12m"
     LOGISTICS_6M = "logistics_6m"
@@ -99,7 +99,7 @@ _SPECS: tuple[KeySpec, ...] = (
             _SPEECH_OR_TOOL, False, frozenset({"sku", "product_advised"})),
     KeySpec("need.color", "color", "string", "both", 3,
             TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
-            _SPEECH, False, frozenset({"color"})),
+            _SPEECH_OR_TOOL, False, frozenset({"color"})),
     KeySpec("quote.price_quoted_vnd", "price_quoted_vnd", "integer", "both", 4,
             TtlClass.QUOTE_KEEP, PrivacyClass.STORABLE, RetentionPolicy.KEEP_AS_HISTORY,
             _SPEECH_OR_TOOL, False, frozenset({"price_quoted_vnd"}),

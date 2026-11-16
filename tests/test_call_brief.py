@@ -14,14 +14,15 @@ from ecommerce_callcenter_agent.agent.budget import count_tokens
 
 
 def state(*, status="resolved", facts=None, episodes=(), quotes=(), journeys=(),
-          must_not_ask=(), stale=(), orders=()):
+          must_not_ask=(), stale=(), open_questions=(), orders=()):
     return {
         "identity": {"status": status, "customer_ref": "C001" if status == "resolved" else None},
         "retrieval_context": {
             "policy": {"items": [], "sources": [], "refreshed_for_turn_id": None},
             "episodic": {"items": list(episodes), "sources": [], "snapshot_scope": None},
             "profile": {"data": dict(facts or {}), "customer_ref": "C001", "version": 1,
-                        "must_not_ask": list(must_not_ask), "stale_warnings": list(stale)},
+                        "must_not_ask": list(must_not_ask), "stale_warnings": list(stale),
+                        "open_questions": list(open_questions)},
             "commerce": {"quotes_history": list(quotes), "orders": list(orders),
                          "journeys": list(journeys)},
             "status": {},
@@ -83,6 +84,27 @@ class ContentTests(unittest.TestCase):
         self.assertTrue(brief["open_blockers"])
         self.assertTrue(any("xác nhận lại" in warning for warning in brief["stale_warnings"]))
         self.assertEqual(brief["suggested_next_action"], "Tiếp nối tư vấn máy lọc")
+    def test_known_stale_and_open_slots_remain_distinct_for_decisions(self):
+        brief = compact_call_brief(state(
+            facts={"room_area_m2": {"value": 25, "status": "usable"},
+                   "budget_vnd": {"value": 5_000_000, "status": "stale"}},
+            must_not_ask=["room_area_m2", "budget_vnd"],
+            stale=["budget_vnd cần xác nhận lại"],
+            open_questions=["color khách đã phủ nhận, cần hỏi lại"]))
+        self.assertEqual(brief["profile_facts"]["room_area_m2"]["value"], 25)
+        self.assertEqual(brief["profile_facts"]["budget_vnd"]["status"], "stale")
+        self.assertIn("room_area_m2", brief["must_not_ask"])
+        self.assertIn("budget_vnd cần xác nhận lại", brief["stale_warnings"])
+        self.assertEqual(brief["open_questions"],
+                         ["color khách đã phủ nhận, cần hỏi lại"])
+
+    def test_pending_order_reference_is_visible_only_for_resolved_identity(self):
+        order = {"order_id": "ORD-123", "variant_sku": "SKU-1", "status": "committed"}
+        brief = compact_call_brief(state(orders=[order]))
+        self.assertEqual(brief["orders"], [order])
+        hidden = compact_call_brief(state(status="ambiguous", orders=[order]))
+        self.assertNotIn("ORD-123", json.dumps(hidden))
+
 
     def test_the_most_recent_call_is_the_one_summarised(self):
         brief = compact_call_brief(state(episodes=[

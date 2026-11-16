@@ -11,6 +11,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
+from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
 from ecommerce_callcenter_agent.rag.schemas import AccessContext, PolicyContext
 from ecommerce_callcenter_agent.rag.search import PolicySearch
 from ecommerce_callcenter_agent.rag.selected import (
@@ -39,8 +40,10 @@ def _load_search(index: str, model: str, mode: str):
 
 def _search(model: str | None = None, mode: str | None = None):
     selected_model, selected_mode = _settings(model, mode)
-    index = str(Path(os.environ.get("SUDO_RAG_INDEX", DEFAULT_INDEX)))
-    return _load_search(index, selected_model, selected_mode)
+    index = Path(os.environ.get("SUDO_RAG_INDEX", DEFAULT_INDEX))
+    if index == Path(DEFAULT_INDEX):
+        ensure_policy_index(index)
+    return _load_search(str(index), selected_model, selected_mode)
 
 
 @mcp.tool(

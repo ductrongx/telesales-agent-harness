@@ -30,7 +30,8 @@ def output(*entities, intent="product_search", uncertainties=None):
 
 
 def entity(name, value, text, turn="t1"):
-    return {"name": name, "value": value, "source_turn_id": turn, "source_text": text}
+    return {"name": name, "value": value, "source_turn_id": turn, "source_text": text,
+            "polarity": "assert"}
 
 
 class RecordingClient:

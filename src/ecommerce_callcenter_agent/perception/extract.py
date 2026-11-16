@@ -31,6 +31,17 @@ from ecommerce_callcenter_agent.perception.entity_schema import (
 AGENT_SOURCED = frozenset({"price_quoted_vnd", "price_vnd", "promo_code", "variant_sku"})
 
 
+#: Evidence that someone else has taken over the conversation: a person passing the phone,
+#: a new speaker naming themselves, or a speaker saying they are not the earlier one.
+_SPEAKER_HANDOVER = re.compile(
+    r"(?:cầm máy|nghe máy|đưa máy|chuyển máy cho|nói chuyện (?:với|thay)|"
+    r"(?:mình|tôi|em|anh|chị|cháu|con) là (?:vợ|chồng|con|mẹ|bố|ba|má|em|anh|chị|bạn|người nhà|"
+    r"người khác|hàng xóm|đồng nghiệp)|"
+    r"không phải (?:là )?(?:người|anh|chị|chú|cô|bác) (?:lúc nãy|vừa nãy|ban nãy|hôm trước|trước)|"
+    r"người khác (?:đang )?(?:nói|nhắn|gọi)|(?:vợ|chồng|con|mẹ|bố|ba|má|bạn) (?:mình|tôi|em|anh|chị) "
+    r"(?:đây|nói|hỏi|nhắn|gọi)|nhắn hộ|gọi hộ|hỏi hộ|nói hộ)")
+
+
 def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
               recording_context: bool = False,
               catalog_candidates: list[dict] | None = None) -> str | None:
@@ -71,6 +82,11 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
         return "diện tích phải là số dương"
     if entity.name in {"in_stock", "speaker_changed"} and type(entity.value) is not bool:
         return "cờ trạng thái phải là boolean"
+    if entity.name == "speaker_changed" and entity.value is True \
+            and not _SPEAKER_HANDOVER.search(entity.source_text.lower()):
+        # This flag wipes identity and history. Its evidence must say that another person
+        # is now speaking; "đổi giúp anh" (an exchange) or a plain request never does.
+        return "speaker_changed cần bằng chứng người khác đang nói"
     if entity.name == "has_children" and type(entity.value) is not bool:
         return "has_children phải là true/false"
     pii_types = {

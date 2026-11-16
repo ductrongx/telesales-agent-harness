@@ -19,7 +19,7 @@ authored separately from the evaluation dialogues. The older public-derived pilo
 is deliberately excluded. Commands below require a configured provider and balance.
 
 ```powershell
-$py = ".\.venv-rag-cpu\Scripts\python.exe"
+$py = ".\.venv\Scripts\python.exe"
 $db = "data/c5_expanded_new.sqlite3"
 $dev = "dataset/generated/dev_scenarios/c5_expanded_20261116/scenarios"
 $devRun = "c5-dev-$(Get-Date -Format 'yyyyMMdd-HHmmss')"

@@ -4,7 +4,7 @@ from typing import Literal
 
 from langchain_core.messages import BaseMessage, HumanMessage
 
-from ecommerce_callcenter_agent.agent.contracts import PerceptionResult
+from ecommerce_callcenter_agent.agent.contracts import Channel, PerceptionResult
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault, safe_source_id, safe_text
 from ecommerce_callcenter_agent.perception.extract import extract
 from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
@@ -34,15 +34,17 @@ def _recent_turn_context(messages: list[BaseMessage], current_turn_id: str) -> l
 
 
 async def run_pipeline(messages: list[BaseMessage], turn_id: str, call_date: str,
-                       *, client, model: str = "fast") -> PerceptionResult:
+                       *, channel: Channel, vault: PIIVault,
+                       client, model: str = "fast") -> PerceptionResult:
     current = [m for m in messages if isinstance(m, HumanMessage)
                and m.additional_kwargs.get("turn_id") == turn_id]
     if len(current) != 1 or not isinstance(current[0].content, str):
         raise ValueError("Expected exactly one customer message for the current turn")
     recent = _recent_turn_context(messages, turn_id)
     return (await prepare_and_perceive(current[0].content, turn_id, call_date,
-                source="chat", recent_context=recent, client=client, model=model,
-                vault=PIIVault())).perception
+                source="audio" if channel == "hotline" else "chat",
+                recent_context=recent, client=client, model=model,
+                vault=vault)).perception
 
 
 @dataclass

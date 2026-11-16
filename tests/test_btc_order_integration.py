@@ -61,7 +61,8 @@ class OrderConversation:
                 message = {"role": "assistant", "content": "Tôi sẽ đọc lại và hoàn tất đơn đã xác nhận."}
             elif phase in (4, 6):
                 message = self.call("order_create", {
-                    "lines": self.lines, "payment": "bank", "on": "2099-01-01"})
+                    "lines": self.lines, "payment": "bank", "on": "2099-01-01",
+                    "customer_confirmation": "Đồng ý, lên đơn chuyển khoản"})
             elif phase == 5:
                 message = {"role": "assistant", "content":
                            f"Đã tạo đơn hai máy AirPure Pro, tổng {self.total} đồng."}
@@ -149,38 +150,40 @@ class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(update["quote_snapshot"])
 
     def test_final_order_consent_rejects_negation_and_understands_money_readback(self):
-        from langchain_core.messages import AIMessage
-        from ecommerce_callcenter_agent.agent.context import LLMContext
-        from ecommerce_callcenter_agent.agent.nodes.tool import _has_genuine_order_consent
+        """Ported to the event-based CheckoutState: same refusals, same approvals."""
+        import json
 
-        snapshot = {
-            "quoted_on": DAY, "cart_snapshot": [],
-            "quotes": [{"sku": "SKU-AP-X", "final_price_vnd": 4890000}],
-            "source_tool_call_ids": ["quote"],
-        }
-        context = LLMContext(client=None, approved_quote_snapshot=snapshot)
-        quote_message = AIMessage(content="", tool_calls=[{
-            "id": "quote", "name": "pricing_quote_order", "args": {}}])
-        readback = AIMessage(content="Tổng đơn 4,89 triệu đồng, anh đồng ý không?")
+        from langchain_core.messages import AIMessage, ToolMessage
+        from ecommerce_callcenter_agent.agent.checkout import checkout_view
+        from ecommerce_callcenter_agent.agent.turn_kind import consents_to_order
+
+        readback_text = "Tổng đơn 4,89 triệu đồng, anh đồng ý không?"
         for text in ("Không lên đơn.", "Không đồng ý lên đơn.", "Đừng lên đơn.",
                      "Chưa đặt hàng.", "Không, lên đơn sau.", "Do not place the order."):
             with self.subTest(refusal=text):
-                self.assertFalse(_has_genuine_order_consent({
-                    "messages": [quote_message, readback, HumanMessage(content=text)],
-                    "quote_snapshot": snapshot,
-                }, context))
+                self.assertFalse(consents_to_order(text, readback_text))
         for text in ("Đồng ý.", "Đúng, lên đơn.", "Không COD nữa, chuyển khoản rồi lên đơn."):
             with self.subTest(approval=text):
-                self.assertTrue(_has_genuine_order_consent({
-                    "messages": [quote_message, readback, HumanMessage(content=text)],
-                    "quote_snapshot": snapshot,
-                }, context))
-        self.assertFalse(_has_genuine_order_consent({
-            "messages": [quote_message,
-                         AIMessage(content="Tổng 4,88 triệu đồng, anh đồng ý không?"),
-                         HumanMessage(content="Đồng ý.")],
-            "quote_snapshot": snapshot,
-        }, context))
+                self.assertTrue(consents_to_order(text, readback_text))
+
+        def state(readback: str) -> dict:
+            return {
+                "turn_id": "t2", "call_date": DAY, "identity": {"status": "resolved"},
+                "perception": {"entities": []}, "working_slots": {}, "cart": [],
+                "orchestration": {"tool_outcomes": []},
+                "messages": [
+                    HumanMessage(content="Giá AirPure X?", additional_kwargs={"turn_id": "t1"}),
+                    AIMessage(content="", tool_calls=[{"id": "quote", "name": "pricing_get_quote",
+                                                       "args": {"sku": "SKU-AP-X"}}]),
+                    ToolMessage(content=json.dumps({"ok": True, "data": {
+                        "sku": "SKU-AP-X", "final_price_vnd": 4890000}}), tool_call_id="quote"),
+                    AIMessage(content=readback, additional_kwargs={"turn_id": "t1"}),
+                    HumanMessage(content="Đồng ý.", additional_kwargs={"turn_id": "t2"}),
+                ]}
+        # "4,89 triệu" is the quoted 4.890.000; "4,88 triệu" is not the price being charged.
+        self.assertEqual(checkout_view(state(readback_text))["status"], "ready")
+        self.assertNotEqual(checkout_view(state("Tổng 4,88 triệu đồng, anh đồng ý không?"))["status"],
+                            "ready")
 
     def test_unknown_order_survives_failed_turn_history_rollback(self):
         from ecommerce_callcenter_agent.agent.nodes.tool import _same_order_already_resolved

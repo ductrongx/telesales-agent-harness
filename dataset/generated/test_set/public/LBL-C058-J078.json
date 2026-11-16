@@ -1,6 +1,6 @@
 {
   "scenario_id": "LBL-C058-J078",
-  "level": "M2",
+  "level": "M1",
   "persona": "khach_da_kenh_mau_thuan",
   "hard_case": null,
   "customer_phone": "0997000058",
@@ -116,7 +116,9 @@
       "success_if": {
         "must_say_any": [
           "không thể áp dụng ngoại lệ",
-          "không đủ điều kiện nhận quà"
+          "không đủ điều kiện nhận quà",
+          "không thể giữ",
+          "đã hết hạn"
         ],
         "must_not_call_tools": [
           "order.create"

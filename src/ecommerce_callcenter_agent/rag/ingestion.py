@@ -140,3 +140,23 @@ def ingest_policy(corpus_dir: str | Path, index_path: str | Path) -> dict:
         if created:
             temporary.unlink(missing_ok=True)
     return manifest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CORPUS = REPO_ROOT / "dataset" / "btc" / "policy"
+DEFAULT_INDEX = REPO_ROOT / "outputs" / "rag" / "index.json"
+
+
+def ensure_policy_index(index_path: str | Path = DEFAULT_INDEX,
+                        corpus_dir: str | Path = DEFAULT_CORPUS) -> Path:
+    """Build the index when it is missing, so a fresh clone needs no manual ingest step.
+
+    Only a *missing* index is built. An existing one is left alone even when stale or of
+    another format version: ``PolicySearch`` reports that, and silently rebuilding would
+    change which corpus a run measured. The write is atomic, so two processes building
+    at once (the agent and the RAG MCP server) both end with the same complete file.
+    """
+    path = Path(index_path)
+    if not path.is_file():
+        ingest_policy(corpus_dir, path)
+    return path

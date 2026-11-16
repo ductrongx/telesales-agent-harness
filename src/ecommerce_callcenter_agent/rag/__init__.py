@@ -1,5 +1,5 @@
 """Version-aware policy retrieval. No eval data is read by this package."""
-from .ingestion import ingest_policy
+from .ingestion import ensure_policy_index, ingest_policy
 from .pipeline import PolicyPipeline
 from .schemas import (
     AccessContext,
@@ -26,6 +26,7 @@ __all__ = [
     "PolicySearch",
     "SearchHit",
     "SearchResult",
+    "ensure_policy_index",
     "ingest_policy",
     "search_policy",
     "search_rag",

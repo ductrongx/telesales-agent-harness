@@ -1,5 +1,6 @@
 """Execute discovered commerce and policy tools through their MCP clients."""
 import json
+import re
 from itertools import chain
 
 from langgraph.runtime import Runtime
@@ -12,10 +13,98 @@ from ecommerce_callcenter_agent.guardrails.action import (
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
+from ecommerce_callcenter_agent.agent.checkout import (
+    CONFIRMATION_ARG, assemble_order_create, assemble_order_update, confirmation_in_transcript,
+    order_refusal, stated_delivery_address,
+)
+from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
+_GUARD_FEEDBACK = {
+    "quote_required": "No current quote is available. Quote the selected basket before creating an order.",
+    "order_level_quote_required": "This order has multiple units; obtain a pricing_quote_order quote and use its exact lines and per-unit prices.",
+    "quote_price_mismatch": "The order lines do not match the current quote. Use the quoted SKU, quantities, and exact per-unit prices; do not substitute a variant SKU.",
+    "order_not_owned": "That order ID is not in the resolved customer's CRM orders. Look up an order from the customer's CRM record; do not use a customer ID or guess.",
+    "trusted_identity_required": "This needs the customer's record. Ask the customer, in shop language, for the phone number they order with; never mention systems, identity checks or internal limits.",
+    "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
+    "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
+    "customer_confirmation_required": "customer_confirmation must be the customer's own words agreeing to this order, copied exactly from what they wrote. If they have not agreed yet, tell them the price and ask; do not create the order.",
+    "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
+    "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
+    "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
+    "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
+    "invalid_arguments": "The tool arguments are invalid. Correct the reported missing or malformed fields before retrying.",
+    "order_creation_already_attempted": "This order was already attempted or resolved. Check its status; do not create it again.",
+}
 
-PRIVATE_TOOLS = {"order_create", "order_status", "order_update",
-                 "schedule_callback", "handoff_transfer"}
+
+def _guard_feedback(code: str | None, state, context) -> str:
+    message = _GUARD_FEEDBACK.get(
+        code, f"Tool call rejected ({code or 'unknown'}). Correct the issue using verified host data.")
+    if code in {"quote_price_mismatch", "quote_required", "order_level_quote_required"}:
+        from ecommerce_callcenter_agent.agent.working import quote_status
+
+        if quote_status(state)[0] == "valid":
+            snapshot = state["quote_snapshot"]
+            message += " Verified current quote: " + json.dumps({
+                "cart": snapshot.get("cart_snapshot"), "quotes": snapshot.get("quotes"),
+                "quoted_on": snapshot.get("quoted_on"),
+            }, ensure_ascii=False)
+    if code == "order_not_owned":
+        record = _identity_record(state, context)
+        if record is not None:
+            ids = {row["order_id"] for row in record.get("orders", [])
+                   if isinstance(row, dict) and isinstance(row.get("order_id"), str)}
+            ids.update(context.trust.created_orders.get(state["identity"]["customer_ref"], set()))
+            message += " Verified owned order IDs: " + json.dumps(sorted(ids))
+            message += ". Select only when the customer's request identifies the order; otherwise ask."
+    return message
+
+
+
+#: Dates written the way the policy server recognises them (it refuses a query carrying a
+#: date the customer did not say, because a date picks the policy version).
+_POLICY_DATE = re.compile(
+    r"(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}/\d{4}|\d{1,2}/\d{1,2})(?!\d)")
+
+
+def _without_invented_dates(query: str, source_query: str) -> str:
+    """Drop dates the model added to a policy query.
+
+    The business date already travels in ``call_date``; a date the customer never said must
+    not choose the policy version, and refusing the whole search for it left the model with
+    no policy at all. Removing only that date keeps the rest of the question.
+    """
+    from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
+
+    def key(text: str) -> tuple:
+        # "30/09" and "30/9" are one date; ISO is compared as day/month too.
+        if "-" in text:
+            year, month, day = text.split("-")
+            return int(day), int(month)
+        parts = text.split("/")
+        return tuple(int(p) for p in parts[:2])
+
+    # The customer says dates in words ("ba mươi tháng chín"); compare against the same
+    # words written as digits, so a date they did say is never removed as invented.
+    said = source_query or ""
+    spoken: dict[tuple, str] = {}
+    for spelled in _POLICY_DATE.findall(canonical(said)):
+        spoken.setdefault(key(spelled), spelled)
+
+    def keep(match) -> str:
+        # Spelled exactly as in the customer's digit-normalised words, which is what the
+        # policy server compares against; the year travels in the context dates.
+        return spoken.get(key(match.group()), "")
+
+    cleaned = _POLICY_DATE.sub(keep, query)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;:")
+    return cleaned or query
+
+
+# Reading or changing an existing order discloses a customer's record: identity first.
 ORDER_TOOLS = {"order_status", "order_update"}
+#: Writes on behalf of the caller: they need a phone to write against, not a CRM read.
+WRITE_TOOLS = {"order_create", "schedule_callback"}
+PRIVATE_TOOLS = ORDER_TOOLS | WRITE_TOOLS | {"handoff_transfer"}
 
 
 def _identity_record(state, context):
@@ -40,7 +129,8 @@ def _restore_tokens(value, vault):
     def restore(match):
         token = match.group()
         kind = token[2:-2].rsplit("_", 1)[0]
-        if kind not in {"ADDRESS", "NAME", "PRIVATE"}:
+        # The vault names address tokens ADDR; ADDRESS is kept for older checkpoints.
+        if kind not in {"ADDR", "ADDRESS", "NAME", "PRIVATE"}:
             return token
         raw = vault.resolve(token, kind)
         if raw is None:
@@ -48,8 +138,98 @@ def _restore_tokens(value, vault):
         return raw
     result = TOKEN.sub(restore, value)
     if TOKEN.search(result):
-        raise ValueError("unknown_private_token")
+        if TOKEN.fullmatch(result.strip()):
+            # A structured field that is nothing but an identifier token: refuse.
+            raise ValueError("unknown_private_token")
+        # Free text (a handoff summary mentioning "[[PHONE_2]]"): the identifier stays
+        # hidden, and the rest of the message still reaches the backend.
+        result = TOKEN.sub("[đã ẩn]", result)
     return result
+
+
+def _drop_unknown_tokens(value, vault):
+    """Remove arguments that carry a private token the vault never issued.
+
+    The model writes ``[[ADDR_1]]`` for "the old address" when no address was ever given.
+    That argument has no value to restore; dropping it leaves an optional field empty (the
+    backend then uses what it has) instead of refusing the customer's whole order.
+    """
+    def known(text: str) -> bool:
+        for token in TOKEN.findall(text):
+            kind = token[2:-2].rsplit("_", 1)[0]
+            if kind in {"ADDR", "ADDRESS", "NAME", "PRIVATE"} and vault.resolve(token, kind) is None:
+                return False
+        return True
+
+    if isinstance(value, dict):
+        return {key: _drop_unknown_tokens(item, vault) for key, item in value.items()
+                if not (isinstance(item, str) and not known(item))}
+    if isinstance(value, list):
+        return [_drop_unknown_tokens(item, vault) for item in value
+                if not (isinstance(item, str) and not known(item))]
+    return value
+
+
+#: What a person taking over needs before anything else, written by the model.
+_BRIEF_REQUIRED = ("escalation_reason", "conversation_summary", "open_questions", "next_action")
+
+
+def _complete_brief(state, brief) -> tuple[dict, list[str]]:
+    """Fill what the host knows; name what only the model can write.
+
+    The product being discussed and the price the customer heard are structured facts the
+    host holds (quotes this call, the brief from earlier calls), so a transfer never goes out
+    with them blank. Why the customer is being transferred and what is still open are the
+    model's to say; when they are missing the model is asked to write them.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view
+
+    brief = dict(brief) if isinstance(brief, dict) else {}
+    view = checkout_view(state)
+    focus = view.get("focus") or {}
+    if not brief.get("product_advised") and focus.get("name"):
+        brief["product_advised"] = focus["name"]
+    if brief.get("price_quoted_vnd") in (None, "", 0):
+        price = (view.get("quote") or {}).get("final_price_vnd")
+        if price is None:
+            for quote in (state.get("call_brief") or {}).get("products_advised") or []:
+                if isinstance(quote, dict) and isinstance(quote.get("price_quoted_vnd"), int):
+                    price = quote["price_quoted_vnd"]
+                    break
+        if price is not None:
+            brief["price_quoted_vnd"] = price
+    brief.setdefault("generated_at", f"{state.get('call_date')}T00:00:00+07:00")
+    brief.setdefault("product_advised", None)
+    brief.setdefault("price_quoted_vnd", None)
+    missing = [key for key in _BRIEF_REQUIRED if brief.get(key) in (None, "", [], {})]
+    return brief, missing
+
+
+def _handoff_already_sent(state) -> bool:
+    """A transfer request already succeeded in this conversation."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    return any(event.get("name") == "handoff_transfer" and event.get("ok")
+               and not (event.get("data") or {}).get("error")
+               for event in tool_events(state))
+
+
+def _update_already_done(state, args) -> bool:
+    """The same change to the same order already succeeded in this conversation.
+
+    Each executed exchange is a new ticket at the backend, and the second one is charged
+    as a second exchange; repeating a completed change is never what the customer asked.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    key = (args.get("order_id"), args.get("action"), args.get("new_variant_sku"))
+    for event in tool_events(state):
+        if event.get("name") == "order_update" and event.get("ok"):
+            # The history keeps the model's own arguments; resolve them the same way.
+            done = assemble_order_update(state, dict(event.get("args") or {}))
+            if (done.get("order_id"), done.get("action"), done.get("new_variant_sku")) == key:
+                return True
+    return False
 
 
 def _order_owned(order_id, record, trust, customer_ref):
@@ -148,85 +328,66 @@ def _same_order_already_resolved(state, call) -> bool:
     return False
 
 
-def _has_genuine_order_consent(state, context) -> bool:
-    """Require a real customer confirmation after the quoted total was read back."""
-    import re
+def _stated_phone(state, context) -> str | None:
+    """The latest phone number the customer said in this session, raw, from the vault."""
+    from ecommerce_callcenter_agent.guardrails.pii import PHONE
 
-    from ecommerce_callcenter_agent.agent.working import is_affirmation, normalise
-    from ecommerce_callcenter_agent.perception.numbers import money_values
-
-    messages = state["messages"]
-    customer_index = max(
-        (index for index, message in enumerate(messages) if message.type == "human"),
-        default=-1)
-    if customer_index < 0:
-        return False
-    customer_message = messages[customer_index]
-    customer_text = normalise(customer_message.content)
-    negative_text = re.sub(r"\b(?:đừng|dừng|dung)\b", "không",
-                           customer_message.content.casefold())
-    consent_words = re.sub(r"[^\w\s]", " ", normalise(negative_text))
-    if re.search(
-        r"\b(?:khong|chua|huy|thoi)\s+"
-        r"(?:(?:muon|can|co|cho|giup)\s+){0,3}"
-        r"(?:len don|chot don|dat hang|tao don|dong y|xac nhan)\b",
-        consent_words,
-    ) or re.search(r"\b(?:huy|hoan)\s+don\b", consent_words):
-        return False
-    if re.search(
-        r"\b(?:do\s+not|don\s+t|dont|not\s+yet|never)\s+(?:place|create|confirm)\b",
-        consent_words,
-    ) or re.search(r"\bcancel(?:\s+the)?\s+order\b", consent_words):
-        return False
-    explicit_order = re.search(
-        r"\b(?:len don|chot don|dat hang|tao don|place(?: the)? order)\b", customer_text)
-    if not explicit_order and not is_affirmation(customer_message.content):
-        return False
-
-    current = state.get("quote_snapshot") or {}
-    approved = context.approved_quote_snapshot
-    if approved:
-        signature = lambda snapshot: json.dumps({
-            "quoted_on": snapshot.get("quoted_on"),
-            "cart_snapshot": snapshot.get("cart_snapshot"),
-            "quotes": snapshot.get("quotes"),
-        }, sort_keys=True, separators=(",", ":"))
-        if signature(current) == signature(approved):
-            current = approved
-    quote_ids = set(current.get("source_tool_call_ids") or [])
-    quote_index = next((
-        index for index, message in enumerate(messages)
-        if message.type == "ai"
-        and any(call.get("id") in quote_ids for call in message.tool_calls)
-    ), -1)
-    if quote_index < 0 or quote_index >= customer_index:
-        return False
-    total = sum(
-        quote["final_price_vnd"] for quote in current.get("quotes") or []
-        if isinstance(quote, dict) and isinstance(quote.get("final_price_vnd"), int)
-    )
-    if total <= 0:
-        return False
-    readback_found = False
-    confirmation_prompt = False
-    for message in messages[quote_index + 1:customer_index]:
-        if message.type != "ai" or not isinstance(message.content, str):
+    vault = context.trust.vault if context.trust else None
+    for message in reversed(state.get("messages") or []):
+        if getattr(message, "type", None) != "human" or not isinstance(message.content, str):
             continue
-        amounts = re.findall(r"\d[\d.,\s]*", message.content)
-        if total in money_values(message.content) or any(
-            "".join(char for char in amount if char.isdigit()) == str(total)
-            for amount in amounts
-        ):
-            readback_found = True
-            if re.search(
-                    r"\b(?:dong y|xac nhan|len don|chot don|dat hang|tao don)\b",
-                    normalise(message.content)):
-                confirmation_prompt = True
-    return readback_found and (bool(explicit_order) or confirmation_prompt)
+        for token in reversed(TOKEN.findall(message.content)):
+            raw = vault.resolve(token, "PHONE") if vault else None
+            if raw:
+                return raw
+        found = PHONE.findall(message.content)
+        if found:
+            return re.sub(r"[ .-]", "", found[-1])
+    return None
+
+
+def _prepare_without_record(state, context, name, args):
+    """A tool call for a caller the CRM has not (yet) matched.
+
+    Writes made on the caller's behalf only need a number to write against: a new order or
+    a callback goes to the phone the customer gave in this call. A transfer to a person is
+    never refused; the brief says who is calling as far as anyone knows. Reading or changing
+    an existing order still needs a matched record (``ORDER_TOOLS``).
+    """
+    status = (state.get("identity") or {}).get("status")
+    # Two CRM customers share this number, or the channel account belongs to someone else:
+    # which person is ordering is the open question, so ask; never pick one.
+    contested = status in {"ambiguous", "conflicting"}
+    caller = (context.trust.identifiers or {}).get("phone") if context.trust else None
+    phone = _stated_phone(state, context) or caller
+    if name == "handoff_transfer":
+        brief = args.get("brief")
+        if isinstance(brief, dict):
+            if {"customer_phone", "customer_name"} & brief.keys():
+                raise ValueError("trusted_argument_requires_context")
+            args["brief"] = {**brief, "customer_phone": phone, "customer_name": None,
+                             "identity_status": state["identity"].get("status") or "unknown"}
+        return args, TrustedContext("handoff for an unmatched caller")
+    if name in WRITE_TOOLS:
+        if contested:
+            raise ValueError("trusted_identity_required")
+        if not phone:
+            raise ValueError("phone_required")
+        args["customer_phone"] = phone
+        return args, TrustedContext("phone stated by the caller in this session")
+    if name in ORDER_TOOLS:
+        raise ValueError("trusted_identity_required")
+    return args, None
+
+
 def _prepare_arguments(state, context, name, args):
     record = _identity_record(state, context)
     if name in PRIVATE_TOOLS and record is None:
-        raise ValueError("trusted_identity_required")
+        args, trusted_context = _prepare_without_record(state, context, name, args)
+        if context.trust is not None:
+            args = _restore_tokens(_drop_unknown_tokens(args, context.trust.vault),
+                                   context.trust.vault)
+        return args, trusted_context
     trusted_context = None
     if record is not None:
         mask_crm(record, context.trust.vault)
@@ -255,7 +416,8 @@ def _prepare_arguments(state, context, name, args):
             args["customer_phone"] = phone
         trusted_context = TrustedContext("resolved CRM identity binding")
     if context.trust is not None:
-        args = _restore_tokens(args, context.trust.vault)
+        args = _restore_tokens(_drop_unknown_tokens(args, context.trust.vault),
+                                   context.trust.vault)
     return args, trusted_context
 
 
@@ -313,6 +475,15 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     for call in chain(message.tool_calls, message.invalid_tool_calls):
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
+        confirmation = args.pop(CONFIRMATION_ARG, None)
+        if name == "order_create":
+            # The host repairs the transaction arguments within the model's product: variant,
+            # quoted unit price and payment come from CheckoutState.
+            args = assemble_order_create(state, args)
+            call = {**call, "args": args}
+        elif name == "order_update":
+            args = assemble_order_update(state, args)
+            call = {**call, "args": args}
         if not execution_allowed(state, context):
             # Deadline or ownership closed the window. It produced no outcome and so was
             # the most invisible refusal of all.
@@ -327,26 +498,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                    "action_guard", decision.code)
             outcomes.append({"id": call["id"], "name": name, "payload": {
                 "ok": False, "error": {"kind": "validation", "code": decision.code,
-                "message": "Lời gọi công cụ bị từ chối; hãy sửa tên hoặc tham số."}}})
+                "message": _guard_feedback(decision.code, state, context)}}})
             continue
-        if name == "order_create" and context.final_continuation:
-            fingerprint = _order_fingerprint(args)
-            if not _has_genuine_order_consent(state, context):
-                refuse(specs[name].business_name, args, "order_consent",
-                       "customer_confirmation_required")
-                outcomes.append({"id": call["id"], "name": name, "payload": {
-                    "ok": False, "error": {"kind": "validation",
-                    "code": "customer_confirmation_required",
-                    "message": "Không có xác nhận thật của khách sau khi đọc lại báo giá."}}})
-                continue
-            if fingerprint in attempted_orders or _same_order_already_resolved(state, call):
-                refuse(specs[name].business_name, args, "order_duplicate",
-                       "order_creation_already_attempted")
-                outcomes.append({"id": call["id"], "name": name, "payload": {
-                    "ok": False, "error": {"kind": "validation",
-                    "code": "order_creation_already_attempted",
-                    "message": "Lời gọi trùng đơn hiện tại bị chặn; hãy kiểm tra trạng thái đơn hiện có."}}})
-                continue
         client = rag if name in rag_specs else commerce
         if name in rag_specs:
             if set(args) != {"query"} or not isinstance(args["query"], str) or not args["query"].strip():
@@ -359,13 +512,25 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             from ecommerce_callcenter_agent.agent.nodes.retrieval import _policy_context, policy_query
             source_query = policy_query(state)
             policy_context = _policy_context(source_query, state)
-            args = {"query": args["query"], "source_query": source_query,
+            from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
+
+            args = {"query": _without_invented_dates(args["query"], source_query),
+                    # Spoken numbers written as digits ("ba mươi tháng chín" -> "30/9"), so
+                    # the server sees the dates the customer actually said.
+                    "source_query": canonical(source_query),
                     "call_date": policy_context.call_date.isoformat(),
                     "scope": policy_context.scope}
             for field in ("order_created_at", "received_at", "requested_at"):
                 value = getattr(policy_context, field)
                 if value is not None:
                     args[field] = value.isoformat()
+        if name in {"pricing_get_quote", "pricing_quote_order", "order_create"} \
+                and not args.get("address"):
+            # The address the customer said in this call: a quote without one is priced for
+            # the default region, and a regional promotion then reads as "not eligible".
+            stated = stated_delivery_address(state)
+            if stated:
+                args["address"] = stated
         trusted_context = None
         if name in PRIVATE_TOOLS or name in {"pricing_get_quote", "pricing_quote_order"}:
             try:
@@ -374,20 +539,93 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 refuse(specs[name].business_name, args, "argument_preparation", str(error))
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation", "code": str(error),
-                    "message": "Không thể thực thi với định danh hoặc dữ liệu hiện tại."}}})
+                    "message": _guard_feedback(str(error), state, context)}}})
+                continue
+        if name == "handoff_transfer" and _handoff_already_sent(state):
+            # 25 of 140 calls sent two or three tickets for one conversation: each a new
+            # queue entry for a person, none of them new information.
+            refuse(specs[name].business_name, args, "handoff_duplicate", "handoff_already_sent")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "handoff_already_sent",
+                "message": _guard_feedback("handoff_already_sent", state, context)}}})
+            continue
+        if name == "handoff_transfer":
+            brief, missing = _complete_brief(state, args.get("brief"))
+            if missing:
+                refuse(specs[name].business_name, args, "handoff_brief", "handoff_brief_incomplete")
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": "handoff_brief_incomplete",
+                    "message": "The brief must state, non-empty: " + ", ".join(missing)
+                               + ". Write them from this conversation and send the transfer again."}}})
+                continue
+            args = {**args, "brief": brief}
+            call = {**call, "args": args}
+        if name == "order_update":
+            # Changing an order is a decision of the customer's, like placing one: a
+            # complaint ("hơi rộng") or a question ("đổi được không?") is not that decision.
+            code = None
+            if not confirmation_in_transcript(state, confirmation):
+                code = "customer_confirmation_required"
+            elif _update_already_done(state, args):
+                code = "order_update_already_done"
+            if code:
+                refuse(specs[name].business_name, args, "order_consent", code)
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": code,
+                    "message": _guard_feedback(code, state, context)}}})
+                continue
+        if name == "order_create":
+            # After identity binding and token restoration: a missing identity or an
+            # unknown token is reported as itself, not as missing consent.
+            fingerprint = _order_fingerprint(args)
+            refusal = order_refusal(state, args, confirmation)
+            if refusal:
+                refuse(specs[name].business_name, args, "order_consent", refusal)
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": refusal,
+                    "message": _guard_feedback(refusal, state, context)}}})
+                continue
+            if fingerprint in attempted_orders or _same_order_already_resolved(state, call):
+                refuse(specs[name].business_name, args, "order_duplicate",
+                       "order_creation_already_attempted")
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation",
+                    "code": "order_creation_already_attempted",
+                    "message": _guard_feedback("order_creation_already_attempted", state, context)}}})
                 continue
         if name in ("inventory_check", "pricing_get_quote", "pricing_quote_order",
                     "order_create", "order_update"):
             args["on"] = state["call_date"]
         remaining = remaining_time(context)
         trace = safe_tool_trace({"name": specs[name].business_name, "args": args}, context)
-        if name == "order_create" and context.final_continuation:
+        if name == "order_create":
             attempted_orders.add(fingerprint)
         # Preserve attempts if the enclosing turn cancels while awaiting MCP.
         context.executed_calls.append(trace)
-        result = await client.call_tool(name, args, timeout=remaining, correlation_id=call["id"],
-                                        trusted_context=trusted_context)
+        if name == "catalog_search":
+            result, args = await search_catalog(client, args, state, timeout=remaining,
+                                                correlation_id=call["id"])
+            trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]
+        else:
+            result = await client.call_tool(name, args, timeout=remaining,
+                                            correlation_id=call["id"],
+                                            trusted_context=trusted_context)
         data = result.data
+        if name in {"pricing_get_quote", "pricing_quote_order"} and result.ok \
+                and isinstance(data, dict) and not data.get("error"):
+            from ecommerce_callcenter_agent.agent.promotions import with_validity
+
+            # When each promotion runs, and what starts later, from the public catalogue.
+            data = with_validity(data, args.get("sku"), args.get("on"))
+            regional = [item.get("promo_code") for item in data.get("ineligible_promos") or []
+                        if isinstance(item, dict) and item.get("reason") == "region"]
+            if regional and not args.get("address"):
+                # Without an address the backend assumes a default region; the promotion is
+                # unknown for this customer, not refused.
+                data = {**data, "region_not_checked": {
+                    "promo_codes": regional,
+                    "note": "Chưa có địa chỉ giao nên chưa xét được KM theo vùng; hỏi địa chỉ "
+                            "nếu khách quan tâm, không kết luận là không áp dụng."}}
         if (name in PRIVATE_TOOLS or name == "pricing_quote_order") and result.ok:
             data = mask_crm(data, context.trust.vault)
             if name == "order_create" and isinstance(data, dict):

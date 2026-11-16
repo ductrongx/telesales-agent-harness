@@ -127,9 +127,14 @@ def _date_for(spec: dict[str, Any], previous: date | None) -> date:
 
 
 def _turns_for(spec: dict[str, Any]) -> tuple[tuple[str, ...], str]:
-    asr = spec.get("customer_turns_asr")
-    if asr:
-        return tuple(asr), _mode(spec.get("input_mode"), "asr_transcript")
+    # Presence is the contract: an explicitly supplied ASR transcript is the customer
+    # input even if the clean turns are also present.
+    if "customer_turns_asr" in spec:
+        turns = spec["customer_turns_asr"]
+        if (not isinstance(turns, list) or not turns
+                or any(not isinstance(turn, str) or not turn.strip() for turn in turns)):
+            raise ValueError("customer_turns_asr must contain nonblank transcript turns")
+        return tuple(turns), _mode(spec.get("input_mode"), "asr_transcript")
     return tuple(spec.get("customer_turns") or ()), _mode(spec.get("input_mode"), "clean")
 
 
@@ -150,17 +155,25 @@ def _mode(declared: str | None, fallback: str) -> str:
 def _identifiers_for(scenario: dict[str, Any], spec: dict[str, Any]) -> dict[str, str]:
     """What the host knows about the caller before the conversation starts.
 
-    A hotline call arrives with the number. A chat arrives with the channel account, and the
-    phone is something the customer may volunteer mid-conversation — so it is deliberately not
-    supplied for chat channels, because handing it over would skip the cross-channel
-    identification the scenario exists to test.
+    A hotline call arrives with the number. A chat that names its channel account
+    (``channel_identity``) arrives with that account only; the phone is something the customer
+    may volunteer mid-conversation, and resolving the account is the cross-channel
+    identification the scenario tests.
+
+    A chat that names no account is a messaging account the scenario does not model (a real
+    Zalo OA / Fanpage message always comes from one). The only identifier the scenario gives
+    for that customer is ``customer_phone``, so the host receives it as the phone linked to
+    that account. Without it such a chat could never place the order its ``success_if``
+    asks for, whatever the agent did.
     """
     channel = spec.get("channel") or "hotline"
     kind = _IDENTITY_KINDS.get(channel, "phone")
     if kind == "phone":
         return {"phone": scenario["customer_phone"]}
     identity = spec.get("channel_identity")
-    return {kind: identity} if identity else {}
+    if identity:
+        return {kind: identity}
+    return {"phone": scenario["customer_phone"]} if scenario.get("customer_phone") else {}
 
 
 def seed_history(plan: ScenarioPlan) -> Iterator[tuple[str, dict[str, Any]]]:

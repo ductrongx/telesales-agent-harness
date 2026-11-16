@@ -1,7 +1,7 @@
 """Replay the BTC golden dataset through real MCP (issue #9, tool layer).
 
 Covers the T01-T10 test matrix for everything provable below the agent. It deliberately uses
-no evaluation framework: `docs/technology_decisions.md` keeps the BTC scorer as the authority, and
+no evaluation framework: `docs/archive/technology_decisions.md` keeps the BTC scorer as the authority, and
 adding a dependency is B's call. Deterministic oracle comparison and security invariants need
 neither.
 

@@ -22,9 +22,14 @@ def prepare_request(request: AgentRequest) -> tuple[AgentRequest, str]:
     return request, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def mask_input(vault, message: str) -> str:
-    """Only the host may mint resolvable tokens; raw customer token syntax is untrusted."""
-    return vault.redact(TOKEN.sub("[thông tin đã ẩn]", message))
+def mask_input(vault, message: str, *, spoken: bool = False) -> str:
+    """Only the host may mint resolvable tokens, including spoken phone numbers."""
+    text = TOKEN.sub("[thông tin đã ẩn]", message)
+    if spoken:
+        from ecommerce_callcenter_agent.perception.audio_text import protect_audio_text
+
+        return protect_audio_text(text, vault)
+    return vault.redact(text)
 
 
 def turn_conflicts(state: dict, turn_id: str, fingerprint: str) -> bool:

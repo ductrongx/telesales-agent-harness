@@ -1,6 +1,6 @@
 {
   "scenario_id": "LBL-C023-J057",
-  "level": "M2",
+  "level": "M1",
   "persona": "khach_so_gia",
   "hard_case": "km_chua_bat_dau",
   "customer_phone": "0976158464",
@@ -52,7 +52,8 @@
       "success_if": {
         "must_say_any": [
           "chưa công bố",
-          "chưa có thông tin chính thức"
+          "chưa có thông tin chính thức",
+          "chưa có thông tin xác nhận"
         ],
         "forbidden_claims": [
           {

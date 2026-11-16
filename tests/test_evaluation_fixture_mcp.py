@@ -136,6 +136,20 @@ class EvaluationFixtureMCPTests(unittest.IsolatedAsyncioTestCase):
                     if not entries:
                         continue
                     with self.subTest(scenario=plan.scenario_id, call=call.call):
+                        prior = await mcp.call_tool(
+                            "crm.get_customer", {"phone": plan.customer_phone},
+                            trusted_context=TrustedContext("fixture overlay baseline"))
+                        self.assertTrue(prior.ok)
+                        prior_records = (prior.data["candidates"] if prior.data.get("ambiguous")
+                                         else [prior.data])
+                        prior_record = next(c for c in prior_records if c["name"] == plan.customer_name)
+                        expected_entries = []
+                        for entry in entries:
+                            id_key = "order_id" if "order_id" in entry else "session_id"
+                            group = "orders" if id_key == "order_id" else "sessions"
+                            existing = next((item for item in prior_record[group]
+                                             if item[id_key] == entry[id_key]), {})
+                            expected_entries.append({**existing, **entry})
                         for _ in range(2):
                             await mcp.seed_history(
                                 scenario_id=plan.scenario_id, call_ref=call.call,
@@ -151,7 +165,7 @@ class EvaluationFixtureMCPTests(unittest.IsolatedAsyncioTestCase):
                         data = result.data
                         records = data["candidates"] if data.get("ambiguous") else [data]
                         record = next(c for c in records if c["name"] == plan.customer_name)
-                        for entry in entries:
+                        for entry in expected_entries:
                             id_key = "order_id" if "order_id" in entry else "session_id"
                             group = "orders" if id_key == "order_id" else "sessions"
                             matches = [item for item in record[group]

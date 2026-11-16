@@ -107,6 +107,8 @@ def check_order_quote(call: dict, state: AgentState) -> GuardDecision:
             return reject("invalid_arguments", "line_fields_invalid")
         quantity += qty
         submitted[(sku, price)] += qty
+    if quantity >= 2:
+        return _check_against_order_quotes(state, submitted, quantity, observed, allow, reject)
     from ecommerce_callcenter_agent.agent.working import quote_status
     status, status_reason = quote_status(state)
     snapshot = state.get("quote_snapshot") or {}
@@ -160,6 +162,47 @@ def check_order_quote(call: dict, state: AgentState) -> GuardDecision:
             for (sku, price), qty in sorted(expected.items())]
         return reject("quote_price_mismatch", "unit_price_mismatch")
     return allow()
+
+def _check_against_order_quotes(state, submitted: Counter, quantity: int, observed: dict,
+                                allow, reject) -> GuardDecision:
+    """A multi-unit order, checked against the order quote the tool returned in this call.
+
+    Evidence is read from the conversation itself -- the paired ``pricing_quote_order``
+    results -- not from a derived cart/quote snapshot, which drifts from them when the
+    cart is rebuilt between turns and then refuses an order the customer agreed to at the
+    quoted prices. Every submitted unit (SKU, price) must be a unit of one such quote.
+    Single-unit orders keep the snapshot path below.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    observed["submitted_quantity"] = quantity
+    quoted_any = False
+    last_expected: Counter | None = None
+    for event in reversed(tool_events(state)):
+        if event.get("name") != "pricing_quote_order" or not event.get("ok"):
+            continue
+        quoted_any = True
+        units = (event.get("data") or {}).get("units")
+        if not isinstance(units, list):
+            continue
+        expected: Counter = Counter(
+            (unit["sku"], unit["final_price_vnd"]) for unit in units
+            if isinstance(unit, dict) and isinstance(unit.get("sku"), str)
+            and isinstance(unit.get("final_price_vnd"), int)
+            and not isinstance(unit.get("final_price_vnd"), bool))
+        if expected == submitted:
+            return allow()
+        last_expected = last_expected or expected
+    if not quoted_any:
+        return reject("order_level_quote_required", "no_order_level_quote_in_call")
+    observed["priced_submitted"] = [
+        {"sku": sku, "price_vnd": price, "qty": qty}
+        for (sku, price), qty in sorted(submitted.items())]
+    observed["priced_quoted"] = [
+        {"sku": sku, "price_vnd": price, "qty": qty}
+        for (sku, price), qty in sorted((last_expected or Counter()).items())]
+    return reject("quote_price_mismatch", "unit_price_mismatch")
+
 
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
     return (context is not None and state["owner"] == "agent" and

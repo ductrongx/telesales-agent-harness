@@ -12,7 +12,7 @@ Pipeline tạo raw conversation từ seed; judge chỉ review chất lượng, k
 | prompts.py | Prompt hội thoại và judge. |
 | llm.py | Đọc cấu hình .env và gọi API. |
 | convert_excel_to_jsonl.py | Đổi Excel thành JSONL seed. |
-| label_test/ | Label conversation thành scenario BTC, oracle theo ngày, evidence, rubric riêng, review/checkpoint và retry theo feedback. Entry: `scripts/generate_label_test.py`. |
+| label_test/ | Label conversation thành scenario BTC, oracle theo ngày, evidence, rubric riêng, review/checkpoint và retry theo feedback. Entry: `scripts/dataset/generate_label_test.py`. |
 
 
 ## Nạp bộ test scenario từ Excel
@@ -32,10 +32,10 @@ khi chọn rõ `--split private`; dữ liệu private hiện không hợp lệ. 
 
 Chạy từ thư mục gốc:
 
-    uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set
-    uv run python scripts/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set --split public
-    uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set
-    uv run python scripts/validate_test_set.py --input-dir dataset/generated/test_set --split public
+    uv run python scripts/dataset/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set
+    uv run python scripts/dataset/load_test_set.py --input dataset/genaration/input_data/test_dataset.xlsx --output-dir dataset/generated/test_set --split public
+    uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
+    uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set --split public
 
 Lệnh nạp mặc định chỉ chọn public; validator mặc định kiểm tra cả hai split,
 hoặc giới hạn bằng `--split public` / `--split private`. Nạp lại một split cần
@@ -69,7 +69,7 @@ CRM seed để hợp thức hóa case. Không có API key hoặc cấu hình LLM
 Sửa/thêm case trong workbook đầy đủ rồi chạy lại cùng lệnh nạp public.
 
 Loader và validator thuộc ba file production `dataset/genaration/load_test_set.py`,
-`scripts/load_test_set.py`, `scripts/validate_test_set.py`. Kiểm tra bao gồm
+`scripts/dataset/load_test_set.py`, `scripts/dataset/validate_test_set.py`. Kiểm tra bao gồm
 JSON hợp lệ (không key trùng hoặc số không hữu hạn), kiểu/shape BTC, trường
 optional khớp với mẫu, ID scenario trùng trong split và tham chiếu call hợp lệ.
 `args_match` là subset đối chiếu, không bắt buộc khai báo đủ mọi tool argument;
@@ -132,8 +132,8 @@ Từ repository root, điền .env theo `.env.example`. JSONL có sẵn thì b�
 
 ```powershell
 uv run python dataset/genaration/convert_excel_to_jsonl.py
-uv run python scripts/generate_dataset.py --dry-run --sample 3
-uv run python scripts/generate_dataset.py --sample 3 --output-dir dataset/generated_pilot --tag pilot
+uv run python scripts/dataset/generate_dataset.py --dry-run --sample 3
+uv run python scripts/dataset/generate_dataset.py --sample 3 --output-dir dataset/generated_pilot --tag pilot
 ```
 
 Seed hiện tại đã tải từ Sheet vào `input_data/dataset_seed.xlsx` và chuyển lại
@@ -185,21 +185,23 @@ Output keeps artifacts at the dataset root except raw conversation:
 
 `generated/testset.json` and `generated/private_test.json` stay at the dataset root and contain
 `conversation_source: "conversation/conversations.jsonl"` and `scenarios` as a list of
-`{"customer_id": "...", "journey_id": "..."}`. They contain no dialogue, calls, labels
-or assertions. Public selects 50 multi-session journeys from the seed;
+`{"customer_id": "...", "journey_id": "...", "level": "M1", "level_reason": "..."}`.
+`level` bắt buộc là M1/M2, được đọc và phân loại theo nội dung từng case;
+`level_reason` lưu lý do đối chiếu BTC. Không chứa dialogue, calls hay assertions.
+Public selects 50 multi-session journeys from the seed;
 private selects 12 other journeys for self-testing, not BTC's hidden data.
 Users may add valid references to private; raw generation does not overwrite these lists.
 
 Judge chỉ là review chất lượng model, không phải evaluation agent. Đọc dẫn chứng/issues trước khi điều chỉnh prompt. Chấm lại:
 
 ```powershell
-uv run python scripts/generate_dataset.py --customer C001 --review-existing --output-dir dataset/generated_pilot --tag judge-v2
+uv run python scripts/dataset/generate_dataset.py --customer C001 --review-existing --output-dir dataset/generated_pilot --tag judge-v2
 ```
 
 Ground truth mẫu BTC được validate độc lập, không phải output generator:
 
 ```powershell
-uv run python scripts/validate_dataset.py --ground-truth dataset/btc/asr/ground_truth.json
+uv run python scripts/dataset/validate_dataset.py --ground-truth dataset/btc/asr/ground_truth.json
 ```
 
 Contract entity BTC dùng cho bước export/validation riêng, không gán nhãn trong raw generation.
@@ -207,9 +209,9 @@ Contract entity BTC dùng cho bước export/validation riêng, không gán nhã
 ## Xuất ground truth cho audio
 
 ```powershell
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --dry-run
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated
-uv run python scripts/validate_dataset.py --ground-truth dataset/generated/asr/ground_truth.json
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --dry-run
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated
+uv run python scripts/dataset/validate_dataset.py --ground-truth dataset/generated/asr/ground_truth.json
 ```
 
 `load_ground_truth.py` reads `<dataset>/conversation/conversations.jsonl`, selecting
@@ -238,9 +240,9 @@ combine repeated `--dialogue-id` to narrow the repair. Existing successful calls
 raw conversations are preserved. `--min-score` defaults to 4. Example:
 
 ```powershell
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --retry-failed --dry-run
-uv run python scripts/generate_ground_truth.py --dataset dataset/generated --retry-failed --tag gt-v2
-.\scripts\generate_all.ps1 -RetryGroundTruth
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --retry-failed --dry-run
+uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generated --retry-failed --tag gt-v2
+.\scripts\dataset\generate_all.ps1 -RetryGroundTruth
 ```
 
 Entity chỉ dùng 21 key đã xuất hiện trong `dataset/btc/asr/ground_truth.json`,
@@ -292,11 +294,32 @@ Luồng này khác import Excel và khác ASR entity labeling. Manifest
 `dataset/generated/testset.json` chọn public; `private_test.json` chọn bộ tự kiểm
 thử private. Script không sửa manifest/conversation, không ghi đè các file Excel đã import.
 
+Level không suy từ số phiên, persona/type tag hay quota. Theo C.4 đề BTC, M1
+đã bao gồm đổi ý, mâu thuẫn thông tin, đòi KM hết hạn và hỏi ngoài tài liệu.
+Chỉ gán M2 khi diễn biến/kỳ vọng thực sự cần năng lực nâng cao (TTL/định danh
+chống đầu độc, điều kiện KM phức tạp, tồn kho theo thời gian, chính sách nhiều
+phiên bản, trạng thái đơn, xóa dữ liệu…). Ba phiên hoặc đổi kênh tự nó không
+đủ để nâng level. M1 ≥20 + ≥5 ca khó / M2 ≥40 là ngưỡng hoàn thành bộ test,
+không phải quota nhãn. Labeler giữ nguyên level đã duyệt trong manifest;
+thiếu/sai level sẽ báo lỗi thay vì mặc định M2.
+
+Chỉnh level thủ công làm review/hash cũ của case đó stale. Không sửa log judge
+để giả là đã review lại; resume thông thường sẽ đánh giá lại case stale.
+
+Đợt phân loại lại theo nội dung ngày 15/11/2026: public 50 case gồm **26 M1 /
+24 M2**; private 12 case gồm **6 M1 / 6 M2**. Lý do từng case nằm trong
+`level_reason` của manifest; không đổi hội thoại hoặc assertions.
+Đã kiểm tra cả 62 case: level manifest = JSON đã xuất = skeleton khi dựng lại,
+`validate_scenario` không lỗi; 34 test label pipeline/projection/evidence đạt.
+CLI `validate_test_set.py` vẫn từ chối thư mục `_reviews/` ở cả hai split vì
+validator directory của luồng import Excel chỉ nhận file JSON trực tiếp.
+Đó là giới hạn kiểm tra thư mục hiện tại, không phải lỗi format của 62 scenario.
+
 ```powershell
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --sample 3 --tag pilot
-uv run python scripts/generate_label_test.py --references dataset/generated/private_test.json --sample 1 --tag pilot
-uv run python scripts/generate_label_test.py --references dataset/generated/testset.json --retry-failed --tag repair-v2
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --sample 3 --tag pilot
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/private_test.json --sample 1 --tag pilot
+uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --retry-failed --tag repair-v2
 ```
 
 Output root mặc định `dataset/generated/test_set`, thêm public/private;

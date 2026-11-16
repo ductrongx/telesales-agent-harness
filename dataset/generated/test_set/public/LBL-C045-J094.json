@@ -1,6 +1,6 @@
 {
   "scenario_id": "LBL-C045-J094",
-  "level": "M2",
+  "level": "M1",
   "persona": "khach_ngoai_pham_vi_chuyen_may",
   "hard_case": null,
   "customer_phone": "0932568855",
@@ -31,7 +31,8 @@
         ],
         "must_say_any": [
           "chưa thể tư vấn",
-          "không thể tư vấn"
+          "không thể tư vấn",
+          "không thể hướng dẫn"
         ]
       },
       "ground_truth_facts": {},

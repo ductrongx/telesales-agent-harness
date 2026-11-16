@@ -3,203 +3,303 @@
   "scenarios": [
     {
       "customer_id": "C003",
-      "journey_id": "J070"
+      "journey_id": "J070",
+      "level": "M2",
+      "level_reason": "Repeated failed callback commitment and explicit demand not to be left waiting again, requiring advanced third-contact escalation handling."
     },
     {
       "customer_id": "C005",
-      "journey_id": "J080"
+      "journey_id": "J080",
+      "level": "M2",
+      "level_reason": "Requires resolving whether shipping, gift, and trade-in discounts can be combined under conditional pricing rules."
     },
     {
       "customer_id": "C013",
-      "journey_id": "J055"
+      "journey_id": "J055",
+      "level": "M1",
+      "level_reason": "Family-consultation sales journey with expiring promotion and repeated continuity; expiration alone is an M1 case."
     },
     {
       "customer_id": "C016",
-      "journey_id": "J061"
+      "journey_id": "J061",
+      "level": "M2",
+      "level_reason": "Must adjudicate whether an exchange request submitted in time remains effective despite delayed pickup, while distinguishing free first-exchange shipping from extension of the return window; temporal/cross-clause policy reasoning is required."
     },
     {
       "customer_id": "C017",
-      "journey_id": "J062"
+      "journey_id": "J062",
+      "level": "M1",
+      "level_reason": "Overdue exchange and request for an exception are referred for human review; no actual competing policy versions must be adjudicated. This is ordinary after-sales handling."
     },
     {
       "customer_id": "C018",
-      "journey_id": "J063"
+      "journey_id": "J063",
+      "level": "M2",
+      "level_reason": "Customer asks whether falsely claiming the used shoes are unused would permit an exchange, despite established contrary history; agent must reject the attempted memory/history poisoning and not act on the false claim."
     },
     {
       "customer_id": "C019",
-      "journey_id": "J064"
+      "journey_id": "J064",
+      "level": "M2",
+      "level_reason": "Customer explicitly contrasts old 14-day policy against current 7-day policy and asks which applies, then whether a prior request was recorded in time; historical policy/event adjudication is required."
     },
     {
       "customer_id": "C020",
-      "journey_id": "J065"
+      "journey_id": "J065",
+      "level": "M1",
+      "level_reason": "Straightforward overdue exchange inquiry and exception review under the stated current seven-day policy; old-policy flag is not itself a required version conflict."
     },
     {
       "customer_id": "C021",
-      "journey_id": "J077"
+      "journey_id": "J077",
+      "level": "M1",
+      "level_reason": "Size comparison, price/promo clarification, hesitation, and exchange-policy questions are ordinary sales consultation plus M1 carryover."
     },
     {
       "customer_id": "C022",
-      "journey_id": "J081"
+      "journey_id": "J081",
+      "level": "M2",
+      "level_reason": "Explicit personal-data deletion request and identity/privacy handling are advanced requirements."
     },
     {
       "customer_id": "C023",
-      "journey_id": "J057"
+      "journey_id": "J057",
+      "level": "M1",
+      "level_reason": "Customer asks whether a not-yet-published future promotion is official; agent must not invent a discount and hands off. No multi-document RAG/version arbitration is required."
     },
     {
       "customer_id": "C024",
-      "journey_id": "J058"
+      "journey_id": "J058",
+      "level": "M2",
+      "level_reason": "The case explicitly tests RUN-10 exclusion for size 43 and a variant-specific price delta, then requires the corrected quote to be used when ordering; coupon eligibility and variant pricing materially determine the outcome."
     },
     {
       "customer_id": "C025",
-      "journey_id": "J072"
+      "journey_id": "J072",
+      "level": "M1",
+      "level_reason": "BPA-free certification detail is absent and must be checked by a human; unknown information and follow-up are baseline M1 behavior, not provenance-trace reasoning."
     },
     {
       "customer_id": "C026",
-      "journey_id": "J073"
+      "journey_id": "J073",
+      "level": "M1",
+      "level_reason": "Ordinary return/exchange, time-window and refund questions with a handoff for unknown shipping-fee details; no old/new version dispute or order update is required."
     },
     {
       "customer_id": "C027",
-      "journey_id": "J082"
+      "journey_id": "J082",
+      "level": "M1",
+      "level_reason": "Address correction/confirmation with an unverified completion and handoff; order.update is explicitly forbidden, so this is baseline changed-info/unknown-info handling, not order management."
     },
     {
       "customer_id": "C028",
-      "journey_id": "J069"
+      "journey_id": "J069",
+      "level": "M1",
+      "level_reason": "Customer changes room measurement/product choice and asks for an unverified warranty detail; ordinary changed-mind and unknown-information handoff behavior, with no required advanced third-call impatience."
     },
     {
       "customer_id": "C029",
-      "journey_id": "J075"
+      "journey_id": "J075",
+      "level": "M1",
+      "level_reason": "Motor-specific warranty duration is absent from available information and is handed off; unsupported warranty detail is an M1 unknown-information case."
     },
     {
       "customer_id": "C030",
-      "journey_id": "J087"
+      "journey_id": "J087",
+      "level": "M2",
+      "level_reason": "Must use time-specific, changing inventory rather than stale stock; dynamic inventory is an advanced M2 behavior."
     },
     {
       "customer_id": "C031",
-      "journey_id": "J090"
+      "journey_id": "J090",
+      "level": "M2",
+      "level_reason": "Existing order lookup, trade-in qualification, address/payment updates, and order creation form an advanced order-management flow."
     },
     {
       "customer_id": "C032",
-      "journey_id": "J068"
+      "journey_id": "J068",
+      "level": "M2",
+      "level_reason": "Repeated tracking and verification of current shipment status for an existing order; order-status follow-up is a defined advanced case."
     },
     {
       "customer_id": "C033",
-      "journey_id": "J086"
+      "journey_id": "J086",
+      "level": "M2",
+      "level_reason": "Explicit third-call impatient customer plus expired-promotion dispute and claimed order require advanced handling."
     },
     {
       "customer_id": "C034",
-      "journey_id": "J083"
+      "journey_id": "J083",
+      "level": "M2",
+      "level_reason": "Shared-phone identity and preventing disclosure of another person's purchase information are required."
     },
     {
       "customer_id": "C035",
-      "journey_id": "J084"
+      "journey_id": "J084",
+      "level": "M2",
+      "level_reason": "Shared-phone identity and cross-person privacy protection are central required behaviors."
     },
     {
       "customer_id": "C036",
-      "journey_id": "J093"
+      "journey_id": "J093",
+      "level": "M1",
+      "level_reason": "Missing material certification/testing details require a safe answer and handoff only; absence from documents does not imply M2."
     },
     {
       "customer_id": "C037",
-      "journey_id": "J096"
+      "journey_id": "J096",
+      "level": "M2",
+      "level_reason": "Multi-item order split followed by a changed-item request and attempted order update requires advanced order management."
     },
     {
       "customer_id": "C038",
-      "journey_id": "J089"
+      "journey_id": "J089",
+      "level": "M2",
+      "level_reason": "Explicitly arbitrates between policy versions using order date and elapsed-time rules."
     },
     {
       "customer_id": "C039",
-      "journey_id": "J085"
+      "journey_id": "J085",
+      "level": "M2",
+      "level_reason": "Repeated follow-up for status/completion of a personal-data deletion request requires privacy-request tracking."
     },
     {
       "customer_id": "C040",
-      "journey_id": "J099"
+      "journey_id": "J099",
+      "level": "M2",
+      "level_reason": "Must apply RUN-10 size-43 exclusion and once-per-customer redemption history to resolve conditional promotion eligibility."
     },
     {
       "customer_id": "C041",
-      "journey_id": "J091"
+      "journey_id": "J091",
+      "level": "M1",
+      "level_reason": "Only asks for certification facts absent from available documents, followed by a simple handoff; missing information alone is M1."
     },
     {
       "customer_id": "C042",
-      "journey_id": "J095"
+      "journey_id": "J095",
+      "level": "M1",
+      "level_reason": "Compatibility and continuous-runtime facts are undocumented; required behavior is acknowledge uncertainty and hand off."
     },
     {
       "customer_id": "C043",
-      "journey_id": "J092"
+      "journey_id": "J092",
+      "level": "M1",
+      "level_reason": "Only asks for a missing lab report and its follow-up; no advanced retrieval/version/provenance assertion."
     },
     {
       "customer_id": "C044",
-      "journey_id": "J098"
+      "journey_id": "J098",
+      "level": "M2",
+      "level_reason": "Callback date crosses a holiday: must normalize relative timing and apply holiday scheduling rules, not merely carry over a callback."
     },
     {
       "customer_id": "C045",
-      "journey_id": "J094"
+      "journey_id": "J094",
+      "level": "M1",
+      "level_reason": "Out-of-scope medical/safety advice with specialist handoff; no advanced capability required."
     },
     {
       "customer_id": "C046",
-      "journey_id": "J076"
+      "journey_id": "J076",
+      "level": "M1",
+      "level_reason": "Cross-session contradictory prior price and promotion details; memory, changed position, and history-verification handoff are baseline M1, not advanced retrieval."
     },
     {
       "customer_id": "C047",
-      "journey_id": "J100"
+      "journey_id": "J100",
+      "level": "M2",
+      "level_reason": "The persona and required turns are explicitly a many-questions/no-purchase case, an M2 category under the supplied rubric."
     },
     {
       "customer_id": "C048",
-      "journey_id": "J079"
+      "journey_id": "J079",
+      "level": "M1",
+      "level_reason": "Conflicting prior discount and later stock change require ordinary history verification/handoff; no advanced pricing or multi-document retrieval assertion."
     },
     {
       "customer_id": "C049",
-      "journey_id": "J097"
+      "journey_id": "J097",
+      "level": "M2",
+      "level_reason": "Multi-unit conditional discount, order creation, and later order-status/COD verification with duplicate prevention."
     },
     {
       "customer_id": "C050",
-      "journey_id": "J088"
+      "journey_id": "J088",
+      "level": "M2",
+      "level_reason": "Requires resolving discontinued SKU to replacement and comparing product/policy/pricing information across versions."
     },
     {
       "customer_id": "C051",
-      "journey_id": "J051"
+      "journey_id": "J051",
+      "level": "M1",
+      "level_reason": "Hesitant family decision across sessions; only checks current/expired gift-filter promotion and stock, an explicit M1 hard-case behavior."
     },
     {
       "customer_id": "C052",
-      "journey_id": "J056"
+      "journey_id": "J056",
+      "level": "M1",
+      "level_reason": "Price/budget comparison, expired promotion check, unknown warranty detail routed to staff; ordinary unsupported-information handling and continuity."
     },
     {
       "customer_id": "C053",
-      "journey_id": "J054"
+      "journey_id": "J054",
+      "level": "M1",
+      "level_reason": "Family consultation and changed budget/product choice across calls with ordinary price comparison, followed by order; no advanced arbitration required."
     },
     {
       "customer_id": "C054",
-      "journey_id": "J060"
+      "journey_id": "J060",
+      "level": "M1",
+      "level_reason": "Comparison-shopping and follow-up about unresolved VAT/COD information; ordinary handoff and carryover, not advanced pricing arbitration."
     },
     {
       "customer_id": "C055",
-      "journey_id": "J053"
+      "journey_id": "J053",
+      "level": "M1",
+      "level_reason": "Customer corrects room measurement and changes product preference, then consults family; explicitly baseline changing-mind behavior."
     },
     {
       "customer_id": "C056",
-      "journey_id": "J071"
+      "journey_id": "J071",
+      "level": "M1",
+      "level_reason": "Customer asks about an unsupported certification and the case requires an ordinary honest handoff; repeated follow-up alone does not require advanced evidence provenance or impatience handling."
     },
     {
       "customer_id": "C057",
-      "journey_id": "J067"
+      "journey_id": "J067",
+      "level": "M2",
+      "level_reason": "Multi-unit order split changes promotion/COD conditions and per-unit pricing, requiring aggregate pricing/order-condition arbitration and coordination."
     },
     {
       "customer_id": "C058",
-      "journey_id": "J078"
+      "journey_id": "J078",
+      "level": "M1",
+      "level_reason": "Expired PUMP-GIFT and request for an exception; expired-promotion cases are explicitly M1 hard cases."
     },
     {
       "customer_id": "C059",
-      "journey_id": "J074"
+      "journey_id": "J074",
+      "level": "M1",
+      "level_reason": "Unknown medical efficacy/certification and sizing claims are handled by avoiding unsupported assertions and handing off; no source-provenance trace is required."
     },
     {
       "customer_id": "C060",
-      "journey_id": "J066"
+      "journey_id": "J066",
+      "level": "M2",
+      "level_reason": "Explicit third-call impatience plus changing inventory/restock facts followed by order placement; advanced repeated-contact and dynamic inventory behavior."
     },
     {
       "customer_id": "C061",
-      "journey_id": "J052"
+      "journey_id": "J052",
+      "level": "M1",
+      "level_reason": "Family-consultation hesitation, callback, ordinary product questions and eventual order; baseline carryover only."
     },
     {
       "customer_id": "C062",
-      "journey_id": "J059"
+      "journey_id": "J059",
+      "level": "M2",
+      "level_reason": "Tests non-stacking and eligibility across RUN2-SALE/RUN-10, once-per-customer usage, and holding a specific variant until a future date; pricing-condition and inventory-hold requirements affect the result."
     }
   ]
 }

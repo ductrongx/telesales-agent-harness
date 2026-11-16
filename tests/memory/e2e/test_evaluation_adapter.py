@@ -144,6 +144,13 @@ class ScenarioPlanTests(unittest.TestCase):
         # The scenario says "asr"; the trace schema only accepts "asr_transcript".
         self.assertEqual(plan.calls[0].input_mode, "asr_transcript")
 
+    def test_invalid_asr_input_is_rejected_instead_of_using_clean_answers(self):
+        for transcript in ([], None, "", [""]):
+            with self.subTest(transcript=transcript), self.assertRaises(ValueError):
+                plan_for({"scenario_id": "S", "customer_phone": PHONE, "calls": {
+                    "call_1": {"channel": "hotline", "customer_turns": ["clean answer"],
+                               "customer_turns_asr": transcript}}})
+
     def test_the_declared_mode_is_normalised_to_what_the_trace_accepts(self):
         """A faithful copy of the scenario's spelling would invalidate every row."""
         from ecommerce_callcenter_agent.evaluation.scenarios import INPUT_MODES

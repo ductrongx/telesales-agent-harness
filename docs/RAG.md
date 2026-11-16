@@ -16,7 +16,7 @@ Có thể chạy ngắn gọn `.\scripts\setup_offline_rag_models.ps1`; hai tên
 4. Chạy một câu tìm kiếm để kiểm tra. Nếu đã cài Jina bằng ZIP, dùng lệnh offline:
 
 ```powershell
-.\scripts\search_offline_rag.ps1 -Model jina-v3 -Query "Điều kiện đổi trả là gì?" -Mode hybrid
+.\scripts\dev\search_offline_rag.ps1 -Model jina-v3 -Query "Điều kiện đổi trả là gì?" -Mode hybrid
 ```
 
 Nếu Jina được tải từ Hugging Face, dùng lệnh sau (để mạng hoạt động trong lượt đầu):
@@ -24,7 +24,7 @@ Nếu Jina được tải từ Hugging Face, dùng lệnh sau (để mạng ho�
 ```powershell
 $env:HF_HUB_OFFLINE = "0"
 $env:TRANSFORMERS_OFFLINE = "0"
-.\.venv-rag-cpu\Scripts\python.exe -X utf8 scripts\search_rag.py "Điều kiện đổi trả là gì?" --model jina-v3 --mode hybrid
+.\.venv-rag-cpu\Scripts\python.exe -X utf8 scripts\dev\search_rag.py "Điều kiện đổi trả là gì?" --model jina-v3 --mode hybrid
 ```
 
 Đổi `jina-v3` thành `bge-m3` trong lệnh search để kiểm tra BGE-M3. Setup tạo `.venv-rag-cpu` với PyTorch CPU. Model cài từ ZIP nằm dưới `data/rag/models-offline/` và có passage cache đã đóng gói; model tải từ Hugging Face nằm trong `data/rag/models/` và tạo passage cache theo nhu cầu. Lần setup đầu tiên có thể cần Internet để `uv` cài Python/dependencies. Chỉ đường ZIP đã được smoke với HF cache sạch và mạng bị chặn; đường Hugging Face chưa có xác minh offline tương đương.
@@ -76,7 +76,7 @@ API từ `main` cũng mở commerce MCP và policy RAG MCP trong cùng lifespan.
 
 ## Xuất labels và results RAG bằng một lệnh
 
-Sau khi môi trường dự án đã cài extra RAG (`uv sync --locked --extra rag-e5`), activate `.venv` rồi chạy tại thư mục gốc:
+Sau khi `uv sync` (PyTorch CPU và encoder đã là dependency mặc định), activate `.venv` rồi chạy tại thư mục gốc:
 
 ```powershell
 python -X utf8 scripts/run_rag_eval.py
@@ -169,7 +169,7 @@ Cùng 99 policy chunks, 60 câu hỏi BTC, scorer gốc, `call_date=2026-10-15`,
 | Jina Dense | 24/25 | 12/12 | 6/6 | 4/4 | 6/8 | 5/5 | 0/47 |
 | **Jina Hybrid** | **25/25** | **12/12** | **6/6** | **4/4** | 6/8 | 5/5 | 0/47 |
 
-Jina Hybrid được chọn vì đồng hạng Recall@5 cao nhất và đạt multi-hop full@5 cao nhất. BGE Hybrid có p95 thấp hơn nhưng multi-hop full@5 chỉ 8/12. Đây là BTC development set, không phải held-out validation; kết quả retrieval không chứng minh chất lượng câu trả lời của agent. Kết quả gốc local còn ở `data/rag/evaluations/full-2026-11-07/` (ignored); scorer gốc vẫn ở `dataset/btc/eval/reference_eval.py`.
+Jina Hybrid được chọn vì đồng hạng Recall@5 cao nhất và đạt multi-hop full@5 cao nhất. BGE Hybrid có p95 thấp hơn nhưng multi-hop full@5 chỉ 8/12. Đây là BTC development set, không phải held-out validation; kết quả retrieval không chứng minh chất lượng câu trả lời của agent. Kết quả gốc local còn ở `data/rag/evaluations/full-2026-11-07/` (ignored); scorer gốc vẫn ở `evals/reference_eval.py`.
 
 ## File cần giữ
 
@@ -177,5 +177,5 @@ Jina Hybrid được chọn vì đồng hạng Recall@5 cao nhất và đạt mu
 - `src/ecommerce_callcenter_agent/agent/nodes/retrieval.py`: query và ghép policy/memory vào graph.
 - `src/ecommerce_callcenter_agent/mcp_servers/rag_server.py`: tìm policy theo yêu cầu của agent/MCP client.
 - `scripts/setup_offline_rag_models.ps1`, `scripts/install_offline_rag_models.ps1`, `scripts/verify_offline_rag_models.py`: cài và xác minh ZIP offline.
-- `scripts/search_rag.py`, `scripts/search_offline_rag.ps1`, `scripts/ingest_policy.py`: search và rebuild index.
+- `scripts/dev/search_rag.py`, `scripts/dev/search_offline_rag.ps1`, `scripts/ingest_policy.py`: search và rebuild index.
 - `scripts/run_rag_eval.py`: ingest, chạy bộ QA với một model CPU và xuất labels/results/manifest để chấm BTC riêng.

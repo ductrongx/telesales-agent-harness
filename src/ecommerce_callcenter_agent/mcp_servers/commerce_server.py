@@ -579,7 +579,10 @@ def order_status(
 )
 def order_update(
     order_id: Annotated[str, Field(description="Order identifier")],
-    action: Annotated[str, Field(description="exchange_size, exchange_product, return, or update_address")],
+    action: Annotated[str, Field(
+        description="Exactly one of: exchange_size (same product, other size/colour variant), "
+                    "exchange_product, return, update_address",
+        pattern="^(exchange_size|exchange_product|return|update_address)$")],
     on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
     new_variant_sku: Annotated[str | None, Field(description="Replacement variant sku for exchange")] = None,
     reason: Annotated[str | None, Field(description="Return reason")] = None,

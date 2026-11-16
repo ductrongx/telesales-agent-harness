@@ -222,6 +222,44 @@ def _explicit_perception_dates(state: AgentState, current_message: str) -> dict[
     return out
 
 
+#: "đơn tạo ngày 30/9", "nhận hàng hôm 2/10": the event word, then a day/month the customer
+#: said (after spoken numbers are written as digits). The event word decides which date it is.
+_STATED_DATE = re.compile(
+    r"\b(?P<event>don|dat|tao|mua|nhan|giao|yeu cau|bao doi|gui yeu cau)\b[^,.;?]{0,25}?"
+    r"(?:ngay|hom|mung|vao)?\s*(?P<d>\d{1,2})/(?P<m>\d{1,2})(?:/(?P<y>\d{4}))?(?!\d)")
+_EVENT_FIELD = {"don": "order_created_at", "dat": "order_created_at", "tao": "order_created_at",
+                "mua": "order_created_at", "nhan": "received_at", "giao": "received_at",
+                "yeu cau": "requested_at", "bao doi": "requested_at",
+                "gui yeu cau": "requested_at"}
+
+
+def _stated_dates(text: str, call_date: str) -> dict[str, date]:
+    """Dates the customer said, tied to the event they named, year inferred from the call.
+
+    Customers say "ngày ba mươi tháng chín", never the year. These are the customer's own
+    words -- the parameters of their question, hypothetical or not -- and they pick which
+    policy version applies. A date later than the call belongs to the previous year.
+    """
+    from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
+
+    today = date.fromisoformat(call_date)
+    out: dict[str, date] = {}
+    for match in _STATED_DATE.finditer(_fold(canonical(text or ""))):
+        field = _EVENT_FIELD[match["event"]]
+        year = int(match["y"]) if match["y"] else today.year
+        try:
+            parsed = date(year, int(match["m"]), int(match["d"]))
+        except ValueError:
+            continue
+        if not match["y"] and parsed > today:
+            try:
+                parsed = parsed.replace(year=year - 1)
+            except ValueError:
+                continue
+        out.setdefault(field, parsed)
+    return out
+
+
 def _policy_context(query: str, state: AgentState):
     from ecommerce_callcenter_agent.rag.schemas import PolicyContext
 
@@ -229,7 +267,8 @@ def _policy_context(query: str, state: AgentState):
     # The only unconditional date is the host-provided business date.
     scope = "order" if _ORDER_SCOPE.search(_fold(query)) else "general"
     current = _current_user_message(state)
-    dates = _explicit_perception_dates(state, current.content)
+    dates = {**_stated_dates(current.content, state["call_date"]),
+             **_explicit_perception_dates(state, current.content)}
     return PolicyContext(call_date=state["call_date"], scope=scope,
                          order_created_at=dates.get("order_created_at"),
                          received_at=dates.get("received_at"),
@@ -260,6 +299,9 @@ def _default_policy_search():
         # and the turn records ``policy_mode: off`` -- there is no path by which this
         # becomes a quiet degradation that a later reader mistakes for retrieval working.
         return None, "off"
+    from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+
+    ensure_policy_index(_POLICY_INDEX)
     if mode == "linked":
         from ecommerce_callcenter_agent.rag.search import PolicySearch
 
@@ -310,7 +352,7 @@ def _empty_private_context(retrieval: dict) -> dict:
     context = dict(retrieval)
     context["episodic"] = {"items": [], "sources": [], "snapshot_scope": None}
     context["profile"] = {"data": {}, "customer_ref": None, "version": None,
-                          "must_not_ask": [], "stale_warnings": []}
+                          "must_not_ask": [], "stale_warnings": [], "open_questions": []}
     context["commerce"] = {"quotes_history": [], "orders": [], "journeys": []}
     context["semantic"] = {"items": []}
     return context
@@ -331,6 +373,7 @@ def _normalize_private_patch(value: dict, scope: dict, source: str) -> dict:
         profile.setdefault("version", None)
         profile.setdefault("must_not_ask", [])
         profile.setdefault("stale_warnings", [])
+        profile.setdefault("open_questions", [])
         patch["profile"] = profile
     patch["source"] = source
     return patch

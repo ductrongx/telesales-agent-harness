@@ -20,6 +20,12 @@ _GROUPED_TAIL = re.compile(
 )
 
 
+_COEFFICIENT_WORD = "|".join((*_DIGITS, "mười", "mươi", "trăm", "linh", "lẻ"))
+_AND_A_HALF = re.compile(
+    r"(?<![\w.,])([0-9]+(?:[.,][0-9]+)?|(?:" + _COEFFICIENT_WORD + r")(?:\s+(?:"
+    + _COEFFICIENT_WORD + r"))*)\s*(tỷ|tỉ|triệu|nghìn|ngàn)\s+rưỡi(?!\w)", re.I)
+
+
 def _under_hundred(words: list[str], *, shorthand: bool = False) -> int | None:
     if len(words) == 1:
         return 10 if words[0] == "mười" else _DIGITS.get(words[0])
@@ -165,6 +171,19 @@ def normalize_money(text: str) -> str:
         value = parse_spoken_money(words, suffix)
         return match[0] if value is None else f"{value} đồng"
 
+    def and_a_half(match: re.Match) -> str:
+        # "năm triệu rưỡi" / "5 triệu rưỡi" is 5.5 million, not 5 million: the half
+        # belongs to the magnitude just named.
+        raw = match[1].lower()
+        coefficient = (_numeric_value(raw) if raw[0].isdigit()
+                       else _under_thousand(raw.split()))
+        if coefficient is None:
+            return match[0]
+        factor = _MAGNITUDES[match[2].lower()]
+        amount = Decimal(coefficient) * factor + factor // 2
+        return f"{int(amount)} đồng" if amount == amount.to_integral_value() else match[0]
+
+    text = _AND_A_HALF.sub(and_a_half, text)
     # Spoken first: generated “5000000 đồng” is harmless in the numeric pass.
     text = _GROUPED_TAIL.sub(grouped_tail, text)
     return _NUMERIC.sub(numeric, _SPOKEN.sub(spoken, _MIXED.sub(mixed, text)))

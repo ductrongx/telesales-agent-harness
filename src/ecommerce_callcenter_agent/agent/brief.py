@@ -55,13 +55,15 @@ MAX_RECALLED = 3
 #: only group here that is a paraphrase rather than a record, so it costs the least to
 #: lose and risks the least by being lost. Orders next, because order state is the one
 #: thing here a tool can answer exactly; historical quotes after that, because stating one
-#: is a hallucination risk rather than a help. Everything absent from this list is kept:
-#: ``identity_status``, ``must_not_ask``, ``open_blockers`` and ``stale_warnings``.
+#: is a hallucination risk rather than a help. Decision labels and unresolved work are never
+#: shed: ``identity_status``, ``must_not_ask``, ``open_blockers``, ``stale_warnings``,
+#: ``open_questions`` and ``pending_task``.
 _SHEDDABLE = ("recalled", "orders", "products_advised", "profile_facts", "last_session")
 
 #: The groups that are never shed, named rather than implied, because ``budget_status``
 #: reports on exactly this set.
-MANDATORY_FIELDS = ("identity_status", "must_not_ask", "open_blockers", "stale_warnings")
+MANDATORY_FIELDS = ("identity_status", "must_not_ask", "open_blockers", "stale_warnings",
+                    "open_questions", "pending_task")
 
 #: How many shed groups are named in the prompt before the rest become a count. Without a
 #: cap, the note about shedding grows every time something is shed -- so the tighter the
@@ -101,7 +103,7 @@ _ALIASES = {
 #: costs about what a real value costs.
 _DROP_WHEN_EMPTY = frozenset({
     "promo_code", "variant_sku", "channel", "outcome", "source", "confirmation",
-    "source_turn_ref", "scope", "status"})
+    "source_turn_ref", "scope", "status", "actions"})
 
 
 def canonical_name(key: object) -> str:
@@ -198,6 +200,9 @@ def _last_session(episodic: dict, customer_ref: str | None) -> dict | None:
         "channel": latest.get("channel"),
         "summary": summary[:MAX_SUMMARY_CHARS],
         "outcome": latest.get("outcome"),
+        # What that call actually did (callback booked, transfer sent, order changed): the
+        # thing a returning customer asks the result of.
+        "actions": list(latest.get("actions") or []),
     })
 
 
@@ -364,13 +369,22 @@ def _assemble(state: AgentState) -> dict:
         "last_session": _last_session(episodic, customer_ref),
         "profile_facts": {key: _render(value) if isinstance(value, Mapping) else value
                           for key, value in kept_facts.items()},
+        # Which product the open need is about. Two quotes from one call (the advised
+        # model and the one rejected as over budget) are otherwise indistinguishable, and a
+        # returning caller who says "cái máy hôm trước" means this one.
+        "current_interest": [str(journey["need_scope"]).split(":", 1)[-1]
+                             for journey in (commerce.get("journeys") or [])
+                             if isinstance(journey, Mapping) and journey.get("need_scope")
+                             and str(journey["need_scope"]).startswith("product:")][:MAX_BLOCKERS],
         "products_advised": _quotes(commerce, customer_ref),
         "orders": _orders(commerce, customer_ref),
         "open_blockers": blockers,
         "open_questions": list(profile.get("open_questions") or []),
-        # The reason the brief exists at all: without it the agent re-asks what it was told.
+        # Keep usable facts, stale facts, and explicitly disputed/missing slots legible
+        # under separate labels; stale values must not be silently treated as current.
         "must_not_ask": list(profile.get("must_not_ask") or []),
         "stale_warnings": [*(profile.get("stale_warnings") or []), *stale_from_journeys],
+        "pending_task": next_action,
         # The fourth source, under its own heading. Mixing Mem0's paraphrase into
         # profile_facts would present something with no status and no TTL as a value the
         # store stands behind.
@@ -564,6 +578,7 @@ def compact_call_brief(state: AgentState, *, budget: int | None = None,
         # must_not_ask to hit the number would trade a visible problem for an invisible
         # one -- the agent would re-ask and nothing would say why.
         brief["budget_status"] = "mandatory_overflow"
+        after = _tokens(brief, count_tokens)
     brief["_budget_meta"] = {
         "limit": limit, "tokens_before": before, "tokens_after": after,
         "shed": shed, "mandatory_tokens": _tokens(_mandatory_only(brief), count_tokens),

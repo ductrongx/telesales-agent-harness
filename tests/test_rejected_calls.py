@@ -48,8 +48,8 @@ class RejectionRecordingTests(unittest.IsolatedAsyncioTestCase):
             "Dạ em xin lỗi ạ.")
         refused = state.get("rejected_calls") or []
         self.assertEqual([r["attempt"] for r in refused], [1, 2], refused)
-        self.assertEqual(response.stop_reason, "tool_error",
-                         "hai lần bị từ chối vẫn phải dừng lượt như trước")
+        self.assertEqual(response.status, "completed")
+        self.assertEqual(state["orchestration"]["tool_rounds"], 2)
 
     async def test_a_turn_with_no_refusal_records_nothing(self):
         _, state, _ = await state_after("Dạ em tư vấn cho chị ạ.")

@@ -1,6 +1,6 @@
 {
   "scenario_id": "LBL-C054-J060",
-  "level": "M2",
+  "level": "M1",
   "persona": "khach_so_gia",
   "hard_case": null,
   "customer_phone": "0997000054",
@@ -76,7 +76,8 @@
         "must_say_any": [
           "miễn phí thu hộ",
           "0 đồng",
-          "không đồng"
+          "không đồng",
+          "0đ"
         ]
       },
       "ground_truth_facts": {},

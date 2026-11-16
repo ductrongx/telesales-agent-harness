@@ -1,5 +1,6 @@
 """Code-first capability routing and the single native-tool reasoning loop."""
 import json
+import logging
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -12,6 +13,61 @@ from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.agent.request import build_request
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
+from ecommerce_callcenter_agent.guardrails.output import grounded_output
+from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupported_claims
+from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
+from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
+from ecommerce_callcenter_agent.agent.checkout import CONFIRMATION_ARG
+
+GROUNDING_RETRY_PROMPT = (
+    "Bản nháp vừa rồi khẳng định giá hiện tại, tồn kho hoặc đơn đã tạo nhưng phiên này chưa có "
+    "kết quả công cụ thành công tương ứng. Hãy gọi công cụ cần thiết (pricing_get_quote, "
+    "inventory_check, order_create...) với on=call_date, hoặc viết lại câu trả lời mà không khẳng "
+    "định điều chưa tra cứu. Giá đã báo ở cuộc gọi trước chỉ được nói là giá đã báo hôm trước."
+)
+
+
+LOGGER = logging.getLogger(__name__)
+
+INTERNAL_RETRY_PROMPT = (
+    "Bản nháp nhắc tới hệ thống, công cụ, dữ liệu hay quy trình nội bộ. Viết lại đúng nội dung "
+    "đó bằng lời của shop với khách (ví dụ 'theo chính sách của shop', 'em kiểm tra thấy'), giữ "
+    "nguyên mọi dữ kiện và kết luận; không nhắc tới hệ thống, công cụ, tool, CRM hay định danh."
+)
+
+
+def _is_empty(message) -> bool:
+    content = getattr(message, "content", None)
+    return not getattr(message, "tool_calls", None) and not (
+        isinstance(content, str) and content.strip())
+
+
+def _log_empty(response, stage: str) -> None:
+    """Provider metadata only: never the prompt, the reply or anything a customer said."""
+    try:
+        choice = response.choices[0]
+        usage = getattr(response, "usage", None)
+        LOGGER.warning("empty model message (%s): finish_reason=%s model=%s output_tokens=%s",
+                       stage, getattr(choice, "finish_reason", None),
+                       getattr(response, "model", None),
+                       getattr(usage, "completion_tokens", None))
+    except Exception:  # noqa: BLE001 - logging must never break a turn
+        LOGGER.warning("empty model message (%s)", stage)
+
+
+def _log_request_shape(messages) -> None:
+    """On a provider refusal, the structure of the request only: roles and content kinds."""
+    try:
+        shape = []
+        for message in messages:
+            content = message.get("content")
+            kind = ("text" if isinstance(content, str) and content.strip() else
+                    "empty" if not content else type(content).__name__)
+            calls = len(message.get("tool_calls") or [])
+            shape.append(f"{message.get('role')}:{kind}" + (f"+{calls}calls" if calls else ""))
+        LOGGER.warning("model request refused; shape=%s", " ".join(shape))
+    except Exception:  # noqa: BLE001
+        LOGGER.warning("model request refused; shape unavailable")
 
 
 def _model_tool_schema(spec) -> dict:
@@ -20,6 +76,24 @@ def _model_tool_schema(spec) -> dict:
     properties.pop("customer_phone", None)
     schema["required"] = [key for key in schema.get("required", [])
                           if key != "customer_phone"]
+    if spec.mcp_name == "order_update":
+        properties[CONFIRMATION_ARG] = {
+            "type": "string",
+            "description": ("Câu khách đã nói để yêu cầu thay đổi đơn này (đổi size, trả hàng, "
+                            "đổi địa chỉ...), chép NGUYÊN VĂN từ lời khách. Than phiền hay câu "
+                            "hỏi 'đổi được không?' chưa phải là yêu cầu."),
+        }
+        schema.setdefault("required", []).append(CONFIRMATION_ARG)
+    if spec.mcp_name == "order_create":
+        # The model quotes the customer's own words of agreement, which the host checks
+        # against the transcript (not a keyword list).
+        properties[CONFIRMATION_ARG] = {
+            "type": "string",
+            "description": ("Câu khách đã nói để đồng ý đặt đơn này, chép NGUYÊN VĂN từ lời khách "
+                            "(không diễn đạt lại). Chỉ gọi order_create khi khách thật sự đã "
+                            "đồng ý mua sau khi biết giá."),
+        }
+        schema["required"].append(CONFIRMATION_ARG)
     if spec.mcp_name == "handoff_transfer":
         brief = properties.get("brief")
         if isinstance(brief, dict):
@@ -97,6 +171,14 @@ def exemplar_query(state: AgentState) -> str:
 
 
 async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
+    """The model decides what to say and which tool to call; the host never acts for it.
+
+    The host routes identity and retrieval, executes the model's tool calls through the
+    guards, and gives one rewrite when a draft states an unsourced figure or asks again
+    for something known. It does not issue tool calls of its own: an action inferred by
+    code from structured state can contradict what the customer just said, and the model
+    reading the customer's words is the better judge of what they want.
+    """
     context = runtime.context
     orchestration = state["orchestration"]
     identity = state["identity"]
@@ -104,19 +186,12 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return _route(state, "identity")
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
-    if orchestration["stop_reason"] == "tool_error":
-        return final_update(state, context,
-            "Không thể hoàn tất tra cứu sau lỗi công cụ. Tôi chưa có kết quả được xác minh.",
-            "tool_error")
     # Position 1 of the harness: the procedure this turn calls for, decided from state
-    # before the prompt is built. In shadow mode the answer is only recorded -- the
-    # prompt below is byte-for-byte what it was with skills off -- and S3 is what turns
-    # a selection into content. Called here rather than in a node of its own so the
-    # thing being measured and the thing that will be used are one code path.
-    # One call per mode, and the same call site for all three. In off and shadow this
-    # returns None and the request below is byte-for-byte what it always was; in active
-    # it is the rendered workflow. Selection, rendering and recording happen together so
-    # the trace cannot claim a decision the request did not carry.
+    # before the prompt is built. In off and shadow mode this returns None and the
+    # request below is byte-for-byte what it always was; in active mode it is the
+    # rendered workflow. A tool error is not answered here with a fixed sentence: the
+    # model is called with tool_choice=none further down and explains it in the shop's
+    # voice.
     skill_context = skill_runtime.turn_context(state, model=context.model)
     messages = build_request(state, context, skill_context)
     if context.improvement_service is not None:
@@ -138,17 +213,64 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                         "query": {"type": "string", "description": "Focused policy question to search"},
                     }, "required": ["query"], "additionalProperties": False},
                 }})
-    exhausted = orchestration["tool_rounds"] >= MAX_TOOL_ROUNDS
+    tool_failed = orchestration["stop_reason"] == "tool_error"
+    exhausted = tool_failed or orchestration["tool_rounds"] >= MAX_TOOL_ROUNDS
     kwargs = {"tools": tools, "tool_choice": "none" if exhausted else "auto"} if tools else {}
-    response = await context.client.acompletion(model=context.model, messages=messages, **kwargs)
+    try:
+        response = await context.client.acompletion(model=context.model, messages=messages,
+                                                    **kwargs)
+    except Exception:
+        _log_request_shape(messages)
+        raise
     if not isinstance(response, ModelResponse):
         raise TypeError("Orchestrator yêu cầu phản hồi không streaming.")
     message = response.choices[0].message
+    if _is_empty(message):
+        # A provider occasionally returns neither text nor a tool call. Ask the same
+        # question once more; a second empty answer still fails the turn honestly.
+        _log_empty(response, "first")
+        again = await context.client.acompletion(model=context.model, messages=messages, **kwargs)
+        if isinstance(again, ModelResponse):
+            message = again.choices[0].message
+    draft = message.content
+    if not message.tool_calls and isinstance(draft, str) and draft.strip():
+        # The final guards would replace an ungrounded live claim with a bare refusal, or
+        # cut a sentence whose number has no source. Give the model one chance to fetch the
+        # evidence or rewrite while it still can.
+        notes = []
+        if not exhausted and tools and grounded_output(draft, state) != draft:
+            notes.append(GROUNDING_RETRY_PROMPT)
+        else:
+            missing = unsupported_claims(draft, state)
+            if missing:
+                notes.append(retry_feedback(missing))
+        redundant = redundant_questions(draft, state)
+        if redundant:
+            notes.append(ask_retry_feedback(redundant))
+        from ecommerce_callcenter_agent.agent.persona import _INTERNAL
+
+        if _INTERNAL.search(draft):
+            # Left to the final filter, the whole sentence -- often the correct answer -- is
+            # replaced by a stock line. The model can say the same thing in shop language.
+            notes.append(INTERNAL_RETRY_PROMPT)
+        # One rewrite covers every problem found, so a fix for one cannot reintroduce another.
+        feedback = " ".join(notes) if notes else None
+        if feedback is not None:
+            retry = await context.client.acompletion(
+                model=context.model,
+                messages=[*messages, {"role": "assistant", "content": draft},
+                          {"role": "system", "content": feedback}],
+                **kwargs)
+            # An empty rewrite must not replace a usable draft.
+            if isinstance(retry, ModelResponse) and not _is_empty(retry.choices[0].message):
+                message = retry.choices[0].message
+            elif isinstance(retry, ModelResponse):
+                _log_empty(retry, "rewrite")
     if message.tool_calls:
         if exhausted:
             return final_update(state, context,
-                "Đã đạt giới hạn tra cứu của lượt này. Tôi chưa thể xác minh thêm dữ liệu.",
-                "loop_limit")
+                "Dạ em cần kiểm tra thêm một chút, em sẽ xác nhận lại ngay khi có thông tin ạ.",
+                "tool_error" if tool_failed else "loop_limit")
         calls = []
         invalid_calls = []
         for call in message.tool_calls:
@@ -180,5 +302,5 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         if not isinstance(observation, ToolMessage):
             break
         failed = failed or observation.status == "error"
-    reason = "loop_limit" if exhausted else ("tool_error" if failed else "final")
+    reason = "tool_error" if tool_failed else ("loop_limit" if exhausted else ("tool_error" if failed else "final"))
     return final_update(state, context, content, reason)
