@@ -98,6 +98,42 @@ class EvaluationCommandStatusTests(unittest.TestCase):
         self.assertEqual(manifest["conditions"]["semantic_memory"]["jobs_pending"], 1)
         self.assertIsInstance(manifest["error"], str)
 
+    def test_btc_form_writes_the_trace_to_the_named_file(self):
+        """`--config <arm> --out trace.jsonl` is the command BTC runs on the hidden set."""
+        import run_eval
+        from ecommerce_callcenter_agent.evaluation.semantic_invariant import SemanticReport
+
+        semantic = SemanticReport(required=False)
+        with tempfile.TemporaryDirectory() as directory:
+            produced = Path(directory) / "produced.jsonl"
+            produced.write_text('{"row": 1}\n', encoding="utf-8")
+            target = Path(directory) / "out" / "baseline.jsonl"
+            arm = run_eval.BASELINE
+            runs = {arm: {"trace": str(produced), "rows": 1, "scenarios": 1,
+                          "turns_failed": 0, "failures": [], "usage": {}}}
+            with patch.object(run_eval, "_conditions", return_value={"semantic_memory": {}}), \
+                    patch.object(run_eval, "provenance", return_value={}), \
+                    patch.object(run_eval, "semantic_required", return_value=False), \
+                    patch.object(run_eval, "preflight", return_value=semantic), \
+                    patch.object(run_eval, "postflight", return_value=semantic), \
+                    patch.object(run_eval, "run_both", new=AsyncMock(return_value=runs)) as run, \
+                    patch.object(run_eval, "validate_evaluation", return_value=[]), \
+                    patch.object(run_eval, "_FRESHNESS", []), \
+                    patch.object(run_eval, "_RUNNER_STORES", []), redirect_stdout(io.StringIO()):
+                result = run_eval.main(["--config", arm, "--out", str(target)])
+            self.assertEqual(result, 0)
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"row": 1}\n')
+            self.assertEqual(run.call_args.args[0].configs, [arm])
+            self.assertTrue((target.with_suffix(".run") / "run.json").exists())
+
+    def test_a_trace_file_with_both_arms_is_refused(self):
+        import run_eval
+
+        with tempfile.TemporaryDirectory() as directory, \
+                redirect_stdout(io.StringIO()), patch("sys.stderr", io.StringIO()):
+            with self.assertRaises(SystemExit):
+                run_eval.main(["--out", str(Path(directory) / "trace.jsonl")])
+
 
 class SemanticVerificationTests(unittest.TestCase):
     def test_unreadable_or_unmigrated_memory_cannot_report_completed(self):

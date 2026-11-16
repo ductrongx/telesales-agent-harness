@@ -215,13 +215,27 @@ def main(argv=None) -> int:
     parser.add_argument("--turn-timeout", type=float, default=120.0)
     # A diagnostic ablation compares one arm against an earlier run of the same arm, and
     # paying for the other arm again would buy nothing.
-    parser.add_argument("--configs", nargs="+", choices=[FULL, BASELINE],
-                        default=[FULL, BASELINE],
-                        help="which arms to run (default: both)")
+    arms = parser.add_mutually_exclusive_group()
+    arms.add_argument("--configs", nargs="+", choices=[FULL, BASELINE],
+                      default=[FULL, BASELINE],
+                      help="which arms to run (default: both)")
+    # The form BTC's cross-grading runs (dataset/btc/README.md): one arm, and --out names
+    # the trace file itself rather than a directory.
+    arms.add_argument("--config", choices=[FULL, BASELINE],
+                      help="run one arm; with --out <file>.jsonl the trace is written there")
     parser.add_argument("--workers", type=int, default=1,
                         help="scenarios run concurrently per arm, each with its own commerce "
                              "server (default 1: one after another)")
     args = parser.parse_args(argv)
+    if args.config:
+        args.configs = [args.config]
+    # BTC form: `--out trace.jsonl`. The trace lands at that path; the manifest, memory
+    # databases and annotations go to a sibling `<name>.run/` directory.
+    trace_file = Path(args.out) if args.out.endswith(".jsonl") else None
+    if trace_file is not None:
+        if len(args.configs) != 1:
+            parser.error("--out <file>.jsonl needs exactly one arm: pass --config")
+        args.out = str(trace_file.with_suffix(".run"))
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
     out = Path(args.out)
@@ -297,6 +311,12 @@ def main(argv=None) -> int:
         print(f"Diagnostic artifacts: {out}")
         return 1
     for name, info in manifest["runs"].items():
+        if trace_file is not None:
+            import shutil
+
+            trace_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(info["trace"], trace_file)
+            info["trace"] = str(trace_file)
         print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
     print(f"Run manifest (not a grading report): {out / 'run.json'}")
     print("Grade separately with evals/reference_eval.py.")
