@@ -18,6 +18,14 @@
 
 Mô tả dataset và cách sinh: [DATASET.md](DATASET.md).
 
+**Kịch bản không thể đạt về dữ liệu:** audit [BTC_REACHABILITY_AUDIT.md](BTC_REACHABILITY_AUDIT.md)
+(`python scripts/dev/reachability_audit.py`) kiểm từng `success_if` của 7 kịch bản mẫu chỉ dựa trên
+seed và kết quả tool: 6 đạt được, **SAMPLE-03/call_2 không thể đạt** (mã đơn `OD682761` không tồn tại
+trong dữ liệu nên không lệnh `order.update` nào thỏa được). Báo cáo TSR trên bộ mẫu cần ghi chú điểm này.
+
+**Kịch bản mở rộng** (`dataset/btc/scenarios_extended/`, 7 kịch bản tổng hợp: đổi ý ba lần, đổi trả
+hàng): chạy và báo cáo **riêng**, không gộp vào số của bộ chính thức.
+
 ### 1.2. Cấu hình so sánh
 
 | | Baseline (`baseline_no_memory`) | Hệ thống (`full`) |

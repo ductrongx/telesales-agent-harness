@@ -109,6 +109,7 @@ thông tin nội bộ không được lộ, ranh giới tư vấn y tế.
 | BTC public sample | 7 | Kiểm tra script chạy đúng định dạng BTC |
 | Team public | 51 (68 cuộc gọi) | Bộ test chính: bảng so sánh baseline, đo vòng 0 → vòng 1 |
 | Team private | 12 | Holdout, không dùng để sửa hệ thống |
+| Kịch bản mở rộng (`dataset/btc/scenarios_extended/`) | 7 | Tổng hợp để thử hành vi bộ mẫu không có (đổi ý 3 lần, đổi trả); báo cáo riêng |
 
 Số kịch bản khó trong bộ public: _(điền sau)_.
 

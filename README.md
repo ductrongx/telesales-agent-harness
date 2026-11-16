@@ -67,6 +67,7 @@ Bộ test có sẵn (thay vào `--scenarios`):
 | 7 kịch bản mẫu BTC | `dataset/btc/test_set/public_sample` |
 | 51 kịch bản của team | `dataset/generated/test_set/public` |
 | 12 kịch bản holdout của team | `dataset/generated/test_set/private` |
+| 7 kịch bản mở rộng (đổi ý, đổi trả) — báo cáo riêng | `dataset/btc/scenarios_extended` |
 
 Trace ghi đúng file `--out`; manifest và DB bộ nhớ nằm ở thư mục cạnh đó (`full.run/`). Mỗi lần
 chạy cần tên file mới. Chạy nhanh hơn: thêm `--workers 4`.
@@ -251,6 +252,7 @@ Test chạy offline, không gọi API.
 | [run-eval.md](docs/run-eval.md) | Đánh giá Agent / RAG / ASR chi tiết |
 | [MEMORY.md](docs/MEMORY.md) · [RAG.md](docs/RAG.md) · [tool_contract.md](docs/tool_contract.md) | Bộ nhớ, RAG, schema tool |
 | [ASR_AND_EVAL_ARCHITECTURE.md](docs/ASR_AND_EVAL_ARCHITECTURE.md) · [evaluation-trace-flow.md](docs/evaluation-trace-flow.md) | ASR, cách chấm, trace |
+| [BTC_REACHABILITY_AUDIT.md](docs/BTC_REACHABILITY_AUDIT.md) | Kịch bản mẫu nào đạt được về mặt dữ liệu |
 | [dataset_generation.md](docs/dataset_generation.md) | Sinh dataset chi tiết |
 | [dataset/btc/README.md](dataset/btc/README.md) | Dữ liệu và quy trình chấm của BTC |
 | [docs/archive/](docs/archive/) · [CONTRIBUTING.md](CONTRIBUTING.md) | Ghi chú phát triển cũ · quy tắc đóng góp |

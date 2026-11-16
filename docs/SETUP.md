@@ -88,6 +88,7 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
 | `SUDO_POLICY_MODE` | `linked` | Truy hồi tự động mỗi lượt: `linked`, `hybrid`, `dense`, `off` |
 | `SUDO_MEM0_RUNTIME` | `0` | `1` để bật tầng semantic Mem0 (cần extra `mem0`) |
+| `SUDO_SKILL_RUNTIME` | `off` | Skill quy trình: `off`, `shadow` (chỉ ghi lại), `active` (chèn vào request) |
 
 Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
 

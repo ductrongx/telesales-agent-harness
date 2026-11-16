@@ -120,7 +120,7 @@ flowchart TB
 | **PERCEIVE** — ASR / NLU | `perception/perceive.py`: normalize theo kênh → extract intent/entity → validate bằng code. Audio đi qua `audio/pipeline.py` trước đó | Có (1 lượt trích xuất có cấu trúc) |
 | **RESOLVE IDENTITY** | Node `identity`: tra CRM theo SĐT / FB ID / Zalo ID; nhiều hồ sơ khớp → `ambiguous`, không nạp lịch sử ai | Không |
 | **RETRIEVE** — memory + RAG | Node `retrieval`: nạp Profile/Episodic/Journey/Quote của đúng khách + chính sách theo ngày; node `brief` nén thành Call Brief | Không |
-| **PLAN** | Node `orchestrator`: code quyết nghĩa vụ bắt buộc (identity/retrieval), LLM chọn tool hoặc trả lời | Có (LLM trung tâm) |
+| **PLAN** | Node `orchestrator`: code quyết nghĩa vụ bắt buộc (identity/retrieval), chọn skill quy trình phù hợp (mục 3.5), LLM chọn tool hoặc trả lời | Có (LLM trung tâm) |
 | **GUARDRAIL** | Action Guard trước mọi node/tool; claim verifier và ask guard trên bản nháp trả lời | Không (có thể kích 1 lượt viết lại) |
 | **ACT** | Node `dispatch` → `tool`: gọi MCP với tham số đã kiểm, timeout theo ngân sách lượt | Không |
 | **OBSERVE** | Node `quote` (đọc báo giá) → `observe`: gom kết quả tool, quay lại orchestrator | Không |
@@ -162,6 +162,7 @@ biết X không?" được trả lời bằng cách đọc một chỗ.
 | Chính sách RAG | Ngân sách riêng; cắt metadata trước, **giữ nguyên cụm điều kiện** của một tài liệu (không cắt "đổi trả 7 ngày" khỏi "còn nguyên tem") | `agent/policy_budget.py` |
 | Lịch sử hội thoại | Giữ nguyên cặp tool call/result; vượt ngân sách thì gấp block cũ rồi mới cắt | `agent/budget.py` |
 | Working state | Chỉ chiếu slot/giỏ/báo giá còn hiệu lực (`working_projection`), không serialize toàn bộ state | `agent/working.py` |
+| Skill quy trình | Chỉ khi chế độ `active`: quy trình đã chọn, đặt sau khối dữ liệu, tách khỏi Brief và chính sách | `skills/` |
 | PII | Model chỉ thấy token `[[PHONE_1]]`…; giá trị thật nằm trong vault của phiên | `guardrails/pii.py` |
 
 ### 3.4. Khi nào gọi tool, khi nào không
@@ -173,6 +174,22 @@ biết X không?" được trả lời bằng cách đọc một chỗ.
 - **Tạo đơn** chỉ khi `CheckoutState` (`agent/checkout.py`) xác nhận: khách đã đồng ý bằng lời
   (câu nguyên văn nằm trong 3 lời khách gần nhất), giá chưa đổi so với giá khách đã nghe, đã có báo
   giá hiện hành cho đúng biến thể.
+
+### 3.5. Skill quy trình
+
+Một số tình huống có quy trình cố định — ví dụ chốt hoặc đổi đơn: tìm đúng đơn, chọn tạo mới hay
+cập nhật, chỉ báo điều tool đã xác nhận. Quy trình được viết thành skill
+(`src/ecommerce_callcenter_agent/skills/<tên>/SKILL.md`); mỗi lượt, code chọn skill theo trạng thái
+(không gọi LLM) và chèn vào request của orchestrator.
+
+| Chế độ (`SUDO_SKILL_RUNTIME`) | Hành vi |
+|---|---|
+| `off` (mặc định) | Không chọn skill; request y như khi chưa có skill |
+| `shadow` | Chọn và ghi vào trace, nhưng request không đổi — để đo việc chọn mà không ảnh hưởng kết quả |
+| `active` | Chèn quy trình đã chọn vào request |
+
+Skill là hướng dẫn, không phải quyền: định danh, tồn kho, giá và guard tạo đơn vẫn do tool và code
+quyết định. Hiện có skill `order-completion`.
 
 ---
 
@@ -300,7 +317,7 @@ phục vụ UI và công cụ ngoài.
 | Input | Schema request, chống trùng lượt, tách PII vào vault | Trước perceive |
 | Action | Quyền sở hữu phiên, hạn chót, quyền gọi tool, tham số trusted | Trước mọi node và tool |
 | Result | Che PII trong kết quả node/tool trước checkpoint và trace | Sau node |
-| Output | Owner/version còn đúng; PII trong câu trả lời; khẳng định thành công không có kết quả tool | Trước khi gửi khách |
+| Output | Owner/version còn đúng; PII trong câu trả lời; khẳng định không có bằng chứng tool (mục 7.2) | Trước khi gửi khách |
 
 ### 7.2. Kiểm tra nội dung trả lời
 
@@ -315,6 +332,21 @@ phục vụ UI và công cụ ngoài.
 
 Khi verifier hoặc ask guard bắt lỗi: harness yêu cầu model viết lại **một lần**. Lần viết lại vẫn
 sai thì bỏ đúng câu chưa có nguồn, không thay cả câu trả lời.
+
+**Grounded output** (`guardrails/output.py`) chặn lần cuối các khẳng định về trạng thái thật, dựa
+trên **kết quả** tool trong cả cuộc gọi, không dựa trên tên tool đã chạy:
+
+| Khẳng định | Bằng chứng cần có |
+|---|---|
+| "Đơn đã được tạo" | `order.create` trả `order_id`, hoặc `order.status` trả đơn của đúng khách này |
+| "Đơn đã được cập nhật" | `order.update` trả `order_id` (tạo đơn không chứng minh được việc sửa đơn) |
+| "Giá hôm nay / hiện tại" | `pricing.get_quote` hoặc `pricing.quote_order` thành công |
+| "Không có trong danh mục" | `catalog.search` chỉ theo mã SKU trả rỗng, hoặc `inventory.check` báo `unknown_sku` |
+| "Còn / hết hàng" | `inventory.check` thành công |
+
+Nhận diện theo mệnh đề: câu phủ định ("đơn chưa được tạo"), câu hứa ("em sẽ tạo đơn") và câu hỏi
+("đơn đã tạo chưa ạ?") không bị tính là khẳng định. Câu vi phạm bị bỏ, phần tư vấn còn lại được giữ,
+kèm một câu báo khách là thông tin đó chưa được xác minh.
 
 ### 7.3. Xử lý lỗi — hệ thống nói gì với khách
 
