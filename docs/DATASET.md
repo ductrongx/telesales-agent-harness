@@ -14,7 +14,7 @@
 | Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/genaration/input_data/` | Team tự thiết kế |
 | Hội thoại đã sinh | `dataset/generated/conversation/conversations.jsonl` | Team sinh bằng LLM |
 | Ground truth ASR (transcript dạng nói + entity) | `dataset/generated/asr/ground_truth.json` | Team sinh bằng LLM, LLM thứ hai review |
-| Audio | `dataset/generated/audio_zerotts/cloned/` _(gitignore, tải riêng)_ | TTS từ ground truth |
+| Audio (100 WAV) | `dataset/generated/audio_zerotts/cloned/` — không nằm trong git, tải tại [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) | TTS từ ground truth |
 | Bộ test của team: public (51) / private (12) | `dataset/generated/test_set/` | Gán nhãn từ hội thoại đã sinh |
 
 ## 2. Cách sinh

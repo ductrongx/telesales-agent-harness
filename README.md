@@ -139,7 +139,7 @@ mặc định. Khi so sánh baseline với full, hai bên phải cùng một c�
 
 | Dữ liệu | Vị trí khi giải nén | Tải ở |
 |---|---|---|
-| 100 file audio của team (WAV, ~450 MB) | `dataset/generated/audio_zerotts/cloned/` | _(link Drive điền sau)_ |
+| 100 file audio của team (WAV, ~450 MB) | `dataset/generated/audio_zerotts/cloned/` | [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) |
 | Gói model offline Jina v3 | thư mục gốc repo (`sudo-jina-v3-cpu.zip`) | _(link Drive điền sau)_ |
 
 Transcript, ground truth ASR và bộ test đều đã có trong git; audio chỉ cần khi chạy ASR trên dữ
