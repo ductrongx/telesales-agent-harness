@@ -11,6 +11,7 @@ from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.agent.request import build_request
+from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 
 
 def _model_tool_schema(spec) -> dict:
@@ -92,6 +93,12 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return final_update(state, context,
             "Không thể hoàn tất tra cứu sau lỗi công cụ. Tôi chưa có kết quả được xác minh.",
             "tool_error")
+    # Position 1 of the harness: the procedure this turn calls for, decided from state
+    # before the prompt is built. In shadow mode the answer is only recorded -- the
+    # prompt below is byte-for-byte what it was with skills off -- and S3 is what turns
+    # a selection into content. Called here rather than in a node of its own so the
+    # thing being measured and the thing that will be used are one code path.
+    skill_runtime.observe(state)
     messages = build_request(state, context)
     tools = control_tools()
     if context.crm_client is not None:
