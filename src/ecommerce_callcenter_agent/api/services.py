@@ -63,6 +63,14 @@ async def open_services(settings: Settings):
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
                                improvement_service=_improvement_service(resources, settings))
+        # The first policy search loads the embedding model (20-50 s); pay it now, not on the
+        # first customer's turn. A failed warm-up only means that turn pays instead.
+        from ecommerce_callcenter_agent.agent.flags import api_warmup_enabled
+
+        if api_warmup_enabled():
+            from ecommerce_callcenter_agent.agent.warmup import warm_up
+
+            await warm_up(rag, client, settings.model)
         chat = None
         if settings.chat_db is not None:
             chat_store = resources.enter_context(ChatStore(settings.chat_db))

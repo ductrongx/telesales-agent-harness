@@ -82,23 +82,14 @@ async def _warm_up(rag, model: str, console) -> None:
     The first policy search loads the embedding model (20-50 s), which showed up as one
     50-second turn in a trace and as a maximum nobody could use. BTC's latency guide drops
     the first three turns as warm-up; the grader here does not, so the loading happens first,
-    outside the trace.
+    outside the trace. Shared with the API (``agent.warmup``).
     """
-    import time
-
+    from ecommerce_callcenter_agent.agent.warmup import warm_up
     from ecommerce_callcenter_agent.llm.client import LLMClient
 
-    started = time.perf_counter()
-    result = await rag.call_tool(
-        "policy_search",
-        {"query": "chính sách đổi trả", "source_query": "chính sách đổi trả",
-         "call_date": "2026-10-15"},
-        timeout=180)
-    rag_s = time.perf_counter() - started
-    started = time.perf_counter()
-    await LLMClient().acompletion(model=model, messages=[{"role": "user", "content": "ping"}])
-    llm_s = time.perf_counter() - started
-    console.print(Text(f"warm-up: rag {rag_s:.1f} s (ok={result.ok}), llm {llm_s:.1f} s"))
+    report = await warm_up(rag, LLMClient(), model)
+    console.print(Text(f"warm-up: rag {report['rag_s']:.1f} s (ok={report.get('rag_ok')}), "
+                       f"llm {report['llm_s']:.1f} s"))
 
 
 async def run_both(args) -> dict[str, Any]:
@@ -217,6 +208,9 @@ def _conditions(args) -> dict:
         "policy_budget_tokens": POLICY_BUDGET_TOKENS,
         "brief_budget_tokens": BRIEF_BUDGET_TOKENS,
         "policy_index": index,
+        # Which v2 latency switches this run used, so two runs can be compared knowingly.
+        "flags": {name: os.environ.get(name) for name in (
+            "SUDO_REWRITE_POLICY", "SUDO_PREFETCH", "SUDO_EXTRACT_CONCURRENT")},
         # Recorded because a run that silently lacked semantic memory produced numbers
         # indistinguishable from one that had it. ``source`` is the checkout actually
         # imported, which an editable install in a shared venv can quietly make wrong.

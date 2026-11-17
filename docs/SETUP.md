@@ -84,7 +84,11 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | `API_MODEL` | `fast` | Alias model runtime trong `configs/model.yaml` |
 | `API_MEMORY_DB` | tắt | File SQLite bộ nhớ dài hạn cho backend; bỏ trống = không có bộ nhớ |
 | `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |
-| `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây) |
+| `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây). Đặt thấp hơn thời gian một lượt thật (hiện 10–19 s ở lượt tư vấn) sẽ làm lượt bị cắt và trả 504; khuyên 30 cho tới khi xong kiến trúc v2 |
+| `API_WARMUP` | `1` | Nạp model RAG và gọi thử LLM khi API khởi động, để lượt đầu không mất 20–50 s; `0` để tắt |
+| `SUDO_REWRITE_POLICY` | `all` | `critical`: chỉ guard cần tool mới bắt model viết lại, còn lại sửa tại chỗ (xem `PLAN_ARCHITECTURE_V2.md`) |
+| `SUDO_PREFETCH` | `0` | `1`: host tra trước giá/tồn kho sản phẩm khách nhắc tới |
+| `SUDO_EXTRACT_CONCURRENT` | `0` | `1`: chạy `extract` LLM song song với graph, trong lượt chỉ dùng kết quả luật |
 | `API_ASR_MODEL` | `small` | Model Whisper hoặc thư mục weights local |
 | `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
 | `SUDO_POLICY_MODE` | `linked` | Truy hồi tự động mỗi lượt: `linked`, `hybrid`, `dense`, `off` |
