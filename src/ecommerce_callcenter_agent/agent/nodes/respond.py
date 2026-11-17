@@ -10,7 +10,9 @@ that only remove what must not reach a customer:
 2. a sentence whose figure still has no source after the model's one rewrite is removed
    (``agent.verifier``; the customer is never a source);
 3. generic address forms become the customer's known one;
-4. internal limits ("hệ thống", "định danh") are said in shop language.
+4. internal limits ("hệ thống", "định danh") are said in shop language;
+5. host notes the model copied into its answer (all-capitals labels, bracketed or English
+   instruction text) are removed before anything else.
 
 Accepted claims go to ``verified_claims`` so a later turn may repeat them.
 """
@@ -20,7 +22,9 @@ from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
-from ecommerce_callcenter_agent.agent.persona import checking_line, apply_persona, scrub_internal
+from ecommerce_callcenter_agent.agent.persona import (
+    apply_persona, checking_line, closing_line, scrub_internal, strip_internal_notes,
+    strip_unsent_transfer_claim)
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.verifier import drop_unsupported, verified_keys
 from ecommerce_callcenter_agent.guardrails.output import validate_output
@@ -49,6 +53,11 @@ def normalize_style(reply: str) -> str:
 
 
 def finalize_reply(text: str, state: AgentState, *, continuation: bool = False) -> str:
+    text = strip_internal_notes(text)
+    text = strip_unsent_transfer_claim(text, state)
+    if not text.strip():
+        # The model's whole answer was a host note: say the neutral line, never the note.
+        return closing_line(state) if continuation else checking_line(state)
     reply = validate_output(normalize_style(text), state)
     checked, missing = drop_unsupported(reply, state)
     if missing:

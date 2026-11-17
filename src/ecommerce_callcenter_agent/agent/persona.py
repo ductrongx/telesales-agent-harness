@@ -111,6 +111,74 @@ _INTERNAL = re.compile(
     r"báo giá chi tiết từng máy|quy trình nội bộ|công cụ|tool|token|CRM|host)[^.!?\n]*[.!?]?", re.IGNORECASE)
 
 
+#: A bracketed span that is not a PII token: ``[[PHONE_1]]`` is restored for the customer
+#: later and must survive; ``[handoff-transfer reason: ...]`` or ``[CL-04]`` is not speech.
+_BRACKET_NOTE = re.compile(r"(?<!\[)\[(?!\[)[^\[\]]*\](?!\])")
+#: English instruction words the host writes to the model, never to a customer.
+_NOTE_WORDS = re.compile(
+    r"(?<!\w)(?:reason:|handoff|escalation|customer_phone|customer_name|do not(?!\w)|"
+    r"identity resolved|brief(?!\w))", re.IGNORECASE)
+
+
+def _is_host_label(sentence: str) -> bool:
+    """An all-capitals label such as "CHUYỂN NHÂN VIÊN." or "CHUYỂN NHÂN VIÊN: BẮT BUỘC ..."."""
+    head = sentence.split(":", 1)[0] if ":" in sentence[:60] else sentence
+    letters = [c for c in head if c.isalpha()]
+    return len(letters) >= 6 and head.isupper()
+
+
+def strip_internal_notes(reply: str) -> str:
+    """Remove host notes the model copied into its answer.
+
+    The turn notes the host sends the model ("CHUYỂN NHÂN VIÊN: BẮT BUỘC ...") are
+    instructions; one call read such a note out to the customer, bracketed English and all.
+    Sentences that are an all-capitals label, contain an instruction keyword, or sit in
+    square brackets are dropped; ordinary sentences, and PII tokens, are untouched.
+    """
+    if not isinstance(reply, str):
+        return reply
+    text = _BRACKET_NOTE.sub(" ", reply)
+    kept, changed = [], text != reply
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if not sentence.strip():
+            continue
+        if _is_host_label(sentence) or _NOTE_WORDS.search(sentence):
+            changed = True
+            continue
+        kept.append(sentence)
+    return " ".join(kept) if changed else reply
+
+
+_STAFF = r"(?:nhân viên|chuyên viên|bộ phận|quản lý|dược sĩ|tư vấn viên)"
+#: "đã gửi yêu cầu cho nhân viên", "yêu cầu đã được chuyển", "nhân viên sẽ xác minh/liên hệ".
+_TRANSFER_CLAIM = re.compile(
+    r"(?:đã (?:được )?(?:gửi|chuyển|ghi nhận)[^.!?]{0,60}?" + _STAFF + r"|"
+    + _STAFF + r" (?:sẽ|đang) (?:xác minh|kiểm tra|liên hệ|gọi|phản hồi|hỗ trợ))")
+
+
+def strip_unsent_transfer_claim(reply: str, state: dict) -> str:
+    """Drop "em đã gửi yêu cầu cho nhân viên" when the transfer was refused.
+
+    Only when every transfer attempt in the conversation failed, so a sentence about an
+    earlier call's transfer, or one that went through, is never touched. Sentences that say
+    it was *not* sent ("chưa", "không") stay.
+    """
+    from ecommerce_callcenter_agent.agent.handoff_rules import handoff_failed
+
+    if not isinstance(reply, str) or not handoff_failed(state):
+        return reply
+    sentences = re.split(r"(?<=[.!?])\s+", reply.strip())
+    kept = [sentence for sentence in sentences
+            if not _TRANSFER_CLAIM.search(sentence.lower())
+            or re.search(r"(?<!\w)(?:chưa|không)(?!\w)", sentence.lower())]
+    if len(kept) == len(sentences):
+        return reply
+    if kept:
+        return " ".join(kept)
+    honorific = customer_honorific(state) or "mình"
+    return f"Dạ em chưa chuyển được yêu cầu này cho nhân viên lúc này, em xin lỗi {honorific} ạ."
+
+
 def customer_wording(code: str, state: dict) -> str | None:
     template = CUSTOMER_WORDING.get(code)
     if template is None:

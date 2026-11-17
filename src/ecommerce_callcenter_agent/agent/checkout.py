@@ -273,13 +273,13 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
 _ADDRESS_CUE = re.compile(
     r"\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+|giúp\s+\w+\s+)?(?:về|tới|đến)\s+(?:địa chỉ\s+)?"
     r"|\bđịa chỉ(?:\s+giao(?:\s+hàng)?)?(?:\s+hiện tại)?(?:\s+của\s+\w+)?"
-    r"(?:\s+(?:là|mới là|mới))?\s*:?\s+", re.IGNORECASE)
+    r"(?:\s+(?:vẫn là|hiện là|đang là|vẫn|là|mới là|mới))?\s*:?\s+", re.IGNORECASE)
 #: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ": a reference, not an address.
 _POINTER = re.compile(r"^(?:này|đó|kia|ấy|trên|cũ|trong hồ sơ|của\s+\w+|mình|chị|anh|em)\b",
                       re.IGNORECASE)
 _ADDRESS_TAIL = re.compile(
     r"(?:\s*,?\s*(?:nhé|nha|nhá|nhe|ạ|em|giúp\s+\w+|cho\s+\w+|luôn|với|đi|được không|"
-    r"thì sao|có được không)\s*)+$", re.IGNORECASE)
+    r"thì sao|có được không|chứ|à|hả|nhỉ|đấy|đó|thôi)\s*)+$", re.IGNORECASE)
 _OLD_ADDRESS = re.compile(r"\b(?:địa chỉ cũ|chỗ cũ|như cũ|như lần trước|nhà cũ)\b", re.IGNORECASE)
 
 
@@ -612,6 +612,35 @@ def confirmation_in_transcript(state: dict, quoted: object) -> bool:
     return False
 
 
+#: A sentence that asks the customer to decide, as the agent words it ("chị xác nhận giúp em
+#: nhé", "chị có muốn em đổi sang size 42 không"): a decision verb plus the shape of a request.
+_ASKS_DECISION = re.compile(
+    r"(?:xác nhận|đồng ý|có muốn|nếu (?:\w+ ){0,2}muốn|muốn em (?:thực hiện|lên|đổi|tạo|đặt|chốt))")
+_ASKS_SHAPE = re.compile(r"(?:\?|(?<!\w)nhé(?!\w)|(?<!\w)giúp(?!\w)|(?<!\w)không(?!\w))")
+
+
+def asked_after_customer(state: dict) -> bool:
+    """The agent's last words are a question to the customer that the customer has not answered.
+
+    "Chị muốn đổi lên một size" is a wish, and the agent then asked "chị xác nhận giúp em
+    nhé". At the end of the call (no new customer words) that wish is still the latest thing
+    the customer said, so the cited words match, but the customer never answered the question
+    that followed: acting then is acting without the decision.
+    """
+    messages = state.get("messages") or []
+    last_human = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
+                     default=-1)
+    reply = None
+    for message in messages[last_human + 1:]:
+        if isinstance(message, AIMessage) and not message.tool_calls \
+                and isinstance(message.content, str) and message.content.strip():
+            reply = message.content
+    if not reply:
+        return False
+    return any(_ASKS_DECISION.search(sentence) and _ASKS_SHAPE.search(sentence)
+               for sentence in re.split(r"(?<=[.!?])\s+", reply.lower()))
+
+
 def _still_asking(state: dict, quoted: object) -> bool:
     """The cited words come from a message that still asks something before deciding.
 
@@ -634,6 +663,40 @@ def _still_asking(state: dict, quoted: object) -> bool:
         questions = [part for part in re.split(r"(?<=[.!?])\s+", text) if "?" in part]
         conditional = any(_CONDITION_QUESTION.search(part) for part in questions)
         return conditional and not _EXPLICIT_ORDER.search(text)
+    return False
+
+
+#: A question asked to be sure of something ("... phải không em?"): it is not a request.
+_CONFIRM_QUESTION = re.compile(r"phải không|đúng không|đúng chứ|hay không|(?:à|hả|nhỉ)\s*\?")
+#: Words that make a question a request: "đổi giúp chị được không?", "chốt đơn cho chị nhé?".
+_DIRECTIVE = re.compile(
+    r"(?<!\w)(?:giúp|hộ|dùm|giùm|đồng ý|tiến hành|lên đơn|chốt|đặt hàng|đặt đơn|tạo đơn|luôn|ok|ừ|vâng)(?!\w)")
+
+
+def cited_in_question(state: dict, quoted: object) -> bool:
+    """The words cited as consent sit in a question that asks, rather than requests.
+
+    "Giữ nguyên hộp thì có được gia hạn để đổi size không em?" mentions the exchange and asks
+    whether it is possible; "chuyển khoản xong thì gửi xác nhận để chốt đơn phải không em?"
+    checks the customer's understanding. Neither is a decision to act. A question that is
+    phrased as a request ("đổi giúp chị được không em?") still counts as one.
+    """
+    words = _words(quoted) if isinstance(quoted, str) else []
+    if not words:
+        return False
+    for message in reversed(state.get("messages") or []):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+", message.content.lower()):
+            said = _words(sentence)
+            if not any(said[i:i + len(words)] == words for i in range(len(said) - len(words) + 1)):
+                continue
+            if not sentence.rstrip().endswith("?"):
+                return False
+            if _CONFIRM_QUESTION.search(sentence):
+                return True
+            return not _DIRECTIVE.search(sentence)
+        # Not inside one sentence of this message: look further back, as the window does.
     return False
 
 
@@ -704,7 +767,7 @@ def order_refusal(state: dict, args: dict, quoted: object) -> str | None:
     """
     if not confirmation_in_transcript(state, quoted):
         return "customer_confirmation_required"
-    if _still_asking(state, quoted):
+    if _still_asking(state, quoted) or cited_in_question(state, quoted):
         return "customer_confirmation_required"
     multi =(isinstance(args.get("lines"), list) and (
         len(args["lines"]) > 1 or any(isinstance(line, dict) and line.get("qty", 1) != 1

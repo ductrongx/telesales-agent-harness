@@ -207,6 +207,8 @@ class RecallEngine:
             "open_questions": list(view.open_questions),
             "must_not_ask": list(view.must_not_ask),
             "stale_warnings": list(view.stale_warnings),
+            # The earlier calls this brief draws on; a transfer carries them as provenance.
+            "history_refs": [episode.business_session_ref for episode in episodes],
             "suggested_opening": suggested_opening or self._opening(view, episodes),
             "generated_at": _timestamp(self._clock),
             "precomputed_parts": list(precomputed_parts),

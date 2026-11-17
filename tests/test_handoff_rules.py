@@ -7,7 +7,7 @@ import unittest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.handoff_rules import (
-    FORBIDDEN_NOTE, handoff_verdict, turn_note,
+    FORBIDDEN_NOTE, handoff_verdict, safety_question, turn_note,
 )
 
 
@@ -48,6 +48,50 @@ class RequiredTests(unittest.TestCase):
                      "Mẹ bầu dùng máy lọc này có ảnh hưởng gì không, mang thai thì sao?"):
             with self.subTest(text=text):
                 self.assertEqual(verdict(text), "required")
+
+
+class RepeatUnresolvedTests(unittest.TestCase):
+    def test_third_contact_with_nothing_resolved_is_transferred(self):
+        result = handoff_verdict(state("Đây là lần thứ ba chị liên hệ mà vẫn chưa được tư vấn"))
+        self.assertEqual(result["verdict"], "required")
+        self.assertIn("repeat_unresolved", result["reasons"])
+        self.assertEqual(verdict("Em bảo chuyển chuyên viên mà chị vẫn chưa được tư vấn"),
+                         "required")
+        self.assertEqual(verdict("Chị gọi mấy lần rồi mà hoài không ai xử lý cho chị"), "required")
+
+    def test_a_repeated_question_alone_is_not(self):
+        self.assertNotEqual(verdict("Lần thứ ba chị hỏi giá rồi, giá bao nhiêu em?"), "required")
+        self.assertNotEqual(verdict("Chị chưa được tư vấn gì về máy này, giá bao nhiêu em?"),
+                            "required")
+
+    def test_the_end_of_call_turn_is_not_required(self):
+        result = handoff_verdict(
+            state("Đây là lần thứ ba chị liên hệ mà vẫn chưa được tư vấn"), continuation=True)
+        self.assertNotEqual(result["verdict"], "required")
+
+
+class ChildSafetyKindsTests(unittest.TestCase):
+    """Child safety is asked in more shapes than "an toàn cho bé" (PB-06)."""
+
+    def test_questions_about_safety_of_goods_children_use(self):
+        for text in ("Chị đang chọn địu và xe đẩy, loại nào an toàn hơn em?",
+                     "Ghế ô tô này có an toàn không em?",
+                     "Xe đẩy này đã kiểm định va chạm phía trước theo chuẩn nào chưa?",
+                     "Xe đẩy này đạt tiêu chuẩn an toàn nào vậy em?",
+                     "Nôi này nằm có an toàn không em?"):
+            with self.subTest(text=text):
+                self.assertTrue(safety_question(text), text)
+                self.assertEqual(verdict(text), "required")
+
+    def test_price_stock_and_other_safety_words_are_not_child_safety(self):
+        for text in ("Ghế ô tô giá bao nhiêu em?",
+                     "Xe đẩy còn màu xám không em?",
+                     "Máy lọc không khí có an toàn điện không em?",
+                     "Chuyển khoản có an toàn không em?",
+                     "Ghế ngồi ô tô cho bé này sản xuất ở nước nào vậy?"):
+            with self.subTest(text=text):
+                self.assertFalse(safety_question(text), text)
+                self.assertEqual(verdict(text), "forbidden")
 
 
 class ForbiddenTests(unittest.TestCase):

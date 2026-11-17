@@ -3,6 +3,7 @@ import json
 import re
 from itertools import chain
 
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
@@ -14,8 +15,8 @@ from ecommerce_callcenter_agent.guardrails.pii import TOKEN
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
-    CONFIRMATION_ARG, assemble_order_create, assemble_order_update, confirmation_in_transcript,
-    order_refusal, stated_delivery_address,
+    CONFIRMATION_ARG, assemble_order_create, assemble_order_update, asked_after_customer,
+    cited_in_question, confirmation_in_transcript, order_refusal, stated_delivery_address,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
 from ecommerce_callcenter_agent.agent.handoff_rules import (
@@ -32,6 +33,7 @@ _GUARD_FEEDBACK = {
     "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
     "customer_confirmation_required": "customer_confirmation must be the customer's own words agreeing to this order, copied exactly from what they wrote. If they have not agreed yet, tell them the price and ask; do not create the order.",
+    "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
     "handoff_not_warranted": FORBIDDEN_FEEDBACK,
     "handoff_lookup_first": LOOKUP_FIRST_FEEDBACK,
@@ -181,6 +183,46 @@ def _drop_unknown_tokens(value, vault):
 _BRIEF_REQUIRED = ("escalation_reason", "conversation_summary", "open_questions", "next_action")
 
 
+def _last_customer_words(state, limit: int = 240) -> str:
+    """What the customer last said (masked as the agent sees it), or ""."""
+    for message in reversed(state.get("messages") or []):
+        if isinstance(message, HumanMessage) and isinstance(message.content, str)                 and message.content.strip():
+            return " ".join(message.content.split())[:limit]
+    return ""
+
+
+def _handoff_refused_before(state) -> bool:
+    """A transfer was already tried in this conversation and refused."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    return any(event.get("name") == "handoff_transfer" and not event.get("ok")
+               for event in tool_events(state))
+
+
+def _known_facts(state) -> dict:
+    """Slots the customer said or confirmed (this call or an earlier one), so the person
+    taking over does not ask them again. Disputed facts are left out; inferred ones never
+    reach a stored fact. Almost every fact is "stated", so asking for "confirmed" only
+    would send an empty list on nearly every transfer."""
+    facts = (state.get("call_brief") or {}).get("profile_facts") or {}
+    return {slot: entry.get("value") for slot, entry in facts.items()
+            if isinstance(entry, dict) and entry.get("confirmation") in {"stated", "confirmed"}
+            and entry.get("status") != "disputed" and entry.get("value") not in (None, "")}
+
+
+def _history_refs(state) -> list[str]:
+    """Ids of the earlier calls this conversation continues; [] for a first-time caller."""
+    brief = state.get("call_brief") or {}
+    refs = [ref for ref in brief.get("history_refs") or [] if isinstance(ref, str) and ref]
+    if not refs:
+        episodic = ((state.get("retrieval_context") or {}).get("episodic") or {}).get("items") or []
+        refs = [item["session_id"] for item in episodic
+                if isinstance(item, dict) and item.get("session_id")]
+    if not refs and isinstance(brief.get("last_session"), dict) and brief["last_session"].get("session_id"):
+        refs = [brief["last_session"]["session_id"]]
+    return list(dict.fromkeys(refs))
+
+
 def _complete_brief(state, brief) -> tuple[dict, list[str]]:
     """Fill what the host knows; name what only the model can write.
 
@@ -205,9 +247,31 @@ def _complete_brief(state, brief) -> tuple[dict, list[str]]:
                     break
         if price is not None:
             brief["price_quoted_vnd"] = price
+    # Written by the model when it knows better; otherwise what the host holds. Not required:
+    # a first-time caller has neither, and a transfer must not be refused for that.
+    if not brief.get("facts_confirmed"):
+        brief["facts_confirmed"] = _known_facts(state)
+    if not brief.get("history_refs"):
+        brief["history_refs"] = _history_refs(state)
     brief.setdefault("generated_at", f"{state.get('call_date')}T00:00:00+07:00")
     brief.setdefault("product_advised", None)
     brief.setdefault("price_quoted_vnd", None)
+    # The first time a brief is thin it goes back to the model, which is the one that knows why
+    # the customer is being transferred. If the model has already been refused and still did
+    # not write it, the customer's own words complete it: a transfer refused over and over
+    # once ended with the customer being told it had been sent. What the model wrote is never
+    # replaced.
+    if _handoff_refused_before(state):
+        words = _last_customer_words(state)
+        if brief.get("conversation_summary") in (None, "", [], {}):
+            reason = str(brief.get("escalation_reason") or "").strip()
+            summary = (reason + " Khách nói: " + words if words else reason).strip()[:800]
+            if len(summary) >= 20:
+                brief["conversation_summary"] = summary
+        if brief.get("open_questions") in (None, "", [], {}) and words:
+            brief["open_questions"] = [words]
+        if brief.get("next_action") in (None, "", [], {}):
+            brief["next_action"] = "Liên hệ khách và xử lý yêu cầu nêu trong tóm tắt."
     missing = [key for key in _BRIEF_REQUIRED if brief.get(key) in (None, "", [], {})]
     return brief, missing
 
@@ -585,11 +649,21 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
+        if name in {"order_update", "order_create"} and context.final_continuation                 and asked_after_customer(state):
+            # The call is ending and the customer never answered the agent's last question
+            # ("chị xác nhận giúp em nhé"): their earlier wish is not that answer.
+            refuse(specs[name].business_name, args, "order_consent", "customer_confirmation_pending")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation",
+                "code": "customer_confirmation_pending",
+                "message": _guard_feedback("customer_confirmation_pending", state, context)}}})
+            continue
         if name == "order_update":
             # Changing an order is a decision of the customer's, like placing one: a
             # complaint ("hơi rộng") or a question ("đổi được không?") is not that decision.
             code = None
-            if not confirmation_in_transcript(state, confirmation):
+            if not confirmation_in_transcript(state, confirmation) or cited_in_question(
+                    state, confirmation):
                 code = "customer_confirmation_required"
             elif _update_already_done(state, args):
                 code = "order_update_already_done"

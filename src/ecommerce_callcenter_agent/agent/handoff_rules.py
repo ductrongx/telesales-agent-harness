@@ -63,8 +63,33 @@ _SAFETY = re.compile(
     r"dị ứng|kích ứng|hen suyễn|viêm|"
     r"an toàn (?:cho|với) (?:bé|trẻ|con|em bé|trẻ em|trẻ nhỏ|trẻ sơ sinh)|"
     r"mức nào (?:thì |là )?(?:cho )?an toàn|"
-    r"crash[- ]?test|thử nghiệm va chạm|thôi nhiễm|bpa|độc hại|độc tố|chất độc|"
+    r"crash[- ]?test|(?:thử nghiệm|kiểm nghiệm|kiểm định) (?:\w+ ){0,2}va chạm|"
+    r"va chạm (?:bên hông|trực diện|phía trước|phía sau)|"
+    r"thôi nhiễm|bpa|độc hại|độc tố|chất độc|"
     r"mang thai|bà bầu|cho con bú)\b")
+
+#: "An toàn" alone is a word for many things (a safe payment, a safe address); it is a
+#: child-safety question only when the same message is about goods a child uses. The
+#: nouns are kinds of goods, not brands or models.
+_SAFE_WORD = re.compile(r"(?<!\w)an toàn(?!\w)")
+_CHILD_GOODS = re.compile(
+    r"(?<!\w)(?:ghế (?:ngồi )?(?:ô tô|xe hơi)|xe đẩy|nôi|cũi|bình sữa|núm ti|máy hút sữa|"
+    r"địu|đồ chơi|cho bé|trẻ|em bé|sơ sinh)(?!\w)")
+
+#: A customer on a third or later contact whose earlier one(s) left it unresolved. Both
+#: parts are needed: "lần thứ ba chị hỏi giá" is only a repeated question, an answerable one.
+_MANY_CONTACTS = re.compile(
+    r"(?:lần thứ (?:ba|3|tư|4|năm|5)|gọi (?:mấy|nhiều|bao nhiêu) lần|mấy lần rồi|"
+    r"lần trước (?:\w+ )?(?:bảo|nói|hứa)(?: \w+){0,3} chuyển)")
+_STILL_UNRESOLVED = re.compile(
+    r"(?:chưa (?:được )?(?:tư vấn|giải quyết|hỗ trợ|xử lý|gọi lại|ai gọi|có ai)|"
+    r"(?:hoài|mãi) (?:không|chưa))")
+
+
+def repeat_unresolved(text: str) -> bool:
+    low = _lower(text)
+    return bool(_MANY_CONTACTS.search(low) and _STILL_UNRESOLVED.search(low))
+
 
 # -- allowed ------------------------------------------------------------------------
 
@@ -145,7 +170,8 @@ def asks_for_person(text: str) -> bool:
 
 
 def safety_question(text: str) -> bool:
-    return bool(_SAFETY.search(_lower(text)))
+    low = _lower(text)
+    return bool(_SAFETY.search(low)) or bool(_SAFE_WORD.search(low) and _CHILD_GOODS.search(low))
 
 
 def allowed_reasons(text: str) -> list[str]:
@@ -173,6 +199,8 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
         required.append("customer_accepted_offer")
     if safety_question(current):
         required.append("safety_PB06")
+    if repeat_unresolved(current):
+        required.append("repeat_unresolved")
     if required:
         return {"verdict": "required", "reasons": required}
     reasons: list[str] = []
@@ -192,6 +220,7 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
 _REASON_TEXT = {
     "customer_asked": "khách yêu cầu gặp/chuyển nhân viên",
     "customer_accepted_offer": "khách đồng ý lời đề nghị chuyển nhân viên",
+    "repeat_unresolved": "khách liên hệ lại nhiều lần mà việc cũ chưa được giải quyết (PB-10)",
     "safety_PB06": "câu hỏi y tế / an toàn cho trẻ / thuốc (PB-06): không tư vấn, chỉ nêu "
                    "thông số hãng công bố nếu có",
 }
@@ -242,6 +271,18 @@ def handoff_sent(state: dict) -> bool:
     return any(event.get("name") == "handoff_transfer" and event.get("ok")
                and not (event.get("data") or {}).get("error")
                for event in tool_events(state))
+
+
+def handoff_failed(state: dict) -> bool:
+    """A transfer was tried in this conversation and no attempt went through.
+
+    Then nothing was sent: any "em đã gửi yêu cầu cho nhân viên" would be untrue.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    attempts = [event for event in tool_events(state) if event.get("name") == "handoff_transfer"]
+    return bool(attempts) and not any(
+        event.get("ok") and not (event.get("data") or {}).get("error") for event in attempts)
 
 
 # -- a returning customer asking for the result of an earlier request -------------------

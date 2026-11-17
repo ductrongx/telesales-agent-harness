@@ -1,7 +1,10 @@
 """Single gateway for model calls through the configured LiteLLM Router."""
 from __future__ import annotations
 
+import asyncio
+import logging
 from pathlib import Path
+import time
 from typing import Any
 
 import yaml
@@ -12,6 +15,15 @@ from ecommerce_callcenter_agent.llm.router import (
 )
 from ecommerce_callcenter_agent.llm.usage import METER
 from langsmith import traceable, get_current_run_tree
+
+logger = logging.getLogger(__name__)
+
+#: Per request, enforced here. configs/model.yaml already says ``timeout: 30``, but one
+#: request still waited 19 minutes on a socket read inside LiteLLM's Responses bridge, so
+#: the limit has to hold even when the provider layer ignores its own.
+REQUEST_TIMEOUT_S = 45.0
+#: A call this slow is logged, so a slow model is seen before it is a timeout.
+SLOW_CALL_S = 20.0
 
 
 def _record_llm_usage(response: ModelResponse) -> None:
@@ -107,16 +119,24 @@ class LLMClient:
         """Call a configured model alias without blocking the caller's event loop."""
         if tools is not None:
             kwargs["tools"] = tools
-        response = await self._router.acompletion(
-            model=model,
-            messages=messages,
-            **kwargs,
-        )
 
-        if isinstance(response, ModelResponse):
-            _record_llm_usage(response)
+        async def call() -> ModelResponse | CustomStreamWrapper:
+            response = await self._router.acompletion(
+                model=model,
+                messages=messages,
+                **kwargs,
+            )
+            if isinstance(response, ModelResponse):
+                _record_llm_usage(response)
+            return response
 
-        return response
+        started = time.perf_counter()
+        try:
+            return await asyncio.wait_for(call(), timeout=REQUEST_TIMEOUT_S)
+        finally:
+            elapsed = time.perf_counter() - started
+            if elapsed > SLOW_CALL_S:
+                logger.warning("slow LLM call: %.1f s (model %s)", elapsed, model)
 
 
 if __name__ == "__main__":

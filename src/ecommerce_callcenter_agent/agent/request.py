@@ -36,7 +36,8 @@ from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
 CONTINUATION_NOTE = (
     "Lượt này host gửi khi cuộc gọi kết thúc, KHÔNG có lời khách mới. Nếu khách đã yêu cầu rõ một việc "
     "(lên đơn, đổi size, hẹn gọi lại...) mà chưa có kết quả công cụ thành công, hãy làm ngay bằng công cụ "
-    "rồi báo kết quả ngắn gọn. Không suy diễn đồng ý mới, không tạo lại đơn đã tạo. Nếu không còn việc gì, "
+    "rồi báo kết quả ngắn gọn. Không suy diễn đồng ý mới, không tạo lại đơn đã tạo. Nếu lượt trước em đã hỏi "
+    "xác nhận mà khách chưa trả lời thì KHÔNG thực hiện. Nếu không còn việc gì, "
     "chỉ chào tạm biệt một câu, không tóm tắt lại cuộc gọi."
 )
 FINAL_CONTINUATION_PROMPT = CONTINUATION_NOTE
