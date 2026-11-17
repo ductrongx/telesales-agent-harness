@@ -9,8 +9,11 @@ from .components import chat_bubble, channel_label, empty_state, status_badge
 from .state import merge_messages, new_message, receipt_final, refresh_messages
 
 
-CHANNELS = {"web_chat": "Web chat", "chat_fanpage": "Facebook", "zalo_oa": "Zalo"}
-CONTACT = {"web_chat": ("phone", "Số điện thoại (không bắt buộc)"),
+#: Hotline is a simulated call: typed text from a known number, not audio.
+CHANNELS = {"hotline": "Hotline (mô phỏng cuộc gọi)", "chat_fanpage": "Facebook", "zalo_oa": "Zalo"}
+#: A call always arrives with the caller's number; a chat may not name its account.
+REQUIRED = {"hotline"}
+CONTACT = {"hotline": ("phone", "Số điện thoại gọi đến"),
            "chat_fanpage": ("fb_id", "Facebook ID (không bắt buộc)"),
            "zalo_oa": ("zalo_id", "Zalo ID (không bắt buộc)")}
 SUGGESTIONS = ("Tôi muốn tìm sản phẩm phù hợp với nhu cầu.", "Tôi cần hỗ trợ về đơn hàng.",
@@ -66,7 +69,9 @@ def _create(client):
                 business_date = st.date_input("Ngày nghiệp vụ", value=date.today())
                 st.caption("Đổi ngày để mô phỏng lần liên hệ khác. Đây không phải ngày hệ thống tự đoán.")
             started = st.form_submit_button("Bắt đầu trò chuyện", type="primary", width="stretch")
-        if started:
+        if started and channel in REQUIRED and not contact.strip():
+            st.error("Cuộc gọi hotline cần số điện thoại gọi đến.")
+        elif started:
             with st.spinner("Đang mở phiên tư vấn…"):
                 result = client.create_conversation(channel=channel, call_date=business_date.isoformat(),
                     identifiers={field: contact.strip()} if contact.strip() else {})

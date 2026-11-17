@@ -104,14 +104,14 @@ class AgentRuntime:
                 trust.vault.token(value, {"phone": "PHONE", "zalo_id": "ZALO", "fb_id": "FB"}[key])
             message = HumanMessage(
                 content=mask_input(trust.vault, request.message,
-                                   spoken=request.channel == "hotline"),
+                                   spoken=request.spoken()),
                 id=f"human:{request.turn_id}",
                 additional_kwargs={"turn_id": request.turn_id},
             )
             async with asyncio.timeout(self.turn_timeout):
                 return await run_pipeline(
                     [message], request.turn_id, request.call_date,
-                    channel=request.channel, vault=trust.vault,
+                    channel=request.channel, spoken=request.spoken(), vault=trust.vault,
                     client=self.context.client, model=self.context.model,
                 )
         lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
@@ -245,7 +245,7 @@ class AgentRuntime:
                 "final_response": None,
                 "messages": [] if continuation else [HumanMessage(
                     content=mask_input(trust.vault, request.message,
-                                       spoken=request.channel == "hotline"),
+                                       spoken=request.spoken()),
                     id=f"human:{request.turn_id}", additional_kwargs={
                         "turn_id": request.turn_id, "visibility": "private",
                     })],
@@ -270,7 +270,7 @@ class AgentRuntime:
             "call_date": request.call_date,
             "messages": [] if continuation else [HumanMessage(
                 content=mask_input(trust.vault, request.message,
-                                   spoken=request.channel == "hotline"),
+                                   spoken=request.spoken()),
                 id=f"human:{request.turn_id}", additional_kwargs={
                     "turn_id": request.turn_id,
                     "visibility": "private" if state["identity"]["status"] == "resolved"
@@ -309,7 +309,7 @@ class AgentRuntime:
                     perception = await run_pipeline(
                         add_messages(state["messages"], turn["messages"]),
                         request.turn_id, request.call_date,
-                        channel=request.channel, vault=trust.vault,
+                        channel=request.channel, spoken=request.spoken(), vault=trust.vault,
                         client=context.client, model=context.model,
                     )
                     turn.update(check_result({

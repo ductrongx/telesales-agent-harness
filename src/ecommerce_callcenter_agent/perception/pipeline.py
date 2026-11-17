@@ -35,14 +35,18 @@ def _recent_turn_context(messages: list[BaseMessage], current_turn_id: str) -> l
 
 async def run_pipeline(messages: list[BaseMessage], turn_id: str, call_date: str,
                        *, channel: Channel, vault: PIIVault,
-                       client, model: str = "fast") -> PerceptionResult:
+                       client, model: str = "fast",
+                       spoken: bool | None = None) -> PerceptionResult:
+    """``spoken`` says whether the text is ASR output; unset, a hotline turn is taken as one."""
+    if spoken is None:
+        spoken = channel == "hotline"
     current = [m for m in messages if isinstance(m, HumanMessage)
                and m.additional_kwargs.get("turn_id") == turn_id]
     if len(current) != 1 or not isinstance(current[0].content, str):
         raise ValueError("Expected exactly one customer message for the current turn")
     recent = _recent_turn_context(messages, turn_id)
     return (await prepare_and_perceive(current[0].content, turn_id, call_date,
-                source="audio" if channel == "hotline" else "chat",
+                source="audio" if spoken else "chat",
                 recent_context=recent, client=client, model=model,
                 vault=vault)).perception
 
