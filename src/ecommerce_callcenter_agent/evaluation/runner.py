@@ -157,6 +157,7 @@ class ScenarioRunner:
         # would read an empty profile and report a memory failure that never happened.
         self._customer_ref: str | None = None
         self._rejections = None
+        self._turn_stats_file = None
         self._briefs = None
         #: Every scenario's store, so the run can be asked afterwards what
         #: its semantic queues ended up holding.
@@ -202,10 +203,13 @@ class ScenarioRunner:
                 trace_path.with_suffix(".rejections.jsonl").open("w", encoding="utf-8"))
             briefs = stack.enter_context(
                 trace_path.with_suffix(".brief.jsonl").open("w", encoding="utf-8"))
+            turn_stats = stack.enter_context(
+                trace_path.with_suffix(".turn_stats.jsonl").open("w", encoding="utf-8"))
             self._audit = audit
             self._raw = raw
             self._rejections = rejections
             self._briefs = briefs
+            self._turn_stats_file = turn_stats
             if self.config.improvement_service is not None:
                 self._improvement_path = trace_path.with_suffix(".improvement.jsonl")
                 self._improvement = stack.enter_context(
@@ -508,6 +512,7 @@ class ScenarioRunner:
             row.memory_writes = runtime.redact_value_for_trace(
                 call.session_id, self._writes_for(call, index, services))
         await self._write_rejections(plan, call, index, runtime)
+        self._write_turn_stats(plan, call, index, runtime, int(total_ms))
         await self._write_brief(plan, call, index, runtime)
         self._raw.write(json.dumps({
             "row": row.to_json(), "status": response.status,
@@ -587,6 +592,23 @@ class ScenarioRunner:
             "rejected_calls": refused,
         }, ensure_ascii=False, allow_nan=False) + chr(10))
         self._rejections.flush()
+
+    def _write_turn_stats(self, plan: ScenarioPlan, call: CallPlan, index: int,
+                          runtime: AgentRuntime, total_ms: int) -> None:
+        """One line per turn: how many model calls it took and why it was rewritten.
+
+        A sidecar, like the rejections: the BTC trace schema has no place for it, and nothing
+        reads it back. It exists so a slow turn can be explained, not guessed at.
+        """
+        if self._turn_stats_file is None:
+            return
+        stats = runtime.last_turn_stats.pop((call.session_id, f"{call.call}-t{index}"), {})
+        self._turn_stats_file.write(json.dumps({
+            "run_id": self.run_id, "config": self.config.name,
+            "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
+            "total_ms": total_ms, **stats,
+        }, ensure_ascii=False, allow_nan=False) + chr(10))
+        self._turn_stats_file.flush()
 
     async def _write_brief(self, plan: ScenarioPlan, call: CallPlan, index: int,
                            runtime: AgentRuntime) -> None:

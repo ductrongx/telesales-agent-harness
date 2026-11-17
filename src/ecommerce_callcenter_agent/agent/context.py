@@ -45,3 +45,7 @@ class LLMContext:
     final_continuation: bool = False
     approved_quote_snapshot: dict | None = field(default=None, repr=False)
     executed_calls: list[dict] = field(default_factory=list, repr=False)
+    # Per turn: how many model calls the orchestrator made, which guards asked for a rewrite,
+    # what the host prefetched. Measurement only; nothing reads it back into the turn.
+    turn_stats: dict = field(default_factory=dict, repr=False)
+    rewrites: int = 0

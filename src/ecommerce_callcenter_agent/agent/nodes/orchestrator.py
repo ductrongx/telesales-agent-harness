@@ -234,6 +234,8 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     tool_failed = orchestration["stop_reason"] == "tool_error"
     exhausted = tool_failed or orchestration["tool_rounds"] >= MAX_TOOL_ROUNDS
     kwargs = {"tools": tools, "tool_choice": "none" if exhausted else "auto"} if tools else {}
+    stats = context.turn_stats
+    stats["llm_rounds"] = stats.get("llm_rounds", 0) + 1
     try:
         response = await context.client.acompletion(model=context.model, messages=messages,
                                                     **kwargs)
@@ -247,6 +249,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         # A provider occasionally returns neither text nor a tool call. Ask the same
         # question once more; a second empty answer still fails the turn honestly.
         _log_empty(response, "first")
+        stats["llm_rounds"] += 1
         again = await context.client.acompletion(model=context.model, messages=messages, **kwargs)
         if isinstance(again, ModelResponse):
             message = again.choices[0].message
@@ -257,33 +260,36 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         # evidence or rewrite while it still can.
         notes = []
         if not exhausted and tools and grounded_output(draft, state) != draft:
-            notes.append(GROUNDING_RETRY_PROMPT)
+            notes.append(("grounding", GROUNDING_RETRY_PROMPT))
         else:
             missing = unsupported_claims(draft, state)
             if missing:
-                notes.append(retry_feedback(missing))
+                notes.append(("unsupported_number", retry_feedback(missing)))
         verdict = classify_turn(state, continuation=context.final_continuation)["handoff"]
         if (verdict["verdict"] == "required" and not exhausted and tools
                 and not handoff_sent(state)):
             # PB-06 / PB-07: the transfer is the answer, and a callback or "em chưa có thông
             # tin" in its place is the failure seen on child-safety questions.
-            notes.append(REQUIRED_RETRY.format(reasons=reason_text(verdict)))
+            notes.append(("handoff_required", REQUIRED_RETRY.format(reasons=reason_text(verdict))))
         elif (verdict["verdict"] != "forbidden" and not exhausted and tools
               and not handoff_sent(state) and followup_question(state) and abstains(draft)):
             # Asked again and still nothing to say: the second time PB-05 does not cover.
-            notes.append(FOLLOWUP_RETRY)
+            notes.append(("followup_handoff", FOLLOWUP_RETRY))
         redundant = redundant_questions(draft, state)
         if redundant:
-            notes.append(ask_retry_feedback(redundant))
+            notes.append(("redundant_question", ask_retry_feedback(redundant)))
         from ecommerce_callcenter_agent.agent.persona import _INTERNAL
 
         if _INTERNAL.search(draft):
             # Left to the final filter, the whole sentence -- often the correct answer -- is
             # replaced by a stock line. The model can say the same thing in shop language.
-            notes.append(INTERNAL_RETRY_PROMPT)
+            notes.append(("internal_words", INTERNAL_RETRY_PROMPT))
         # One rewrite covers every problem found, so a fix for one cannot reintroduce another.
-        feedback = " ".join(notes) if notes else None
+        feedback = " ".join(text for _, text in notes) if notes else None
         if feedback is not None:
+            stats["llm_rounds"] += 1
+            stats.setdefault("rewrites", []).append(
+                {"codes": [code for code, _ in notes], "draft": draft[:300]})
             retry = await context.client.acompletion(
                 model=context.model,
                 messages=[*messages, {"role": "assistant", "content": draft},

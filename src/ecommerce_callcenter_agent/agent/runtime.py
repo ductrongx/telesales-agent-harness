@@ -34,6 +34,10 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 logger = logging.getLogger("uvicorn.error")
 
 
+#: Turn stats kept in memory for whoever measures; older ones are dropped.
+STATS_KEPT = 256
+
+
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
@@ -56,6 +60,8 @@ class AgentRuntime:
         self._channel_links: dict[tuple[str, str], tuple[str, str]] = {}
         self._session_channels: dict[str, dict[str, str]] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
+        # (session, turn) -> LLMContext.turn_stats, for whoever measures the turn.
+        self.last_turn_stats: dict[tuple[str, str], dict] = {}
         validate_turn_timeout(turn_timeout)
         self.turn_timeout = turn_timeout
 
@@ -353,6 +359,9 @@ class AgentRuntime:
                 stop_reason=result["orchestration"]["stop_reason"],
                 tool_calls=result["tool_calls"], error=None,
             )
+            self.last_turn_stats[(request.session_id, request.turn_id)] = dict(context.turn_stats)
+            while len(self.last_turn_stats) > STATS_KEPT:   # a long-running server must not keep every turn
+                self.last_turn_stats.pop(next(iter(self.last_turn_stats)))
         except Exception as exc:
             # Locations identify a failed guard/provider path without logging private
             # request data, model text, exception messages or local variable values.
