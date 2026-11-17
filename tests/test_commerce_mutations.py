@@ -136,19 +136,35 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(result["moved_from"])
         self.assertEqual(self.btc._CALLBACKS, self.oracle._CALLBACKS)
 
-    async def test_handoff_requires_complete_brief_before_ticket_is_created(self):
-        invalid = await self.call("handoff_transfer", brief={})
-        self.assertEqual(invalid["error"], "brief_invalid")
-        self.assertEqual(self.btc._TICKETS, [])
-        brief = {"customer_phone": self.phone, "customer_name": None,
-                 "escalation_reason": "khach_yeu_cau_gap_nguoi",
-                 "conversation_summary": "Khach yeu cau nhan vien ho tro them ve san pham.",
-                 "product_advised": None, "price_quoted_vnd": None, "open_questions": [],
-                 "next_action": "Nhan vien goi lai", "generated_at": self.on + "T10:00:00"}
-        result = await self.call("handoff_transfer", brief=brief)
+    def brief(self):
+        return {"customer_phone": self.phone, "customer_name": None,
+                "escalation_reason": "khach_yeu_cau_gap_nguoi",
+                "conversation_summary": "Khach yeu cau nhan vien ho tro them ve san pham.",
+                "product_advised": None, "price_quoted_vnd": None, "open_questions": [],
+                "next_action": "Nhan vien goi lai", "generated_at": self.on + "T10:00:00"}
+
+    async def test_evaluation_handoff_is_btc_reference_ticket(self):
+        with patch.object(cs, "EVAL_FIXTURES", True):
+            invalid = await self.call("handoff_transfer", brief={})
+            self.assertEqual(invalid["error"], "brief_invalid")
+            self.assertEqual(self.btc._TICKETS, [])
+            brief = self.brief()
+            result = await self.call("handoff_transfer", brief=brief)
         self.assertEqual(result, self.oracle.handoff_transfer(brief))
         self.assertEqual(result["status"], "queued")
         self.assertEqual(self.btc._TICKETS, self.oracle._TICKETS)
+
+    async def test_live_handoff_has_btc_shape_and_a_unique_ticket(self):
+        with patch.object(cs, "EVAL_FIXTURES", False):
+            invalid = await self.call("handoff_transfer", brief={})
+            first = await self.call("handoff_transfer", brief=self.brief())
+            second = await self.call("handoff_transfer", brief=self.brief())
+        self.assertEqual(invalid, self.oracle.handoff_transfer({}))
+        self.assertEqual(set(first), {"ticket_id", "status", "brief_ok"})
+        self.assertEqual((first["status"], first["brief_ok"]), ("queued", True))
+        self.assertTrue(first["ticket_id"].startswith("HO-"))
+        self.assertNotEqual(first["ticket_id"], second["ticket_id"])
+        self.assertEqual(self.btc._TICKETS, [], "a live ticket never touches the reference module")
 
     async def test_invalid_dates_quantity_price_payment_and_status_selector_do_not_mutate(self):
         base = {"customer_phone": self.phone, "sku": "SKU-AP-X", "on": self.on,

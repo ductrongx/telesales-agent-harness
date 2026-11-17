@@ -42,6 +42,7 @@ _GUARD_FEEDBACK = {
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
     "invalid_arguments": "The tool arguments are invalid. Correct the reported missing or malformed fields before retrying.",
     "order_creation_already_attempted": "This order was already attempted or resolved. Check its status; do not create it again.",
+    "delivery_address_required": "The shop has no delivery address for this customer: none was said in this call and no earlier order of theirs has one, so \"địa chỉ cũ\" points at nothing. Ask the customer for the delivery address, then create the order. Do not speak as if an address were on file.",
 }
 
 
@@ -126,6 +127,22 @@ def _identity_record(state, context):
             or len(identity.matches) != 1):
         return None
     return identity.matches[0]
+
+
+def _address_on_file(state, context) -> bool:
+    """Whether "the old address" names something: an earlier order of this customer with one.
+
+    The CRM keeps addresses on orders, not on the customer. Orders made earlier in this call
+    count too: the CRM record was read when the caller was identified, before them.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    record = _identity_record(state, context)
+    orders = record.get("orders", []) if isinstance(record, dict) else []
+    if any(isinstance(row, dict) and row.get("address") for row in orders):
+        return True
+    return any(event.get("name") == "order_create" and event.get("ok")
+               and (event.get("args") or {}).get("address") for event in tool_events(state))
 
 
 def _restore_tokens(value, vault):
@@ -279,6 +296,26 @@ def _complete_brief(state, brief) -> tuple[dict, list[str]]:
 def _handoff_already_sent(state) -> bool:
     """A transfer request already succeeded in this conversation."""
     return handoff_sent(state)
+
+
+def _handoff_notice(state, brief, result) -> dict | None:
+    """What the chat host reads to put this conversation in the staff queue.
+
+    A queued ticket is a confirmed transfer. A timeout or a dropped connection may have
+    reached the provider or not, so the case is published as ``unknown`` for a person to
+    check. A refused or invalid brief transferred nothing and publishes nothing.
+    """
+    if not isinstance(brief, dict):
+        return None
+    data = result.data if isinstance(result.data, dict) else {}
+    if result.ok and not data.get("error") and data.get("ticket_id"):
+        status, ticket_id = "queued", str(data["ticket_id"])
+    elif result.error is not None and result.error.kind in ("timeout", "transport"):
+        status, ticket_id = "unknown", None
+    else:
+        return None
+    return {"handoff_status": status, "handoff_ticket_id": ticket_id,
+            "handoff_brief": brief, "handoff_turn_id": state["turn_id"]}
 
 
 def _update_already_done(state, args) -> bool:
@@ -527,6 +564,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     message = state["messages"][-1]
     attempted_orders = set()
     refused: list[dict] = []
+    handoff_notice: dict | None = None
 
     def refuse(business_name: str, args: dict, guard: str, code: str | None) -> None:
         # Counted across the whole turn, not this visit: the orchestrator loops, and two
@@ -678,6 +716,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # unknown token is reported as itself, not as missing consent.
             fingerprint = _order_fingerprint(args)
             refusal = order_refusal(state, args, confirmation)
+            if refusal is None and not args.get("address") and not _address_on_file(state, context):
+                # Neither said in this call nor on an earlier order: ask, never presume.
+                refusal = "delivery_address_required"
             if refusal:
                 refuse(specs[name].business_name, args, "order_consent", refusal)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
@@ -710,6 +751,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                                             correlation_id=call["id"],
                                             trusted_context=trusted_context)
         data = result.data
+        if name == "handoff_transfer":
+            # The brief as sent, identity restored: staff are the trusted host side.
+            handoff_notice = _handoff_notice(state, args.get("brief"), result) or handoff_notice
         if name in {"pricing_get_quote", "pricing_quote_order"} and result.ok \
                 and isinstance(data, dict) and not data.get("error"):
             from ecommerce_callcenter_agent.agent.promotions import with_validity
@@ -753,6 +797,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         "next_action": None, "tool_outcomes": outcomes,
     }
     patch: dict = {"orchestration": orchestration}
+    if handoff_notice:
+        patch.update(handoff_notice)
     if refused:
         # Accumulated, not replaced: a turn can reach this node several times and each
         # round's refusals are part of the same story.

@@ -118,7 +118,10 @@ class ChatService:
                 response = await self.runtime.run(AgentRequest(
                     session_id=conversation_id, turn_id=client_message_id, message=content,
                     channel=current["channel"], call_date=current["call_date"],
-                    identifiers=current["identifiers"]))
+                    identifiers=current["identifiers"],
+                    # Typed in the chat box on every channel, a simulated hotline call
+                    # included: chat spelling rules apply, not the ASR number rules.
+                    input_mode="text"))
                 await self.coordinator.refresh(conversation_id)
                 if response.status == "completed":
                     return self.store.finish_message(

@@ -86,9 +86,10 @@ Trong order_create, customer_confirmation là câu đồng ý của khách, ché
 chọn còn hàng); thiếu thì hỏi, không tự chọn hộ.
 - Khi khách đồng ý: tra giá sản phẩm (đúng biến thể size/màu khách chọn) nếu cuộc gọi chưa tra, rồi \
 gọi order_create với sku, qty, price_vnd lấy đúng từ kết quả báo giá, payment (COD nếu khách không \
-nói, hoặc bank/momo/zalopay), và promo_code nếu báo giá có áp mã. Không hỏi địa chỉ nếu khách không \
-đổi địa chỉ: khách nói "địa chỉ cũ", "chỗ cũ" hoặc không nói gì thì bỏ trống address; chỉ truyền \
-address là token địa chỉ khách vừa đọc trong cuộc gọi. Không hỏi xác nhận lại khi khách đã đồng ý rõ.
+nói, hoặc bank/momo/zalopay), và promo_code nếu báo giá có áp mã. Địa chỉ giao: chỉ truyền address \
+là token địa chỉ khách vừa đọc trong cuộc gọi; khách nói "địa chỉ cũ", "chỗ cũ" thì bỏ trống address \
+và hệ thống dùng địa chỉ của đơn trước. Nếu hệ thống báo chưa có địa chỉ (delivery_address_required) \
+thì hỏi khách địa chỉ giao, không nói như đã biết địa chỉ. Không hỏi xác nhận lại khi khách đã đồng ý rõ.
 - Giá hôm nay khác giá khách đã nghe (khuyến mãi hết hạn, biến thể phụ thu): nói giá mới và lý do \
 trước, để khách quyết định.
 - Sản phẩm có size/màu: dùng variant_sku từ catalog (catalog_search với sku cha để xem variants).

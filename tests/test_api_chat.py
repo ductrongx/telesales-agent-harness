@@ -1,6 +1,7 @@
 """Persistent chat API integration coverage."""
 import asyncio
 from contextlib import asynccontextmanager
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -62,6 +63,17 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.http.post(path, json={**body, "content": "changed"})).status_code, 409)
         messages = await self.http.get(f"/conversations/{self.conversation['id']}/messages")
         self.assertEqual([m["sender_type"] for m in messages.json()["messages"]], ["customer", "agent"])
+
+    async def test_a_simulated_hotline_call_is_typed_text_not_a_transcript(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "hotline", "call_date": "2026-10-20", "identifiers": {"phone": "0901234567"}})
+        self.assertEqual(created.status_code, 201)
+        cid = created.json()["conversation"]["id"]
+        sent = await self.http.post(f"/conversations/{cid}/messages", json={
+            "client_message_id": "h1", "content": "sp nay co ship cod k a"})
+        self.assertEqual(sent.status_code, 200)
+        extraction = json.dumps(self.model.extractions[-1], ensure_ascii=False)
+        self.assertIn("sản phẩm", extraction, "chat spelling rules apply to a typed call")
 
     async def test_backend_protects_chat_display_without_rewriting_storage_or_agent_reply(self):
         cid = self.conversation["id"]

@@ -22,6 +22,9 @@ NonBlankString = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 Channel = Literal["hotline", "chat_fanpage", "zalo_oa", "web_chat", "other"]
 IdentityStatus = Literal["unresolved", "not_found", "ambiguous", "resolved", "error"]
 Stage = Literal["S1", "S2", "S3", "S4", "S5", "S6", "H1"]
+#: How the customer's words reached us, independent of the channel: typed text, or speech
+#: already turned into text by ASR (an uploaded recording, a voice stream).
+InputMode = Literal["text", "speech"]
 
 
 def _validate_date(value: str) -> str:
@@ -57,7 +60,15 @@ class AgentRequest(ContractModel):
     channel: Channel
     call_date: BusinessDate
     identifiers: Identifiers
+    # None keeps the channel's default: a hotline turn is a spoken transcript, a chat is
+    # typed. The BTC scenarios rely on that default for their hotline calls.
+    input_mode: InputMode | None = None
 
+    def spoken(self) -> bool:
+        """Whether the message is ASR output, which takes spoken-number ITN, not chat rules."""
+        if self.input_mode is not None:
+            return self.input_mode == "speech"
+        return self.channel == "hotline"
 
 
 class TrustedContinuationRequest(ContractModel):

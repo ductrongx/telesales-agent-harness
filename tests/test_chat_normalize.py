@@ -181,6 +181,20 @@ class RuntimeMessagingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(budget.value, 5000000)
         self.assertIn(budget.source_text, client.payloads[0]["text"])
 
+    async def test_input_mode_not_channel_decides_text_or_speech_rules(self):
+        """A typed hotline call takes chat rules; ASR text on a chat channel takes speech ITN."""
+        cases = [("hotline", "text", "sản phẩm không"), ("zalo_oa", "speech", "sp ko"),
+                 ("hotline", None, "sp ko"), ("zalo_oa", None, "sản phẩm không")]
+        for channel, mode, cleaned in cases:
+            with self.subTest(channel=channel, mode=mode):
+                client = Client()
+                request = AgentRequest(session_id=f"mode-{channel}-{mode}", turn_id="t1",
+                                       message="sp ko", channel=channel, call_date="2026-11-14",
+                                       identifiers={}, input_mode=mode)
+                self.assertEqual(request.spoken(), cleaned == "sp ko")
+                await AgentRuntime(client=client).run(request, perceive_only=True)
+                self.assertEqual(client.payloads[0]["cleaned_text"], cleaned)
+
     async def test_spoken_identity_and_budget_survive_hotline_to_social_memory_recall(self):
         phone = "0" + "123456789"
 
