@@ -76,6 +76,31 @@ def _probe_services(args):
     return MemoryServices.with_mem0(store, collection=f"preflight_{_RUN_NONCE}")
 
 
+async def _warm_up(rag, model: str, console) -> None:
+    """Load what the first scenario would otherwise pay for, before any turn is timed.
+
+    The first policy search loads the embedding model (20-50 s), which showed up as one
+    50-second turn in a trace and as a maximum nobody could use. BTC's latency guide drops
+    the first three turns as warm-up; the grader here does not, so the loading happens first,
+    outside the trace.
+    """
+    import time
+
+    from ecommerce_callcenter_agent.llm.client import LLMClient
+
+    started = time.perf_counter()
+    result = await rag.call_tool(
+        "policy_search",
+        {"query": "chính sách đổi trả", "source_query": "chính sách đổi trả",
+         "call_date": "2026-10-15"},
+        timeout=180)
+    rag_s = time.perf_counter() - started
+    started = time.perf_counter()
+    await LLMClient().acompletion(model=model, messages=[{"role": "user", "content": "ping"}])
+    llm_s = time.perf_counter() - started
+    console.print(Text(f"warm-up: rag {rag_s:.1f} s (ok={result.ok}), llm {llm_s:.1f} s"))
+
+
 async def run_both(args) -> dict[str, Any]:
     from ecommerce_callcenter_agent.llm.client import LLMClient
     from ecommerce_callcenter_agent.llm.usage import METER
@@ -134,6 +159,8 @@ async def run_both(args) -> dict[str, Any]:
                     for _ in range(max(1, args.workers))]
                 rag = await stack.enter_async_context(CommerceMCPClient.from_config(
                     args.mcp_config, server="rag"))
+                if not getattr(args, "no_warmup", False):
+                    await _warm_up(rag, args.model, console)
                 commerce = pool[0]
                 config = RunConfig(
                     name=name, client_factory=LLMClient, crm_factory=lambda: commerce,
@@ -208,6 +235,10 @@ def _conditions(args) -> dict:
 
 
 def main(argv=None) -> int:
+    # Windows consoles default to cp1252: Vietnamese progress lines would print as escapes.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenarios", default="dataset/btc/test_set/public_sample")
     parser.add_argument("--out", default="runs/btc-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
@@ -215,6 +246,8 @@ def main(argv=None) -> int:
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=120.0)
+    parser.add_argument("--no-warmup", action="store_true",
+                        help="do not load the RAG model and warm the LLM before timing (old behaviour)")
     # A diagnostic ablation compares one arm against an earlier run of the same arm, and
     # paying for the other arm again would buy nothing.
     arms = parser.add_mutually_exclusive_group()

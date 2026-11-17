@@ -424,6 +424,10 @@ def rag_eval(qa_path, results_path):
 
 # --------------------------------------------------------------------------- main
 if __name__ == "__main__":
+    import sys
+    # Windows consoles default to cp1252, which cannot print the report's Vietnamese.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenarios", required=True)
     ap.add_argument("--trace", required=True, help="trace JSONL của hệ thống (config=full)")
