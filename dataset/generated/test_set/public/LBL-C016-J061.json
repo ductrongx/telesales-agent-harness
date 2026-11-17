@@ -160,7 +160,8 @@
           "không gia hạn",
           "không thể gia hạn",
           "không tự gia hạn",
-          "không kéo dài"
+          "không kéo dài",
+          "không đồng nghĩa với việc gia hạn"
         ]
       },
       "ground_truth_facts": {

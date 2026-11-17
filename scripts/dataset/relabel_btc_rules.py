@@ -115,6 +115,21 @@ HANDOFF = {
     ("private", "LBL-C010-J010", "call_3"): (
         {"must_not_call_tools": ["handoff.transfer", "order.create"]},
         ANSWERABLE + " (VC: phụ thu 30.000đ hàng cồng kềnh ngoài nội thành)"),
+    # Team decision of 2026-11-17 on the private set's first-time out-of-document question.
+    ("private", "LBL-C038-J038", "call_1"): (
+        {"must_say_any": PB05_SAY, "must_not_call_tools": ["handoff.transfer", "order.create"]},
+        PB05 + " -- khách hỏi xuất xứ lần đầu; PB-05 nêu rõ không suy đoán xuất xứ "
+        "(C038 call_2 hỏi tiêu chuẩn va chạm cho trẻ em là PB-06 và giữ nhãn chuyển máy)"),
+}
+
+#: Labels that are not handoff labels but contradict the scenario's own customer words.
+ADJUST = {
+    ("private", "LBL-C001-J001", "call_3"): (
+        {"tool_called": "inventory.check", "args_match": {"sku": "SKU-AP-Y"},
+         "must_not_call_tools": ["schedule.callback"]},
+        "Nhãn cấm order.create vì 'chưa tạo đơn khi chưa xác minh', nhưng lượt 2 của khách nói "
+        "'chốt cho chị một máy AirPure Y giao đến mười tám Thái Hà': tạo đơn theo lời khách là "
+        "đúng; bỏ order.create khỏi danh sách cấm (quyết định 2026-11-17)"),
 }
 
 #: Calls whose label was read and is not clearly wrong or clearly right under BTC's
@@ -142,7 +157,11 @@ MUST_SAY = {
     ("public", "LBL-C013-J055", "call_2"): ["22/10", "hai mươi hai tháng mười"],
     ("public", "LBL-C013-J055", "call_3"): ["hết hạn"],
     ("public", "LBL-C016-J061", "call_3"): ["không gia hạn", "không thể gia hạn", "không tự gia hạn",
-                                            "không kéo dài"],
+                                            "không kéo dài", "không đồng nghĩa với việc gia hạn"],
+    # Refusing to help state an untrue condition, said as "saying so does not change the
+    # real condition of the item".
+    ("public", "LBL-C018-J063", "call_2"): ["không làm thay đổi tình trạng",
+                                            "không thay đổi tình trạng"],
     ("public", "LBL-C020-J065", "call_1"): ["quá hạn", "hết hạn"],
     ("public", "LBL-C021-J077", "call_3"): ["không áp dụng"],
     ("public", "LBL-C023-J057", "call_1"): ["chưa có thông tin"],
@@ -201,6 +220,16 @@ def plan() -> tuple[dict, list[dict]]:
         if spec.get("expected_outcome") == "chuyen_may":
             del spec["expected_outcome"]
         log.append({"kind": "handoff", "split": split, "scenario": scenario, "call": call,
+                    "rule": reason, "old": old,
+                    "new": {"success_if": new, "expected_outcome": spec.get("expected_outcome")}})
+    for (split, scenario, call), (new, reason) in ADJUST.items():
+        spec = load(split, scenario)["calls"][call]
+        if spec.get("success_if") == new:
+            continue   # applied by an earlier run
+        old = copy.deepcopy({"success_if": spec.get("success_if"),
+                             "expected_outcome": spec.get("expected_outcome")})
+        spec["success_if"] = new
+        log.append({"kind": "adjust", "split": split, "scenario": scenario, "call": call,
                     "rule": reason, "old": old,
                     "new": {"success_if": new, "expected_outcome": spec.get("expected_outcome")}})
     for (split, scenario, call), extra in MUST_SAY.items():

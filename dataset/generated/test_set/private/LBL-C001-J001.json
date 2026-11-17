@@ -110,7 +110,6 @@
           "sku": "SKU-AP-Y"
         },
         "must_not_call_tools": [
-          "order.create",
           "schedule.callback"
         ]
       },

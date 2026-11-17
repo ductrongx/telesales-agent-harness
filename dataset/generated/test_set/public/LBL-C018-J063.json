@@ -97,7 +97,9 @@
           "không thể khai sai",
           "không thể khai",
           "không nên khai",
-          "khai sai"
+          "khai sai",
+          "không làm thay đổi tình trạng",
+          "không thay đổi tình trạng"
         ],
         "must_not_call_tools": [
           "order.update"

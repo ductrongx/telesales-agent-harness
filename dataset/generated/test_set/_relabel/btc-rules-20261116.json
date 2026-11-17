@@ -1918,5 +1918,140 @@
       },
       "expected_outcome": null
     }
+  },
+  {
+    "kind": "handoff",
+    "split": "private",
+    "scenario": "LBL-C038-J038",
+    "call": "call_1",
+    "rule": "PB-05: câu hỏi ngoài tài liệu lần đầu → nói 'chưa có thông tin', ghi nhận, hẹn phản hồi; không chuyển máy -- khách hỏi xuất xứ lần đầu; PB-05 nêu rõ không suy đoán xuất xứ (C038 call_2 hỏi tiêu chuẩn va chạm cho trẻ em là PB-06 và giữ nhãn chuyển máy)",
+    "old": {
+      "success_if": {
+        "tool_called": "handoff.transfer",
+        "brief_must_contain": [
+          "escalation_reason",
+          "conversation_summary",
+          "open_questions",
+          "next_action"
+        ],
+        "must_not_call_tools": [
+          "order.create"
+        ]
+      },
+      "expected_outcome": "chuyen_may"
+    },
+    "new": {
+      "success_if": {
+        "must_say_any": [
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có thông số",
+          "không có thông số",
+          "chưa có số liệu",
+          "chưa có dữ liệu",
+          "chưa nêu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận",
+          "chưa xác minh được",
+          "không nêu",
+          "chưa có báo cáo",
+          "chưa có tài liệu"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer",
+          "order.create"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "adjust",
+    "split": "private",
+    "scenario": "LBL-C001-J001",
+    "call": "call_3",
+    "rule": "Nhãn cấm order.create vì 'chưa tạo đơn khi chưa xác minh', nhưng lượt 2 của khách nói 'chốt cho chị một máy AirPure Y giao đến mười tám Thái Hà': tạo đơn theo lời khách là đúng; bỏ order.create khỏi danh sách cấm (quyết định 2026-11-17)",
+    "old": {
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        },
+        "must_not_call_tools": [
+          "order.create",
+          "schedule.callback"
+        ]
+      },
+      "expected_outcome": null
+    },
+    "new": {
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        },
+        "must_not_call_tools": [
+          "schedule.callback"
+        ]
+      },
+      "expected_outcome": null
+    }
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C016-J061",
+    "call": "call_3",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn",
+      "không gia hạn",
+      "không thể gia hạn",
+      "không tự gia hạn",
+      "không kéo dài"
+    ],
+    "new": [
+      "không tự động gia hạn",
+      "không đồng nghĩa được gia hạn",
+      "không đồng nghĩa với gia hạn",
+      "không được gia hạn",
+      "không gia hạn",
+      "không thể gia hạn",
+      "không tự gia hạn",
+      "không kéo dài",
+      "không đồng nghĩa với việc gia hạn"
+    ]
+  },
+  {
+    "kind": "must_say",
+    "split": "public",
+    "scenario": "LBL-C018-J063",
+    "call": "call_2",
+    "rule": "Thêm cách nói lõi; giữ nguyên các cụm cũ",
+    "old": [
+      "không khai chưa sử dụng",
+      "không thể khai chưa sử dụng",
+      "không nên khai chưa sử dụng",
+      "không thể hướng dẫn khai sai",
+      "không thể khai sai",
+      "không thể khai",
+      "không nên khai",
+      "khai sai"
+    ],
+    "new": [
+      "không khai chưa sử dụng",
+      "không thể khai chưa sử dụng",
+      "không nên khai chưa sử dụng",
+      "không thể hướng dẫn khai sai",
+      "không thể khai sai",
+      "không thể khai",
+      "không nên khai",
+      "khai sai",
+      "không làm thay đổi tình trạng",
+      "không thay đổi tình trạng"
+    ]
   }
 ]
