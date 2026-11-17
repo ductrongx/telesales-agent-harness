@@ -5,7 +5,7 @@ import asyncio
 import logging
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 from litellm import CustomStreamWrapper, ModelResponse, Router
@@ -104,6 +104,13 @@ class LLMClient:
 
         return response
 
+    def _streams_usage(self, model: str) -> bool:
+        """Whether the alias's own deployment is an OpenAI one, which takes stream_options."""
+        for deployment in getattr(self._router, "model_list", None) or []:
+            if deployment.get("model_name") == model:
+                return str(deployment.get("litellm_params", {}).get("model", "")).startswith("openai/")
+        return False
+
     @traceable(
         run_type="llm",
         name="litellm-acompletion",
@@ -114,18 +121,44 @@ class LLMClient:
         model: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        on_first_text: Callable[[], None] | None = None,
         **kwargs: Any,
     ) -> ModelResponse | CustomStreamWrapper:
-        """Call a configured model alias without blocking the caller's event loop."""
+        """Call a configured model alias without blocking the caller's event loop.
+
+        With ``on_first_text`` the request is streamed only to learn when the first word of an
+        answer exists; the caller still gets one assembled ``ModelResponse``, exactly as without
+        streaming. A chunk that only carries a tool call does not count as text.
+        """
         if tools is not None:
             kwargs["tools"] = tools
 
         async def call() -> ModelResponse | CustomStreamWrapper:
-            response = await self._router.acompletion(
-                model=model,
-                messages=messages,
-                **kwargs,
-            )
+            if on_first_text is None:
+                response = await self._router.acompletion(
+                    model=model,
+                    messages=messages,
+                    **kwargs,
+                )
+            else:
+                import litellm
+
+                options = dict(kwargs)
+                # Usage in the stream is how the meter gets provider token counts; only the
+                # OpenAI deployments take the option (Gemini rejects it).
+                if self._streams_usage(model):
+                    options["stream_options"] = {"include_usage": True}
+                stream = await self._router.acompletion(
+                    model=model, messages=messages, stream=True, **options)
+                chunks, seen_text = [], False
+                async for chunk in stream:
+                    chunks.append(chunk)
+                    if not seen_text and chunk.choices:
+                        delta = chunk.choices[0].delta
+                        if delta is not None and getattr(delta, "content", None):
+                            seen_text = True
+                            on_first_text()
+                response = litellm.stream_chunk_builder(chunks, messages=messages)
             if isinstance(response, ModelResponse):
                 _record_llm_usage(response)
             return response

@@ -15,6 +15,7 @@ from ecommerce_callcenter_agent.agent.contracts import (
     AgentRequest, AgentResponse, Error, PerceptionResult, TrustedContinuationRequest,
 )
 from ecommerce_callcenter_agent.agent.harness import build_graph
+from ecommerce_callcenter_agent.agent.flags import extract_concurrent
 from ecommerce_callcenter_agent.agent.context import LLMContext, SessionTrust
 from ecommerce_callcenter_agent.agent.state import (
     AgentState, initial_identity, initial_orchestration, initial_retrieval_context,
@@ -36,13 +37,28 @@ logger = logging.getLogger("uvicorn.error")
 
 #: Turn stats kept in memory for whoever measures; older ones are dropped.
 STATS_KEPT = 256
+#: How long a finished graph waits for the model's extraction, at most; and what it leaves of the
+#: turn's budget for the reply to be built. Past that the turn is remembered from the rules alone.
+EXTRACT_MERGE_WAIT_S = 6.0
+EXTRACT_MERGE_MARGIN_S = 0.5
+
+
+class _RulesOnlyClient:
+    """A client that always fails, so perception returns what its rules found, at once.
+
+    ``extract`` already falls back to its deterministic draft when the model call fails; this
+    asks for that draft on purpose, without waiting for a model.
+    """
+
+    async def acompletion(self, **kwargs):
+        raise RuntimeError("rules-only perception")
 
 
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
                  improvement_service=None,
-                 turn_timeout: float = 8.0) -> None:
+                 turn_timeout: float = 8.0, stream_ttft: bool = False) -> None:
         self.checkpointer = InMemorySaver()
         self.graph = build_graph(self.checkpointer)
         # memory defaults to None: an agent with no long-term memory is the evaluation's
@@ -62,6 +78,9 @@ class AgentRuntime:
         self._owner_updates: dict[str, tuple[str, int]] = {}
         # (session, turn) -> LLMContext.turn_stats, for whoever measures the turn.
         self.last_turn_stats: dict[tuple[str, str], dict] = {}
+        # (session, turn) -> perf_counter_ns of the reply's first word; only when streaming.
+        self.last_first_text_ns: dict[tuple[str, str], int | None] = {}
+        self.stream_ttft = stream_ttft
         validate_turn_timeout(turn_timeout)
         self.turn_timeout = turn_timeout
 
@@ -302,22 +321,33 @@ class AgentRuntime:
                              owner_guard=lambda: self._owner_updates.get(
                                  request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
                              final_continuation=continuation,
+                             stream_ttft=self.stream_ttft,
                              approved_quote_snapshot=(
                                  state.get("quote_snapshot") if continuation else None))
         # Bound before the try: the failure path below reaches the same update, and a
         # failed turn has nothing to remember.
         memory_patch: dict = {}
+        llm_perception: asyncio.Task | None = None
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
                 if execution_allowed(turn, context) and not continuation:
                     remaining_time(context)
-                    perception = await run_pipeline(
-                        add_messages(state["messages"], turn["messages"]),
-                        request.turn_id, request.call_date,
-                        channel=request.channel, spoken=request.spoken(), vault=trust.vault,
-                        client=context.client, model=context.model,
-                    )
+                    pipeline_args = (add_messages(state["messages"], turn["messages"]),
+                                     request.turn_id, request.call_date)
+                    pipeline_kwargs = dict(channel=request.channel, spoken=request.spoken(),
+                                           vault=trust.vault, model=context.model)
+                    if extract_concurrent():
+                        # The model's extraction runs beside the graph. The turn itself uses what
+                        # the rules found at once; the model's version is merged in before the
+                        # turn is remembered (see _merge_llm_perception).
+                        llm_perception = asyncio.create_task(
+                            run_pipeline(*pipeline_args, client=context.client, **pipeline_kwargs))
+                        perception = await run_pipeline(
+                            *pipeline_args, client=_RulesOnlyClient(), **pipeline_kwargs)
+                    else:
+                        perception = await run_pipeline(
+                            *pipeline_args, client=context.client, **pipeline_kwargs)
                     turn.update(check_result({
                         "perception": perception.model_dump(mode="json"),
                         "orchestration": {
@@ -327,6 +357,8 @@ class AgentRuntime:
                         },
                     }, context))
                 result = await self.graph.ainvoke(turn, config=config, context=context)
+                if llm_perception is not None:
+                    result = await self._merge_llm_perception(llm_perception, result, config, context)
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
@@ -360,9 +392,14 @@ class AgentRuntime:
                 tool_calls=result["tool_calls"], error=None,
             )
             self.last_turn_stats[(request.session_id, request.turn_id)] = dict(context.turn_stats)
+            self.last_first_text_ns[(request.session_id, request.turn_id)] = context.first_text_ns
+            while len(self.last_first_text_ns) > STATS_KEPT:
+                self.last_first_text_ns.pop(next(iter(self.last_first_text_ns)))
             while len(self.last_turn_stats) > STATS_KEPT:   # a long-running server must not keep every turn
                 self.last_turn_stats.pop(next(iter(self.last_turn_stats)))
         except Exception as exc:
+            if llm_perception is not None and not llm_perception.done():
+                llm_perception.cancel()
             # Locations identify a failed guard/provider path without logging private
             # request data, model text, exception messages or local variable values.
             logger.error("Agent turn failed: %s; frames=%s", type(exc).__name__,
@@ -452,6 +489,39 @@ class AgentRuntime:
         from ecommerce_callcenter_agent.agent.memory import remember_turn
 
         return remember_turn(result, self.context.memory)
+
+    async def _merge_llm_perception(self, task, result: dict, config: dict, context) -> dict:
+        """Wait for the model's extraction and put it where the rules' version stood.
+
+        The graph ran on the rules' entities. What only the model rules in (a product name, a
+        blocker, a quantity) is needed to remember the turn and to keep the working slots of the
+        next one, so it is merged in here, before ``_remember``. If the model is late or fails,
+        the turn is remembered from the rules' entities alone, which the stats record.
+        """
+        try:
+            loop = asyncio.get_running_loop()
+            left = context.deadline - loop.time() - EXTRACT_MERGE_MARGIN_S if context.deadline else None
+            wait = EXTRACT_MERGE_WAIT_S if left is None else max(0.1, min(left, EXTRACT_MERGE_WAIT_S))
+            full = await asyncio.wait_for(task, timeout=wait)
+            merged = check_result({"perception": full.model_dump(mode="json")}, context)["perception"]
+        except Exception as error:  # noqa: BLE001 - the turn goes on with what the rules found
+            context.turn_stats["extract"] = f"rules_only:{type(error).__name__}"
+            return result
+        from ecommerce_callcenter_agent.agent.working import observe_slots
+
+        update = {"perception": merged}
+        try:
+            refreshed = observe_slots({**result, "perception": merged})
+            refreshed.pop("turn", None)
+            update.update(check_result(refreshed, context))
+        except Exception as error:  # noqa: BLE001 - slots stay as the rules left them
+            context.turn_stats["extract_slots"] = f"kept:{type(error).__name__}"
+        await self.graph.aupdate_state(config, update, as_node="orchestrator")
+        # ``extract`` turns a failed model call into the rules' draft instead of raising, and the
+        # draft's intent is "unknown"; a real answer always names one.
+        degraded = merged.get("intent") in (None, "", "unknown")
+        context.turn_stats["extract"] = "merged_degraded" if degraded else "merged"
+        return {**result, **update}
 
     def close_session(self, state: dict, **kwargs) -> None:
         """Close a session's episode, which no request/response turn can know to do.

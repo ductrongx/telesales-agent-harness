@@ -49,3 +49,7 @@ class LLMContext:
     # what the host prefetched. Measurement only; nothing reads it back into the turn.
     turn_stats: dict = field(default_factory=dict, repr=False)
     rewrites: int = 0
+    # Streaming only to time the answer: when the model produced the first word of the reply this
+    # turn used (perf_counter_ns). None when not streaming, or the reply was a line of code's own.
+    stream_ttft: bool = False
+    first_text_ns: int | None = None

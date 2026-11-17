@@ -120,6 +120,7 @@ class RunConfig:
     with_memory: bool = True
     db_dir: Path | None = None
     turn_timeout: float = 30.0
+    stream_ttft: bool = False
     annotator: Any | None = None
     on_progress: Callable[[TurnProgress], None] | None = None
     crm_fixtures: bool = False
@@ -277,6 +278,7 @@ class ScenarioRunner:
             crm_client=crm,
             rag_client=self.config.rag_client_factory() if self.config.rag_client_factory else None,
             memory=services, turn_timeout=self.config.turn_timeout,
+            stream_ttft=self.config.stream_ttft,
             improvement_service=self.config.improvement_service)
         try:
             for call in plan.calls:
@@ -483,6 +485,8 @@ class ScenarioRunner:
                 identifiers=call.identifiers if index == 1 else {})
             response = await runtime.run(request)
         total_ms = (time.perf_counter_ns() - started) // 1_000_000
+        first_ns = runtime.last_first_text_ns.pop((call.session_id, f"{call.call}-t{index}"), None)
+        ttft_ms = (first_ns - started) // 1_000_000 if first_ns is not None else total_ms
         if response.status != "completed":
             report.turns_failed += 1
             report.failures.append({
@@ -496,10 +500,10 @@ class ScenarioRunner:
             call=call.call, turn=index,
             customer_text=self._trace_vault.render_audit(customer_text),
             agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
-            # One measurement, reported in both fields. The harness has no streaming, so
-            # there is no first token distinct from the finished reply, and inventing a
-            # smaller ttft would understate the metric the latency guide asks for.
-            ttft_ms=int(total_ms), total_ms=int(total_ms),
+            # With streaming, ttft is when the model produced the first word of the reply this
+            # turn used (before the output guards); without it, or when the reply was a line
+            # of code's own, ttft equals total, as BTC's latency guide (item 7) requires.
+            ttft_ms=int(ttft_ms), total_ms=int(total_ms),
             customer_input_mode=call.input_mode)
         await self._observe_identity(call, runtime)
         # A shared phone / speaker change must never inherit the preceding customer's facts.

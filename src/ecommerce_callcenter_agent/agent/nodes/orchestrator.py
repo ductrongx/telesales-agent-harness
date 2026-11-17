@@ -1,6 +1,7 @@
 """Code-first capability routing and the single native-tool reasoning loop."""
 import json
 import logging
+import time
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -10,6 +11,8 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
+from ecommerce_callcenter_agent.agent.flags import rewrite_policy
+from ecommerce_callcenter_agent.agent.prefetch import prefetch_update
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
 from ecommerce_callcenter_agent.agent.request import build_request
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
@@ -22,6 +25,13 @@ from ecommerce_callcenter_agent.agent.handoff_rules import (
     FOLLOWUP_RETRY, REQUIRED_RETRY, abstains, followup_question, handoff_sent, reason_text,
 )
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
+
+#: One rewrite per turn. A rewrite used to be allowed to call tools again, and the new draft
+#: went through every guard again: one question took 6 model rounds (18 s) instead of 3.
+MAX_REWRITES_PER_TURN = 1
+#: The guards whose fix is a tool call or a transfer; every other note only asks for wording.
+#: A price with no source is fixed by pricing it; any other unsourced number is only reworded.
+NEEDS_TOOLS = frozenset({"grounding", "unsupported_price", "handoff_required", "followup_handoff"})
 
 GROUNDING_RETRY_PROMPT = (
     "Bản nháp vừa rồi khẳng định giá hiện tại, tồn kho hoặc đơn đã tạo nhưng phiên này chưa có "
@@ -204,6 +214,11 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return _route(state, "identity")
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
+    # Read-only lookups of the products the customer named, so the model's first call has them
+    # (see agent/prefetch.py). After identity and retrieval: a quote depends on who is asking.
+    prefetch = prefetch_update(state, context)
+    if prefetch is not None:
+        return prefetch
     # Position 1 of the harness: the procedure this turn calls for, decided from state
     # before the prompt is built. In off and shadow mode this returns None and the
     # request below is byte-for-byte what it always was; in active mode it is the
@@ -236,9 +251,21 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     kwargs = {"tools": tools, "tool_choice": "none" if exhausted else "auto"} if tools else {}
     stats = context.turn_stats
     stats["llm_rounds"] = stats.get("llm_rounds", 0) + 1
+
+    def marker(box: dict):
+        """Record when this call's first word appeared, if the turn is timing it."""
+        if not context.stream_ttft:
+            return {}
+
+        def mark() -> None:
+            box.setdefault("ns", time.perf_counter_ns())
+        return {"on_first_text": mark}
+
+    first_box, again_box, retry_box = {}, {}, {}
+    chosen_box = first_box
     try:
         response = await context.client.acompletion(model=context.model, messages=messages,
-                                                    **kwargs)
+                                                    **marker(first_box), **kwargs)
     except Exception:
         _log_request_shape(messages)
         raise
@@ -250,9 +277,11 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         # question once more; a second empty answer still fails the turn honestly.
         _log_empty(response, "first")
         stats["llm_rounds"] += 1
-        again = await context.client.acompletion(model=context.model, messages=messages, **kwargs)
+        again = await context.client.acompletion(model=context.model, messages=messages,
+                                                 **marker(again_box), **kwargs)
         if isinstance(again, ModelResponse):
             message = again.choices[0].message
+            chosen_box = again_box
     draft = message.content
     if not message.tool_calls and isinstance(draft, str) and draft.strip():
         # The final guards would replace an ungrounded live claim with a bare refusal, or
@@ -264,7 +293,9 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         else:
             missing = unsupported_claims(draft, state)
             if missing:
-                notes.append(("unsupported_number", retry_feedback(missing)))
+                code = ("unsupported_price" if any(claim.kind == "money" for claim in missing)
+                        else "unsupported_number")
+                notes.append((code, retry_feedback(missing)))
         verdict = classify_turn(state, continuation=context.final_continuation)["handoff"]
         if (verdict["verdict"] == "required" and not exhausted and tools
                 and not handoff_sent(state)):
@@ -284,20 +315,30 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             # Left to the final filter, the whole sentence -- often the correct answer -- is
             # replaced by a stock line. The model can say the same thing in shop language.
             notes.append(("internal_words", INTERNAL_RETRY_PROMPT))
+        if rewrite_policy() == "critical":
+            # What needs no tool is fixed in place when the reply is finalized (respond).
+            notes = [(code, text) for code, text in notes if code in NEEDS_TOOLS]
+        if context.rewrites >= MAX_REWRITES_PER_TURN:
+            notes = []   # already rewrote once this turn: what is left is fixed in place
         # One rewrite covers every problem found, so a fix for one cannot reintroduce another.
         feedback = " ".join(text for _, text in notes) if notes else None
         if feedback is not None:
+            context.rewrites += 1
+            codes = [code for code, _ in notes]
             stats["llm_rounds"] += 1
-            stats.setdefault("rewrites", []).append(
-                {"codes": [code for code, _ in notes], "draft": draft[:300]})
+            stats.setdefault("rewrites", []).append({"codes": codes, "draft": draft[:300]})
+            # A rewrite that only fixes wording must not open another round of tool calls.
+            retry_kwargs = (kwargs if not kwargs.get("tools") or NEEDS_TOOLS & set(codes)
+                            else {**kwargs, "tool_choice": "none"})
             retry = await context.client.acompletion(
                 model=context.model,
                 messages=[*messages, {"role": "assistant", "content": draft},
                           {"role": "system", "content": feedback}],
-                **kwargs)
+                **marker(retry_box), **retry_kwargs)
             # An empty rewrite must not replace a usable draft.
             if isinstance(retry, ModelResponse) and not _is_empty(retry.choices[0].message):
                 message = retry.choices[0].message
+                chosen_box = retry_box
             elif isinstance(retry, ModelResponse):
                 _log_empty(retry, "rewrite")
     if message.tool_calls:
@@ -337,4 +378,8 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             break
         failed = failed or observation.status == "error"
     reason = "tool_error" if tool_failed else ("loop_limit" if exhausted else ("tool_error" if failed else "final"))
+    # The reply this turn gives is this call's, or the rewrite's: the draft a rewrite replaced
+    # never reached the customer, so its first word is not the answer's.
+    if context.first_text_ns is None and chosen_box.get("ns") is not None:
+        context.first_text_ns = chosen_box["ns"]
     return final_update(state, context, content, reason)

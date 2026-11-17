@@ -22,6 +22,8 @@ from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
+from ecommerce_callcenter_agent.agent.ask_guard import drop_redundant_questions
+from ecommerce_callcenter_agent.agent.flags import rewrite_policy
 from ecommerce_callcenter_agent.agent.persona import (
     apply_persona, checking_line, closing_line, scrub_internal, strip_internal_notes,
     strip_unsent_transfer_claim)
@@ -75,6 +77,10 @@ def finalize_reply(text: str, state: AgentState, *, continuation: bool = False) 
                 question = next((part + "?" for part in fragments if "ạ" in part.lower()
                                  or "em" in part.lower()), "")
                 checked = checking_line(state) + ((" " + question) if question else "")
+    if rewrite_policy() == "critical":
+        # Not worth a model round: drop the sentences that ask again for what the call knows.
+        trimmed = drop_redundant_questions(checked, state)
+        checked = trimmed if trimmed.strip() else checked
     reply = apply_persona(checked, state)
     reply = scrub_internal(reply, state)
     return reply if reply.strip() else checking_line(state)

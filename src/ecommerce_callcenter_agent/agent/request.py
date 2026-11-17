@@ -27,6 +27,7 @@ from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_projectio
 from ecommerce_callcenter_agent.agent.persona import persona_projection
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent, turn_note
+from ecommerce_callcenter_agent.agent.prefetch import prefetched_this_turn
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 from ecommerce_callcenter_agent.agent.working import working_projection
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
@@ -41,6 +42,13 @@ CONTINUATION_NOTE = (
     "chỉ chào tạm biệt một câu, không tóm tắt lại cuộc gọi."
 )
 FINAL_CONTINUATION_PROMPT = CONTINUATION_NOTE
+
+#: The host looked the named products up before this call (agent/prefetch.py).
+PREFETCH_NOTE = (
+    "Thông tin các sản phẩm khách vừa nhắc đã được tra sẵn ở kết quả công cụ phía trên: dùng luôn, "
+    "chỉ gọi thêm công cụ khi cần sản phẩm khác hoặc cần thao tác (tạo/đổi đơn, hẹn gọi lại, chuyển "
+    "nhân viên). Sản phẩm có size/màu thì báo giá đúng biến thể khách chọn."
+)
 
 #: Private actions need a resolved customer. Said in the turn that needs it, not discovered
 #: when a tool refuses at the end of the call.
@@ -157,6 +165,8 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         parts.append(CONTINUATION_NOTE)
     elif turn["kind"] == "opening_returning" and not resume_plan(state):
         parts.append(NO_HISTORY_OPENING_PROMPT)
+    if prefetched_this_turn(state):
+        parts.append(PREFETCH_NOTE)
     private = turn["kind"] in _PRIVATE_KINDS or turn.get("order_intent") or turn.get("returning")
     phone_given = any(
         isinstance(m, HumanMessage) and isinstance(m.content, str) and "[[PHONE_" in m.content

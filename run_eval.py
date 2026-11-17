@@ -156,7 +156,7 @@ async def run_both(args) -> dict[str, Any]:
                 config = RunConfig(
                     name=name, client_factory=LLMClient, crm_factory=lambda: commerce,
                     rag_client_factory=lambda: rag,
-                    model=args.model, with_memory=with_memory,
+                    model=args.model, with_memory=with_memory, stream_ttft=args.stream,
                     db_dir=out / "memory" / name, turn_timeout=args.turn_timeout,
                     on_progress=on_progress, crm_fixtures=True,
                     crm_pool=pool if len(pool) > 1 else None)
@@ -240,6 +240,8 @@ def main(argv=None) -> int:
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=120.0)
+    parser.add_argument("--stream", action=argparse.BooleanOptionalAction, default=False,
+                        help="stream the orchestrator call to time the first word (TTFT); default off")
     parser.add_argument("--no-warmup", action="store_true",
                         help="do not load the RAG model and warm the LLM before timing (old behaviour)")
     # A diagnostic ablation compares one arm against an earlier run of the same arm, and
