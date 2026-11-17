@@ -40,6 +40,7 @@ _GUARD_FEEDBACK = {
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
     "invalid_arguments": "The tool arguments are invalid. Correct the reported missing or malformed fields before retrying.",
     "order_creation_already_attempted": "This order was already attempted or resolved. Check its status; do not create it again.",
+    "delivery_address_required": "The shop has no delivery address for this customer: none was said in this call and no earlier order of theirs has one, so \"địa chỉ cũ\" points at nothing. Ask the customer for the delivery address, then create the order. Do not speak as if an address were on file.",
 }
 
 
@@ -124,6 +125,22 @@ def _identity_record(state, context):
             or len(identity.matches) != 1):
         return None
     return identity.matches[0]
+
+
+def _address_on_file(state, context) -> bool:
+    """Whether "the old address" names something: an earlier order of this customer with one.
+
+    The CRM keeps addresses on orders, not on the customer. Orders made earlier in this call
+    count too: the CRM record was read when the caller was identified, before them.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    record = _identity_record(state, context)
+    orders = record.get("orders", []) if isinstance(record, dict) else []
+    if any(isinstance(row, dict) and row.get("address") for row in orders):
+        return True
+    return any(event.get("name") == "order_create" and event.get("ok")
+               and (event.get("args") or {}).get("address") for event in tool_events(state))
 
 
 def _restore_tokens(value, vault):
@@ -625,6 +642,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # unknown token is reported as itself, not as missing consent.
             fingerprint = _order_fingerprint(args)
             refusal = order_refusal(state, args, confirmation)
+            if refusal is None and not args.get("address") and not _address_on_file(state, context):
+                # Neither said in this call nor on an earlier order: ask, never presume.
+                refusal = "delivery_address_required"
             if refusal:
                 refuse(specs[name].business_name, args, "order_consent", refusal)
                 outcomes.append({"id": call["id"], "name": name, "payload": {

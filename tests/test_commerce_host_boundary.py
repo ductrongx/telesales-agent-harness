@@ -181,7 +181,8 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "Giá chưa khớp, chưa tạo được đơn.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        response = await runtime.run(self.request("bad-price"))
+        response = await runtime.run(self.request(
+            "bad-price", "Tôi muốn đặt hàng, lên đơn giúp tôi, giao về 12 Lê Duẩn, Quận 1, TP.HCM."))
         self.assertEqual(response.status, "completed", response.error)
         trace = next(t for t in response.tool_calls if t["name"] == "order.create")
         self.assertIn("result", trace)
@@ -189,22 +190,48 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
 
     async def test_unknown_address_token_never_reaches_order_backend(self):
-        """A token the vault never issued is dropped; the order goes on without it."""
+        """A token the vault never issued is dropped; with no address on file, ask for one."""
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
                                        "address": "[[ADDRESS_999]]",
                                        "customer_confirmation": "lên đơn giúp tôi"}),
-            "Đơn đã tạo.",
+            "Dạ chị cho em xin địa chỉ giao hàng ạ.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        response = await runtime.run(self.request("unknown-address"))
+        response = await runtime.run(self.request(
+            "unknown-address", "Lên đơn giúp tôi, giao về địa chỉ cũ nhé."))
         self.assertEqual(response.status, "completed", response.error)
-        create = next(t for t in response.tool_calls if t["name"] == "order.create")
-        self.assertNotIn("address", create["args"])
+        self.assertFalse(any(t["name"] == "order.create" for t in response.tool_calls))
         self.assertNotIn("ADDRESS_999", json.dumps(response.tool_calls))
-        stored = await self.client.call_tool(
-            "order.status", {"order_id": create["result"]["order_id"]})
-        self.assertIsNone(stored.data["orders"][0]["address"])
+        outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]
+                       if m["role"] == "tool")
+        self.assertEqual(outcome["error"]["code"], "delivery_address_required")
+
+    async def test_old_address_is_used_when_an_earlier_order_has_one(self):
+        """"Địa chỉ cũ" names the address of the customer's earlier order: no question."""
+        first_call = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            "Dạ em đã lên đơn ạ.",
+        )
+        first = await AgentRuntime(first_call, crm_client=self.client, turn_timeout=30).run(
+            self.request("first-order",
+                         "Lên đơn giúp tôi, giao về 12 Lê Duẩn, Quận 1, TP.HCM nhé."))
+        self.assertTrue(any(t["name"] == "order.create" and t.get("result", {}).get("order_id")
+                            for t in first.tool_calls), first.tool_calls)
+        model = ScriptedModel(
+            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
+                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            "Dạ em đã lên đơn, giao về địa chỉ đơn trước ạ.",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        # A later call: a new session, so the CRM record is read again with that order.
+        response = await runtime.run(self.request(
+            "old-address", "Lên đơn giúp tôi, giao về địa chỉ cũ nhé.").model_copy(
+                update={"session_id": "commerce-boundary-later"}))
+        self.assertEqual(response.status, "completed", response.error)
+        self.assertTrue(any(t["name"] == "order.create" and t.get("result", {}).get("order_id")
+                            for t in response.tool_calls), response.tool_calls)
 
     async def test_handoff_tool_queues_ticket_and_only_host_can_transfer_session_owner(self):
         brief = {

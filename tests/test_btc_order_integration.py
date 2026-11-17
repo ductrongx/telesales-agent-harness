@@ -99,7 +99,9 @@ class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([line["price_vnd"] for line in model.lines], [7690000, 3995000])
             consent = await runtime.run(AgentRequest(
                 session_id="multi-order", turn_id="consent", channel="hotline", call_date=DAY,
-                identifiers={}, message="Đồng ý, lên đơn chuyển khoản."))
+                identifiers={},
+                # C001 has no earlier order, so the address has to be said for the order.
+                message="Đồng ý, lên đơn chuyển khoản. Giao về 12 Lê Duẩn, Quận 1, TP.HCM nhé."))
             self.assertEqual(consent.status, "completed", consent.error)
             created = await runtime.continue_session("multi-order", "final", DAY)
             self.assertEqual(created.status, "completed", created.error)
@@ -129,7 +131,7 @@ class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([message.content for message in state["messages"]
                               if isinstance(message, HumanMessage)], [
                 "Chọn hai máy AirPure Pro, thanh toán chuyển khoản.",
-                "Đồng ý, lên đơn chuyển khoản."])
+                "Đồng ý, lên đơn chuyển khoản. Giao về 12 Lê Duẩn, Quận 1, TP.HCM nhé."])
             self.assertEqual(model.perceptions, 2)
 
     def test_named_replacement_invalidates_old_price_before_new_quote_returns(self):
