@@ -79,7 +79,8 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `OPENAI_API_KEY` | — | Key cho model `fast` (bắt buộc) |
-| `DEEPSEEK_API_KEY` | — | Model dự phòng; không có thì tắt fallback, hệ thống vẫn chạy |
+| `GEMINI_API_KEY` | — | Model dự phòng đang dùng (`*-fallback-gemini` trong `configs/model.yaml`); không có thì tắt fallback, hệ thống vẫn chạy |
+| `DEEPSEEK_API_KEY` | — | Model dự phòng DeepSeek, vẫn còn cấu hình nhưng không được nối vào route. Muốn dùng lại: đổi 3 dòng `fallbacks` cuối `configs/model.yaml` |
 | `API_MODEL` | `fast` | Alias model runtime trong `configs/model.yaml` |
 | `API_MEMORY_DB` | tắt | File SQLite bộ nhớ dài hạn cho backend; bỏ trống = không có bộ nhớ |
 | `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |

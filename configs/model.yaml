@@ -1,4 +1,9 @@
 # Each model has its own configuration; no YAML anchors or shared blocks.
+#
+# FALLBACK PROVIDER. The active fallback is Gemini (GEMINI_API_KEY). The DeepSeek deployments
+# below (*-fallback-1) stay defined but are not routed to. To switch back, edit the three
+# `fallbacks` lines at the bottom: comment the Gemini ones and uncomment the DeepSeek ones.
+# A deployment whose key is unset is skipped with its route, so no key = no fallback.
 # api_key is the environment variable NAME, never the secret value.
 # OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
@@ -56,8 +61,43 @@ model_list:
       max_tokens: 2048
       timeout: 30
 
+  # Fallback providers: Gemini (active), DeepSeek (kept above, not routed).
+  # reasoning_effort: none switches Gemini 2.5 thinking off (thinkingBudget 0); Pro cannot be
+  # switched off, so the reasoning alias uses `low`, as its OpenAI deployment does.
+  - model_name: fast-fallback-gemini
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: GEMINI_API_KEY
+      reasoning_effort: none
+      temperature: 0.2
+      max_tokens: 2048
+      timeout: 30
+
+  - model_name: summary-fallback-gemini
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: GEMINI_API_KEY
+      reasoning_effort: none
+      temperature: 0.2
+      max_tokens: 2048
+      timeout: 30
+
+  - model_name: reasoning-fallback-gemini
+    litellm_params:
+      model: gemini/gemini-2.5-pro
+      api_key: GEMINI_API_KEY
+      reasoning_effort: low
+      temperature: 0.2
+      max_tokens: 2048
+      timeout: 30
+
 router_settings:
   fallbacks:
-    - fast: [fast-fallback-1]
-    - summary: [summary-fallback-1]
-    - reasoning: [reasoning-fallback-1]
+    # Active: Gemini.
+    - fast: [fast-fallback-gemini]
+    - summary: [summary-fallback-gemini]
+    - reasoning: [reasoning-fallback-gemini]
+    # DeepSeek instead: comment the three lines above and uncomment these.
+    # - fast: [fast-fallback-1]
+    # - summary: [summary-fallback-1]
+    # - reasoning: [reasoning-fallback-1]
