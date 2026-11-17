@@ -217,6 +217,26 @@ def _handoff_already_sent(state) -> bool:
     return handoff_sent(state)
 
 
+def _handoff_notice(state, brief, result) -> dict | None:
+    """What the chat host reads to put this conversation in the staff queue.
+
+    A queued ticket is a confirmed transfer. A timeout or a dropped connection may have
+    reached the provider or not, so the case is published as ``unknown`` for a person to
+    check. A refused or invalid brief transferred nothing and publishes nothing.
+    """
+    if not isinstance(brief, dict):
+        return None
+    data = result.data if isinstance(result.data, dict) else {}
+    if result.ok and not data.get("error") and data.get("ticket_id"):
+        status, ticket_id = "queued", str(data["ticket_id"])
+    elif result.error is not None and result.error.kind in ("timeout", "transport"):
+        status, ticket_id = "unknown", None
+    else:
+        return None
+    return {"handoff_status": status, "handoff_ticket_id": ticket_id,
+            "handoff_brief": brief, "handoff_turn_id": state["turn_id"]}
+
+
 def _update_already_done(state, args) -> bool:
     """The same change to the same order already succeeded in this conversation.
 
@@ -463,6 +483,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     message = state["messages"][-1]
     attempted_orders = set()
     refused: list[dict] = []
+    handoff_notice: dict | None = None
 
     def refuse(business_name: str, args: dict, guard: str, code: str | None) -> None:
         # Counted across the whole turn, not this visit: the orchestrator loops, and two
@@ -636,6 +657,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                                             correlation_id=call["id"],
                                             trusted_context=trusted_context)
         data = result.data
+        if name == "handoff_transfer":
+            # The brief as sent, identity restored: staff are the trusted host side.
+            handoff_notice = _handoff_notice(state, args.get("brief"), result) or handoff_notice
         if name in {"pricing_get_quote", "pricing_quote_order"} and result.ok \
                 and isinstance(data, dict) and not data.get("error"):
             from ecommerce_callcenter_agent.agent.promotions import with_validity
@@ -679,6 +703,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         "next_action": None, "tool_outcomes": outcomes,
     }
     patch: dict = {"orchestration": orchestration}
+    if handoff_notice:
+        patch.update(handoff_notice)
     if refused:
         # Accumulated, not replaced: a turn can reach this node several times and each
         # round's refusals are part of the same story.

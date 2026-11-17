@@ -233,6 +233,12 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         config = {"configurable": {"thread_id": request.session_id}}
         state = (await runtime.graph.aget_state(config)).values
         self.assertEqual(state["owner"], "agent", "queued is not a staff acceptance")
+        # What the chat host reads to open the staff case: the ticket and the brief as sent.
+        self.assertEqual(state["handoff_status"], "queued")
+        self.assertEqual(state["handoff_ticket_id"], transfer["result"]["ticket_id"])
+        self.assertEqual(state["handoff_turn_id"], request.turn_id)
+        self.assertEqual(state["handoff_brief"]["customer_phone"], self.phone)
+        self.assertEqual(state["handoff_brief"]["next_action"], brief["next_action"])
         self.assertEqual(await runtime.run(request), response)
         self.assertEqual(len(model.requests), 2, "replay must not request another ticket")
         await runtime.set_owner(request.session_id, "staff")

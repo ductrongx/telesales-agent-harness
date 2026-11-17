@@ -24,6 +24,7 @@ from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
+from uuid import uuid4
 from typing_extensions import TypedDict
 
 from fastmcp import FastMCP
@@ -632,8 +633,8 @@ def schedule_callback(
         "Transfer a handoff brief. Required fields: customer_phone, customer_name, "
         "escalation_reason, conversation_summary, product_advised, price_quoted_vnd, open_questions, "
         "next_action, generated_at. The host supplies customer identity; provide other values from "
-        "actual conversation data, never fabricate them. BTC reports missing fields. Tickets are "
-        "process-local."
+        "actual conversation data, never fabricate them. Missing fields are reported. A queued "
+        "ticket puts the conversation in the staff queue."
     ),
     meta={"visibility": "model_safe", "business_name": "handoff.transfer"},
     tags={"model_safe", "handoff"},
@@ -641,7 +642,23 @@ def schedule_callback(
 def handoff_transfer(
     brief: Annotated[dict[str, Any], Field(description="Handoff brief; BTC validates required fields")],
 ) -> dict[str, Any]:
-    return public(BTC.handoff_transfer(brief))
+    if EVAL_FIXTURES:
+        return public(BTC.handoff_transfer(brief))
+    return public(handoff_live(brief))
+
+
+def handoff_live(brief: dict[str, Any]) -> dict[str, Any]:
+    """The ticket outside evaluation: same input and output as BTC's reference.
+
+    The staff queue itself is the chat host's: it reads this ticket from the agent's state
+    and stores the case in its own database, so nothing here needs the host. A real
+    helpdesk call, when there is one, belongs here and keeps this result shape.
+    """
+    missing = [key for key in BTC.REQUIRED_BRIEF if key not in brief]
+    if missing:
+        return {"error": "brief_invalid", "missing": missing}
+    # Unique across restarts: the host refuses a second ticket id for the same case.
+    return {"ticket_id": f"HO-{uuid4().hex[:12]}", "status": "queued", "brief_ok": True}
 
 
 def main() -> None:

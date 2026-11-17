@@ -233,8 +233,8 @@ class AgentState(TypedDict):
     rejected_calls: NotRequired[list[dict[str, JsonValue]]]
     # Runtime coordination metadata, never included in model context.
     turn_results: dict[str, TurnResult]
-    # Optional host coordination metadata. No producer or routing behavior is implied.
-    # The agent's handoff producer supplies brief/status/ticket/turn; the host owns
+    # Optional host coordination metadata. The tool node writes brief/status/ticket/turn
+    # after a handoff_transfer that queued (or may have queued) a ticket; the host owns
     # accepted/closed and assignment. These fields are not part of model context.
     handoff_brief: NotRequired[dict[str, JsonValue] | None]
     handoff_status: NotRequired[Literal["none", "queued", "unknown", "failed", "accepted", "closed"]]
