@@ -9,10 +9,8 @@
 model_list:
   - model_name: fast
     litellm_params:
-      model: openai/responses/gpt-6-luna
+      model: openai/gpt-4.1-mini
       api_key: OPENAI_API_KEY
-      reasoning_effort: none
-      allowed_openai_params: [reasoning_effort]
       max_tokens: 2048
       timeout: 30
 
@@ -27,10 +25,8 @@ model_list:
 
   - model_name: summary
     litellm_params:
-      model: openai/responses/gpt-6-luna
+      model: openai/gpt-4.1-mini
       api_key: OPENAI_API_KEY
-      reasoning_effort: none
-      allowed_openai_params: [reasoning_effort]
       max_tokens: 2048
       timeout: 30
 
