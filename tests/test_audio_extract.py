@@ -5,7 +5,7 @@ import unittest
 from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
-from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
+from ecommerce_callcenter_agent.audio.recording import RecordingTurn, prepare_recording
 
 
 def _entity(name, value, text):
