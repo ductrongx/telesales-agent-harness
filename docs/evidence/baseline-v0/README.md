@@ -100,6 +100,24 @@ Lượt: p50 4.0 s, p95 6.2 s, max 10.6 s. Vòng orchestrator mỗi lượt: TB 
    giống venv gốc.
 4. Các lần chạy tuần tự, không gọi song song với tác vụ nặng khác (trừ lần 1 bị bỏ như nêu trên).
 
+## Kết quả test suite (`unittest discover -s tests`, commit `9085b60`, Windows)
+
+2089 test, 3 failure, 25 error, 10 skipped. **Không** do thay đổi ở `llm/usage.py`: các test mới (`tests/test_llm_usage.py`, 6 test) xanh,
+và các lỗi còn lại đều tồn tại độc lập với thay đổi đó.
+
+| Nhóm | Số lỗi | Nguyên nhân | Xác minh |
+|---|---|---|---|
+| Mã hóa `cp1252` (`improvement.test_feedback`, `improvement.test_runtime_integration`) | 6 | Python Windows mặc định `cp1252` khi đọc/ghi file tiếng Việt | Hết khi đặt `PYTHONUTF8=1` |
+| Qdrant cục bộ bị khóa / `PermissionError` (`memory.e2e.test_evaluation_adapter`, `test_evaluation_boundaries`) | 16 | `.env` có `SUDO_MEM0_RUNTIME=1` + extra `mem0`: test dựng Mem0 cục bộ trên Windows | Hết khi đặt `SUDO_MEM0_RUNTIME=0` |
+| `DrainBoundaryTests` | 1 | Cùng nguyên nhân: Mem0 bắt buộc nhưng test không gắn gateway | Hết khi `SUDO_MEM0_RUNTIME=0` |
+| `test_tts` | 1 | Thiếu gói `soundfile` | Môi trường |
+| `test_no_test_leak` | 1 | `scripts/dev/check_test_leak.py:56` gọi `.get` trên dữ liệu dạng list | Có sẵn, không đụng tới |
+| `test_evidence_sanitation` | 1 | `tests/test_generate_dataset.py` chứa định danh CRM thô (`0984***`, `fb.h***`, `zalo***`) | Có sẵn. File evidence mới **không** bị cờ |
+| `A2SharedPhoneTests.test_the_refusal_is_recorded_without_naming_a_customer` | 1 | Kỳ vọng khác `['identity_not_resolved']` | Vẫn fail khi dùng `usage.py` gốc (`5289f1b`) |
+| `CLITests.test_timeout_is_distinguished_and_recovery_does_not_keep_failed_input` | 1 | Lượt không timeout như test kỳ vọng | Vẫn fail khi dùng `usage.py` gốc (`5289f1b`) |
+
+Ghi chú: chạy lại 67 test thuộc các nhóm Mem0/mã hóa với `SUDO_MEM0_RUNTIME=0 PYTHONUTF8=1` chỉ còn đúng 2 FAIL cuối bảng.
+
 ## Tái lập
 
 `drive_baseline.sh` và `collect.py` trong thư mục này là script đã dùng (đặt vào `runs/` của repo rồi chạy; `collect.py` tính theo
