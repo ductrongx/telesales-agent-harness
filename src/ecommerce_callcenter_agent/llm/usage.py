@@ -29,12 +29,14 @@ class ModelUsage:
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int = 0
     cost_usd: float = 0.0
     priced_calls: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {"calls": self.calls, "input_tokens": self.input_tokens,
                 "output_tokens": self.output_tokens,
+                "cached_input_tokens": self.cached_input_tokens,
                 "estimated_cost_usd": round(self.cost_usd, 6),
                 "priced_calls": self.priced_calls}
 
@@ -58,6 +60,11 @@ class UsageMeter:
                 entry = self.by_model.setdefault(model, ModelUsage())
                 entry.calls += 1
                 entry.input_tokens += int(getattr(usage, "prompt_tokens", 0) or 0)
+                details = getattr(usage, "prompt_tokens_details", None)
+                cached = getattr(details, "cached_tokens", None) if details is not None else None
+                if cached is None and isinstance(details, dict):
+                    cached = details.get("cached_tokens")
+                entry.cached_input_tokens += int(cached or 0)
                 entry.output_tokens += int(getattr(usage, "completion_tokens", 0) or 0)
                 entry.cost_usd += cost
                 entry.priced_calls += int(priced)
@@ -74,9 +81,13 @@ class UsageMeter:
             models = {name: usage.as_dict() for name, usage in self.by_model.items()}
         calls = sum(item["calls"] for item in models.values())
         priced = sum(item["priced_calls"] for item in models.values())
+        input_total = sum(item["input_tokens"] for item in models.values())
+        cached_total = sum(item["cached_input_tokens"] for item in models.values())
         return {
             "calls": calls,
-            "input_tokens": sum(item["input_tokens"] for item in models.values()),
+            "input_tokens": input_total,
+            "cached_input_tokens": cached_total,
+            "cached_ratio": round(cached_total / input_total, 4) if input_total else 0.0,
             "output_tokens": sum(item["output_tokens"] for item in models.values()),
             # Named "estimated" because that is what it is: LiteLLM's price table
             # applied to the provider's token counts. It is not the amount billed. Free
