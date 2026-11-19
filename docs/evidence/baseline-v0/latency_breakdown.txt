@@ -1,0 +1,16 @@
+Lượt: 52   p50 4.0 s   p95 6.2 s   max 10.6 s
+Vòng orchestrator mỗi lượt: trung bình 1.54, tối đa 4
+Thành phần                                số lần   TB (s)  % thời gian
+llm:orchestrator_node                         80     1.34        53.6%
+llm:extract                                   39     1.51        29.5%
+tool:policy_search                             1    43.80        22.0%
+llm:?                                          1     1.50         0.8%
+tool:crm.get_customer                         14     0.00         0.0%
+tool:evaluation.begin_scenario                 7     0.01         0.0%
+tool:pricing_get_quote                        10     0.00         0.0%
+tool:inventory_check                           3     0.01         0.0%
+tool:catalog_search                            3     0.01         0.0%
+phần còn lại                                                     -5.9%
+token ?: vào TB 8, ra TB 9, cache 0%
+token agent/nodes/orchestrator.py:orchestrator_node: vào TB 8236, ra TB 47, cache 78%
+token perception/extract.py:extract: vào TB 6728, ra TB 77, cache 96%

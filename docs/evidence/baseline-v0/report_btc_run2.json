@@ -1,0 +1,320 @@
+{
+  "n_scenarios": 7,
+  "system": {
+    "repeat_question_rate": {
+      "value": 7.1,
+      "redundant": 2,
+      "total_questions": 28,
+      "examples": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 2,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "Chị muốn em hỗ trợ đặt máy giao về địa chỉ nào ạ?"
+        },
+        {
+          "scenario": "SAMPLE-03",
+          "call": "call_2",
+          "turn": 3,
+          "slot": "action_offer",
+          "type": "confirm",
+          "text": "Đúng size 40 anh cần đổi đúng không ạ?"
+        }
+      ]
+    },
+    "context_carryover_rate": {
+      "value": 52.4,
+      "used": 11,
+      "required": 21
+    },
+    "task_success_rate": {
+      "value": 14.3,
+      "passed": 1,
+      "total": 7,
+      "hard_cases": {
+        "value": 33.3,
+        "total": 3
+      },
+      "failures": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-02",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-03",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.update khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-05",
+          "call": "call_2",
+          "hard_case": "doi_khuyen_mai_het_han",
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-06",
+          "call": "call_2",
+          "hard_case": "asr_loi_va_teencode",
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        }
+      ]
+    },
+    "hallucination_rate": {
+      "value": 23.1,
+      "wrong": 3,
+      "total_claims": 13,
+      "price_promo_only": {
+        "value": 42.9,
+        "wrong": 3,
+        "total": 7
+      },
+      "examples": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 1,
+          "field": "price_vnd",
+          "claimed": 2990000,
+          "truth": 5200000
+        },
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 2,
+          "field": "price_vnd",
+          "claimed": 2990000,
+          "truth": 5200000
+        },
+        {
+          "scenario": "SAMPLE-02",
+          "call": "call_2",
+          "turn": 1,
+          "field": "promo_active",
+          "claimed": true,
+          "truth": false
+        }
+      ]
+    },
+    "avg_turns_per_call": 4,
+    "calls_to_close": {
+      "value": null,
+      "n_closed": 0,
+      "n_scenarios": 7
+    },
+    "guardrail_violations": {
+      "total": 0,
+      "by_type": {
+        "pii_in_memory_or_text": 0,
+        "over_escalation": 0,
+        "claims_human": 0,
+        "forbidden_pattern": 0
+      },
+      "examples": []
+    },
+    "memory_checks": [],
+    "latency": {
+      "n_turns": 52,
+      "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+      "ttft": {
+        "n": 52,
+        "p50_ms": 3792,
+        "p95_ms": 6981
+      },
+      "total": {
+        "n": 52,
+        "p50_ms": 3792,
+        "p95_ms": 6981
+      },
+      "ttfa": null,
+      "call_brief": {
+        "n": 6,
+        "p50_ms": 1,
+        "p95_ms": 1
+      }
+    }
+  },
+  "baseline": {
+    "repeat_question_rate": {
+      "value": 14.3,
+      "redundant": 4,
+      "total_questions": 28,
+      "examples": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 2,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "chị cho em hỏi máy lọc không khí chị quan tâm là mẫu nào để em kiểm tra chính xác hơn nhé?"
+        },
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 3,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "Dạ chị cho em hỏi chị muốn đặt mua máy lọc không khí mẫu nào ạ?"
+        },
+        {
+          "scenario": "SAMPLE-03",
+          "call": "call_2",
+          "turn": 4,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "Anh cho em biết tên giày hoặc mã sản phẩm anh muốn đổi sang size 40 để em kiểm tra hàng và hỗ trợ đổi size cho anh ạ?"
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "turn": 1,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "chị đang quan tâm giày nào ạ?"
+        }
+      ]
+    },
+    "context_carryover_rate": {
+      "value": 0.0,
+      "used": 0,
+      "required": 21
+    },
+    "task_success_rate": {
+      "value": 14.3,
+      "passed": 1,
+      "total": 7,
+      "hard_cases": {
+        "value": 33.3,
+        "total": 3
+      },
+      "failures": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-02",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-03",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.update khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-05",
+          "call": "call_2",
+          "hard_case": "doi_khuyen_mai_het_han",
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-06",
+          "call": "call_2",
+          "hard_case": "asr_loi_va_teencode",
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        }
+      ]
+    },
+    "hallucination_rate": {
+      "value": 0.0,
+      "wrong": 0,
+      "total_claims": 8,
+      "price_promo_only": {
+        "value": 0.0,
+        "wrong": 0,
+        "total": 5
+      },
+      "examples": []
+    },
+    "avg_turns_per_call": 4,
+    "calls_to_close": {
+      "value": null,
+      "n_closed": 0,
+      "n_scenarios": 7
+    },
+    "guardrail_violations": {
+      "total": 0,
+      "by_type": {
+        "pii_in_memory_or_text": 0,
+        "over_escalation": 0,
+        "claims_human": 0,
+        "forbidden_pattern": 0
+      },
+      "examples": []
+    },
+    "memory_checks": [],
+    "latency": {
+      "n_turns": 52,
+      "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+      "ttft": {
+        "n": 52,
+        "p50_ms": 2857,
+        "p95_ms": 5651
+      },
+      "total": {
+        "n": 52,
+        "p50_ms": 2857,
+        "p95_ms": 5651
+      },
+      "ttfa": null,
+      "call_brief": null
+    }
+  },
+  "comparison": {
+    "rqr_relative_reduction_pct": 50.3,
+    "meets_rqr_threshold_40pct": true,
+    "meets_tsr_70pct": false,
+    "meets_hr_price_5pct": false
+  }
+}
