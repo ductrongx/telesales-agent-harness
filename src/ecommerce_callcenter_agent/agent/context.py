@@ -21,6 +21,9 @@ class SessionTrust:
     # session so a later re-lookup that comes back ambiguous again keeps the same person;
     # cleared whenever the speaker or the identifiers change.
     selected_ref: str | None = field(default=None, repr=False)
+    # The phone the request itself carried (the number that called in), as opposed to one the
+    # customer typed in chat. Decides whether a new caller counts as verified.
+    request_phone: str | None = field(default=None, repr=False)
 
 
 @dataclass

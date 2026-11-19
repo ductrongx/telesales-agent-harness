@@ -31,6 +31,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import ConfigDict, Field
 
+from ecommerce_callcenter_agent.mcp_servers.crm_overlay import CrmOverlay
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -52,6 +54,7 @@ SERVER_NAME = "commerce"
 #: MCP published name -> BTC business name used by the scorer and the trace.
 BUSINESS: dict[str, str] = {
     "crm_get_customer": "crm.get_customer",
+    "crm_register_customer": "crm.register_customer",
     "catalog_search": "catalog.search",
     "inventory_check": "inventory.check",
     "pricing_get_quote": "pricing.get_quote",
@@ -73,8 +76,9 @@ if EVAL_FIXTURES:
 
 #: Tools the model must never see in their tool list.
 TRUSTED: frozenset[str] = frozenset(
-    {"crm_get_customer", "evaluation_begin_scenario", "evaluation_seed_history"}
-    if EVAL_FIXTURES else {"crm_get_customer"}
+    {"crm_get_customer", "crm_register_customer",
+     "evaluation_begin_scenario", "evaluation_seed_history"}
+    if EVAL_FIXTURES else {"crm_get_customer", "crm_register_customer"}
 )
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
@@ -124,6 +128,9 @@ configure_logging()
 #: and ``crm_get_customer`` reads it, so the module is never reloaded per call.
 BTC: ModuleType = load_btc()
 
+#: Callers whose phone is not in the CRM seed. RAM only; the seed always wins a lookup.
+OVERLAY = CrmOverlay()
+
 mcp = FastMCP(SERVER_NAME)
 if EVAL_FIXTURES:
     from ecommerce_callcenter_agent.mcp_servers.crm_fixtures import FixtureManager
@@ -143,6 +150,8 @@ if EVAL_FIXTURES:
             Field(description="Optional isolated synthetic customer identity for this scenario"),
         ] = None,
     ) -> dict[str, Any]:
+        # Each scenario starts with no self-registered callers, like every other state.
+        OVERLAY.reset()
         return FIXTURES.begin_scenario(scenario_id, customer)
 
     @mcp.tool(
@@ -217,7 +226,46 @@ def crm_get_customer(
     if phone is None and zalo_id is None and fb_id is None:
         raise ToolError("invalid_argument: provide at least one of phone, zalo_id, fb_id")
     # Raw, unsanitised: the trusted identity path genuinely needs the full record.
-    return BTC.crm_get_customer(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
+    result = BTC.crm_get_customer(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
+    if result.get("found") is False:
+        return _overlay_lookup(phone, zalo_id, fb_id)   # the seed always wins
+    return result
+
+
+def _overlay_lookup(phone: str | None, zalo_id: str | None, fb_id: str | None) -> dict[str, Any]:
+    """The overlay's answer, in exactly the shape ``BTC.crm_get_customer`` returns."""
+    records = OVERLAY.find(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
+    if not records:
+        return {"found": False}
+    record = records[0]   # register() refuses a shared identifier, so there is never a second
+    return {"found": True, "ambiguous": False, "customer_id": record["customer_id"],
+            "name": record["name"], "honorific": record["honorific"], "phone": record["phone"],
+            "identities": {"zalo_id": record["zalo_id"], "fb_id": record["fb_id"]},
+            "orders": [o for o in BTC._ORDERS.values() if o["customer_phone"] == record["phone"]],
+            "sessions": []}
+
+
+@mcp.tool(
+    name="crm_register_customer",
+    description=("TRUSTED PATH ONLY. Register a caller whose phone is not in the CRM. "
+                 "Idempotent by phone."),
+    meta={"visibility": "trusted", "business_name": "crm.register_customer"},
+    tags={"trusted", "crm"},
+)
+def crm_register_customer(
+    phone: Annotated[str, Field(description="Caller phone number")],
+    channel: Annotated[str, Field(description="Channel the caller came through")],
+    zalo_id: Annotated[str | None, Field(description="Zalo channel identity")] = None,
+    fb_id: Annotated[str | None, Field(description="Facebook channel identity")] = None,
+) -> dict[str, Any]:
+    phone = non_blank(phone, "phone")
+    if BTC.crm_get_customer(phone=phone).get("found"):
+        raise ToolError("invalid_argument: phone_in_crm")
+    try:
+        OVERLAY.register(phone=phone, channel=channel, zalo_id=zalo_id, fb_id=fb_id)
+    except ValueError as exc:
+        raise ToolError(f"invalid_argument: {exc}") from exc
+    return _overlay_lookup(phone, None, None)
 
 
 def _searchable_corpus() -> str:

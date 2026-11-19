@@ -541,11 +541,11 @@ def compact_call_brief(state: AgentState, *, budget: int | None = None,
     limit = next((value for value in (budget_tokens, budget) if value is not None),
                  BRIEF_BUDGET_TOKENS)
     brief = _assemble(state)
-    if state["identity"].get("reason") == "self_identified":
+    if state["identity"].get("reason") in ("self_identified", "self_registered"):
         # Chosen by a name the caller said on a shared number: enough to continue the
         # conversation, not enough to read out which orders this person has placed.
         brief["orders"] = []
-        brief["identity_method"] = "self_identified"
+        brief["identity_method"] = state["identity"]["reason"]
     # Added before the budget is measured, not after. Both are part of what the prompt
     # receives, and a brief measured without them can pass the check and still arrive
     # over the limit -- ``omitted_for_budget`` in particular grows as shedding proceeds,

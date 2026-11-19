@@ -116,6 +116,9 @@ class IdentityResult(ContractModel):
         # One of several candidates sharing an identifier, chosen because the caller
         # introduced themselves by name. Weaker than an identifier match.
         "self_identified",
+        # A caller whose phone is not in the CRM, registered into the overlay by the host
+        # from a number the customer typed in chat. Resolved, but never verified.
+        "self_registered",
     ]
     identifiers: dict[str, NonBlankString]
     matches: list[dict[str, JsonValue]]
@@ -127,7 +130,7 @@ class IdentityResult(ContractModel):
             "unresolved": {"no_identifier"},
             "not_found": {"not_found", "conflicting_identifiers"},
             "ambiguous": {"multiple_candidates"},
-            "resolved": {"resolved", "self_identified"},
+            "resolved": {"resolved", "self_identified", "self_registered"},
             "error": {"lookup_failed"},
         }
         if self.reason not in reasons[self.identity_status]:

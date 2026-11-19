@@ -202,6 +202,7 @@ class AgentRuntime:
             and trust.identity.identity_status == "not_found"
             and identifiers_changed and not conflicting_identifiers)
         if supplied:
+            trust.request_phone = request.identifiers.get("phone") or trust.request_phone
             if speaker_changed or conflicting_identifiers or replace_not_found_identifier:
                 trust.identifiers = supplied
             else:

@@ -12,9 +12,34 @@ from ecommerce_callcenter_agent.identity.resolver import resolve_identity
 from ecommerce_callcenter_agent.identity.self_identification import select_candidate
 from ecommerce_callcenter_agent.guardrails.result import mask_crm
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 
 #: Control call the orchestrator issues to pick a candidate the caller named.
 SELECT_ACTION = "select_customer"
+
+
+async def _register_new_customer(state, trust, services, identifiers,
+                                 prior: IdentityResult) -> IdentityResult:
+    """A caller whose phone is not in the CRM: register them in the overlay and treat them
+    as resolved. Any failure leaves the original not_found answer standing.
+    """
+    channel = state.get("channel") or "other"
+    from_hotline = channel == "hotline"         and identifiers.get("phone") == trust.request_phone
+    args = {"phone": identifiers["phone"], "channel": channel,
+            **{k: v for k, v in identifiers.items() if k in ("zalo_id", "fb_id")}}
+    try:
+        outcome = await services.crm_client.call_tool(
+            "crm.register_customer", args,
+            trusted_context=TrustedContext("identity: register new caller"))
+    except Exception:
+        return prior
+    if not outcome.ok or not isinstance(outcome.data, dict)             or outcome.data.get("found") is not True:
+        return prior
+    record = {k: v for k, v in outcome.data.items() if k not in {"found", "ambiguous"}}
+    return IdentityResult(
+        identity_status="resolved", customer_ref=record["customer_id"],
+        reason="resolved" if from_hotline else "self_registered",
+        identifiers=prior.identifiers, matches=[record], identity_changed=False)
 
 
 def _customer_texts(state: AgentState, *, this_turn: bool) -> list[str]:
@@ -143,6 +168,9 @@ async def identity_node(state: AgentState) -> dict[str, object]:
         trust.identity = result
         # A transport/protocol error is retryable on a later turn.
         trust.lookup_key = None if result.identity_status == "error" else key
+        if result.identity_status == "not_found" and result.reason == "not_found"                 and identifiers.get("phone") and services.crm_client is not None:
+            result = await _register_new_customer(state, trust, services, identifiers, result)
+            trust.identity = result
     task = state["orchestration"].get("task") or {}
     selection = None
     if result.identity_status == "ambiguous":

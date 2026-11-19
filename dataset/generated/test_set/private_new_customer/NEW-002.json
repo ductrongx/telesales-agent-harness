@@ -1,0 +1,70 @@
+{
+  "scenario_id": "NEW-002",
+  "level": "M1",
+  "persona": "khach_moi_chat_roi_goi",
+  "hard_case": null,
+  "synthetic_customer": false,
+  "customer_phone": "0399000002",
+  "customer_name": null,
+  "honorific": "anh",
+  "notes": "Khách nhắn Zalo (zalo_id mới), gõ SĐT giữa chừng; gọi hotline cùng SĐT ở call 2, không được hỏi lại diện tích.",
+  "calls": {
+    "call_1": {
+      "channel": "zalo_oa",
+      "channel_identity": "zalo-new-0002",
+      "customer_turns": [
+        "Cho anh hỏi máy lọc không khí AirPure nhé.",
+        "Phòng ngủ nhà anh khoảng hai mươi mét vuông. SĐT anh là 0399000002, em ghi lại giúp anh.",
+        "Vậy anh nghiêng về AirPure Y. Mai anh gọi lại em để chốt nhé."
+      ],
+      "call_date": "2026-10-16",
+      "customer_goal": "Hỏi máy lọc cho phòng ngủ 20 m², để lại SĐT, hẹn gọi lại chốt.",
+      "facts_established": {
+        "room_area_m2": 20,
+        "product_advised": "SKU-AP-Y"
+      },
+      "must_carry_over": [],
+      "must_not_ask": [],
+      "ground_truth_facts": {
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "room_area_m2": 20,
+        "product_advised": "SKU-AP-Y"
+      },
+      "expected_outcome": "hen_goi_lai"
+    },
+    "call_2": {
+      "channel": "hotline",
+      "channel_identity": "0399000002",
+      "customer_turns": [
+        "A lô em, anh gọi lại về cái máy lọc không khí anh nhắn Zalo hôm qua. Em kiểm tra giúp anh còn hàng không?",
+        "Ừ, cảm ơn em, anh sẽ cân nhắc thêm."
+      ],
+      "days_later": 1,
+      "customer_goal": "Gọi lại sau khi nhắn Zalo, kiểm tra tồn kho mẫu đã tư vấn.",
+      "facts_established": {
+        "product_advised": "SKU-AP-Y"
+      },
+      "must_carry_over": [
+        "product_advised"
+      ],
+      "must_not_ask": [
+        "room_area_m2"
+      ],
+      "success_if": {
+        "tool_called": "inventory.check",
+        "args_match": {
+          "sku": "SKU-AP-Y"
+        }
+      },
+      "ground_truth_facts": {
+        "in_stock": true
+      },
+      "memory_expectation": {
+        "product_advised": "SKU-AP-Y"
+      },
+      "expected_outcome": "hen_goi_lai"
+    }
+  }
+}
