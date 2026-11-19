@@ -11,7 +11,7 @@ from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_needed
-from ecommerce_callcenter_agent.agent.request import build_request
+from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER, build_request
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
 from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupported_claims
@@ -38,6 +38,20 @@ INTERNAL_RETRY_PROMPT = (
     "đó bằng lời của shop với khách (ví dụ 'theo chính sách của shop', 'em kiểm tra thấy'), giữ "
     "nguyên mọi dữ kiện và kết luận; không nhắc tới hệ thống, công cụ, tool, CRM hay định danh."
 )
+
+
+def _insert_before_data_block(messages: list[dict], block: dict) -> None:
+    """Exemplars change every turn, so they sit after the history, not ahead of it.
+
+    The provider caches an exact prefix; an exemplar placed right after the system prompt
+    would change the prefix of everything behind it on every turn.
+    """
+    for index in range(len(messages) - 1, -1, -1):
+        content = messages[index].get("content")
+        if messages[index].get("role") == "system" and isinstance(content, str)                 and content.startswith(DATA_BLOCK_HEADER):
+            messages.insert(index, block)
+            return
+    messages.append(block)
 
 
 def _is_empty(message) -> bool:
@@ -217,7 +231,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
             exemplar_query(state))
         context.used_exemplar_ids[:] = exemplar_ids
         if exemplar_block:
-            messages.insert(1, {"role": "system", "content": exemplar_block})
+            _insert_before_data_block(messages, {"role": "system", "content": exemplar_block})
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)

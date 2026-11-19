@@ -109,6 +109,9 @@ def _first_protected(grouped: Sequence[Block], state: dict, keep_recent: int) ->
     return protected
 
 
+DROP_CHUNK_BLOCKS = 4
+
+
 def _fit_to_budget(grouped: Sequence[Block], budget: int,
                    keep_from: int) -> tuple[list[Block], list[str]]:
     """Drop whole blocks, oldest first, until the request fits or nothing may go.
@@ -124,9 +127,13 @@ def _fit_to_budget(grouped: Sequence[Block], budget: int,
         return count_tokens(_as_request(candidate))
 
     while keep_from > 0 and measure(kept) > budget:
-        trimmed.extend(kept[0].ids)
-        kept = kept[1:]
-        keep_from -= 1
+        # Drop a chunk, not one block: the start of the history then stays put for about
+        # DROP_CHUNK_BLOCKS turns and the provider's prompt cache keeps hitting on it.
+        count = min(DROP_CHUNK_BLOCKS, keep_from)
+        for block in kept[:count]:
+            trimmed.extend(block.ids)
+        kept = kept[count:]
+        keep_from -= count
     return kept, trimmed
 
 
