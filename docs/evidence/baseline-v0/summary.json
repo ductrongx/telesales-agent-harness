@@ -1,0 +1,154 @@
+{
+  "btc": {
+    "run1": {
+      "system": {
+        "RQR": 0.0,
+        "CCR": 47.6,
+        "TSR": 14.3,
+        "HR_all": 14.3,
+        "HR_price_promo": 25.0,
+        "turns": 4
+      },
+      "baseline": {
+        "RQR": 10.7,
+        "CCR": 0.0,
+        "TSR": 14.3,
+        "HR_all": 38.5,
+        "HR_price_promo": 50.0,
+        "turns": 4
+      }
+    },
+    "run2": {
+      "system": {
+        "RQR": 7.1,
+        "CCR": 52.4,
+        "TSR": 14.3,
+        "HR_all": 23.1,
+        "HR_price_promo": 42.9,
+        "turns": 4
+      },
+      "baseline": {
+        "RQR": 14.3,
+        "CCR": 0.0,
+        "TSR": 14.3,
+        "HR_all": 0.0,
+        "HR_price_promo": 0.0,
+        "turns": 4
+      }
+    },
+    "run3": {
+      "system": {
+        "RQR": 11.5,
+        "CCR": 61.9,
+        "TSR": 14.3,
+        "HR_all": 11.8,
+        "HR_price_promo": 20.0,
+        "turns": 4
+      },
+      "baseline": {
+        "RQR": 18.5,
+        "CCR": 0.0,
+        "TSR": 14.3,
+        "HR_all": 15.4,
+        "HR_price_promo": 28.6,
+        "turns": 4
+      }
+    }
+  },
+  "private": {
+    "system": {
+      "RQR": 3.8,
+      "CCR": 37.5,
+      "TSR": 66.7,
+      "HR_all": 17.1,
+      "HR_price_promo": 23.8,
+      "turns": 3.89
+    },
+    "baseline": {
+      "RQR": 9.5,
+      "CCR": 0.0,
+      "TSR": 58.3,
+      "HR_all": 22.9,
+      "HR_price_promo": 23.8,
+      "turns": 3.89
+    }
+  },
+  "latency_pooled_btc_full": {
+    "ttft": {
+      "n": 147,
+      "p50_ms": 3814,
+      "p95_ms": 6163,
+      "max_ms": 7266
+    },
+    "total": {
+      "n": 147,
+      "p50_ms": 3814,
+      "p95_ms": 6163,
+      "max_ms": 7266
+    },
+    "call_brief": {
+      "n": 18,
+      "p50_ms": 1.0,
+      "p95_ms": 2,
+      "max_ms": 2
+    },
+    "per_run": {
+      "run1": {
+        "total": {
+          "n": 49,
+          "p50_ms": 3873,
+          "p95_ms": 5933,
+          "max_ms": 7042
+        }
+      },
+      "run2": {
+        "total": {
+          "n": 49,
+          "p50_ms": 3781,
+          "p95_ms": 6446,
+          "max_ms": 7266
+        }
+      },
+      "run3": {
+        "total": {
+          "n": 49,
+          "p50_ms": 3826,
+          "p95_ms": 6163,
+          "max_ms": 7211
+        }
+      }
+    }
+  },
+  "tokens_btc": {
+    "full": {
+      "turns": 156,
+      "llm_calls": 377,
+      "calls_per_turn": 2.42,
+      "input_per_turn": 18627,
+      "output_per_turn": 135,
+      "cached_ratio": 0.8061
+    },
+    "baseline": {
+      "turns": 156,
+      "llm_calls": 367,
+      "calls_per_turn": 2.35,
+      "input_per_turn": 17830,
+      "output_per_turn": 133,
+      "cached_ratio": 0.8433
+    }
+  },
+  "timeout8": {
+    "rows": 52,
+    "turns_failed": 1,
+    "timeout_turns": 1,
+    "failures": [
+      {
+        "scenario_id": "SAMPLE-01",
+        "call": "call_1",
+        "turn": 1,
+        "status": "failed",
+        "error": "turn_timeout"
+      }
+    ]
+  }
+}
