@@ -15,11 +15,11 @@ from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PAT
 from ecommerce_callcenter_agent.audio.diarization import (
     DiarizationConfig, DiarizationError, LocalDiarizer, align_words,
 )
+from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
 from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer, RecognitionError
 from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
+from ecommerce_callcenter_agent.audio.recording import RecordingTurn, prepare_recording
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
-from ecommerce_callcenter_agent.perception.entities import aggregate_entities, project_entities
-from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
 from ecommerce_callcenter_agent.perception.audio_text import (
     _phone_digits, _phone_token, protect_audio_text,
 )

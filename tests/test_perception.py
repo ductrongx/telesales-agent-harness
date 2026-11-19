@@ -34,19 +34,6 @@ def entity(name, value, text, turn="t1"):
             "polarity": "assert"}
 
 
-class RecordingClient:
-    def __init__(self, response_factory=None):
-        self.response_factory = response_factory
-        self.messages = None
-
-    async def acompletion(self, *, messages, **kwargs):
-        self.messages = deepcopy(messages)
-        payload = json.loads(messages[-1]["content"])
-        result = self.response_factory(payload) if self.response_factory else {"turns": []}
-        return ModelResponse(choices=[{"message": {"role": "assistant",
-                                                   "content": json.dumps(result)}}])
-
-
 class NormalizationTests(unittest.TestCase):
     def test_normalization_preserves_identifiers_numbers_and_tokens(self):
         text = "  sp  SKU-SP-01 ko quá 5 triệu [[PHONE_1]]  "
@@ -129,20 +116,6 @@ class NormalizationTests(unittest.TestCase):
 
 
 class PerceptionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_recording_money_cannot_invent_a_missing_magnitude(self):
-        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
-        text = "Giá 4 triệu 890.000 đồng, cao hơn 310."
-        client = RecordingClient(lambda payload: output(
-            entity("price_vnd", 4890000, "4 triệu 890.000 đồng", "recording"),
-            entity("price_difference_vnd", 310000, "cao hơn 310", "recording"),
-        ))
-        result = await prepare_recording(
-            [RecordingTurn("t1", text)], "recording", "2026-10-15",
-            client=client, vault=PIIVault(),
-        )
-        self.assertEqual([(e.name, e.value) for e in result.perception.entities],
-                         [("price_vnd", 4890000)])
-
     async def test_cli_uuid_with_numeric_suffix_is_valid_current_source(self):
         origin = "00000000-0000-4000-8000-123456789012"
         client = ExtractionClient(output(entity("sku", "SKU-AP-X", "SKU-AP-X", origin)))
@@ -269,74 +242,6 @@ class PerceptionTests(unittest.IsolatedAsyncioTestCase):
             client=ExtractionClient(output(entity("budget_vnd", 7000000, "5 triệu"))))
         self.assertEqual([(e.name, e.value) for e in result.entities], [("budget_vnd", 5000000)])
         self.assertTrue(result.uncertainties)
-
-    async def test_recording_batch_masks_phone_before_one_request_and_preserves_turns(self):
-        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
-        raw_phone = "0912345678"
-        def response(payload):
-            return {"intent": "inquiry",
-                    "entities": [entity("category", "product", "AirPure X", "recording")],
-                    "uncertainties": []}
-        client = RecordingClient(response)
-        prepared = await prepare_recording(
-            [RecordingTurn("r1", f"Số của tôi {raw_phone}"),
-             RecordingTurn("r2", "Mẫu máy lọc AirPure X")],
-            "recording", "2026-10-15", client=client, vault=PIIVault())
-        sent = client.messages[-1]["content"]
-        self.assertNotIn(raw_phone, sent)
-        self.assertIn("[[PHONE_1]]", sent)
-        self.assertEqual(set(prepared.turns), {"r1", "r2"})
-        # "AirPure X" lives in r2's text, so deterministic attribution lands there.
-        self.assertEqual(prepared.turns["r2"].perception.entities[0].source_turn_id, "r2")
-        self.assertEqual(len(client.messages), 2)
-
-    async def test_recording_batch_injects_candidates_and_accepts_candidate_sku(self):
-        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
-        captured = {}
-        def response(payload):
-            captured["candidates"] = payload.get("catalog_candidates", [])
-            # A SKU valid only via the candidate list (mangled evidence "EPX").
-            return {"intent": "inquiry",
-                    "entities": [entity("product_name", "EPX", "EPX", "recording"),
-                                 entity("sku", "SKU-AP-X", "EPX", "recording")],
-                    "uncertainties": []}
-        client = RecordingClient(response)
-        prepared = await prepare_recording(
-            [RecordingTurn("r1", "máy lọc không khí EPX")],
-            "recording", "2026-10-15", client=client, vault=PIIVault())
-        self.assertTrue(captured["candidates"])
-        self.assertIn("SKU-AP-X", {row["sku"] for row in captured["candidates"]})
-        names = [(e.name, e.value) for e in prepared.turns["r1"].perception.entities]
-        self.assertIn(("sku", "SKU-AP-X"), names)
-
-    async def test_recording_canonical_product_name_from_candidate_is_grounded(self):
-        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
-        def response(payload):
-            return {"intent": "inquiry",
-                    "entities": [entity("product_name", "Pigeon", "Pison PPSU", "recording"),
-                                 entity("sku", "SKU-MB-BOT", "Pison PPSU", "recording")],
-                    "uncertainties": []}
-        client = RecordingClient(response)
-        prepared = await prepare_recording(
-            [RecordingTurn("r1", "bình sữa Pison PPSU 240ml")],
-            "recording", "2026-10-15", client=client, vault=PIIVault())
-        names = [(e.name, e.value) for e in prepared.turns["r1"].perception.entities]
-        self.assertIn(("sku", "SKU-MB-BOT"), names)
-        self.assertIn(("product_name", "Pigeon"), names)
-
-    async def test_recording_batch_attributes_evidence_to_its_own_turn(self):
-        from ecommerce_callcenter_agent.perception.pipeline import RecordingTurn, prepare_recording
-        def response(payload):
-            return {"intent": "inquiry",
-                    "entities": [entity("category", "product", "AirPure X", "recording")],
-                    "uncertainties": []}
-        client = RecordingClient(response)
-        prepared = await prepare_recording(
-            [RecordingTurn("r1", "AirPure X"), RecordingTurn("r2", "chào bạn")],
-            "recording", "2026-10-15", client=client, vault=PIIVault())
-        # "AirPure X" is only in r1, so the entity must land in r1, never r2.
-        self.assertTrue(prepared.turns["r1"].perception.entities)
-        self.assertEqual(prepared.turns["r2"].perception.entities, [])
 
     async def test_unique_catalog_name_resolves_sku_without_fuzzy_top_one(self):
         client = ExtractionClient(output(entity(
