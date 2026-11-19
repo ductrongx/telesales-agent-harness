@@ -20,7 +20,7 @@ from ecommerce_callcenter_agent.audio.diarization import DiarizationInterval
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
 from ecommerce_callcenter_agent.agent.contracts import Entity
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
-from ecommerce_callcenter_agent.perception.entities import aggregate_entities, project_entities
+from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
 from ecommerce_callcenter_agent.audio.recognition import (
     LocalRecognizer, RecognitionError, RecognitionResult, RecognitionSegment, RecognitionWord,
 )
