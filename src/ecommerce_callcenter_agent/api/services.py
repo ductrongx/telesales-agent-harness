@@ -9,6 +9,7 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
 from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
+from ecommerce_callcenter_agent.audio.service import AudioService
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
@@ -19,7 +20,7 @@ from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 class Services:
     runtime: AgentRuntime
     chat: ChatService | None = None
-    audio: AudioPipeline | None = None
+    audio: AudioService | None = None
 
 
 @asynccontextmanager
@@ -39,12 +40,12 @@ async def open_services(settings: Settings):
             max_duration_seconds=settings.audio_max_duration_seconds,
         )
         resources.callback(recognizer.close)
-        audio = AudioPipeline(
+        audio = AudioService(AudioPipeline(
             recognizer, client=client, model=settings.model,
             corrections_path=settings.asr_corrections_path,
             diarization_config=settings.audio_diarization_config(),
             extraction_batch_size=settings.extraction_batch_size,
-        )
+        ))
         crm = CommerceMCPClient.from_config(settings.mcp_config_path)
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)

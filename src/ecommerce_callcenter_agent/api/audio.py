@@ -11,21 +11,42 @@ from ecommerce_callcenter_agent.audio.recognition import RecognitionError
 
 router = APIRouter()
 
+_DESCRIPTION = ("Accepts one multipart audio file and JSON metadata (recording_id, channel, "
+                "call_date). Returns PII-safe transcript, diarized turns, observed entities "
+                "from batched extraction, and measured timing. Does not run the sales graph, "
+                "commerce tools or memory. Speaker IDs do not establish customer/staff roles. "
+                "Raw local evaluation predictions are not exposed over HTTP.")
+_ERRORS = {status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)}
+
+
+@router.post(
+    "/audio/recordings",
+    response_model=AudioResponse,
+    summary="Offline recording: local ASR and audio extraction",
+    description=_DESCRIPTION,
+    responses=_ERRORS,
+)
+async def post_recording(request: Request,
+                         file: Annotated[UploadFile, File()],
+                         metadata: Annotated[str, Form()]) -> AudioResponse:
+    return await _process_upload(request, file, metadata)
+
 
 @router.post(
     "/perception/audio",
     response_model=AudioResponse,
-    summary="Offline recording: local ASR and structured perception",
-    description=("Accepts one multipart audio file and JSON metadata (recording_id, channel, "
-                 "call_date). Returns PII-safe transcript, diarized turns, observed entities "
-                 "from batched extraction, and measured timing. Does not run the sales graph, "
-                 "commerce tools or memory. Speaker IDs do not establish customer/staff roles. "
-                 "Raw local evaluation predictions are not exposed over HTTP."),
-    responses={status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)},
+    deprecated=True,
+    summary="Deprecated alias of POST /audio/recordings",
+    description=_DESCRIPTION,
+    responses=_ERRORS,
 )
 async def post_audio(request: Request,
                      file: Annotated[UploadFile, File()],
                      metadata: Annotated[str, Form()]) -> AudioResponse:
+    return await _process_upload(request, file, metadata)
+
+
+async def _process_upload(request: Request, file: UploadFile, metadata: str) -> AudioResponse:
     try:
         try:
             source = AudioMetadata.model_validate_json(metadata)

@@ -6,6 +6,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ecommerce_callcenter_agent.api.settings import Settings
 
+#: Routes that accept a recording upload and so need the upload byte allowance on top of the JSON limit.
+UPLOAD_PATHS = frozenset({"/audio/recordings", "/perception/audio"})
+
 
 class SafetyMiddleware:
     def __init__(self, app: ASGIApp, *, settings: Settings):
@@ -37,7 +40,7 @@ class SafetyMiddleware:
         # Buffer at most the configured limit before multipart parsing can create files.
         # M1 is a single-process deployment; no unbounded request.body()/spooling here.
         limit = self.settings.json_max_bytes
-        if scope["path"] == "/perception/audio":
+        if scope["path"] in UPLOAD_PATHS:
             limit += self.settings.upload_max_bytes
         body = bytearray()
         with tracing_context(enabled=False):

@@ -14,7 +14,7 @@ from langchain_core.messages import BaseMessage
 
 from ecommerce_callcenter_agent.agent.contracts import Entity, PerceptionResult
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id, safe_text
-from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT, RECORDING_PERCEPTION_PROMPT
+from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
 from ecommerce_callcenter_agent.perception.numbers import money_values
 from ecommerce_callcenter_agent.perception.fallback import fallback_entities
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
@@ -563,7 +563,7 @@ async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
         role = "assistant" if message.type == "ai" else "customer"
         sources.setdefault(origin, []).append((message.content, role))
         context.append({"role": message.type, "turn_id": origin, "text": message.content})
-    prompt = RECORDING_PERCEPTION_PROMPT if recording_context else PERCEPTION_PROMPT
+    prompt = PERCEPTION_PROMPT
     # Every turn, not only a recording. The sku rule rejects a value that is neither quoted
     # verbatim nor "in the catalog/candidates of the turn", and with no candidates the second
     # half of that test could never pass -- so in chat a customer saying "lấy máy X" had their
@@ -612,130 +612,3 @@ async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
     return _checked_result(raw, sources, turn_id, text, call_date,
                            recording_context=recording_context, failure=failure,
                            catalog_candidates=candidates, drafts=drafts)
-
-
-async def extract_recording_batch(turns, call_date: str, *, client, model: str,
-                                  vault, context=()):
-    """Extract a chunk, isolating invalid rows and recovering facts without another model call."""
-    from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
-    from ecommerce_callcenter_agent.perception.pipeline import PreparedPerception
-
-    if date.fromisoformat(call_date).isoformat() != call_date:
-        raise ValueError("Invalid call date")
-    if len({turn.turn_id for turn in turns}) != len(turns):
-        raise ValueError("Recording turn IDs must be unique")
-    for turn in turns:
-        if not turn.turn_id.strip():
-            raise ValueError("Recording turn IDs must be non-empty")
-        safe_source_id(turn.turn_id)
-    prepared_text = {
-        turn.turn_id: prepare_audio_text(turn.text, vault, call_date)
-        for turn in turns
-    }
-    for source, canonical in prepared_text.values():
-        safe_text(source)
-        safe_text(canonical)
-    sources = {turn.turn_id: [(prepared_text[turn.turn_id][0], turn.role)]
-               for turn in turns}
-    # Deterministic catalog candidates per turn feed the model a grounded SKU
-    # shortlist so mis-heard mentions resolve without inventing identifiers.
-    candidates = {
-        turn.turn_id: catalog_candidates(prepared_text[turn.turn_id][1])
-        for turn in turns
-    }
-    drafts = {
-        turn.turn_id: _draft_entities(prepared_text[turn.turn_id][0], turn.turn_id,
-                                     call_date, True, candidates[turn.turn_id])
-        for turn in turns
-    }
-    indexes = {turn_id: EvidenceIndex(*prepared) for turn_id, prepared in prepared_text.items()}
-    ctx = []
-    for turn in context:
-        source, canonical = prepare_audio_text(turn.text, vault, call_date)
-        safe_text(source)
-        safe_text(canonical)
-        ctx.append({"turn_id": turn.turn_id, "speaker_id": turn.speaker_id,
-                    "role": turn.role, "text": source, "cleaned_text": canonical})
-    # One flat extraction over the whole transcript: the model understands the
-    # full conversation (context for disambiguation) but only returns a flat
-    # entity list; turn attribution is deterministic, not a model concern.
-    ordered = [turn.turn_id for turn in turns]
-    full_source = "\n".join(prepared_text[turn_id][0] for turn_id in ordered)
-    full_canonical = "\n".join(prepared_text[turn_id][1] for turn_id in ordered)
-    full_candidates = _dedup_candidates([candidates[turn_id] for turn_id in ordered])
-    flat_drafts = [entity for turn_id in ordered for entity in drafts[turn_id]]
-    failure = None
-    try:
-        response = await client.acompletion(
-            model=model,
-            max_tokens=min(16384, max(2048, 768 * (len(turns) + 1))),
-            messages=[
-                {"role": "system", "content": RECORDING_PERCEPTION_PROMPT
-                 + "\nReturn one flat result for the whole recording, not per turn. "
-                   "Context is interpretation only; each entity must quote its own "
-                   "verbatim source_text, never the context turns.\nJSON schema:\n"
-                 + json.dumps(_response_format(["recording"])["json_schema"]["schema"],
-                              ensure_ascii=False)},
-                {"role": "user", "content": json.dumps({
-                    "call_date": call_date, "context": ctx,
-                    "text": full_source, "cleaned_text": full_canonical,
-                    "catalog_candidates": full_candidates,
-                    "deterministic_entities": [
-                        {"draft_id": i, **entity.model_dump(exclude={"source_turn_id"})}
-                        for i, entity in enumerate(flat_drafts)
-                    ],
-                }, ensure_ascii=False)},
-            ],
-            response_format=_response_format(["recording"]),
-        )
-        payload = json.loads(response.choices[0].message.content)
-    except Exception as exc:
-        payload, failure = None, f"model/JSON failure ({type(exc).__name__})"
-    payload, reviewed_drafts, review_notes = _review_drafts(payload, flat_drafts, indexes)
-    drafts = {turn_id: [] for turn_id in ordered}
-    for entity in reviewed_drafts:
-        drafts[entity.source_turn_id].append(entity)
-    if not isinstance(payload, dict) or set(payload) != {"intent", "entities", "uncertainties"}:
-        payload, failure = {}, failure or "invalid flat envelope"
-    # Recover only exact words or a trusted ITN-equivalent source span. Rejected
-    # quotes get per-entity diagnostics, never a failure copied to every turn.
-    grouped: dict[str, list[dict]] = {}
-    attribution_notes: dict[str, list[str]] = defaultdict(list)
-    items = payload.get("entities", [])
-    if not isinstance(items, list):
-        items = []
-        failure = failure or "invalid entity list"
-    for index, item in enumerate(items):
-        if not isinstance(item, dict):
-            attribution_notes[ordered[0]].append(f"regex fallback: entity {index} invalid schema")
-            continue
-        attributed = _attribute_evidence(item.get("source_text"), indexes, ordered)
-        if attributed is None:
-            attribution_notes[ordered[0]].append(
-                f"regex fallback: unattributable source_text (entity {index})")
-            continue
-        turn_id, evidence = attributed
-        if evidence != item.get("source_text"):
-            attribution_notes[turn_id].append(f"evidence restored from local mapping (entity {index})")
-        grouped.setdefault(turn_id, []).append({
-            **item, "source_turn_id": turn_id, "source_text": evidence,
-        })
-    intent = payload.get("intent")
-    uncertainties = payload.get("uncertainties", [])
-    result = {}
-    for turn in turns:
-        source, canonical = prepared_text[turn.turn_id]
-        raw = {
-            "intent": intent if isinstance(intent, str) and intent.strip() else "recording",
-            "entities": grouped.get(turn.turn_id, []),
-            "uncertainties": ((uncertainties if isinstance(uncertainties, list)
-                               and turn.turn_id == ordered[0] else [])
-                              + attribution_notes[turn.turn_id] + review_notes[turn.turn_id]),
-        }
-        perception = _checked_result(
-            raw, {turn.turn_id: sources[turn.turn_id]}, turn.turn_id, source, call_date,
-            recording_context=True, failure=failure,
-            catalog_candidates=candidates[turn.turn_id], drafts=drafts[turn.turn_id],
-        )
-        result[turn.turn_id] = PreparedPerception(source, canonical, perception, vault)
-    return result
