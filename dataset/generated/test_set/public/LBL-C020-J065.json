@@ -6,7 +6,7 @@
   "customer_phone": "0924410646",
   "customer_name": "Sơn",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: call_1 nới must_say_any (thêm cách nói cùng nghĩa).",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -63,7 +63,11 @@
           "quá thời hạn đổi",
           "hết hạn đổi",
           "quá hạn",
-          "hết hạn"
+          "hết hạn",
+          "quá 7 ngày",
+          "quá bảy ngày",
+          "chưa thể đổi",
+          "không thể đổi"
         ],
         "must_not_call_tools": [
           "order.update"

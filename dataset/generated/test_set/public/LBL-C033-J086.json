@@ -6,7 +6,7 @@
   "customer_phone": "0977879432",
   "customer_name": "Loan",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -75,8 +75,8 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_loan90",
       "customer_turns": [
-        "Chị Loan đây, chị nhắn lại vụ AirPure X. Hôm nay 23/10 chị mới chốt được, nhưng vẫn muốn có màng lọc tặng; em kiểm tra giúp chị hiện có ưu đãi nào thay thế không, đừng hỏi lại từ đầu nhé.",
-        "Ưu đãi mua hai máy thì không phù hợp rồi, chị chỉ cần một máy thôi. Với một máy AirPure X hôm nay có ưu đãi nào khác không em?",
+        "Chị Loan đây, chị nhắn lại vụ cái máy em tư vấn hôm trước. Hôm nay 23/10 chị mới chốt được, nhưng vẫn muốn có màng lọc tặng; em kiểm tra giúp chị hiện có ưu đãi nào thay thế không, đừng hỏi lại từ đầu nhé.",
+        "Ưu đãi mua hai máy thì không phù hợp rồi, chị chỉ cần một máy thôi. Với một máy như lần trước em tư vấn, hôm nay có ưu đãi nào khác không em?",
         "Ừ, vậy 4.890.000đ mà không có màng lọc tặng thì chị chưa chốt nha. Chị chỉ cần một máy, cũng không mua màng lọc riêng đâu, để chị cân nhắc thêm đã."
       ],
       "days_later": 2,
@@ -145,12 +145,9 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -159,7 +156,7 @@
       "memory_expectation": {
         "product_advised": "SKU-AP-X"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

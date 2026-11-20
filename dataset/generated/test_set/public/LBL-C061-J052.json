@@ -6,7 +6,7 @@
   "customer_phone": "0997000061",
   "customer_name": "Khánh",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -49,7 +49,7 @@
       "channel": "hotline",
       "channel_identity": "0997000061",
       "customer_turns": [
-        "Alo em, anh nghe đây. Tối qua anh hỏi người nhà rồi, nhà anh vẫn nghiêng về AirPure Y. Máy có kết nối ứng dụng điện thoại không em, với giá niêm yết vẫn là năm triệu hai trăm nghìn phải không?",
+        "Alo em, anh nghe đây. Tối qua anh hỏi người nhà rồi, nhà anh vẫn nghiêng về cái máy em tư vấn hôm trước. Máy có kết nối ứng dụng điện thoại không em, với giá niêm yết vẫn là năm triệu hai trăm nghìn phải không?",
         "Dạ, vậy phần kết nối ứng dụng với giá anh rõ rồi. Hôm nay mua AirPure Y còn được tặng màng lọc không em, có điều kiện gì thêm không?",
         "Vậy em kiểm tra giúp anh AirPure Y với màng lọc còn hàng không. Anh hỏi người nhà thêm rồi mới quyết em nhé.",
         "Dạ, anh hiểu rồi. Anh bàn thêm với người nhà đã, hôm nay anh chưa chốt em nhé."
@@ -90,9 +90,9 @@
       "channel": "hotline",
       "channel_identity": "0997000061",
       "customer_turns": [
-        "Alo em, anh hỏi người nhà rồi, nhà anh chọn AirPure Y. Hôm nay không còn quà màng lọc thì anh vẫn mua. Em kiểm tra giúp máy còn hàng và xác nhận điều kiện giao ở Thanh Khê với anh nhé.",
+        "Alo em, anh hỏi người nhà rồi, nhà anh chọn cái máy em tư vấn hôm trước. Hôm nay không còn quà màng lọc thì anh vẫn mua. Em kiểm tra giúp máy còn hàng và xác nhận điều kiện giao về chỗ cũ với anh nhé.",
         "Dạ, giao về tám mươi mốt Hà Huy Tập, Thanh Khê nhé em. Trước khi tạo đơn, bên mình có những cách thanh toán nào? Anh chưa chọn.",
-        "Anh chọn COD nhé em. Vậy xác nhận giúp anh đơn AirPure Y giá năm triệu hai trăm nghìn, giao miễn phí về tám mươi mốt Hà Huy Tập, không kèm quà màng lọc. Em tạo đơn giúp anh nha.",
+        "Anh chọn COD nhé em. Vậy xác nhận giúp anh đơn cái máy hôm trước giá năm triệu hai trăm nghìn, giao miễn phí về tám mươi mốt Hà Huy Tập, không kèm quà màng lọc. Em tạo đơn giúp anh nha.",
         "Dạ, anh nắm rồi. Cảm ơn em, anh chờ bên mình gọi xác nhận trước khi giao nhé."
       ],
       "days_later": 1,

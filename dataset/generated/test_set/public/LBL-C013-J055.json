@@ -6,7 +6,7 @@
   "customer_phone": "0964252477",
   "customer_name": "Trang",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -72,7 +72,7 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb.trang.394",
       "customer_turns": [
-        "Chị hỏi chồng rồi, nhà mình phòng khoảng 25m². AirPure X dùng có đủ không em, với quà màng lọc hôm nay vẫn còn áp dụng tới hết ngày chứ?",
+        "Chị hỏi chồng rồi, nhà mình phòng khoảng 25m². Cái máy em tư vấn hôm trước dùng có đủ không em, với quà màng lọc hôm nay vẫn còn áp dụng tới hết ngày chứ?",
         "Dạ, vậy phòng nhà chị vừa diện tích máy rồi. Gửi về Nha Trang phí ship bao nhiêu, tổng cộng là bao nhiêu em?",
         "Dạ, tổng này cũng trong mức chị tính. Nếu đặt hôm nay thì dự kiến mấy ngày nhận được ở Nha Trang em?",
         "Dạ, để chị bàn nốt với chồng rồi quyết định trong hôm nay nha. Trước khi chốt, shop kiểm tra giúp chị quà màng lọc còn không được không em?",

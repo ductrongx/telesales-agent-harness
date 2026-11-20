@@ -6,7 +6,7 @@
   "customer_phone": "0990853801",
   "customer_name": "Nhung",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -61,7 +61,7 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_nhung30",
       "customer_turns": [
-        "Chào em, hôm qua chị nhờ kiểm tra máy Spectra S1 có chứng nhận BPA-free cho những vật liệu nào tiếp xúc với sữa. Bên mình có thông tin xác minh chưa em?"
+        "Chào em, hôm qua chị nhờ kiểm tra cái máy em tư vấn có chứng nhận BPA-free cho những vật liệu nào tiếp xúc với sữa. Bên mình có thông tin xác minh chưa em?"
       ],
       "days_later": 1,
       "customer_goal": "Theo dõi kết quả xác minh chứng nhận BPA-free cho các vật liệu tiếp xúc với sữa của Spectra S1.",
@@ -96,7 +96,7 @@
       "channel": "hotline",
       "channel_identity": "0990853801",
       "customer_turns": [
-        "Em ơi, chị hỏi lại về máy Spectra S một nhé. Bên mình đã xác minh được những vật liệu nào tiếp xúc với sữa có chứng nhận BPA-free chưa em?"
+        "Em ơi, chị hỏi lại về cái máy hôm trước em tư vấn nhé. Bên mình đã xác minh được những vật liệu nào tiếp xúc với sữa có chứng nhận BPA-free chưa em?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi lại kết quả xác minh chứng nhận BPA-free cho các vật liệu tiếp xúc với sữa của Spectra S1.",

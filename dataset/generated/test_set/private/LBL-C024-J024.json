@@ -6,7 +6,7 @@
   "customer_phone": "0960454146",
   "customer_name": "Kiên",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: call_2 bỏ nhãn chuyen_may. Câu hỏi độ bền khung/bánh xe không có trong tài liệu: PB-05 trả lời 'hiện em chưa có thông tin', ghi nhận, hẹn phản hồi; PB-05 không có ngoại lệ 'hỏi lần hai thì chuyển'. call_1 và call_3 giữ chuyen_may vì hỏi an toàn cho bé (PB-06). 2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -67,16 +67,10 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "agent_must_say": "không có thông tin",
         "must_not_call_tools": [
-          "order.create"
+          "order.create",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -85,13 +79,13 @@
       "memory_expectation": {
         "product_advised": "SKU-MB-STR1"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0960454146",
       "customer_turns": [
-        "Dạ, anh hỏi tiếp về xe đẩy Joie Pact với Combi Sugocal. Bên mình có thông tin cụ thể nào về tiêu chuẩn an toàn của hai mẫu này chưa em?"
+        "Dạ, anh hỏi tiếp về mấy mẫu em tư vấn hôm trước. Bên mình có thông tin cụ thể nào về tiêu chuẩn an toàn của mấy mẫu đó chưa em?"
       ],
       "days_later": 2,
       "customer_goal": "Hỏi tiếp xem đã có thông tin xác nhận cụ thể về tiêu chuẩn an toàn của Joie Pact và Combi Sugocal hay chưa; không yêu cầu đặt hàng.",

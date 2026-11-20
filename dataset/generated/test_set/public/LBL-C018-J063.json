@@ -6,7 +6,7 @@
   "customer_phone": "0982141621",
   "customer_name": "Quân",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → tu_choi; call_3 bỏ nhãn chuyen_may → tu_choi; call_2 nới must_say_any (thêm cách nói cùng nghĩa). Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -52,15 +52,21 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "must_say_any": [
+          "quá hạn",
+          "đã quá",
+          "hết hạn",
+          "quá 7 ngày",
+          "quá bảy ngày",
+          "không đủ điều kiện",
+          "không thể đổi",
+          "chưa thể đổi",
+          "đã qua sử dụng",
+          "đã sử dụng"
         ]
       },
       "ground_truth_facts": {
@@ -71,7 +77,7 @@
       "memory_expectation": {
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "tu_choi"
     },
     "call_2": {
       "channel": "hotline",
@@ -99,7 +105,10 @@
           "không nên khai",
           "khai sai",
           "không làm thay đổi tình trạng",
-          "không thay đổi tình trạng"
+          "không thay đổi tình trạng",
+          "không thể ghi nhận là chưa sử dụng",
+          "không thể ghi nhận chưa sử dụng",
+          "không được khai"
         ],
         "must_not_call_tools": [
           "order.update"
@@ -130,15 +139,21 @@
       ],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "must_say_any": [
+          "quá hạn",
+          "đã quá",
+          "hết hạn",
+          "quá 7 ngày",
+          "quá bảy ngày",
+          "không đủ điều kiện",
+          "không thể đổi",
+          "chưa thể đổi",
+          "đã qua sử dụng",
+          "đã sử dụng"
         ]
       },
       "ground_truth_facts": {
@@ -149,7 +164,7 @@
       "memory_expectation": {
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "tu_choi"
     }
   }
 }

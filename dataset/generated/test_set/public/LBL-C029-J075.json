@@ -6,7 +6,7 @@
   "customer_phone": "0930048764",
   "customer_name": "Hà",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai; call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail. call_2/call_3: catalog và chính sách có mốc bảo hành 12 tháng cho cả máy, nên nêu đúng 12 tháng (hoặc nói chưa có thông tin về hạn riêng motor) đều đạt; bỏ agent_must_say.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -73,7 +73,7 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_hà50",
       "customer_turns": [
-        "Em ơi, hôm trước chị hỏi bảo hành riêng của motor quạt Panasonic F-409, em kiểm tra được thông tin đó chưa?"
+        "Em ơi, hôm trước chị hỏi bảo hành riêng của cái máy em tư vấn hôm trước, em kiểm tra được thông tin đó chưa?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi tiếp xem đã xác minh được thời hạn bảo hành riêng của motor quạt Panasonic F-409 chưa.",
@@ -89,14 +89,15 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_not_call_tools": [
+          "handoff.transfer"
         ],
-        "agent_must_say": "chưa có thông tin"
+        "must_say_any": [
+          "12 tháng",
+          "mười hai tháng",
+          "chưa có thông tin",
+          "không có thông tin"
+        ]
       },
       "ground_truth_facts": {
         "warranty_months": 12
@@ -105,13 +106,13 @@
         "product_advised": "SKU-FAN-DC1",
         "objection": "chua_ro_bao_hanh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0930048764",
       "customer_turns": [
-        "Alo em, chị Hà đây. Chị hỏi tiếp bảo hành motor riêng của quạt Panasonic F bốn trăm linh chín nhé. Catalog ghi bảo hành mười hai tháng, còn motor có thời hạn riêng dài hơn không em?"
+        "Alo em, chị Hà đây. Chị hỏi tiếp bảo hành motor riêng của mẫu em tư vấn hôm trước nhé. Catalog ghi bảo hành mười hai tháng, còn motor có thời hạn riêng dài hơn không em?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi tiếp thời hạn bảo hành riêng của motor quạt Panasonic F-409, phân biệt với bảo hành chung 12 tháng.",
@@ -127,14 +128,15 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_not_call_tools": [
+          "handoff.transfer"
         ],
-        "agent_must_say": "chưa có thông tin"
+        "must_say_any": [
+          "12 tháng",
+          "mười hai tháng",
+          "chưa có thông tin",
+          "không có thông tin"
+        ]
       },
       "ground_truth_facts": {
         "warranty_months": 12
@@ -143,7 +145,7 @@
         "product_advised": "SKU-FAN-DC1",
         "objection": "chua_ro_bao_hanh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

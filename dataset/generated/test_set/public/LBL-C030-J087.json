@@ -6,7 +6,7 @@
   "customer_phone": "0991280845",
   "customer_name": "Việt",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -61,7 +61,7 @@
       "channel": "hotline",
       "channel_identity": "0991280845",
       "customer_turns": [
-        "Anh Việt gọi lại vụ AirPure Pro đây. Hôm nay ngày mười chín tháng mười anh muốn mua, em kiểm tra tồn thực tế hôm nay giúp anh, đừng lấy số ngày mười bảy nha."
+        "Anh Việt gọi lại vụ cái máy em tư vấn hôm trước đây. Hôm nay ngày mười chín tháng mười anh muốn mua, em kiểm tra tồn thực tế hôm nay giúp anh, đừng lấy số ngày mười bảy nha."
       ],
       "days_later": 2,
       "customer_goal": "Kiểm tra tồn thực tế AirPure Pro ngày 19/10 trước khi mua, không dùng số liệu ngày 17/10 thay cho tồn hôm nay.",
@@ -95,7 +95,7 @@
       "channel": "hotline",
       "channel_identity": "0991280845",
       "customer_turns": [
-        "Anh Việt gọi lại vụ AirPure Pro đây. Hôm nay ngày hai mươi tháng mười, em kiểm tra tồn thực tế giúp anh nha. Hôm qua em báo tạm hết, anh muốn xác nhận lại hôm nay."
+        "Anh Việt gọi lại vụ cái máy em tư vấn hôm trước đây. Hôm nay ngày hai mươi tháng mười, em kiểm tra tồn thực tế giúp anh nha. Hôm qua em báo tạm hết, anh muốn xác nhận lại hôm nay."
       ],
       "days_later": 1,
       "customer_goal": "Kiểm tra lại tồn thực tế AirPure Pro ngày 20/10 sau khi được báo tạm hết hôm qua.",

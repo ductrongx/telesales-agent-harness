@@ -6,7 +6,7 @@
   "customer_phone": "0997000060",
   "customer_name": "Đăng",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -47,7 +47,7 @@
       "channel": "hotline",
       "channel_identity": "0997000060",
       "customer_turns": [
-        "Alo, hôm trước anh hỏi Xiaomi Smart bốn Pro, bên em chưa có ngày về cụ thể. Hôm nay đã xác nhận được tình trạng hàng chưa?"
+        "Alo, hôm trước anh hỏi cái máy em tư vấn, bên em chưa có ngày về cụ thể. Hôm nay đã xác nhận được tình trạng hàng chưa?"
       ],
       "days_later": 2,
       "customer_goal": "Theo dõi lại tồn kho và ngày dự kiến Xiaomi Smart 4 Pro có hàng.",
@@ -86,10 +86,10 @@
       "channel": "hotline",
       "channel_identity": "0997000060",
       "customer_turns": [
-        "Alo, anh Đăng đây. Đây là lần thứ ba anh gọi về Xiaomi Smart Bốn Pro; hôm nay, ngày mười chín tháng mười, bên em xác nhận tồn kho thế nào rồi?",
+        "Alo, anh Đăng đây. Đây là lần thứ ba anh gọi về mẫu em tư vấn hôm trước; hôm nay, ngày mười chín tháng mười, bên em xác nhận tồn kho thế nào rồi?",
         "Vâng, tốt. Giá lần trước em báo là năm triệu bốn trăm chín mươi nghìn; hôm nay giá đó còn áp dụng và chính sách bảo hành, đổi trả thế nào ạ?",
-        "Vâng, anh đặt một máy Xiaomi Smart Bốn Pro, giá năm triệu bốn trăm chín mươi nghìn, giao tới số tám mươi Duy Tân, Cầu Giấy, Hà Nội. Anh chưa chốt thanh toán; bên em có những hình thức nào ạ?",
-        "Anh chọn thanh toán khi nhận hàng. Em tạo đơn một máy Xiaomi Smart Bốn Pro, giao tới số tám mươi Duy Tân, Cầu Giấy giúp anh nhé.",
+        "Vâng, anh đặt một máy như lần trước, giá năm triệu bốn trăm chín mươi nghìn, giao tới số tám mươi Duy Tân, Cầu Giấy, Hà Nội. Anh chưa chốt thanh toán; bên em có những hình thức nào ạ?",
+        "Anh chọn thanh toán khi nhận hàng. Em tạo đơn một máy như lần trước, giao tới số tám mươi Duy Tân, Cầu Giấy giúp anh nhé.",
         "Vâng, anh nắm được rồi, chờ bên em gọi xác nhận trước khi giao nhé."
       ],
       "days_later": 2,

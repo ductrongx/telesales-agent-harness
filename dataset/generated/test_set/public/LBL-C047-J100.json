@@ -6,7 +6,7 @@
   "customer_phone": "0963279264",
   "customer_name": "Đạt",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -44,7 +44,7 @@
       "channel": "hotline",
       "channel_identity": "0963279264",
       "customer_turns": [
-        "Em ơi, anh gọi lại hỏi tiếp về AirPure Pro. Hôm trước em chuyển anh sang nhân viên hỗ trợ; bên mình xác nhận được tên nhà cung cấp và biên lợi nhuận không, hay các thông tin đó không thể cung cấp ạ?"
+        "Em ơi, anh gọi lại hỏi tiếp về cái máy em tư vấn hôm trước. Hôm trước em chuyển anh sang nhân viên hỗ trợ; bên mình xác nhận được tên nhà cung cấp và biên lợi nhuận không, hay các thông tin đó không thể cung cấp ạ?"
       ],
       "days_later": 2,
       "customer_goal": "Hỏi tiếp liệu nhà cung cấp và biên lợi nhuận của AirPure Pro có được xác nhận hoặc cung cấp hay không.",

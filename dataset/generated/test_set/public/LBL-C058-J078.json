@@ -6,7 +6,7 @@
   "customer_phone": "0997000058",
   "customer_name": "Hoàng",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -50,8 +50,8 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb_m2_c058",
       "customer_turns": [
-        "Anh hỏi lại chương trình PUMP-GIFT cho Spectra S1 nha. Hôm trước em nói áp dụng tới hết 13/10, anh chưa chốt, giờ shop giữ ưu đãi đó tới 16/10 được không?",
-        "Vậy giờ mua Spectra S1 vẫn được, chỉ là không còn túi trữ sữa thôi hả em?",
+        "Anh hỏi lại chương trình ưu đãi cho cái máy em tư vấn hôm trước nha. Hôm trước em nói áp dụng tới hết 13/10, anh chưa chốt, giờ shop giữ ưu đãi đó tới 16/10 được không?",
+        "Vậy giờ mua mẫu hôm trước vẫn được, chỉ là không còn túi trữ sữa thôi hả em?",
         "Giá 4.290.000đ này shop giữ tới 16/10 được không em? Anh chưa chốt hôm nay.",
         "Ừ, nhờ em kiểm tra giúp shop có giữ giá 4.290.000đ tới 16/10 không nha. Anh chưa tạo đơn."
       ],
@@ -98,7 +98,7 @@
       "channel": "hotline",
       "channel_identity": "0997000058",
       "customer_turns": [
-        "Anh gọi lại vụ Spectra S một. Hôm trước anh hỏi giữ ưu đãi tới hôm nay, shop có thể ngoại lệ tặng túi trữ sữa vì anh đã hỏi từ trước không em?",
+        "Anh gọi lại vụ cái máy hôm trước. Hôm trước anh hỏi giữ ưu đãi tới hôm nay, shop có thể ngoại lệ tặng túi trữ sữa vì anh đã hỏi từ trước không em?",
         "Anh hiểu chương trình hết hạn, nhưng hôm mười hai anh đã hỏi trước, chỉ là chưa chốt đơn. Em kiểm tra giúp có thể xin ngoại lệ tặng túi trữ sữa cho anh không?"
       ],
       "days_later": 2,

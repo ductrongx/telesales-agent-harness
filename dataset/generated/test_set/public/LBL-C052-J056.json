@@ -6,7 +6,7 @@
   "customer_phone": "0997000052",
   "customer_name": "Thiện",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -68,7 +68,7 @@
       "channel_identity": "0997000052",
       "customer_turns": [
         "Hôm qua em báo AIR-OCT giảm ba trăm nghìn, còn bảy triệu sáu trăm chín mươi nghìn nếu tạo đơn trong ngày. Hôm nay ba mươi mốt tháng mười, ưu đãi đó còn áp dụng không em?",
-        "Vậy hôm nay có ưu đãi nào khác cho AirPure Pro không em? Giá niêm yết hơi vượt ngân sách anh.",
+        "Vậy hôm nay có ưu đãi nào khác cho cái máy em tư vấn hôm trước không em? Giá niêm yết hơi vượt ngân sách anh.",
         "Ngân sách anh khoảng bảy triệu tám, mua một máy thôi, không có AirPure X cũ để thu. Có mẫu nào phù hợp trong mức đó không em?",
         "Anh chưa đo chính xác diện tích phòng. AirPure X bảo hành mấy tháng, tính từ lúc nhận máy không em? Hôm qua phần bảo hành Pro chưa xác minh được."
       ],
@@ -114,7 +114,7 @@
       "channel": "hotline",
       "channel_identity": "0997000052",
       "customer_turns": [
-        "Cho anh hỏi hôm nay AirPure Pro có chương trình ưu đãi nào khác không em?",
+        "Cho anh hỏi hôm nay mẫu em tư vấn hôm trước có chương trình ưu đãi nào khác không em?",
         "Vậy ưu đãi này không hợp với anh, anh chỉ mua một máy thôi. Pro giá bảy triệu chín trăm chín mươi nghìn, vượt ngân sách bảy triệu tám nên anh chưa mua nha."
       ],
       "days_later": 1,

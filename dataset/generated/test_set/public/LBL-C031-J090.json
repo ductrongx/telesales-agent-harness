@@ -6,7 +6,7 @@
   "customer_phone": "0985003703",
   "customer_name": "Oanh",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -74,8 +74,8 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_oanh96",
       "customer_turns": [
-        "Chị nhắn tiếp về AirPure Y nhé. Địa chỉ Hoàng Cầu trong hồ sơ cũ rồi, chị muốn giao về 26 Trần Duy Hưng, Cầu Giấy, Hà Nội; em xác nhận giúp chị địa chỉ mới này và máy AirPure X cũ vẫn được thu lúc giao máy mới theo chương trình chứ?",
-        "Đúng rồi em, địa chỉ giao mới của chị là 26 Trần Duy Hưng, Cầu Giấy, Hà Nội nhé. Giá AirPure Y vẫn là 4,8 triệu sau ưu đãi thu cũ chứ em, nếu đúng thì hướng dẫn chị bước xác nhận đơn và thanh toán với nhé."
+        "Chị nhắn tiếp về mẫu em tư vấn hôm trước nhé. Địa chỉ trong hồ sơ cũ rồi, chị muốn giao về 26 Trần Duy Hưng, Cầu Giấy, Hà Nội; em xác nhận giúp chị địa chỉ mới này và cái máy cũ vẫn được thu lúc giao máy mới theo chương trình chứ?",
+        "Đúng rồi em, địa chỉ giao mới của chị là 26 Trần Duy Hưng, Cầu Giấy, Hà Nội nhé. Giá món hôm trước chị hỏi vẫn là 4,8 triệu sau ưu đãi thu cũ chứ em, nếu đúng thì hướng dẫn chị bước xác nhận đơn và thanh toán với nhé."
       ],
       "days_later": 2,
       "customer_goal": "Cập nhật địa chỉ giao, xác nhận điều kiện thu cũ đổi mới và giá AirPure Y, rồi được hướng dẫn xác nhận đơn và thanh toán.",
@@ -117,8 +117,8 @@
       "channel": "hotline",
       "channel_identity": "0985003703",
       "customer_turns": [
-        "Chị gọi tiếp về AirPure Y nhé. Chị muốn hỏi dùng đơn AirPure X cũ, mã đơn ô đê một tám tám hai một ba, thì được giảm bao nhiêu tiền? Địa chỉ giao hiện tại của chị là hai sáu Trần Duy Hưng, Cầu Giấy, Hà Nội nhé.",
-        "Vâng, vậy AirPure Y được giảm bốn trăm nghìn, còn bốn triệu tám trăm nghìn. Chị muốn xác nhận đặt máy, giao về hai sáu Trần Duy Hưng và nhờ bên em hướng dẫn thanh toán chuyển khoản nhé."
+        "Chị gọi tiếp về mẫu em tư vấn hôm trước nhé. Chị muốn hỏi dùng đơn cái máy cũ, mã đơn ô đê một tám tám hai một ba, thì được giảm bao nhiêu tiền? Địa chỉ giao hiện tại của chị là hai sáu Trần Duy Hưng, Cầu Giấy, Hà Nội nhé.",
+        "Vâng, vậy mẫu đó được giảm bốn trăm nghìn, còn bốn triệu tám trăm nghìn. Chị muốn xác nhận đặt máy, giao về hai sáu Trần Duy Hưng và nhờ bên em hướng dẫn thanh toán chuyển khoản nhé."
       ],
       "days_later": 2,
       "customer_goal": "Xác nhận đặt một máy AirPure Y theo giá thu cũ đổi mới, giao đến địa chỉ mới và thanh toán chuyển khoản.",

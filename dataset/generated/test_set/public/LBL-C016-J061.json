@@ -6,7 +6,7 @@
   "customer_phone": "0920525898",
   "customer_name": "Phúc",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai; call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -54,12 +54,9 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
@@ -69,7 +66,7 @@
         "color": "den",
         "variant_sku": "SKU-SN-RUN1-42-DEN"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "chat_fanpage",
@@ -97,12 +94,9 @@
         "color"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -116,7 +110,7 @@
         "variant_sku": "SKU-SN-RUN1-42-DEN",
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
@@ -145,13 +139,6 @@
         "color"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_say_any": [
           "không tự động gia hạn",
           "không đồng nghĩa được gia hạn",
@@ -162,6 +149,9 @@
           "không tự gia hạn",
           "không kéo dài",
           "không đồng nghĩa với việc gia hạn"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -176,7 +166,7 @@
         "variant_sku": "SKU-SN-RUN1-42-DEN",
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

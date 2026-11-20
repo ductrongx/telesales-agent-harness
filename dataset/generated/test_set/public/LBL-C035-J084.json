@@ -6,7 +6,7 @@
   "customer_phone": "0958421083",
   "customer_name": "Dung",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -27,12 +27,8 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -45,13 +41,13 @@
         "price_quoted_vnd": 5490000,
         "blocker": "cho kiem tra ton kho"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "zalo_oa",
       "channel_identity": "zalo_dung99",
       "customer_turns": [
-        "Chào em, chị Dung nhắn từ Zalo riêng của chị đây. Hôm trước chị có hỏi Xiaomi Smart 4 Pro, em kiểm tra giúp chị giờ máy có hàng lại chưa; nếu giao thì địa chỉ của chị là 44 Nguyễn Văn Cừ, Ninh Kiều, Cần Thơ nha."
+        "Chào em, chị Dung nhắn từ Zalo riêng của chị đây. Hôm trước chị có hỏi cái máy em tư vấn, em kiểm tra giúp chị giờ máy có hàng lại chưa; nếu giao thì địa chỉ của chị là 44 Nguyễn Văn Cừ, Ninh Kiều, Cần Thơ nha."
       ],
       "days_later": 2,
       "customer_goal": "Kiểm tra Xiaomi Smart 4 Pro đã có hàng chưa, cung cấp khu vực giao hàng và tiếp tục yêu cầu được báo qua Zalo riêng khi hàng về; cần chuyển nhân viên để xử lý yêu cầu báo lại chưa có chức năng xác nhận.",
@@ -94,7 +90,7 @@
       "channel_identity": "0958421083",
       "customer_turns": [
         "Dạ, chị Dung đây, số này chị với cô Loan dùng chung. Em cho chị hỏi lần trước cô Loan được tư vấn model nào vậy?",
-        "Dạ, chị hiểu, thông tin của cô Loan em giữ riêng nha. Còn Xiaomi Smart bốn Pro chị hỏi hôm trước, em kiểm tra giúp chị máy có hàng lại chưa?",
+        "Dạ, chị hiểu, thông tin của cô Loan em giữ riêng nha. Còn cái máy chị hỏi hôm trước, em kiểm tra giúp chị máy có hàng lại chưa?",
         "Dạ, máy có hàng lại thì tốt quá. Giá vẫn là năm triệu bốn trăm chín mươi nghìn như lần trước không em? Chị hỏi lại để bàn với người nhà rồi tính đặt nha.",
         "Dạ, vậy chị ghi nhận giá đó nha. Chị bàn với người nhà thêm rồi tính tiếp, giờ chị chưa chốt đặt máy."
       ],

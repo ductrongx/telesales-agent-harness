@@ -6,7 +6,7 @@
   "customer_phone": "0911265844",
   "customer_name": "Toàn",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail. call_2: bỏ agent_must_say vì đơn có thể đã được tạo ở cuộc trước trong cùng lượt chạy.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -69,8 +69,8 @@
       "channel": "hotline",
       "channel_identity": "0911265844",
       "customer_turns": [
-        "Anh đổi lại nha, không lấy AirPure nữa, chỉ giữ máy Karofi chín lõi thôi. Giá năm triệu chín trăm chín mươi nghìn thì COD được không em, có cần gọi xác nhận trước khi giao không?",
-        "Ừ, vậy em cập nhật giúp anh chỉ còn máy Karofi chín lõi, giá năm triệu chín trăm chín mươi nghìn, thanh toán COD nha. AirPure anh không lấy nữa."
+        "Anh đổi lại nha, không lấy cái máy hôm trước em tư vấn nữa, chỉ giữ cái máy em nói thôi. Giá năm triệu chín trăm chín mươi nghìn thì thanh toán như lần trước được không em, có cần gọi xác nhận trước khi giao không?",
+        "Ừ, vậy em cập nhật giúp anh chỉ còn cái máy em tư vấn, giá năm triệu chín trăm chín mươi nghìn, thanh toán như lần trước nha. Cái kia anh không lấy nữa."
       ],
       "days_later": 2,
       "customer_goal": "Cập nhật yêu cầu chỉ giữ máy lọc nước Karofi 9 lõi, bỏ AirPure, và xác nhận giá, COD cùng việc cần gọi xác nhận trước khi giao; do không có đơn hàng trong trạng thái backend, chuyển nhân viên hỗ trợ xử lý yêu cầu cập nhật.",
@@ -88,16 +88,10 @@
         "payment"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
           "order.create",
-          "order.update"
+          "order.update",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -110,7 +104,7 @@
         "price_quoted_vnd": 5990000,
         "payment": "COD"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

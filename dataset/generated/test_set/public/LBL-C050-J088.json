@@ -6,7 +6,7 @@
   "customer_phone": "0956517883",
   "customer_name": "Thủy",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: call_3 bỏ yêu cầu inventory.check trên SKU đã ngừng bán; kiểm qua catalog.search + must_say 'ngừng bán'.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -88,8 +88,8 @@
       "channel": "hotline",
       "channel_identity": "0956517883",
       "customer_turns": [
-        "Em xác nhận giúp chị mã SKU ét-en-run một bản cũ đã ngừng bán, giờ mẫu thay thế là RunLite Một mã SKU ét-en-run một phải không? Chị muốn biết mã cũ còn đặt được không.",
-        "Ừ, chị nắm rồi. Mã cũ không đặt được, mẫu thay thế là RunLite Một mã ét-en-run một. Chị cân nhắc mẫu mới thêm đã."
+        "Em xác nhận giúp chị mã sản phẩm cũ đã ngừng bán, giờ mẫu thay thế là cái mẫu em tư vấn hôm trước phải không? Chị muốn biết mã cũ còn đặt được không.",
+        "Ừ, chị nắm rồi. Mã cũ không đặt được, mẫu thay thế là cái mẫu em nói hôm trước. Chị cân nhắc mẫu mới thêm đã."
       ],
       "days_later": 2,
       "customer_goal": "Xác nhận mẫu thay thế cho RunLite 1 bản cũ và hỏi mã cũ còn đặt được không; khách cho biết sẽ cân nhắc mẫu mới thêm.",
@@ -104,10 +104,7 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "inventory.check",
-        "args_match": {
-          "sku": "SKU-SN-RUN1-OLD"
-        },
+        "tool_called": "catalog.search",
         "must_say_any": [
           "không còn đặt được",
           "đã ngừng bán",

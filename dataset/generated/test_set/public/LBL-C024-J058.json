@@ -6,7 +6,7 @@
   "customer_phone": "0960454146",
   "customer_name": "Kiên",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -65,8 +65,8 @@
       "channel": "hotline",
       "channel_identity": "0960454146",
       "customer_turns": [
-        "Dạ, anh hỏi lại RunLite Một size bốn mươi ba: mã RUN mười hiện vẫn không áp dụng cho size này phải không em?",
-        "Dạ, vậy mã vẫn không áp dụng. Hôm qua em báo tổng COD về Sơn Trà là một triệu ba trăm sáu mươi lăm nghìn; hôm nay giá đó vẫn vậy chứ em?",
+        "Dạ, anh hỏi lại đôi em tư vấn hôm trước size bốn mươi ba: mã RUN mười hiện vẫn không áp dụng cho size này phải không em?",
+        "Dạ, vậy mã vẫn không áp dụng. Hôm qua em báo tổng COD về chỗ cũ là một triệu ba trăm sáu mươi lăm nghìn; hôm nay giá đó vẫn vậy chứ em?",
         "Dạ, vậy tổng vẫn như hôm qua. Giá này hơi cao, anh cân nhắc thêm đã."
       ],
       "days_later": 1,
@@ -118,7 +118,7 @@
       "channel": "hotline",
       "channel_identity": "0960454146",
       "customer_turns": [
-        "Dạ, anh muốn chốt RunLite Một size bốn mươi ba, không áp mã RUN mười. Anh đồng ý tổng COD một triệu ba trăm sáu mươi lăm nghìn; em kiểm tra còn hàng rồi tạo đơn giao về Sơn Trà giúp anh nhé?",
+        "Dạ, anh muốn chốt đôi em tư vấn hôm trước size bốn mươi ba, không áp mã RUN mười. Anh đồng ý tổng COD một triệu ba trăm sáu mươi lăm nghìn; em kiểm tra còn hàng rồi tạo đơn giao về chỗ cũ giúp anh nhé?",
         "Dạ, anh chọn màu đen nhé. Em xác nhận đơn giúp anh.",
         "Dạ, thông tin đúng rồi em. Anh nhận hàng theo lịch đó nhé, cảm ơn em."
       ],

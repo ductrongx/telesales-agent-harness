@@ -6,7 +6,7 @@
   "customer_phone": "0997000057",
   "customer_name": "Thu Hà",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -34,12 +34,9 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -57,13 +54,13 @@
         "promo_code": "AIR-2ND-50",
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "hotline",
       "channel_identity": "0997000057",
       "customer_turns": [
-        "Chị gọi lại vụ ba máy AirPure X hôm qua. Mỗi máy chưa tới mười triệu, sao cộng tổng sau ưu đãi lại không được COD vậy em?",
+        "Chị gọi lại vụ ba cái máy em tư vấn hôm qua. Mỗi máy chưa tới mười triệu, sao cộng tổng sau ưu đãi lại không được COD vậy em?",
         "Ừ, chị hiểu COD tính theo tổng đơn rồi. Hôm qua bên em nói tách hai đơn vẫn giữ ưu đãi và được COD, vậy phương án đó còn áp dụng không?",
         "Ừ, vậy tách đơn vẫn giữ ưu đãi với COD. Hôm qua em chưa xác nhận được ghi chú giao gần nhau; kiểm tra giúp chị điểm đó trước nhé, chị chưa chốt tách."
       ],
@@ -83,12 +80,9 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
@@ -101,13 +95,13 @@
         "promo_code": "AIR-2ND-50",
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0997000057",
       "customer_turns": [
-        "Chị gọi lại lần thứ ba vụ ba máy AirPure X đây. Chị không tách đơn nữa; em xác nhận lại giá, còn đủ ba máy và giao về bảy mươi bảy Hà Huy Tập giúp chị, rồi chị chuyển khoản cho nguyên đơn nhé.",
+        "Chị gọi lại lần thứ ba vụ ba cái máy hôm trước đây. Chị không tách đơn nữa; em xác nhận lại giá, còn đủ ba máy và giao về bảy mươi bảy Hà Huy Tập giúp chị, rồi chị chuyển khoản cho nguyên đơn nhé.",
         "Rồi, chị chuyển khoản cho nguyên đơn ba máy nhé. Em tạo đơn giúp chị rồi gửi thông tin thanh toán cho chị với."
       ],
       "days_later": 1,

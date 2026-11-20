@@ -6,7 +6,7 @@
   "customer_phone": "0977879432",
   "customer_name": "Loan",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "zalo_oa",
@@ -48,10 +48,10 @@
       "channel": "hotline",
       "channel_identity": "0977879432",
       "customer_turns": [
-        "Chị Loan gọi từ số không chín bảy bảy tám bảy chín bốn ba hai đây. Chị đã hỏi trên Zalo về combo AirPure Y kèm hai màng lọc, giá sáu triệu ba trăm chín mươi nghìn và giao miễn phí; bên em đối chiếu tiếp được thông tin đó không em?",
+        "Chị Loan gọi từ số không chín bảy bảy tám bảy chín bốn ba hai đây. Chị đã hỏi trên Zalo về cái máy em tư vấn hôm trước kèm hai màng lọc, giá sáu triệu ba trăm chín mươi nghìn và giao miễn phí; bên em đối chiếu tiếp được thông tin đó không em?",
         "Ừ, vậy khớp với thông tin chị lưu rồi. Còn ưu đãi tặng màng lọc riêng kết thúc hôm qua, combo này không được cộng thêm ưu đãi đó nữa đúng không em?",
-        "Vậy chị chuyển khoản thì tổng thanh toán vẫn là sáu triệu ba trăm chín mươi nghìn, giao tới địa chỉ ở Nha Trang không phát sinh thêm phí nào phải không em?",
-        "Vậy chị tính chuyển khoản. Nếu đặt hôm nay thì hàng giao tới Nha Trang khoảng mấy ngày em?",
+        "Vậy chị chuyển khoản thì tổng thanh toán vẫn là sáu triệu ba trăm chín mươi nghìn, giao về chỗ cũ không phát sinh thêm phí nào phải không em?",
+        "Vậy chị tính chuyển khoản. Nếu đặt hôm nay thì hàng giao về chỗ cũ khoảng mấy ngày em?",
         "Dạ, vậy dự kiến nhận từ thứ Ba ngày hai mươi bảy đến thứ Năm ngày hai mươi chín. Chị chuyển khoản xong thì gửi xác nhận cho bên em để chốt đơn phải không em?",
         "Vậy em hướng dẫn chị cách chốt đơn với gửi xác nhận chuyển khoản được không? Chị chưa muốn chuyển tiền khi đơn chưa được xác nhận.",
         "Chị vẫn muốn chuyển khoản em ạ. Bên em gọi xác nhận đơn trước rồi gửi thông tin chuyển khoản qua Zalo cho chị được không?",
@@ -110,8 +110,8 @@
       "channel": "hotline",
       "channel_identity": "0977879432",
       "customer_turns": [
-        "Chị Loan gọi lại vụ combo AirPure Y kèm hai màng lọc đây. Hôm trước chị nhờ nhân viên xác nhận đơn rồi gửi thông tin chuyển khoản qua Zalo, em kiểm tra giúp chị yêu cầu đó tới đâu rồi nhé?",
-        "Chị không chọn nhận hàng trả tiền đâu em, vẫn muốn chuyển khoản như đã nói. Em kiểm tra giúp chị có thể chuyển yêu cầu này cho nhân viên phụ trách để gọi lại hướng dẫn thanh toán không?",
+        "Chị Loan gọi lại vụ cái máy em tư vấn hôm trước đây. Hôm trước chị nhờ nhân viên xác nhận đơn rồi gửi thông tin chuyển khoản qua Zalo, em kiểm tra giúp chị yêu cầu đó tới đâu rồi nhé?",
+        "Chị không chọn nhận hàng trả tiền đâu em, vẫn thanh toán như lần trước chị nói. Em kiểm tra giúp chị có thể chuyển yêu cầu này cho nhân viên phụ trách để gọi lại hướng dẫn thanh toán không?",
         "Vậy ngoài hotline, chị có cách nào liên hệ nhân viên phụ trách để được hướng dẫn chuyển khoản không em? Chị không muốn đặt COD hay chuyển tiền khi chưa xác nhận đơn.",
         "Vậy em cho chị xin tên hoặc cách tìm đúng tài khoản Zalo chính thức của bên mình được không? Chị sẽ hỏi lại ở đó về đơn với cách chuyển khoản.",
         "Vậy chị chưa chuyển tiền đâu. Bên mình có website hoặc cửa hàng ở Nha Trang để chị liên hệ xác minh đơn và cách thanh toán không em?",

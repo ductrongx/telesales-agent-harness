@@ -6,7 +6,7 @@
   "customer_phone": "0997000051",
   "customer_name": "Mai Anh",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -93,7 +93,7 @@
       "channel_identity": "0997000051",
       "customer_turns": [
         "Alo em, hôm nay hai mươi ba tháng mười rồi, chị hỏi quà tặng màng lọc cho AirPure X còn áp dụng nếu tạo đơn hôm nay không em?",
-        "Ừ, chị hiểu rồi, vậy quà màng lọc không còn áp dụng nữa. Hôm nay AirPure X có ưu đãi nào khác còn hiệu lực không em?",
+        "Ừ, chị hiểu rồi, vậy quà màng lọc không còn áp dụng nữa. Hôm nay cái máy em tư vấn hôm trước có ưu đãi nào khác còn hiệu lực không em?",
         "Vâng, chị hiểu rồi. Ưu đãi mua hai máy thì nhà chị chưa cần, chị trao đổi thêm với nhà rồi tính sau nhé."
       ],
       "days_later": 1,

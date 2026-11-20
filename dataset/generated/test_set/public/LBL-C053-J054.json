@@ -6,7 +6,7 @@
   "customer_phone": "0997000053",
   "customer_name": "Quang",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -46,8 +46,8 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb_m2_c053",
       "customer_turns": [
-        "Chào em, hôm qua anh có hỏi về AirPure Y. Anh trao đổi với nhà rồi, ngân sách hiện còn khoảng 4,5 triệu; mẫu này có ưu đãi nào giúp phù hợp mức đó không em?",
-        "Anh không có AirPure X bản 2024 để đổi, nên mức 4,8 triệu vẫn vượt ngân sách. Ngoài ưu đãi đó còn cách nào để AirPure Y về khoảng 4,5 triệu không em?",
+        "Chào em, hôm qua anh có hỏi về cái máy em tư vấn. Anh trao đổi với nhà rồi, ngân sách hiện còn khoảng 4,5 triệu; mẫu đó có ưu đãi nào giúp phù hợp mức đó không em?",
+        "Anh không có cái máy bản 2024 để đổi, nên mức 4,8 triệu vẫn vượt ngân sách. Ngoài ưu đãi đó còn cách nào để mẫu hôm trước anh hỏi về khoảng 4,5 triệu không em?",
         "Xiaomi Smart 4 Lite cũng nằm trong ngân sách của anh. Màng lọc thay thế của mẫu này khoảng bao nhiêu tiền để anh so chi phí rồi hỏi thêm ý kiến nhà em?",
         "Vâng, cảm ơn em. Anh sẽ trao đổi thêm với nhà về giá máy và màng lọc rồi cân nhắc, hiện anh chưa chốt nhé."
       ],
@@ -86,8 +86,8 @@
       "channel": "hotline",
       "channel_identity": "0997000053",
       "customer_turns": [
-        "Chào em, anh Quang đây. Anh bàn với nhà rồi, ngân sách tối đa bốn triệu rưỡi và anh chọn Xiaomi Smart bốn Lite cho phòng khách khoảng ba mươi mét vuông. Em kiểm tra giúp anh giá hiện tại, còn hàng giao Cầu Giấy không, với bảo hành thế nào nhé?",
-        "Vâng, anh đặt Xiaomi Smart bốn Lite giá hai triệu chín trăm chín mươi nghìn nhé. Em tạo đơn giao đến số bảy mươi ba Duy Tân, Cầu Giấy giúp anh.",
+        "Chào em, anh Quang đây. Anh bàn với nhà rồi, ngân sách tối đa bốn triệu rưỡi và anh chọn mẫu em tư vấn hôm trước cho phòng khách khoảng ba mươi mét vuông. Em kiểm tra giúp anh giá hiện tại, còn hàng giao về chỗ cũ không, với bảo hành thế nào nhé?",
+        "Vâng, anh đặt mẫu hôm trước giá hai triệu chín trăm chín mươi nghìn nhé. Em tạo đơn giao đến số bảy mươi ba Duy Tân, Cầu Giấy giúp anh.",
         "Anh thanh toán khi nhận hàng nhé.",
         "Vâng, anh nắm được rồi. Cảm ơn em, anh chờ nhân viên gọi xác nhận trước khi giao nhé."
       ],

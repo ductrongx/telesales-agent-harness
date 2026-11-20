@@ -6,7 +6,7 @@
   "customer_phone": "0979298416",
   "customer_name": "Hương",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -48,10 +48,10 @@
       "channel_identity": "zalo_hương95",
       "customer_turns": [
         "Chị chốt gửi máy về 25 Nguyễn Xí, Bình Thạnh, TP.HCM nhé. Với địa chỉ này mã NAM-SHIP0 có được miễn phí vận chuyển không em?",
-        "Vâng, chị xác nhận giao về 25 Nguyễn Xí, Bình Thạnh, TP.HCM nhé. AirPure X cũng được miễn phí vận chuyển theo mã này nếu tạo đơn trước ngày 5/11 chứ em?",
+        "Vâng, chị xác nhận giao về 25 Nguyễn Xí, Bình Thạnh, TP.HCM nhé. Cái máy em tư vấn hôm trước cũng được miễn phí vận chuyển theo mã này nếu tạo đơn trước ngày 5/11 chứ em?",
         "Thế mã miễn phí vận chuyển này có dùng cùng ưu đãi tặng màng lọc của AirPure X không em?",
-        "Vậy chị tạo đơn trước 22/10 thì được cả màng lọc tặng kèm với miễn phí vận chuyển đúng không em? Hôm trước bên em báo AirPure X giá 4.890.000đ, giờ vẫn giá đó chứ?",
-        "Ừ, chị nắm rồi. AirPure X hơi vượt ngân sách của chị, ngoài tặng màng lọc với miễn phí vận chuyển thì còn ưu đãi giảm giá nào nữa không em?",
+        "Vậy chị tạo đơn trước 22/10 thì được cả màng lọc tặng kèm với miễn phí vận chuyển đúng không em? Hôm trước bên em báo mẫu đó giá 4.890.000đ, giờ vẫn giá đó chứ?",
+        "Ừ, chị nắm rồi. Mẫu đó hơi vượt ngân sách của chị, ngoài tặng màng lọc với miễn phí vận chuyển thì còn ưu đãi giảm giá nào nữa không em?",
         "Chị chỉ mua một máy nên ưu đãi mua hai máy không hợp rồi. Nếu đổi AirPure X bản 2024 thì khoản trừ 400.000đ có dùng kèm miễn phí vận chuyển được không em?"
       ],
       "days_later": 2,
@@ -106,8 +106,8 @@
       "channel": "hotline",
       "channel_identity": "0979298416",
       "customer_turns": [
-        "Chào em, chị xác nhận lại địa chỉ giao là số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Với địa chỉ này, mã Nam Ship không có miễn phí vận chuyển cho AirPure X không em?",
-        "Vâng, chị xác nhận giao AirPure X tới số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Chị mới xác nhận địa chỉ thôi, chưa nhờ lên đơn đâu em."
+        "Chào em, chị xác nhận lại địa chỉ giao là số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Với địa chỉ này, mã Nam Ship không có miễn phí vận chuyển cho cái máy em tư vấn hôm trước không em?",
+        "Vâng, chị xác nhận giao cái máy em tư vấn hôm trước tới số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Chị mới xác nhận địa chỉ thôi, chưa nhờ lên đơn đâu em."
       ],
       "days_later": 2,
       "customer_goal": "Xác nhận điều kiện miễn phí vận chuyển AirPure X theo mã Nam Ship tại địa chỉ Bình Thạnh và chỉ ghi nhận địa chỉ, chưa tạo đơn.",

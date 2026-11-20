@@ -6,7 +6,7 @@
   "customer_phone": "0997000055",
   "customer_name": "Ngọc Anh",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -52,7 +52,7 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb_m2_c055",
       "customer_turns": [
-        "Dạ chị đo lại thì phòng khoảng 35m² thật, nên AirPure Y chắc không đủ rồi. Xiaomi Smart 4 Pro giá 5.490.000đ còn hàng giao ở Bình Thạnh không em, với máy được bảo hành bao lâu vậy?",
+        "Dạ chị đo lại thì phòng khoảng như lần trước em tư vấn rồi, nên cái máy hôm trước chắc không đủ rồi. Cái mẫu em tư vấn hôm trước giá 5.490.000đ còn hàng giao về chỗ cũ không em, với máy được bảo hành bao lâu vậy?",
         "Dạ, giá này vẫn trong tầm chị dự tính. Cho chị hỏi giao tới Bình Thạnh có tính phí không em? Chị hỏi người nhà thêm rồi mới quyết định nha.",
         "Dạ chị nắm rồi. Chị hỏi người nhà thêm rồi mới quyết định, trước mắt chưa đặt nha em."
       ],

@@ -6,7 +6,7 @@
   "customer_phone": "0958421083",
   "customer_name": "Dung",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "zalo_oa",
@@ -77,9 +77,9 @@
       "channel": "hotline",
       "channel_identity": "0958421083",
       "customer_turns": [
-        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Hôm trước chị nhắn Zalo hỏi màng lọc Xiaomi Smart bốn dùng cho máy Smart bốn Pro, em xem tiếp đúng phần của chị giúp chị được không?",
-        "Dạ đúng rồi em, chị hỏi tiếp phần của chị đó. Lần trước em nói đơn giao về Cần Thơ được miễn phí tới hết ngày năm tháng mười một, hôm nay đặt vẫn áp dụng phải không em?",
-        "Dạ, vậy chị yên tâm phần phí giao hàng rồi. Nếu chị đặt hôm nay thì thời gian giao về Ninh Kiều vẫn khoảng hai đến ba ngày làm việc phải không em?",
+        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Hôm trước chị nhắn Zalo hỏi cái món mà em tư vấn hôm trước ấy, em xem tiếp đúng phần của chị giúp chị được không?",
+        "Dạ đúng rồi em, chị hỏi tiếp phần của chị đó. Lần trước em nói đơn giao về chỗ cũ được miễn phí tới hết ngày năm tháng mười một, hôm nay đặt vẫn áp dụng phải không em?",
+        "Dạ, vậy chị yên tâm phần phí giao hàng rồi. Nếu chị đặt hôm nay thì thời gian giao về địa chỉ như lần trước vẫn khoảng hai đến ba ngày làm việc phải không em?",
         "Dạ chị nhớ rồi. Còn thanh toán chuyển khoản như lần trước em xác nhận thì hôm nay vẫn được phải không em?",
         "Dạ, vậy chị nắm rồi. Chị bàn với người nhà thêm rồi tính đặt sau nha em."
       ],
@@ -126,8 +126,8 @@
       "channel": "hotline",
       "channel_identity": "0958421083",
       "customer_turns": [
-        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Chị bàn với người nhà rồi, giờ muốn đặt một màng lọc Xiaomi Smart Bốn cho máy Smart Bốn Pro, em hỗ trợ chị đặt nha.",
-        "Dạ, chị đồng ý em đặt giúp chị một màng lọc Xiaomi Smart Bốn nha. Đơn tạo xong em gửi thông tin chuyển khoản cho chị."
+        "Dạ em, chị Dung đây, số này chị với cô Loan dùng chung nha. Chị bàn với người nhà rồi, giờ muốn đặt cái món hôm trước chị hỏi cho cái máy em tư vấn hôm trước, em hỗ trợ chị đặt nha.",
+        "Dạ, chị đồng ý em đặt giúp chị món đó nha. Đơn tạo xong em gửi thông tin chuyển khoản cho chị."
       ],
       "days_later": 2,
       "customer_goal": "Đặt một màng lọc Xiaomi Smart 4 cho máy Smart 4 Pro và nhận thông tin chuyển khoản sau khi tạo đơn.",

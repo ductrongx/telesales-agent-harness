@@ -6,7 +6,7 @@
   "customer_phone": "0932157116",
   "customer_name": "Nga",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -45,7 +45,7 @@
       "channel": "hotline",
       "channel_identity": "0932157116",
       "customer_turns": [
-        "Chị Nga gọi lại hỏi về Spectra S một. Bên em đã kiểm tra được thời gian chạy liên tục tối đa chưa?"
+        "Chị Nga gọi lại hỏi về cái máy em tư vấn hôm trước. Bên em đã kiểm tra được thời gian chạy liên tục tối đa chưa?"
       ],
       "days_later": 2,
       "customer_goal": "Hỏi đã xác minh được thời gian chạy liên tục tối đa của Spectra S1 chưa.",
@@ -61,12 +61,9 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
@@ -74,7 +71,7 @@
         "product_advised": "SKU-MB-PUMP1",
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

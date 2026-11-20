@@ -6,7 +6,7 @@
   "customer_phone": "0928144976",
   "customer_name": "Trung",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -63,7 +63,7 @@
       "channel": "hotline",
       "channel_identity": "0928144976",
       "customer_turns": [
-        "Anh gọi lại về đơn hai máy AirPure X hôm trước. Mã AIR hai ND năm mươi giảm năm mươi phần trăm đúng một máy, tổng bảy triệu ba trăm ba mươi lăm nghìn đã gồm giao hàng, đúng không em?",
+        "Anh gọi lại về đơn hai cái máy em tư vấn hôm trước. Mã AIR hai ND năm mươi giảm năm mươi phần trăm đúng một máy, tổng bảy triệu ba trăm ba mươi lăm nghìn đã gồm giao hàng, đúng không em?",
         "Ừ, vậy anh xác nhận lại cho chắc, lúc nhận hàng trả đúng bảy triệu ba trăm ba mươi lăm nghìn, không phát sinh phí thu hộ nữa ha em?",
         "Dạ, vậy anh yên tâm rồi. Anh chờ nhân viên gọi xác nhận trước khi giao nha em."
       ],

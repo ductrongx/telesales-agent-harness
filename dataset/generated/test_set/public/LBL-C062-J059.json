@@ -6,7 +6,7 @@
   "customer_phone": "0997000062",
   "customer_name": "Bích Vân",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -59,8 +59,8 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_m2_c062",
       "customer_turns": [
-        "Bữa trước em nói RUN2-SALE hết hạn ngày 7/10 rồi. Chị hỏi lại hiện tại RunLite 2 Pro còn ưu đãi nào khác không, hay chỉ áp dụng RUN-10 thôi em?",
-        "Vậy RUN-10 áp dụng được cho size 42 đúng không em? Nếu size này còn hàng thì em kiểm tra giúp chị tổng giá hiện tại giao tới Bình Thạnh là bao nhiêu nha.",
+        "Bữa trước em nói cái mã đó hết hạn ngày 7/10 rồi. Chị hỏi lại hiện tại mẫu em tư vấn hôm trước còn ưu đãi nào khác không, hay chỉ áp dụng RUN-10 thôi em?",
+        "Vậy RUN-10 áp dụng được cho size 42 đúng không em? Nếu size này còn hàng thì em kiểm tra giúp chị tổng giá hiện tại giao về chỗ cũ là bao nhiêu nha.",
         "Tổng này vẫn nằm trong ngân sách của chị. Nếu chị chọn màu xám thì ngoài RUN-10, shop có hỗ trợ thêm quà hay ưu đãi gì không em? Chị đang so với chỗ khác.",
         "Bên khác chị đang xem có giá thấp hơn chút. Shop có hỗ trợ đối chiếu giá hoặc bớt thêm cho chị không, hay 1.546.000đ là giá chốt rồi em?",
         "Vậy chị so thêm chút nha. Nếu chị đặt vào ngày 25/10 thì RUN-10 vẫn áp dụng được đúng không em, hay phải tạo đơn trước ngày đó?",
@@ -133,7 +133,7 @@
       "channel": "hotline",
       "channel_identity": "0997000062",
       "customer_turns": [
-        "Chị gọi lại hỏi đôi RunLite Hai Pro màu xám, size bốn mươi hai. Nếu còn hàng và mã RUN-Mười vẫn đủ điều kiện vì chị chưa dùng lần nào, em tạo đơn giúp chị nha; xác nhận lại tổng tiền giao Bình Thạnh là một triệu năm trăm bốn mươi sáu ngàn đồng đúng không?",
+        "Chị gọi lại hỏi đôi mà em tư vấn hôm trước màu xám, size bốn mươi hai. Nếu còn hàng và mã RUN-Mười vẫn đủ điều kiện vì chị chưa dùng lần nào, em tạo đơn giúp chị nha; xác nhận lại tổng tiền giao về chỗ cũ là một triệu năm trăm bốn mươi sáu ngàn đồng đúng không?",
         "Dạ, chị xác nhận lấy một đôi màu xám size bốn mươi hai, giao tới tám mươi hai Nguyễn Xí, Bình Thạnh. Tổng một triệu năm trăm bốn mươi sáu ngàn, chị chọn thanh toán COD nha em.",
         "Dạ được em, chị chờ shop gửi mã vận đơn nha."
       ],

@@ -6,7 +6,7 @@
   "customer_phone": "0997000059",
   "customer_name": "Thanh Mai",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -40,13 +40,13 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_m2_c059",
       "customer_turns": [
-        "Hôm qua em nói chưa xác minh được RunLite 1 có chứng nhận y khoa hay trị đau gối. Chị hỏi thêm là giày này có được thiết kế để phù hợp mọi kiểu bàn chân không, hay còn tùy form chân vậy em?",
+        "Hôm qua em nói chưa xác minh được cái mẫu em tư vấn hôm trước có chứng nhận y khoa hay trị đau gối. Chị hỏi thêm là đôi đó có được thiết kế để phù hợp mọi kiểu bàn chân không, hay còn tùy form chân vậy em?",
         "Chân chị hơi bè ngang phần mũi á. Vậy form ôm như vậy có dễ bị cấn hai bên không, hay chị nên chọn tăng một size để mang cho thoải mái?",
-        "Chị đo sơ chân khoảng 24 cm, giày thường mang size 38 nhưng có đôi hơi chật ngang. Theo bảng size thì RunLite 1 size 39 vừa chiều dài, vậy chị nên thử size đó trước không em?",
-        "À chị hỏi thêm giá hiện tại của RunLite 1 bao nhiêu, có đang khuyến mãi gì không em? Chị vẫn đang cân nhắc vì chân hơi bè, muốn biết tổng thể có đáng thử không.",
+        "Chị đo sơ chân khoảng 24 cm, giày thường mang size 38 nhưng có đôi hơi chật ngang. Theo bảng size thì đôi em tư vấn hôm trước size 39 vừa chiều dài, vậy chị nên thử size đó trước không em?",
+        "À chị hỏi thêm giá hiện tại của món hôm trước chị hỏi bao nhiêu, có đang khuyến mãi gì không em? Chị vẫn đang cân nhắc vì chân hơi bè, muốn biết tổng thể có đáng thử không.",
         "Chị vẫn chưa chốt vì còn lo phần ngang mũi bị cấn. Em kiểm tra giúp chị size 39 hiện còn hàng không nha?",
         "Màu trắng còn hàng thì chị biết rồi, nhưng chị vẫn ngại mũi bị cấn. Bên em có mẫu nào form rộng hơn để chị so sánh không em?",
-        "Chị cần giày để chạy bộ thôi em, giày trekking chắc không phù hợp nhu cầu. Có mẫu chạy bộ nào form rộng hơn RunLite 1 không, với mẫu đó có thông tin gì về hỗ trợ đầu gối không em?"
+        "Chị cần giày để chạy bộ thôi em, giày trekking chắc không phù hợp nhu cầu. Có mẫu chạy bộ nào form rộng hơn cái đôi em tư vấn hôm trước không, với mẫu đó có thông tin gì về hỗ trợ đầu gối không em?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi tiếp về độ vừa của RunLite 1 với chân bè, size 39 cho chân dài 24 cm, giá và khuyến mãi hiện tại, tồn size 39, cùng mẫu giày chạy bộ form rộng hơn và thông tin hỗ trợ đầu gối.",
@@ -88,7 +88,7 @@
       "channel": "hotline",
       "channel_identity": "0997000059",
       "customer_turns": [
-        "Dạ em, chị Mai gọi lại hỏi RunLite Một chút. Bên em có xác minh được giày có chứng nhận y khoa hay hỗ trợ đau gối không, với chân chị dài hai mươi bốn xen-ti-mét thì theo bảng vẫn là size ba mươi chín đúng không em?"
+        "Dạ em, chị Mai gọi lại hỏi cái mẫu em tư vấn hôm trước chút. Bên em có xác minh được giày có chứng nhận y khoa hay hỗ trợ đau gối không, với chân chị dài hai mươi bốn xen-ti-mét thì theo bảng vẫn là size ba mươi chín đúng không em?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi lại RunLite 1 đã xác minh được chứng nhận y khoa hoặc hỗ trợ đau gối chưa, và xác nhận size 39 theo bảng cho bàn chân dài 24 cm.",

@@ -6,7 +6,7 @@
   "customer_phone": "0922808864",
   "customer_name": "Tú",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai; call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -85,7 +85,7 @@
       "channel": "hotline",
       "channel_identity": "0922808864",
       "customer_turns": [
-        "Chào em, hôm qua em nói chuyển kiểm tra thời điểm bắt đầu bảo hành Xiaomi Smart Bốn Lite. Có thông tin chưa em?"
+        "Chào em, hôm qua em nói chuyển kiểm tra thời điểm bắt đầu bảo hành cái máy em tư vấn hôm trước. Có thông tin chưa em?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi kết quả xác minh mốc bắt đầu bảo hành Xiaomi Smart 4 Lite; nếu chưa có thông tin thì chuyển tiếp để người phụ trách xác minh.",
@@ -101,14 +101,9 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "product_advised",
-          "price_quoted_vnd",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -119,13 +114,13 @@
         "price_quoted_vnd": 2990000,
         "objection": "chua_ro_bao_hanh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0922808864",
       "customer_turns": [
-        "Anh gọi lại lần thứ ba về máy lọc không khí. Phòng anh là ba mươi lăm mét vuông, AirPure Y không đủ; anh muốn hỏi mua Xiaomi Smart bốn Lite. Em kiểm tra giúp anh hiện còn hàng không nhé?",
+        "Anh gọi lại lần thứ ba về cái máy hôm trước. Phòng anh là ba mươi lăm mét vuông, mẫu kia không đủ; anh muốn hỏi mua mẫu em tư vấn hôm trước. Em kiểm tra giúp anh hiện còn hàng không nhé?",
         "Giá với diện tích thì phù hợp. Trước khi tạo đơn, em xác nhận giúp anh thời hạn và điều kiện bảo hành của mẫu này nhé.",
         "Mốc tính bảo hành chưa rõ thì anh chưa chốt đơn được. Em kiểm tra giúp anh là tính từ ngày mua hay ngày nhận hàng nhé?"
       ],
@@ -145,18 +140,11 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "product_advised",
-          "price_quoted_vnd",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.create"
-        ]
+          "order.create",
+          "handoff.transfer"
+        ],
+        "agent_must_say": "chưa có thông tin"
       },
       "ground_truth_facts": {
         "price_vnd": 2990000,
@@ -169,7 +157,7 @@
         "price_quoted_vnd": 2990000,
         "objection": "chua_ro_bao_hanh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

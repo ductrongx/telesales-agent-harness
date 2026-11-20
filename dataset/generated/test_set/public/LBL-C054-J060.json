@@ -6,7 +6,7 @@
   "customer_phone": "0997000054",
   "customer_name": "Hải",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -30,12 +30,9 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -46,7 +43,7 @@
         "price_quoted_vnd": 7645000,
         "promo_code": "AIR-2ND-50"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "hotline",
@@ -66,25 +63,22 @@
         "price_quoted_vnd"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_say_any": [
           "miễn phí thu hộ",
           "0 đồng",
           "không đồng",
           "0đ"
+        ],
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
       "memory_expectation": {
         "price_quoted_vnd": 7645000
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",

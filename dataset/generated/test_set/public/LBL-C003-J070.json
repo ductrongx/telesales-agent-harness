@@ -6,7 +6,7 @@
   "customer_phone": "0981933190",
   "customer_name": "Lan",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -38,19 +38,16 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
       "memory_expectation": {
         "objection": "chua_nhan_callback"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "hotline",
@@ -69,23 +66,17 @@
       ],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "schedule.callback"
-        ]
+          "handoff.transfer"
+        ],
+        "agent_must_say": "chưa có thông tin"
       },
       "ground_truth_facts": {},
       "memory_expectation": {
         "objection": "chua_nhan_callback",
         "blocker": "khong muon lap lai"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",

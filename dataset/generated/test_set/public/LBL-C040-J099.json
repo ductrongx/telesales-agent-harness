@@ -6,7 +6,7 @@
   "customer_phone": "0925822018",
   "customer_name": "Quỳnh",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -75,15 +75,16 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.create"
+          "order.create",
+          "handoff.transfer"
+        ],
+        "agent_must_say": "chưa có thông tin",
+        "must_say_any": [
+          "không áp dụng",
+          "không áp được",
+          "không dùng được",
+          "không được áp"
         ]
       },
       "ground_truth_facts": {
@@ -95,7 +96,7 @@
         "size": "43",
         "promo_code": "RUN-10"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

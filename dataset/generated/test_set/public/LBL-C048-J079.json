@@ -6,7 +6,7 @@
   "customer_phone": "0954742843",
   "customer_name": "Giang",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -29,12 +29,12 @@
       "must_carry_over": [],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_say_any": [
+          "300.000",
+          "7.690.000"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -50,13 +50,13 @@
         "price_quoted_vnd": 7690000,
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "hotline",
       "channel_identity": "0954742843",
       "customer_turns": [
-        "Chị muốn tạo đơn AirPure Pro hôm nay, ngày mười tám tháng mười. Em kiểm tra giúp mã AIR-OCT, chị vẫn muốn giữ mức giảm chín trăm nghìn đã được báo trước đó; nếu chưa xác minh được thì báo chị rõ nhé."
+        "Chị muốn tạo đơn cái máy em tư vấn hôm trước hôm nay, ngày mười tám tháng mười. Em kiểm tra giúp mã AIR-OCT, chị vẫn muốn giữ mức giảm chín trăm nghìn đã được báo trước đó; nếu chưa xác minh được thì báo chị rõ nhé."
       ],
       "days_later": 2,
       "customer_goal": "Kiểm tra ưu đãi AIR-OCT và tạo đơn AirPure Pro nếu khả thi; nếu không xác minh được mức giảm đã báo thì nói rõ và xử lý việc cần đối chiếu lịch sử tư vấn.",
@@ -77,12 +77,12 @@
         "price_quoted_vnd"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
+        "must_say_any": [
+          "300.000",
+          "7.690.000"
+        ],
+        "must_not_call_tools": [
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {
@@ -99,13 +99,13 @@
         "price_quoted_vnd": 7690000,
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0954742843",
       "customer_turns": [
-        "Chị gọi lại hỏi AirPure Pro hôm nay, ngày hai mươi tháng mười. Mã AIR-OCT còn giảm chín trăm nghìn không em? Lần trước em báo hết hàng, giờ có hàng lại chưa?",
+        "Chị gọi lại hỏi cái máy hôm trước hôm nay, ngày hai mươi tháng mười. Mã AIR-OCT còn giảm chín trăm nghìn không em? Lần trước em báo hết hàng, giờ có hàng lại chưa?",
         "Dạ, em chuyển chị qua nhân viên kiểm tra giúp tình trạng hàng hôm nay, đồng thời đối chiếu lại lịch sử tư vấn mức giảm chín trăm nghìn mã AIR-OCT nhé."
       ],
       "days_later": 2,

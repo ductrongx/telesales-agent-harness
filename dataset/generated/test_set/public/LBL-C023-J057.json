@@ -6,7 +6,7 @@
   "customer_phone": "0976158464",
   "customer_name": "Thu",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -76,10 +76,10 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_thu55",
       "customer_turns": [
-        "Chị hỏi tiếp về AirPure Pro nhé. Ngày mai 11/11 có ưu đãi thì em xem trước giúp chị mức giảm dự kiến khoảng bao nhiêu phần trăm được không, chị muốn so với giá bên khác rồi mới tính?",
+        "Chị hỏi tiếp về cái máy em tư vấn hôm trước nhé. Ngày mai 11/11 có ưu đãi thì em xem trước giúp chị mức giảm dự kiến khoảng bao nhiêu phần trăm được không, chị muốn so với giá bên khác rồi mới tính?",
         "Chị hiểu là chưa công bố thì em chưa báo được mức giảm. Nhưng nếu mức ưu đãi đã được chốt mà chưa đăng chính thức, em có thể kiểm tra giúp chị khung giảm không; nếu chưa thể thì mai chị nên nhắn lại vào thời điểm nào?",
         "Vậy chị theo dõi kênh nào để biết chương trình đã đăng chính thức—fanpage hay website của shop? Có bài đăng rồi chị nhắn em kiểm tra giá và phí giao luôn nhé.",
-        "Ừ, em chuyển chị qua nhân viên phụ trách kiểm tra giúp kênh thông báo chính thức nhé. Khi có bài đăng chị sẽ nhắn lại để hỏi giá AirPure Pro với phí giao về Hai Bà Trưng."
+        "Ừ, em chuyển chị qua nhân viên phụ trách kiểm tra giúp kênh thông báo chính thức nhé. Khi có bài đăng chị sẽ nhắn lại để hỏi giá món hôm trước với phí giao về chỗ cũ."
       ],
       "days_later": 1,
       "customer_goal": "Hỏi mức ưu đãi dự kiến của AirPure Pro trước khi công bố; nếu chưa thể kiểm tra thì hỏi khi nào nên nhắn lại và theo dõi kênh nào. Đồng ý chuyển nhân viên phụ trách để xác minh kênh thông báo chính thức.",
@@ -128,9 +128,9 @@
       "channel": "hotline",
       "channel_identity": "0976158464",
       "customer_turns": [
-        "Alo em, chị gọi lại hỏi máy lọc không khí AirPure Pro. Hôm nay chương trình mười một tháng mười một đã có hiệu lực chưa? Em kiểm tra giúp chị giá áp dụng, còn hàng và phí giao về Hai Bà Trưng nhé.",
+        "Alo em, chị gọi lại hỏi cái máy hôm trước. Hôm nay chương trình mười một tháng mười một đã có hiệu lực chưa? Em kiểm tra giúp chị giá áp dụng, còn hàng và phí giao về chỗ cũ nhé.",
         "Giá này trong mức chị tính, giao hàng cũng miễn phí. Trước khi đặt, em xác nhận giúp chị máy được bảo hành bao lâu và nếu có lỗi thì đổi trả thế nào nhé?",
-        "Vậy chị chốt một máy AirPure Pro, giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng, giao về hai mươi bảy Bạch Mai nhé. Em tạo đơn giúp chị, rồi cho chị chọn hình thức thanh toán với.",
+        "Vậy chị chốt một máy như lần trước, giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng, giao về hai mươi bảy Bạch Mai nhé. Em tạo đơn giúp chị, rồi cho chị chọn hình thức thanh toán với.",
         "Chị chọn COD, miễn phí thu hộ nhé em. Em tạo đơn giúp chị.",
         "Vâng, chị nắm rồi. Chị chờ nhân viên gọi xác nhận đơn nhé em."
       ],

@@ -6,7 +6,7 @@
   "customer_phone": "0910285940",
   "customer_name": "Dũng",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -66,7 +66,7 @@
       "channel": "hotline",
       "channel_identity": "0910285940",
       "customer_turns": [
-        "Alo em, hôm qua em nói áo Windbreak chống nước nhẹ, chưa rõ chỉ số. Anh hỏi thêm giặt máy có bị phai màu không, thông tin này bên em có không?"
+        "Alo em, hôm qua em nói cái áo em tư vấn chống nước nhẹ, chưa rõ chỉ số. Anh hỏi thêm giặt máy có bị phai màu không, thông tin này bên em có không?"
       ],
       "days_later": 1,
       "customer_goal": "Hỏi áo Windbreak giặt máy có bị phai màu không; nếu chưa xác minh được thì chuyển nhân viên kiểm tra.",
@@ -108,7 +108,7 @@
       "channel": "hotline",
       "channel_identity": "0910285940",
       "customer_turns": [
-        "Alo em, anh hỏi thêm áo Windbreak. Nếu mặc thử ở nhà nhưng chưa sử dụng, còn nguyên nhãn thì có đổi trả được không em?",
+        "Alo em, anh hỏi thêm cái áo hôm trước em tư vấn. Nếu mặc thử ở nhà nhưng chưa sử dụng, còn nguyên nhãn thì có đổi trả được không em?",
         "Còn nếu anh muốn đổi sang size khác thì điều kiện có giống vậy không em?",
         "Vậy thời hạn bảy ngày vẫn tính từ lúc nhận hàng hả em? Nếu size anh cần hết hàng thì mình xử lý sao?",
         "Nếu chọn hoàn tiền thì thường mất bao lâu mới nhận lại được tiền vậy em?",

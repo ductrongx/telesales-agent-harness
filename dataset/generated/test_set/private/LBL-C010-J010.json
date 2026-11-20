@@ -6,7 +6,7 @@
   "customer_phone": "0993186032",
   "customer_name": "Đức",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -64,7 +64,7 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb.đức.146",
       "customer_turns": [
-        "Anh hỏi tiếp vụ máy lọc nước nha. Có mẫu nào dưới 3.125.500 không, giao Ninh Kiều với COD tổng cộng bao nhiêu?",
+        "Anh hỏi tiếp vụ máy lọc nước nha. Có mẫu nào dưới giá như lần trước anh nói không, giao về chỗ cũ với COD tổng cộng bao nhiêu?",
         "Địa chỉ anh là 44 Nguyễn Văn Cừ, Ninh Kiều. Chỗ này có bị tính phụ thu 30.000đ không, để anh biết tổng chính xác?"
       ],
       "days_later": 2,

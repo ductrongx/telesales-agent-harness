@@ -6,7 +6,7 @@
   "customer_phone": "0965384535",
   "customer_name": "Tâm",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -72,7 +72,7 @@
       "channel": "hotline",
       "channel_identity": "0965384535",
       "customer_turns": [
-        "Chị gọi lại về RunLite Một. Hôm trước em chuyển kiểm tra form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán; bên mình xác nhận được chưa ạ?"
+        "Chị gọi lại về cái mẫu em tư vấn hôm trước. Hôm trước em chuyển kiểm tra form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán; bên mình xác nhận được chưa ạ?"
       ],
       "days_later": 2,
       "customer_goal": "Theo dõi yêu cầu xác minh xem form RunLite 1 hiện tại có khác bản 2025 đã ngừng bán không.",
@@ -107,7 +107,7 @@
       "channel": "hotline",
       "channel_identity": "0965384535",
       "customer_turns": [
-        "Chị gọi lại về RunLite Một. Lần trước em báo chưa xác minh được form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán. Giờ bên mình có thông tin xác nhận chưa em?"
+        "Chị gọi lại về cái mẫu em tư vấn hôm trước. Lần trước em báo chưa xác minh được form mẫu hiện tại so với bản hai nghìn không trăm hai mươi lăm đã ngừng bán. Giờ bên mình có thông tin xác nhận chưa em?"
       ],
       "days_later": 2,
       "customer_goal": "Hỏi lại kết quả xác minh về khác biệt form giữa RunLite 1 hiện tại và bản 2025 đã ngừng bán.",

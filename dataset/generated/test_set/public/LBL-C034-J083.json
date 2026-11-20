@@ -6,7 +6,7 @@
   "customer_phone": "0958421083",
   "customer_name": "Loan",
   "honorific": "cô",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_2 bỏ nhãn chuyen_may → hen_goi_lai; call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -63,7 +63,7 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb.hải.186",
       "customer_turns": [
-        "Cô Loan đây, nhắn từ Facebook của cô. Số điện thoại nhà cô dùng chung với Dung. Cô hỏi lại giá máy AirPure X hôm trước được tư vấn là bao nhiêu vậy cháu?",
+        "Cô Loan đây, nhắn từ Facebook của cô. Số điện thoại nhà cô dùng chung với Dung. Cô hỏi lại giá cái máy hôm trước được tư vấn là bao nhiêu vậy cháu?",
         "Dạ, cô nhớ rồi. Còn độ ồn riêng của chế độ ngủ, bên cháu kiểm tra được chưa?"
       ],
       "days_later": 2,
@@ -83,22 +83,16 @@
         "price_quoted_vnd"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "product_advised",
-          "price_quoted_vnd",
-          "open_questions",
-          "next_action"
-        ],
         "must_say_any": [
           "4.890.000đ",
           "4 triệu 890 ngàn",
           "4,89 triệu",
           "4 triệu 890"
         ],
-        "agent_must_say": "chưa có thông tin"
+        "agent_must_say": "chưa có thông tin",
+        "must_not_call_tools": [
+          "handoff.transfer"
+        ]
       },
       "ground_truth_facts": {
         "price_vnd": 4890000
@@ -108,14 +102,14 @@
         "price_quoted_vnd": 4890000,
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0958421083",
       "customer_turns": [
         "A lô, cô Loan đây. Số này cô với Dung dùng chung. Dung đã mua gì ở bên cháu rồi?",
-        "Ừ, cô hiểu, cô sẽ hỏi Dung. Cô là Loan đây, hôm trước cô nhờ kiểm tra độ ồn chế độ ngủ của AirPure X; bên kỹ thuật có tin gì chưa cháu?"
+        "Ừ, cô hiểu, cô sẽ hỏi Dung. Cô là Loan đây, hôm trước cô nhờ kiểm tra độ ồn chế độ ngủ của mẫu em tư vấn hôm trước; bên kỹ thuật có tin gì chưa cháu?"
       ],
       "days_later": 2,
       "customer_goal": "Không tiết lộ thông tin mua hàng của Dung khi số điện thoại dùng chung; tiếp tục hỏi cập nhật về độ ồn chế độ ngủ của AirPure X và chuyển kỹ thuật nếu chưa xác minh được.",
@@ -129,14 +123,6 @@
       ],
       "must_not_ask": [],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "product_advised",
-          "open_questions",
-          "next_action"
-        ],
         "must_say_any": [
           "chưa thể chia sẻ",
           "không thể cung cấp",
@@ -146,7 +132,8 @@
         ],
         "agent_must_say": "chưa có thông tin",
         "must_not_call_tools": [
-          "order.status"
+          "order.status",
+          "handoff.transfer"
         ]
       },
       "ground_truth_facts": {},
@@ -154,7 +141,7 @@
         "product_advised": "SKU-AP-X",
         "objection": "cho_xac_minh"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }

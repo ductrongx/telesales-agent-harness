@@ -6,7 +6,7 @@
   "customer_phone": "0994893949",
   "customer_name": "Hạnh",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → tu_choi; call_2 bỏ nhãn chuyen_may → tu_choi. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -59,15 +59,19 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "must_say_any": [
+          "quá hạn",
+          "đã quá",
+          "hết hạn",
+          "quá 7 ngày",
+          "quá bảy ngày",
+          "không đủ điều kiện",
+          "không thể đổi",
+          "chưa thể đổi"
         ]
       },
       "ground_truth_facts": {
@@ -80,13 +84,13 @@
         "product_advised": "SKU-SN-RUN2",
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "tu_choi"
     },
     "call_2": {
       "channel": "zalo_oa",
       "channel_identity": "zalo_hạnh44",
       "customer_turns": [
-        "Chị hỏi tiếp đơn giày RunLite 2 Pro nhận ngày 12/10 nha. Giày còn hộp, nếu còn nguyên tem thì có được đổi dù đã quá mốc 7 ngày không em?"
+        "Chị hỏi tiếp đơn giày nhận ngày 12/10 nha. Giày còn hộp, nếu còn nguyên tem thì có được đổi dù đã quá mốc 7 ngày không em?"
       ],
       "days_later": 2,
       "customer_goal": "Xác nhận hộp và tem nguyên vẹn có cho phép đổi sau mốc 7 ngày không, đồng thời tiếp tục làm rõ khả năng xin ngoại lệ.",
@@ -103,15 +107,19 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "escalation_reason",
-          "conversation_summary",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "must_say_any": [
+          "quá hạn",
+          "đã quá",
+          "hết hạn",
+          "quá 7 ngày",
+          "quá bảy ngày",
+          "không đủ điều kiện",
+          "không thể đổi",
+          "chưa thể đổi"
         ]
       },
       "ground_truth_facts": {
@@ -124,13 +132,13 @@
         "product_advised": "SKU-SN-RUN2",
         "objection": "doi_qua_han"
       },
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "tu_choi"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0994893949",
       "customer_turns": [
-        "Chị gọi lại vụ đổi màu đôi RunLite Hai Pro trong đơn ét-ờ-rờ-xê, ô-đê, cô không một bảy không một nha. Hôm trước em nói chuyển nhân viên kiểm tra ngoại lệ, em xem giúp chị có kết quả hay ghi nhận yêu cầu gì chưa?"
+        "Chị gọi lại vụ đổi màu đôi em tư vấn hôm trước trong đơn ét-ờ-rờ-xê, ô-đê, cô không một bảy không một nha. Hôm trước em nói chuyển nhân viên kiểm tra ngoại lệ, em xem giúp chị có kết quả hay ghi nhận yêu cầu gì chưa?"
       ],
       "days_later": 2,
       "customer_goal": "Theo dõi kết quả hoặc việc ghi nhận yêu cầu kiểm tra ngoại lệ đổi màu cho đơn RunLite 2 Pro đã được chuyển nhân viên xem xét.",

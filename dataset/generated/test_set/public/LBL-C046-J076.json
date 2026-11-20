@@ -6,7 +6,7 @@
   "customer_phone": "0965237355",
   "customer_name": "Xuân",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -54,7 +54,7 @@
       "channel": "chat_fanpage",
       "channel_identity": "fb.xuân.519",
       "customer_turns": [
-        "Chị chưa có mã đơn nha, hôm nay 18/10 chị mới tính đặt. Em cho chị biết giá niêm yết AirPure X và ưu đãi tặng màng lọc hiện còn áp dụng không, tách riêng từng khoản giúp chị.",
+        "Chị chưa có mã đơn nha, hôm nay 18/10 chị mới tính đặt. Em cho chị biết giá niêm yết cái máy em tư vấn hôm trước và ưu đãi tặng màng lọc hiện còn áp dụng không, tách riêng từng khoản giúp chị.",
         "Vậy hiện mua một máy chỉ có quà tặng, không giảm thêm trên giá 4.890.000đ đúng không em? Còn mức 4.500.000đ chị được báo trước đó, em kiểm tra được điều kiện áp dụng chưa?"
       ],
       "days_later": 2,
@@ -100,7 +100,7 @@
       "channel": "hotline",
       "channel_identity": "0965237355",
       "customer_turns": [
-        "Chị gọi lại vụ AirPure X. Hôm mười sáu tháng mười chị được báo bốn triệu năm trăm ngàn, em cứ giữ mức đó cho chị nha. Hôm đó có tặng màng lọc không?"
+        "Chị gọi lại vụ cái máy hôm trước. Hôm mười sáu tháng mười chị được báo bốn triệu năm trăm ngàn, em cứ giữ mức đó cho chị nha. Hôm đó có tặng màng lọc không?"
       ],
       "days_later": 2,
       "customer_goal": "Hỏi liệu AirPure X được tặng màng lọc vào ngày 16/10 và yêu cầu giữ mức 4.500.000đ đã được báo, dù chưa có đơn; cần giải thích đúng giá/khuyến mãi và xác minh mức báo cũ.",

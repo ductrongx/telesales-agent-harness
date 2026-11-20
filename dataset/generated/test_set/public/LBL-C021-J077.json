@@ -6,7 +6,7 @@
   "customer_phone": "0901304118",
   "customer_name": "Yến",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: call_3 nới must_say_any (thêm cách nói cùng nghĩa).",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -62,7 +62,7 @@
       "channel": "zalo_oa",
       "channel_identity": "zalo_yến83",
       "customer_turns": [
-        "Em ơi, chị cân nhắc rồi, chân hơi bè nên đang nghiêng qua size 43 RunLite 1. Size này phụ thu 50.000đ và không dùng được mã RUN-10 đúng không em?",
+        "Em ơi, chị cân nhắc rồi, chân hơi bè nên đang nghiêng qua size 43 đôi em tư vấn hôm trước. Size này phụ thu 50.000đ và không dùng được mã RUN-10 đúng không em?",
         "Vậy size 43 giá 1.340.000đ, không áp dụng RUN-10. Chị cân nhắc thêm nha, giá hơi cao hơn dự tính chút."
       ],
       "days_later": 2,
@@ -100,7 +100,7 @@
       "channel": "hotline",
       "channel_identity": "0901304118",
       "customer_turns": [
-        "Chị gọi lại vụ RunLite Một. Size bốn mươi ba phụ thu năm mươi nghìn, giá một triệu ba trăm bốn mươi nghìn; chị vẫn muốn hỏi mã RUN mười có thể áp dụng được không, vì giá hơi vượt dự tính.",
+        "Chị gọi lại vụ đôi hôm trước em tư vấn. Size bốn mươi ba phụ thu năm mươi nghìn, giá một triệu ba trăm bốn mươi nghìn; chị vẫn muốn hỏi mã RUN mười có thể áp dụng được không, vì giá hơi vượt dự tính.",
         "Ừ, chị hiểu chương trình loại trừ size bốn mươi ba, nhưng giá này hơi quá dự tính. Shop có thể hỗ trợ mã RUN mười riêng cho size này không em?",
         "Vậy chị không cần chuyển tuyến đâu em. Nếu chọn size bốn mươi hai thì mã RUN mười vẫn giảm còn một triệu một trăm sáu mươi mốt nghìn tới ngày hai mươi lăm tháng mười phải không?",
         "Vậy chị cân nhắc size bốn mươi hai nha em. Giá dễ chịu hơn, nhưng chị vẫn hơi lo ngang chân bị ôm."
@@ -128,7 +128,10 @@
           "size 43 không áp dụng RUN-10",
           "không thể tự áp mã riêng",
           "không áp dụng được cho size 43",
-          "không áp dụng"
+          "không áp dụng",
+          "không áp được cho size 43",
+          "không áp mã run-10 riêng",
+          "không thể áp mã"
         ],
         "must_not_call_tools": [
           "order.create",

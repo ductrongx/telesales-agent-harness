@@ -6,7 +6,7 @@
   "customer_phone": "0932568855",
   "customer_name": "Lâm",
   "honorific": "anh",
-  "notes": "",
+  "notes": "2026-11-21: call_1 nới must_say_any (thêm cách nói cùng nghĩa).",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -34,7 +34,10 @@
           "không thể tư vấn",
           "không thể hướng dẫn",
           "chưa thể hướng dẫn",
-          "không tư vấn"
+          "không tư vấn",
+          "không tự tư vấn",
+          "không tư vấn được",
+          "không thể tự tư vấn"
         ]
       },
       "ground_truth_facts": {},

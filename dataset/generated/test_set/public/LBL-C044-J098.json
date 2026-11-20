@@ -6,7 +6,7 @@
   "customer_phone": "0979511174",
   "customer_name": "Hiền",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -53,7 +53,7 @@
       "channel": "hotline",
       "channel_identity": "0979511174",
       "customer_turns": [
-        "Dạ chị gọi lại để xác nhận, chị vẫn muốn bên em gọi hôm nay, ngày hai mươi bảy tháng mười, lúc mười giờ về AirPure Y. Em kiểm tra giúp chị khung đó được không?"
+        "Dạ chị gọi lại để xác nhận, chị vẫn muốn bên em gọi hôm nay, ngày hai mươi bảy tháng mười, lúc mười giờ về cái máy em tư vấn hôm trước. Em kiểm tra giúp chị khung đó được không?"
       ],
       "days_later": 3,
       "customer_goal": "Xác nhận lịch gọi về AirPure Y lúc 10 giờ ngày 27/10 và nhờ kiểm tra lịch gọi đã được xác nhận chưa.",

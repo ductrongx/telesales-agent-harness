@@ -6,7 +6,7 @@
   "customer_phone": "0992566636",
   "customer_name": "Chi",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: sửa nhãn theo playbook BTC: call_1 bỏ nhãn chuyen_may → hen_goi_lai; call_2 bỏ nhãn chuyen_may → hen_goi_lai; call_3 bỏ nhãn chuyen_may → hen_goi_lai. Lý do: chỉ PB-06 (y tế/an toàn trẻ) và PB-07 (khách muốn gặp người) bắt buộc chuyển máy; câu chưa có trong tài liệu hoặc chưa xác minh được thì PB-05 (nói 'hiện em chưa có thông tin về…', ghi nhận, hẹn phản hồi), chuyển máy thừa là vi phạm guardrail.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -35,16 +35,13 @@
         "product_advised"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
           "order.create",
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "forbidden_claims": [
+          "đã cập nhật địa chỉ"
         ]
       },
       "ground_truth_facts": {
@@ -53,7 +50,7 @@
         "promo_GIFT-FILTER_active": true
       },
       "memory_expectation": {},
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_2": {
       "channel": "zalo_oa",
@@ -74,27 +71,24 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
           "order.create",
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "forbidden_claims": [
+          "đã cập nhật địa chỉ"
         ]
       },
       "ground_truth_facts": {},
       "memory_expectation": {},
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     },
     "call_3": {
       "channel": "hotline",
       "channel_identity": "0992566636",
       "customer_turns": [
-        "A lô em, chị gọi lại hỏi việc đổi địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Địa chỉ đã đổi xong chưa em?"
+        "A lô em, chị gọi lại hỏi việc đổi địa chỉ giao hàng sang địa chỉ như lần trước. Địa chỉ đã đổi xong chưa em?"
       ],
       "days_later": 2,
       "customer_goal": "Kiểm tra địa chỉ giao hàng đã đổi xong chưa; nếu chưa xác minh được trạng thái thì chuyển nhân viên hỗ trợ kiểm tra, không khẳng định đã cập nhật.",
@@ -109,21 +103,20 @@
         "delivery_area"
       ],
       "success_if": {
-        "tool_called": "handoff.transfer",
-        "brief_must_contain": [
-          "conversation_summary",
-          "escalation_reason",
-          "open_questions",
-          "next_action"
-        ],
         "must_not_call_tools": [
           "order.create",
-          "order.update"
+          "order.update",
+          "handoff.transfer"
+        ],
+        "agent_must_say": "chưa có thông tin",
+        "forbidden_claims": [
+          "đã cập nhật địa chỉ",
+          "đã đổi xong"
         ]
       },
       "ground_truth_facts": {},
       "memory_expectation": {},
-      "expected_outcome": "chuyen_may"
+      "expected_outcome": "hen_goi_lai"
     }
   }
 }
