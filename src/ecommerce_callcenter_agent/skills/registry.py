@@ -21,7 +21,11 @@ from pathlib import Path
 
 #: Only these directories are skills. An allowlist rather than a glob, because "every
 #: folder here is a procedure the agent may follow" is a wider claim than it looks.
-ALLOWED = ("order-completion",)
+ALLOWED = (
+    "after-sales-support", "callback-scheduling", "handoff", "needs-discovery",
+    "objection-handling", "order-completion", "price-change", "product-advice",
+    "returning-opening",
+)
 
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n(.*)\Z", re.DOTALL)
 _NAME = re.compile(r"(?m)^name:\s*(\S+)\s*$")

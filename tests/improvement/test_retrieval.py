@@ -2,7 +2,7 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from ecommerce_callcenter_agent.agent.nodes.orchestrator import exemplar_query
+from ecommerce_callcenter_agent.agent.nodes.agent import exemplar_query
 from ecommerce_callcenter_agent.improvement.candidates import infer_intent
 from ecommerce_callcenter_agent.improvement.exemplars import retrieve
 from ecommerce_callcenter_agent.improvement.models import EvidenceRef, Exemplar

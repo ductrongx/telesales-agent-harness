@@ -7,13 +7,8 @@ became ``need.color`` candidates carrying the *same* id, and both were written. 
 second overwrote the first, so the value the customer had just rejected ended up
 current -- decided by nothing but the order the entities came back in.
 
-Two identities are in play here and they are not the same thing:
-
-* **this identity** names one concrete write proposal, so it must include the value --
-  two different values in one turn are two different proposals,
-* :func:`~ecommerce_callcenter_agent.memory.outbox.semantic_key` names a *place* in
-  what is known about a customer, so it must exclude the value -- every change of
-  colour has to update the one logical memory rather than add another.
+This identity names one concrete write proposal, so it must include the value --
+two different values in one turn are two different proposals.
 
 Content-addressed rather than ordinal, which matters for retries. With a positional
 index, re-running a turn whose entities came back in a different order would hand an

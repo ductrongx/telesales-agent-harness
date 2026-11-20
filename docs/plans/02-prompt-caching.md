@@ -97,5 +97,5 @@ TTFT p50/p95 trước/sau.
 ## Tiêu chí hoàn thành
 
 - [x] Test mới xanh (`tests/test_prompt_cache_prefix.py`); `unittest discover`: đạt trừ 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`; chạy với `PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2122 test, 3 failure, 1 error, không lỗi mới.
-- [ ] `cached_ratio` tăng so với vòng 0. *(chưa đo: cần chạy eval thật với OpenAI)*
-- [ ] RQR/CCR/TSR/HR không tụt so với vòng 0. *(chưa đo: cần chạy bộ BTC 3 lần)*
+- [ ] `cached_ratio` tăng so với vòng 0. *(đo trên 6 lần BTC: 80.98% so với 80.6% vòng 0 và 81.87% của đối chứng; đã ≈ 80% từ trước nên gần như không còn chỗ tăng, và đường chạy BTC không đi qua phần đã sửa. Cân nhắc đổi tiêu chí thành "không tụt".)*
+- [ ] RQR/CCR/TSR/HR không tụt so với vòng 0. *(xem mục BTC của plan 02-crm-overlay: RQR 0–16.7, CCR 33.3–52.4, TSR 14.3, HR trong khoảng cũ; CCR hơi thấp hơn vòng 0, chưa kết luận do mẫu nhỏ và hết credit trước khi chạy lại sau bản sửa.)*

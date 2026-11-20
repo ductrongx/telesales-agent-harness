@@ -254,9 +254,9 @@ Hai tỷ lệ cuối đếm từ `stream_cut` trong state hoặc thêm `capture_
 
 ## Tiêu chí hoàn thành
 
-- [ ] `SUDO_STREAM=0`: không đổi hành vi (test cũ + eval giống vòng 0).
-- [ ] `SUDO_STREAM=1`: TTFT p95 ≤ 3 s trên bộ BTC (bỏ 3 lượt đầu); RQR/CCR/TSR/HR không tụt.
-- [ ] `agent_text` trong trace đúng bằng nội dung đã gửi khách.
+- [ ] `SUDO_STREAM=0`: không đổi hành vi (test cũ + eval giống vòng 0). *(test cũ đã xanh, `run()` không đổi, có test chạy cờ tắt; còn thiếu eval giống vòng 0: cần OpenAI)*
+- [ ] `SUDO_STREAM=1`: TTFT p95 ≤ 3 s trên bộ BTC (bỏ 3 lượt đầu); RQR/CCR/TSR/HR không tụt. *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*
+- [x] `agent_text` trong trace đúng bằng nội dung đã gửi khách (test: `final.reply` == các câu `sentence` nối lại; chat: `agent_message` == các `message_delta` nối lại). Chưa chạy qua eval runner với stream bật.
 
 ## Rủi ro
 

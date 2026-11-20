@@ -96,11 +96,15 @@ class RetrievalStatus(TypedDict):
 
 
 class OrchestrationState(TypedDict):
-    next_action: Literal["identity", "retrieval", "tools", "respond"] | None
+    next_action: Literal["identity", "retrieval", "tools", "agent", "respond"] | None
     task: dict[str, JsonValue] | None
     last_result: dict[str, JsonValue] | None
     step_count: int
     tool_outcomes: list[dict[str, JsonValue]]
+    #: Loop-clock time of the first orchestrator pass of this turn; None until then.
+    budget_started_at: float | None
+    #: True once the host has issued this turn's prefetch calls, so it does so only once.
+    prefetched: bool
     tool_rounds: int
     tool_repairs: int
     stop_reason: str
@@ -183,6 +187,10 @@ class AgentState(TypedDict):
     owner: str
     version: int
     stage: Stage
+    #: What the stage reducer carries between turns (agent/stage.py). Absent until it runs.
+    stage_flags: NotRequired[list[str]]
+    resume_stage: NotRequired[Stage | None]
+    stage_history: NotRequired[list[dict]]
     messages: Annotated[list[BaseMessage], add_messages]
     final_response: str | None
     # Absent until Perceive succeeds; do not invent an extraction at bootstrap.
@@ -270,5 +278,6 @@ def initial_orchestration() -> OrchestrationState:
     return {
         "next_action": None, "task": None, "last_result": None, "step_count": 0,
         "tool_outcomes": [], "tool_rounds": 0, "tool_repairs": 0, "stop_reason": "final",
-        "identity_attempted_for_turn_id": None,
+        "identity_attempted_for_turn_id": None, "budget_started_at": None,
+        "prefetched": False,
     }

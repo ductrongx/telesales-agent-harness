@@ -101,10 +101,8 @@ class SqliteMemoryStore:
     def connection(self) -> sqlite3.Connection:
         """The open connection, for tables this class does not own.
 
-        The Mem0 queue lives in the same file so that enqueueing and the business write
-        that justified it commit or roll back together, but it is not business data and
-        does not belong in this class's vocabulary. :mod:`.mem0_queue` owns those two
-        tables and borrows the connection through here.
+        For callers that need a table this class does not model; it shares the
+        transaction of the business write.
         """
         return self._conn
 
@@ -835,9 +833,13 @@ class SqliteMemoryStore:
                  datetime.now().isoformat(timespec="seconds"),
                  datetime.now().isoformat(timespec="seconds"),
                  datetime.now().isoformat(timespec="seconds"), reason))
-            from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
-
-            SyncOutbox(self._conn).forget_customer(customer_ref)
+            # Mem0 is gone, but databases written before it was removed still hold its
+            # queue: the customer's sentences in those rows are erased with the rest.
+            for table in ("mem0_sync_outbox", "mem0_sync_ref"):
+                if self._conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                      "AND name = ?", (table,)).fetchone():
+                    self._conn.execute(f"DELETE FROM {table} WHERE customer_ref = ?",
+                                       (customer_ref,))
         return WriteReceipt(
             operation_id=marker_id, write_key=None, customer_ref=customer_ref,
             op=WriteOp.DELETE, commit_status=CommitStatus.COMMITTED,

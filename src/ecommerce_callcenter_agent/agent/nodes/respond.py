@@ -22,6 +22,9 @@ from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
+from ecommerce_callcenter_agent.agent.checkout import tool_events
+from ecommerce_callcenter_agent.agent.stage import decision_from_state, next_stage_post, stage_mode
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.agent.persona import (
     apply_persona, checking_line, closing_line, scrub_internal, strip_internal_notes,
     strip_unsent_transfer_claim)
@@ -84,7 +87,12 @@ async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     if not isinstance(message, AIMessage) or message.tool_calls or message.invalid_tool_calls:
         raise ValueError("Respond requires a final assistant message, not a pending tool call")
     continuation = bool(runtime.context and runtime.context.final_continuation)
-    final = finalize_reply(message.content, state, continuation=continuation)
+    if message.additional_kwargs.get("streamed"):
+        # Every sentence was checked and formatted as it was sent: this is exactly what the
+        # customer received, and filtering it again would make the record disagree with it.
+        final = message.content
+    else:
+        final = finalize_reply(message.content, state, continuation=continuation)
     ledger = sorted({*(state.get("verified_claims") or []), *verified_keys(final, state)})
     patch = {
         "final_response": final,
@@ -97,4 +105,28 @@ async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     if final != message.content and message.id:
         # History holds what the customer was told, not the draft.
         patch["messages"] = [message.model_copy(update={"content": final})]
+    patch.update(_stage_after_loop(state))
     return patch
+
+
+def _stage_after_loop(state: AgentState) -> dict:
+    """Move the stage again from what the tools actually did this turn (never raises)."""
+    if stage_mode() == "off":
+        return {}
+    try:
+        events = [{"name": e["name"], "ok": e["ok"]} for e in tool_events(state)
+                  if e.get("turn_id") == state["turn_id"]]
+        current = decision_from_state(state)
+        after = next_stage_post(current, events)
+        if after == current:
+            return {}
+        capture_trace.record("stage", turn_id=state["turn_id"], phase="post",
+                             before=current.stage, after=after.stage, rule=after.rule)
+        return {"stage": after.stage, "stage_flags": sorted(after.flags),
+                "resume_stage": after.resume_stage,
+                "stage_history": [*(state.get("stage_history") or []),
+                                  {"turn_id": state["turn_id"], "phase": "post",
+                                   "from": current.stage, "to": after.stage,
+                                   "rule": after.rule}]}
+    except Exception:  # noqa: BLE001 - a hint about the call must not fail the call
+        return {}

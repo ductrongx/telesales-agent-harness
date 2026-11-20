@@ -453,7 +453,6 @@ async def memory_erase(
         "customer_ref": customer, "sessions": list(result.sessions),
         "before": result.before, "after": result.after,
         "store_is_clear": result.store_is_clear,
-        "semantic": result.semantic,
         # Named rather than claimed: this process cannot reach any of them, and the caller's
         # vault is on the other side of this boundary.
         "unreachable": list(result.unreachable) + [

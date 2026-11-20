@@ -19,6 +19,7 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices, need_scope_for
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from tests.settled import settled
 from ecommerce_callcenter_agent.memory.models import CloseMode, EpisodeOutcome, JourneyStatus
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
@@ -120,8 +121,8 @@ class JourneyRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.commerce = Commerce()
 
     def runtime(self, script):
-        return AgentRuntime(script, crm_client=self.commerce, memory=self.services,
-                            turn_timeout=60)
+        return settled(AgentRuntime(script, crm_client=self.commerce, memory=self.services,
+                                    turn_timeout=60))
 
     async def _call(self, session, sku, *, date=CALL_A, turn="t0", phone=PHONE):
         runtime = self.runtime(Script(asks_about(sku, date=date)))

@@ -109,5 +109,32 @@ class BriefTests(unittest.TestCase):
         self.assertTrue(compact_call_brief(state, budget_tokens=10 ** 6)["orders"])
 
 
+class SelfRegisteredNoteTests(unittest.TestCase):
+    """The rule for a freshly registered caller rides in the turn, not the system prompt."""
+
+    def contract(self, reason):
+        from ecommerce_callcenter_agent.agent.request import turn_contract
+        from tests.test_turn_contracts import conversation
+
+        state = conversation(("c", "Máy lọc không khí này giá bao nhiêu em?"))
+        state["identity"] = {"status": "resolved", "customer_ref": "NEW-ABC123",
+                             "reason": reason, "matches": []}
+        state.update(call_brief={"is_returning": False}, cart=[], working_slots={},
+                     perception={"entities": []})
+        return turn_contract(state, SimpleNamespace(final_continuation=False))
+
+    def test_the_note_is_said_only_for_a_self_registered_caller(self):
+        from ecommerce_callcenter_agent.agent.request import SELF_REGISTERED_NOTE
+
+        self.assertIn(SELF_REGISTERED_NOTE, self.contract("self_registered"))
+        for reason in ("resolved", "self_identified"):
+            self.assertNotIn(SELF_REGISTERED_NOTE, self.contract(reason))
+
+    def test_the_static_system_prompt_does_not_carry_it(self):
+        from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
+
+        self.assertNotIn("self_registered", CHAT_SYSTEM_PROMPT)
+
+
 if __name__ == "__main__":
     unittest.main()

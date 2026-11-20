@@ -92,6 +92,6 @@ Bảng dưới là phần `description` và các ý **bắt buộc phải có**:
 
 ## Tiêu chí hoàn thành
 
-- [ ] 9 skill nạp được, test xanh.
-- [ ] Chạy `run_eval.py` với `SUDO_SKILL_RUNTIME=shadow` trên 1 kịch bản không lỗi (selector vẫn như cũ).
-- [ ] Không đổi selector/render/prompt.
+- [x] 9 skill nạp được, test xanh (`tests/skills`: 80 test; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới).
+- [ ] Chạy `run_eval.py` với `SUDO_SKILL_RUNTIME=shadow` trên 1 kịch bản không lỗi (selector vẫn như cũ). *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*
+- [x] Không đổi selector/render/prompt (đúng khi làm plan này: chỉ thêm tài liệu và `ALLOWED`; plan 05 sau đó mở rộng selector/render theo kế hoạch của nó).

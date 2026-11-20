@@ -21,6 +21,7 @@ from ecommerce_callcenter_agent.agent.state import (
 )
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.perception.pipeline import run_pipeline
 
 
@@ -32,6 +33,23 @@ from ecommerce_callcenter_agent.guardrails.action import execution_allowed, rema
 from ecommerce_callcenter_agent.guardrails.result import check_result
 
 logger = logging.getLogger("uvicorn.error")
+
+
+def _perceive_mode() -> str:
+    """``parallel`` (rules before the graph, the model's reading beside it) unless switched off.
+
+    On by default: unset, empty, ``parallel``, ``true``, ``1``, ``on`` or ``yes`` give
+    ``parallel``. ``false``, ``0``, ``off``, ``no`` or ``llm`` give ``llm`` (the model
+    perceives before the graph, as before plan 04). Anything else logs a warning and
+    falls back to ``llm``, the conservative mode.
+    """
+    value = os.environ.get("SUDO_PERCEIVE", "").strip().lower()
+    if value in ("", "parallel", "true", "1", "on", "yes"):
+        return "parallel"
+    if value in ("llm", "false", "0", "off", "no"):
+        return "llm"
+    logger.warning("SUDO_PERCEIVE=%r is not a mode; using llm", value)
+    return "llm"
 
 
 class AgentRuntime:
@@ -56,6 +74,9 @@ class AgentRuntime:
         self._channel_links: dict[tuple[str, str], tuple[str, str]] = {}
         self._session_channels: dict[str, dict[str, str]] = {}
         self._owner_updates: dict[str, tuple[str, int]] = {}
+        #: The memory write of a session's last turn, still running after its reply went out.
+        #: Anything that reads what memory holds for that session waits for it first.
+        self._memory_tasks: dict[str, asyncio.Task] = {}
         validate_turn_timeout(turn_timeout)
         self.turn_timeout = turn_timeout
 
@@ -144,10 +165,47 @@ class AgentRuntime:
             }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             return await self._run_turn(request, fingerprint, continuation=True)
 
+    async def run_stream(self, request: AgentRequest):
+        """Like ``run``, but yields what happens on the way.
+
+        Events are dicts: ``first_token``, ``sentence`` (already rendered for the customer),
+        ``reply_ready`` (the validated reply, before memory is written) and finally ``final``
+        carrying the ``AgentResponse``. A failure inside the turn is re-raised here.
+        """
+        request, fingerprint = prepare_request(request)
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
+                async with lock:
+                    response = await self._run_turn(request, fingerprint, emit=queue.put)
+                await queue.put({"type": "final", "response": response})
+            except BaseException as exc:   # handed to the consumer, which re-raises it
+                await queue.put({"type": "error", "error": exc})
+
+        task = asyncio.create_task(work())
+        try:
+            while True:
+                event = await queue.get()
+                if event["type"] == "error":
+                    raise event["error"]
+                yield event
+                if event["type"] == "final":
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest,
-                        fingerprint: str, *, continuation: bool = False) -> AgentResponse:
+                        fingerprint: str, *, continuation: bool = False,
+                        emit=None) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
+        # The previous turn's memory write must land before this turn reads the checkpoint.
+        # With a person on the line it finished while they were speaking.
+        await self.flush_memory(request.session_id)
 
         config = {"configurable": {"thread_id": request.session_id}, "recursion_limit": 64}
         snapshot = await self.graph.aget_state(config)
@@ -219,6 +277,8 @@ class AgentRuntime:
             if snapshot.values:
                 update = invalidate_private_context(state, request.turn_id)
                 update["stage"] = "S1"
+                update["stage_flags"] = []
+                update["resume_stage"] = None
                 update["identity"] = {
                     **initial_identity(input_revision), "identifiers": masked_identifiers,
                 }
@@ -301,17 +361,30 @@ class AgentRuntime:
                                  state.get("quote_snapshot") if continuation else None))
         # Bound before the try: the failure path below reaches the same update, and a
         # failed turn has nothing to remember.
-        memory_patch: dict = {}
+        remember_later: tuple[dict, asyncio.Task | None] | None = None
+        # In ``parallel`` mode the model's reading of the turn runs beside the graph; it only
+        # feeds the memory write after the reply is out.
+        extraction: asyncio.Task | None = None
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
                 if execution_allowed(turn, context) and not continuation:
                     remaining_time(context)
+                    history = add_messages(state["messages"], turn["messages"])
+                    if _perceive_mode() == "parallel":
+                        extraction = asyncio.create_task(run_pipeline(
+                            history, request.turn_id, request.call_date,
+                            channel=request.channel, spoken=request.spoken(), vault=trust.vault,
+                            client=context.client, model=self._extract_model(context),
+                            mode="llm"))
+                        # Read so a failure is never reported as "exception never retrieved".
+                        extraction.add_done_callback(
+                            lambda task: None if task.cancelled() else task.exception())
                     perception = await run_pipeline(
-                        add_messages(state["messages"], turn["messages"]),
-                        request.turn_id, request.call_date,
+                        history, request.turn_id, request.call_date,
                         channel=request.channel, spoken=request.spoken(), vault=trust.vault,
                         client=context.client, model=context.model,
+                        mode="rules" if extraction is not None else "llm",
                     )
                     turn.update(check_result({
                         "perception": perception.model_dump(mode="json"),
@@ -321,7 +394,20 @@ class AgentRuntime:
                             "next_action": None,
                         },
                     }, context))
-                result = await self.graph.ainvoke(turn, config=config, context=context)
+                if emit is None:
+                    result = await self.graph.ainvoke(turn, config=config, context=context)
+                else:
+                    result = None
+                    async for mode, chunk in self.graph.astream(
+                            turn, config=config, context=context,
+                            stream_mode=["custom", "values"]):
+                        if mode == "custom":
+                            event = dict(chunk)
+                            if event.get("type") == "sentence":
+                                event["text"] = render_output(trust.vault, event["text"])
+                            await emit(event)
+                        else:
+                            result = chunk
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
@@ -329,6 +415,8 @@ class AgentRuntime:
             if live_epoch == owner_epoch and latest["owner"] != "agent":
                 self._owner_updates[request.session_id] = (effective_owner, live_epoch)
             if not branch_valid:
+                if extraction is not None:
+                    extraction.cancel()
                 ai_message = result["messages"][-1]
                 takeover_update = {"owner": effective_owner,
                                    "version": max(latest["version"], turn["version"]) + 1,
@@ -342,10 +430,13 @@ class AgentRuntime:
                                      stop_reason="staff_owned", tool_calls=[], error=None)
             reply = validate_output(result["final_response"])
             reply = render_output(trust.vault, reply)
-            # Remembering happens after the reply is validated and outside the turn budget.
-            # A slow or broken store must not turn a correct answer into a timeout, so the
-            # write records its own failure and the next session close retries it.
-            memory_patch = self._remember(result)
+            if emit is not None:
+                await emit({"type": "reply_ready", "reply": reply})
+            # Remembering happens after the reply, in the background: waiting for the parallel
+            # extractor and writing memory change nothing the customer is told this turn, so
+            # the reply does not wait for them. Scheduled at the end of this method, after the
+            # turn's own checkpoint update, so the two never interleave.
+            remember_later = (result, extraction)
             self._link_channels(request.session_id, trust)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,
@@ -355,6 +446,10 @@ class AgentRuntime:
                 tool_calls=result["tool_calls"], error=None,
             )
         except Exception as exc:
+            # A failed turn has nothing to remember, even if it failed after the reply.
+            remember_later = None
+            if extraction is not None:
+                extraction.cancel()
             # Locations identify a failed guard/provider path without logging private
             # request data, model text, exception messages or local variable values.
             logger.error("Agent turn failed: %s; frames=%s", type(exc).__name__,
@@ -405,12 +500,15 @@ class AgentRuntime:
             internal_response["reply"] = result["final_response"]
         await self.graph.aupdate_state(
             config,
-            {**memory_patch, "turn_results": {
+            {"turn_results": {
                 **turn_results,
                 request.turn_id: {"fingerprint": fingerprint, "response": internal_response},
             }},
             as_node="orchestrator",
         )
+        if remember_later is not None:
+            self._memory_tasks[request.session_id] = asyncio.create_task(
+                self._remember_in_background(request.session_id, *remember_later))
         return response
 
     def _link_channels(self, session_id: str, trust: SessionTrust) -> None:
@@ -431,6 +529,64 @@ class AgentRuntime:
     def redact_value_for_trace(self, session_id: str, value):
         """Project a JSON-shaped diagnostic value without exposing vault tokens or PII."""
         return self._trust[session_id].vault.render_audit_data(value)
+
+    def _extract_model(self, context: LLMContext) -> str:
+        """The model alias for the parallel extractor: cheaper than the answer's if configured."""
+        return os.environ.get("SUDO_EXTRACT_MODEL", "").strip() or context.model
+
+    async def flush_memory(self, session_id: str | None = None) -> None:
+        """Wait for memory writes still running in the background.
+
+        One session, or every session when ``session_id`` is None. Anything that reads what
+        memory holds for a session -- its next turn, ``session_state`` (and so a session
+        close), an erasure -- calls this first. A write that failed was already logged.
+        """
+        sessions = [session_id] if session_id is not None else list(self._memory_tasks)
+        for sid in sessions:
+            task = self._memory_tasks.pop(sid, None)
+            if task is not None:
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def _remember_in_background(self, session_id: str, result: dict,
+                                      extraction: asyncio.Task | None) -> None:
+        """The memory write of one turn, after its reply has gone out.
+
+        Never raises: a failure is logged and the session goes on, exactly as a failed
+        write did when it ran inline.
+        """
+        try:
+            patch = await self._remember_async(result, extraction)
+            if patch:
+                await self.graph.aupdate_state(
+                    {"configurable": {"thread_id": session_id}}, patch, as_node="orchestrator")
+        except Exception as exc:  # noqa: BLE001 - a background write must not crash the loop
+            logger.error("background memory write failed: %s", type(exc).__name__)
+            if extraction is not None:
+                extraction.cancel()
+
+    async def _remember_async(self, result: dict, extraction: asyncio.Task | None) -> dict:
+        """Wait for the parallel extractor, merge it in, then write memory.
+
+        Runs in the background after the reply, so the wait costs the customer nothing and
+        can be longer than a reply could afford. An extractor that is still late or failed
+        is left out and the rules' reading is written alone.
+        """
+        if extraction is not None:
+            from ecommerce_callcenter_agent.agent.contracts import PerceptionResult
+            from ecommerce_callcenter_agent.agent.memory import merge_extraction
+
+            wait = float(os.environ.get("SUDO_EXTRACT_WAIT_S", "8"))
+            try:
+                llm_perception = await asyncio.wait_for(asyncio.shield(extraction), timeout=wait)
+            except Exception:     # a timeout and a model failure are handled the same way
+                llm_perception = None
+                capture_trace.record("extraction", turn_id=result.get("turn_id"),
+                                     status="timeout_or_error")
+            if llm_perception is not None:
+                merged = merge_extraction(
+                    PerceptionResult.model_validate(result["perception"]), llm_perception)
+                result = {**result, "perception": merged.model_dump(mode="json")}
+        return self._remember(result)
 
     def _remember(self, result: dict) -> dict:
         """Persist the turn's facts and events, returning a state patch.
@@ -472,6 +628,8 @@ class AgentRuntime:
         """
         if self.context.memory is None:
             return None
+        # A write still running could put back what is about to be erased.
+        await self.flush_memory()
         from ecommerce_callcenter_agent.agent.memory import erase_customer
 
         result = erase_customer({}, self.context.memory, customer_ref=customer_ref,
@@ -499,7 +657,12 @@ class AgentRuntime:
         await self.graph.aupdate_state(config, update, as_node="orchestrator")
 
     async def session_state(self, session_id: str) -> dict:
-        """The current checkpoint for a session, for the host to pass to close_session."""
+        """The current checkpoint for a session, for the host to pass to close_session.
+
+        Waits for that session's background memory write first, so a session is never
+        closed (or inspected) with its last turn's facts still being written.
+        """
+        await self.flush_memory(session_id)
         snapshot = await self.graph.aget_state(
             {"configurable": {"thread_id": session_id}})
         return snapshot.values or {}

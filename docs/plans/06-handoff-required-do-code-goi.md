@@ -137,6 +137,6 @@ cho lượt chuyển máy.
 
 ## Tiêu chí hoàn thành
 
-- [ ] Test xanh.
-- [ ] TSR ca `chuyen_may` không tụt (kỳ vọng tăng); tỷ lệ chuyển máy thừa không tăng.
-- [ ] Lượt chuyển máy bắt buộc chỉ còn 1 lần gọi LLM.
+- [x] Test xanh (`tests/test_handoff_by_code.py`: 14 test; đã cập nhật kỳ vọng của `test_handoff_flow` và 2 test của `test_commerce_host_boundary` sang đường mới; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới). Có một thay đổi so với plan: lời gọi do host phát (`harness_handoff`) được miễn ngân sách mềm của plan 04, vì chuyển máy bắt buộc là việc an toàn.
+- [ ] TSR ca `chuyen_may` không tụt (kỳ vọng tăng); tỷ lệ chuyển máy thừa không tăng. *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*
+- [x] Lượt chuyển máy bắt buộc chỉ còn 1 lần gọi LLM (test: câu hỏi an toàn cho trẻ → 1 lần gọi model, tool `handoff.transfer` chạy trước nó).

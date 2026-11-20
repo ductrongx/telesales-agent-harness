@@ -18,6 +18,7 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from tests.settled import settled
 from ecommerce_callcenter_agent.memory.models import EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 from ecommerce_callcenter_agent.rag.schemas import SearchResult
@@ -113,11 +114,11 @@ class RuntimeWiringTests(unittest.IsolatedAsyncioTestCase):
         self.services = MemoryServices(store=self.store)
 
     def runtime(self, client, *, crm=None, memory="default"):
-        return AgentRuntime(
+        return settled(AgentRuntime(
             client, crm_client=crm,
             memory=self.services if memory == "default" else memory,
             policy_search=EmptyPolicySearch(),
-            turn_timeout=30)
+            turn_timeout=30))
 
 
     # ------------------------------------------------------------------ baseline

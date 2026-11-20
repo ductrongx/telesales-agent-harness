@@ -337,7 +337,67 @@ def question_dates(state: dict, sources: dict[str, set[int]] | None = None) -> s
     return dates
 
 
+#: The size an order was placed in, stated as known: "chị đặt size 40", "size trên đơn là 40",
+#: "đơn của anh là size 40". A size the agent suggests or asks about is not this.
+_ORDER_SIZE = re.compile(
+    r"(?:\bđặt|\bmua|trên đơn|của đơn|\bđơn\b[^.?!\n]{0,20}?\blà)\s*(?:đôi\s+|cỡ\s+|size\s+){0,2}"
+    r"(?:size|cỡ)\s*(\d{2})\b"
+    r"|(?:size|cỡ)\s*(\d{2})\s*(?:trên|trong|của|ở)\s*đơn",
+    re.IGNORECASE)
+#: A size read from a tool: an explicit field, or the size segment of a variant SKU.
+_VARIANT_SIZE = re.compile(r"-(\d{2})-[A-Z]+\b")
+_SIZE_SAID = re.compile(r"(?:size|cỡ|số)\s*(\d{2})\b", re.IGNORECASE)
+
+
+def _known_sizes(state: dict) -> set[int]:
+    """Sizes a tool returned or the customer said themselves."""
+    sizes: set[int] = set()
+
+    def walk(value, key: str = "") -> None:
+        if isinstance(value, dict):
+            for name, item in value.items():
+                walk(item, str(name))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, key)
+        elif isinstance(value, str):
+            sizes.update(int(m) for m in _VARIANT_SIZE.findall(value))
+            if key in {"size", "size_old", "ordered_size"} and value.strip().isdigit():
+                sizes.add(int(value))
+        elif isinstance(value, int) and not isinstance(value, bool) and key in {
+                "size", "size_old", "ordered_size"}:
+            sizes.add(value)
+
+    for payload in _tool_payloads(state):
+        walk(payload)
+    from langchain_core.messages import HumanMessage
+
+    for message in state.get("messages") or []:
+        if isinstance(message, HumanMessage) and isinstance(message.content, str):
+            sizes.update(int(m) for m in _SIZE_SAID.findall(message.content))
+    return sizes
+
+
+def unsupported_order_sizes(reply: str, state: dict) -> list[Claim]:
+    """An order's size stated as fact with no source -- the order record holds the parent
+    SKU only, so a size said about it was made up."""
+    known: set[int] | None = None
+    missing = []
+    for sentence in sentences(reply):
+        for match in _ORDER_SIZE.finditer(sentence):
+            size = int(match.group(1) or match.group(2))
+            known = _known_sizes(state) if known is None else known
+            if size not in known:
+                missing.append(Claim("order:size", size, sentence))
+    return missing
+
+
 def unsupported_claims(reply: str, state: dict) -> list[Claim]:
+    missing = _unsupported_numbers(reply, state)
+    return missing + unsupported_order_sizes(reply, state)
+
+
+def _unsupported_numbers(reply: str, state: dict) -> list[Claim]:
     sources = source_values(state)
     asked: set[int] | None = None
     missing = []
@@ -369,6 +429,10 @@ def drop_unsupported(reply: str, state: dict) -> tuple[str, list[Claim]]:
 
 
 def retry_feedback(missing: list[Claim]) -> str:
+    if missing and all(claim.kind == "order:size" for claim in missing):
+        return ("Bản nháp khẳng định size trên đơn của khách nhưng kết quả order_status không ghi "
+                "size đó và khách cũng không nói. Không suy ra size từ catalog hay tồn kho: hỏi "
+                "khách đang đi size nào, hoặc bỏ câu đó. Viết lại câu trả lời.")
     values = ", ".join(sorted({f"{c.value} ({c.kind.split(':')[-1]})" for c in missing}))
     return (
         "Bản nháp có con số chưa có nguồn hoặc gắn nhầm sản phẩm: " + values + ". "

@@ -39,7 +39,7 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         response = await runtime.run(request())
         self.assertEqual(response.stop_reason, "loop_limit")
         state = (await runtime.graph.aget_state(CONFIG)).values
-        self.assertEqual(state["orchestration"]["tool_rounds"], 4)
+        self.assertEqual(state["orchestration"]["tool_rounds"], 3)
         self.assertEqual(model.requests[-1]["tool_choice"], "none")
 
     async def test_identity_is_not_requeried_when_inputs_unchanged(self):
@@ -122,7 +122,7 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         """Removed on purpose: code routes retrieval every turn, so a tool to ask for it
         only spent a round of the shared budget. A call to the old name is an unknown tool.
         """
-        from ecommerce_callcenter_agent.agent.nodes.orchestrator import control_tools
+        from ecommerce_callcenter_agent.agent.nodes.agent import control_tools
         from ecommerce_callcenter_agent.guardrails.action import CONTROL_ROUTES
 
         names = {tool["function"]["name"] for tool in control_tools()}

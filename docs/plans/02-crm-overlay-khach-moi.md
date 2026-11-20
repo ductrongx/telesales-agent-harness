@@ -209,6 +209,6 @@ Cổng chặn eval trên bộ BTC (README mục 7): **không được đổi s�
 ## Tiêu chí hoàn thành
 
 - [x] Test mới xanh (`test_crm_overlay.py`, `test_identity_register.py`); `unittest discover`: đạt trừ 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`; chạy với `PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2122 test, 3 failure, 1 error, không lỗi mới.
-- [x] Kịch bản khách mới: `full` tốt hơn `baseline` về RQR và CCR (2 kịch bản, 14 lượt: RQR 12.5 → 0.0; CCR 0.0 → 66.7; TSR 0.0 → 100).
-- [ ] Bộ BTC không đổi số so với vòng 0 (chênh lệch chỉ trong khoảng dao động đã đo). *(chưa chạy: cần 3 lần chạy BTC với OpenAI)*
+- [x] Kịch bản khách mới: `full` tốt hơn `baseline` về RQR và CCR (2 kịch bản, 14 lượt, chạy lại sau khi dời quy tắc `self_registered` ra khỏi system prompt: CCR 0.0 → 66.7; TSR 0.0 → 100; RQR 0.0 ở cả hai lần chạy với `full`, baseline dao động 0.0–12.5).
+- [ ] Bộ BTC không đổi số so với vòng 0 (chênh lệch chỉ trong khoảng dao động đã đo). *(đã chạy 6 lần trước bản sửa prompt: CCR trung bình 44.5 so với 52.4 của 3 lần đối chứng trên `2fa1abb`, khoảng chồng lấn; SAMPLE-04, kịch bản duy nhất có người gọi ngoài CRM, giống hệt đối chứng. Dòng `self_registered` trong system prompt là thay đổi duy nhất chạm mọi request nên đã dời sang `SELF_REGISTERED_NOTE` trong `agent/request.py` (chỉ nói khi identity là `self_registered`; `chat.py` giờ giống từng byte bản trước). Chưa xác minh bản sửa: lần chạy lại bị dừng vì hết credit OpenAI.)*
 - [x] `crm_register_customer` không xuất hiện trong danh sách tool model thấy (kiểm qua `CommerceMCPClient.list_tools()` mặc định: không có; chỉ có ở `"trusted"`).

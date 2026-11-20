@@ -29,6 +29,9 @@ from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent, turn_note
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 from ecommerce_callcenter_agent.agent.working import working_projection
+from ecommerce_callcenter_agent.agent.stage import (
+    STAGE_CHECKLIST, decision_from_state, stage_hint_line, stage_mode, with_resume,
+)
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
 
@@ -44,6 +47,13 @@ FINAL_CONTINUATION_PROMPT = CONTINUATION_NOTE
 
 #: Private actions need a resolved customer. Said in the turn that needs it, not discovered
 #: when a tool refuses at the end of the call.
+# Only said when it applies. Kept out of the static system prompt so that every conversation
+# that is not a freshly registered caller sends exactly the prompt it always did, and the
+# cached prefix is not spent on a rule most requests never need.
+SELF_REGISTERED_NOTE = (
+    "Khách này vừa được đăng ký mới từ SĐT họ tự nhập trong chat (self_registered), chưa xác minh: "
+    "được tư vấn và ghi nhớ; tra/sửa đơn phải có mã đơn khách đưa.")
+
 IDENTITY_PRECONDITION_PROMPT = (
     "Khách chưa được nhận diện mà yêu cầu này cần hồ sơ khách (đặt/đổi/tra đơn, lịch sử lần trước). "
     "Ngay trong lượt này, xin số điện thoại đặt hàng một cách tự nhiên; vẫn trả lời phần công khai "
@@ -99,6 +109,13 @@ def application_data(state: AgentState, plan) -> dict:
         "checkout": checkout_projection(state),
         "persona": persona_projection(state),
     }
+    if stage_mode() == "active":
+        # At the end of the data block, which is the last thing in the prompt, so a stage
+        # that changes every turn costs the cached prefix nothing.
+        decision = with_resume(decision_from_state(state), state)
+        data["stage"] = {"current": decision.stage, "hint": stage_hint_line(decision),
+                         "flags": sorted(decision.flags),
+                         "checklist": STAGE_CHECKLIST.get(decision.stage, {})}
     resume = resume_plan(state)
     if resume:
         data["resume_plan"] = resume
@@ -163,6 +180,8 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         for m in state.get("messages") or [])
     if private and state["identity"]["status"] != "resolved" and not phone_given:
         parts.append(IDENTITY_PRECONDITION_PROMPT)
+    if state["identity"].get("reason") == "self_registered":
+        parts.append(SELF_REGISTERED_NOTE)
     # Whether this turn goes to a person is decided from the customer's words (PB-05/06/07);
     # once a transfer was sent the duplicate guard speaks instead.
     if not handoff_sent(state):

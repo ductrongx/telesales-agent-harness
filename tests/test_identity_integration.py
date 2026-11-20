@@ -39,6 +39,10 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
                        new=lambda *args, **kwargs: SearchResult("no_result"))
         search.start()
         self.addCleanup(search.stop)
+        # These cases are about the model reading the turn before the graph (SUDO_PERCEIVE=llm).
+        mode = patch.dict("os.environ", {"SUDO_PERCEIVE": "llm"})
+        mode.start()
+        self.addCleanup(mode.stop)
 
     async def test_takeover_while_perceiving_stops_before_identity_and_planner(self):
         class HeldExtraction(ScriptedClient):

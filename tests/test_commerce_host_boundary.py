@@ -2,6 +2,7 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from litellm import ModelResponse
@@ -10,6 +11,7 @@ from ecommerce_callcenter_agent.agent.context import SessionTrust
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.nodes.tool import _same_order_already_resolved
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.guardrails import action
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,11 @@ class ScriptedModel:
 
 class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        # These tests are about what the host allows a tool to do, not about how long the first
+        # retrieval of a cold process takes, so the soft time budget is out of the way.
+        budget = patch.object(action, "TURN_SOFT_BUDGET_S", 1000.0)
+        budget.start()
+        self.addCleanup(budget.stop)
         self.client = CommerceMCPClient.from_config(ROOT / "configs/mcp.json")
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.__aexit__, None, None, None)
@@ -190,22 +197,26 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime._trust["commerce-boundary"].created_orders, {})
 
     async def test_unknown_address_token_never_reaches_order_backend(self):
-        """A token the vault never issued is dropped; with no address on file, ask for one."""
+        """A token the vault never issued is dropped. With no address on file the order still
+        goes in (BTC's order.create takes address as optional) and the model is told to ask for
+        the address after it."""
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
                                        "address": "[[ADDRESS_999]]",
                                        "customer_confirmation": "lên đơn giúp tôi"}),
-            "Dạ chị cho em xin địa chỉ giao hàng ạ.",
+            "Dạ em đã lên đơn, chị cho em xin địa chỉ giao hàng ạ.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
         response = await runtime.run(self.request(
             "unknown-address", "Lên đơn giúp tôi, giao về địa chỉ cũ nhé."))
         self.assertEqual(response.status, "completed", response.error)
-        self.assertFalse(any(t["name"] == "order.create" for t in response.tool_calls))
         self.assertNotIn("ADDRESS_999", json.dumps(response.tool_calls))
+        created = [t for t in response.tool_calls if t["name"] == "order.create"]
+        self.assertTrue(created and created[0].get("result", {}).get("order_id"), created)
+        self.assertFalse(created[0]["args"].get("address"))
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]
                        if m["role"] == "tool")
-        self.assertEqual(outcome["error"]["code"], "delivery_address_required")
+        self.assertIn("address_pending", outcome["data"])
 
     async def test_old_address_is_used_when_an_earlier_order_has_one(self):
         """"Địa chỉ cũ" names the address of the customer's earlier order: no question."""
@@ -247,8 +258,10 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "Đã gửi yêu cầu hỗ trợ, đang chờ nhân viên tiếp nhận.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        # A complaint, not a request for a person: a transfer the model may choose, so the brief
+        # it writes is the one that goes out. (A request for a person is made by the host.)
         request = self.request("handoff").model_copy(
-            update={"message": "Chị muốn gặp nhân viên để được tư vấn thêm."})
+            update={"message": "Chị muốn khiếu nại vì đơn giao trễ quá, mong shop xem xét giúp."})
         response = await runtime.run(request)
         self.assertEqual(response.status, "completed", response.error)
         transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
@@ -283,10 +296,10 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        # A request for a person, so the transfer itself is warranted and only the brief is
-        # what the host returns.
+        # A complaint: the transfer itself is warranted and left to the model, so only the
+        # brief it wrote is what the host returns.
         response = await runtime.run(self.request(
-            "incomplete-handoff", "Cho tôi gặp nhân viên phụ trách nhé."))
+            "incomplete-handoff", "Tôi muốn khiếu nại vì đơn giao trễ quá, không ai báo gì."))
         self.assertEqual(response.status, "completed", response.error)
         self.assertFalse(any(t["name"] == "handoff.transfer" for t in response.tool_calls))
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]

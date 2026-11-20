@@ -6,7 +6,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.contracts import Channel, PerceptionResult
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
-from ecommerce_callcenter_agent.perception.extract import extract
+from ecommerce_callcenter_agent.perception.extract import extract, perceive_rules
 from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
 from ecommerce_callcenter_agent.perception.normalize import normalize
 
@@ -36,7 +36,8 @@ def _recent_turn_context(messages: list[BaseMessage], current_turn_id: str) -> l
 async def run_pipeline(messages: list[BaseMessage], turn_id: str, call_date: str,
                        *, channel: Channel, vault: PIIVault,
                        client, model: str = "fast",
-                       spoken: bool | None = None) -> PerceptionResult:
+                       spoken: bool | None = None,
+                       mode: Literal["llm", "rules"] = "llm") -> PerceptionResult:
     """``spoken`` says whether the text is ASR output; unset, a hotline turn is taken as one."""
     if spoken is None:
         spoken = channel == "hotline"
@@ -48,7 +49,7 @@ async def run_pipeline(messages: list[BaseMessage], turn_id: str, call_date: str
     return (await prepare_and_perceive(current[0].content, turn_id, call_date,
                 source="audio" if spoken else "chat",
                 recent_context=recent, client=client, model=model,
-                vault=vault)).perception
+                vault=vault, mode=mode)).perception
 
 
 @dataclass
@@ -63,7 +64,8 @@ async def prepare_and_perceive(text: str, source_id: str, call_date: str, *,
                                source: Literal["chat", "audio"],
                                recent_context: list[BaseMessage], client,
                                model: str = "fast", vault: PIIVault,
-                               recording_context: bool = False) -> PreparedPerception:
+                               recording_context: bool = False,
+                               mode: Literal["llm", "rules"] = "llm") -> PreparedPerception:
     if source == "chat":
         source_text = text
         canonical = normalize(text)
@@ -71,7 +73,10 @@ async def prepare_and_perceive(text: str, source_id: str, call_date: str, *,
         source_text, canonical = prepare_audio_text(text, vault, call_date)
     else:
         raise ValueError("Unsupported perception source")
-    perception = await extract(source_text, canonical, recent_context, source_id,
-                               call_date, client=client, model=model,
-                               recording_context=recording_context)
+    if mode == "rules":
+        perception = perceive_rules(source_text, canonical, source_id, call_date)
+    else:
+        perception = await extract(source_text, canonical, recent_context, source_id,
+                                   call_date, client=client, model=model,
+                                   recording_context=recording_context)
     return PreparedPerception(source_text, canonical, perception, vault)

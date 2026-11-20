@@ -32,7 +32,7 @@ từ tool.
 | Hướng C.3 | **MCP** (Hướng 1) — 3 server: `mcp-memory`, `mcp-commerce`, `mcp-rag` |
 | Harness | LangGraph `StateGraph`, routing bằng code, **một** lời gọi LLM suy luận trung tâm mỗi vòng |
 | LLM | Qua LiteLLM (`configs/model.yaml`), alias `fast` cho runtime; có fallback provider |
-| Bộ nhớ | SQLite (Profile, Episodic, Journey, Quote history) + Mem0 tùy chọn cho tầng semantic |
+| Bộ nhớ | SQLite (Profile, Episodic, Journey, Quote history) |
 | RAG chính sách | Truy hồi tự động mỗi lượt: BM25 có liên kết (`linked`, không cần model). Tool `policy.search`: Jina v3 Hybrid (BM25 + dense, RRF) trên CPU. Cả hai lọc phiên bản/hiệu lực trước khi xếp hạng |
 | ASR | faster-whisper `small` local (CPU int8) + diarization local + sửa tên sản phẩm bằng từ điển |
 | Ứng dụng | FastAPI (backend) + Streamlit (giao diện telesale / khách / hiệu quả) |
@@ -76,7 +76,6 @@ flowchart TB
 
     LLM["LiteLLM → LLM API"]
     MEM[("memory.sqlite<br/>Profile · Episodic · Journey · Quote")]
-    M0[("Mem0 (tùy chọn)<br/>semantic recall")]
     COM["mcp-commerce<br/>10 tool nghiệp vụ"]
     RAG["mcp-rag<br/>policy.search"]
     MMCP["mcp-memory<br/>8 tool trusted"]
@@ -205,7 +204,7 @@ Chi tiết đầy đủ: [MEMORY.md](MEMORY.md).
 | M1 | **Episodic** | Mỗi cuộc gọi: sự kiện, kết quả, việc còn treo; Journey gom các cuộc cùng một nhu cầu | `episode`, `episode_event`, `journey` | `memory/episode.py` |
 | M1 | **Profile** | Sự thật bền vững: diện tích phòng, có trẻ nhỏ, ngân sách, size… kèm bằng chứng, TTL, revision | `profile_fact` | `memory/profile.py` |
 | M1 | **Quote history** | Giá **đã báo** cho khách kèm ngày, chỉ ghi khi câu trả lời thực sự nói ra con số tool trả về | `quote_history` | `agent/memory.py` |
-| M2 | **Semantic / KB** | Chính sách/FAQ qua RAG; recall ngữ nghĩa lịch sử khách qua Mem0 (tùy chọn) | index RAG, Mem0 | `rag/`, `memory/semantic.py` |
+| M2 | **Semantic / KB** | Chính sách/FAQ qua RAG | index RAG | `rag/` |
 
 ### 4.2. Ghi gì / không ghi gì
 
@@ -248,7 +247,7 @@ flowchart LR
 | KM/hàng hết hạn | Call Brief gắn `stale_warnings`; giá đã báo luôn là lịch sử có ngày, không phải giá hiện hành |
 | Provenance | Mỗi fact giữ `source` (cuộc gọi, lượt, câu nguyên văn) và revision |
 | Chống đầu độc | Fact chỉ vào Profile khi khách xác nhận; giá khách tự nói không bao giờ là nguồn của claim; SĐT dùng chung nhiều khách → `ambiguous`, không nạp/ghi hồ sơ nào |
-| Xóa theo yêu cầu | `memory.erase`: tombstone chặn recall ngay, scrub outbox, xóa phía Mem0 có retry |
+| Xóa theo yêu cầu | `memory.erase`: tombstone chặn recall ngay, xóa dữ liệu của khách trong SQLite |
 
 ---
 
@@ -430,7 +429,7 @@ Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 
 | Chủ đề | File |
 |---|---|
-| Bộ nhớ ba tầng, Mem0 | [MEMORY.md](MEMORY.md) |
+| Bộ nhớ ba tầng | [MEMORY.md](MEMORY.md) |
 | RAG chính sách | [RAG.md](RAG.md) |
 | Tool commerce | [tool_contract.md](tool_contract.md) |
 | ASR, chuẩn hóa, WER/CER | [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md) |

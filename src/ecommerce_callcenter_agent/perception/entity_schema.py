@@ -37,6 +37,38 @@ không lấy từ lời agent/tóm tắt; không gán cho câu hỏi thông tin,
 - chờ kiểm tra tồn kho / tài khoản / chứng nhận trước khi quyết → cho kiem tra ton kho
 - chỉ "cân nhắc thêm" / "để suy nghĩ" KHÔNG nêu người hay lý do cụ thể → can can nhac them
 Luôn chọn mã CỤ THỂ; "can can nhac them" chỉ khi không có người/lý do nào nêu ra."""
+
+#: Objections: what the customer pushed back on, apart from what stops the decision.
+#: ``dat_qua`` is BTC's own code (SAMPLE-02); the rest are the codes the team's scenarios use.
+OBJECTIONS = frozenset({
+    "dat_qua", "so_sanh_gia", "cho_xac_minh", "doi_qua_han", "chua_ro_bao_hanh",
+    "chua_nhan_callback", "muon_chuyen_khoan",
+})
+OBJECTION_RULES = """Objection là mã chuẩn cho điều khách PHẢN ĐỐI/BĂN KHOĂN (khác blocker: blocker là lý do
+chưa chốt). Chỉ lấy từ LỜI KHÁCH. Ánh xạ lời khách → mã:
+- chê đắt / "sao bên em đắt hơn" / "giá cao quá" → dat_qua
+- đem giá nơi khác ra so / "bên kia bán rẻ hơn" → so_sanh_gia
+- chờ shop xác minh/kiểm tra một thông tin trước khi tin → cho_xac_minh
+- đổi trả đã quá hạn mà vẫn muốn đổi → doi_qua_han
+- chưa rõ / không tin chính sách bảo hành → chua_ro_bao_hanh
+- trách shop hẹn gọi lại mà không gọi → chua_nhan_callback
+- không muốn COD, muốn chuyển khoản → muon_chuyen_khoan
+Một câu có thể vừa có blocker vừa có objection: "sao bên em đắt hơn… chị cân nhắc thêm" →
+objection=dat_qua và blocker=so sanh gia (nếu khách nêu giá nơi khác) hoặc can can nhac them."""
+
+#: How a code reads back to a person: the code's own words with their diacritics, so the
+#: agent can repeat it (PB-01) and the words still match the code.
+BLOCKER_LABELS = {
+    "can hoi chong": "cần hỏi chồng", "can hoi vo": "cần hỏi vợ",
+    "can hoi nguoi nha": "cần hỏi người nhà", "so sanh gia": "so sánh giá",
+    "vuot ngan sach": "vượt ngân sách", "khong muon lap lai": "không muốn lặp lại",
+    "cho kiem tra ton kho": "chờ kiểm tra tồn kho", "can can nhac them": "cần cân nhắc thêm",
+}
+OBJECTION_LABELS = {
+    "dat_qua": "đắt quá", "so_sanh_gia": "so sánh giá", "cho_xac_minh": "chờ xác minh",
+    "doi_qua_han": "đổi quá hạn", "chua_ro_bao_hanh": "chưa rõ bảo hành",
+    "chua_nhan_callback": "chưa nhận cuộc gọi lại", "muon_chuyen_khoan": "muốn chuyển khoản",
+}
 PAYMENTS = frozenset({"COD", "bank", "momo", "zalopay"})
 COLORS = frozenset({"den", "trang", "xam", "navy", "be"})
 CLOTHING_SIZES = frozenset({"S", "M", "L", "XL", "XXL"})
@@ -143,6 +175,12 @@ def normalize_blocker(value: Any) -> str | None:
     return value
 
 
+def normalize_objection(value: Any) -> str | None:
+    if not isinstance(value, str) or value not in OBJECTIONS:
+        return None
+    return value
+
+
 def normalize_size(value: Any) -> int | str | None:
     """Shoe size -> positive int; clothing code -> canonical S/M/L/XL/XXL."""
     if isinstance(value, bool):
@@ -228,6 +266,10 @@ def coerce_entity_value(name: str, value: Any) -> tuple[Any | None, str | None]:
         normalized = normalize_blocker(value)
         return (normalized, None) if normalized is not None else (
             None, "blocker không thuộc bộ mã chuẩn")
+    if name == "objection":
+        normalized = normalize_objection(value)
+        return (normalized, None) if normalized is not None else (
+            None, "objection không thuộc bộ mã chuẩn")
     if name == "promo_expiry":
         normalized = normalize_promo_expiry(value)
         return (normalized, None) if normalized is not None else (
@@ -313,8 +355,9 @@ def resolve_product_name_to_sku(name: str) -> str | None:
 
 
 __all__ = [
-    "BENCHMARK_KEYS", "BLOCKERS", "BLOCKER_RULES", "CLOTHING_SIZES", "COLORS", "PAYMENTS",
-    "catalog_candidates", "coerce_entity_value", "normalize_blocker",
+    "BENCHMARK_KEYS", "BLOCKERS", "BLOCKER_LABELS", "BLOCKER_RULES", "CLOTHING_SIZES", "COLORS",
+    "OBJECTIONS", "OBJECTION_LABELS", "OBJECTION_RULES", "PAYMENTS",
+    "catalog_candidates", "coerce_entity_value", "normalize_blocker", "normalize_objection",
     "normalize_color", "normalize_identifier", "normalize_int",
     "normalize_numeric", "normalize_payment", "normalize_promo_expiry",
     "normalize_size", "resolve_product_name_to_sku", "return_days_reject",

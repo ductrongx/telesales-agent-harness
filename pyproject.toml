@@ -49,14 +49,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Optional semantic backend; structured writes use infer=False, embedding still needs
-# the configured provider. SQLite memory works without this extra; the baseline
-# attaches no memory service at all.
-mem0 = [
-    "mem0ai>=2.2,<3",
-]
 # Kept as empty aliases so older `uv sync --extra ...` commands still work; these
-# packages are now default dependencies.
+# packages are now default dependencies. ``mem0`` installs nothing: Mem0 was removed
+# (2026-11-21), memory is SQLite only.
+mem0 = []
 audio = []
 audio-diarization = []
 rag-e5 = []

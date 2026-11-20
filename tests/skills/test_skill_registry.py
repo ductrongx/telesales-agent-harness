@@ -111,7 +111,10 @@ class RefusalTests(unittest.TestCase):
 
     def test_the_allowlist_is_explicit_rather_than_a_glob(self):
         """"Every folder here is a procedure the agent may follow" is too wide a claim."""
-        self.assertEqual(registry.ALLOWED, ("order-completion",))
+        self.assertEqual(registry.ALLOWED, (
+            "after-sales-support", "callback-scheduling", "handoff", "needs-discovery",
+            "objection-handling", "order-completion", "price-change", "product-advice",
+            "returning-opening"))
 
 
 class CacheTests(unittest.TestCase):

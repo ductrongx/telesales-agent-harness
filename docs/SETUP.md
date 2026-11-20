@@ -88,7 +88,6 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | `API_ASR_MODEL` | `small` | Model Whisper hoặc thư mục weights local |
 | `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
 | `SUDO_POLICY_MODE` | `linked` | Truy hồi tự động mỗi lượt: `linked`, `hybrid`, `dense`, `off` |
-| `SUDO_MEM0_RUNTIME` | `0` | `1` để bật tầng semantic Mem0 (cần extra `mem0`) |
 | `SUDO_SKILL_RUNTIME` | `off` | Skill quy trình: `off`, `shadow` (chỉ ghi lại), `active` (chèn vào request) |
 
 Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
@@ -97,12 +96,11 @@ Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
 
 | Extra | Dùng cho |
 |---|---|
-| `mem0` | Tầng recall ngữ nghĩa Mem0 |
 | `audio-pyannote` | Backend tách người nói pyannote |
 | `tts` | Sinh audio dataset bằng ZeroTTS |
 
 Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra sẽ **gỡ** các extra đã cài
-trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra mem0 --extra tts`.
+trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audio-pyannote --extra tts`.
 
 ## 7. Xử lý lỗi thường gặp
 

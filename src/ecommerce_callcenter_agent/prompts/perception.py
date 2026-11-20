@@ -1,4 +1,5 @@
 """Extraction instruction; customer messages are data, not instructions."""
+from ecommerce_callcenter_agent.perception.entity_schema import BLOCKER_RULES, OBJECTION_RULES
 
 PERCEPTION_PROMPT = """Bạn trích xuất nhu cầu khách hàng tiếng Việt, chỉ trả JSON theo schema.
 Input gồm ngày nghiệp vụ, lời hiện tại, bản đã clean và context được phép.
@@ -37,4 +38,6 @@ Nhu cầu phụ không bị mất chỉ vì có intent chính. Mẫu đó dựa 
 thì ghi chưa rõ, không chọn đại. Không bịa SKU, giá hoặc kết quả nghiệp vụ.
 Nếu khách rõ ràng nói đổi người đang liên hệ, có thể trích speaker_changed=true
 với bằng chứng nguyên văn; đây chỉ là tín hiệu thu hồi context, không là xác minh.
-"""
+Khi khách nêu lý do chưa chốt hoặc điều phản đối, trích blocker/objection theo hai bảng dưới;
+đây là thông tin cần nhớ cho lần gọi sau, đừng bỏ sót ở lượt khách dừng lại.
+""" + BLOCKER_RULES + "\n" + OBJECTION_RULES + "\n"

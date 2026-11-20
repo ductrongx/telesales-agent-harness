@@ -13,6 +13,13 @@ async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
 
     orchestration = dict(state["orchestration"])
     outcomes = orchestration["tool_outcomes"]
+    # The calls being settled are the last assistant message's. A round the host issued
+    # itself (prefetch, a required transfer) is not one of the model's, so it does not use up
+    # a round.
+    issued = next((m for m in reversed(state["messages"])
+                   if getattr(m, "type", None) == "ai" and getattr(m, "tool_calls", None)), None)
+    host_round = bool(issued and issued.additional_kwargs.get("origin") in (
+        "prefetch", "harness_handoff"))
     visibility = "private" if state["identity"]["status"] == "resolved" else "conversation"
     messages = [ToolMessage(content=json.dumps(outcome["payload"], ensure_ascii=False),
                 tool_call_id=outcome["id"], name=outcome["name"],
@@ -26,7 +33,7 @@ async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 for outcome in outcomes)
     orchestration.update(step_count=orchestration["step_count"] + 1,
                          next_action=None, tool_outcomes=[],
-                         tool_rounds=orchestration["tool_rounds"] + 1,
+                         tool_rounds=orchestration["tool_rounds"] + (0 if host_round else 1),
                          tool_repairs=repairs,
                          # Rejections are returned to the model as ToolMessages. Let it
                          # repair arguments or explain what is missing; the round cap is

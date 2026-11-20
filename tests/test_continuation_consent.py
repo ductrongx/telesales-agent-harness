@@ -93,7 +93,7 @@ class AskingModel:
 
 
 class ContinuationConsentTests(unittest.IsolatedAsyncioTestCase):
-    @patch("ecommerce_callcenter_agent.agent.nodes.orchestrator.uuid4")
+    @patch("ecommerce_callcenter_agent.agent.nodes.agent.uuid4")
     async def test_unanswered_confirmation_question_blocks_the_final_order(self, host_ids):
         host_ids.side_effect = (
             SimpleNamespace(hex=f"ab123456789012cd{index:016x}") for index in count(1))

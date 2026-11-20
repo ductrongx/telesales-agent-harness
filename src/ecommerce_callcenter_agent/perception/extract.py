@@ -19,7 +19,7 @@ from ecommerce_callcenter_agent.perception.numbers import money_values
 from ecommerce_callcenter_agent.perception.fallback import fallback_entities
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
 from ecommerce_callcenter_agent.perception.entity_schema import (
-    BLOCKERS, COLORS, PAYMENTS, catalog_candidates, coerce_entity_value,
+    BLOCKERS, COLORS, OBJECTIONS, PAYMENTS, catalog_candidates, coerce_entity_value,
     resolve_product_name_to_sku, return_days_reject,
 )
 
@@ -295,6 +295,7 @@ def _response_format(sources: list[str]) -> dict:
                     {"type": "string", "enum": ["S", "M", "L", "XL", "XXL"]}]},
          "size size_old size_new"),
         ({"type": "string", "enum": sorted(BLOCKERS)}, "blocker"),
+        ({"type": "string", "enum": sorted(OBJECTIONS)}, "objection"),
         ({"type": "string", "enum": sorted(COLORS)}, "color"),
         ({"type": "string", "enum": sorted(PAYMENTS)}, "payment"),
         ({"type": "string"},
@@ -340,6 +341,27 @@ def _response_format(sources: list[str]) -> dict:
         "name": "grounded_extraction", "strict": True, "schema": schema,
     }}
 
+def _catalog_alias_skus(text: str, turn_id: str) -> list[Entity]:
+    """A sku for each product whose name or alias appears verbatim and points to exactly one sku."""
+    from ecommerce_callcenter_agent.catalog.search import default_search
+
+    found: list[Entity] = []
+    for product in default_search().products:
+        if product["name"].casefold().startswith("combo"):
+            continue
+        aliases = {product["name"]}
+        brand = re.search(re.escape(product["brand"]), product["name"], re.I)
+        if brand and product["name"][brand.end():].strip():
+            aliases.add(product["name"][brand.start():])
+        for alias in aliases:
+            match = re.search(r"(?<![\w-])" + re.escape(alias) + r"(?![\w-])", text, re.I)
+            if match and resolve_product_name_to_sku(alias) == product["sku"]:
+                found.append(Entity(name="sku", value=product["sku"], source_turn_id=turn_id,
+                                    source_text=match.group()))
+                break
+    return found
+
+
 def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, canonical=None):
     """Compute the evidence-backed local draft before asking the model."""
     draft = fallback_entities(text, turn_id, call_date, recording_context=recording_context)
@@ -351,20 +373,7 @@ def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, 
             if evidence is not None:
                 draft.append(entity.model_copy(update={"source_text": evidence}))
     if recording_context:
-        from ecommerce_callcenter_agent.catalog.search import default_search
-        for product in default_search().products:
-            if product["name"].casefold().startswith("combo"):
-                continue
-            aliases = {product["name"]}
-            brand = re.search(re.escape(product["brand"]), product["name"], re.I)
-            if brand and product["name"][brand.end():].strip():
-                aliases.add(product["name"][brand.start():])
-            for alias in aliases:
-                match = re.search(r"(?<![\w-])" + re.escape(alias) + r"(?![\w-])", text, re.I)
-                if match and resolve_product_name_to_sku(alias) == product["sku"]:
-                    draft.append(Entity(name="sku", value=product["sku"], source_turn_id=turn_id,
-                                        source_text=match.group()))
-                    break
+        draft.extend(_catalog_alias_skus(text, turn_id))
     sources = {turn_id: [(text, "unknown" if recording_context else "customer")]}
     unique = {}
     for entity in draft:
@@ -541,6 +550,28 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
         if not any(note.startswith("regex fallback:") for note in notes):
             notes.append("regex fallback: rejected entities")
     return PerceptionResult(intent=intent, entities=kept, uncertainties=list(dict.fromkeys(notes)))
+
+def perceive_rules(text: str, cleaned: str, turn_id: str, call_date: str) -> PerceptionResult:
+    """Perception from rules alone: no model, a few milliseconds (design 6.4).
+
+    What the rules can place from the customer's own words (phone, money, size, colour,
+    payment, dates, a product named verbatim) is available before the graph starts. Anything
+    that needs a model's reading is left to the extractor that runs alongside the turn.
+    """
+    if date.fromisoformat(call_date).isoformat() != call_date or not turn_id.strip():
+        raise ValueError("Invalid turn metadata")
+    safe_source_id(turn_id)
+    safe_text(text)
+    safe_text(cleaned)
+    candidates = catalog_candidates(cleaned)
+    drafts = _draft_entities(text, turn_id, call_date, False, candidates, canonical=cleaned)
+    drafts += [entity for entity in _catalog_alias_skus(text, turn_id)
+               if not any(d.name == "sku" and d.value == entity.value for d in drafts)]
+    sources = {turn_id: [(text, "customer")]}
+    return _checked_result({"intent": "rules", "entities": [], "uncertainties": []}, sources,
+                           turn_id, text, call_date, recording_context=False,
+                           catalog_candidates=candidates, drafts=drafts)
+
 
 async def extract(text: str, cleaned: str, recent_context: list[BaseMessage],
                   turn_id: str, call_date: str, *, client, model: str,

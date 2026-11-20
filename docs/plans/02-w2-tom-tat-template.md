@@ -136,6 +136,6 @@ Cổng chặn eval trên bộ BTC (README mục 7): CCR có thể **tăng** nh�
 
 ## Tiêu chí hoàn thành
 
-- [ ] Test xanh.
-- [ ] Sau eval, mở một file `<scenario>.sqlite3` trong thư mục `.run/`: bảng episode có `summary_text` và `outcome` khác rỗng.
-- [ ] Không tụt chỉ số.
+- [x] Test xanh (`tests/test_episode_summary.py`: 15 test, gồm test với store SQLite thật; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới). Bộ test từng bắt được một lỗi của plan này (summary ngắn hơn 20 ký tự làm `close` raise), đã sửa.
+- [ ] Sau eval, mở một file `<scenario>.sqlite3` trong thư mục `.run/`: bảng episode có `summary_text` và `outcome` khác rỗng. *(chưa làm trên eval thật; test với store thật đã xác nhận episode có `summary_text` và journey tiến theo outcome)*
+- [ ] Không tụt chỉ số. *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*

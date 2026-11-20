@@ -480,7 +480,7 @@ async def chat(args) -> int:
         console.print(steps_panel(mode, args.session, args.date))
     store = SqliteMemoryStore(db)
     store.migrate()
-    services = None if args.baseline else WatchedServices.with_mem0(store)
+    services = None if args.baseline else WatchedServices(store)
     trace_path = trace_file(db)
     try:
         return await _loop(args, db, services, trace_path)

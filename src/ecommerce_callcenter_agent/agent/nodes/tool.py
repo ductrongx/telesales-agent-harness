@@ -1,4 +1,5 @@
 """Execute discovered commerce and policy tools through their MCP clients."""
+import asyncio
 import json
 import re
 from itertools import chain
@@ -9,9 +10,11 @@ from langgraph.runtime import Runtime
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.guardrails.action import (
-    check_order_quote, check_tool_call, execution_allowed, remaining_time,
+    BUDGET_EXEMPT_TOOLS, T_READ_S, T_WRITE_S, check_order_quote, check_tool_call,
+    execution_allowed, may_start_tool, remaining_time,
 )
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
@@ -24,6 +27,13 @@ from ecommerce_callcenter_agent.agent.handoff_rules import (
     looked_up_this_turn,
 )
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
+
+#: Attached to an order created with no delivery address (none said, none on an earlier order).
+ADDRESS_PENDING_NOTE = (
+    "Đơn đã tạo nhưng chưa có địa chỉ giao. Báo khách đơn đã lên, rồi xin địa chỉ giao MỘT lần. "
+    "Khách đọc địa chỉ thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có "
+    "hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận địa chỉ khi xác nhận đơn, không hỏi lại.")
+
 _GUARD_FEEDBACK = {
     "quote_required": "No current quote is available. Quote the selected basket before creating an order.",
     "order_level_quote_required": "This order has multiple units; obtain a pricing_quote_order quote and use its exact lines and per-unit prices.",
@@ -42,7 +52,6 @@ _GUARD_FEEDBACK = {
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
     "invalid_arguments": "The tool arguments are invalid. Correct the reported missing or malformed fields before retrying.",
     "order_creation_already_attempted": "This order was already attempted or resolved. Check its status; do not create it again.",
-    "delivery_address_required": "The shop has no delivery address for this customer: none was said in this call and no earlier order of theirs has one, so \"địa chỉ cũ\" points at nothing. Ask the customer for the delivery address, then create the order. Do not speak as if an address were on file.",
 }
 
 
@@ -203,7 +212,8 @@ _BRIEF_REQUIRED = ("escalation_reason", "conversation_summary", "open_questions"
 def _last_customer_words(state, limit: int = 240) -> str:
     """What the customer last said (masked as the agent sees it), or ""."""
     for message in reversed(state.get("messages") or []):
-        if isinstance(message, HumanMessage) and isinstance(message.content, str)                 and message.content.strip():
+        if isinstance(message, HumanMessage) and isinstance(message.content, str) \
+            and message.content.strip():
             return " ".join(message.content.split())[:limit]
     return ""
 
@@ -581,6 +591,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
         confirmation = args.pop(CONFIRMATION_ARG, None)
+        address_pending = False
         if name == "order_create":
             # The host repairs the transaction arguments within the model's product: variant,
             # quoted unit price and payment come from CheckoutState.
@@ -595,6 +606,26 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             refuse(specs[name].business_name if name in specs else name, args,
                    "execution_window", "execution_not_allowed")
             break
+        # A transfer the host makes because the playbook requires it (safety, a request for a
+        # person) is never dropped for lack of soft budget; the hard turn deadline still applies.
+        # The same holds for every tool that completes an agreed action (order, callback,
+        # transfer): they take milliseconds and refusing one loses the customer's order.
+        required_transfer = (message.additional_kwargs.get("origin") == "harness_handoff"
+                             or name in BUDGET_EXEMPT_TOOLS)
+        if not required_transfer and not may_start_tool(
+                name, orchestration, asyncio.get_running_loop().time(),
+                WRITE_TOOLS | {"order_update", "handoff_transfer"}):
+            # Not enough time to run this and still answer. The model is told so and
+            # explains it; nothing is left half done, because the tool never started.
+            business = specs[name].business_name if name in specs else name
+            refuse(business, args, "time_budget", "insufficient_time")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "insufficient_time",
+                "message": "Không đủ thời gian để chạy công cụ này trong lượt này; nói với "
+                           "khách là sẽ kiểm tra và báo lại."}}})
+            capture_trace.record("budget", turn_id=state["turn_id"], event="tool_deferred",
+                                 tool=name)
+            continue
         decision = check_tool_call(call, specs)
         if decision.allowed:
             decision = check_order_quote(call, state)
@@ -687,7 +718,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
-        if name in {"order_update", "order_create"} and context.final_continuation                 and asked_after_customer(state):
+        if name in {"order_update", "order_create"} and context.final_continuation \
+            and asked_after_customer(state):
             # The call is ending and the customer never answered the agent's last question
             # ("chị xác nhận giúp em nhé"): their earlier wish is not that answer.
             refuse(specs[name].business_name, args, "order_consent", "customer_confirmation_pending")
@@ -716,9 +748,11 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # unknown token is reported as itself, not as missing consent.
             fingerprint = _order_fingerprint(args)
             refusal = order_refusal(state, args, confirmation)
-            if refusal is None and not args.get("address") and not _address_on_file(state, context):
-                # Neither said in this call nor on an earlier order: ask, never presume.
-                refusal = "delivery_address_required"
+            # No address is not a reason to refuse: BTC's order.create takes ``address`` as
+            # optional, and its COD process has staff confirm the address after the order is
+            # made (QT-01). The order goes in; the customer is asked for the address after.
+            address_pending = (refusal is None and not args.get("address")
+                               and not _address_on_file(state, context))
             if refusal:
                 refuse(specs[name].business_name, args, "order_consent", refusal)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
@@ -747,9 +781,13 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                                                 correlation_id=call["id"])
             trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]
         else:
-            result = await client.call_tool(name, args, timeout=remaining,
-                                            correlation_id=call["id"],
-                                            trusted_context=trusted_context)
+            # A tool gets its own cap inside what is left of the turn. The policy index is the
+            # exception: its first call loads a model and took tens of seconds in the baseline,
+            # so cutting it at a read-tool timeout would turn a slow start into a missing answer.
+            cap = None if name in rag_specs else (T_WRITE_S if name in WRITE_TOOLS else T_READ_S)
+            result = await client.call_tool(
+                name, args, timeout=remaining if cap is None else min(remaining or cap, cap),
+                correlation_id=call["id"], trusted_context=trusted_context)
         data = result.data
         if name == "handoff_transfer":
             # The brief as sent, identity restored: staff are the trusted host side.
@@ -776,6 +814,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 if isinstance(order_id, str) and order_id:
                     context.trust.created_orders.setdefault(
                         state["identity"]["customer_ref"], set()).add(order_id)
+                if address_pending:
+                    data = {**data, "address_pending": ADDRESS_PENDING_NOTE}
         payload = {"ok": result.ok, "data": data}
         if result.error:
             # Do not forward transport exception bodies or raw provider diagnostics.

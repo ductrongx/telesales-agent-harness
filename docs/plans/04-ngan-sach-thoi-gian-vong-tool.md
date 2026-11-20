@@ -136,6 +136,6 @@ ghi giá trị cuối vào PR.
 
 ## Tiêu chí hoàn thành
 
-- [ ] Test xanh.
-- [ ] Total p95 ≤ 8 s (bộ BTC, `SUDO_STREAM=1`, bỏ 3 lượt đầu).
-- [ ] RQR/CCR/TSR/HR không tụt so với plan 03.
+- [x] Test xanh (`tests/test_time_budget.py`: 12 test; đã cập nhật 2 test cũ gắn cứng trần 4 vòng và cố định ngân sách ở `test_commerce_host_boundary`; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới).
+- [ ] Total p95 ≤ 8 s (bộ BTC, `SUDO_STREAM=1`, bỏ 3 lượt đầu). *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*
+- [ ] RQR/CCR/TSR/HR không tụt so với plan 03. *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*

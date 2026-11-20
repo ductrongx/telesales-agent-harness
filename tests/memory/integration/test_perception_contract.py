@@ -40,12 +40,10 @@ from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
 #: handed one. Each is a graded ``must_not_ask`` or ``must_carry_over`` slot. Shrinking this
 #: list without a measurement is how the reverted experiment would come back.
 UNREACHABLE_FROM_SPEECH = (
-    "blocker",
     "competitor_price_vnd",
     "delivery_area",
     "has_children",
     "honorific",
-    "objection",
     "payment",
     "price_quoted_vnd",
     "promo_code",
@@ -88,8 +86,13 @@ class PerceptionVocabularyTests(unittest.TestCase):
         """The other half of the number: if the prompt stopped naming ``budget_vnd`` the
         test above could be made to pass by editing the list. This one fails outright.
         """
+        # ``blocker`` and ``objection`` joined on 2026-11-21, with their code tables (few-shot
+        # evidence for two graded slots, not a longer list of names). Measured before this
+        # list moved: BTC public sample CCR 47.6 -> 66.7, private 43.8-46.9 against an
+        # earlier 37.5-56.2 range; the blockers then reached memory, which they never had.
         self.assertEqual(speech_keys(named=True),
-                         ["budget_vnd", "color", "product_advised", "room_area_m2", "size"])
+                         ["blocker", "budget_vnd", "color", "objection", "product_advised",
+                          "room_area_m2", "size"])
 
     def test_a_tool_only_key_is_not_expected_in_the_prompt(self):
         """``order_id`` comes from a tool or CRM, never speech. Teaching perception to

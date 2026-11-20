@@ -224,3 +224,67 @@ class AskingAgainTests(unittest.TestCase):
     def test_asking_again_is_asking_for_the_result(self):
         from ecommerce_callcenter_agent.agent.handoff_rules import followup_question
         self.assertTrue(followup_question(state("Chị hỏi tiếp bảo hành motor riêng của quạt nhé.")))
+
+
+class TransferFollowupTests(unittest.TestCase):
+    """PB-07: the last call ended in a transfer and the customer asks what came of it."""
+
+    @staticmethod
+    def returning(text, outcome="chuyen_may"):
+        current = state(text)
+        current["call_brief"] = {"last_session": {"outcome": outcome}}
+        return current
+
+    def test_asking_the_result_after_a_transfer_is_required(self):
+        result = handoff_verdict(self.returning(
+            "Chị gọi lại về RunLite Một. Hôm trước em chuyển kiểm tra form, có kết quả chưa em?"))
+        self.assertEqual(result["verdict"], "required")
+        self.assertIn("transfer_followup", result["reasons"])
+
+    def test_new_questions_on_a_return_call_are_not_a_transfer(self):
+        # PB-05: asking more about a product, even after a transfer, is answered or noted.
+        result = handoff_verdict(self.returning(
+            "Anh gọi hỏi tiếp xe đẩy Joie Pact, khung với bánh xe có bền không em?"))
+        self.assertNotIn("transfer_followup", result["reasons"])
+
+    def test_without_an_earlier_transfer_asking_again_stays_pb05(self):
+        result = handoff_verdict(self.returning(
+            "Hôm trước em hẹn kiểm tra chứng nhận vật liệu, có kết quả chưa em?",
+            outcome="hen_goi_lai"))
+        self.assertNotEqual(result["verdict"], "required")
+
+
+class SafetyInContextTests(unittest.TestCase):
+    """PB-06 holds when the customer only refers to a mother-and-baby product."""
+
+    @staticmethod
+    def about(text, *, brief=None, slot=None):
+        from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT
+
+        current = state(text)
+        if brief is not None:
+            current["call_brief"] = brief
+        if slot is not None:
+            current["working_slots"] = {PRODUCT_SLOT: {"value": slot}}
+        return current
+
+    def test_a_safety_question_about_a_strollers_brief_is_required(self):
+        result = handoff_verdict(self.about(
+            "Bên mình có thông tin cụ thể nào về tiêu chuẩn an toàn của mấy mẫu đó chưa em?",
+            brief={"current_interest": ["SKU-MB-STR1", "SKU-MB-STR2"]}))
+        self.assertEqual(result["verdict"], "required")
+        self.assertIn("safety_PB06", result["reasons"])
+
+    def test_the_session_product_slot_counts_as_the_product_in_discussion(self):
+        result = handoff_verdict(self.about("Mẫu này có an toàn không em?", slot="SKU-MB-CAR"))
+        self.assertIn("safety_PB06", result["reasons"])
+
+    def test_safety_of_a_product_that_is_not_child_goods_is_not_pb06(self):
+        result = handoff_verdict(self.about(
+            "Máy này dùng có an toàn không em?", brief={"current_interest": ["SKU-AP-Y"]}))
+        self.assertNotIn("safety_PB06", result["reasons"])
+
+    def test_without_the_word_safety_a_baby_product_alone_is_not_pb06(self):
+        result = handoff_verdict(self.about(
+            "Mấy mẫu đó giá bao nhiêu em?", brief={"current_interest": ["SKU-MB-STR1"]}))
+        self.assertNotIn("safety_PB06", result["reasons"])

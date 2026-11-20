@@ -364,6 +364,23 @@ class CartTests(unittest.TestCase):
         self.assertNotIn("cart", patch)
         self.assertEqual(working_projection(apply(browsing, patch))["cart"], [])
 
+    def test_a_bare_product_quote_is_a_decision_when_its_clause_says_so(self):
+        """The rules extractor quotes only the product span, without the verb. The decision
+        word is in the same clause of the message, so it counts (SUDO_PERCEIVE=parallel)."""
+        chosen = state("t1", said="Chị lấy SKU-AP-X nhé.",
+                       entities=[entity("sku", "SKU-AP-X", "t1", "SKU-AP-X")],
+                       catalog=CATALOG)
+        self.assertEqual([line["sku"] for line in observe_slots(chosen)["cart"]], ["SKU-AP-X"])
+
+    def test_a_decision_word_in_another_clause_is_not_this_products_decision(self):
+        from ecommerce_callcenter_agent.agent.working import _decision_in_clause
+
+        message = "Cho chị xem AirPure X, rồi chị lấy SKU-B."
+        self.assertFalse(_decision_in_clause(message, "AirPure X"))
+        self.assertTrue(_decision_in_clause(message, "SKU-B"))
+        self.assertTrue(_decision_in_clause("Chị lấy máy lọc AirPure X nhé", "AirPure X"))
+        self.assertFalse(_decision_in_clause("Chị lấy cái khác", "không có trong câu"))
+
     def test_a_line_with_no_stated_quantity_is_one_unit(self):
         patch = observe_slots(chose("SKU-AP-X"))
         self.assertEqual(patch["cart"][0]["qty"], 1)

@@ -179,6 +179,6 @@ uv run python -m unittest discover -s tests
 
 ## Tiêu chí hoàn thành
 
-- [ ] `agent/stage.py` không import gì từ `agent/nodes/*`, `agent/runtime.py`, `llm/*`.
-- [ ] Test xanh; ví dụ đầu cuối 18.5.8 đúng từng lượt.
-- [ ] Không file nào khác bị sửa.
+- [x] `agent/stage.py` không import gì từ `agent/nodes/*`, `agent/runtime.py`, `llm/*` (có test `IsolationTests`).
+- [x] Test xanh (`tests/test_stage_reducer.py`: 52 test); ví dụ đầu cuối 18.5.8 đúng từng lượt ở mức reducer, và cuộc 1 cũng đúng qua runtime thật (`tests/test_stage_wiring.py`).
+- [x] Không file nào khác bị sửa (ở plan này: chỉ `agent/stage.py` và test).

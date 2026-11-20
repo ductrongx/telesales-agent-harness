@@ -8,8 +8,6 @@ from typing import Iterable
 from ecommerce_callcenter_agent.memory.admission import AdmissionGuard, SessionSubject
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.episode import AppendResult, EpisodeService
-from ecommerce_callcenter_agent.memory.outbox import SyncOutbox
-from ecommerce_callcenter_agent.memory.semantic_capture import enqueue_committed
 from ecommerce_callcenter_agent.memory.models import (
     AdmissionDecision, AdmissionResult, CommitStatus, Episode, EventKind, MemoryCandidate,
     QuoteHistory, WriteOp, WriteReceipt,
@@ -54,9 +52,6 @@ class TurnWriteResult:
 
     outcomes: tuple[CandidateOutcome, ...]
     events: tuple[AppendResult, ...] = ()
-    #: Queue ids handed to batch extraction. Not writes: nothing is in Mem0 yet, and a
-    #: BTC ``memory_writes`` entry must never be built from one.
-    queued_semantic: tuple[str, ...] = ()
 
     @property
     def receipts(self) -> tuple[WriteReceipt, ...]:
@@ -109,12 +104,9 @@ def _refusal_audit_id(candidate: MemoryCandidate, reason: str) -> str:
 class WriteEngine:
     """Runs L1..L5 for a turn's candidates."""
 
-    def __init__(self, store: MemoryStore, clock: BusinessClock, *,
-                 semantic_queue: SyncOutbox | None = None) -> None:
+    def __init__(self, store: MemoryStore, clock: BusinessClock) -> None:
         self._store = store
         self._clock = clock
-        # Optional: SQL-only deployments still commit the turn atomically.
-        self._queue = semantic_queue
         self.admission = AdmissionGuard(store, clock)
         self.profile = ProfileService(store, clock)
         self.episodes = EpisodeService(store, clock)
@@ -129,8 +121,6 @@ class WriteEngine:
         transaction = getattr(self._store, 'transaction', None)
         if transaction is None:
             raise ValueError('WriteEngine requires a transactional store')
-        if self._queue is not None:
-            self._queue.require_connection(self._store.connection)
         with ExitStack() as stack:
             stack.enter_context(transaction())
             fingerprints = {}
@@ -162,7 +152,6 @@ class WriteEngine:
         """Admit, decide and persist every candidate this turn produced."""
         outcomes: list[CandidateOutcome] = []
         events: list[AppendResult] = []
-        queued: list[str] = []
         for candidate in candidates:
             operation_id = _operation_id(source, candidate)
             prior = None
@@ -178,58 +167,23 @@ class WriteEngine:
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted,
                                                  receipt=prior, replayed=True))
                 continue
-            # The receipt of the write just made, or None when nothing was written.
-            # It is what the outbox key is derived from, so it is tracked per branch
-            # rather than guessed afterwards from the outcome list.
-            receipt = None
             if candidate.target == "profile_fact":
-                outcome = self._write_fact(candidate, admitted, source, operation_id)
-                outcomes.append(outcome)
-                receipt = outcome.receipt if outcome.committed else None
+                outcomes.append(self._write_fact(candidate, admitted, source, operation_id))
             elif candidate.target == "episode_event":
                 outcomes.append(CandidateOutcome(candidate.candidate_id, admitted))
-                appended = self._append_event(candidate, episode, operation_id)
-                events.append(appended)
-                receipt = appended.receipt if appended.appended else None
+                events.append(self._append_event(candidate, episode, operation_id))
             elif candidate.target == "quote":
                 outcomes.append(self._write_quote(candidate, admitted, episode, source,
                                                   operation_id))
-                # A price is a lookup, never a semantic memory, so it is written to SQL
-                # and deliberately not queued.
             else:
                 outcomes.append(CandidateOutcome(
                     candidate.candidate_id,
                     admitted.model_copy(update={"reason_code": "target_not_supported"})))
-            # Both writes are provisional until the outer write_turn COMMIT succeeds.
-            if receipt is not None:
-                queued.extend(self._enqueue_semantic(
-                    candidate, receipt, admitted, source, episode))
             receipts = [outcome.receipt for outcome in outcomes if outcome.receipt]
             receipts.extend(event.receipt for event in events if event.receipt)
             if any(r.commit_status is not CommitStatus.COMMITTED for r in receipts):
                 raise RuntimeError('Domain write failed; rolling back turn')
-        return TurnWriteResult(tuple(outcomes), tuple(events), tuple(queued))
-
-    def _enqueue_semantic(self, candidate: MemoryCandidate, receipt: WriteReceipt,
-                          admitted: AdmissionResult, source: TurnSource,
-                          episode: Episode | None) -> list[str]:
-        """Enqueue in the domain transaction; failures must roll back the whole turn.
-
-        The receipt, not the candidate, supplies the outbox key's source event and
-        version. A job keyed from a proposal would describe a write that may not have
-        happened and could not be compared against SQL later.
-        """
-        if self._queue is None or not admitted.customer_ref:
-            return []
-        job = enqueue_committed(
-            self._queue, candidate=candidate, receipt=receipt,
-            customer_ref=admitted.customer_ref,
-            episode_id=episode.episode_id if episode else None,
-            btc_call_ref=source.btc_call_ref,
-            session_ref=source.business_session_ref,
-            tx=self._store.connection)
-        return [job] if job else []
-
+        return TurnWriteResult(tuple(outcomes), tuple(events))
 
     def _write_fact(self, candidate: MemoryCandidate, admitted: AdmissionResult,
                     source: TurnSource, operation_id: str) -> CandidateOutcome:

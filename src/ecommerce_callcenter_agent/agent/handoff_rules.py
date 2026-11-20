@@ -4,10 +4,14 @@ BTC's playbook says when a call goes to a person and when it does not:
 
 * PB-06: a medical, child-safety or medicine question is not answered; it is transferred.
 * PB-07: the customer may ask for a real person; then they get one.
-* PB-05: a question the documents do not answer is *not* transferred the first time: the
-  agent says "hiện em chưa có thông tin về…", notes it and offers a follow-up -- also when
-  the customer asks for "bên kỹ thuật" to check it (team decision, 2026-11-17). Asked again
-  in a later call and still unanswered, it is transferred (see ``followup_question``).
+* PB-05: a question the documents do not answer is *not* transferred: the agent says
+  "hiện em chưa có thông tin về…", notes it and offers a follow-up -- also when the customer
+  asks for "bên kỹ thuật" to check it (team decision, 2026-11-17). PB-05 has no "first time
+  only": the 2026-11-17 rule that transferred it when asked again in a later call was dropped
+  on 2026-11-21, as it has no basis in the playbook and BTC counts over-escalation.
+* A call after one that ended in a transfer, asking what came of it, is transferred again:
+  the PB-07 request was not met (``pending_transfer_followup``).
+* An exchange or return is done with ``order.update`` (DT-07), not passed on.
 * Anything a tool or the policy answers (price, stock, order, delivery, a refusal the
   policy dictates) is answered, not passed on.
 
@@ -174,6 +178,58 @@ def safety_question(text: str) -> bool:
     return bool(_SAFETY.search(low)) or bool(_SAFE_WORD.search(low) and _CHILD_GOODS.search(low))
 
 
+#: Catalog categories whose safety questions are PB-06 whatever the customer calls the item.
+_CHILD_CATEGORIES = ("me-be",)
+
+
+def _products_in_discussion(state: dict) -> list[str]:
+    """SKUs this turn is about: named in it, held in the session's product slot, or carried
+    in from earlier calls by the Call Brief. A returning customer says "mấy mẫu đó"."""
+    from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT
+
+    turn_id = state.get("turn_id")
+    skus = [str(entity.get("value")) for entity in (state.get("perception") or {}).get("entities") or []
+            if entity.get("name") in {"sku", "product_name"} and entity.get("source_turn_id") == turn_id
+            and entity.get("value")]
+    slot = (state.get("working_slots") or {}).get(PRODUCT_SLOT) or {}
+    if slot.get("value"):
+        skus.append(str(slot["value"]))
+    brief = state.get("call_brief") or {}
+    skus.extend(str(sku) for sku in brief.get("current_interest") or [] if sku)
+    advised = (brief.get("profile_facts") or {}).get("product_advised")
+    if isinstance(advised, dict):
+        advised = advised.get("value")
+    if advised:
+        skus.append(str(advised))
+    skus.extend(str(item.get("sku")) for item in brief.get("products_advised") or []
+                if isinstance(item, dict) and item.get("sku"))
+    return list(dict.fromkeys(skus))
+
+
+def child_goods_in_discussion(state: dict) -> bool:
+    """Is a product under discussion a mother-and-baby item, by its catalog category?"""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    for sku in _products_in_discussion(state):
+        try:
+            product = resolver.product(resolver.parent_of(sku) or sku)
+        except Exception:  # noqa: BLE001 - an unknown SKU is simply not child goods
+            product = None
+        category = str((product or {}).get("category") or "")
+        if category.startswith(_CHILD_CATEGORIES):
+            return True
+    return False
+
+
+def safety_question_in_context(state: dict, text: str) -> bool:
+    """PB-06 for this turn: the words alone, or "an toàn" about a mother-and-baby product
+    the customer only refers to ("tiêu chuẩn an toàn của mấy mẫu đó")."""
+    if safety_question(text):
+        return True
+    return bool(_SAFE_WORD.search(_lower(text))) and child_goods_in_discussion(state)
+
+
 def allowed_reasons(text: str) -> list[str]:
     low = _lower(text)
     return [name for name, pattern in _ALLOWED if pattern.search(low)]
@@ -197,17 +253,19 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
         required.append("customer_asked")
     elif _YES.search(_lower(current)) and _OFFERED_PERSON.search(_lower(_previous_agent(state))):
         required.append("customer_accepted_offer")
-    if safety_question(current):
+    if safety_question_in_context(state, current):
         required.append("safety_PB06")
     if repeat_unresolved(current):
         required.append("repeat_unresolved")
+    if not continuation and pending_transfer_followup(state):
+        required.append("transfer_followup")
     if required:
         return {"verdict": "required", "reasons": required}
     reasons: list[str] = []
     for text in (current, *earlier):
         for reason in [*allowed_reasons(text),
                        *(["customer_asked"] if asks_for_person(text) else []),
-                       *(["safety_PB06"] if safety_question(text) else [])]:
+                       *(["safety_PB06"] if safety_question_in_context(state, text) else [])]:
             if reason not in reasons:
                 reasons.append(reason)
     if reasons:
@@ -221,6 +279,8 @@ _REASON_TEXT = {
     "customer_asked": "khách yêu cầu gặp/chuyển nhân viên",
     "customer_accepted_offer": "khách đồng ý lời đề nghị chuyển nhân viên",
     "repeat_unresolved": "khách liên hệ lại nhiều lần mà việc cũ chưa được giải quyết (PB-10)",
+    "transfer_followup": "cuộc trước đã chuyển nhân viên, khách gọi lại hỏi kết quả mà việc đó "
+                         "chưa được giải quyết (PB-07)",
     "safety_PB06": "câu hỏi y tế / an toàn cho trẻ / thuốc (PB-06): không tư vấn, chỉ nêu "
                    "thông số hãng công bố nếu có",
 }
@@ -312,16 +372,30 @@ _ABSTAINS = re.compile(
 LOOKUP_TOOLS = frozenset({"catalog_search", "inventory_check", "order_status", "pricing_get_quote",
                           "pricing_quote_order", "policy_search", "promo_check", "shipping_quote"})
 
-FOLLOWUP_RETRY = (
-    "Khách đang hỏi lại kết quả của một việc đã hỏi lần trước, và bản nháp vẫn nói chưa có "
-    "thông tin. Đây là lần hỏi thứ hai nên không hẹn phản hồi nữa (PB-05 chỉ áp dụng lần đầu): "
-    "gọi handoff_transfer với brief đủ bốn mục rồi báo khách đã gửi yêu cầu cho nhân viên phụ trách."
-)
 LOOKUP_FIRST_FEEDBACK = (
     "Transfer refused for now: the customer is asking again about something a lookup answers "
     "(stock, restock date, an order, delivery, a price or a promotion). Look it up first with the "
     "matching tool and answer from the result. Transfer only if the tools still have no answer."
 )
+
+
+def pending_transfer_followup(state: dict) -> bool:
+    """The last call ended in a transfer and the customer now asks what came of it.
+
+    PB-07: a customer who asked for a person gets one. If that call's transfer went
+    unanswered and the customer comes back asking for the result, the request still stands;
+    the agent has nothing more to say about it, so it goes to a person again. Read from the
+    Call Brief's last session, so it needs long-term memory (the memory-less baseline never
+    sees it). Asking *new* questions on a return call is not this: those are answered, or
+    handled under PB-05.
+    """
+    last = (state.get("call_brief") or {}).get("last_session") or {}
+    if str(last.get("outcome") or "") != "chuyen_may":
+        return False
+    current, earlier = _customer_texts(state)
+    if not _ASKS_RESULT.search(_lower(current)):
+        return False
+    return any(_RETURNING_CUE.search(_lower(text)) for text in (current, *earlier))
 
 
 def followup_question(state: dict) -> bool:

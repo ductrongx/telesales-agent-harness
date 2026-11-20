@@ -146,7 +146,8 @@ def _value_matches(value: Any, text: str, key: str) -> bool:
             return any(type(item) in (int, float) and item == value for item in monetary)
         return any(float(item.replace(",", ".")) == value for item in matches)
     if isinstance(value, str):
-        needle = normalize(value).strip()
+        # BTC's codes join words with "_" ("dat_qua"); spoken, they are the same words apart.
+        needle = normalize(value.replace("_", " ")).strip()
         return bool(needle) and re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", folded) is not None
     if isinstance(value, dict):
         return any(_value_matches(part, text, key) for part in value.values())

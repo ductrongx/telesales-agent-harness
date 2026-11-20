@@ -253,6 +253,6 @@ Chỉ bật mặc định phần nào **không làm tụt** RQR/CCR/TSR/HR. Giá
 
 ## Tiêu chí hoàn thành
 
-- [ ] Test xanh; cờ tắt thì hành vi y như plan 04.
-- [ ] Độ chính xác stage ≥ 90% trên 50 lượt gán tay.
-- [ ] Có bảng A/B/C/D trong PR.
+- [x] Test xanh (`test_stage_wiring` 12, `test_prefetch` 11, `test_stage_skill_selection` 13, `test_stage_accuracy` 2; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới); cờ tắt thì hành vi như trước (có test cho `off`).
+- [ ] Độ chính xác stage ≥ 90% trên 50 lượt gán tay. *(cần một người gán 50 lượt vào `docs/evidence/stage-labels.json`; `scripts/dev/stage_accuracy.py` đã sẵn sàng)*
+- [ ] Có bảng A/B/C/D trong PR. *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*

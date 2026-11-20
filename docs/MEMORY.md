@@ -2,7 +2,7 @@
 
 > Memory core do Lan (@nttuyetlan) bàn giao; đã nối vào runtime, API, CLI và eval.
 > Các số đo/test count trong những mục lịch sử bên dưới không phải kết quả nghiệm thu
-> của checkout hiện tại. Cấu hình semantic và worker: [mục Mem0](#mem0--tích-hợp-với-memory-nghiệp-vụ).
+> của checkout hiện tại. Mem0 (tầng semantic phụ) đã bị gỡ ngày 2026-11-21, xem mục cuối.
 
 | Tầng | Trạng thái |
 |---|---|
@@ -34,10 +34,9 @@ còn lại nằm ở đâu cùng owner của nó.
   tạo Compact Call Brief rồi mới đưa vào reasoning. Sau output guard mới ghi memory.
 - API dùng `API_MEMORY_DB`; CLI dùng `--memory-db`; thiếu DB nghĩa là memory dài hạn
   chưa bật. `full` trong eval luôn có DB riêng, `baseline_no_memory` không có memory.
-- API, CLI, chat terminal và eval cùng dùng `MemoryServices.with_mem0`.
-  `SUDO_MEM0_RUNTIME=1` bật semantic; worker dùng cùng transport local/HTTP.
-- Xóa khách chặn recall ngay bằng tombstone, scrub payload outbox và giữ remote refs
-  để retry nếu Mem0 không xác nhận xóa. Kết quả xóa báo riêng trạng thái semantic.
+- API, CLI, chat terminal và eval cùng dùng `MemoryServices(store)`; bộ nhớ chỉ là SQLite.
+- Xóa khách chặn recall ngay bằng tombstone và xóa dữ liệu của khách trong SQLite, kể cả
+  các dòng hàng đợi Mem0 cũ còn sót trong database tạo trước khi gỡ Mem0.
 
 
 ---
@@ -941,103 +940,18 @@ và CCR đi từ ~17 % lên **38.1 %**.
 4. **Chuyển EF-01 cho BTC/mentor** — cần câu trả lời trước khi tin con số `memory_checks`.
 5. **Chuyển `test_cli` flake cho owner CLI** — biểu hiện thứ hai chưa có giả thuyết.
 
-## Mem0 — tích hợp với memory nghiệp vụ
+## Mem0 — đã gỡ (2026-11-21)
 
-### Nguồn dữ liệu chuẩn
+Mem0 từng là lớp tìm lại theo ngữ nghĩa đặt cạnh SQLite: câu tóm tắt fact/sự kiện được xếp
+vào hàng đợi `mem0_sync_outbox`, worker đẩy sang Mem0 (Qdrant + embedding OpenAI), mỗi lượt
+tìm lại để đưa vào mục `recalled` của Call Brief. Nó đã được gỡ vì:
 
-SQLite giữ Profile, Episode/Event, Journey, Quote History, evidence, revision, TTL và
-operation ledger. Mem0 là lớp tìm lại theo ngữ nghĩa, không thay thế dữ liệu nghiệp vụ
-và không được dùng làm bằng chứng giá/tồn kho/khuyến mãi hiện hành.
+- Đo trên bộ `private` (1 worker, cùng code): tắt Mem0 thì Total p50 2.16 → 1.61 s, p95
+  6.95 → 5.31 s, lượt đầu mỗi cuộc gọi 4.13 → 2.74 s; CCR lệch 1/32 mục, không có mục nào
+  chỉ Mem0 mới cung cấp. Mục `recalled` chủ yếu lặp lại fact SQLite đã có.
+- API không chạy worker nên khi chạy thật Mem0 không nhận thêm dữ liệu mới.
+- Thêm phụ thuộc OpenAI (embedding) dù model chính là DeepSeek.
 
-Migration 006 thay `mem0_queue`/`mem0_memory_link` bằng:
-
-| Bảng | Trách nhiệm |
-|---|---|
-| `mem0_sync_outbox` | Job từ write đã commit, identity subject, version, payload an toàn, lease/retry |
-| `mem0_sync_ref` | Subject/customer → remote memory ID và trạng thái đồng bộ |
-| `deletion_marker` | Chặn capture, worker và recall của khách đã yêu cầu xóa |
-
-`WriteEngine` ghi domain data và outbox trên **cùng connection/transaction**.
-Replay dùng operation ledger/fingerprint, không queue lại một write đã commit.
-Worker dựng nội dung từ record có cấu trúc và gọi Mem0 với `infer=False`;
-không có bước LLM extraction trong worker. Embedding vẫn cần backend/model.
-
-### Bật ở ứng dụng
-
-Memory dài hạn cần DB: `API_MEMORY_DB` ở API, `--memory-db` ở CLI, hoặc `--db`
-ở `scripts/chat_memory.py`. Không cấu hình DB thì runtime không có memory dài hạn.
-Eval `full` luôn tạo DB riêng theo scenario; `baseline_no_memory` không gắn memory.
-
-API, CLI, terminal chat và eval cùng dùng `MemoryServices.with_mem0`.
-Semantic mặc định tắt; SQLite vẫn hoạt động độc lập.
-
-```powershell
-# Local SDK; giữ các extra khác mà ứng dụng của bạn đang dùng.
-uv sync --extra mem0
-$env:SUDO_MEM0_RUNTIME = "1"
-$env:SUDO_MEM0_TRANSPORT = "local"
-```
-
-Local cần `OPENAI_API_KEY`, dùng embedding mặc định `text-embedding-3-small`.
-`MEM0_EMBED_MODEL`, `MEM0_LLM_MODEL` và `MEM0_COLLECTION` là các override.
-LLM model được cấu hình cho SDK nhưng structured writes không gọi extraction LLM.
-
-HTTP dùng service trong `docker/mem0_service/`:
-
-```powershell
-$env:SUDO_MEM0_RUNTIME = "1"
-$env:SUDO_MEM0_TRANSPORT = "http"
-$env:MEM0_SERVICE_URL = "http://127.0.0.1:8077"
-# Đặt MEM0_SERVICE_TOKEN và OPENAI_API_KEY trong môi trường; không ghi token vào repo.
-docker compose -f docker/mem0_service/docker-compose.yml up -d --build
-```
-
-`auto` chọn HTTP khi có service token, local nếu không có.
-`http` thiếu token hoặc backend được yêu cầu nhưng không khởi tạo được sẽ fail,
-không tự đổi sang backend khác. Chỉ dùng `SUDO_MEM0_OPTIONAL=1` khi chủ động
-chấp nhận semantic không hoạt động; không dùng tùy chọn đó để nghiệm thu benchmark.
-
-### Worker vận hành
-
-Worker không nằm trên reply path. Chạy định kỳ ở host với **cùng DB, transport và
-collection** của ứng dụng. CLI đọc biến môi trường của tiến trình; có thể nạp `.env`
-vào shell trước khi chạy.
-
-```powershell
-python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --status
-python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3
-python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --once --customer C-EXAMPLE
-```
-
-`--collection` chọn namespace khác mặc định. Local và HTTP cùng nhận namespace đó;
-eval tách namespace theo run/arm/scenario, không dùng chung vector store giữa các lần chạy.
-Worker có lease, retry giới hạn và giữ job `needs_reconcile` khi chưa xác nhận remote write.
-Không coi queue còn pending/retry/dead-letter/unverified là đã đồng bộ xong.
-
-### Xóa dữ liệu
-
-`AgentRuntime.erase_customer` là đường trusted, không cho model gọi. SQL ghi tombstone,
-xóa dữ liệu nghiệp vụ, scrub nội dung outbox và đánh dấu remote refs `deleted` trước
-khi gọi remote. Recall bị chặn ngay cả khi Mem0 chưa xóa được.
-
-Kết quả trả `store_is_clear` cho SQL và `semantic.complete` cho remote.
-Lỗi remote giữ refs để retry và xuất hiện trong `unreachable`, không báo quên hoàn toàn.
-MCP trusted `memory.erase` dùng cùng logic; không thể xóa checkpoint/vault ở tiến trình gọi.
-
-```powershell
-# Chỉ chạy cho yêu cầu xóa đã được xác minh; cũng xóa memory nghiệp vụ trong DB.
-python -m ecommerce_callcenter_agent.memory.batch_worker --db .local/memory.sqlite3 --erase C-EXAMPLE
-```
-
-WAL, backups, trace xuất ra ngoài và CRM không tự biến mất. Không có backfill/rebuild
-tự động cho các record cũ chưa được queue; bật semantic không đồng nghĩa dữ liệu cũ
-đã được đồng bộ. Telemetry Mem0 bị tắt trước import; embedding có thể gửi nội dung
-an toàn ra provider nên đây không phải hệ thống hoàn toàn offline.
-
-### Eval
-
-Runner drain worker sau mỗi call, trước call tiếp nối, và ghi preflight/postflight,
-queue counts, unresolved refs cùng freshness vào `run.json`. Chỉ nhận một run semantic
-khi manifest `completed`; `incomplete_semantic_sync` là diagnostic, không phải nghiệm thu.
-Trace BTC giữ nguyên schema, `memory_writes` báo write nghiệp vụ, không coi enqueue
-là remote write thành công. Lệnh xuất trace và chấm riêng: [run-eval.md](run-eval.md).
+SQLite vẫn là toàn bộ bộ nhớ dài hạn. Bảng `mem0_sync_outbox` và `mem0_sync_ref` còn trong
+schema (gỡ bảng cần migration riêng) nhưng không còn code nào ghi vào; khi xóa khách, các dòng
+cũ của khách trong hai bảng này vẫn bị xóa.

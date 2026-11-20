@@ -1,7 +1,7 @@
 """The Compact Call Brief: what memory tells this turn, within a token budget.
 
-Four groups of customer memory -- profile facts, past calls, what commerce quoted, and
-Mem0's semantic recall -- used to reach the prompt as raw state groups, unranked and
+Three groups of customer memory -- profile facts, past calls and what commerce quoted --
+used to reach the prompt as raw state groups, unranked and
 unbounded. This module composes them into one brief and spends a fixed budget on it, so
 that a customer with a long history costs a bounded number of tokens rather than a
 growing one.
@@ -35,7 +35,6 @@ from pathlib import Path
 
 from ecommerce_callcenter_agent.agent.budget import count_tokens as count_message_tokens
 from ecommerce_callcenter_agent.agent.state import AgentState
-from ecommerce_callcenter_agent.memory.semantic import content_hash
 
 #: Upper end of the 450-800 range the memory design proposes. A starting point to measure
 #: against, not a tuned value.
@@ -47,18 +46,12 @@ MAX_ORDERS = 3
 MAX_BLOCKERS = 3
 MAX_SUMMARY_CHARS = 400
 
-#: Semantic memories in the brief. Fewer than the read gate returns, because by this point
-#: they compete with structured facts that carry a status and a source.
-MAX_RECALLED = 3
-
-#: Dropped in this order when the brief does not fit. ``recalled`` goes first: it is the
-#: only group here that is a paraphrase rather than a record, so it costs the least to
-#: lose and risks the least by being lost. Orders next, because order state is the one
+#: Dropped in this order when the brief does not fit. Orders first, because order state is the one
 #: thing here a tool can answer exactly; historical quotes after that, because stating one
 #: is a hallucination risk rather than a help. Decision labels and unresolved work are never
 #: shed: ``identity_status``, ``must_not_ask``, ``open_blockers``, ``stale_warnings``,
 #: ``open_questions`` and ``pending_task``.
-_SHEDDABLE = ("recalled", "orders", "products_advised", "profile_facts", "last_session")
+_SHEDDABLE = ("orders", "products_advised", "profile_facts", "last_session")
 
 #: The groups that are never shed, named rather than implied, because ``budget_status``
 #: reports on exactly this set.
@@ -76,18 +69,6 @@ _MAX_OMITTED_NAMED = 3
 #: information at all.
 _WITHDRAWN_STATUSES = frozenset({"deleted", "rejected", "superseded", "revoked"})
 
-#: Keys the sources spell differently for *one and the same relation*. Applied before the
-#: typed dedup so an SQL fact and a semantic memory about the same thing collide instead
-#: of both being carried. Aliasing is a rename, never a merge of two values.
-#:
-#: The bar for entry is deliberately high: two keys may be aliased only when the business
-#: contract says they denote the same relation between the same two things. Spelling,
-#: language and units may differ; the relation may not.
-#:
-#: ``product_interest`` and ``product_advised`` are **not** here, and must not be added.
-#: "the customer asked about X" and "the agent recommended Y" are different relations with
-#: different subjects, and merging them would let a recommendation be graded as a thing
-#: the customer wanted -- wrong in the episode history and wrong in CCR.
 _ALIASES = {
     "budget": "budget_vnd",
     "ngan_sach": "budget_vnd",
@@ -258,92 +239,6 @@ def _orders(commerce: dict, customer_ref: str | None) -> list[dict]:
     return entries
 
 
-#: Where a fact is true. ``room_area_m2 = 25`` of the bedroom and of the living room are
-#: two facts, and a dedup key that ignored the subject would keep whichever came first.
-_SUBJECT_FIELDS = ("subject_ref", "subject", "scope_ref", "product_ref", "sku",
-                   "variant_sku", "room", "episode_id")
-
-
-def _subject_of(item: Mapping) -> str:
-    """What this fact is about, beyond its name. Empty when the source does not say."""
-    for field in _SUBJECT_FIELDS:
-        value = item.get(field)
-        if value:
-            return f"{field}={' '.join(str(value).casefold().split())}"
-    return ""
-
-
-def _typed_key(item: Mapping, customer_ref: str | None) -> tuple | None:
-    """A strict duplicate key. Never fuzzy text similarity for a customer fact.
-
-    Text similarity would call "có trẻ nhỏ" and "không có trẻ nhỏ" the same memory, and
-    two different amounts or dates near-identical. Two records are the same record only
-    when they agree on every component below.
-
-    Polarity is not a separate component because it is already inside the normalised
-    value -- "không có trẻ nhỏ" and "có trẻ nhỏ" normalise differently and therefore do
-    not collide. Making it its own field would mean parsing Vietnamese negation here,
-    which is a worse way to get the same answer.
-    """
-    name = item.get("canonical_key") or item.get("key")
-    value = item.get("value")
-    if not name or value is None:
-        return None
-    return (str(customer_ref or ""), str(item.get("scope") or ""), _subject_of(item),
-            canonical_name(name), _normalised_value(value))
-
-
-def _normalised_value(value: object) -> str:
-    if isinstance(value, Mapping):
-        value = value.get("value")
-    return " ".join(str(value if value is not None else "").casefold().split())
-
-
-def _recalled(semantic: dict, facts: Mapping, customer_ref: str | None,
-              subjects: frozenset[str]) -> list[dict]:
-    """Semantic memories, after everything SQL already says is removed.
-
-    SQL is authoritative. A semantic memory that restates a structured fact is a weaker
-    copy of it -- no status, no TTL, no evidence row -- and must not compete for either
-    the model's attention or the token budget.
-    """
-    sql_typed = {
-        _typed_key({"key": key, **(value if isinstance(value, Mapping)
-                                   else {"value": value})}, customer_ref)
-        for key, value in facts.items()}
-    sql_typed.discard(None)
-    seen: set[str] = set()
-    ranked = sorted(
-        (item for item in (semantic.get("items") or []) if isinstance(item, Mapping)),
-        key=lambda item: canonical_name(item.get("key")) not in subjects)
-    entries = []
-    for item in ranked:
-        if not _admissible(item, customer_ref):
-            continue
-        # The SQL projection *is* the profile scope, so a profile-scoped memory is
-        # compared against it under the same scope component. An episodic memory is not:
-        # something said in one call is not the same record as a standing profile fact,
-        # even when the words match.
-        typed = _typed_key(
-            {**item, "scope": "" if item.get("scope") in (None, "", "profile")
-             else item["scope"]},
-            customer_ref)
-        if typed and typed in sql_typed:
-            continue
-        text = str(item.get("text") or "").strip()
-        # The same normalisation the batch dedupes on, so a memory that one layer calls a
-        # duplicate is not kept by the other.
-        digest = content_hash(text)
-        if not text or digest in seen:
-            continue
-        seen.add(digest)
-        entries.append(_render({"text": text, "scope": item.get("scope"),
-                                "source_turn_ref": item.get("source_turn_ref")}))
-        if len(entries) >= MAX_RECALLED:
-            break
-    return entries
-
-
 def _assemble(state: AgentState) -> dict:
     identity = state["identity"]
     customer_ref = identity.get("customer_ref")
@@ -351,7 +246,6 @@ def _assemble(state: AgentState) -> dict:
     profile = retrieval.get("profile") or {}
     episodic = retrieval.get("episodic") or {}
     commerce = retrieval.get("commerce") or _empty_commerce()
-    semantic = retrieval.get("semantic") or {}
     subjects = _turn_subjects(state)
 
     blockers, stale_from_journeys, next_action = _blockers(commerce.get("journeys") or [])
@@ -385,10 +279,6 @@ def _assemble(state: AgentState) -> dict:
         "must_not_ask": list(profile.get("must_not_ask") or []),
         "stale_warnings": [*(profile.get("stale_warnings") or []), *stale_from_journeys],
         "pending_task": next_action,
-        # The fourth source, under its own heading. Mixing Mem0's paraphrase into
-        # profile_facts would present something with no status and no TTL as a value the
-        # store stands behind.
-        "recalled": _recalled(semantic, facts, customer_ref, subjects),
     }
     if next_action:
         brief["suggested_next_action"] = next_action

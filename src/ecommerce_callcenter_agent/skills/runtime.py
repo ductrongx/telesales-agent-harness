@@ -19,7 +19,9 @@ import os
 
 from ecommerce_callcenter_agent.skills import registry
 from ecommerce_callcenter_agent.skills.render import render as render_workflow
-from ecommerce_callcenter_agent.skills.selector import SKILL_ID, Selection, select
+from ecommerce_callcenter_agent.skills.selector import (
+    SKILL_ID, Selection, select, select_for_stage,
+)
 
 _log = logging.getLogger(__name__)
 _ENV = "SUDO_SKILL_RUNTIME"
@@ -57,6 +59,21 @@ def skills() -> dict[str, registry.Skill]:
     return _cache
 
 
+def _choose(state: dict, current: str) -> Selection:
+    """The selection for this turn: by stage when the stage is on, else the order selector.
+
+    One place, so what is observed and what is injected can never be chosen differently.
+    """
+    from ecommerce_callcenter_agent.agent.stage import stage_mode
+
+    if stage_mode() != "off":
+        return select_for_stage(
+            state, mode=current,
+            versions={name: skill.version for name, skill in skills().items()})
+    skill = skills().get(SKILL_ID)
+    return select(state, mode=current, skill_version=skill.version if skill else None)
+
+
 def observe(state: dict) -> Selection | None:
     """Select for this turn and record it. Returns the selection, changes nothing.
 
@@ -68,9 +85,7 @@ def observe(state: dict) -> Selection | None:
     if current == OFF:
         return None
     try:
-        skill = skills().get(SKILL_ID)
-        selection = select(state, mode=current,
-                           skill_version=skill.version if skill else None)
+        selection = _choose(state, current)
     except Exception as error:  # noqa: BLE001 - observation must not fail a turn
         _log.warning("skill selection failed: %s: %s", type(error).__name__, error)
         return None
@@ -109,9 +124,8 @@ def active_context(state: dict, model: str | None = None) -> str | None:
     if current != ACTIVE:
         return None
     try:
-        skill = skills().get(SKILL_ID)
-        selection = select(state, mode=current,
-                           skill_version=skill.version if skill else None)
+        selection = _choose(state, current)
+        skill = skills().get(selection.skill_id) if selection.skill_id else None
         text = None
         if skill is not None and selection.workflow is not None:
             from ecommerce_callcenter_agent.agent.brief import model_token_counter

@@ -9,7 +9,7 @@ import unittest
 from ecommerce_callcenter_agent.agent.budget import (
     DROP_CHUNK_BLOCKS, blocks, build_context, count_tokens,
 )
-from ecommerce_callcenter_agent.agent.nodes.orchestrator import _insert_before_data_block
+from ecommerce_callcenter_agent.agent.nodes.agent import _insert_before_data_block
 from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
 from tests.test_context_budget import ai, conversation, human

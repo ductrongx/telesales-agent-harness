@@ -212,7 +212,7 @@ flowchart LR
 |---|---|
 | Harness | LangGraph, routing bằng code + một LLM trung tâm (qua LiteLLM) |
 | Tích hợp nghiệp vụ | MCP (FastMCP): `mcp-memory`, `mcp-commerce`, `mcp-rag` |
-| Bộ nhớ | SQLite — Profile, Episodic, Journey, giá đã báo; Mem0 tùy chọn |
+| Bộ nhớ | SQLite — Profile, Episodic, Journey, giá đã báo |
 | RAG chính sách | BM25 mỗi lượt + Jina v3 Hybrid cho tool `policy.search` |
 | ASR | faster-whisper `small`, chạy local |
 | Ứng dụng | FastAPI + Streamlit |

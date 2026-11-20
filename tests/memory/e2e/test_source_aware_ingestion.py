@@ -22,6 +22,7 @@ from ecommerce_callcenter_agent.agent.memory import (
     MemoryServices, quote_candidates, turn_source,
 )
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from tests.settled import settled
 from ecommerce_callcenter_agent.agent.working import says_amount
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 from ecommerce_callcenter_agent.memory.store import ProfileQuery
@@ -182,8 +183,8 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.commerce = Commerce()
 
     def runtime(self, script):
-        return AgentRuntime(script, crm_client=self.commerce, memory=self.services,
-                            turn_timeout=60)
+        return settled(AgentRuntime(script, crm_client=self.commerce, memory=self.services,
+                                    turn_timeout=60))
 
     async def _quote_a_price(self, reply=f"Dạ giá {PRICE} đồng ạ."):
         script = Script([

@@ -131,6 +131,11 @@ class ChatStore:
             (conversation_id, event_type, _dump(data), _now()),
         )
 
+    def add_event(self, conversation_id, event_type, data):
+        """Append one event for the SSE feed, in its own transaction."""
+        with self._tx():
+            self._event_add(conversation_id, event_type, data)
+
     def create_conversation(self, *, channel, call_date, identifiers):
         conversation_id = str(uuid4())
         now = _now()

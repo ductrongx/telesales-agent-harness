@@ -90,7 +90,12 @@ def candidates_from_entities(entities: Iterable[Any], source: TurnSource, *,
             # Perception emits a canonical code ("can hoi chong"); the registry stores an
             # object so a blocker can carry more than its code. Without this every stated
             # blocker was rejected as value_type_mismatch and never reached the next call.
-            value = {"key": value.strip(), "label": value.strip()}
+            from ecommerce_callcenter_agent.perception.entity_schema import BLOCKER_LABELS
+
+            code = value.strip()
+            # The label is how the next call reads it back (PB-01): "cần hỏi chồng", the
+            # code's own words with their diacritics, not the folded code.
+            value = {"key": code, "label": BLOCKER_LABELS.get(code, code)}
         if spec.value_type == "string" and isinstance(value, int) and not isinstance(value, bool):
             # Perception reads "size 41" as the number 41; the registry stores sizes as
             # text ("41", "XL"). Lossless, and otherwise a stated size never got stored.

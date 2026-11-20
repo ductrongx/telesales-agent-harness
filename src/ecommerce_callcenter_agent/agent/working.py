@@ -93,6 +93,32 @@ def _is_decision(source_text: str) -> bool:
     return bool(_DIRECTIVE.search(normalise(source_text)))
 
 
+_CLAUSE_SPLIT = re.compile(r"[,.;!?\n]|\bnhung\b")
+
+
+def _decision_in_clause(message: str, quote: str) -> bool:
+    """Does the clause of ``message`` that holds ``quote`` carry a decision word?
+
+    The rules extractor quotes only the product span ("may loc khong khi AirPure X"), where
+    the model's reading quotes the whole clause ("lay may loc ..."). The decision word is in
+    the clause either way, so it is looked for there: a word in another clause ("xem AirPure
+    X, chua lay dau") does not count.
+    """
+    flat_message, flat_quote = normalise(message), normalise(quote)
+    if not flat_quote or flat_quote not in flat_message:
+        return False
+    position = flat_message.index(flat_quote)
+    start = 0
+    for found in _CLAUSE_SPLIT.finditer(flat_message):
+        if found.end() <= position:
+            start = found.end()
+        elif found.start() >= position + len(flat_quote):
+            return _is_decision(flat_message[start:found.start()])
+        else:                       # a separator inside the quote itself
+            break
+    return _is_decision(flat_message[start:])
+
+
 def says_amount(text: str, amount: int) -> str | None:
     """The sentence in which this text states that amount, or None."""
     if amount < 0:
@@ -311,9 +337,10 @@ def observe_slots(state: dict) -> dict:
             continue
         quote = entity.get("source_text") or ""
         if name in PRODUCT_NAMING:
+            chosen = _is_decision(quote) or _decision_in_clause(message, quote)
             slots[PRODUCT_SLOT] = _slot(
                 "product", SESSION_SCOPE, value,
-                "confirmed" if _is_decision(quote) else "stated", quote, turn_id)
+                "confirmed" if chosen else "stated", quote, turn_id)
             continue
         # Memory is the fallback, never an override: a product named in this session
         # wins, because the live call is the truth and the recall may be days old.
@@ -435,7 +462,9 @@ def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
         if entity.get("source_turn_id") != turn_id:
             continue
         candidate, quote = entity.get("value"), entity.get("source_text") or ""
-        if not isinstance(candidate, str) or not candidate or not _is_decision(quote):
+        if not isinstance(candidate, str) or not candidate:
+            continue
+        if not _is_decision(quote) and not _decision_in_clause(message, quote):
             continue
         resolved = resolve_sku(candidate, catalog, index)
         if resolved is not None:

@@ -37,43 +37,14 @@ if _SRC not in sys.path:
 from ecommerce_callcenter_agent.evaluation.runner import (
     BASELINE, FULL, RunConfig, ScenarioRunner, TurnProgress,
 )
-from ecommerce_callcenter_agent.evaluation.semantic_invariant import (
-    INCOMPLETE, PRECONDITION_FAILED, SemanticPreconditionError, SemanticReport,
-    postflight,
-    preflight, provenance, semantic_required, verdict,
-)
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.speech_rules import extractor_fingerprint
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 
 
 
-#: Every scenario store the run opened, so postflight can count what its semantic queues
-#: ended up holding. Module level because the manifest is assembled outside ``run_both``.
-_RUNNER_STORES: list = []
-
-#: Continuity calls that ran before their memory had synced. A freshness failure, not
-#: an agent failure, and reported as its own thing so the two are never merged.
-_FRESHNESS: list = []
-_SEMANTIC_REFS: list = []
-
-#: One per invocation. Recorded in the manifest, and part of every Mem0 namespace, so a
-#: report can prove the memories it found belong to the run it is describing.
+#: One per invocation, recorded in the manifest so a report can name the run it describes.
 _RUN_NONCE = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-
-
-def _probe_services(args):
-    """Build services the way the run will, to prove the gateway before any turn.
-
-    A throwaway in-memory store: the point is the gateway, and creating one of the real
-    scenario databases here would make the run refuse its own output directory.
-    """
-    from ecommerce_callcenter_agent.agent.memory import MemoryServices
-    from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
-
-    store = SqliteMemoryStore(":memory:")
-    store.migrate()
-    return MemoryServices.with_mem0(store, collection=f"preflight_{_RUN_NONCE}")
 
 
 async def _warm_up(rag, model: str, console) -> None:
@@ -172,10 +143,6 @@ async def run_both(args) -> dict[str, Any]:
                 runner = ScenarioRunner(config, run_id=args.run_id,
                                         run_nonce=_RUN_NONCE)
                 result = await runner.run(args.scenarios, out / f"{name}.jsonl")
-                runner_stores = runner._stores
-                _FRESHNESS.extend(runner.semantic_freshness)
-                _SEMANTIC_REFS.extend(runner.semantic_refs)
-            _RUNNER_STORES.extend(runner_stores)
             runs[name] = {
                 "trace": str(result.trace_path), "rows": result.rows,
                 "scenarios": result.scenarios, "turns_failed": result.turns_failed,
@@ -217,21 +184,90 @@ def _conditions(args) -> dict:
         "policy_budget_tokens": POLICY_BUDGET_TOKENS,
         "brief_budget_tokens": BRIEF_BUDGET_TOKENS,
         "policy_index": index,
-        # Recorded because a run that silently lacked semantic memory produced numbers
-        # indistinguishable from one that had it. ``source`` is the checkout actually
-        # imported, which an editable install in a shared venv can quietly make wrong.
-        "semantic_memory": {
-            "runtime": os.environ.get("SUDO_MEM0_RUNTIME", "0"),
-            "transport": os.environ.get("SUDO_MEM0_TRANSPORT", "auto"),
-            "service_token_present": bool(os.environ.get("MEM0_SERVICE_TOKEN")),
-        },
-        # Via a submodule: the top-level package is a namespace package, whose
-        # ``__file__`` is None, so asking it where it lives answers nothing.
+        # The checkout actually imported, which an editable install in a shared venv can
+        # quietly make wrong. Via a submodule: the top-level package is a namespace package.
         "source": str(Path(
-            __import__("ecommerce_callcenter_agent.memory.outbox",
-                       fromlist=["outbox"]).__file__).parents[3]),
+            __import__("ecommerce_callcenter_agent.agent.runtime",
+                       fromlist=["runtime"]).__file__).parents[3]),
         "differs_between_arms": ["with_memory"],
+        # BTC's latency guide (dataset/btc/eval/huong-dan-do-latency.md, rule 4) asks for
+        # the hardware, model, API provider and time of each run.
+        "environment": _environment(deployed_model()),
+        # M1 runs one session at a time. With more workers the scenarios share the API and
+        # the CPU, so latency reads higher than BTC would measure; the quality metrics are
+        # not affected.
+        "latency_comparable_to_btc_m1": getattr(args, "workers", 1) == 1,
     }
+
+
+def _environment(model: str) -> dict:
+    """Hardware, OS, model and provider of this run, and when it started (UTC)."""
+    import os
+    import platform
+
+    return {
+        "started_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or None,
+        "logical_cpus": os.cpu_count(),
+        "ram_gb": _ram_gb(),
+        "model": model,
+        "provider": model.split("/", 1)[0] if model and "/" in model else None,
+    }
+
+
+def _ram_gb() -> float | None:
+    """Physical memory in GB, or None where it cannot be read without extra packages."""
+    try:
+        import psutil  # type: ignore[import-not-found]
+
+        return round(psutil.virtual_memory().total / 2**30, 1)
+    except Exception:  # noqa: BLE001 - optional dependency
+        pass
+    try:
+        import ctypes
+
+        class _Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong),
+                        ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                        ("page_total", ctypes.c_ulonglong), ("page_avail", ctypes.c_ulonglong),
+                        ("virtual_total", ctypes.c_ulonglong), ("virtual_avail", ctypes.c_ulonglong),
+                        ("extended", ctypes.c_ulonglong)]
+
+        status = _Status()
+        status.length = ctypes.sizeof(_Status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+            return round(status.total / 2**30, 1)
+    except Exception:  # noqa: BLE001 - not Windows, or the call failed
+        pass
+    try:
+        import os
+
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _draw_sample(source: Path, n: int, seed: int, target: Path) -> dict:
+    """Copy ``n`` scenarios chosen at random (with ``seed``) from ``source`` to ``target``.
+
+    Files starting with "_" are not scenarios (the reference grader skips them too). Asking
+    for more than there are takes them all. The chosen files are copied, not linked, so the
+    sample stays gradeable with ``evals/reference_eval.py --scenarios <target>``.
+    """
+    import random
+    import shutil
+
+    pool = sorted(path for path in source.glob("*.json") if not path.name.startswith("_"))
+    if not pool:
+        raise SystemExit(f"--sample: no scenario files in {source}")
+    chosen = sorted(random.Random(seed).sample(pool, min(n, len(pool))))
+    target.mkdir(parents=True, exist_ok=True)
+    for path in chosen:
+        shutil.copy2(path, target / path.name)
+    return {"source": str(source), "requested": n, "seed": seed, "pool_size": len(pool),
+            "chosen": [path.stem for path in chosen]}
 
 
 def main(argv=None) -> int:
@@ -261,7 +297,14 @@ def main(argv=None) -> int:
     parser.add_argument("--workers", type=int, default=1,
                         help="scenarios run concurrently per arm, each with its own commerce "
                              "server (default 1: one after another)")
+    parser.add_argument("--sample", type=int, default=None,
+                        help="run N scenarios drawn at random from --scenarios; the chosen "
+                             "files are copied to <out>/sample_scenarios for grading")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="random seed for --sample, so a sample can be drawn again")
     args = parser.parse_args(argv)
+    if args.sample is not None and args.sample <= 0:
+        parser.error("--sample must be a positive number")
     if args.config:
         args.configs = [args.config]
     # BTC form: `--out trace.jsonl`. The trace lands at that path; the manifest, memory
@@ -280,6 +323,10 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     if (out / "run.json").exists():
         parser.error(f"Output already contains run.json: {out}; choose a new directory")
+    sample = None
+    if args.sample is not None:
+        sample = _draw_sample(Path(args.scenarios), args.sample, args.seed, out / "sample_scenarios")
+        args.scenarios = str(out / "sample_scenarios")
     manifest = {
         "run_id": args.run_id, "run_nonce": _RUN_NONCE,
         "scenarios": str(args.scenarios), "model": args.model,
@@ -298,16 +345,14 @@ def main(argv=None) -> int:
             "Call brief timing measures separate brief construction, not full identity-to-UI latency.",
         ],
     }
-    # Declared before the try so a precondition failure still reports a semantic block,
-    # rather than crashing while assembling the manifest that explains it.
-    semantic = SemanticReport(required=semantic_required())
+    if sample is not None:
+        # Which scenarios a sampled run used, so the same draw can be graded and repeated.
+        manifest["sample"] = sample
+    if args.workers > 1:
+        manifest["limitations"].append(
+            f"Latency measured with {args.workers} concurrent sessions; BTC M1 is one. Report "
+            "latency from a --workers 1 run (scripts/eval/latency_report.py).")
     try:
-        # Before the first turn: the code is the code, and the gateway authenticates.
-        # Both are checked by building them, because the switch being set is exactly
-        # what the run that measured nothing already had.
-        manifest["conditions"].update(provenance())
-        semantic = preflight(lambda: _probe_services(args),
-                             arms=list(args.configs))
         manifest["runs"] = asyncio.run(run_both(args))
         errors = []
         for name, info in manifest["runs"].items():
@@ -319,32 +364,8 @@ def main(argv=None) -> int:
         if errors:
             raise ValueError("; ".join(errors))
         manifest["status"] = "completed"
-    except SemanticPreconditionError as error:
-        # Distinct from a crash: the turns never ran, and the reason is a precondition
-        # this run could not honour rather than a failure inside it.
-        manifest["status"] = PRECONDITION_FAILED
-        manifest["error"] = str(error)
     except Exception as error:
         manifest["error"] = f"{type(error).__name__}: {error}"
-    manifest["conditions"]["semantic_memory"].update(
-        postflight(_RUNNER_STORES, semantic).as_dict())
-    manifest["conditions"]["semantic_memory"]["freshness_failures"] = _FRESHNESS[:20]
-    # Per call, so a reader can follow one memory id across the supersedes rather than
-    # taking the end state on trust: an update and a delete-and-add end identically.
-    manifest["conditions"]["semantic_memory"]["ref_timeline"] = _SEMANTIC_REFS[:40]
-    if _FRESHNESS and manifest["status"] == "completed":
-        # A call that was supposed to remember ran before its memory existed. The trace
-        # still diagnoses, but its carry-over cannot be read as the agent's doing.
-        manifest["status"] = INCOMPLETE
-    manifest["status"] = verdict(semantic, manifest["status"])
-    if manifest["status"] != "completed":
-        # Semantic verdicts can downgrade an otherwise clean export after postflight;
-        # preserve an underlying failure when present, otherwise explain the downgrade.
-        manifest.setdefault(
-            "error",
-            f"Run status: {manifest['status']}; see conditions.semantic_memory "
-            "and validation_errors for diagnostics.",
-        )
     (out / "run.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     if manifest["status"] != "completed":

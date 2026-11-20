@@ -7,19 +7,31 @@
 # api_key is the environment variable NAME, never the secret value.
 # OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
+  # Main agent model: DeepSeek. OpenAI gpt-4.1-mini is the first fallback, Gemini the second.
   - model_name: fast
     litellm_params:
-      model: openai/gpt-4.1-mini
-      api_key: OPENAI_API_KEY
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
+      api_key: DEEPSEEK_API_KEY
+      temperature: 0.2
+      top_p: 0.9
       max_tokens: 2048
       timeout: 30
 
   - model_name: fast-fallback-1
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
       api_key: DEEPSEEK_API_KEY
       temperature: 0.2
       top_p: 0.9
+      max_tokens: 2048
+      timeout: 30
+
+  - model_name: fast-fallback-openai
+    litellm_params:
+      model: openai/gpt-4.1-mini
+      api_key: OPENAI_API_KEY
       max_tokens: 2048
       timeout: 30
 
@@ -32,7 +44,8 @@ model_list:
 
   - model_name: summary-fallback-1
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
       api_key: DEEPSEEK_API_KEY
       temperature: 0.2
       top_p: 0.9
@@ -50,7 +63,8 @@ model_list:
 
   - model_name: reasoning-fallback-1
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
       api_key: DEEPSEEK_API_KEY
       temperature: 0.2
       top_p: 0.9
@@ -90,7 +104,7 @@ model_list:
 router_settings:
   fallbacks:
     # Active: Gemini.
-    - fast: [fast-fallback-gemini]
+    - fast: [fast-fallback-openai, fast-fallback-gemini]
     - summary: [summary-fallback-gemini]
     - reasoning: [reasoning-fallback-gemini]
     # DeepSeek instead: comment the three lines above and uncomment these.

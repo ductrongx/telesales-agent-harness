@@ -354,7 +354,6 @@ def _empty_private_context(retrieval: dict) -> dict:
     context["profile"] = {"data": {}, "customer_ref": None, "version": None,
                           "must_not_ask": [], "stale_warnings": [], "open_questions": []}
     context["commerce"] = {"quotes_history": [], "orders": [], "journeys": []}
-    context["semantic"] = {"items": []}
     return context
 
 
@@ -516,23 +515,6 @@ async def retrieval_node(state: AgentState) -> dict:
                 branch_results["profile"] = {"status": "error",
                                               "reason": type(error).__name__}
                 errors.append(f"profile:{type(error).__name__}")
-            # Semantic recall is its own branch for the same reason the others are: it
-            # reaches a different store, over the network, and a failure there must cost
-            # the turn nothing beyond an empty list.
-            try:
-                from ecommerce_callcenter_agent.agent.memory import (
-                    recall_semantic_patch,
-                )
-                patch = recall_semantic_patch(state, memory)
-                retrieval["semantic"] = patch or {"items": []}
-                branch_results["semantic"] = {
-                    "status": "loaded" if patch else "empty",
-                    "count": len((patch or {}).get("items", []))}
-            except Exception as error:  # noqa: BLE001 - independent branch degradation
-                retrieval["semantic"] = {"items": []}
-                branch_results["semantic"] = {"status": "error",
-                                              "reason": type(error).__name__}
-                errors.append(f"semantic:{type(error).__name__}")
         elif episodic_already_loaded:
             branch_results["episodic"] = {
                 "status": "snapshot_reused", "source": "previous_snapshot",
@@ -544,7 +526,6 @@ async def retrieval_node(state: AgentState) -> dict:
         if memory is None:
             retrieval["profile"] = _empty_private_context(retrieval)["profile"]
             retrieval["commerce"] = _empty_private_context(retrieval)["commerce"]
-            retrieval["semantic"] = {"items": []}
 
     if policy_status == "error":
         errors.append(f"policy:{policy_reason or 'unknown'}")

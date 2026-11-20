@@ -169,9 +169,9 @@ Nếu tụt thì giữ mặc định `llm`, merge code với cờ tắt, và ghi
 
 ## Tiêu chí hoàn thành
 
-- [ ] Test xanh; `SUDO_PERCEIVE` mặc định không đổi hành vi.
-- [ ] Có `runs/perceive-compare/report.json` và bảng trong PR.
-- [ ] `parallel` giảm Total p95 khoảng 1 lần gọi LLM, chỉ số không tụt (hoặc có giải thích vì sao chưa bật mặc định).
+- [x] Test xanh (`test_perceive_rules` 7, `test_parallel_extraction` 12, `test_compare_perceive_modes` 4; `unittest discover` (`PYTHONUTF8=1 SUDO_MEM0_RUNTIME=0`): 2317 test, chỉ còn 4 lỗi có sẵn từ baseline (`test_no_test_leak`, `A2SharedPhoneTests...refusal_is_recorded`, `CLITests...timeout_is_distinguished`, `test_evidence_sanitation`), không lỗi mới); `SUDO_PERCEIVE` mặc định (`llm`) không đổi hành vi (có test: mặc định vẫn gọi perceive LLM một lần trước graph).
+- [ ] Có `runs/perceive-compare/report.json` và bảng trong PR. *(script `scripts/dev/compare_perceive_modes.py` đã có và test phần tổng hợp; chưa chạy với model thật)*
+- [ ] `parallel` giảm Total p95 khoảng 1 lần gọi LLM, chỉ số không tụt (hoặc có giải thích vì sao chưa bật mặc định). *(chưa đo: cần chạy eval thật với OpenAI, tài khoản đang hết credit)*
 
 ## Rủi ro
 

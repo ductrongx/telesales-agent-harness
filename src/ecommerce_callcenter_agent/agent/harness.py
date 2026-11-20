@@ -10,8 +10,10 @@ from ecommerce_callcenter_agent.agent.nodes.brief import brief_node
 from ecommerce_callcenter_agent.agent.nodes.dispatch import dispatch_node, capability_result_node
 from ecommerce_callcenter_agent.agent.nodes.identity import identity_node
 from ecommerce_callcenter_agent.agent.nodes.observe import observe_node
+from ecommerce_callcenter_agent.agent.nodes.agent import agent_node
 from ecommerce_callcenter_agent.agent.nodes.orchestrator import orchestrator_node
 from ecommerce_callcenter_agent.agent.nodes.respond import respond_node
+from ecommerce_callcenter_agent.agent.nodes.stage import stage_node
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_node
 from ecommerce_callcenter_agent.agent.nodes.tool import tool_node
 from ecommerce_callcenter_agent.agent.nodes.working import quote_node, working_node
@@ -33,8 +35,17 @@ def _after_orchestrator(state: AgentState):
     if not _active(state):
         return END
     action = state["orchestration"]["next_action"]
+    # The controller only routes: to a gate, to the host's own tool calls, or to the agent.
     return {"identity": "identity", "retrieval": "retrieval",
-            "tools": "dispatch", "respond": "respond"}.get(action, END)
+            "tools": "dispatch", "agent": "agent"}.get(action, END)
+
+
+def _after_agent(state: AgentState):
+    """The model step ends in tool calls or the final answer; nothing else."""
+    if not _active(state):
+        return END
+    return {"tools": "dispatch", "respond": "respond"}.get(
+        state["orchestration"]["next_action"], END)
 
 
 def _after_dispatch(state: AgentState):
@@ -74,17 +85,20 @@ def _guarded_node(name: str, node):
 
 def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph = StateGraph(AgentState, context_schema=LLMContext)
-    for name, node in (("orchestrator", orchestrator_node),
+    for name, node in (("orchestrator", orchestrator_node), ("agent", agent_node),
                        ("identity", identity_node), ("retrieval", retrieval_node),
                        ("dispatch", dispatch_node),
                        ("capability_result", capability_result_node),
                        ("tool", tool_node), ("observe", observe_node), ("respond", respond_node),
                        ("working", working_node), ("quote", quote_node),
+                       ("stage", stage_node),
                        ("brief", brief_node)):
         graph.add_node(name, _guarded_node(name, node))
     graph.add_conditional_edges(START, _next_node("working"))
-    graph.add_conditional_edges("working", _next_node("orchestrator"))
+    graph.add_conditional_edges("working", _next_node("stage"))
+    graph.add_conditional_edges("stage", _next_node("orchestrator"))
     graph.add_conditional_edges("orchestrator", _after_orchestrator)
+    graph.add_conditional_edges("agent", _after_agent)
     graph.add_conditional_edges("dispatch", _after_dispatch)
     graph.add_edge("identity", "capability_result")
     # Compact what retrieval just loaded before the orchestrator can ask for a prompt.

@@ -19,7 +19,7 @@ word, and which one is read first decides the answer.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ecommerce_callcenter_agent.memory.polarity import normalise
@@ -27,6 +27,16 @@ from ecommerce_callcenter_agent.memory.polarity import normalise
 SKILL_ID = "order-completion"
 CREATE = "create"
 MODIFY = "modify"
+#: The workflow of every skill that is not an order procedure: the whole Steps / Do not /
+#: Stop when document, with nothing to choose between inside it.
+DOMAIN = "domain"
+
+#: When several skills apply, the first of these wins (design 18.5.7). Safety before sales,
+#: wrong prices before closing, an action with a write tool before advice.
+STAGE_SKILL_ORDER = (
+    "handoff", "price-change", "order-completion", "after-sales-support", "callback-scheduling",
+    "objection-handling", "returning-opening", "needs-discovery", "product-advice",
+)
 
 #: Asking where an order has got to. Checked first: it mentions an order and nothing
 #: else about it, and reading it as a change request would start a procedure the
@@ -159,3 +169,47 @@ def select(state: dict, *, mode: str = "shadow",
         signals.append("product_mentioned")
         return decide(None, "product_mentioned_without_a_decision")
     return decide(None, "no_order_intent")
+
+
+def select_for_stage(state: dict, *, mode: str = "shadow",
+                     versions: dict[str, str] | None = None) -> Selection:
+    """At most one skill for this turn, from the stage, its flags and the customer's words.
+
+    Deterministic and first-match: the order of ``STAGE_SKILL_ORDER`` is the contract, so
+    the same state always names the same skill. The order procedures keep their own
+    selector (create or modify); every other skill is a ``domain`` document.
+    """
+    from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
+
+    versions = versions or {}
+    stage = state.get("stage") or "S1"
+    flags = set(state.get("stage_flags") or [])
+    turn = classify_turn(state)
+    verdict = (turn.get("handoff") or {}).get("verdict")
+    base = select(state, mode=mode, skill_version=versions.get(SKILL_ID))
+    wanted = {
+        "handoff": verdict == "required" or (verdict == "allowed" and stage == "H1"),
+        "price-change": "gia_km_doi" in flags,
+        "order-completion": base.workflow is not None,
+        "after-sales-support": stage == "H1",
+        "callback-scheduling": (stage == "S4" and bool(flags & {"hoi_nguoi_nha", "can_nhac"}))
+        or bool(turn.get("callback_intent")),
+        "objection-handling": bool(flags & {"phan_doi_gia", "doi_thu"}),
+        "returning-opening": stage == "S1" and "khach_quay_lai" in flags,
+        "needs-discovery": stage == "S2",
+        "product-advice": stage == "S3",
+    }
+    identity_status = (state.get("identity") or {}).get("status")
+    for skill_id in STAGE_SKILL_ORDER:
+        if not wanted[skill_id]:
+            continue
+        reason = f"stage:{stage}:{skill_id}"
+        if skill_id == SKILL_ID:
+            return replace(base, selection_reason=reason)
+        return Selection(
+            skill_id=skill_id, workflow=DOMAIN, selection_reason=reason, selection_mode=mode,
+            should_inject=False, matched_signals=tuple(sorted(flags)),
+            identity_status=identity_status, skill_version=versions.get(skill_id))
+    return Selection(skill_id=None, workflow=None, selection_reason=f"stage:{stage}:none",
+                     selection_mode=mode, matched_signals=tuple(sorted(flags)),
+                     identity_status=identity_status)

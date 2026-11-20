@@ -78,7 +78,7 @@ class OrderConversation:
 
 
 class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
-    @patch("ecommerce_callcenter_agent.agent.nodes.orchestrator.uuid4")
+    @patch("ecommerce_callcenter_agent.agent.nodes.agent.uuid4")
     async def test_final_turn_creates_one_order_with_distinct_same_sku_unit_prices(self, host_ids):
         host_ids.side_effect = (
             SimpleNamespace(hex=f"ab123456789012cd{index:016x}") for index in count(1)

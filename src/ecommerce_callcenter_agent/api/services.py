@@ -60,10 +60,13 @@ async def open_services(settings: Settings):
 
             store = resources.enter_context(SqliteMemoryStore(settings.memory_db))
             store.migrate()
-            memory = MemoryServices.with_mem0(store)
+            memory = MemoryServices(store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
                                improvement_service=_improvement_service(resources, settings))
+        # Memory is written in the background after each reply. Registered after the store,
+        # so on shutdown (last in, first out) the last turns finish writing before it closes.
+        resources.push_async_callback(runtime.flush_memory)
         chat = None
         if settings.chat_db is not None:
             chat_store = resources.enter_context(ChatStore(settings.chat_db))

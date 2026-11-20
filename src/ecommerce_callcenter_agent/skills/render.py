@@ -21,7 +21,7 @@ import re
 from typing import Callable
 
 from ecommerce_callcenter_agent.skills.registry import Skill
-from ecommerce_callcenter_agent.skills.selector import CREATE, MODIFY
+from ecommerce_callcenter_agent.skills.selector import CREATE, DOMAIN, MODIFY
 
 _log = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ SKILL_BUDGET_TOKENS = 320
 _SECTIONS = {
     CREATE: ("Creating an order", "Stopping conditions"),
     MODIFY: ("Changing an order", "Stopping conditions"),
+    # A domain skill is short enough to send whole: its steps, what not to do, when to stop.
+    DOMAIN: ("Steps", "Do not", "Stop when"),
 }
 
 

@@ -85,7 +85,7 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
                       call("route_identity", {"reason": "Liên hệ 0901234567"}),
                       "Đã hoàn tất kiểm tra.")
         runtime = self.runtime(model)
-        with patch("ecommerce_callcenter_agent.agent.nodes.orchestrator.uuid4", side_effect=generated):
+        with patch("ecommerce_callcenter_agent.agent.nodes.agent.uuid4", side_effect=generated):
             response = await runtime.run(request())
         self.assertEqual(response.status, "completed")
         self.assertEqual([trace["name"] for trace in response.tool_calls], ["catalog.search"])
@@ -159,11 +159,12 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
                        and not json.loads(m["content"])["ok"])
         self.assertEqual(failure["error"]["code"], "invalid_arguments")
 
-    async def test_fifth_tool_round_is_not_executed(self):
+    async def test_fourth_tool_round_is_not_executed(self):
+        # The cap is three rounds (design 18.3); a fourth call is answered, not run.
         model = Model(*[call("inventory_check", {"sku": "SKU-AP-X"}) for _ in range(5)])
         response = await self.runtime(model).run(request())
         self.assertEqual(response.stop_reason, "loop_limit")
-        self.assertEqual(len(response.tool_calls), 4)
+        self.assertEqual(len(response.tool_calls), 3)
         self.assertEqual(model.requests[-1]["tool_choice"], "none")
 
     async def test_failure_after_execution_keeps_trace_without_replaying(self):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent import streaming
 from ecommerce_callcenter_agent.agent.memory import recall_patch
 from .coordinator import ConversationCoordinator
 from .errors import ChatError
@@ -115,13 +116,25 @@ class ChatService:
                         return self.store.finish_message(
                             conversation_id, message["id"], error_code="runtime_session_unavailable")
                     self._started.add(conversation_id)
-                response = await self.runtime.run(AgentRequest(
+                agent_request = AgentRequest(
                     session_id=conversation_id, turn_id=client_message_id, message=content,
                     channel=current["channel"], call_date=current["call_date"],
                     identifiers=current["identifiers"],
                     # Typed in the chat box on every channel, a simulated hotline call
                     # included: chat spelling rules apply, not the ASR number rules.
-                    input_mode="text"))
+                    input_mode="text")
+                if streaming.enabled() and hasattr(self.runtime, "run_stream"):
+                    response = None
+                    async for event in self.runtime.run_stream(agent_request):
+                        if event["type"] == "sentence":
+                            # Already rendered for the customer, so it is exactly what the
+                            # final agent_text will contain.
+                            self.store.add_event(conversation_id, "message_delta", {
+                                "message_id": message["id"], "text": event["text"]})
+                        elif event["type"] == "final":
+                            response = event["response"]
+                else:
+                    response = await self.runtime.run(agent_request)
                 await self.coordinator.refresh(conversation_id)
                 if response.status == "completed":
                     return self.store.finish_message(

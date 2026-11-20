@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 import time
@@ -74,10 +75,40 @@ class LLMClient:
         with Path(config_path).open(encoding="utf-8") as stream:
             config = yaml.safe_load(stream)
         model_list = load_model_list(config_path)
+        # Aliases whose first deployment cannot take a JSON *schema*: DeepSeek answers
+        # ``response_format={"type": "json_schema"}`` with a 400 ("This response_format type
+        # is unavailable now"), which the router then treats as a failure and sends every
+        # extraction to the fallback provider -- silently, so runs measured as DeepSeek
+        # were a third another model.
+        self._schema_unsupported = {
+            deployment["model_name"] for deployment in model_list
+            if str(deployment["litellm_params"].get("model", "")).startswith("deepseek/")}
         self._router = Router(
             model_list=model_list,
             **available_router_settings(config.get("router_settings", {}), model_list),
         )
+    def _compatible(self, model: str, messages: list[dict[str, Any]],
+                    kwargs: dict[str, Any]) -> list[dict[str, Any]]:
+        """Downgrade a JSON-schema request to JSON mode for a provider without schemas.
+
+        The schema still reaches the model: if no message already carries it, it is added
+        as a system message. Every caller validates the JSON it gets back, as it must for
+        any provider. Returns the messages to send (``kwargs`` is updated in place).
+        """
+        response_format = kwargs.get("response_format")
+        if (model not in getattr(self, "_schema_unsupported", ()) or not isinstance(response_format, dict)
+                or response_format.get("type") != "json_schema"):
+            return messages
+        kwargs["response_format"] = {"type": "json_object"}
+        schema = (response_format.get("json_schema") or {}).get("schema")
+        if schema is None:
+            return messages
+        text = json.dumps(schema, ensure_ascii=False)
+        if any(isinstance(m.get("content"), str) and text in m["content"] for m in messages):
+            return messages
+        return [*messages, {"role": "system",
+                            "content": "Trả về đúng một object JSON theo schema sau:\n" + text}]
+
     @traceable(
         run_type="llm",
         name="litellm-completion",
@@ -93,6 +124,7 @@ class LLMClient:
         """Call a configured model alias; kwargs override its default parameters."""
         if tools is not None:
             kwargs["tools"] = tools
+        messages = self._compatible(model, messages, kwargs)
         response = self._router.completion(
             model=model,
             messages=messages,
@@ -119,6 +151,7 @@ class LLMClient:
         """Call a configured model alias without blocking the caller's event loop."""
         if tools is not None:
             kwargs["tools"] = tools
+        messages = self._compatible(model, messages, kwargs)
 
         async def call() -> ModelResponse | CustomStreamWrapper:
             response = await self._router.acompletion(

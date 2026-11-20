@@ -108,8 +108,7 @@ def main(argv=None) -> int:
         "git_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "runtime_settings": {key: os.environ.get(key, default) for key, default in (
-            ("SUDO_SKILL_RUNTIME", "off"), ("SUDO_MEM0_RUNTIME", "0"),
-            ("SUDO_MEM0_OPTIONAL", "0"), ("SUDO_MEM0_TRANSPORT", "auto"))},
+            ("SUDO_SKILL_RUNTIME", "off"),)},
     }
     try:
         report = asyncio.run(run(args, output, manifest))

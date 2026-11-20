@@ -51,7 +51,7 @@ async def _run(turn_timeout: float = DEFAULT_CLI_TIMEOUT, memory_db: Path | None
 
                 store = resources.enter_context(SqliteMemoryStore(memory_db))
                 store.migrate()
-                memory = MemoryServices.with_mem0(store)
+                memory = MemoryServices(store)
             runtime = AgentRuntime(client, crm_client=crm, rag_client=rag, memory=memory,
                                    turn_timeout=turn_timeout)
         except KeyError as error:

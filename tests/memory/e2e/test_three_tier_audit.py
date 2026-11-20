@@ -18,6 +18,7 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from tests.settled import settled
 from ecommerce_callcenter_agent.agent.working import quote_status, working_projection
 from ecommerce_callcenter_agent.memory.models import CloseMode, EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
@@ -117,8 +118,8 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
         self.commerce = Commerce()
 
     def runtime(self, script):
-        return AgentRuntime(script, crm_client=self.commerce, memory=self.services,
-                            turn_timeout=60)
+        return settled(AgentRuntime(script, crm_client=self.commerce, memory=self.services,
+                                    turn_timeout=60))
 
     async def _call_a(self):
         """Choose the product, confirm the colour, take a quote, ask for a callback."""

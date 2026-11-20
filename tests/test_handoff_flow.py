@@ -8,6 +8,7 @@ import unittest
 import httpx
 from litellm import ModelResponse
 
+from ecommerce_callcenter_agent.agent.handoff_brief import NEXT_ACTION
 from ecommerce_callcenter_agent.agent.nodes.tool import _handoff_notice
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.app import create_app
@@ -124,11 +125,14 @@ class HandoffFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(asked.status_code, 200, asked.text)
         self.assertIn("nhân viên", asked.json()["agent_message"]["content"])
 
-        # The agent's own transfer opens the case: nobody wrote the state by hand.
+        # The transfer opens the case: nobody wrote the state by hand. A customer asking for a
+        # person is a required transfer, so the host makes it with a brief it builds itself.
         cases = (await self.http.get("/staff/handoffs")).json()["handoffs"]
         case = next(row for row in cases if row["conversation_id"] == cid)
         self.assertTrue(case["external_ticket_id"].startswith("HO-"))
-        self.assertEqual(case["brief_snapshot"]["next_action"], BRIEF["next_action"])
+        self.assertEqual(case["brief_snapshot"]["next_action"],
+                         NEXT_ACTION["khach_yeu_cau_gap_nguoi"])
+        self.assertEqual(case["brief_snapshot"]["escalation_reason"], "khach_yeu_cau_gap_nguoi")
         self.assertEqual((await self.http.get(f"/conversations/{cid}")).json()["owner_type"], "queue")
 
         waiting = await self.http.post(path, json={"client_message_id": "c2", "content": "Chị chờ nhé."})

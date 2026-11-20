@@ -1,5 +1,6 @@
 """Execution admission and existing control/tool authorization rules."""
 import asyncio
+import os
 from collections import Counter
 from dataclasses import dataclass
 
@@ -9,7 +10,35 @@ from ecommerce_callcenter_agent.tools.mcp_client import TRUSTED_ARGS
 
 
 
-MAX_TOOL_ROUNDS = 4
+MAX_TOOL_ROUNDS = 3
+#: A soft budget for one turn's tool loop, counted from the first orchestrator pass. It is
+#: separate from ``turn_timeout`` (the hard stop, 120 s in an evaluation) because a turn that
+#: has to finish within a few seconds needs to stop *planning* well before it is cut off.
+#: 9 s, up from 6.5: one model call measures ~1.5 s (p50, DeepSeek Flash), so 6.5 s left room
+#: for two rounds and turned away lookups -- and transfers -- the customer had asked for, while
+#: the tools themselves take milliseconds. 9 s fits the three rounds MAX_TOOL_ROUNDS allows.
+TURN_SOFT_BUDGET_S = float(os.environ.get("SUDO_TURN_BUDGET_S", "9"))
+#: Time the final answer needs. The baseline measured an orchestrator call at 1.34 s on
+#: average with no per-call p95 recorded, so this is a rounded-up estimate; set it from the
+#: measured p95 once there is one.
+R_FINAL_S = float(os.environ.get("SUDO_R_FINAL_S", "2.5"))
+T_READ_S = 1.5     # timeout for one read tool
+T_WRITE_S = 3.0    # timeout for one write tool
+DEADLINE_NOTE = (
+    "Đã hết thời gian tra cứu cho lượt này. Trả lời bằng dữ liệu đang có; phần chưa có thì nói "
+    "sẽ kiểm tra và báo lại. Không gọi công cụ.")
+#: Tools that finish what the customer asked for. The soft budget exists to stop *looking
+#: things up* late in a turn; it must never be the reason an agreed order is not placed.
+#: Those tools take milliseconds, so they stay available (and are not refused) after the soft
+#: budget is spent; only the hard turn deadline can still stop them.
+#: ``handoff_transfer`` is deliberately not here. A transfer the playbook requires is made by
+#: the host and is exempt by its origin; offered to the model when time is short it became an
+#: escape hatch (an eval showed more over-escalation, on exactly the slow turns).
+BUDGET_EXEMPT_TOOLS = frozenset({"order_create", "order_update", "schedule_callback"})
+DEADLINE_WRITE_NOTE = (
+    "Đã hết thời gian tra cứu cho lượt này: không tra cứu thêm. Nếu khách đã đồng ý rõ một việc "
+    "(lên đơn, sửa đơn, hẹn gọi lại) và đủ thông tin thì gọi công cụ đó ngay; nếu không, "
+    "trả lời bằng dữ liệu đang có và nói sẽ kiểm tra rồi báo lại. Không chuyển máy chỉ vì hết giờ.")
 CONTROL_ROUTES = {
     "route_identity": "identity",
     "select_customer": "identity",
@@ -213,6 +242,23 @@ def _check_against_order_quotes(state, submitted: Counter, quantity: int, observ
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
     return (context is not None and state["owner"] == "agent" and
             (context.owner_guard is None or context.owner_guard()))
+
+
+def budget_left(orchestration: dict, now: float) -> float:
+    """Seconds left of the soft budget; the whole budget before the first pass has started it."""
+    started = orchestration.get("budget_started_at")
+    return TURN_SOFT_BUDGET_S if started is None else TURN_SOFT_BUDGET_S - (now - started)
+
+
+def may_start_round(orchestration: dict, now: float) -> bool:
+    """Is there time for another tool round and the answer that follows it?"""
+    return budget_left(orchestration, now) >= R_FINAL_S + T_READ_S
+
+
+def may_start_tool(name: str, orchestration: dict, now: float, write_tools) -> bool:
+    """Is there time to run this tool and still answer?"""
+    need = (T_WRITE_S if name in write_tools else T_READ_S) + R_FINAL_S
+    return budget_left(orchestration, now) >= need
 
 
 def remaining_time(context: LLMContext) -> float | None:

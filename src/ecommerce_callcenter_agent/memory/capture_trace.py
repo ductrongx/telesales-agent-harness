@@ -166,5 +166,4 @@ def trace_outcomes(state: dict, result) -> None:
     record("outcomes", turn_id=state.get("turn_id"), outcomes=rows,
            events=[{"appended": bool(event.appended),
                     "reason": getattr(event, "reason_code", None)}
-                   for event in result.events],
-           queued=list(result.queued_semantic))
+                   for event in result.events])
