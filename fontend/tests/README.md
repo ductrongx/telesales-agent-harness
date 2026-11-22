@@ -47,7 +47,7 @@ store.settle_handoff(h['id'], status='queued', external_ticket_id='HO-TEST-01')
 | `harness.cjs` | DOM tối giản + ghi lại mọi request để chạy `assets/app.js` trong Node |
 | `fixtures.cjs` | Máy chủ giả lập theo đúng hợp đồng `/openapi.json` (conversation, message, staff_context, handoff, audio, proposal) |
 | `ui.test.cjs` | 42 kiểm thử giao diện: điều hướng, dữ liệu, 3 tab ngữ cảnh, nhận phiên, trả lời, audio, C.5, playground, trang khách |
-| `contract.test.cjs` | 17 kiểm thử hợp đồng: query lọc phía máy chủ, phân trang `before_id`, cursor `after_sequence`, body đúng schema, không gọi endpoint lạ hoặc đã deprecated |
+| `contract.test.cjs` | 20 kiểm thử hợp đồng: query lọc phía máy chủ, phân trang `before_id`, cursor `after_sequence`, body đúng schema, định danh số điện thoại vào khoá `phone`, tên sự kiện SSE thật, không gọi endpoint lạ hoặc đã deprecated |
 | `states.test.cjs` | 23 kiểm thử trạng thái: loading, rỗng, lỗi có mã, mất kết nối, chống gửi trùng, retry cùng `client_message_id`, xung đột 409, SSE, deep-link, màn hình hẹp |
 | `demo.test.cjs` | 10 kiểm thử Demo Mode: hiển thị đúng và **không phát sinh request mạng nào** |
 | `live.test.cjs` | 15–19 kiểm thử với FastAPI thật (tuỳ biến môi trường) |
