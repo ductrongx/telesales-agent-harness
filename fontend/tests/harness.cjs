@@ -25,7 +25,7 @@ function el(tag = 'div') {
 
 /** Khởi tạo một phiên bản ứng dụng cô lập. */
 function createApp(options = {}) {
-  const opts = Object.assign({ search: '', pathname: '/workspace', settings: {}, loadDemo: false }, options);
+  const opts = Object.assign({ search: '', pathname: '/workspace', settings: {}, loadDemo: false, protocol: 'http:', origin: 'http://localhost:5173' }, options);
   const handlers = { doc: {}, win: {}, root: {} };
   const cache = {};
   const calls = [];
@@ -33,7 +33,7 @@ function createApp(options = {}) {
   const sandbox = {};
 
   sandbox.location = {
-    protocol: 'http:', origin: 'http://localhost:5173', pathname: opts.pathname,
+    protocol: opts.protocol, origin: opts.origin, pathname: opts.pathname,
     hash: '', search: opts.search, replace(u) { sandbox.location.pathname = u; }
   };
   sandbox.history = {

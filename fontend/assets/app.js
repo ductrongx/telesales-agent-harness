@@ -63,7 +63,7 @@ if(demoMode)settings.staffId='reviewer';
 const pg={message:'',channel:'chat',identity:'unresolved',memory:true,handoff:true,goal:'consultation',context:'{}',tab:'result',inspectorTab:'json',last:null,history:[],mode:'preview',busy:false,callDate:new Date().toISOString().slice(0,10),identifier:'',allowWrites:false};
 const source={status:'idle',conversations:[],handoffs:[],lastError:null,lastChecked:null,
   hasMore:false,loadingMore:false,queueStatus:'queued',queueLoading:false,queueError:null,handoffDetail:null};
-let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',chatTab='conversation',settingsDirty=false;
+let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',settingsDirty=false;
 /* ═══════════════ TẦNG DỮ LIỆU · nối thẳng FastAPI của dự án ═══════════════
    Hợp đồng lấy từ mã nguồn:
      api/chat.py           · /conversations, /staff/*          (13 trường public)
@@ -112,7 +112,12 @@ function errText(code,status){
   if(status>=500)return 'Máy chủ gặp lỗi khi xử lý yêu cầu.';
   return 'Yêu cầu không thực hiện được.';
 }
-function apiBaseUrl(){return String(settings.apiBase||'').replace(/\/+$/,'')}
+/* Trang do FastAPI phục vụ thì API nằm cùng origin: không cần nhập gì trong Cài đặt.
+   Mở bằng file:// hoặc một static server khác thì phải nhập địa chỉ backend. */
+function apiBaseUrl(){const saved=String(settings.apiBase||'').trim().replace(/\/+$/,'');
+  if(saved)return saved;
+  return /^https?:$/.test(location.protocol)?location.origin:''}
+function apiBaseIsSameOrigin(){return !String(settings.apiBase||'').trim()&&!!apiBaseUrl()}
 async function api(path,opts){
   opts=opts||{};
   if(demoMode)return window.SudoDemoApi(path,opts);
@@ -175,7 +180,7 @@ function convBadge(c){
   return '<span class="tag">Trợ lý AI</span>';
 }
 /* Chi tiết một phiên: hội thoại + staff_context, tải theo yêu cầu */
-const conv={id:null,data:null,messages:[],context:null,loading:false,error:null,sending:false,draft:'',notes:{},closeConfirm:false};
+const conv={id:null,data:null,messages:[],context:null,loading:false,error:null,sending:false,draft:'',closeConfirm:false};
 const audio={file:null,running:false,error:null,result:null,tab:'transcript',channel:'hotline',date:todayISO(),recId:''};
 const cx={convId:null,data:null,messages:[],draft:'',pending:null,loading:false,error:null,starting:false,
   channel:'web_chat',identifier:'',callDate:todayISO()};
@@ -431,13 +436,11 @@ function renderWorkspace(){
         ${c&&['queued','unknown'].includes(c.handoff_status)&&c.handoff_id?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(c.handoff_id)}" data-cid="${esc(c.id)}">${ic('check',14)} Nhận phiên</button>`:''}
         ${c&&c.status==='active'?`<button class="btn btn-sm" data-app-action="close-conv" ${conv.closeConfirm?'':'disabled'} title="Tích xác nhận bên cột ngữ cảnh trước">${ic('check',14)} Kết thúc</button>`:''}
         <button class="iconbtn" title="Làm mới" data-action="refresh">${ic('reset')}</button></div></div>
-      <div class="chattabs"><button class="${chatTab==='conversation'?'active':''}" data-chat-tab="conversation">Hội thoại</button>
-        <button class="${chatTab==='notes'?'active':''}" data-chat-tab="notes">Ghi chú nội bộ</button></div>
       <div class="ws-body" id="conversation-body">${conversationBody()}</div>
       <div class="composer">
-        <textarea id="staff-input" placeholder="${canSend||chatTab==='notes'?(chatTab==='notes'?'Ghi chú riêng của bạn...':'Nhập tin nhắn gửi khách...'):'Chưa thể gửi trong trạng thái hiện tại'}" ${(!canSend&&chatTab!=='notes')?'disabled':''} aria-label="Nội dung trả lời">${esc(conv.draft)}</textarea>
+        <textarea id="staff-input" placeholder="${canSend?'Nhập tin nhắn gửi khách...':'Chưa thể gửi trong trạng thái hiện tại'}" ${!canSend?'disabled':''} aria-label="Nội dung trả lời">${esc(conv.draft)}</textarea>
         <div class="composerfoot"><span class="tiny muted">${esc(gate)}</span>
-          <button class="btn btn-primary btn-sm" data-app-action="${chatTab==='notes'?'note-add':'staff-send'}" ${(!canSend&&chatTab!=='notes')||conv.sending?'disabled':''}>${ic('arrow')} ${chatTab==='notes'?'Lưu ghi chú':(conv.sending?'Đang gửi…':'Gửi trả lời')}</button></div></div></div>
+          <button class="btn btn-primary btn-sm" data-app-action="staff-send" ${!canSend||conv.sending?'disabled':''}>${ic('arrow')} ${conv.sending?'Đang gửi…':'Gửi trả lời'}</button></div></div></div>
     <div class="splitter" data-split="ws-right" title="Kéo thay đổi chiều rộng"></div>
     <div class="ws-card"><div class="ws-head"><div><span class="ws-title">Ngữ cảnh khách hàng</span>
       <div class="tiny muted">staff_context của phiên đang chọn</div></div>${ic('panel')}</div>
@@ -466,11 +469,6 @@ function conversationList(){
      <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`}).join('');
 }
 function conversationBody(){
- if(chatTab==='notes'){
-   const list=(conv.notes[conv.id]||[]);
-   return `<div class="panel-body stack">${inlineNotice('Ghi chú chỉ lưu trên máy bạn — backend chưa có nơi lưu ghi chú nội bộ.','warning')}
-     ${list.length?list.map(n=>`<div class="list-row"><div><strong>${esc(settings.staffId||'Bạn')}</strong><small style="display:block">${esc(n.at)}</small><div style="margin-top:6px">${esc(n.text)}</div></div></div>`).join(''):empty('file','Chưa có ghi chú','Nhập ở ô soạn và chọn thẻ Ghi chú nội bộ.')}</div>`;
- }
  if(!activeConversation)return `<div class="chat-welcome"><div class="chat-welcome-inner"><div class="orb">${ic('message',26)}</div>
    <h2>Chọn một cuộc hội thoại</h2><p>Nội dung, trạng thái tiếp nhận và ngữ cảnh khách được đọc trực tiếp từ máy chủ. Không có tin nhắn mô phỏng trong màn hình vận hành.</p>
    <button class="btn" data-nav="/workspace/queue">${ic('queue')} Xem hàng đợi bàn giao</button></div></div>`;
@@ -650,8 +648,8 @@ function renderSettings(){
     <div class="panel"><div class="panel-head"><h2>Kết nối nghiệp vụ</h2>${ic('link')}</div>
       <div class="panel-body stack">
         <div class="field"><label for="api-url">Địa chỉ API</label>
-          <input class="input" id="api-url" value="${esc(settings.apiBase)}" placeholder="http://127.0.0.1:8000" spellcheck="false" />
-          <small>Backend FastAPI của hệ thống. Nếu khác origin, máy chủ phải bật API_CORS_ORIGINS.</small></div>
+          <input class="input" id="api-url" value="${esc(settings.apiBase)}" placeholder="để trống = cùng origin với trang này" spellcheck="false" />
+          <small>${apiBaseIsSameOrigin()?'Đang dùng cùng origin: <b>'+esc(apiBaseUrl())+'</b> — trang này do chính FastAPI phục vụ, không cần nhập gì.':'Backend FastAPI của hệ thống. Khác origin thì máy chủ phải bật API_CORS_ORIGINS.'}</small></div>
         <div class="field"><label for="staff-id">Mã nhân viên</label>
           <input class="input" id="staff-id" value="${esc(settings.staffId||'')}" placeholder="vd: sale-01" spellcheck="false" />
           <small><b>Không phải đăng nhập.</b> Máy chủ chưa có xác thực; mã này chỉ dùng để nhận phiên và gửi tin, không được chứa khoảng trắng.</small></div>
@@ -1118,9 +1116,9 @@ case 'noop':break}}
 function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();root.innerHTML=renderCustomer();return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
 function syncPG(){let message=$('#pg-message');if(message)pg.message=message.value;let context=$('#pg-context');if(context)pg.context=context.value}
 function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function safeBase(){return settings.apiBase.replace(/\/+$/,'')}
+function safeBase(){return apiBaseUrl()}
 async function refreshData(silent,more){
-  if(!demoMode&&!String(settings.apiBase||'').trim()){source.status='idle';source.lastError=null;render();if(!silent)toast('Vào Cài đặt để nhập địa chỉ API.');return}
+  if(!demoMode&&!apiBaseUrl()){source.status='idle';source.lastError=null;render();if(!silent)toast('Vào Cài đặt để nhập địa chỉ API.');return}
   if(!demoMode&&!/^https?:\/\//i.test(apiBaseUrl())){if(!silent)toast('Địa chỉ API phải bắt đầu bằng http:// hoặc https://');return}
   if(more)source.loadingMore=true;else if(!silent){source.status='loading'}
   render();
@@ -1179,7 +1177,7 @@ async function runPlayground(){
   }
   pgPush(analyzeInput());
 }
-function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let chat=ev.target.closest('[data-chat-tab]');if(chat){chatTab=chat.dataset.chatTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
+function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
 root.addEventListener('click',onClick);
 root.addEventListener('input',ev=>{if(ev.target.id==='pg-message'){pg.message=ev.target.value;let n=ev.target.parentElement.querySelector('small');if(n)n.textContent=pg.message.length+' ký tự · Không nên nhập thông tin cá nhân thật.'}if(ev.target.id==='pg-context')pg.context=ev.target.value;if(ev.target.id==='ws-search'){let term=ev.target.value.toLowerCase();$('#conversation-list')?.querySelectorAll('[data-conversation]').forEach(x=>{x.style.display=x.textContent.toLowerCase().includes(term)?'':'none'})}if(ev.target.id==='audio-upload'){let f=ev.target.files?.[0];let x=$('#audio-preview');if(x)x.textContent=f?`${f.name} · ${(f.size/1048576).toFixed(2)} MiB — Chưa gửi lên server.`:'Chưa chọn tệp.'}});
 root.addEventListener('change',ev=>{let k=ev.target.dataset.pgField;if(k)pg[k]=ev.target.value;if(ev.target.dataset.setting){settings[ev.target.dataset.setting]=ev.target.value;saveSettings();applyPrefs()}});
@@ -1335,7 +1333,7 @@ let lastSync=0;
 const DATA_ROUTES=['/workspace','/workspace/queue','/workspace/calls','/workspace/channels','/workspace/contacts'];
 function maybeSync(){
   if(DATA_ROUTES.indexOf(route)<0)return;
-  if(!String(settings.apiBase||'').trim()||source.status==='loading')return;
+  if(!apiBaseUrl()||source.status==='loading')return;
   const t=Date.now();
   if(t-lastSync<15000)return;
   lastSync=t;refreshData(true);
@@ -1348,12 +1346,6 @@ root.addEventListener('click',ev=>{
   if(act==='accept'){acceptHandoff(el.dataset.handoff,el.dataset.cid);return}
   if(act==='open-conv'){const id=el.dataset.cid;if(id){go('/workspace');openConversation(id)}return}
   if(act==='staff-send'){sendStaffMessage();return}
-  if(act==='note-add'){
-    const box=$('#staff-input'),text=(box&&box.value||'').trim();
-    if(!text||!conv.id)return;
-    (conv.notes[conv.id]=conv.notes[conv.id]||[]).push({text,at:new Date().toLocaleTimeString('vi-VN')});
-    conv.draft='';render();return;
-  }
   if(act==='close-conv'){closeConversation();return}
   if(act==='audio-run'){runAudio();return}
   if(act==='audio-tab'){audio.tab=val;render();return}
@@ -1405,7 +1397,7 @@ root.addEventListener('change',ev=>{
 root.addEventListener('keydown',ev=>{
   if(ev.key!=='Enter'||ev.shiftKey)return;
   if(ev.target.id==='cx-input'){ev.preventDefault();cxSend()}
-  if(ev.target.id==='staff-input'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();chatTab==='notes'?null:sendStaffMessage()}
+  if(ev.target.id==='staff-input'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();sendStaffMessage()}
 });
 function proposalDetail(sel){
   const d=sel.draft&&typeof sel.draft==='object'?sel.draft:{};
@@ -1454,5 +1446,5 @@ async function reviewProposal(decision){
 }
 
 route=getPath();render();
-if(demoMode||String(settings.apiBase||"").trim())refreshData(true);
+if(demoMode||apiBaseUrl())refreshData(true);
 })();

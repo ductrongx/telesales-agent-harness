@@ -64,11 +64,11 @@ module.exports = async function run() {
   await sleep(150);
   zalo.nav('/chat'); await sleep(150);
   zalo.change({ appChange: 'cx-channel', __value: 'zalo_oa' }); await sleep(80);
-  zalo.input({ appInput: 'cx-ident', __value: '0984726714' });
+  zalo.input({ appInput: 'cx-ident', __value: '0900000001' });
   zalo.click({ appAction: 'cx-open' }); await sleep(250);
   const zcreate = zalo.callsMatching('/conversations$').find(c => c.method === 'POST');
   s.assert('nhập số điện thoại trên kênh Zalo → gửi identifiers.phone',
-    zcreate && zcreate.body.identifiers.phone === '0984726714' && !zcreate.body.identifiers.zalo_id);
+    zcreate && zcreate.body.identifiers.phone === '0900000001' && !zcreate.body.identifiers.zalo_id);
   zalo.restore();
   const zid = createApp({ fetchImpl: makeServer() });
   await sleep(150);

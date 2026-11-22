@@ -151,11 +151,25 @@ API_MEMORY_DB=data/memory.sqlite3
 API_CHAT_DB=data/chat.sqlite3
 ```
 
-Hai terminal:
+Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
 
 ```powershell
-uv run python -m ecommerce_callcenter_agent.main      # backend, http://127.0.0.1:8000
-uv run streamlit run apps/streamlit_app.py            # giao diện, http://localhost:8501
+uv run python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
+```
+
+| Địa chỉ | Dùng cho |
+|---|---|
+| http://127.0.0.1:8000/workspace | Giao diện nhân viên (hội thoại, hàng đợi, audio, cải tiến) |
+| http://127.0.0.1:8000/chat | Giao diện khách |
+| http://127.0.0.1:8000/docs | OpenAPI |
+
+Giao diện gọi API cùng origin nên không cần `API_CORS_ORIGINS` và không cần server tĩnh riêng.
+Chi tiết trong [fontend/README.md](fontend/README.md).
+
+Giao diện Streamlit cũ vẫn chạy được, ở terminal thứ hai:
+
+```powershell
+uv run streamlit run apps/streamlit_app.py            # giao diện Streamlit, http://localhost:8501
 ```
 
 | Trang | Dùng cho |

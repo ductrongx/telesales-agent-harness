@@ -45,7 +45,7 @@ Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module
 | Khách mở phiên tư vấn | `POST /conversations` | **End-to-end** | 201, URL đổi `/chat/<uuid>`; `live.test.cjs` |
 | **Khách nhắn tin → Agent trả lời** | `POST /conversations/{id}/messages` | **End-to-end** | Lượt thật 22/11: hỏi máy lọc 25m² ⇒ agent trả “Xiaomi Smart 4 Lite, giá hôm nay 2.990.000đ, bảo hành 24 tháng, miễn phí giao hàng” (7,5 s) |
 | Perception + Commerce MCP + RAG | (trong lượt agent) | **End-to-end** | Câu trả lời chứa SKU, giá theo ngày và chính sách ⇒ đã qua `catalog_search` / `pricing_get_quote` / `policy_search` |
-| **Identity Resolver** | `GET /staff/conversations/{id}/context` | **End-to-end** | Nhập SĐT `0984726714` ⇒ `identity.status = resolved`, `customer_ref = C001` |
+| **Identity Resolver** | `GET /staff/conversations/{id}/context` | **End-to-end** | Nhập một SĐT có trong `dataset/btc/catalog/crm_seed.json` (không ghi lại số ở đây) ⇒ `identity.status = resolved`, trả đúng `customer_ref` |
 | **Working / Profile / Episodic Memory** | như trên | **End-to-end** | `memory.status = available`; facts `room_area_m2=20`, `budget_vnd=4.000.000`, `product_advised=SKU-XM-4L`; `must_not_ask` 3 mục; 1 episode; 1 giá đã báo 2.990.000 ₫ — UI hiển thị đúng nhãn và cảnh báo “không phải giá hiện hành” |
 | **AI tự tạo Handoff** | `handoff_transfer` → `GET /staff/handoffs` | **End-to-end** | Khách xin gặp nhân viên ⇒ ticket `HO-7c2739840a63`, `owner_type=queue`, trang khách hiện “Chờ tiếp nhận”, hàng đợi hiện case |
 | Đọc Handoff Brief | `GET /staff/handoffs/{id}` | **End-to-end** | Brief thật (`escalation_reason`, `conversation_summary`, `open_questions`, `next_action`, `price_quoted_vnd`) hiển thị đúng nhãn, không lộ JSON thô |
@@ -68,6 +68,26 @@ Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module
 | Playground · xem trước | — (không gọi mạng) | API integration | `ui.test.cjs`: không phát sinh request |
 | Playground · chạy thật | `POST /conversations` + `/messages` | BLOCKED_BY_CONFIG | Khoá sau công tắc “Cho phép ghi”; không chạy trong kiểm thử để giới hạn chi phí |
 | Demo Mode `?demo=1` | — | MOCK_ONLY | `demo.test.cjs`: 0 request mạng |
+
+## 3b. Phục vụ UI cùng origin với API
+
+FastAPI phục vụ luôn giao diện: `mount_ui` trong `api/app.py` gắn `/assets` (StaticFiles) và trả
+`fontend/index.html` cho `/`, `/chat`, `/chat/{path}`, `/workspace`, `/workspace/{path}`. Không có
+endpoint nghiệp vụ nào được thêm và `/openapi.json` vẫn đúng 18 path / 20 operation; các route UI
+đặt `include_in_schema=False`.
+
+| Đã kiểm chứng | Bằng chứng |
+|---|---|
+| Một lệnh, một cổng | `python -m ecommerce_callcenter_agent.main` ⇒ `/workspace`, `/chat`, `/docs`, `/conversations` cùng trên cổng 8000 |
+| Deep-link và tải lại trang | Chrome headless mở `/workspace/queue` ⇒ tiêu đề “Hàng đợi bàn giao”, nav đúng mục, asset nạp từ `/assets/` |
+| Không cần cấu hình địa chỉ API | Cài đặt hiện “Đang dùng cùng origin”, danh sách phiên tải được mà không nhập gì, không cần `API_CORS_ORIGINS` |
+| Asset không tồn tại không trả HTML | `/workspace/assets/styles.css`, `/chat/x/app.js`, `/favicon.ico` ⇒ 404 JSON |
+| SSE không đổi | Đóng phiên từ tiến trình khác ⇒ stream trả `event: conversation.closed` |
+| Demo Mode không đổi | `/workspace?demo=1` render dữ liệu mẫu, không gọi backend |
+| Hợp đồng API không đổi | `tests/test_api_ui.py` khoá số operation = 20 và kiểm tra route nghiệp vụ vẫn ưu tiên |
+
+Bố cục asset trong `index.html` phải dùng đường dẫn từ gốc (`/assets/...`) vì cùng một tệp phục vụ
+mọi độ sâu route; bản mở bằng `file://` vẫn dùng đường dẫn tương đối.
 
 ## 4. Lỗi frontend phát hiện và đã sửa
 
