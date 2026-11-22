@@ -65,11 +65,23 @@ const CONTEXT = {
     }
   }
 };
+/* Đúng hình dạng AudioResponse đã nhận từ backend thật có diarization bật:
+   segments mang speaker_id của sherpa-onnx, Entity đủ trường của agent/contracts.py */
 const AUDIO = {
-  recording_id: 'audio-1', status: 'completed', text: 'dạ em nghe ạ', normalized_text: 'Dạ em nghe ạ',
-  perception: { intent: 'hoi_gia', entities: [{ name: 'room_area_m2', value: 25 }], uncertainties: ['Chưa rõ ngân sách'] },
-  segments: [],
-  turns: [{ turn_id: 't1', start: 0, end: 2, speaker_id: 'spk_0', role: 'unknown', text: 'dạ em nghe ạ', normalized_text: 'Dạ em nghe ạ', perception: { intent: 'x', entities: [], uncertainties: [] } }],
+  recording_id: 'audio-1', status: 'completed',
+  text: 'dạ em nghe ạ máy này hai triệu chín không ạ', normalized_text: 'Dạ em nghe ạ. Máy này 2.900.000đ không ạ?',
+  perception: { intent: 'hoi_gia', uncertainties: ['Chưa rõ ngân sách'], entities: [
+    { name: 'room_area_m2', value: 25, source_turn_id: 't1', source_text: 'phòng hai mươi lăm mét', polarity: 'assert' },
+    { name: 'mau_sac', value: 'trắng', source_turn_id: 't2', source_text: 'màu trắng thì thôi em', polarity: 'retract' }
+  ] },
+  segments: [
+    { start: 0, end: 2, speaker_id: 'speaker_0', role: 'unknown' },
+    { start: 2.3, end: 5.1, speaker_id: 'speaker_1', role: 'unknown' }
+  ],
+  turns: [
+    { turn_id: 't1', start: 0, end: 2, speaker_id: 'speaker_0', role: 'unknown', text: 'dạ em nghe ạ', normalized_text: 'Dạ em nghe ạ', perception: { intent: 'x', entities: [], uncertainties: [] } },
+    { turn_id: 't2', start: 2.3, end: 5.1, speaker_id: 'speaker_1', role: 'unknown', text: 'máy này hai triệu chín không ạ', normalized_text: 'Máy này 2.900.000đ không ạ?', perception: { intent: 'hoi_gia', entities: [], uncertainties: [] } }
+  ],
   asr: { model: 'small', language: 'vi', duration_seconds: 12.5, sample_rate: 16000 },
   timing: { decode_seconds: 0.4, asr_seconds: 2.2, diarization_seconds: 1.1, alignment_seconds: 0.2, preparation_extraction_seconds: 3.1, total_seconds: 7 }
 };
