@@ -24,7 +24,7 @@ module.exports = async function run() {
   app.click({ contextTab: 'handoff' }); await sleep(40);
   s.check('quay lại tab bàn giao', app, ['Handoff Brief']);
 
-  /* 9–11 · Nhận phiên → trả lời → ghi chú */
+  /* 9–11 · Nhận phiên → trả lời */
   app.click({ appAction: 'accept', handoff: 'h-1', cid: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(250);
   s.assert('POST accept handoff', app.called('POST', '/staff/handoffs/h-1/accept'));
   s.check('sau khi nhận · chuyển về màn hội thoại', app, ['Ngữ cảnh khách hàng', 'Nhân viên xử lý']);
@@ -32,9 +32,7 @@ module.exports = async function run() {
   app.click({ appAction: 'staff-send' }); await sleep(250);
   s.assert('POST tin nhắn nhân viên', app.called('POST', '/staff/conversations/.*/messages'));
   s.check('tin nhân viên hiển thị', app, ['Em xác nhận bảo hành 24 tháng']);
-  app.click({ chatTab: 'notes' }); await sleep(40);
-  s.check('ghi chú nội bộ · nói rõ chỉ lưu cục bộ', app, ['Ghi chú chỉ lưu trên máy bạn']);
-  app.click({ chatTab: 'conversation' }); await sleep(40);
+  s.check('không hiển thị ghi chú nội bộ', app, ['Gửi trả lời'], ['Ghi chú nội bộ', 'Lưu ghi chú']);
 
   /* 12–13 · Kết thúc phiên cần xác nhận */
   app.change({ appChange: 'close-confirm', __checked: true }); await sleep(40);

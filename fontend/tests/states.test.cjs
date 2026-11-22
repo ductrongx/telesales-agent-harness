@@ -14,12 +14,22 @@ const erroring = (code, status) => async () => ({ ok: false, status, json: async
 module.exports = async function run() {
   const s = suite('Trạng thái & đồng bộ');
 
-  /* 1 · Chưa cấu hình API */
-  const blank = createApp({ fetchImpl: makeServer(), settings: { apiBase: '' } });
+  /* 1 · Mở bằng file:// và chưa cấu hình API */
+  const blank = createApp({ fetchImpl: makeServer(), settings: { apiBase: '' }, protocol: 'file:', origin: 'null' });
   await sleep(120);
   s.check('chưa cấu hình API · trạng thái rỗng, không dữ liệu giả', blank, ['Chưa kết nối dữ liệu'], ['Nguyễn A']);
   s.assert('không gọi mạng khi thiếu địa chỉ API', blank.calls.length === 0);
   blank.restore();
+
+  /* 1b · Trang do FastAPI phục vụ: API cùng origin, không cần cấu hình */
+  const same = createApp({ fetchImpl: makeServer(), settings: { apiBase: '' }, origin: 'http://127.0.0.1:8000' });
+  await sleep(200);
+  s.assert('để trống địa chỉ API ⇒ gọi cùng origin',
+    same.calls.length > 0 && same.calls.every(c => c.url.startsWith('http://127.0.0.1:8000/')));
+  s.check('cùng origin · tải được dữ liệu thật', same, ['Chờ tiếp nhận']);
+  same.nav('/workspace/settings'); await sleep(120);
+  s.check('cài đặt nói rõ đang dùng cùng origin', same, ['Đang dùng cùng origin']);
+  same.restore();
 
   /* 2 · Danh sách rỗng */
   const none = createApp({ fetchImpl: empty() });

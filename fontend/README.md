@@ -10,41 +10,60 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 - **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu RAG, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
 - **Đã nối một phần với FastAPI:** mã frontend gọi các endpoint hội thoại, bàn giao, audio và đề xuất cải tiến. FastAPI và Agent Harness đã có mã nguồn trong repo; việc có mã tích hợp không có nghĩa là toàn bộ luồng đã được kiểm thử đầu-cuối.
 - **Chưa hoàn thiện:** xác thực và phân quyền thực sự; tổng đài / thoại thời gian thực; API xuất bản tài liệu RAG, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
-- **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách trong CRM (`C001`) và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
+- **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách có hồ sơ trong CRM và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
+- **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
 - **Audio đã chạy trọn pipeline (2026-11-22):** cài `sherpa-onnx==1.13.8` và chạy `scripts/download_diarization_models.py` là đủ — một bản ghi 61 giây hai người nói đi qua Upload → ASR (`small`, `vi`) → Diarization → Alignment → Perception → 200 `completed` trong 50,3 giây, UI hiện số người nói, 17 lượt kèm `speaker_id` và bảng thời gian. Cách bật và hai chỗ chặn gặp phải: [INTEGRATION_REPORT.md §5b](INTEGRATION_REPORT.md).
-- **Giới hạn còn lại:** độ chính xác ASR/Perception trên tiếng Việt **chưa kiểm chứng** (bản ghi kiểm thử là TTS giọng tiếng Anh, transcript sai nặng nên không trích được dữ kiện); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; ghi chú nội bộ, phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint; **chưa có xác thực nên chưa sẵn sàng production**.
+- **Giới hạn còn lại:** độ chính xác ASR/Perception trên tiếng Việt **chưa kiểm chứng** (bản ghi kiểm thử là TTS giọng tiếng Anh, transcript sai nặng nên không trích được dữ kiện); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint; **chưa có xác thực nên chưa sẵn sàng production**.
 - **Bộ kiểm thử:** `node fontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
 
-## Xem UI không cần backend
+## Chạy cả UI và API bằng một lệnh
 
-Tại thư mục gốc dự án, chạy trong PowerShell:
+FastAPI phục vụ luôn `index.html`, `assets/` và mọi route của giao diện, nên **một tiến trình,
+một cổng** là đủ. Tại thư mục gốc dự án:
 
 ```powershell
-cd "D:\Research\Sudo_Code_2026\ecommerce-callcenter-agent"
-python .\fontend\serve.py 5173
+$env:API_CHAT_DB = "data/chat.sqlite3"
+$env:API_MEMORY_DB = "data/memory.sqlite3"
+.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.main
 ```
 
-Giữ terminal chạy và mở:
+Rồi mở:
 
-- Giao diện nhân viên: [http://127.0.0.1:5173/workspace](http://127.0.0.1:5173/workspace)
-- Giao diện khách: [http://127.0.0.1:5173/chat](http://127.0.0.1:5173/chat)
+- Giao diện nhân viên: [http://127.0.0.1:8000/workspace](http://127.0.0.1:8000/workspace)
+- Giao diện khách: [http://127.0.0.1:8000/chat](http://127.0.0.1:8000/chat)
+- OpenAPI: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-Không cần FastAPI để xem bố cục. Khi chưa cấu hình hoặc chưa chạy backend, các vùng cần dữ liệu sẽ trống hoặc báo lỗi kết nối.
+Ô **Địa chỉ API** trong Cài đặt để trống nghĩa là dùng cùng origin với trang đang mở — không cần
+nhập gì, và không cần `API_CORS_ORIGINS`. Chỉ nhập địa chỉ khi backend nằm ở origin khác. Mã nhân
+viên vẫn phải tự khai: máy chủ chưa có xác thực.
+
+Phần phục vụ tĩnh nằm trong `api/app.py` (`mount_ui`): route nghiệp vụ đăng ký trước nên giao diện
+không che endpoint nào, `/openapi.json` vẫn đúng 20 operation, và đường dẫn asset không tồn tại
+trả 404 chứ không trả HTML.
+
+## Xem UI không cần backend
+
+Chỉ để xem bố cục, không có dữ liệu:
+
+```powershell
+python .ontend\serve.py 5173
+```
+
+Ở chế độ này trang nằm trên cổng 5173 còn API ở cổng khác, nên phải vào **Cài đặt & Giao diện**
+nhập `http://127.0.0.1:8000`, và backend phải bật `API_CORS_ORIGINS=http://127.0.0.1:5173`.
 
 ## Xem demo UI có dữ liệu mẫu
 
-Chạy cùng lệnh frontend ở trên, sau đó mở:
+Thêm `?demo=1` vào đường dẫn, dùng được với cả hai cách chạy ở trên:
 
-- Nhân viên: [http://127.0.0.1:5173/workspace?demo=1](http://127.0.0.1:5173/workspace?demo=1)
-- Khách: [http://127.0.0.1:5173/chat?demo=1](http://127.0.0.1:5173/chat?demo=1)
+- Nhân viên: [http://127.0.0.1:8000/workspace?demo=1](http://127.0.0.1:8000/workspace?demo=1)
+- Khách: [http://127.0.0.1:8000/chat?demo=1](http://127.0.0.1:8000/chat?demo=1)
 
-Chế độ này dùng bộ mẫu trong `assets/demo.js`, **không phải dataset BTC**. Hội thoại, phản hồi, bàn giao và kết quả audio là mô phỏng trong trình duyệt; không gọi Agent hoặc ghi database. Tải lại trang sẽ khôi phục dữ liệu mẫu. Để quay lại chế độ FastAPI, mở đường dẫn không có `?demo=1`.
+## Chạy tách hai cổng (không bắt buộc)
 
-## Kết nối FastAPI cục bộ
-
-Chạy backend và frontend trong **hai terminal riêng**. Ví dụ dưới đây dùng database cục bộ tại `data/`; nếu đã có database cần sử dụng, thay bằng đường dẫn phù hợp. Backend cũng đọc cấu hình từ `.env`; các biến PowerShell bên dưới có ưu tiên trong terminal đang chạy.
+Chỉ cần khi muốn sửa frontend mà không khởi động lại backend; chạy hai terminal riêng. Ví dụ dưới đây dùng database cục bộ tại `data/`; nếu đã có database cần sử dụng, thay bằng đường dẫn phù hợp. Backend cũng đọc cấu hình từ `.env`; các biến PowerShell bên dưới có ưu tiên trong terminal đang chạy.
 
 ```powershell
 # Terminal 1 — từ thư mục gốc dự án
@@ -71,7 +90,7 @@ Nếu báo `WinError 10048`, cổng đã có tiến trình sử dụng; kiểm t
 | `assets/app.js` | Điều hướng, giao diện và kết nối FastAPI |
 | `assets/styles.css` | Giao diện và bố cục responsive |
 | `assets/demo.js` | Dữ liệu và thao tác mô phỏng của chế độ demo |
-| `serve.py` | Server frontend cục bộ, hỗ trợ mở trực tiếp và tải lại route |
+| `serve.py` | Server tĩnh tuỳ chọn khi muốn chạy frontend tách khỏi backend |
 | `tests/` | Bộ kiểm thử chạy bằng Node: giao diện, hợp đồng API, trạng thái, Demo Mode, backend thật |
 | `INTEGRATION_REPORT.md` | Bảng mapping UI ↔ endpoint ↔ module ↔ bằng chứng kiểm thử |
 

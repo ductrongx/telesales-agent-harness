@@ -8,12 +8,27 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="assets/styles.css" />
+<script>
+/* Tệp này phục vụ mọi route (/workspace/queue, /chat/<id>…), nên asset không thể tham chiếu
+   tương đối: ở route lồng nhau trình duyệt sẽ tìm /workspace/assets/... Qua http(s) thì nạp từ
+   gốc, mở bằng file:// thì dùng đường dẫn tương đối. */
+window.SUDO_ASSET_BASE = location.protocol === 'file:' ? 'assets/' : '/assets/';
+document.write('<link rel="stylesheet" href="' + window.SUDO_ASSET_BASE + 'styles.css">');
+</script>
 </head>
 <body>
 <div id="app" aria-live="off"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="assets/demo.js"></script>
-<script src="assets/app.js"></script>
+<noscript>Giao diện cần JavaScript để hoạt động.</noscript>
+<script>
+/* Chèn ở cuối body để DOM đã có #app trước khi app.js chạy; async = false giữ thứ tự
+   demo.js trước app.js. */
+['demo.js', 'app.js'].forEach(function (file) {
+  var script = document.createElement('script');
+  script.src = window.SUDO_ASSET_BASE + file;
+  script.async = false;
+  document.body.appendChild(script);
+});
+</script>
 </body>
 </html>
