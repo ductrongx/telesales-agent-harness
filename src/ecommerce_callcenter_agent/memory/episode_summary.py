@@ -162,10 +162,15 @@ def summarize_session(state: dict) -> SessionSummary:
 
     day = _call_day(state)
     parts: list[str] = []
+    told = {}
+    for label, price in facts["quoted"]:
+        told[label] = price  # the last price told for each product
     if facts["products"]:
-        parts.append("tư vấn " + ", ".join(facts["products"][:MAX_PRODUCTS]))
-    if facts["quoted"]:
-        parts.append(f"báo {_money(facts['quoted'][0][1])}đ")
+        # A price belongs to the product it was told for; "báo 4.890.000đ" after two names
+        # read as the price of either.
+        parts.append("tư vấn " + ", ".join(
+            f"{label} (báo {_money(told[label])}đ)" if label in told else label
+            for label in facts["products"][:MAX_PRODUCTS]))
     if facts["order_id"]:
         parts.append(f"đã chốt đơn {facts['order_id']}")
     if facts["blocker"]:

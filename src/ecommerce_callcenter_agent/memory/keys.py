@@ -94,7 +94,16 @@ _SPECS: tuple[KeySpec, ...] = (
     KeySpec("need.budget_vnd", "budget_vnd", "integer", "must_not_ask", 3,
             TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
             _SPEECH, True, frozenset({"budget_vnd"})),
-    KeySpec("need.product_interest", "product_advised", "string", "both", 3,
+    # What the shop advised, or what the customer chose: what "cái hôm trước" refers to and
+    # what an order is for. Written only from the reading of a reply (agent.advice), never
+    # from a product the customer merely asked about.
+    KeySpec("need.product_advised", "product_advised", "string", "both", 3,
+            TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
+            _SPEECH_OR_TOOL, False, frozenset(),
+            "Advised (a looked-up product the reply recommended) or chosen by the customer."),
+    # Products the customer asked about or was quoted, comparisons included. Context for the
+    # next call; it never answers "which one did you advise".
+    KeySpec("need.product_interest", "product_interest", "string", "brief_only", 3,
             TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
             _SPEECH_OR_TOOL, False, frozenset({"sku", "product_advised"})),
     KeySpec("need.color", "color", "string", "both", 3,

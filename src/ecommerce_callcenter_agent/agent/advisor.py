@@ -41,6 +41,14 @@ def _needs(state: dict) -> dict[str, Any]:
         for name, value in (projection.get(group) or {}).items():
             if name in NEED_TABLE or name == "budget_vnd":
                 needs[name] = value
+    # This turn's own words, as read (the model's extraction once merged in): a need said
+    # now is not in working memory until the turn ends.
+    turn_id = state.get("turn_id")
+    for entity in (state.get("perception") or {}).get("entities") or []:
+        name = entity.get("name")
+        if (name in NEED_TABLE or name == "budget_vnd") and entity.get("value") is not None \
+                and entity.get("source_turn_id") == turn_id:
+            needs[name] = entity["value"]
     return needs
 
 

@@ -24,8 +24,8 @@ by tools and code, never whether a rule has been satisfied.
 1. Reuse what is known; ask only for required fields still missing.
 2. Verify the variant and its stock before promising it.
 3. Quote the exact lines to be ordered.
-4. No explicit agreement to buy → ask once; do not call `order.create`.
-5. Call `order.create` with the quoted lines.
+4. Not yet told to place it → read the order back once and ask; do not call `order.create`.
+5. Told to place it → call `order.create` now with the quoted lines, and read the order back in the reply that confirms it.
 
 ## Changing an order
 

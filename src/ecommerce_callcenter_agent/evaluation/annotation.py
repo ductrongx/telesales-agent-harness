@@ -72,6 +72,41 @@ _CONTEXT = {
 }
 _PURPOSE = r"kiem tra|tim|chon|doi|giao|dat|len don|so sanh|phu hop|nen|goi lai|trao doi"
 _RETURNING = r"hom truoc|lan truoc|goi lai|tiep tuc|don|doi size|doi co"
+#: The agent brings an earlier call back in so many words: "lần trước em tư vấn…", "hôm
+#: 15/10 em báo…", "chị có hẹn về hỏi chồng". Saying a remembered fact *as* what was said
+#: before is carry-over by definition, whatever the customer's words in this turn.
+_RECALL = (r"\b(?:lan truoc|hom truoc|hom qua|hom kia|tuan truoc|hom \d{1,2}/\d{1,2}|"
+           r"ngay \d{1,2}/\d{1,2} (?:em|anh|chi|minh)|truoc do|cuoc (?:goi )?truoc|"
+           # "chị có hẹn về hỏi chồng", never "chị hẹn em giờ nào" (asked now).
+           r"(?:anh|chi|co|chu|bac|minh|ban) (?:co|da) (?:noi|chia se|nhac|bao|cho biet|hen|dan)|"
+           r"nhu (?:anh|chi|co|chu|bac|minh|ban) (?:da )?(?:noi|chia se|nhac|bao)|"
+           # "em đã báo / đã tư vấn" recalls a quote; "em đã ghi nhận" is this turn's work.
+           r"em (?:da|co) (?:bao|tu van|bao gia))\b")
+#: Facts whose value is a code from a closed set; matched by what the code means.
+_CODED = {"blocker", "objection"}
+
+
+def _code_of(value: Any) -> str | None:
+    code = value.get("key") if isinstance(value, dict) else value
+    return code if isinstance(code, str) else None
+
+
+def _code_pattern(key: str, value: Any) -> str | None:
+    from ecommerce_callcenter_agent.perception.entity_schema import CODE_SPEECH
+
+    if key not in _CODED:
+        return None
+    code = _code_of(value)
+    if code is None:
+        return None
+    return CODE_SPEECH.get(code) or CODE_SPEECH.get(code.replace("_", " ")) \
+        or CODE_SPEECH.get(code.replace(" ", "_"))
+
+
+def _context_for(key: str, value: Any) -> str:
+    """Where a fact's topic is in a sentence: its slot words, or what its code means."""
+    pattern = _code_pattern(key, value)
+    return f"(?:{_CONTEXT[key]})|(?:{pattern})" if pattern else _CONTEXT[key]
 _ARGS = {
     "product_advised": {"sku", "product_sku", "product_id", "query", "basket_skus"},
     "variant_sku": {"sku", "variant_sku", "new_variant_sku", "basket_skus"},
@@ -84,6 +119,10 @@ _ARGS = {
 def _value_matches(value: Any, text: str, key: str) -> bool:
     """Match speech to a prior fact; measurement rules are heuristic, not semantics."""
 
+    pattern = _code_pattern(key, value)
+    if pattern is not None:
+        # "cần hỏi chồng" is said "chị hẹn về hỏi chồng", "anh nhà đồng ý chưa ạ".
+        return re.search(pattern, normalize(text)) is not None
     if key in {"product_advised", "variant_sku"} and isinstance(value, str):
         resolver = default_resolver()
         if not resolver.parent_of(value):
@@ -180,7 +219,7 @@ class RuleAnnotator:
         used: set[str] = set()
         spoken_candidates = [fact for fact in prior_facts
                              if fact["key"] in _CONTEXT
-                             and re.search(_CONTEXT[fact["key"]], normalize(agent_text))
+                             and re.search(_context_for(fact["key"], fact["value"]), normalize(agent_text))
                              and _value_matches(fact["value"], agent_text, fact["key"])]
         # Reciting a profile is not serving the turn. Long recitals need an explicit action;
         # this is an auditable rule, not an assertion that regex proves all meaningful use.
@@ -204,8 +243,11 @@ class RuleAnnotator:
                     break
             if key in used or recital or fact not in spoken_candidates:
                 continue
-            context = _CONTEXT[key]
-            for sentence in re.split(r"(?<=[!?;])\s*|(?<!\d)\.(?!\d)\s*", agent_text):
+            context = _context_for(key, value)
+            # A period ends a sentence unless it sits inside a number ("4.890.000"); after a
+            # date ("ngày 20/10. Em vừa…") it still ends one when a capital follows.
+            for sentence in re.split(r"(?<=[!?;])\s*|(?<!\d)\.(?!\d)\s*|\.\s+(?=[^\W\d_a-zà-ỹđ])",
+                                     agent_text):
                 folded = normalize(sentence)
                 if not re.search(context, folded) or not _value_matches(value, sentence, key):
                     continue
@@ -223,10 +265,24 @@ class RuleAnnotator:
                 relevant = customer_relevance or decision_use or task_use
                 continuation = re.search(_RETURNING, normalize(customer_text)) and any(
                     q["slot"] == key and q["type"] == "confirm" for q in questions)
-                if relevant or continuation:
+                recalled = re.search(_RECALL, folded)
+                # The customer said it again in this turn ("chị trao đổi lại với nhà nhé"):
+                # echoing it back needs no memory. Only an explicit recall of the earlier
+                # call shows the remembered fact at work.
+                restated = _value_matches(value, customer_text, key) if customer_text else False
+                if restated and not recalled:
+                    continue
+                if key in _CODED and not recalled:
+                    # A blocker or objection is the customer's own concern; replying to it
+                    # when they raise it again, in any words, needs no memory. Only the agent
+                    # bringing it back from the earlier call shows the remembered fact.
+                    continue
+                if relevant or continuation or recalled:
                     evidence.append(FactEvidence(
                         key=key, text=sentence.strip(),
-                        purpose="slot-specific value used in relevant response/continuation",
+                        purpose=("value recalled as said in an earlier call" if recalled
+                                 and not (relevant or continuation)
+                                 else "slot-specific value used in relevant response/continuation"),
                         tool_index=None))
                     used.add(key)
                     break

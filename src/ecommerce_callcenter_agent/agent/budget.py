@@ -146,6 +146,18 @@ def withhold_stale_prices(messages: Sequence[BaseMessage], state: dict) -> list[
     if status == "valid":
         live = set((state.get("quote_snapshot") or {}).get("source_tool_call_ids") or [])
     turn_id = state.get("turn_id")
+    # The latest result per lookup subject (tool and product). An older result that says
+    # exactly what the latest one says is not stale: a re-quote at the same price, a stock
+    # check with the same count. Withholding it would rewrite the history the provider has
+    # cached, every turn, for a figure that never changed.
+    # Only a *later* lookup can vouch for an older one; a result never vouches for itself,
+    # so a price whose cart changed or whose stock was never re-checked is still withheld.
+    latest: dict[tuple, tuple[str, Any]] = {}
+    for message in messages:
+        if isinstance(message, ToolMessage) and message.name in _DATED_TOOLS:
+            subject = _lookup_subject(message)
+            if subject is not None:
+                latest[subject] = (message.tool_call_id, _result_data(message))
     result: list[BaseMessage] = []
     for message in messages:
         if not isinstance(message, ToolMessage) or message.name not in _DATED_TOOLS:
@@ -160,14 +172,47 @@ def withhold_stale_prices(messages: Sequence[BaseMessage], state: dict) -> list[
         if not _carries_a_live_figure(message):
             result.append(message)
             continue
+        subject = _lookup_subject(message)
+        newer = latest.get(subject) if subject is not None else None
+        if newer is not None and newer[0] != message.tool_call_id \
+                and reason != "quoted_on_another_business_date" \
+                and newer[1] == _result_data(message):
+            result.append(message)
+            continue
         result.append(message.model_copy(update={"content": json.dumps({
             "historical": True,
             "tool": message.name,
             "reason": reason or "superseded_by_a_later_lookup",
             "price_withheld": True,
-            "note": "Kết quả cũ, không phải báo giá hiện hành. Gọi lại công cụ nếu cần giá.",
+            "note": ("Báo giá của ngày khác, không phải giá hôm nay. Gọi lại công cụ nếu cần giá."
+                     if reason == "quoted_on_another_business_date"
+                     else "Đã có kết quả mới hơn ở sau trong cuộc gọi; dùng kết quả đó."),
         }, ensure_ascii=False)}))
     return result
+
+
+def _result_data(message: ToolMessage) -> Any:
+    """The figures a lookup returned (its ``data``), or None when it returned none."""
+    try:
+        payload = json.loads(message.content if isinstance(message.content, str) else "null")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    return payload.get("data", payload)
+
+
+def _lookup_subject(message: ToolMessage) -> tuple | None:
+    """What a dated lookup was about: the tool and the product(s) it priced or counted."""
+    data = _result_data(message)
+    if not isinstance(data, dict):
+        return None
+    if message.name == "pricing_quote_order":
+        skus = tuple(sorted(str(unit.get("sku")) for unit in data.get("units") or []
+                            if isinstance(unit, dict) and unit.get("sku")))
+        return (message.name, skus) if skus else None
+    sku = data.get("sku")
+    return (message.name, str(sku)) if sku else None
 
 
 def _carries_a_live_figure(message: ToolMessage) -> bool:

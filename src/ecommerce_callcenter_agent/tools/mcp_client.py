@@ -32,6 +32,8 @@ from typing import Any, Literal, Self
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
+from ecommerce_callcenter_agent import process_guard
+
 ErrorKind = Literal["validation", "business", "transport", "timeout", "protocol"]
 
 #: Arguments only host code may supply; a model must not put a phone number in tool arguments.
@@ -205,6 +207,8 @@ class CommerceMCPClient:
     # ---------------------------------------------------------------- lifecycle
 
     async def __aenter__(self) -> Self:
+        # The server dies with this process even when it is killed, not only on a clean exit.
+        process_guard.install()
         env = {**os.environ, **self._config.env}
         if self._evaluation_mode:
             env["COMMERCE_EVAL_FIXTURES"] = "1"

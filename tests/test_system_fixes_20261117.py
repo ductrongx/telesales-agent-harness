@@ -8,7 +8,7 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from ecommerce_callcenter_agent.agent.checkout import cited_in_question, stated_delivery_address
+from ecommerce_callcenter_agent.agent.checkout import only_asks, stated_delivery_address
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_failed
 from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
 from ecommerce_callcenter_agent.agent.nodes.tool import _complete_brief
@@ -90,20 +90,26 @@ class UnsentTransferClaimTests(unittest.TestCase):
 
 class QuestionIsNotConsentTests(unittest.TestCase):
     def test_a_question_about_whether_something_is_possible(self):
-        s = state(human("Giữ nguyên hộp thì có được gia hạn để đổi size không em?"))
-        self.assertTrue(cited_in_question(s, "gia hạn để đổi size"))
+        self.assertTrue(only_asks("Giữ nguyên hộp thì có được gia hạn để đổi size không em?"))
 
     def test_a_question_checking_understanding(self):
-        s = state(human("Chị chuyển khoản xong thì gửi xác nhận để chốt đơn phải không em?"))
-        self.assertTrue(cited_in_question(s, "để chốt đơn"))
+        self.assertTrue(only_asks("Chị chuyển khoản xong thì gửi xác nhận để chốt đơn phải không em?"))
 
     def test_a_request_phrased_as_a_question_is_a_request(self):
-        s = state(human("Đổi giúp chị sang size 42 được không em?"))
-        self.assertFalse(cited_in_question(s, "đổi giúp chị sang size 42"))
+        self.assertFalse(only_asks("Đổi giúp chị sang size 42 được không em?"))
 
-    def test_a_statement_is_not_a_question(self):
-        s = state(human("Vậy em tách hai đơn nha. Mỗi đơn thanh toán COD được không em?"))
-        self.assertFalse(cited_in_question(s, "em tách hai đơn nha"))
+    def test_a_message_that_ends_on_a_condition_still_waits(self):
+        # "Tách hai đơn" is the plan, but the customer asks whether COD works first.
+        self.assertTrue(only_asks("Vậy em tách hai đơn nha. Mỗi đơn thanh toán COD được không em?"))
+
+    def test_a_fact_before_the_question_is_not_a_decision(self):
+        """Public J064: a box still sealed, then whether the deadline can be extended."""
+        self.assertTrue(only_asks("Em ơi, đôi giày của chị vẫn còn nguyên hộp. Hạn bảy ngày đã "
+                                  "qua rồi; giữ nguyên hộp thì có được gia hạn để đổi không em?"))
+
+    def test_an_explicit_order_with_a_trailing_question_decides(self):
+        self.assertFalse(only_asks("Ok em lên đơn nha, khi nào giao em?"))
+        self.assertFalse(only_asks("Có quà gì không em? Ừ thôi cũng được."))
 
 
 class AddressFillerTests(unittest.TestCase):

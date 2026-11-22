@@ -8,6 +8,7 @@ Extraction uses rules only; model credentials are needed for the agent itself.
 from __future__ import annotations
 
 import argparse
+import os
 import asyncio
 from datetime import datetime, timezone
 import json
@@ -316,6 +317,8 @@ def main(argv=None) -> int:
         args.out = str(trace_file.with_suffix(".run"))
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
+    # The brief's token budget is counted with the tokenizer of the model the run uses.
+    os.environ["AGENT_MODEL_ALIAS"] = args.model
     # Before the manifest reads the index hash, so a fresh clone records the index it ran on.
     from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
     ensure_policy_index()

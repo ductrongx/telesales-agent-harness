@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
 from scripts.run_c5_eval import sha256_files
+from ecommerce_callcenter_agent import process_guard
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
 from evals.reference_eval import evaluate, load_scenarios, load_trace
 
@@ -138,6 +139,8 @@ def main():
     parser.add_argument("--release")
     parser.add_argument("--db", type=Path)
     args = parser.parse_args()
+    # Each run below is a full evaluation process; none may outlive a stopped experiment.
+    process_guard.install()
     root = args.root.resolve()
     if args.prepare:
         print(json.dumps(prepare(root, args.shards), ensure_ascii=True), flush=True)

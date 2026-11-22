@@ -37,7 +37,7 @@ CATALOG = REPO_ROOT / "dataset" / "btc" / "catalog" / "products.json"
 
 
 def product_names(path: Path = CATALOG) -> dict[str, str]:
-    """SKU -> product name, so the customer says "máy lọc AirPure Y", not "SKU-AP-Y"."""
+    """SKU -> product name, so the customer says the product name, not its "SKU-..." code."""
     names: dict[str, str] = {}
     for product in json.loads(path.read_text(encoding="utf-8")).get("products", []):
         names[product["sku"]] = product["name"]

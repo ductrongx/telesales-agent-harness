@@ -10,6 +10,8 @@ verified ones, and refuses a brief that carries them itself.
 """
 from __future__ import annotations
 
+import re
+
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
 #: Handoff verdict reason -> the schema's ``escalation_reason``.
@@ -27,34 +29,91 @@ NEXT_ACTION = {
 }
 DEFAULT_NEXT_ACTION = "Nhân viên xem câu hỏi còn mở và liên hệ lại khách."
 MAX_SUMMARY_CHARS = 300
+MAX_QUESTION_CHARS = 200
+#: Why the customer is being transferred, as the person taking over reads it.
+REASON_LINE = {
+    "cau_hoi_y_te": "Khách hỏi về an toàn/y tế, cần người chuyên môn",
+    "khach_yeu_cau_gap_nguoi": "Khách yêu cầu gặp nhân viên",
+    "ngoai_pham_vi_tai_lieu": "Khách đã liên hệ nhiều lần mà việc chưa được giải quyết",
+}
 
 
-def _summary(state: dict, words: str) -> str:
+def _money(value: int) -> str:
+    return f"{value:,}".replace(",", ".") + "đ"
+
+
+def _questions(words: str) -> list[str]:
+    """The customer's questions, one per entry, each bounded: what the person must answer."""
+    parts = [part.strip(" ,;") for part in re.split(r"(?<=[?])\s+|(?<=[.!])\s+", words)]
+    asked = [part for part in parts if part.endswith("?")]
+    return [part[:MAX_QUESTION_CHARS] for part in asked]
+
+
+def _context(state: dict) -> list[str]:
+    """What the host already knows about this conversation, one clause each."""
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
+
+    clauses = []
+    view = checkout_view(state)
+    focus = view.get("focus") or {}
+    if focus.get("name"):
+        price = (view.get("quote") or {}).get("final_price_vnd")
+        clauses.append(f"đang bàn {focus['name']}" + (f" (đã báo {_money(price)})"
+                                                      if isinstance(price, int) else ""))
+    for event in reversed(tool_events(state)):
+        if event.get("name") == "order_status" and event.get("ok"):
+            orders = (event.get("data") or {}).get("orders") or []
+            if orders and isinstance(orders[0], dict) and orders[0].get("order_id"):
+                order = orders[0]
+                status = f", trạng thái {order['status']}" if order.get("status") else ""
+                clauses.append(f"đơn {order['order_id']}{status}")
+            break
+    brief = state.get("call_brief") or {}
+    last = brief.get("last_session") or {}
+    if isinstance(last, dict) and last.get("summary"):
+        clauses.append("lần trước: " + str(last["summary"]).rstrip("."))
+    return clauses
+
+
+def _summary(state: dict, reason: str, words: str) -> str:
+    """Why, about what, and what the customer said: the person taking over starts here.
+
+    The customer's words come last and trimmed: a summary that is only their sentence makes
+    the person read the whole call again.
+    """
     try:
-        from ecommerce_callcenter_agent.memory.episode_summary import summarize_session
-
-        text = summarize_session(state).text
-    except Exception:
-        text = ""
-    # The episode summary says what the session was about; when it has nothing to say, the
-    # customer's own last words are the better record of why they are being transferred.
-    if not text or text.endswith("không có nội dung đáng ghi nhận."):
-        text = words
-    return (text or "Khách cần nhân viên hỗ trợ.")[:MAX_SUMMARY_CHARS]
+        clauses = _context(state)
+    except Exception:  # noqa: BLE001 - a brief is still sent with what is known
+        clauses = []
+    head = REASON_LINE.get(reason, "Khách cần nhân viên hỗ trợ")
+    text = head + (": " + "; ".join(clauses) if clauses else "") + "."
+    # What they asked, when they asked something: the opening of a long message is usually
+    # a greeting or a recap, not the point.
+    words = " ".join(_questions(words)) or words
+    if words:
+        room = MAX_SUMMARY_CHARS - len(text) - len(" Khách nói: «»")
+        if room >= 40:
+            quoted = words if len(words) <= room else words[:room - 1].rstrip() + "…"
+            text += f" Khách nói: «{quoted}»"
+    return text[:MAX_SUMMARY_CHARS]
 
 
 def build_required_brief(state: dict, verdict: dict) -> dict:
     """The brief for a required transfer. ``verdict`` is ``classify_turn(...)["handoff"]``."""
     reasons = [str(r) for r in verdict.get("reasons") or []]
     reason = REASON_MAP.get(reasons[0], "khac") if reasons else "khac"
-    words = (current_customer_message(state) or "").strip()[:MAX_SUMMARY_CHARS]
+    words = " ".join((current_customer_message(state) or "").split())
+    pending = [str(item) for item in (state.get("call_brief") or {}).get("open_questions") or []
+               if isinstance(item, str) and item.strip()]
+    # The tool node refuses a brief with no open question: a customer who made a request
+    # rather than asking one leaves that request, bounded, as the question to resolve.
+    questions = list(dict.fromkeys([*_questions(words), *pending])) \
+        or ([words[:MAX_QUESTION_CHARS]] if words else [])
     return {
         "escalation_reason": reason,
         "escalation_reason_detail": ", ".join(reasons),
-        "conversation_summary": _summary(state, words),
-        # The tool node refuses a brief with no open question, so a customer who made a
-        # request rather than asking a question still leaves their words here.
-        "open_questions": [words] if words else [],
+        "conversation_summary": _summary(state, reason, words),
+        "open_questions": questions,
         "next_action": NEXT_ACTION.get(reason, DEFAULT_NEXT_ACTION),
         "channel": state.get("channel"),
     }

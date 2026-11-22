@@ -171,8 +171,16 @@ def retrieval_projection(state: AgentState) -> dict:
     and budgeted by ``agent.brief.compact_call_brief``. ``status`` stays here because the
     model has to be able to tell "nothing recalled" from "the lookup failed".
     """
+    from ecommerce_callcenter_agent.agent.policy_budget import prompt_view
+
     retrieval = state["retrieval_context"]
-    return {"policy": retrieval["policy"], "status": retrieval["status"]}
+    status = retrieval["status"]
+    return {"policy": {"items": [prompt_view(item) for item in
+                                 (retrieval["policy"] or {}).get("items") or []]},
+            # Only what tells "nothing found" from "the lookup failed": the turn ids,
+            # scopes and sources are the node's bookkeeping, not facts for the reply.
+            "status": {key: value for key, value in status.items()
+                       if key.endswith("_status") or (key == "errors" and value)}}
 
 
 def retrieval_needed(state: AgentState) -> bool:

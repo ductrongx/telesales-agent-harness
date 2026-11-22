@@ -70,9 +70,8 @@ def _select_among_candidates(state, trust, result: IdentityResult, task: dict):
 
     Three sources, strictest last: a choice already made earlier in this session; the
     caller introducing themselves in this turn; and an explicit ``select_customer`` call
-    from the orchestrator, which must quote the caller verbatim. In every case the code,
-    not the model, decides: the quote has to be the customer's own words, and those words
-    have to introduce exactly that candidate and nobody else.
+    from the model. In every case the code, not the model, decides: something the customer
+    said in this session has to introduce exactly that candidate and nobody else.
     """
     candidates = [item for item in result.matches if isinstance(item, dict)]
     refs = {item.get("customer_id") for item in candidates}
@@ -85,15 +84,12 @@ def _select_among_candidates(state, trust, result: IdentityResult, task: dict):
                 trust.vault.token(item["name"], "NAME"))
     if task.get("action") == SELECT_ACTION:
         args = task.get("arguments") or {}
-        ref, quote = args.get("candidate_ref"), args.get("customer_quote")
+        ref = args.get("candidate_ref")
         if ref not in refs:
             return result, {"ok": False, "code": "unknown_candidate"}
-        if not isinstance(quote, str) or not quote.strip() or not any(
-                _squash(quote) in _squash(text)
-                for text in _customer_texts(state, this_turn=False)):
-            return result, {"ok": False, "code": "quote_not_from_customer"}
-        if select_candidate([quote], candidates, aliases) != ref:
-            return result, {"ok": False, "code": "quote_does_not_introduce_candidate"}
+        if not any(select_candidate([text], candidates, aliases) == ref
+                   for text in _customer_texts(state, this_turn=False)):
+            return result, {"ok": False, "code": "customer_did_not_introduce_candidate"}
         trust.selected_ref = ref
         return _self_identified(result, ref), {"ok": True, "code": "selected"}
     if trust.selected_ref in refs:
@@ -110,8 +106,7 @@ def _last_result(result: IdentityResult, selection: dict | None) -> dict:
     if selection is not None and not selection["ok"]:
         # Paired to the select_customer call as a failed outcome the model can act on.
         last.update(status="failed", code=selection["code"], message=(
-            "Chưa chọn được hồ sơ: câu trích phải là lời nguyên văn của khách, trong đó khách "
-            "tự giới thiệu đúng tên của ứng viên đó. Hỏi tên khách bằng câu hỏi mở, không gợi ý "
+            "Chưa chọn được hồ sơ: khách chưa tự giới thiệu đúng tên của ứng viên đó. Hỏi tên khách bằng câu hỏi mở, không gợi ý "
             "tên; chưa phân biệt được thì vẫn tư vấn phần công khai hoặc chuyển nhân viên."))
     return last
 

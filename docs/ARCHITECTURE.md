@@ -179,13 +179,8 @@ biết X không?" được trả lời bằng cách đọc một chỗ.
 Một số tình huống có quy trình cố định — ví dụ chốt hoặc đổi đơn: tìm đúng đơn, chọn tạo mới hay
 cập nhật, chỉ báo điều tool đã xác nhận. Quy trình được viết thành skill
 (`src/ecommerce_callcenter_agent/skills/<tên>/SKILL.md`); mỗi lượt, code chọn skill theo trạng thái
-(không gọi LLM) và chèn vào request của orchestrator.
-
-| Chế độ (`SUDO_SKILL_RUNTIME`) | Hành vi |
-|---|---|
-| `off` (mặc định) | Không chọn skill; request y như khi chưa có skill |
-| `shadow` | Chọn và ghi vào trace, nhưng request không đổi — để đo việc chọn mà không ảnh hưởng kết quả |
-| `active` | Chèn quy trình đã chọn vào request |
+(không gọi LLM) theo stage của lượt và chèn vào request của orchestrator. Quy trình không vừa
+ngân sách token thì lượt chạy không có skill. Mỗi lựa chọn được ghi vào capture trace.
 
 Skill là hướng dẫn, không phải quyền: định danh, tồn kho, giá và guard tạo đơn vẫn do tool và code
 quyết định. Hiện có skill `order-completion`.

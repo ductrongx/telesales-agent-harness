@@ -28,6 +28,11 @@ class OrderConversation:
         self.total = None
 
     async def acompletion(self, *, messages, **kwargs):
+        schema = ((kwargs.get("response_format") or {}).get("json_schema") or {}).get("name")
+        if schema == "advice":
+            # The after-reply reading of which product was advised: none here.
+            return ModelResponse(choices=[{"message": {"role": "assistant", "content": json.dumps({
+                "recommended_sku": None, "alternative_skus": [], "customer_chose_sku": None})}}])
         if kwargs.get("response_format"):
             source = json.loads(messages[-1]["content"])
             entities = []
@@ -61,8 +66,7 @@ class OrderConversation:
                 message = {"role": "assistant", "content": "Tôi sẽ đọc lại và hoàn tất đơn đã xác nhận."}
             elif phase in (4, 6):
                 message = self.call("order_create", {
-                    "lines": self.lines, "payment": "bank", "on": "2099-01-01",
-                    "customer_confirmation": "Đồng ý, lên đơn chuyển khoản"})
+                    "lines": self.lines, "payment": "bank", "on": "2099-01-01"})
             elif phase == 5:
                 message = {"role": "assistant", "content":
                            f"Đã tạo đơn hai máy AirPure Pro, tổng {self.total} đồng."}

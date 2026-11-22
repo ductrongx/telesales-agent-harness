@@ -39,6 +39,23 @@ class RequiredTests(unittest.TestCase):
                                  agent_before_last="Em chuyển chị qua nhân viên phụ trách nhé?"),
                          "required")
 
+    def test_a_yes_about_the_transfer_accepts_it_whatever_its_length(self):
+        offer = "Dạ hay em chuyển anh qua nhân viên phụ trách để hỗ trợ kỹ hơn nhé?"
+        for text in ("Ok em", "Dạ vâng", "Ừ em chuyển giúp anh luôn đi, anh đang vội lắm nha em",
+                     "Được, nối máy cho anh qua nhân viên luôn được không?"):
+            with self.subTest(text=text):
+                self.assertEqual(verdict("Hỏi chút", text, agent_before_last=offer), "required")
+
+    def test_a_yes_that_comes_with_a_request_of_its_own_answers_that_request(self):
+        offer = "Dạ hay em chuyển chị qua nhân viên phụ trách nhé?"
+        for text in ("Ok lấy đôi màu đen size 38 cho chị, lên đơn luôn em",
+                     "Ừ thôi chốt đơn đi em",
+                     "Dạ vậy giao về quận 7 mất mấy ngày em?",
+                     "Có, mà máy này còn hàng không em?"):
+            with self.subTest(text=text):
+                self.assertNotEqual(verdict("Hỏi chút", text, agent_before_last=offer),
+                                    "required")
+
     def test_medical_and_child_safety_questions_PB06(self):
         for text in ("Bé nhà chị bị dị ứng thì dùng loại nào?",
                      "Ghế này đã qua crash test chưa em?",
@@ -120,13 +137,21 @@ class ForbiddenTests(unittest.TestCase):
         self.assertEqual(turn_note(result), "")   # the continuation note covers it
 
     def test_the_end_of_call_turn_keeps_a_reason_given_earlier(self):
-        result = handoff_verdict(state("Hôm trước em hẹn kiểm tra, giờ sao rồi?", "Ừ"),
+        result = handoff_verdict(state("Cho chị gặp nhân viên phụ trách nhé", "Ừ"),
                                  continuation=True)
         self.assertEqual(result["verdict"], "allowed")
 
+    def test_calling_back_about_an_earlier_call_is_not_a_reason(self):
+        result = handoff_verdict(state("Hôm trước em hẹn kiểm tra, giờ sao rồi?", "Ừ"),
+                                 continuation=True)
+        self.assertEqual(result["verdict"], "forbidden")
+
 
 class AllowedTests(unittest.TestCase):
-    def test_reasons_a_person_may_be_needed(self):
+    def test_situations_outside_PB06_PB07_are_not_transferred(self):
+        """2026-11-21: the playbook transfers only PB-06/PB-07; these are PB-05 or a refusal.
+        The situation is still recognised (``allowed_reasons``), it no longer opens a transfer."""
+        from ecommerce_callcenter_agent.agent.handoff_rules import allowed_reasons
         for text, reason in (
             ("Chị xin ngoại lệ được không em?", "exception"),
             ("Anh gọi mấy lần rồi mà chưa ai xử lý", "complaint"),
@@ -138,9 +163,8 @@ class AllowedTests(unittest.TestCase):
             ("Máy bị lỗi không lên nguồn", "defect"),
         ):
             with self.subTest(text=text):
-                result = handoff_verdict(state(text))
-                self.assertEqual(result["verdict"], "allowed")
-                self.assertIn(reason, result["reasons"])
+                self.assertEqual(handoff_verdict(state(text))["verdict"], "forbidden")
+                self.assertIn(reason, allowed_reasons(text))
 
     def test_an_earlier_request_keeps_a_later_transfer_allowed(self):
         self.assertEqual(verdict("Em chuyển chị gặp nhân viên nhé", "Vậy em gửi luôn đi"),
@@ -154,57 +178,9 @@ class NoteTests(unittest.TestCase):
     def test_notes(self):
         self.assertIn("BẮT BUỘC", turn_note(handoff_verdict(state("Cho anh gặp quản lý"))))
         self.assertEqual(turn_note(handoff_verdict(state("Giá bao nhiêu em?"))), FORBIDDEN_NOTE)
-        self.assertEqual(turn_note(handoff_verdict(state("Chị xin ngoại lệ nhé"))), "")
+        self.assertEqual(turn_note(handoff_verdict(state("Chị xin ngoại lệ nhé"))), FORBIDDEN_NOTE)
+        self.assertEqual(turn_note(handoff_verdict(state("Cho chị gặp nhân viên", "Ừ"))), "")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class FollowupTests(unittest.TestCase):
-    """A returning customer asking for a result: decided after the lookup."""
-
-    def setUp(self):
-        from ecommerce_callcenter_agent.agent import handoff_rules
-        self.rules = handoff_rules
-
-    def test_asking_for_the_result_of_an_earlier_request(self):
-        for text in ("Hôm trước em hẹn kiểm tra chứng nhận vật liệu, có kết quả chưa em?",
-                     "Chị gọi lại hỏi bảo hành motor, em kiểm tra được chưa?",
-                     "Lần trước em báo hết hàng, giờ có hàng lại chưa?"):
-            with self.subTest(text=text):
-                self.assertTrue(self.rules.followup_question(state(text)))
-        for text in ("Máy này có hàng không em?",            # not about an earlier call
-                     "Hôm trước chị mua đôi giày size 38",    # no question about a result
-                     "Chị gọi lại sau nhé"):
-            with self.subTest(text=text):
-                self.assertFalse(self.rules.followup_question(state(text)))
-
-    def test_the_calling_back_cue_may_come_in_an_earlier_turn(self):
-        self.assertTrue(self.rules.followup_question(
-            state("Cô hỏi lại giá máy hôm trước nhé", "Còn độ ồn chế độ ngủ, kiểm tra được chưa?")))
-        self.assertFalse(self.rules.followup_question(
-            state("Máy này giá bao nhiêu?", "Còn độ ồn chế độ ngủ, kiểm tra được chưa?")))
-
-    def test_what_a_lookup_answers(self):
-        self.assertTrue(self.rules.lookup_topic(state("Lần trước hết hàng, giờ có hàng lại chưa?")))
-        self.assertTrue(self.rules.lookup_topic(state("Hôm qua em báo vận đơn chưa cập nhật, giờ sao?")))
-        self.assertFalse(self.rules.lookup_topic(state("Hôm trước hỏi chứng nhận BPA, có kết quả chưa?")))
-
-    def test_a_draft_with_no_answer(self):
-        self.assertTrue(self.rules.abstains("Hiện em chưa có thông tin về chứng nhận này ạ."))
-        self.assertTrue(self.rules.abstains("Em chưa xác minh được thời gian chạy liên tục."))
-        self.assertFalse(self.rules.abstains("Máy còn 20 chiếc, giao trong 2 ngày ạ."))
-
-    def test_a_lookup_this_turn_is_seen(self):
-        call = AIMessage(content="", additional_kwargs={"turn_id": "t0"},
-                         tool_calls=[{"id": "c1", "name": "inventory_check", "args": {}}])
-        from langchain_core.messages import ToolMessage
-        result = ToolMessage(content='{"ok": true, "data": {"in_stock": true}}', tool_call_id="c1")
-        current = state("Lần trước hết hàng, giờ có hàng lại chưa?")
-        self.assertFalse(self.rules.looked_up_this_turn(current))
-        current["messages"] += [call, result]
-        self.assertTrue(self.rules.looked_up_this_turn(current))
 
 
 class TeamDecisionTests(unittest.TestCase):
@@ -215,15 +191,10 @@ class TeamDecisionTests(unittest.TestCase):
         self.assertEqual(verdict("Em nhờ bên phụ trách xác minh mốc bảo hành giúp anh"), "forbidden")
 
     def test_dropping_an_item_from_an_order_has_no_tool(self):
-        result = handoff_verdict(state("Anh không lấy máy AirPure nữa, chỉ giữ máy Karofi thôi"))
-        self.assertEqual(result["verdict"], "allowed")
-        self.assertIn("no_tool_task", result["reasons"])
-
-
-class AskingAgainTests(unittest.TestCase):
-    def test_asking_again_is_asking_for_the_result(self):
-        from ecommerce_callcenter_agent.agent.handoff_rules import followup_question
-        self.assertTrue(followup_question(state("Chị hỏi tiếp bảo hành motor riêng của quạt nhé.")))
+        from ecommerce_callcenter_agent.agent.handoff_rules import allowed_reasons
+        text = "Anh không lấy máy AirPure nữa, chỉ giữ máy Karofi thôi"
+        self.assertEqual(handoff_verdict(state(text))["verdict"], "forbidden")
+        self.assertIn("no_tool_task", allowed_reasons(text))
 
 
 class TransferFollowupTests(unittest.TestCase):
@@ -235,17 +206,23 @@ class TransferFollowupTests(unittest.TestCase):
         current["call_brief"] = {"last_session": {"outcome": outcome}}
         return current
 
-    def test_asking_the_result_after_a_transfer_is_required(self):
+    def test_asking_the_result_after_a_transfer_is_pb05(self):
+        # 2026-11-21: the customer asks for a result, not for a person.
+        for text in ("Chị gọi lại, hôm trước em chuyển kiểm tra chứng nhận vật liệu, có kết quả chưa em?",
+                     "Hôm trước chị hỏi cái máy, em kiểm tra giúp chị giờ có hàng lại chưa?"):
+            with self.subTest(text=text):
+                self.assertEqual(handoff_verdict(self.returning(text))["verdict"], "forbidden")
+
+    def test_asking_for_a_person_again_is_still_a_transfer(self):
         result = handoff_verdict(self.returning(
-            "Chị gọi lại về RunLite Một. Hôm trước em chuyển kiểm tra form, có kết quả chưa em?"))
+            "Hôm trước em hứa nối chị với nhân viên, giờ cho chị gặp nhân viên luôn nhé."))
         self.assertEqual(result["verdict"], "required")
-        self.assertIn("transfer_followup", result["reasons"])
 
     def test_new_questions_on_a_return_call_are_not_a_transfer(self):
         # PB-05: asking more about a product, even after a transfer, is answered or noted.
         result = handoff_verdict(self.returning(
-            "Anh gọi hỏi tiếp xe đẩy Joie Pact, khung với bánh xe có bền không em?"))
-        self.assertNotIn("transfer_followup", result["reasons"])
+            "Anh gọi hỏi tiếp xe đẩy, khung với bánh xe có bền không em?"))
+        self.assertEqual(result["verdict"], "forbidden")
 
     def test_without_an_earlier_transfer_asking_again_stays_pb05(self):
         result = handoff_verdict(self.returning(
@@ -288,3 +265,7 @@ class SafetyInContextTests(unittest.TestCase):
         result = handoff_verdict(self.about(
             "Mấy mẫu đó giá bao nhiêu em?", brief={"current_interest": ["SKU-MB-STR1"]}))
         self.assertNotIn("safety_PB06", result["reasons"])
+
+
+if __name__ == "__main__":
+    unittest.main()

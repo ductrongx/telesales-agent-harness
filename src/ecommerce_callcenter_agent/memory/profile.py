@@ -65,7 +65,7 @@ class ProfileDecision:
         return self.command is not None
 
 
-NAMED_OBJECT_KEYS = frozenset({"need.product_interest"})
+NAMED_OBJECT_KEYS = frozenset({"need.product_interest", "need.product_advised"})
 _DSTROKE = str.maketrans({"đ": "d", "Đ": "d"})
 
 

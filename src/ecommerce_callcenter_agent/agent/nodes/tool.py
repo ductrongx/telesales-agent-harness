@@ -1,7 +1,9 @@
 """Execute discovered commerce and policy tools through their MCP clients."""
 import asyncio
 import json
+import logging
 import re
+import time
 from itertools import chain
 
 from langchain_core.messages import HumanMessage
@@ -10,7 +12,7 @@ from langgraph.runtime import Runtime
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.guardrails.action import (
-    BUDGET_EXEMPT_TOOLS, T_READ_S, T_WRITE_S, check_order_quote, check_tool_call,
+    BUDGET_EXEMPT_TOOLS, T_POLICY_S, T_READ_S, T_WRITE_S, check_order_quote, check_tool_call,
     execution_allowed, may_start_tool, remaining_time,
 )
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN
@@ -18,13 +20,13 @@ from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
-    CONFIRMATION_ARG, assemble_order_create, assemble_order_update, asked_after_customer,
-    cited_in_question, confirmation_in_transcript, order_refusal, stated_delivery_address,
+    assemble_order_create, assemble_order_update, asked_after_customer, consent_refusal,
+    order_refusal, stated_delivery_address,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
+from ecommerce_callcenter_agent.agent import timeline
 from ecommerce_callcenter_agent.agent.handoff_rules import (
-    FORBIDDEN_FEEDBACK, LOOKUP_FIRST_FEEDBACK, followup_question, handoff_sent, lookup_topic,
-    looked_up_this_turn,
+    FORBIDDEN_FEEDBACK, handoff_sent,
 )
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
@@ -42,11 +44,12 @@ _GUARD_FEEDBACK = {
     "trusted_identity_required": "This needs the customer's record. Ask the customer, in shop language, for the phone number they order with; never mention systems, identity checks or internal limits.",
     "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
-    "customer_confirmation_required": "customer_confirmation must be the customer's own words agreeing to this order, copied exactly from what they wrote. If they have not agreed yet, tell them the price and ask; do not create the order.",
+    "customer_confirmation_required": "The customer's latest words only ask, or wait on a condition; they have not decided yet. Answer what they asked; act only after they decide.",
+    "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
+    "product_misses_stated_need": "This product misses a need the customer stated (by its catalog attributes), and the customer has not chosen it by name. Ask once which product they want, naming it and the one that meets every need; do not create the order yet.",
     "handoff_not_warranted": FORBIDDEN_FEEDBACK,
-    "handoff_lookup_first": LOOKUP_FIRST_FEEDBACK,
     "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
     "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
@@ -561,6 +564,27 @@ def _rejection(state: AgentState, context: LLMContext, *, business_name: str,
     }
 
 
+def _policy_fallback(name: str, args: dict, timed_out, correlation_id: str):
+    """The same policy question over the BM25 index, in-process, after a timed-out search.
+
+    Returns the timed-out result unchanged if the fallback cannot run either, so the model
+    still sees an honest failure rather than an invented answer.
+    """
+    from ecommerce_callcenter_agent.agent.nodes.retrieval import _POLICY_INDEX
+    from ecommerce_callcenter_agent.rag.policy_payload import local_bm25_search
+    from ecommerce_callcenter_agent.tools.mcp_client import ToolResult
+
+    started = time.perf_counter()
+    try:
+        data = local_bm25_search(args, _POLICY_INDEX)
+    except Exception as error:  # noqa: BLE001 - a fallback must not fail the turn
+        logging.getLogger(__name__).warning("policy fallback failed: %s", type(error).__name__)
+        return timed_out
+    return ToolResult(business_name="policy.search", mcp_name=name, arguments=dict(args),
+                      status="ok", duration_ms=int((time.perf_counter() - started) * 1000),
+                      model_safe=True, data=data, correlation_id=correlation_id)
+
+
 async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     context = runtime.context
     commerce = context.crm_client
@@ -590,7 +614,6 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     for call in chain(message.tool_calls, message.invalid_tool_calls):
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
-        confirmation = args.pop(CONFIRMATION_ARG, None)
         address_pending = False
         if name == "order_create":
             # The host repairs the transaction arguments within the model's product: variant,
@@ -679,18 +702,6 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
         handoff_verdict = (classify_turn(state, continuation=context.final_continuation)["handoff"]
                            if name == "handoff_transfer" else None)
-        if (handoff_verdict is not None and handoff_verdict["verdict"] == "allowed"
-                # Only when calling back is the sole reason: a delivery note, an address
-                # change or an exception asked in the same call is still a person's task.
-                and set(handoff_verdict["reasons"]) <= {"returning"}
-                and followup_question(state) and lookup_topic(state)
-                and not looked_up_this_turn(state)):
-            # "Có hàng lại chưa?" asked again is a stock lookup, not a ticket.
-            refuse(specs[name].business_name, args, "handoff_policy", "handoff_lookup_first")
-            outcomes.append({"id": call["id"], "name": name, "payload": {
-                "ok": False, "error": {"kind": "validation", "code": "handoff_lookup_first",
-                "message": _guard_feedback("handoff_lookup_first", state, context)}}})
-            continue
         if handoff_verdict is not None and handoff_verdict["verdict"] == "forbidden":
             # A transfer with no reason the playbook recognises: a stock check, an answered
             # refusal, an out-of-document question asked the first time, the end of a call.
@@ -718,6 +729,14 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
+        if name == "schedule_callback" and str(args.get("callback_at") or "")[:10] \
+                < str(state.get("call_date") or "")[:10]:
+            # A day before the call cannot be the day the customer asked for.
+            refuse(specs[name].business_name, args, "callback_time", "callback_in_past")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "callback_in_past",
+                "message": _guard_feedback("callback_in_past", state, context)}}})
+            continue
         if name in {"order_update", "order_create"} and context.final_continuation \
             and asked_after_customer(state):
             # The call is ending and the customer never answered the agent's last question
@@ -730,13 +749,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             continue
         if name == "order_update":
             # Changing an order is a decision of the customer's, like placing one: a
-            # complaint ("hơi rộng") or a question ("đổi được không?") is not that decision.
-            code = None
-            if not confirmation_in_transcript(state, confirmation) or cited_in_question(
-                    state, confirmation):
-                code = "customer_confirmation_required"
-            elif _update_already_done(state, args):
-                code = "order_update_already_done"
+            # question ("đổi được không?") is not that decision.
+            code = consent_refusal(state) or (
+                "order_update_already_done" if _update_already_done(state, args) else None)
             if code:
                 refuse(specs[name].business_name, args, "order_consent", code)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
@@ -747,7 +762,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # After identity binding and token restoration: a missing identity or an
             # unknown token is reported as itself, not as missing consent.
             fingerprint = _order_fingerprint(args)
-            refusal = order_refusal(state, args, confirmation)
+            refusal = order_refusal(state, args)
             # No address is not a reason to refuse: BTC's order.create takes ``address`` as
             # optional, and its COD process has staff confirm the address after the order is
             # made (QT-01). The order goes in; the customer is asked for the address after.
@@ -776,18 +791,33 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             attempted_orders.add(fingerprint)
         # Preserve attempts if the enclosing turn cancels while awaiting MCP.
         context.executed_calls.append(trace)
+        began = time.perf_counter()
         if name == "catalog_search":
             result, args = await search_catalog(client, args, state, timeout=remaining,
                                                 correlation_id=call["id"])
             trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]
-        else:
-            # A tool gets its own cap inside what is left of the turn. The policy index is the
-            # exception: its first call loads a model and took tens of seconds in the baseline,
-            # so cutting it at a read-tool timeout would turn a slow start into a missing answer.
-            cap = None if name in rag_specs else (T_WRITE_S if name in WRITE_TOOLS else T_READ_S)
+        elif name in rag_specs:
+            # The dense policy search gets its own cap; past it, the same question goes to the
+            # BM25 index, which answers in milliseconds. A slow model then costs a little
+            # ranking quality instead of the turn (one search was measured at 28 s).
             result = await client.call_tool(
-                name, args, timeout=remaining if cap is None else min(remaining or cap, cap),
+                name, args, timeout=min(remaining or T_POLICY_S, T_POLICY_S),
                 correlation_id=call["id"], trusted_context=trusted_context)
+            if not result.ok and result.error is not None and result.error.kind == "timeout":
+                # Not through the same server: it runs one search at a time, so a fallback
+                # sent there waits behind the stalled one (measured: 37 s). The lexical index
+                # is searched in this process, as the per-turn retrieval already does.
+                timeline.record("tool", began=began, name=name, ok=False, origin="timeout")
+                began = time.perf_counter()
+                result = _policy_fallback(name, args, result, call["id"])
+        else:
+            # A tool gets its own cap inside what is left of the turn.
+            cap = T_WRITE_S if name in WRITE_TOOLS else T_READ_S
+            result = await client.call_tool(
+                name, args, timeout=min(remaining or cap, cap),
+                correlation_id=call["id"], trusted_context=trusted_context)
+        timeline.record("tool", began=began, name=name, ok=bool(result.ok),
+                        origin=message.additional_kwargs.get("origin") or "model")
         data = result.data
         if name == "handoff_transfer":
             # The brief as sent, identity restored: staff are the trusted host side.

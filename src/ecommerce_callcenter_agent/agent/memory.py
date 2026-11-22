@@ -176,14 +176,15 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     seen: set[tuple] = set()
     filtered = []
     for candidate in proposals:
-        if candidate.canonical_key in {"need.product_interest", "commerce.variant_sku"}:
+        if candidate.canonical_key in {"need.product_interest", "need.product_advised",
+                                       "commerce.variant_sku"}:
             value = candidate.value
             parent = resolver.parent_of(value)
             if not parent:
                 _log.warning("memory candidate rejected: %s is not in catalog (%r)",
                              candidate.canonical_key, value)
                 continue
-            if candidate.canonical_key == "need.product_interest":
+            if candidate.canonical_key in {"need.product_interest", "need.product_advised"}:
                 candidate = candidate.model_copy(update={"value": parent})
             elif not resolver.is_variant(value):
                 _log.warning("memory candidate rejected: variant_sku is not a catalog variant (%r)", value)
@@ -198,6 +199,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
     proposals.extend(quote_candidates(state, source))
     proposals.extend(catalog_advice_candidates(state, source))
+    proposals.extend(advised_candidates(state, source))
     if not any(candidate.canonical_key == "logistics.delivery_area" for candidate in proposals):
         proposals.extend(delivery_area_candidates(state, source))
     for index, trace in enumerate(state.get("tool_calls") or []):
@@ -235,7 +237,7 @@ def need_scope_for(state: dict) -> str | None:
         return None
     resolver = default_resolver()
     told = {resolver.parent_of(data["sku"]) or data["sku"]
-            for price, data, _ in _priced_lookups(state)
+            for price, data, _ in _said_lookups(state, reply)
             if isinstance(data.get("sku"), str) and says_amount(reply, price) is not None}
     if told:
         return f"product:{told.pop()}" if len(told) == 1 else None
@@ -279,6 +281,10 @@ def _slug(scope: str) -> str:
     return "".join(ch if ch.isalnum() else "-" for ch in scope).strip("-")
 
 
+#: Promotion types the backend applies to every eligible order (pricing ``applied_promos``).
+_BLANKET_PERKS = frozenset({"freecod", "freeship"})
+
+
 def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
     """A quote for every price this turn's reply actually told the customer."""
     from ecommerce_callcenter_agent.agent.working import says_amount, is_rejection
@@ -289,7 +295,7 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
         return []
     candidates = []
     seen_quotes = set()
-    for index, (price, data, trace) in enumerate(_priced_lookups(state)):
+    for index, (price, data, trace) in enumerate(_said_lookups(state, reply)):
         sku = data.get("sku")
         key = (sku, price)
         if key in seen_quotes:
@@ -315,9 +321,17 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
         times = source.times()
         # A discontinued product is the customer's old machine (a trade-in, a past order),
         # never the one being advised; remembering it as the interest overwrote the real one.
-        retired = bool(((resolver.product(parent) or {}).get("attributes") or {}).get("discontinued"))
+        product = resolver.product(parent) or {}
+        retired = bool((product.get("attributes") or {}).get("discontinued"))
+        # An accessory's price (a replacement filter) is asked about *for* the product the
+        # customer is considering; remembering it as the interest replaced the real one.
+        # An accessory the customer orders is still recorded, by the order.
+        accessory = str(product.get("category") or "").endswith("phu-kien")
+        # A quoted product is one the customer was interested in, compared or chosen;
+        # which one was advised is ``advised_candidates``' to say.
+        interested = not (retired or accessory)
         for canonical, value in (
-                ("need.product_interest", None if retired else parent),
+                ("need.product_interest", parent if interested else None),
                 ("commerce.variant_sku", sku if variant else None),
                 ("trait.size", str(variant["size"])
                  if variant and variant.get("size") is not None else None),
@@ -332,6 +346,11 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
                 times=times, actor_kind="agent"))
         applied = [item.get("promo_code") for item in applied_promos
                    if isinstance(item, dict) and item.get("promo_code")]
+        # Free COD collection and free shipping are applied to every eligible order by the
+        # backend; they are not an offer this customer was quoted. A gift is.
+        offered = [item.get("promo_code") for item in applied_promos
+                   if isinstance(item, dict) and item.get("promo_code")
+                   and item.get("type") not in _BLANKET_PERKS]
         candidates.append(MemoryCandidate(
             candidate_id=f"quote-{state['turn_id']}-{index}",
             target="quote",
@@ -343,7 +362,9 @@ def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
                 "sku": sku,
                 "variant_sku": data.get("variant_sku"),
                 "price_quoted_vnd": price,
-                "promo_code": promo or (applied[0] if applied else None),
+                # The code the quoted price depends on, else the offer that came with it
+                # (a gift). A blanket perk stays in promo_conditions only.
+                "promo_code": promo or (offered[0] if offered else None),
                 "promo_conditions": {"applied_promos": applied},
                 "source_tool_trace": trace,
                 "delivery_evidence": {"turn_ref": state["turn_id"],
@@ -415,7 +436,7 @@ def catalog_advice_candidates(state: dict, source: TurnSource) -> list[MemoryCan
     reply = _reply_text(state)
     if not reply or is_rejection(current_customer_message(state)):
         return []
-    if any(says_amount(reply, price) is not None for price, _, _ in _priced_lookups(state)):
+    if any(says_amount(reply, price) is not None for price, _, _ in _said_lookups(state, reply)):
         return []   # quote_candidates records the product whose price was read out
     resolver = default_resolver()
     returned: dict[str, dict] = {}
@@ -455,6 +476,96 @@ def _reply_text(state: dict) -> str:
     """What the agent said this turn, as the customer received it."""
     reply = state.get("final_response")
     return reply if isinstance(reply, str) else ""
+
+
+def _looked_up(state: dict, parent: str) -> str | None:
+    """The ref of a tool result of this call that returned ``parent``, or None.
+
+    The grounding of an advice: the product was looked up (catalog, quote, stock) in this
+    turn or an earlier one of the call. The agent may advise a machine it found two turns ago.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    resolver = default_resolver()
+    found = [(trace.get("id") or f"{state['turn_id']}#tool-{index}", trace.get("result"))
+             for index, trace in enumerate(state.get("tool_calls") or [])]
+    found += [(f"{event.get('turn_id')}#{event.get('name')}-{event.get('index')}", event.get("data"))
+              for event in tool_events(state) if event.get("ok")]
+    for ref, result in found:
+        if not isinstance(result, dict) or result.get("error"):
+            continue
+        skus = [item.get("sku") for item in result.get("items") or [] if isinstance(item, dict)]
+        skus += [result.get("sku"), *[unit.get("sku") for unit in result.get("units") or []
+                                      if isinstance(unit, dict)]]
+        if any(resolver.parent_of(sku) == parent for sku in skus if isinstance(sku, str)):
+            return ref
+    return None
+
+
+def advised_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """``product_advised``: the product this reply recommended, or the one the customer chose.
+
+    Read from ``product_focus`` of this turn (agent.advice), and only from there: a product
+    the customer asked about, compared or was quoted is ``product_interest``. When the reading
+    is missing or failed, nothing is written, and what was advised before stays.
+
+    The customer's choice is their words; a recommendation is grounded in the tool result
+    that returned the product, since the agent's own words cannot state a fact.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    focus = state.get("product_focus")
+    if not isinstance(focus, dict) or focus.get("turn_id") != state.get("turn_id"):
+        return []
+    resolver = default_resolver()
+    for field in ("customer_chose", "recommended"):
+        parent = resolver.parent_of(focus.get(field)) if isinstance(focus.get(field), str) else None
+        if not parent:
+            continue
+        product = resolver.product(parent) or {}
+        if (product.get("attributes") or {}).get("discontinued") \
+                or str(product.get("category") or "").endswith("phu-kien"):
+            continue
+        if field == "customer_chose":
+            provenance = source.speech(current_customer_message(state))
+        else:
+            ref = _looked_up(state, parent)
+            if ref is None:
+                continue
+            provenance = source.tool_result(tool_call_ref=ref, outcome=ToolOutcome.COMMITTED)
+        return [MemoryCandidate(
+            candidate_id=f"profile-{state['turn_id']}-advice-need.product_advised",
+            target="profile_fact", canonical_key="need.product_advised", value=parent,
+            proposed_confirmation=ConfirmationStatus.STATED, provenance=provenance,
+            times=source.times(),
+            actor_kind="customer" if field == "customer_chose" else "agent")]
+    return []
+
+
+def _said_lookups(state: dict, reply: str):
+    """Every looked-up price the reply could have read out.
+
+    This turn's pricing results, then the list price of a product an earlier turn of this
+    call found in the catalog and the reply now quotes: the agent may advise a machine
+    whose price it already has without pricing it again, and that is still the price the
+    customer was told.
+    """
+    from ecommerce_callcenter_agent.agent.advisor import _catalog_items
+    from ecommerce_callcenter_agent.agent.working import says_amount
+
+    priced = set()
+    for price, data, trace in _priced_lookups(state):
+        priced.add(data.get("sku"))
+        yield price, data, trace
+    for item in _catalog_items(state):
+        price = item.get("list_price_vnd")
+        if (item["sku"] in priced or not isinstance(price, int) or isinstance(price, bool)
+                or price <= 0 or says_amount(reply, price) is None):
+            continue
+        yield price, {"sku": item["sku"], "list_price_vnd": price}, {
+            "name": "catalog.search", "args": {}}
 
 
 def _priced_lookups(state: dict):

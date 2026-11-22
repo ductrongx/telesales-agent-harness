@@ -16,6 +16,16 @@ ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_INDEX = ROOT / "outputs" / "rag" / "index.json"
 DEFAULT_DATA = ROOT / "data" / "rag"
 
+@lru_cache(maxsize=None)
+def _encoder(model: str, cache_dir: str, model_path: str | None) -> CPUEncoder:
+    """One loaded copy of each model per process (about 2 GB each).
+
+    Searches over different indexes or modes (dense, hybrid) encode with the same weights,
+    so each building its own encoder only multiplied the same model in memory.
+    """
+    return CPUEncoder(model, Path(cache_dir), model_path=model_path)
+
+
 class EmbeddingPolicySearch(PolicySearch):
     """PolicySearch with a selected encoder injected into its normal rank path."""
 
@@ -29,7 +39,8 @@ class EmbeddingPolicySearch(PolicySearch):
         data_dir = Path(data_dir)
         offline_root = Path(os.environ.get("SUDO_RAG_OFFLINE_MODELS", data_dir / "models-offline"))
         model_path = offline_model_dir(model, offline_root)
-        encoder = CPUEncoder(model, data_dir / "models", model_path=model_path)
+        encoder = _encoder(model, str(data_dir / "models"),
+                           str(model_path) if model_path is not None else None)
         if encoder.model.device.type != "cpu":
             raise RuntimeError("The selected RAG encoder must run on CPU")
         self._embedding_index = EmbeddingIndex(

@@ -87,7 +87,16 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     # Reads the stage says this turn needs, made by the host before the model is asked.
     # A tool error is not answered here with a fixed sentence: the agent node calls the
     # model with tool_choice=none and the model explains it in the shop's voice.
-    prefetch = [] if context.final_continuation else prefetch_plan(state)
+    # Before the model's first pass only: once it has run a tool round it is fetching what it
+    # needs itself, and a read issued after that only adds a step to the turn.
+    model_started = orchestration.get("tool_rounds", 0) > 0
+    prefetch = [] if context.final_continuation or model_started else prefetch_plan(state)
+    if prefetch:
+        # Only reads this deployment's commerce server offers: one it lacks would be refused
+        # by the action guard and leave a refusal record for a call nobody asked for.
+        offered = ({spec.mcp_name for spec in await context.crm_client.list_tools()}
+                   if context.crm_client is not None else set())
+        prefetch = [call for call in prefetch if call["name"] in offered]
     if prefetch:
         # The host's own reads, run through the same path as the model's tool calls. Marked
         # as prefetch so they are not counted against the model's tool rounds.

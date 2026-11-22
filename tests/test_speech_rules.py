@@ -92,7 +92,9 @@ class SpeechRulesTests(unittest.TestCase):
             "Giá hiện tại là 4.890.000 đồng.")
         self.assertEqual([c["value"] for c in rows if c["field"] == "price_vnd"], [4890000])
         self.assertIn(("gift_value_vnd", 690000), [(c["field"], c["value"]) for c in rows])
-        self.assertIn(("promo_active", False), [(c["field"], c["value"]) for c in rows])
+        # The earlier discount ended; that says nothing about a promotion running today.
+        self.assertIn(("previous_promo_active", False), [(c["field"], c["value"]) for c in rows])
+        self.assertNotIn("promo_active", [c["field"] for c in rows])
 
     def test_reference_to_customers_earlier_question_does_not_erase_current_assertion(self):
         rows = extract_claims(

@@ -39,6 +39,6 @@
   "Sunmum": "s[uâă]n\\s*m[aăâ]m",
   "Xiaomi Smart": "[xs][hi]?a[ou]?\\s*m[iy]\\s+s\\s*m[aá]r?t",
   "Xiaomi Tower Fan": "[xs][hi]?a[ou]?\\s*m[iy]\\s+t(?:ower|ao\\s*[oơ])\\s+f[aâ]n",
-  "Xiaomi Smart 4 Lite": "[xs][hi]?a[ou]?\\s*m[iy]\\s+s\\s*m[aá]r?t\\s+(?:4|b[oố]n)\\s+l(?:ite|ight|ai[t]?)",
-  "Xiaomi Smart 4 Pro": "[xs][hi]?a[ou]?\\s*m[iy]\\s+s\\s*m[aá]r?t\\s+(?:4|b[oố]n)\\s+pr[oô]"
+  "Xiaomi Smart 4 Lite": "[xs][hi]?a[ou]?\\s*m[iy]\\s+(?:s\\s*m[aá]r?t\\s+)?(?:4|b[oố]n)\\s+l(?:ite|ight|ai[t]?)",
+  "Xiaomi Smart 4 Pro": "[xs][hi]?a[ou]?\\s*m[iy]\\s+(?:s\\s*m[aá]r?t\\s+)?(?:4|b[oố]n)\\s+p(?:r|[ờơ]\\s*r)[oôồ]"
 }

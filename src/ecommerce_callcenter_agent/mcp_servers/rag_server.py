@@ -12,6 +12,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+from ecommerce_callcenter_agent.rag.policy_payload import policy_payload
 from ecommerce_callcenter_agent.rag.schemas import AccessContext, PolicyContext
 from ecommerce_callcenter_agent.rag.search import PolicySearch
 from ecommerce_callcenter_agent.rag.selected import (
@@ -49,11 +50,8 @@ def _search(model: str | None = None, mode: str | None = None):
 @mcp.tool(
     name="policy_search",
     description=(
-        "Search public policy and FAQ passages. Pass a concise query with the customer's "
-        "important product, date and condition words. The host supplies the business date "
-        "and sourced order dates. Use when the policy context needs a more focused search. "
-        "Returns applicable public evidence with source/version, or a status explaining why "
-        "the question cannot be answered. Do not infer policy from an empty result."
+        "Tìm điều khoản chính sách và FAQ của shop. query là câu hỏi ngắn, giữ sản phẩm, "
+        "ngày và điều kiện khách nêu. Không có kết quả thì không suy ra chính sách."
     ),
     meta={"visibility": "model_safe", "business_name": "policy.search"},
     tags={"model_safe", "policy"},
@@ -92,21 +90,7 @@ def policy_search(
     result = _search(selected_model, selected_mode).search_policy(
         source_query + "\n" + query, context=context, top_k=5,
                                      access_context=AccessContext())
-    return {
-        "model": selected_model,
-        "mode": "linked" if selected_model == "linked" else selected_mode,
-        "status": result.status,
-        "reason": result.reason,
-        "missing_context": result.missing_context,
-        "items": [
-            {"chunk_id": hit.chunk.chunk_id, "title": hit.chunk.title,
-             "content": hit.chunk.content, "source": hit.chunk.source,
-             "version": hit.chunk.version, "score": hit.score}
-            for hit in result.items
-            if result.status == "ok" and hit.chunk.classification != "restricted"
-            and hit.chunk.content
-        ],
-    }
+    return policy_payload(result, model=selected_model, mode=selected_mode)
 
 
 if __name__ == "__main__":

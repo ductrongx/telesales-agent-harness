@@ -107,8 +107,6 @@ def main(argv=None) -> int:
         "implementation_sha256": implementation_hash(),
         "git_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "runtime_settings": {key: os.environ.get(key, default) for key, default in (
-            ("SUDO_SKILL_RUNTIME", "off"),)},
     }
     try:
         report = asyncio.run(run(args, output, manifest))

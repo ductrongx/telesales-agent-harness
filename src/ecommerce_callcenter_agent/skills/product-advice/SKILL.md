@@ -7,7 +7,7 @@ Guidance, not authorisation: identity, stock, pricing and every write are decide
 
 ## Steps
 
-1. Suggest one or two products, each with one reason tied to a fact the customer gave.
+1. Suggest the one product that fits best, with one reason tied to a fact the customer gave.
 2. Say price, promotion or stock only once a tool result is in context. A variant with a surcharge is quoted at the variant's price.
 3. Take specifications from the catalogue and policy answers from the retrieved passages.
 4. If the documents do not say, tell the customer "hiện em chưa có thông tin về ...", note the question and promise a follow-up.

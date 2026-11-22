@@ -272,6 +272,14 @@ uv run python -m unittest discover -s tests -t .
 
 Test chạy offline, không gọi API.
 
+Process con (MCP server, helper của test) tự tắt theo process đã tạo ra nó, kể cả khi
+dừng bằng Ctrl+C, đóng terminal hay bị kill. Để dọn process còn sót từ trước:
+
+```powershell
+uv run python scripts/dev/cleanup.py --dry-run   # chỉ liệt kê
+uv run python scripts/dev/cleanup.py             # tắt hết process của dự án
+```
+
 ## 9. Ràng buộc
 
 - **Không fine-tune model.** Cải tiến đến từ dữ liệu, bộ nhớ, prompt và cách điều phối.

@@ -77,12 +77,18 @@ _CONFIRM_PROMPT = re.compile(
 
 
 def current_customer_message(state: dict) -> str:
+    """This turn's customer words as the rules read them: the canonical form.
+
+    Chat teencode comes expanded ("sp" -> "sản phẩm"), a spoken model name written out. The
+    words exactly as written (what a confirmation must quote) stay the message content.
+    """
     turn_id = state.get("turn_id")
     for message in reversed(state.get("messages") or []):
         if (isinstance(message, HumanMessage)
                 and message.additional_kwargs.get("turn_id") == turn_id
                 and isinstance(message.content, str)):
-            return message.content
+            canonical = message.additional_kwargs.get("canonical")
+            return canonical if isinstance(canonical, str) and canonical else message.content
     return ""
 
 

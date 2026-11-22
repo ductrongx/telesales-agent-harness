@@ -73,6 +73,24 @@ def trim_item(item: Mapping) -> dict:
     return {key: value for key, value in trimmed.items() if value not in (None, "")}
 
 
+#: What the model reads of a chunk (``retrieval_projection``). The file path, version and
+#: classification stay in state for the host; the clause id stays because replies and the
+#: verifier cite it.
+_SHOWN = ("chunk_id", "title", "document_title", "content")
+
+
+def prompt_view(item: Mapping) -> dict:
+    """A packed chunk as the prompt shows it; the budget is measured on this."""
+    kept = {key: item[key] for key in _SHOWN if item.get(key) not in (None, "")}
+    dates = {key: value for key, value in (item.get("metadata") or {}).items()
+             if key.startswith("effective") and value}
+    return {**kept, **dates}
+
+
+def _shown_tokens(items: Sequence[Mapping], counter) -> int:
+    return _tokens([prompt_view(item) for item in items], counter)
+
+
 def _groups(items: Sequence[Mapping]) -> list[list[dict]]:
     """Retrieved chunks grouped by the document they came from, best group first.
 
@@ -106,7 +124,7 @@ def pack_policy(items: Sequence[Mapping], *, budget: int = POLICY_BUDGET_TOKENS,
 
     for index, group in enumerate(groups):
         candidate = [*packed, *group]
-        if _tokens(candidate, count_tokens) <= budget:
+        if _shown_tokens(candidate, count_tokens) <= budget:
             packed = candidate
             continue
         dropped.extend(str(item.get("chunk_id")) for item in group)
@@ -117,7 +135,7 @@ def pack_policy(items: Sequence[Mapping], *, budget: int = POLICY_BUDGET_TOKENS,
             complete = False
             partial: list[dict] = []
             for item in group:
-                if _tokens([*partial, item], count_tokens) > budget:
+                if _shown_tokens([*partial, item], count_tokens) > budget:
                     break
                 partial.append(item)
             packed = partial
@@ -127,8 +145,8 @@ def pack_policy(items: Sequence[Mapping], *, budget: int = POLICY_BUDGET_TOKENS,
 
     meta = {
         "budget": budget,
-        "tokens": _tokens(packed, count_tokens) if packed else 0,
-        "tokens_before": _tokens([trim_item(item) for item in items], count_tokens)
+        "tokens": _shown_tokens(packed, count_tokens) if packed else 0,
+        "tokens_before": _shown_tokens([trim_item(item) for item in items], count_tokens)
         if items else 0,
         "retrieved": len(items),
         "kept": len(packed),

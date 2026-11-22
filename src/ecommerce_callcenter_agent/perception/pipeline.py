@@ -52,6 +52,21 @@ async def run_pipeline(messages: list[BaseMessage], turn_id: str, call_date: str
                 vault=vault, mode=mode)).perception
 
 
+def prepare_text(text: str, *, source: Literal["chat", "audio"], vault: PIIVault,
+                 call_date: str) -> tuple[str, str]:
+    """The customer's words as written or heard, and their canonical form.
+
+    Chat: teencode and abbreviations expanded. Audio: product names corrected and numbers,
+    dates and phone numbers written out (ITN). The canonical form is what every rule reads
+    (intent, product mentions, prefetch); the source text stays the evidence.
+    """
+    if source == "chat":
+        return text, normalize(text)
+    if source == "audio":
+        return prepare_audio_text(text, vault, call_date)
+    raise ValueError("Unsupported perception source")
+
+
 @dataclass
 class PreparedPerception:
     source_text: str
@@ -66,13 +81,7 @@ async def prepare_and_perceive(text: str, source_id: str, call_date: str, *,
                                model: str = "fast", vault: PIIVault,
                                recording_context: bool = False,
                                mode: Literal["llm", "rules"] = "llm") -> PreparedPerception:
-    if source == "chat":
-        source_text = text
-        canonical = normalize(text)
-    elif source == "audio":
-        source_text, canonical = prepare_audio_text(text, vault, call_date)
-    else:
-        raise ValueError("Unsupported perception source")
+    source_text, canonical = prepare_text(text, source=source, vault=vault, call_date=call_date)
     if mode == "rules":
         perception = perceive_rules(source_text, canonical, source_id, call_date)
     else:

@@ -15,7 +15,7 @@ from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 from ecommerce_callcenter_agent.agent.working import capture_quote
 from ecommerce_callcenter_agent.guardrails.action import check_order_quote
 from ecommerce_callcenter_agent.agent.checkout import (
-    assemble_order_create, checkout_view, confirmation_in_transcript, order_refusal,
+    assemble_order_create, checkout_view, consent_refusal, order_refusal,
 )
 
 RESOLVER = default_resolver()
@@ -78,8 +78,7 @@ class VariantCheckoutTests(unittest.TestCase):
                     self.assertEqual(view["status"], "ready")
                     # The model orders the product by its parent SKU and a wrong price;
                     # what reaches the backend is the chosen variant at its quoted price.
-                    self.assertIsNone(order_refusal(state, {"sku": parent},
-                                                    "Ok lên đơn cho mình nhé"))
+                    self.assertIsNone(order_refusal(state, {"sku": parent}))
                     self.assertEqual(model_orders(state, parent),
                                      {"sku": variant["variant_sku"], "qty": 1,
                                       "price_vnd": 1_000_000, "payment": "COD"})
@@ -105,20 +104,22 @@ class VariantCheckoutTests(unittest.TestCase):
                              variant_price=1_000_000 + variant["price_delta_vnd"])
                 view = checkout_view(state)
                 self.assertNotEqual(view["status"], "ready")
-                self.assertEqual(order_refusal(state, {"sku": variant["variant_sku"]},
-                                               "Ok lên đơn cho mình nhé"), "price_not_disclosed")
+                self.assertEqual(order_refusal(state, {"sku": variant["variant_sku"]}), "price_not_disclosed")
 
-    def test_words_the_customer_never_said_are_not_an_agreement(self):
+    def test_latest_words_that_only_ask_are_not_an_agreement(self):
+        """The host reads the customer's latest words itself; a question there is no decision."""
         parent = VARIANT_PRODUCTS[0]
         variant = RESOLVER.variants(parent)[0]
-        state = walk(parent, variant, variant_price=800_000, heard_price=800_000,
-                     final_words="Để mình hỏi thêm đã.")
-        for invented in ("Chốt đơn luôn", "khách đồng ý mua", "", None):
-            with self.subTest(invented=invented):
-                self.assertEqual(order_refusal(state, {"sku": parent}, invented),
+        for question in ("Giao mấy ngày vậy em?", "Có được đổi size không em?",
+                         "Nếu đặt hôm nay thì có quà không em?"):
+            state = walk(parent, variant, variant_price=800_000, heard_price=800_000)
+            state["messages"].append(HumanMessage(content=question,
+                                                  additional_kwargs={"turn_id": "late"}))
+            with self.subTest(question=question):
+                self.assertEqual(order_refusal(state, {"sku": parent}),
                                  "customer_confirmation_required")
 
-    def test_any_wording_the_customer_used_is_accepted_as_cited(self):
+    def test_any_wording_the_customer_used_is_accepted(self):
         """The check is structural: what counts as agreement is the model's reading."""
         import random
 
@@ -135,11 +136,10 @@ class VariantCheckoutTests(unittest.TestCase):
             state = walk(parent, variant, variant_price=800_000, heard_price=800_000,
                          final_words=f"{question} {words}.".strip())
             with self.subTest(words=words):
-                self.assertTrue(confirmation_in_transcript(state, words))
-                self.assertTrue(confirmation_in_transcript(state, words.upper() + "!"))
-                self.assertIsNone(order_refusal(state, {"sku": parent}, words))
+                self.assertIsNone(consent_refusal(state))
+                self.assertIsNone(order_refusal(state, {"sku": parent}))
 
-    def test_an_agreement_from_long_ago_is_not_current(self):
+    def test_a_later_question_is_not_the_agreement(self):
         parent = VARIANT_PRODUCTS[0]
         variant = RESOLVER.variants(parent)[0]
         state = walk(parent, variant, variant_price=800_000, heard_price=800_000,
@@ -147,7 +147,7 @@ class VariantCheckoutTests(unittest.TestCase):
         for index in range(3):
             state["messages"].append(HumanMessage(content=f"Câu hỏi khác số {index}?",
                                                   additional_kwargs={"turn_id": f"x{index}"}))
-        self.assertFalse(confirmation_in_transcript(state, "Ok lên đơn cho mình nhé"))
+        self.assertEqual(consent_refusal(state), "customer_confirmation_required")
 
     def test_an_unresolved_customer_is_never_ordered_for(self):
         parent = VARIANT_PRODUCTS[0]
@@ -438,12 +438,12 @@ class PreviousCallPriceTests(unittest.TestCase):
     def test_unchanged_price_from_an_earlier_call_is_enough(self):
         state = self.state(5_490_000, 5_490_000)
         self.assertEqual(checkout_view(state)["status"], "ready")
-        self.assertIsNone(order_refusal(state, {"sku": state["_sku"]}, "lên đơn cho anh"))
+        self.assertIsNone(order_refusal(state, {"sku": state["_sku"]}))
 
     def test_a_changed_price_must_be_told_before_ordering(self):
         state = self.state(5_490_000, 5_290_000)
         self.assertNotEqual(checkout_view(state)["status"], "ready")
-        self.assertEqual(order_refusal(state, {"sku": state["_sku"]}, "lên đơn cho anh"),
+        self.assertEqual(order_refusal(state, {"sku": state["_sku"]}),
                          "price_not_disclosed")
 
 

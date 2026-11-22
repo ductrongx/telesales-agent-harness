@@ -9,7 +9,7 @@ from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.stage import (
-    decision_from_state, next_stage_pre, signals_from_state, stage_mode, with_resume,
+    decision_from_state, next_stage_pre, signals_from_state, with_resume,
 )
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.memory import capture_trace
@@ -18,8 +18,6 @@ _log = logging.getLogger(__name__)
 
 
 async def stage_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
-    if stage_mode() == "off":
-        return {}
     try:
         context = runtime.context
         previous = decision_from_state(state)

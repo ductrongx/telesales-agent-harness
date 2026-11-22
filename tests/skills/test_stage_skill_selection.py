@@ -22,7 +22,7 @@ def chosen(text="Chạy có ồn không em", *, stage="S3", flags=(), handoff="f
     turn = {"kind": "statement", "order_intent": False, "returning": False,
             "callback_intent": callback, "handoff": {"verdict": handoff}}
     with patch("ecommerce_callcenter_agent.agent.turn_kind.classify_turn", return_value=turn):
-        return select_for_stage(state(text, stage=stage, flags=flags), mode="active")
+        return select_for_stage(state(text, stage=stage, flags=flags))
 
 
 class ConditionTests(unittest.TestCase):
@@ -110,20 +110,10 @@ class RuntimeTests(unittest.TestCase):
         runtime._cache = None
         self.addCleanup(setattr, runtime, "_cache", None)
 
-    def test_with_the_stage_on_the_runtime_injects_the_domain_skill(self):
-        with patch.dict("os.environ", {"SUDO_SKILL_RUNTIME": "active", "SUDO_STAGE": "shadow"}):
-            text = runtime.turn_context(state(stage="S2", flags=()))
+    def test_the_runtime_injects_the_skill_the_stage_names(self):
+        text = runtime.turn_context(state(stage="S2", flags=()))
         self.assertIsNotNone(text)
         self.assertIn("## Steps", text)
-
-    def test_with_the_stage_off_nothing_changes_from_before(self):
-        with patch.dict("os.environ", {"SUDO_SKILL_RUNTIME": "active", "SUDO_STAGE": "off"}):
-            # No order request in the words: the order selector names no skill, as it always did.
-            self.assertIsNone(runtime.turn_context(state(stage="S2")))
-
-    def test_shadow_records_without_injecting(self):
-        with patch.dict("os.environ", {"SUDO_SKILL_RUNTIME": "shadow", "SUDO_STAGE": "shadow"}):
-            self.assertIsNone(runtime.turn_context(state(stage="S2")))
 
 
 if __name__ == "__main__":

@@ -127,11 +127,32 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
     cart = state.get("cart") or []
     if len(cart) == 1 and resolver.parent_of(cart[0].get("sku")):
         return cart[0]["sku"]
-    for event in reversed(events):
-        if event["name"] in {"pricing_get_quote", "inventory_check"} and event["ok"]:
-            sku = (event.get("data") or {}).get("sku") or event["args"].get("sku")
-            if resolver.parent_of(sku):
-                return str(sku)
+
+    def looked_up(this_turn: bool) -> str | None:
+        for event in reversed(events):
+            if (event.get("turn_id") == turn_id) != this_turn:
+                continue
+            if event["name"] in {"pricing_get_quote", "inventory_check"} and event["ok"]:
+                sku = (event.get("data") or {}).get("sku") or event["args"].get("sku")
+                if resolver.parent_of(sku):
+                    return str(sku)
+        return None
+
+    # A product priced or checked this turn is the one this turn is about.
+    current = looked_up(this_turn=True)
+    if current:
+        return current
+    # Before any earlier lookup: the product the last reply advised or the customer chose
+    # (agent.advice). "The last product priced" was the alternative the agent had compared
+    # as often as the machine it recommended.
+    from ecommerce_callcenter_agent.agent.advice import focus_sku
+
+    focused = focus_sku(state)
+    if focused and resolver.parent_of(focused):
+        return focused
+    earlier = looked_up(this_turn=False)
+    if earlier:
+        return earlier
     slot = (state.get("working_slots") or {}).get(PRODUCT_SLOT) or {}
     if resolver.parent_of(slot.get("value")):
         return str(slot["value"])
@@ -139,9 +160,13 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
     advised = (brief.get("profile_facts") or {}).get("product_advised")
     advised = advised.get("value") if isinstance(advised, dict) else advised
     if isinstance(advised, str) and resolver.parent_of(advised):
-        # The product last advised to this customer, kept current by supersession; journeys
-        # also hold products that were only looked at.
+        # The product advised to this customer or chosen by them; what they only asked
+        # about comes after it.
         return advised
+    interest = (brief.get("profile_facts") or {}).get("product_interest")
+    interest = interest.get("value") if isinstance(interest, dict) else interest
+    if isinstance(interest, str) and resolver.parent_of(interest):
+        return interest
     for sku in brief.get("current_interest") or []:
         if resolver.parent_of(sku):
             return str(sku)
@@ -321,6 +346,13 @@ def _address_candidates(state: dict):
                 continue
             # Stop at the next clause that is about something else.
             address = re.split(r"\s+(?:và|còn|rồi|thế|vậy|mà|với địa chỉ này)\s+", address)[0]
+            # A comma before a new clause ("…giao về Quận 3 nha, để anh tính tiền")
+            # ends the address: an address part never starts with a pronoun or a conjunction.
+            # Case-sensitive: a place is written capitalised ("Giá Rai", "Phường Có…"), a new
+            # clause is not.
+            address = re.split(
+                r",\s*(?=(?:để|nếu|vì|nhưng|thì|mà|còn|rồi|chị|anh|em|mình|bên|shop|giá|phí|"
+                r"tổng|cho|có|không|được)\b)", address)[0]
             address = _ADDRESS_TAIL.sub("", address).strip(" ,;:")
             if _OLD_ADDRESS.search(address) or len(address) < 6:
                 continue
@@ -579,37 +611,27 @@ def assemble_order_update(state: dict, args: dict) -> dict:
     return {**args, "new_variant_sku": variant} if variant else args
 
 
-#: The model's quote of the customer's agreement, sent with ``order_create`` and checked
-#: against the transcript; it never reaches the backend.
-CONFIRMATION_ARG = "customer_confirmation"
-#: How many recent customer messages an agreement may come from (agree, then give an address).
-_CONFIRMATION_WINDOW = 3
-
-
 def _words(text: str) -> list[str]:
     from ecommerce_callcenter_agent.agent.working import normalise
 
     return re.sub(r"[^\w\s]", " ", normalise(text or "")).split()
 
 
-def confirmation_in_transcript(state: dict, quoted: object) -> bool:
-    """Did the customer really say ``quoted``, in one of their latest messages?
+def latest_customer_words(state: dict) -> str:
+    """What the customer said last: the words an order or a change is decided on.
 
-    Structure only: the words the model cites must appear, in order and contiguously, in
-    what the customer wrote. Whether those words mean "yes" is the model's reading of the
-    conversation, not a keyword list's.
+    The model decides *that* the customer agreed by calling the tool; the host reads the
+    agreement from the transcript itself, so no model has to copy the customer's words.
     """
-    words = _words(quoted) if isinstance(quoted, str) else []
-    if not words:
-        return False
-    recent = [m.content for m in state.get("messages") or []
-              if isinstance(m, HumanMessage) and isinstance(m.content, str)][-_CONFIRMATION_WINDOW:]
-    size = len(words)
-    for text in recent:
-        said = _words(text)
-        if any(said[i:i + size] == words for i in range(len(said) - size + 1)):
-            return True
-    return False
+    for message in reversed(state.get("messages") or []):
+        if isinstance(message, HumanMessage) and isinstance(message.content, str):
+            return message.content
+    return ""
+
+
+def _sentences(text: str) -> list[str]:
+    return [part for part in re.split(r"(?<=[.!?])\s+", (text or "").strip().lower())
+            if _words(part)]
 
 
 #: A sentence that asks the customer to decide, as the agent words it ("chị xác nhận giúp em
@@ -641,63 +663,11 @@ def asked_after_customer(state: dict) -> bool:
                for sentence in re.split(r"(?<=[.!?])\s+", reply.lower()))
 
 
-def _still_asking(state: dict, quoted: object) -> bool:
-    """The cited words come from a message that still asks something before deciding.
-
-    "Vâng, chị xác nhận giao về 25 Nguyễn Xí nhé. Được miễn phí nếu tạo đơn trước 5/11 chứ
-    em?" answers the address and then asks a condition of the order: the decision waits on
-    the answer. Only that shape is refused: a question that is a condition of the order, in
-    a message with no explicit "lên đơn / chốt đơn / đặt luôn". "Ok em lên đơn nha, khi nào
-    giao em?" still orders.
-    """
-    words = _words(quoted) if isinstance(quoted, str) else []
-    if not words:
-        return False
-    for message in reversed(state.get("messages") or []):
-        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
-            continue
-        said = _words(message.content)
-        if not any(said[i:i + len(words)] == words for i in range(len(said) - len(words) + 1)):
-            continue
-        text = message.content.lower()
-        questions = [part for part in re.split(r"(?<=[.!?])\s+", text) if "?" in part]
-        conditional = any(_CONDITION_QUESTION.search(part) for part in questions)
-        return conditional and not _EXPLICIT_ORDER.search(text)
-    return False
-
-
 #: A question asked to be sure of something ("... phải không em?"): it is not a request.
 _CONFIRM_QUESTION = re.compile(r"phải không|đúng không|đúng chứ|hay không|(?:à|hả|nhỉ)\s*\?")
 #: Words that make a question a request: "đổi giúp chị được không?", "chốt đơn cho chị nhé?".
 _DIRECTIVE = re.compile(
     r"(?<!\w)(?:giúp|hộ|dùm|giùm|đồng ý|tiến hành|lên đơn|chốt|đặt hàng|đặt đơn|tạo đơn|luôn|ok|ừ|vâng)(?!\w)")
-
-
-def cited_in_question(state: dict, quoted: object) -> bool:
-    """The words cited as consent sit in a question that asks, rather than requests.
-
-    "Giữ nguyên hộp thì có được gia hạn để đổi size không em?" mentions the exchange and asks
-    whether it is possible; "chuyển khoản xong thì gửi xác nhận để chốt đơn phải không em?"
-    checks the customer's understanding. Neither is a decision to act. A question that is
-    phrased as a request ("đổi giúp chị được không em?") still counts as one.
-    """
-    words = _words(quoted) if isinstance(quoted, str) else []
-    if not words:
-        return False
-    for message in reversed(state.get("messages") or []):
-        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
-            continue
-        for sentence in re.split(r"(?<=[.!?])\s+", message.content.lower()):
-            said = _words(sentence)
-            if not any(said[i:i + len(words)] == words for i in range(len(said) - len(words) + 1)):
-                continue
-            if not sentence.rstrip().endswith("?"):
-                return False
-            if _CONFIRM_QUESTION.search(sentence):
-                return True
-            return not _DIRECTIVE.search(sentence)
-        # Not inside one sentence of this message: look further back, as the window does.
-    return False
 
 
 #: A question that conditions the order: "nếu tạo đơn trước 5/11 chứ em?", "được không?".
@@ -707,6 +677,54 @@ _CONDITION_QUESTION = re.compile(
 _EXPLICIT_ORDER = re.compile(
     r"\b(?:lên đơn|chốt đơn|chốt luôn|đặt luôn|đặt hàng|đặt đơn|tạo đơn luôn|lấy luôn|mua luôn)"
     r"(?!\s*(?:trước|thì|được|không|chưa))")
+
+
+def only_asks(text: str) -> bool:
+    """The customer's message ends by asking rather than deciding.
+
+    The decision is read where a customer puts it, at the end: "Đôi giày còn nguyên hộp.
+    Giữ nguyên hộp thì có được gia hạn để đổi không em?" states a fact and then asks
+    whether it is possible, so it asks. "Có quà gì không em? Ừ thôi cũng được." ends by
+    deciding. A question phrased as a request ("đổi giúp chị được không em?") decides, and
+    so does an explicit "lên đơn / chốt đơn" anywhere ("Ok em lên đơn nha, khi nào giao em?").
+    """
+    parts = [part.rstrip() for part in _sentences(text)]
+    if not parts:
+        return True
+
+    def checks(sentence: str) -> bool:  # "... để chốt đơn phải không em?" checks, not orders
+        return sentence.endswith("?") and bool(_CONFIRM_QUESTION.search(sentence))
+
+    last = parts[-1]
+    asking = last.endswith("?") and (checks(last) or not _DIRECTIVE.search(last))
+    ordered = any(_EXPLICIT_ORDER.search(part) and not checks(part) for part in parts)
+    return asking and not ordered
+
+
+def waits_on_answer(text: str) -> bool:
+    """A yes that still asks a condition of the order: the decision waits on the answer.
+
+    "Ừ, giao về chỗ làm của anh nhé. Mua hôm nay thì có được tặng quà không em?" answers the
+    address and asks a condition. "Ok em lên đơn nha, khi nào giao em?" still orders: an
+    explicit "lên đơn / chốt đơn / đặt luôn" decides whatever else is asked.
+    """
+    lowered = (text or "").lower()
+    questions = [part for part in _sentences(lowered) if "?" in part]
+    return any(_CONDITION_QUESTION.search(part) for part in questions) \
+        and not _EXPLICIT_ORDER.search(lowered)
+
+
+def consent_refusal(state: dict) -> str | None:
+    """Why the customer's latest words are not yet a decision to act, or None.
+
+    Whether the customer agreed is the model's reading (it calls the tool); the host only
+    refuses when those latest words cannot be a decision: they only ask, or they wait on a
+    condition of the order.
+    """
+    words = latest_customer_words(state)
+    if only_asks(words) or waits_on_answer(words):
+        return "customer_confirmation_required"
+    return None
 
 
 def unstated_attributes(state: dict, sku: object) -> list[str]:
@@ -757,18 +775,54 @@ def unstated_attributes(state: dict, sku: object) -> list[str]:
     return missing
 
 
-def order_refusal(state: dict, args: dict, quoted: object) -> str | None:
+def _chosen_despite_unmet_need(state: dict, sku: object) -> bool:
+    """False when the product misses a stated need and the customer never chose it.
+
+    A bare go-ahead, after the agent itself said the product misses something the
+    customer needs, does not choose that product: it was the product in focus, not the
+    customer's pick. The customer chooses it by naming it, or by agreeing to a question
+    that names it. A product that meets every stated need
+    needs no such choice.
+    """
+    from ecommerce_callcenter_agent.agent.advisor import advice_check
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    resolver = default_resolver()
+    parent = resolver.parent_of(sku) if isinstance(sku, str) else None
+    if parent is None or advice_check(state, parent) is None:
+        return True
+
+    def names(text: object) -> bool:
+        return isinstance(text, str) and any(
+            resolver.parent_of(found) == parent for _, found in product_mentions(text))
+
+    messages = state.get("messages") or []
+    if any(isinstance(m, HumanMessage) and names(m.content) for m in messages):
+        return True
+    # The question the customer's latest words answer: the last agent message before them.
+    last_human = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
+                     default=None)
+    if last_human is None:
+        return False
+    for message in reversed(messages[:last_human]):
+        if isinstance(message, AIMessage) and isinstance(message.content, str) \
+                and message.content.strip():
+            questions = re.findall(r"[^.!?]*\?", message.content)
+            return bool(questions) and names(questions[-1])
+    return False
+
+
+def order_refusal(state: dict, args: dict) -> str | None:
     """Why the host refuses this order, or None. Structural checks only.
 
-    * the agreement the model cites must be the customer's own words;
+    * the customer's latest words must decide, not only ask (``consent_refusal``);
     * a single-unit order must not charge a price the customer has not heard when they did
       hear another one (a promotion ended, a variant costs more). Multi-unit orders are
       checked against their order-level quote by the action guard instead.
     """
-    if not confirmation_in_transcript(state, quoted):
-        return "customer_confirmation_required"
-    if _still_asking(state, quoted) or cited_in_question(state, quoted):
-        return "customer_confirmation_required"
+    refusal = consent_refusal(state)
+    if refusal:
+        return refusal
     multi =(isinstance(args.get("lines"), list) and (
         len(args["lines"]) > 1 or any(isinstance(line, dict) and line.get("qty", 1) != 1
                                       for line in args["lines"]))) \
@@ -778,6 +832,8 @@ def order_refusal(state: dict, args: dict, quoted: object) -> str | None:
     line = args["lines"][0] if isinstance(args.get("lines"), list) and args["lines"] else args
     if isinstance(line, dict) and unstated_attributes(state, line.get("sku")):
         return "variant_not_chosen"
+    if isinstance(line, dict) and not _chosen_despite_unmet_need(state, line.get("sku")):
+        return "product_misses_stated_need"
     view = checkout_view(state, focus=line.get("sku") if isinstance(line, dict) else None)
     if view.get("quote") and view.get("price_changed_since_heard"):
         return "price_not_disclosed"

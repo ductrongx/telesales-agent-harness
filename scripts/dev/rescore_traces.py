@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ecommerce_callcenter_agent.evaluation.speech_rules import (  # noqa: E402
-    extract_claims, extract_questions, extractor_fingerprint,
+    bind_trace_claims, extract_claims, extract_questions, extractor_fingerprint,
 )
 
 
@@ -33,7 +33,8 @@ def rescore(path: Path, suffix: str) -> Path:
         text = row.get("agent_text") or ""
         row["questions"] = extract_questions(text)
         row["claims"] = extract_claims(text)
-        rows.append(json.dumps(row, ensure_ascii=False))
+        rows.append(row)
+    rows = [json.dumps(row, ensure_ascii=False) for row in bind_trace_claims(rows)]
     target.write_text("\n".join(rows) + "\n", encoding="utf8")
     return target
 

@@ -8,6 +8,10 @@
 # OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
   # Main agent model: DeepSeek. OpenAI gpt-4.1-mini is the first fallback, Gemini the second.
+  # Cost reports use LiteLLM's price table, which carries DeepSeek's peak-hour rate
+  # (0.30 / 0.006 cached / 1.20 USD per 1M tokens). DeepSeek bills half that off-peak, so a
+  # run made off-peak costs about half its reported estimate (2026-11-21: 1.14 USD billed
+  # against 2.28 estimated).
   - model_name: fast
     litellm_params:
       model: deepseek/deepseek-flash
@@ -71,6 +75,28 @@ model_list:
       max_tokens: 2048
       timeout: 30
 
+  # Handover benchmark model: every call of a run made with ``--model handover`` (the
+  # agent, the extraction, the advice reading) goes to gpt-4o-mini. Its only fallback is a
+  # second deployment of the same model, so a transient error is retried without another
+  # model's answers entering the measurement.
+  - model_name: handover
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: OPENAI_API_KEY
+      temperature: 0.2
+      top_p: 0.9
+      max_tokens: 2048
+      timeout: 30
+
+  - model_name: handover-retry
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: OPENAI_API_KEY
+      temperature: 0.2
+      top_p: 0.9
+      max_tokens: 2048
+      timeout: 30
+
   # Fallback providers: Gemini (active), DeepSeek (kept above, not routed).
   # reasoning_effort: none switches Gemini 2.5 thinking off (thinkingBudget 0); Pro cannot be
   # switched off, so the reasoning alias uses `low`, as its OpenAI deployment does.
@@ -107,6 +133,7 @@ router_settings:
     - fast: [fast-fallback-openai, fast-fallback-gemini]
     - summary: [summary-fallback-gemini]
     - reasoning: [reasoning-fallback-gemini]
+    - handover: [handover-retry]
     # DeepSeek instead: comment the three lines above and uncomment these.
     # - fast: [fast-fallback-1]
     # - summary: [summary-fallback-1]

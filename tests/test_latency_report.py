@@ -12,9 +12,11 @@ latency_report = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(latency_report)
 
 
-def _write_run(directory: Path, totals, *, workers=1, ttft=None, generated=None) -> Path:
+def _write_run(directory: Path, totals, *, workers=1, ttft=None, generated=None,
+               said=None) -> Path:
     trace = directory / "full.jsonl"
     rows = [{"scenario_id": "S", "call": "call_1", "turn": index + 1,
+             "customer_text": "Dạ" if said is None else said[index],
              "latency": {"total_ms": total, "ttft_ms": (ttft or totals)[index], "ttfa_ms": None}}
             for index, total in enumerate(totals)]
     trace.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
@@ -24,9 +26,10 @@ def _write_run(directory: Path, totals, *, workers=1, ttft=None, generated=None)
         "workers": workers, "environment": {"model": "deepseek/deepseek-flash"}}}),
         encoding="utf-8")
     if generated is not None:
-        (run_dir / "full.annotations.jsonl").write_text(
-            "\n".join(json.dumps({"ttft_gen_ms": value}) for value in generated) + "\n",
-            encoding="utf-8")
+        lines = [json.dumps({"scenario_id": "S", "call": "call_1", "turn": index + 1,
+                             "ttft_gen_ms": value})
+                 for index, value in enumerate(generated) if value is not None]
+        (run_dir / "full.annotations.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return trace
 
 
@@ -62,6 +65,27 @@ class LatencyReportTests(unittest.TestCase):
         self.assertEqual(btc["ttft_first_token"]["p95_ms"], 1200)
         self.assertEqual(btc["ttft"]["p95_ms"], 3500)
         self.assertTrue(result["meets_m1_targets"]["ttft_p95"])   # judged on the token
+
+    def test_the_hosts_end_of_call_rows_are_not_customer_turns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            totals = [3000] * 3 + [4000, 900] * 60
+            said = ["Dạ"] * 3 + ["Giá bao nhiêu em?", ""] * 60
+            result = latency_report.report(_write_run(Path(directory), totals, said=said))
+        btc = result["btc_rule_drop_first_3"]["total"]
+        self.assertEqual(btc["n"], 60)
+        self.assertEqual(btc["p50_ms"], 4000)        # the 0.9 s continuations are not counted
+        self.assertEqual(result["continuation_rows_excluded"], 60)
+        self.assertEqual(result["reference_eval_all_turns"]["total"]["n"], 123)
+
+    def test_a_turn_with_no_streamed_token_has_ttft_equal_to_total(self):
+        with tempfile.TemporaryDirectory() as directory:
+            totals = [5000] * 105
+            generated = [1200] * 52 + [None] * 53      # half the turns streamed nothing
+            result = latency_report.report(_write_run(
+                Path(directory), totals, generated=generated))
+        ttft = result["btc_rule_drop_first_3"]["ttft_first_token"]
+        self.assertEqual(ttft["n"], 102)               # every measured turn, none dropped
+        self.assertEqual(ttft["p95_ms"], 5000)         # the unstreamed ones count at Total
 
 
 if __name__ == "__main__":

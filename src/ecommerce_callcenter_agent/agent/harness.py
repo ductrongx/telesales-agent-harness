@@ -1,4 +1,5 @@
 """Code-first orchestration with native tool calls and stateful capability nodes."""
+import time
 from inspect import signature
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -77,7 +78,13 @@ def _guarded_node(name: str, node):
             if not execution_allowed(state, context):
                 return {}
             remaining_time(context)
-        update = await node(state, runtime) if accepts_runtime else await node(state)
+        from ecommerce_callcenter_agent.agent import timeline
+
+        began = time.perf_counter()
+        try:
+            update = await node(state, runtime) if accepts_runtime else await node(state)
+        finally:
+            timeline.record("node", began=began, name=name)
         return check_result(update, context)
 
     return run

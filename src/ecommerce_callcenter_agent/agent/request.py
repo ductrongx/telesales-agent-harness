@@ -11,14 +11,15 @@ Each group arrives already projected by the module that owns it -- ``working_pro
 """
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import date, timedelta
 
 from langchain_core.messages import (
     AIMessage, HumanMessage, SystemMessage, convert_to_openai_messages,
 )
 
 from ecommerce_callcenter_agent.agent.brief import compact_call_brief, prompt_brief
-from ecommerce_callcenter_agent.agent.advisor import advice_check, recommendation
 from ecommerce_callcenter_agent.agent.budget import build_context
 from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 from ecommerce_callcenter_agent.agent.checkout import checkout_projection, checkout_view
@@ -30,7 +31,7 @@ from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent, turn_no
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 from ecommerce_callcenter_agent.agent.working import working_projection
 from ecommerce_callcenter_agent.agent.stage import (
-    STAGE_CHECKLIST, decision_from_state, stage_hint_line, stage_mode, with_resume,
+    STAGE_CHECKLIST, decision_from_state, stage_hint_line, with_resume,
 )
 from ecommerce_callcenter_agent.guardrails.action import MAX_TOOL_ROUNDS
 from ecommerce_callcenter_agent.prompts.chat import CHAT_SYSTEM_PROMPT
@@ -71,6 +72,52 @@ NO_HISTORY_OPENING_PROMPT = (
 DATA_BLOCK_HEADER = "Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n"
 
 
+def _identity_view(identity: dict) -> dict:
+    """The speaker as the reply needs them.
+
+    Resolved to one record, the match only repeats the identifiers and adds how to address
+    the customer; several matches (a shared number) stay whole, since telling them apart
+    is the point.
+    """
+    view = {key: identity[key] for key in
+            ("status", "customer_ref", "identifiers", "matches", "reason")}
+    matches = identity.get("matches") or []
+    if identity.get("status") == "resolved" and len(matches) == 1 \
+            and matches[0].get("customer_ref") == identity.get("customer_ref"):
+        customer = matches[0].get("customer_data") or {}
+        # The host fills identifiers into tool calls itself, so they are not shown.
+        return {"status": "resolved", "customer_ref": identity.get("customer_ref"),
+                "reason": identity.get("reason"),
+                "customer": {key: value for key, value in customer.items()
+                             if value not in (None, [], {}, "")}}
+    return view
+
+
+_WEEKDAYS = ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật")
+_NEAR = {0: "hôm nay", 1: "mai", 2: "ngày kia"}
+
+
+def calendar_view(call_date: str) -> list[str]:
+    """Two weeks from the call date, each day with its weekday and week.
+
+    "Thứ Bảy", "mai", "thứ Hai tuần sau" are read against this list instead of being worked
+    out: weekday arithmetic is where every model slips, and the host knows the answer.
+    """
+    try:
+        today = date.fromisoformat(str(call_date)[:10])
+    except ValueError:
+        return []
+    next_monday = today + timedelta(days=7 - today.weekday())
+    days = []
+    for offset in range(14):
+        day = today + timedelta(days=offset)
+        week = ("tuần này" if day < next_monday else "tuần sau"
+                if day < next_monday + timedelta(days=7) else "tuần sau nữa")
+        tags = ", ".join(tag for tag in (_NEAR.get(offset), week) if tag)
+        days.append(f"{day.isoformat()} {_WEEKDAYS[day.weekday()]} ({tags})")
+    return days
+
+
 def application_data(state: AgentState, plan) -> dict:
     """The structured block beside the history: state as data, never as instruction.
 
@@ -84,8 +131,7 @@ def application_data(state: AgentState, plan) -> dict:
     data = {
         # No raw perception: the model reads the customer's own words in the history, and
         # a second, machine-extracted copy of them only gives it two versions to reconcile.
-        "identity": {key: identity[key] for key in
-                     ("status", "customer_ref", "identifiers", "matches", "reason")},
+        "identity": _identity_view(identity),
         # Policy and lookup status only; the node owns that shape.
         "retrieval_context": retrieval_projection(state),
         # Composed by the brief node after retrieval. Recomposed here only on the paths
@@ -95,39 +141,38 @@ def application_data(state: AgentState, plan) -> dict:
         "call_brief": prompt_brief(state.get("call_brief") or compact_call_brief(state)),
         # A filtered view, not the state group: no identifier-named slot, nothing
         # belonging to a product the conversation has moved off, and size-capped.
-        "working": working_projection(state),
+        # What the customer said is in the history; working memory repeats it only when the
+        # history was cut and the words are no longer there.
+        "working": working_projection(state, full=bool(plan.trimmed)),
         "pending_items": pending,
         "call_date": state["call_date"],
+        "calendar": calendar_view(state["call_date"]),
         # Nothing stands in for a trimmed turn, so the count is stated: the model must be
         # able to tell a shortened history from a short conversation.
         "context": {"trimmed_messages": len(plan.trimmed),
                     "over_budget": plan.over_budget},
         "remaining_tool_rounds": MAX_TOOL_ROUNDS - orchestration["tool_rounds"],
-        "last_result": orchestration["last_result"],
+        # Retrieval's own result repeats ``retrieval_context.status``; a tool or identity
+        # result is news the model has not seen elsewhere.
+        "last_result": (None if (orchestration["last_result"] or {}).get("node") == "retrieval"
+                        else orchestration["last_result"]),
         # Derived transaction state -- what is quoted, heard and agreed -- as information.
         # The model decides; this only tells it what is still missing.
         "checkout": checkout_projection(state),
         "persona": persona_projection(state),
     }
-    if stage_mode() == "active":
-        # At the end of the data block, which is the last thing in the prompt, so a stage
-        # that changes every turn costs the cached prefix nothing.
-        decision = with_resume(decision_from_state(state), state)
-        data["stage"] = {"current": decision.stage, "hint": stage_hint_line(decision),
-                         "flags": sorted(decision.flags),
-                         "checklist": STAGE_CHECKLIST.get(decision.stage, {})}
+    # At the end of the data block, which is the last thing in the prompt, so a stage that
+    # changes every turn costs the cached prefix nothing.
+    decision = with_resume(decision_from_state(state), state)
+    data["stage"] = {"current": decision.stage, "hint": stage_hint_line(decision),
+                     "flags": sorted(decision.flags),
+                     "checklist": STAGE_CHECKLIST.get(decision.stage, {})}
     resume = resume_plan(state)
     if resume:
         data["resume_plan"] = resume
-    pick = recommendation(state)
-    if pick:
-        # The one product that fits the customer's stated needs among those looked up.
-        data["recommendation"] = pick
-    focus = (checkout_view(state).get("focus") or {}).get("parent_sku")
-    check = advice_check(state, focus)
-    if check:
-        # A fact, not an instruction: the product being discussed misses a stated need.
-        data["advice_check"] = check
+    # No host conclusion about what fits the customer: the model reads the customer's own
+    # words and the catalog results in the history and compares them itself. The host's
+    # reading of those words (recommendation, advice_check) serves the guards and memory.
     return data
 
 
@@ -151,10 +196,11 @@ def resume_plan(state: AgentState) -> dict | None:
         "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
         "quoted_on": (previous or {}).get("quoted_on"),
         "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),
-        "blockers": brief.get("open_blockers") or [],
-        "last_session": brief.get("last_session"),
-        "next_step": brief.get("pending_task") or brief.get("suggested_next_action")
-        or ("chốt đơn nếu khách sẵn sàng" if focus else "hỏi nhu cầu hiện tại"),
+        # call_brief already carries the last session and its pending task; the plan adds
+        # only what is not there.
+        "next_step": None if brief.get("pending_task") else (
+            brief.get("suggested_next_action")
+            or ("chốt đơn nếu khách sẵn sàng" if focus else "hỏi nhu cầu hiện tại")),
     }
     return {key: value for key, value in plan.items() if value not in (None, [], "")}
 
@@ -224,11 +270,7 @@ def build_request(state: AgentState, context: LLMContext,
     None keeps every existing caller -- and every run with skills off -- producing the
     same request it produced before.
     """
-    identity = state["identity"]
-    # Private turns do not exist for an unresolved speaker. Filtered before the budget sees
-    # them, so a trim can never be what decides whether a private message was shown.
-    allowed = [message for message in state["messages"] if identity["status"] == "resolved"
-               or message.additional_kwargs.get("visibility") != "private"]
+    allowed = _allowed(state)
     # Keep whole history blocks within budget, with superseded prices withheld.
     # The checkpoint keeps the full history; this narrows one request.
     plan = build_context(allowed, state)
@@ -248,3 +290,68 @@ def build_request(state: AgentState, context: LLMContext,
         # situational notes above, so it is not appended a second time here.)
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))
+
+
+def _allowed(state: AgentState) -> list:
+    """Private turns do not exist for an unresolved speaker.
+
+    Filtered before the budget sees them, so a trim can never be what decides whether a
+    private message was shown.
+    """
+    identity = state["identity"]
+    return [message for message in state["messages"] if identity["status"] == "resolved"
+            or message.additional_kwargs.get("visibility") != "private"]
+
+
+def _fingerprint(messages: list) -> list[tuple]:
+    return [(type(m).__name__, str(m.content), str(getattr(m, "tool_calls", "")),
+             getattr(m, "tool_call_id", None)) for m in messages]
+
+
+#: The data block's changes after this turn's tool results, placed after them.
+DATA_UPDATE_HEADER = "Dữ liệu ứng dụng cập nhật sau kết quả công cụ (thay giá trị cũ):\n"
+
+
+def remember_request(state: AgentState, context: LLMContext, messages: list[dict]) -> None:
+    """Keep the request this round sent, so the next round of the turn extends it.
+
+    A provider caches the longest prefix it has seen. Rebuilt from scratch, the next round
+    would put this round's tool call and results *before* the data block and the notes,
+    and everything after the history would be read again uncached.
+    """
+    allowed = _allowed(state)
+    context.turn_request = {
+        "turn_id": state["turn_id"], "messages": list(messages),
+        "history": _fingerprint(allowed),
+        "data": application_data(state, build_context(allowed, state))}
+
+
+def continue_request(state: AgentState, context: LLMContext) -> list[dict] | None:
+    """This round's request as the previous one plus what happened since, or None.
+
+    None (build afresh) on a new turn, or when the history changed other than by appending
+    -- a speaker resolved mid-turn showing private messages, say. The data block is not
+    restated: what changed in it follows the new messages, and the model reads the later
+    value as the current one.
+    """
+    cached = getattr(context, "turn_request", None)
+    if not cached or cached["turn_id"] != state["turn_id"]:
+        return None
+    allowed = _allowed(state)
+    seen = cached["history"]
+    if _fingerprint(allowed[:len(seen)]) != seen:
+        return None
+    data = application_data(state, build_context(allowed, state))
+    changed = {key: data.get(key) for key in {*data, *cached["data"]}
+               if data.get(key) != cached["data"].get(key)}
+    messages = [*cached["messages"],
+                *convert_to_openai_messages(_repair_invalid_tool_calls(allowed[len(seen):]))]
+    if changed:
+        messages.append({"role": "system", "content": DATA_UPDATE_HEADER + json.dumps(
+            dict(sorted(changed.items())), ensure_ascii=False)})
+    return messages
+
+
+def cache_key(state: AgentState) -> str:
+    """The conversation's prompt-cache key: stable for the session, and not its id."""
+    return "conv-" + hashlib.sha256(str(state.get("session_id")).encode()).hexdigest()[:16]

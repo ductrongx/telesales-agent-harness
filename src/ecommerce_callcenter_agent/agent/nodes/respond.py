@@ -23,7 +23,7 @@ from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.checkout import tool_events
-from ecommerce_callcenter_agent.agent.stage import decision_from_state, next_stage_post, stage_mode
+from ecommerce_callcenter_agent.agent.stage import decision_from_state, next_stage_post
 from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.agent.persona import (
     apply_persona, checking_line, closing_line, scrub_internal, strip_internal_notes,
@@ -111,8 +111,6 @@ async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
 
 def _stage_after_loop(state: AgentState) -> dict:
     """Move the stage again from what the tools actually did this turn (never raises)."""
-    if stage_mode() == "off":
-        return {}
     try:
         events = [{"name": e["name"], "ok": e["ok"]} for e in tool_events(state)
                   if e.get("turn_id") == state["turn_id"]]

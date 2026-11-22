@@ -201,9 +201,10 @@ class GenerationTests(unittest.TestCase):
             reviews = generation.read_jsonl(output / generation.REVIEW_LOG)
             self.assertEqual({s["channel"] for s in saved["sessions"]}, {"hotline", "facebook"})
             self.assertEqual(saved["honorific"], "chị")
-            self.assertEqual(saved["phone"], "0984726714")
-            self.assertEqual(saved["fb_id"], "fb.hoa.479")
-            self.assertEqual(saved["zalo_id"], "zalo_hoa73")
+            # Compared with the CRM seed itself: its identifiers stay in dataset/, never here.
+            seed = self.data.customers["C001"]
+            for key in ("phone", "fb_id", "zalo_id"):
+                self.assertEqual(saved[key], seed[key], key)
             self.assertEqual(saved["address_detail"], "18 Thái Hà")
             for session in saved["sessions"]:
                 self.assertEqual(set(session["turns"][0]), {"idx", "speaker", "text"})

@@ -29,7 +29,9 @@ class FallbackProviderTests(unittest.TestCase):
         names, fallbacks = routes(KEYS)
         self.assertEqual(fallbacks, [{"fast": ["fast-fallback-openai", "fast-fallback-gemini"]},
                                      {"summary": ["summary-fallback-gemini"]},
-                                     {"reasoning": ["reasoning-fallback-gemini"]}])
+                                     {"reasoning": ["reasoning-fallback-gemini"]},
+                                     # The handover model retries on itself only.
+                                     {"handover": ["handover-retry"]}])
         self.assertTrue({"fast-fallback-gemini", "summary-fallback-gemini",
                          "reasoning-fallback-gemini"} <= names)
 
@@ -41,7 +43,8 @@ class FallbackProviderTests(unittest.TestCase):
 
     def test_without_a_gemini_key_only_openai_backs_up_fast(self):
         _, fallbacks = routes({"OPENAI_API_KEY": "k-openai", "DEEPSEEK_API_KEY": "k-deepseek"})
-        self.assertEqual(fallbacks, [{"fast": ["fast-fallback-openai"]}])
+        self.assertEqual(fallbacks, [{"fast": ["fast-fallback-openai"]},
+                                     {"handover": ["handover-retry"]}])
 
     def test_with_only_the_deepseek_key_the_system_still_starts_without_fallback(self):
         names, fallbacks = routes({"DEEPSEEK_API_KEY": "k-deepseek"})

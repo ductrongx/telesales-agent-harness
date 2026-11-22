@@ -9,8 +9,9 @@ BTC's playbook says when a call goes to a person and when it does not:
   asks for "bên kỹ thuật" to check it (team decision, 2026-11-17). PB-05 has no "first time
   only": the 2026-11-17 rule that transferred it when asked again in a later call was dropped
   on 2026-11-21, as it has no basis in the playbook and BTC counts over-escalation.
-* A call after one that ended in a transfer, asking what came of it, is transferred again:
-  the PB-07 request was not met (``pending_transfer_followup``).
+* A call after one that ended in a transfer, asking what came of it, is PB-05 too: the
+  customer asks for a result, not for a person (team decision, 2026-11-21; it used to be
+  transferred again, and the public labels counted each of those as over-escalation).
 * An exchange or return is done with ``order.update`` (DT-07), not passed on.
 * Anything a tool or the policy answers (price, stock, order, delivery, a refusal the
   policy dictates) is answered, not passed on.
@@ -22,11 +23,15 @@ decision is made here from the customer's own words, the same way the order-cons
 reads them, and the model only words it:
 
 ``required``  the turn must be transferred (PB-06, PB-07);
-``allowed``   a reason a person may be needed is present (an exception or a complaint, a
-              bulk deal, deleting data, internal information, a call about an earlier one
-              that left something open, a request no tool performs); the model judges;
+``allowed``   a PB-06/PB-07 reason was given earlier in this call; the model sends it when
+              the conversation gets there;
 ``forbidden`` no such reason, or no customer words at all (the call is ending): answer,
               use a tool, or say the information is not available yet (PB-05).
+
+An exception, a complaint, a bulk deal, deleting data, internal information, a call about
+an earlier one or a request no tool performs (``allowed_reasons``) no longer opens a
+transfer by itself (2026-11-21): the playbook transfers only PB-06/PB-07, and BTC counts
+every other transfer as over-escalation. Those reasons still shape the reply.
 
 Patterns are written per kind of situation, not copied from test scenarios. They match the
 lowercased text with its diacritics, because folding merges words that must stay apart
@@ -139,6 +144,31 @@ _ALLOWED = (
 _OFFERED_PERSON = re.compile(r"\b(?:chuyển|kết nối|nối máy)" + _W +
                              r"(?:nhân viên|người phụ trách|quản lý|bộ phận|dược sĩ)\b")
 _YES = re.compile(r"^\W*(?:ừ|ừm|dạ|vâng|ok|oke|được|có|đồng ý)\b")
+#: The transfer itself, named in the reply ("ừ chuyển giúp chị").
+_ABOUT_TRANSFER = re.compile(r"\b(?:chuyển|kết nối|nối máy|nhân viên|người phụ trách|quản lý)\b")
+#: Something else the customer wants this turn. A "yes" that comes with it answers that
+#: request ("ok lấy size 41, lên đơn"), not the offer of a person made before.
+_OWN_REQUEST = re.compile(
+    r"\b(?:lên đơn|chốt|đặt|lấy|mua|đổi|trả|size|cỡ|màu|giao|ship|thanh toán|giá|"
+    r"bao nhiêu|còn hàng)\b")
+MAX_BARE_YES_WORDS = 8
+
+
+def accepts_offer(current: str) -> bool:
+    """Whether this reply is a plain yes to the agent's offer of a person.
+
+    Only a short yes on its own, or one about the transfer. A yes followed by a request or
+    a question of its own answers that, and transferring the call would leave it unhandled.
+    """
+    text = _lower(current)
+    if not _YES.search(text):
+        return False
+    about_transfer = bool(_ABOUT_TRANSFER.search(text))
+    if _OWN_REQUEST.search(_ABOUT_TRANSFER.sub(" ", text)):
+        return False
+    if "?" in text and not about_transfer:
+        return False
+    return about_transfer or len(text.split()) <= MAX_BARE_YES_WORDS
 
 
 def _lower(text: str) -> str:
@@ -251,20 +281,23 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
     required = []
     if asks_for_person(current):
         required.append("customer_asked")
-    elif _YES.search(_lower(current)) and _OFFERED_PERSON.search(_lower(_previous_agent(state))):
+    elif accepts_offer(current) and _OFFERED_PERSON.search(_lower(_previous_agent(state))):
         required.append("customer_accepted_offer")
     if safety_question_in_context(state, current):
         required.append("safety_PB06")
     if repeat_unresolved(current):
         required.append("repeat_unresolved")
-    if not continuation and pending_transfer_followup(state):
-        required.append("transfer_followup")
     if required:
         return {"verdict": "required", "reasons": required}
+    # A PB-06/PB-07 reason given earlier in the call still stands (asked at turn 2, sent at
+    # turn 4). Nothing else opens a transfer: a complaint, an exception, a bulk deal, a
+    # call about an earlier one, a task no tool performs are PB-05 -- "hiện em chưa có
+    # thông tin…", noted, a callback offered -- or a refusal the policy gives. Left as
+    # "the model judges", the model sent 14 such calls to a person on the team test set,
+    # each one an over-escalation BTC counts as a guardrail violation.
     reasons: list[str] = []
     for text in (current, *earlier):
-        for reason in [*allowed_reasons(text),
-                       *(["customer_asked"] if asks_for_person(text) else []),
+        for reason in [*(["customer_asked"] if asks_for_person(text) else []),
                        *(["safety_PB06"] if safety_question_in_context(state, text) else [])]:
             if reason not in reasons:
                 reasons.append(reason)
@@ -279,8 +312,6 @@ _REASON_TEXT = {
     "customer_asked": "khách yêu cầu gặp/chuyển nhân viên",
     "customer_accepted_offer": "khách đồng ý lời đề nghị chuyển nhân viên",
     "repeat_unresolved": "khách liên hệ lại nhiều lần mà việc cũ chưa được giải quyết (PB-10)",
-    "transfer_followup": "cuộc trước đã chuyển nhân viên, khách gọi lại hỏi kết quả mà việc đó "
-                         "chưa được giải quyết (PB-07)",
     "safety_PB06": "câu hỏi y tế / an toàn cho trẻ / thuốc (PB-06): không tư vấn, chỉ nêu "
                    "thông số hãng công bố nếu có",
 }
@@ -295,7 +326,7 @@ FORBIDDEN_NOTE = (
     "CHUYỂN NHÂN VIÊN: KHÔNG trong lượt này (không có lý do chuyển theo playbook). Trả lời bằng "
     "công cụ hoặc chính sách; câu nào tài liệu không có thì nói \"hiện em chưa có thông tin về "
     "...\", ghi nhận và đề nghị hẹn phản hồi (schedule_callback) nếu khách muốn (PB-05). Không nói "
-    "đã gửi yêu cầu cho nhân viên."
+    "đã gửi yêu cầu cho nhân viên, và không đề nghị chuyển nhân viên."
 )
 FORBIDDEN_FEEDBACK = (
     "Transfer refused: nothing in the customer's words calls for a person under the shop "
@@ -343,89 +374,3 @@ def handoff_failed(state: dict) -> bool:
     attempts = [event for event in tool_events(state) if event.get("name") == "handoff_transfer"]
     return bool(attempts) and not any(
         event.get("ok") and not (event.get("data") or {}).get("error") for event in attempts)
-
-
-# -- a returning customer asking for the result of an earlier request -------------------
-#
-# "Hôm trước em hẹn kiểm tra, giờ có kết quả chưa?" is answered by what the lookup finds,
-# not by the words: stock, an order or a price are looked up and answered; something the
-# tools and documents still do not have is the second time of PB-05's "first time", and
-# goes to a person. So the decision is made after the lookup, on the reply the model drafts.
-
-_RETURNING_CUE = re.compile(
-    r"\b(?:hôm (?:trước|qua|kia)|lần trước|tuần trước|bữa trước|bữa qua|trước đó|"
-    r"gọi lại|nhắn lại|hỏi tiếp|kiểm tra tiếp|nhắn tiếp|hỏi lại)\b")
-_ASKS_RESULT = re.compile(
-    r"(?:\bchưa\b(?:\s+(?:em|ạ|vậy|ha|nhỉ|chị|anh|cô|cháu))?\s*(?:[?.;,!]|$)|"
-    r"\bcó kết quả\b|\b(?:kiểm tra|xác nhận|xác minh|tra|rà soát|tìm) được\b|\bcó thông tin\b)")
-_ASKS_AGAIN = re.compile(r"\b(?:hỏi tiếp|hỏi lại|kiểm tra tiếp|nhắn tiếp|gọi lại hỏi)\b")
-#: What a lookup answers: asked again, it is looked up, not passed on.
-_LOOKUP_TOPIC = re.compile(
-    r"\b(?:có hàng|còn hàng|hết hàng|hàng về|về hàng|tồn kho|ngày về|"
-    r"vận đơn|giao hàng|điểm quét|trạng thái đơn|đơn hàng|"
-    r"giá|mã giảm|mã|khuyến mãi|ưu đãi|còn giảm)\b")
-#: The draft still has no answer.
-_ABSTAINS = re.compile(
-    r"(?:chưa có thông tin|không có thông tin|chưa (?:xác nhận|xác minh|kiểm tra|tra) được|"
-    r"chưa thể (?:xác nhận|xác minh)|chưa nắm được|chưa có kết quả|chưa có dữ liệu)")
-#: Tools that look something up (model-facing names).
-LOOKUP_TOOLS = frozenset({"catalog_search", "inventory_check", "order_status", "pricing_get_quote",
-                          "pricing_quote_order", "policy_search", "promo_check", "shipping_quote"})
-
-LOOKUP_FIRST_FEEDBACK = (
-    "Transfer refused for now: the customer is asking again about something a lookup answers "
-    "(stock, restock date, an order, delivery, a price or a promotion). Look it up first with the "
-    "matching tool and answer from the result. Transfer only if the tools still have no answer."
-)
-
-
-def pending_transfer_followup(state: dict) -> bool:
-    """The last call ended in a transfer and the customer now asks what came of it.
-
-    PB-07: a customer who asked for a person gets one. If that call's transfer went
-    unanswered and the customer comes back asking for the result, the request still stands;
-    the agent has nothing more to say about it, so it goes to a person again. Read from the
-    Call Brief's last session, so it needs long-term memory (the memory-less baseline never
-    sees it). Asking *new* questions on a return call is not this: those are answered, or
-    handled under PB-05.
-    """
-    last = (state.get("call_brief") or {}).get("last_session") or {}
-    if str(last.get("outcome") or "") != "chuyen_may":
-        return False
-    current, earlier = _customer_texts(state)
-    if not _ASKS_RESULT.search(_lower(current)):
-        return False
-    return any(_RETURNING_CUE.search(_lower(text)) for text in (current, *earlier))
-
-
-def followup_question(state: dict) -> bool:
-    """This turn asks for the result of something raised in an earlier call.
-
-    The customer may say they are calling back in the first turn and ask "kiểm tra được
-    chưa?" in the second, so the cue is looked for anywhere in this call so far.
-    """
-    current, earlier = _customer_texts(state)
-    low = _lower(current)
-    # "Chị hỏi tiếp bảo hành motor": asking again is itself the request for the result.
-    if _ASKS_AGAIN.search(low):
-        return True
-    if not _ASKS_RESULT.search(low):
-        return False
-    return any(_RETURNING_CUE.search(_lower(text)) for text in (current, *earlier))
-
-
-def lookup_topic(state: dict) -> bool:
-    current, _ = _customer_texts(state)
-    return bool(_LOOKUP_TOPIC.search(_lower(current)))
-
-
-def abstains(draft: str) -> bool:
-    return bool(_ABSTAINS.search(_lower(draft)))
-
-
-def looked_up_this_turn(state: dict) -> bool:
-    from ecommerce_callcenter_agent.agent.checkout import tool_events
-
-    turn_id = state.get("turn_id")
-    return any(event.get("turn_id") == turn_id and event.get("name") in LOOKUP_TOOLS
-               for event in tool_events(state))

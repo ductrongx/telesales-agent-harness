@@ -16,6 +16,11 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.rag.schemas import SearchResult
 
 
+#: A ceiling for one turn of the mocked runtime, not a speed assertion: a turn takes ~3 s
+#: on a loaded machine, and 2 s made these tests fail under a full-suite run.
+WAIT_S = 20
+
+
 class ScriptedClient:
     def __init__(self, *results):
         self.results = iter(results)
@@ -251,7 +256,7 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = AgentRuntime(client)
         original = request("first message")
         first = asyncio.create_task(runtime.run(original))
-        await asyncio.wait_for(client.started.wait(), timeout=2)
+        await asyncio.wait_for(client.started.wait(), timeout=WAIT_S)
         submitted = asyncio.Event()
 
         async def submit_duplicate():
@@ -259,10 +264,10 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
             return await runtime.run(original)
 
         duplicate = asyncio.create_task(submit_duplicate())
-        await asyncio.wait_for(submitted.wait(), timeout=2)
+        await asyncio.wait_for(submitted.wait(), timeout=WAIT_S)
         calls_before_release = client.calls_started
         client.release.set()
-        responses = await asyncio.wait_for(asyncio.gather(first, duplicate), timeout=2)
+        responses = await asyncio.wait_for(asyncio.gather(first, duplicate), timeout=WAIT_S)
         self.assertEqual(calls_before_release, 1)
         self.assertEqual(responses[0].status, "completed")
         self.assertEqual(responses[0], responses[1])
@@ -273,7 +278,7 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime = AgentRuntime(client)
         failed_request = request("failing message")
         failing = asyncio.create_task(runtime.run(failed_request))
-        await asyncio.wait_for(client.started.wait(), timeout=2)
+        await asyncio.wait_for(client.started.wait(), timeout=WAIT_S)
         submitted = asyncio.Event()
 
         async def submit_next():
@@ -281,10 +286,10 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
             return await runtime.run(request("successful message", turn_id="turn-2"))
 
         succeeding = asyncio.create_task(submit_next())
-        await asyncio.wait_for(submitted.wait(), timeout=2)
+        await asyncio.wait_for(submitted.wait(), timeout=WAIT_S)
         calls_before_release = client.calls_started
         client.release.set()
-        failure, success = await asyncio.wait_for(asyncio.gather(failing, succeeding), timeout=2)
+        failure, success = await asyncio.wait_for(asyncio.gather(failing, succeeding), timeout=WAIT_S)
         self.assertEqual(calls_before_release, 1)
         self.assertEqual(failure.status, "failed")
         self.assertEqual(success.reply, "successful reply")
@@ -298,14 +303,14 @@ class ChatRuntimeTests(unittest.IsolatedAsyncioTestCase):
         client = BlockingClient("other reply", "first reply")
         runtime = AgentRuntime(client)
         first = asyncio.create_task(runtime.run(request("first message", session_id="a")))
-        await asyncio.wait_for(client.started.wait(), timeout=2)
+        await asyncio.wait_for(client.started.wait(), timeout=WAIT_S)
         try:
             other = await asyncio.wait_for(
-                runtime.run(request("other message", session_id="b")), timeout=2,
+                runtime.run(request("other message", session_id="b")), timeout=WAIT_S,
             )
         finally:
             client.release.set()
-        first_response = await asyncio.wait_for(first, timeout=2)
+        first_response = await asyncio.wait_for(first, timeout=WAIT_S)
         self.assertEqual(other.reply, "other reply")
         self.assertEqual(first_response.reply, "first reply")
 

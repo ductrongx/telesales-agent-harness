@@ -21,14 +21,18 @@ from ecommerce_callcenter_agent.guardrails.action import (
     may_start_round,
 )
 from ecommerce_callcenter_agent.memory import capture_trace
-from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER, build_request
+from ecommerce_callcenter_agent.agent.request import (
+    DATA_BLOCK_HEADER, build_request, cache_key, continue_request, remember_request,
+)
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
 from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupported_claims
 from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
-from ecommerce_callcenter_agent.agent.checkout import CONFIRMATION_ARG, tool_events
-from ecommerce_callcenter_agent.agent.streaming import stream_allowed, stream_completion
+from ecommerce_callcenter_agent.agent.checkout import tool_events
+from ecommerce_callcenter_agent.agent.streaming import (
+    HEARD_NOTE, _writer, stream_allowed, stream_completion,
+)
 
 #: What the customer is told when the host's transfer went through but the model wrote nothing.
 TRANSFERRED_LINE = ("Dạ em đã chuyển yêu cầu của mình cho nhân viên phụ trách, nhân viên sẽ "
@@ -43,6 +47,36 @@ GROUNDING_RETRY_PROMPT = (
 
 
 LOGGER = logging.getLogger(__name__)
+
+def _heard_earlier(state: AgentState) -> str:
+    """What the customer was already sent this turn by a pass that went on to a tool round."""
+    return " ".join(
+        m.additional_kwargs["spoken"] for m in state["messages"]
+        if isinstance(m, AIMessage) and m.additional_kwargs.get("turn_id") == state["turn_id"]
+        and m.additional_kwargs.get("spoken"))
+
+
+def _join(*parts: str | None) -> str:
+    return " ".join(part.strip() for part in parts if part and part.strip())
+
+
+def _heard_update(state: AgentState, context: LLMContext, heard: str, rest: str | None,
+                  reason: str) -> dict:
+    """The final reply when part of it is already out: the sent sentences, then the rest
+    after the whole-reply checks. Marked streamed so ``respond`` does not filter it again."""
+    from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
+
+    checked = finalize_reply(rest, state) if rest and rest.strip() else ""
+    if checked:
+        _writer()({"type": "sentence", "text": checked})
+    update = final_update(state, context, _join(heard, checked), reason)
+    update["messages"][0].additional_kwargs.update(streamed=True)
+    return update
+
+MARKUP_RETRY_PROMPT = (
+    "Bản nháp viết lời gọi công cụ thành chữ (thẻ <...>). Nếu cần tra thêm thì gọi công cụ "
+    "đúng cách qua function calling; nếu không thì viết câu trả lời cho khách bằng lời "
+    "thường, không có thẻ hay cú pháp nào.")
 
 INTERNAL_RETRY_PROMPT = (
     "Bản nháp nhắc tới hệ thống, công cụ, dữ liệu hay quy trình nội bộ. Viết lại đúng nội dung "
@@ -109,30 +143,12 @@ def _model_tool_schema(spec) -> dict:
     properties.pop("customer_phone", None)
     schema["required"] = [key for key in schema.get("required", [])
                           if key != "customer_phone"]
-    if spec.mcp_name == "order_update":
-        properties[CONFIRMATION_ARG] = {
-            "type": "string",
-            "description": ("Câu khách đã nói để yêu cầu thay đổi đơn này (đổi size, trả hàng, "
-                            "đổi địa chỉ...), chép NGUYÊN VĂN từ lời khách. Than phiền hay câu "
-                            "hỏi 'đổi được không?' chưa phải là yêu cầu."),
-        }
-        schema.setdefault("required", []).append(CONFIRMATION_ARG)
-    if spec.mcp_name == "order_create":
-        # The model quotes the customer's own words of agreement, which the host checks
-        # against the transcript (not a keyword list).
-        properties[CONFIRMATION_ARG] = {
-            "type": "string",
-            "description": ("Câu khách đã nói để đồng ý đặt đơn này, chép NGUYÊN VĂN từ lời khách "
-                            "(không diễn đạt lại). Chỉ gọi order_create khi khách thật sự đã "
-                            "đồng ý mua sau khi biết giá."),
-        }
-        schema["required"].append(CONFIRMATION_ARG)
     if spec.mcp_name == "handoff_transfer":
         brief = properties.get("brief")
         if isinstance(brief, dict):
             brief["description"] = (
                 (brief.get("description", "") + " ")
-                + "Omit customer_phone and customer_name; the host supplies verified identity."
+                + "Không ghi số điện thoại và tên khách; shop tự điền."
             ).strip()
             brief_properties = brief.get("properties", {})
             for private_field in ("customer_phone", "customer_name"):
@@ -140,11 +156,6 @@ def _model_tool_schema(spec) -> dict:
             brief["required"] = [key for key in brief.get("required", [])
                                  if key not in {"customer_phone", "customer_name"}]
     description = spec.description or ""
-    if spec.mcp_name == "order_create":
-        description += (
-            " For exactly one product SKU, use the single-item fields sku, qty, and "
-            "price_vnd; use lines only when the order contains multiple product lines."
-        )
     return {"type": "function", "function": {"name": spec.mcp_name,
             "description": description, "parameters": schema}}
 
@@ -162,14 +173,12 @@ def control_tools() -> list[dict]:
         "name": "select_customer",
         "description": (
             "Chỉ dùng khi identity ambiguous (số dùng chung) và khách đã TỰ GIỚI THIỆU tên của "
-            "mình. Chọn customer_ref trong identity.matches có tên trùng tên khách tự xưng, và "
-            "chép nguyên văn câu khách đã nói. Host tự kiểm tra; không đoán, không gợi ý tên."),
+            "mình. Chọn customer_ref trong identity.matches có tên trùng tên khách tự xưng. Host tự "
+            "đối chiếu với lời khách; không đoán, không gợi ý tên."),
         "parameters": {"type": "object", "properties": {
             "candidate_ref": {"type": "string",
                               "description": "customer_ref của ứng viên trong identity.matches"},
-            "customer_quote": {"type": "string",
-                               "description": "Câu nguyên văn của khách có tự giới thiệu tên"},
-        }, "required": ["candidate_ref", "customer_quote"], "additionalProperties": False},
+        }, "required": ["candidate_ref"], "additionalProperties": False},
     }}]
 
 def _stop_reason(state: AgentState, tool_failed: bool, exhausted: bool) -> str:
@@ -223,13 +232,17 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     orchestration = state["orchestration"]
     identity = state["identity"]
     skill_context = skill_runtime.turn_context(state, model=context.model)
-    messages = build_request(state, context, skill_context)
-    if context.improvement_service is not None:
-        exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
-            exemplar_query(state))
-        context.used_exemplar_ids[:] = exemplar_ids
-        if exemplar_block:
-            _insert_before_data_block(messages, {"role": "system", "content": exemplar_block})
+    # A later round of the turn extends the request the previous one sent, so the provider
+    # reads only the new tool results; the first round builds it.
+    messages = continue_request(state, context)
+    if messages is None:
+        messages = build_request(state, context, skill_context)
+        if context.improvement_service is not None:
+            exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
+                exemplar_query(state))
+            context.used_exemplar_ids[:] = exemplar_ids
+            if exemplar_block:
+                _insert_before_data_block(messages, {"role": "system", "content": exemplar_block})
     tools = control_tools()
     if context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)
@@ -262,6 +275,11 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                              left_s=round(budget_left(orchestration, now), 2))
     exhausted = tool_failed or rounds_out or time_out
     kwargs = {"tools": tools, "tool_choice": "none" if exhausted else "auto"} if tools else {}
+    kwargs["cache_key"] = cache_key(state)
+    earlier = _heard_earlier(state)
+    if earlier:
+        messages.append({"role": "system", "content": HEARD_NOTE.format(heard=earlier)})
+    remember_request(state, context, messages)
     delivered = None
     try:
         if stream_allowed(state, context):
@@ -277,13 +295,15 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         raise
     if not isinstance(response, ModelResponse):
         raise TypeError("Orchestrator yêu cầu phản hồi không streaming.")
-    if delivered is not None:
-        # Every sentence was checked before it was sent, so there is nothing left to rewrite.
-        update = final_update(state, context, delivered.text,
-                              _stop_reason(state, tool_failed, exhausted))
-        update["messages"][0].additional_kwargs.update(streamed=True, stream_cut=delivered.cut)
-        return update
     message = response.choices[0].message
+    reason = _stop_reason(state, tool_failed, exhausted)
+    sent_now = delivered.text if delivered is not None else ""
+    heard = _join(earlier, sent_now)
+    if delivered is not None and delivered.held is None and not message.tool_calls:
+        # Every sentence was checked before it was sent, so there is nothing left to rewrite.
+        update = final_update(state, context, heard, reason)
+        update["messages"][0].additional_kwargs.update(streamed=True)
+        return update
     if _is_empty(message):
         # A provider occasionally returns neither text nor a tool call. Ask the same
         # question once more; a second empty answer still fails the turn honestly.
@@ -291,7 +311,9 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         again = await context.client.acompletion(model=context.model, messages=messages, **kwargs)
         if isinstance(again, ModelResponse):
             message = again.choices[0].message
-    draft = message.content
+    # The part still to check: what the stream held back, or the whole unstreamed draft.
+    draft = delivered.held if delivered is not None and delivered.held else message.content
+    rest = draft
     if not message.tool_calls and isinstance(draft, str) and draft.strip():
         # The final guards would replace an ungrounded live claim with a bare refusal, or
         # cut a sentence whose number has no source. Give the model one chance to fetch the
@@ -308,30 +330,38 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         redundant = redundant_questions(draft, state)
         if redundant:
             notes.append(ask_retry_feedback(redundant))
-        from ecommerce_callcenter_agent.agent.persona import _INTERNAL
+        from ecommerce_callcenter_agent.agent.persona import _INTERNAL, TOOL_MARKUP
 
+        if TOOL_MARKUP.search(draft):
+            # A tool call written out as text: the customer would hear the syntax.
+            notes.append(MARKUP_RETRY_PROMPT)
         if _INTERNAL.search(draft):
             # Left to the final filter, the whole sentence -- often the correct answer -- is
             # replaced by a stock line. The model can say the same thing in shop language.
             notes.append(INTERNAL_RETRY_PROMPT)
+        if notes and heard:
+            # Part of the reply is already out: the rewrite continues it, it does not restart.
+            notes.append(HEARD_NOTE.format(heard=heard))
         # One rewrite covers every problem found, so a fix for one cannot reintroduce another.
         feedback = " ".join(notes) if notes else None
         if feedback is not None:
             retry = await context.client.acompletion(
                 model=context.model,
-                messages=[*messages, {"role": "assistant", "content": draft},
+                messages=[*messages, {"role": "assistant", "content": message.content},
                           {"role": "system", "content": feedback}],
                 **kwargs)
             # An empty rewrite must not replace a usable draft.
             if isinstance(retry, ModelResponse) and not _is_empty(retry.choices[0].message):
                 message = retry.choices[0].message
+                rest = message.content
             elif isinstance(retry, ModelResponse):
                 _log_empty(retry, "rewrite")
     if message.tool_calls:
         if exhausted:
-            return final_update(state, context,
-                "Dạ em cần kiểm tra thêm một chút, em sẽ xác nhận lại ngay khi có thông tin ạ.",
-                "tool_error" if tool_failed else "loop_limit")
+            line = "Dạ em cần kiểm tra thêm một chút, em sẽ xác nhận lại ngay khi có thông tin ạ."
+            stop = "tool_error" if tool_failed else "loop_limit"
+            return (_heard_update(state, context, heard, line, stop) if heard
+                    else final_update(state, context, line, stop))
         calls = []
         invalid_calls = []
         for call in message.tool_calls:
@@ -349,11 +379,17 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         updated = dict(orchestration)
         updated.update(step_count=orchestration["step_count"] + 1,
                        next_action="tools", task=None)
+        # Sentences sent before the model turned to a tool are remembered, so the next pass
+        # continues the reply instead of greeting and answering from the start again.
+        extra = {"spoken": sent_now} if sent_now else {}
         return {"orchestration": updated, "messages": [AIMessage(
             content="", tool_calls=calls, invalid_tool_calls=invalid_calls,
-            additional_kwargs={"turn_id": state["turn_id"],
+            additional_kwargs={"turn_id": state["turn_id"], **extra,
                 "visibility": "private" if identity["status"] == "resolved" else "conversation"},
         )]}
+    if heard:
+        return _heard_update(state, context, heard,
+                             rest if isinstance(rest, str) else None, reason)
     content = message.content
     if not isinstance(content, str) or not content.strip():
         if _handoff_sent_this_turn(state):
@@ -361,4 +397,4 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             content = TRANSFERRED_LINE
         else:
             raise ValueError("Model không trả về text hoặc tool call.")
-    return final_update(state, context, content, _stop_reason(state, tool_failed, exhausted))
+    return final_update(state, context, content, reason)

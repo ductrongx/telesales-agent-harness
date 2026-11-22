@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 import traceback
 
 
@@ -22,7 +23,7 @@ from ecommerce_callcenter_agent.agent.state import (
 from ecommerce_callcenter_agent.identity.context import invalidate_private_context
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.memory import capture_trace
-from ecommerce_callcenter_agent.perception.pipeline import run_pipeline
+from ecommerce_callcenter_agent.perception.pipeline import prepare_text, run_pipeline
 
 
 from ecommerce_callcenter_agent.guardrails.input import (
@@ -35,29 +36,13 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 logger = logging.getLogger("uvicorn.error")
 
 
-def _perceive_mode() -> str:
-    """``parallel`` (rules before the graph, the model's reading beside it) unless switched off.
-
-    On by default: unset, empty, ``parallel``, ``true``, ``1``, ``on`` or ``yes`` give
-    ``parallel``. ``false``, ``0``, ``off``, ``no`` or ``llm`` give ``llm`` (the model
-    perceives before the graph, as before plan 04). Anything else logs a warning and
-    falls back to ``llm``, the conservative mode.
-    """
-    value = os.environ.get("SUDO_PERCEIVE", "").strip().lower()
-    if value in ("", "parallel", "true", "1", "on", "yes"):
-        return "parallel"
-    if value in ("llm", "false", "0", "off", "no"):
-        return "llm"
-    logger.warning("SUDO_PERCEIVE=%r is not a mode; using llm", value)
-    return "llm"
-
-
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
                  improvement_service=None,
                  turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
+        self._timelines: dict[str, dict] = {}
         self.graph = build_graph(self.checkpointer)
         # memory defaults to None: an agent with no long-term memory is the evaluation's
         # baseline condition, so it must be the default rather than a disabled special case.
@@ -203,9 +188,27 @@ class AgentRuntime:
                         emit=None) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
+        # Every model and tool call of this turn, timed (read back with turn_timeline).
+        from ecommerce_callcenter_agent.agent import timeline
+
+        self._timelines[request.session_id] = timeline.start()
+        watcher = asyncio.create_task(timeline.watch_loop())
+        try:
+            return await self._run_turn_body(request, fingerprint, continuation=continuation,
+                                             emit=emit)
+        finally:
+            watcher.cancel()
+
+    async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest,
+                             fingerprint: str, *, continuation: bool = False,
+                             emit=None) -> AgentResponse:
+        from ecommerce_callcenter_agent.agent import timeline
+
         # The previous turn's memory write must land before this turn reads the checkpoint.
         # With a person on the line it finished while they were speaking.
+        began = time.perf_counter()
         await self.flush_memory(request.session_id)
+        timeline.record("flush_memory", began=began)
 
         config = {"configurable": {"thread_id": request.session_id}, "recursion_limit": 64}
         snapshot = await self.graph.aget_state(config)
@@ -324,18 +327,24 @@ class AgentRuntime:
                     "reply": render_output(trust.vault, response.reply),
                 })
             return response
+        masked = None if continuation else mask_input(trust.vault, request.message,
+                                                      spoken=request.spoken())
         turn = {
             **state,
             "turn_id": request.turn_id,
             "channel": request.channel,
             "call_date": request.call_date,
             "messages": [] if continuation else [HumanMessage(
-                content=mask_input(trust.vault, request.message,
-                                   spoken=request.spoken()),
+                content=masked,
                 id=f"human:{request.turn_id}", additional_kwargs={
                     "turn_id": request.turn_id,
                     "visibility": "private" if state["identity"]["status"] == "resolved"
                     else "conversation",
+                    # What the rules read: teencode expanded (chat), product names and
+                    # numbers written out (hotline). The model still reads the words above.
+                    "canonical": prepare_text(
+                        masked, source="audio" if request.spoken() else "chat",
+                        vault=trust.vault, call_date=request.call_date)[1],
                 })],
             "tool_calls": [],
             "final_response": None,
@@ -362,8 +371,8 @@ class AgentRuntime:
         # Bound before the try: the failure path below reaches the same update, and a
         # failed turn has nothing to remember.
         remember_later: tuple[dict, asyncio.Task | None] | None = None
-        # In ``parallel`` mode the model's reading of the turn runs beside the graph; it only
-        # feeds the memory write after the reply is out.
+        # The rules read the turn before the graph; the model's reading runs beside it and
+        # only feeds the memory write after the reply is out.
         extraction: asyncio.Task | None = None
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
@@ -371,20 +380,18 @@ class AgentRuntime:
                 if execution_allowed(turn, context) and not continuation:
                     remaining_time(context)
                     history = add_messages(state["messages"], turn["messages"])
-                    if _perceive_mode() == "parallel":
-                        extraction = asyncio.create_task(run_pipeline(
-                            history, request.turn_id, request.call_date,
-                            channel=request.channel, spoken=request.spoken(), vault=trust.vault,
-                            client=context.client, model=self._extract_model(context),
-                            mode="llm"))
-                        # Read so a failure is never reported as "exception never retrieved".
-                        extraction.add_done_callback(
-                            lambda task: None if task.cancelled() else task.exception())
+                    extraction = asyncio.create_task(run_pipeline(
+                        history, request.turn_id, request.call_date,
+                        channel=request.channel, spoken=request.spoken(), vault=trust.vault,
+                        client=context.client, model=self._extract_model(context),
+                        mode="llm"))
+                    # Read so a failure is never reported as "exception never retrieved".
+                    extraction.add_done_callback(
+                        lambda task: None if task.cancelled() else task.exception())
                     perception = await run_pipeline(
                         history, request.turn_id, request.call_date,
                         channel=request.channel, spoken=request.spoken(), vault=trust.vault,
-                        client=context.client, model=context.model,
-                        mode="rules" if extraction is not None else "llm",
+                        client=context.client, model=context.model, mode="rules",
                     )
                     turn.update(check_result({
                         "perception": perception.model_dump(mode="json"),
@@ -431,6 +438,7 @@ class AgentRuntime:
             reply = validate_output(result["final_response"])
             reply = render_output(trust.vault, reply)
             if emit is not None:
+                timeline.record("reply_ready", began=time.perf_counter())
                 await emit({"type": "reply_ready", "reply": reply})
             # Remembering happens after the reply, in the background: waiting for the parallel
             # extractor and writing memory change nothing the customer is told this turn, so
@@ -534,6 +542,12 @@ class AgentRuntime:
         """The model alias for the parallel extractor: cheaper than the answer's if configured."""
         return os.environ.get("SUDO_EXTRACT_MODEL", "").strip() or context.model
 
+    def turn_timeline(self, session_id: str) -> list[dict]:
+        """The timed steps of this session's latest turn (model calls, tool calls)."""
+        from ecommerce_callcenter_agent.agent import timeline
+
+        return timeline.events(self._timelines.get(session_id))
+
     async def flush_memory(self, session_id: str | None = None) -> None:
         """Wait for memory writes still running in the background.
 
@@ -571,9 +585,19 @@ class AgentRuntime:
         can be longer than a reply could afford. An extractor that is still late or failed
         is left out and the rules' reading is written alone.
         """
+        from ecommerce_callcenter_agent.agent.advice import focus_from, read_advice
+        from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+        # Which product the reply advised, read beside the wait for the customer's reading.
+        advice = asyncio.create_task(read_advice(
+            self.context.client, self._extract_model(self.context),
+            customer_text=current_customer_message(result),
+            reply=result.get("final_response") or "", turn_id=result.get("turn_id") or ""))
+        working: dict = {}
         if extraction is not None:
             from ecommerce_callcenter_agent.agent.contracts import PerceptionResult
             from ecommerce_callcenter_agent.agent.memory import merge_extraction
+            from ecommerce_callcenter_agent.agent.working import slots_with_extraction
 
             wait = float(os.environ.get("SUDO_EXTRACT_WAIT_S", "8"))
             try:
@@ -586,7 +610,13 @@ class AgentRuntime:
                 merged = merge_extraction(
                     PerceptionResult.model_validate(result["perception"]), llm_perception)
                 result = {**result, "perception": merged.model_dump(mode="json")}
-        return self._remember(result)
+                # The model's reading feeds the rest of the call, not only long-term memory.
+                working = slots_with_extraction(result, result["perception"]["entities"])
+        focus = focus_from(await advice, result.get("product_focus"))
+        focused = {"product_focus": focus} if focus != result.get("product_focus") else {}
+        # Memory reads the focus too: product_advised is the product advised, not inferred.
+        result = {**result, **focused}
+        return {**self._remember(result), **working, **focused}
 
     def _remember(self, result: dict) -> dict:
         """Persist the turn's facts and events, returning a state patch.

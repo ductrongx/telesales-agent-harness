@@ -39,34 +39,6 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
                        new=lambda *args, **kwargs: SearchResult("no_result"))
         search.start()
         self.addCleanup(search.stop)
-        # These cases are about the model reading the turn before the graph (SUDO_PERCEIVE=llm).
-        mode = patch.dict("os.environ", {"SUDO_PERCEIVE": "llm"})
-        mode.start()
-        self.addCleanup(mode.stop)
-
-    async def test_takeover_while_perceiving_stops_before_identity_and_planner(self):
-        class HeldExtraction(ScriptedClient):
-            def __init__(self):
-                super().__init__()
-                self.started, self.release = asyncio.Event(), asyncio.Event()
-
-            async def acompletion(self, **kwargs):
-                if kwargs.get("response_format"):
-                    self.started.set()
-                    await self.release.wait()
-                return await super().acompletion(**kwargs)
-
-        client = HeldExtraction()
-        crm = CRMFixture()
-        runtime = AgentRuntime(client, crm_client=crm)
-        task = asyncio.create_task(runtime.run(request("hello")))
-        await asyncio.wait_for(client.started.wait(), timeout=2)
-        await runtime.set_owner("default", "staff-1")
-        client.release.set()
-        result = await asyncio.wait_for(task, timeout=2)
-        self.assertEqual(result.status, "staff_owned")
-        self.assertEqual(client.histories, [])
-        self.assertEqual(crm.calls, [])
 
     async def test_two_turns_use_both_nodes_and_preserve_origin_without_duplicates(self):
         client = ReferenceClient("Có SKU-AP-X", "Mình đang nói SKU-AP-X")
@@ -76,8 +48,13 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first.status, second.status), ("completed", "completed"))
         state = (await runtime.graph.aget_state(CONFIG)).values
         self.assertEqual(len(state["messages"]), 4)
-        self.assertEqual(state["perception"]["entities"][0]["source_turn_id"], "turn-1")
+        # The model's reading runs beside the graph; on turn 2 it sees turn 1, by its origin,
+        # once.
         self.assertEqual(len(client.extractions), 2)
+        context = json.loads(client.extractions[1][-1]["content"])["recent_context"]
+        earlier = [m for m in context if "SKU-AP-X" in m["text"]]
+        self.assertEqual(len(earlier), 1)
+        self.assertEqual(earlier[0]["turn_id"], "turn-1")
 
     async def resolved_runtime(self, client):
         crm = CRMFixture({"found": True, "ambiguous": False, "customer_id": "fixture-customer",

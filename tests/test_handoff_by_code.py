@@ -177,6 +177,17 @@ class BriefTests(unittest.TestCase):
                     "generated_at"):
             self.assertNotIn(key, brief)
 
+    def test_the_summary_says_why_and_the_questions_are_the_customers_questions(self):
+        """Public J094: the summary and the open question were the customer's whole message."""
+        text = ("Dạ, hôm trước em có nói chuyển máy anh qua nhân viên phụ trách. Anh hỏi thêm, "
+                "để mức hút thấp nhất thì có an toàn khi đang bị đau không em? Chuyển giúp anh "
+                "qua người chuyên môn nhé.")
+        brief = build_required_brief(self.state(text), {"reasons": ["safety_PB06"]})
+        self.assertTrue(brief["conversation_summary"].startswith("Khách hỏi về an toàn/y tế"))
+        self.assertIn("mức hút thấp nhất", brief["conversation_summary"])
+        self.assertEqual(brief["open_questions"], [
+            "Anh hỏi thêm, để mức hút thấp nhất thì có an toàn khi đang bị đau không em?"])
+
     def test_the_customers_words_are_kept_and_bounded(self):
         brief = build_required_brief(self.state("x" * 900), {"reasons": ["customer_asked"]})
         self.assertLessEqual(len(brief["conversation_summary"]), 300)

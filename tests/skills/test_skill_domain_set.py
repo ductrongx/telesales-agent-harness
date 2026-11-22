@@ -7,7 +7,7 @@ import re
 import unittest
 
 from ecommerce_callcenter_agent.skills import registry
-from ecommerce_callcenter_agent.skills.runtime import SKILL_ID
+from ecommerce_callcenter_agent.skills.selector import SKILL_ID
 
 NEW = ("after-sales-support", "callback-scheduling", "handoff", "needs-discovery",
        "objection-handling", "price-change", "product-advice", "returning-opening")

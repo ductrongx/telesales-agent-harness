@@ -1,4 +1,4 @@
-"""The stage reducer wired into the graph: off, shadow and active, and the worked example."""
+"""The stage reducer wired into the graph, and the worked example."""
 import json
 import unittest
 from unittest.mock import patch
@@ -9,7 +9,7 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.nodes.respond import _stage_after_loop
 from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
-from ecommerce_callcenter_agent.agent.stage import StageDecision, stage_mode, with_resume
+from ecommerce_callcenter_agent.agent.stage import StageDecision, with_resume
 from tests.test_episode_summary import human, state as chat_state, tool
 
 
@@ -49,33 +49,20 @@ CALL_ONE = (
 )
 
 
-class ModeTests(unittest.IsolatedAsyncioTestCase):
-    async def run_one(self, mode):
-        with patch.dict("os.environ", {"SUDO_STAGE": mode}):
-            model = Model()
-            runtime = AgentRuntime(model, turn_timeout=60)
-            await runtime.run(ask("Chị muốn hỏi máy lọc không khí", "t1"))
-            return model, await runtime.session_state("stage")
+class GraphTests(unittest.IsolatedAsyncioTestCase):
+    async def run_one(self):
+        model = Model()
+        runtime = AgentRuntime(model, turn_timeout=60)
+        await runtime.run(ask("Chị muốn hỏi máy lọc không khí", "t1"))
+        return model, await runtime.session_state("stage")
 
-    def test_the_mode_reads_the_environment_and_an_unknown_value_is_off(self):
-        for value, expected in (("", "off"), ("shadow", "shadow"), ("active", "active"),
-                                ("ACTIVE", "active"), ("turbo", "off")):
-            with patch.dict("os.environ", {"SUDO_STAGE": value}):
-                self.assertEqual(stage_mode(), expected, value)
-
-    async def test_off_computes_nothing_and_adds_nothing_to_the_prompt(self):
-        model, state = await self.run_one("off")
-        self.assertNotIn("stage_history", state)
-        self.assertNotIn("stage", model.data_block())
-
-    async def test_shadow_records_the_stage_but_leaves_the_prompt_alone(self):
-        model, state = await self.run_one("shadow")
+    async def test_the_stage_is_recorded_in_state(self):
+        _, state = await self.run_one()
         self.assertTrue(state["stage_history"])
         self.assertEqual(state["stage"], "S2")
-        self.assertNotIn("stage", model.data_block())
 
-    async def test_active_puts_the_stage_and_its_checklist_in_the_data_block(self):
-        model, _ = await self.run_one("active")
+    async def test_the_stage_and_its_checklist_are_in_the_data_block(self):
+        model, _ = await self.run_one()
         block = model.data_block()["stage"]
         self.assertEqual(block["current"], "S2")
         self.assertIn("Giai đoạn: S2", block["hint"])
@@ -87,7 +74,7 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("stage", nodes)
 
     async def test_a_broken_stage_never_fails_the_turn(self):
-        with patch.dict("os.environ", {"SUDO_STAGE": "active"}), patch(
+        with patch(
                 "ecommerce_callcenter_agent.agent.nodes.stage.signals_from_state",
                 side_effect=RuntimeError("boom")):
             runtime = AgentRuntime(Model(), turn_timeout=60)
@@ -97,14 +84,13 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
 
 class WorkedExampleTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_first_call_of_design_18_5_8(self):
-        with patch.dict("os.environ", {"SUDO_STAGE": "shadow"}):
-            runtime = AgentRuntime(Model(), turn_timeout=60)
-            trail = []
-            for index, text in enumerate(CALL_ONE, start=1):
-                response = await runtime.run(ask(text, f"t{index}"))
-                self.assertEqual(response.status, "completed")
-                state = await runtime.session_state("stage")
-                trail.append((state["stage"], tuple(state["stage_flags"])))
+        runtime = AgentRuntime(Model(), turn_timeout=60)
+        trail = []
+        for index, text in enumerate(CALL_ONE, start=1):
+            response = await runtime.run(ask(text, f"t{index}"))
+            self.assertEqual(response.status, "completed")
+            state = await runtime.session_state("stage")
+            trail.append((state["stage"], tuple(state["stage_flags"])))
         self.assertEqual([stage for stage, _ in trail],
                          ["S2", "S3", "S3", "S3", "S4", "S4", "S6"])
         self.assertIn("phan_doi_gia", trail[3][1])
@@ -125,26 +111,21 @@ class AfterTheLoopTests(unittest.TestCase):
 
     def test_a_created_order_moves_the_stage_to_s6(self):
         base = self.patch_for(decision("S5"), tool("o1", "order_create", {}, {"order_id": "OD1"}))
-        with patch.dict("os.environ", {"SUDO_STAGE": "shadow"}):
-            patch_ = _stage_after_loop(base)
+        patch_ = _stage_after_loop(base)
         self.assertEqual(patch_["stage"], "S6")
         self.assertEqual(patch_["stage_history"][-1]["phase"], "post")
 
     def test_a_failed_create_goes_to_h1_with_an_unclear_order(self):
         base = self.patch_for(decision("S5"),
                               tool("o1", "order_create", {}, None, ok=False))
-        with patch.dict("os.environ", {"SUDO_STAGE": "shadow"}):
-            patch_ = _stage_after_loop(base)
+        patch_ = _stage_after_loop(base)
         self.assertEqual((patch_["stage"], patch_["resume_stage"]), ("H1", "S5"))
         self.assertIn("don_chua_ro", patch_["stage_flags"])
 
-    def test_nothing_changes_when_the_stage_is_off_or_no_tool_moved_it(self):
+    def test_nothing_changes_when_no_tool_moved_the_stage(self):
         base = self.patch_for(decision("S3"), tool("q1", "pricing_get_quote", {"sku": "x"},
                                                    {"final_price_vnd": 1}))
-        with patch.dict("os.environ", {"SUDO_STAGE": "off"}):
-            self.assertEqual(_stage_after_loop(base), {})
-        with patch.dict("os.environ", {"SUDO_STAGE": "shadow"}):
-            self.assertEqual(_stage_after_loop(base), {})
+        self.assertEqual(_stage_after_loop(base), {})
 
 
 class ResumeTests(unittest.TestCase):

@@ -264,7 +264,9 @@ class A2SharedPhoneTests(unittest.IsolatedAsyncioTestCase):
                     self.services.recall_engine(CALL_1).profile_view(customer_id).facts,
                     ())
 
-    async def test_the_refusal_is_recorded_without_naming_a_customer(self):
+    async def test_the_fact_waits_for_a_speaker_without_naming_a_customer(self):
+        """An unresolved speaker's facts are deferred, not refused: they are replayed to the
+        customer once the speaker is resolved, and until then name nobody."""
         client = Speaking("Dạ em xin thêm thông tin ạ.",
                           entity={"name": "room_area_m2", "value": 22,
                                   "source_text": "phòng em 22 mét vuông"})
@@ -273,9 +275,13 @@ class A2SharedPhoneTests(unittest.IsolatedAsyncioTestCase):
         await runtime.run(AgentRequest(
             session_id="shared-1", turn_id="t1", message="phòng em 22 mét vuông",
             channel="hotline", call_date=CALL_1, identifiers={"phone": self.phone}))
-        rows = self.store._conn.execute("SELECT * FROM admission_audit").fetchall()
-        self.assertEqual([row["reason_code"] for row in rows], ["identity_not_resolved"])
-        self.assertNotIn("customer_ref", rows[0].keys())
+        await runtime.flush_memory()
+        state = await runtime.session_state("shared-1")
+        deferred = state.get("deferred_candidates") or []
+        self.assertIn("trait.room_area_m2", {item["canonical_key"] for item in deferred})
+        self.assertNotIn("customer_ref", json.dumps(deferred))
+        self.assertEqual(self.store._conn.execute(
+            "SELECT COUNT(*) FROM admission_audit").fetchone()[0], 0)
 
     async def test_neither_candidates_history_reaches_the_model(self):
         """One of the two has a prior session; the other does not. Neither may be shown."""

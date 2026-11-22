@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DIRS = [ROOT / "dataset" / "btc" / "test_set"]
+PUBLIC_DOCS = ROOT / "dataset" / "btc" / "policy"
 SKU = re.compile(r"\bSKU-[A-Z0-9]+(?:-[A-Z0-9]+)*\b")
 ORDER = re.compile(r"\bOD\d{5,}\b")
 PROMO = re.compile(r"\b[A-Z]{2,}(?:-[A-Z0-9]+)+\b")
@@ -42,24 +43,41 @@ def _strings(value):
             yield from _strings(item)
 
 
+def _calls(calls) -> list[dict]:
+    """A scenario's calls, written either as {"call_1": {...}} or as a list."""
+    if isinstance(calls, dict):
+        calls = list(calls.values())
+    return [call for call in calls or [] if isinstance(call, dict)]
+
+
 def collect(test_dirs: list[Path]) -> tuple[set[str], set[str]]:
     identifiers: set[str] = set()
     sentences: set[str] = set()
     for directory in test_dirs:
         for path in directory.rglob("*.json"):
+            if "__MACOSX" in path.parts or path.name.startswith("._"):
+                continue                     # archive metadata from macOS, not a scenario
             data = json.loads(path.read_text(encoding="utf8"))
             for text in _strings(data):
                 identifiers.update(SKU.findall(text))
                 identifiers.update(ORDER.findall(text))
                 identifiers.update(code for code in PROMO.findall(text) if not code.startswith("SKU-")
                                    and not code.startswith("SAMPLE-"))
-            for call in (data.get("calls") or {}).values():
+            scenarios = data if isinstance(data, list) else [data]
+            calls = [call for scenario in scenarios if isinstance(scenario, dict)
+                     for call in _calls(scenario.get("calls"))]
+            for call in calls:
                 for key in ("customer_turns", "customer_turns_asr"):
                     for turn in call.get(key) or []:
                         for part in re.split(r"(?<=[.!?,])\s+", turn):
                             folded = _fold(part)
                             if len(folded.split()) >= MIN_SENTENCE_WORDS:
                                 sentences.add(folded)
+    # A policy clause id (PB-05, DT-07) the published policy documents define is public
+    # knowledge the agent is meant to cite, not test material. SKUs are still reported.
+    public = {code for path in PUBLIC_DOCS.rglob("*.md")
+              for code in PROMO.findall(path.read_text(encoding="utf8"))}
+    identifiers -= {code for code in public if not code.startswith("SKU-")}
     return identifiers, sentences
 
 

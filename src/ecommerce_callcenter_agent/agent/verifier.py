@@ -23,7 +23,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent.turn_kind import sentences
 from ecommerce_callcenter_agent.agent.working import normalise
@@ -194,10 +194,6 @@ def source_values(state: dict) -> dict[str, set[int]]:
     acc: dict[str, set[int]] = {}
     for payload in _tool_payloads(state):
         _walk(payload, acc)
-    tool_money = set(acc.get("money", set()))
-    # A saving is the difference of two prices a tool returned; it is not a new figure.
-    acc.setdefault("money", set()).update(
-        abs(a - b) for a in tool_money for b in tool_money if a != b)
     for item in ((state.get("retrieval_context") or {}).get("policy") or {}).get("items") or []:
         _text_dates(str(item.get("content") or ""), acc)
         _text_claims(str(item.get("content") or ""), acc)
@@ -206,7 +202,17 @@ def source_values(state: dict) -> dict[str, set[int]]:
     # never a source -- "giá em báo hôm trước là 5 triệu" must not be sourced by "ngân sách
     # khoảng 5 triệu".
     brief = state.get("call_brief") or {}
-    _walk({key: brief.get(key) for key in ("products_advised", "orders")}, acc)
+    remembered: dict[str, set[int]] = {}
+    _walk({key: brief.get(key) for key in ("products_advised", "orders")}, remembered)
+    shop_money = set(acc.get("money", set())) | remembered.get("money", set())
+    # Arithmetic on the shop's own figures is not a new figure: a saving is the difference
+    # of two prices (today's against the one quoted last time), a price with a surcharge is
+    # their sum ("1.690.000đ + phụ thu 50.000đ = 1.740.000đ").
+    acc.setdefault("money", set()).update(
+        value for a in shop_money for b in shop_money if a != b
+        for value in (abs(a - b), a + b))
+    for kind, values in remembered.items():
+        acc.setdefault(kind, set()).update(values)
     _text_dates(json.dumps(brief, ensure_ascii=False), acc)
     for key in state.get("verified_claims") or []:
         kind, _, value = str(key).rpartition(":")
@@ -297,6 +303,49 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     return wrong
 
 
+_WARRANTY_SAID = re.compile(r"bảo hành\D{0,25}?(\d{1,2})\s*tháng", re.IGNORECASE)
+
+
+def catalog_conflicts(reply: str, state: dict) -> list[Claim]:
+    """A warranty stated for a product that its own catalog record contradicts.
+
+    The warranty policy gives brand-wide figures and says the catalog wins where a SKU
+    differs. "Xiaomi bảo hành 12 tháng" is sourced by that policy line, yet wrong for a
+    model the catalog lists at 24, so the plain source check cannot catch it. The product is
+    the one the sentence names, else the one under discussion.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    resolver = default_resolver()
+    warranty: dict[str, int] = {}
+    for event in tool_events(state):
+        if event.get("name") != "catalog_search" or not event.get("ok"):
+            continue
+        for item in (event.get("data") or {}).get("items") or []:
+            months = (item.get("attributes") or {}).get("warranty_months") \
+                if isinstance(item, dict) else None
+            parent = resolver.parent_of(item.get("sku")) if isinstance(item, dict) else None
+            if parent and isinstance(months, int):
+                warranty[parent] = months
+    if not warranty:
+        return []
+    focus = (checkout_view(state).get("focus") or {}).get("parent_sku")
+    wrong = []
+    for sentence in sentences(reply):
+        said = _WARRANTY_SAID.search(sentence)
+        if not said:
+            continue
+        named = {resolver.parent_of(sku) for _, sku in product_mentions(sentence)} - {None}
+        products = named or ({focus} if focus else set())
+        for product in products:
+            if product in warranty and int(said.group(1)) != warranty[product]:
+                wrong.append(Claim("catalog:warranty_months", int(said.group(1)), sentence))
+                break
+    return wrong
+
+
 #: A sentence about a promotion: its dates are shop facts and only a tool or the policy
 #: may give them, never the customer's question.
 _PROMO_WORDS = re.compile(r"khuyến mãi|ưu đãi|chương trình|quà|mã|giảm|voucher", re.IGNORECASE)
@@ -315,6 +364,21 @@ def question_dates(state: dict, sources: dict[str, set[int]] | None = None) -> s
     dates: set[int] = set()
     anchors = []
     for message in state.get("messages") or []:
+        if isinstance(message, HumanMessage):
+            # The customer's own dates ("nhận ngày 12/10") anchor a deadline just as a policy
+            # question does: the reply that adds the policy window to them is not inventing
+            # a date. Read in canonical form, where ITN has written spoken dates out.
+            said = message.additional_kwargs.get("canonical") or message.content
+            if isinstance(said, str):
+                found = {}
+                _text_dates(said, found)
+                dates.update(found.get("date", set()))
+                for match in _ISO_DATE.finditer(said):
+                    try:
+                        anchors.append(datetime.date(int(match.group(1)), int(match.group(2)),
+                                                     int(match.group(3))))
+                    except ValueError:
+                        continue
         for call in getattr(message, "tool_calls", None) or []:
             if call.get("name") != "policy_search":
                 continue
@@ -394,7 +458,7 @@ def unsupported_order_sizes(reply: str, state: dict) -> list[Claim]:
 
 def unsupported_claims(reply: str, state: dict) -> list[Claim]:
     missing = _unsupported_numbers(reply, state)
-    return missing + unsupported_order_sizes(reply, state)
+    return missing + unsupported_order_sizes(reply, state) + catalog_conflicts(reply, state)
 
 
 def _unsupported_numbers(reply: str, state: dict) -> list[Claim]:
@@ -433,6 +497,11 @@ def retry_feedback(missing: list[Claim]) -> str:
         return ("Bản nháp khẳng định size trên đơn của khách nhưng kết quả order_status không ghi "
                 "size đó và khách cũng không nói. Không suy ra size từ catalog hay tồn kho: hỏi "
                 "khách đang đi size nào, hoặc bỏ câu đó. Viết lại câu trả lời.")
+    if missing and all(claim.kind.startswith("catalog:") for claim in missing):
+        values = ", ".join(sorted({str(c.value) for c in missing}))
+        return ("Bản nháp nêu thời hạn bảo hành (" + values + " tháng) khác với catalog_search của "
+                "chính sản phẩm đó. Catalog là nguồn ưu tiên khi khác chính sách chung theo hãng: "
+                "dùng đúng warranty_months trong catalog. Viết lại câu trả lời.")
     values = ", ".join(sorted({f"{c.value} ({c.kind.split(':')[-1]})" for c in missing}))
     return (
         "Bản nháp có con số chưa có nguồn hoặc gắn nhầm sản phẩm: " + values + ". "

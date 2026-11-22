@@ -118,6 +118,15 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
             return "SKU không nằm trong catalog/candidate của turn"
         if _ambiguous_brand_only(entity.value, entity.source_text):
             return "thiếu model để phân biệt các variant cùng brand"
+    if entity.name in {"size", "size_old", "size_new"}:
+        # "size bốn mươi ba" is 43, never XL: a size is what the customer said, in letters
+        # or in words, not a value the extractor picked.
+        from ecommerce_callcenter_agent.perception.numbers import normalize_sizes
+
+        value = str(entity.value).strip()
+        if not value or not (_literal_value(value, entity.source_text)
+                             or _literal_value(value, normalize_sizes(entity.source_text))):
+            return "size không có trong lời khách"
     if entity.name in {"order_id", "promo_code", "product_code", "code"}:
         if not isinstance(entity.value, str) or not _literal_value(entity.value, entity.source_text):
             return "mã/tên không xuất hiện nguyên văn trong bằng chứng"
@@ -127,8 +136,9 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
     if entity.name == "product_name":
         if not isinstance(entity.value, str):
             return "product_name phải là chuỗi"
-        if not _literal_value(entity.value, entity.source_text) and \
-                not _grounds_candidate_name(entity.value, catalog_candidates):
+        if not _literal_value(entity.value, entity.source_text) and not (
+                _grounds_candidate_name(entity.value, catalog_candidates)
+                and _sounds_like_evidence(entity.value, entity.source_text)):
             return "product_name không xuất hiện nguyên văn và không khớp candidate catalog"
         resolved = resolve_product_name_to_sku(entity.value)
         if resolved is not None and _ambiguous_brand_only(resolved, entity.source_text):
@@ -152,6 +162,26 @@ def _grounds_candidate_name(value: str, candidates: list[dict] | None) -> bool:
         return False
     return any(folded in _fold_alias(candidate.get("name", ""))
                for candidate in candidates)
+
+
+def _sounds_like_evidence(value: str, text: str) -> bool:
+    """A canonical name stands for something the customer said that sounds like it.
+
+    A mis-heard mention ("Pison" for Pigeon) is close to the name; a product the customer
+    never mentioned ("mẫu nào giá mềm hơn" read as HikePro) is close to nothing said.
+    """
+    from difflib import SequenceMatcher
+
+    name = _fold_alias(value).split()
+    said = _fold_alias(text).split()
+    if not name or not said:
+        return False
+    for size in {len(name), max(1, len(name) - 1), len(name) + 1}:
+        for start in range(0, max(1, len(said) - size + 1)):
+            window = " ".join(said[start:start + size])
+            if SequenceMatcher(None, " ".join(name), window).ratio() >= 0.6:
+                return True
+    return False
 
 
 def _fold_alias(value: str) -> str:

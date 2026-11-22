@@ -54,7 +54,9 @@ chưa chốt). Chỉ lấy từ LỜI KHÁCH. Ánh xạ lời khách → mã:
 - trách shop hẹn gọi lại mà không gọi → chua_nhan_callback
 - không muốn COD, muốn chuyển khoản → muon_chuyen_khoan
 Một câu có thể vừa có blocker vừa có objection: "sao bên em đắt hơn… chị cân nhắc thêm" →
-objection=dat_qua và blocker=so sanh gia (nếu khách nêu giá nơi khác) hoặc can can nhac them."""
+objection=dat_qua và blocker=so sanh gia (nếu khách nêu giá nơi khác) hoặc can can nhac them.
+Khách nhờ shop kiểm tra/xác nhận một thông tin (thông số, chứng nhận, bảo hành, tồn kho, đơn)
+rồi mới quyết → objection=cho_xac_minh VÀ blocker=cho kiem tra ton kho; ghi cả hai."""
 
 #: How a code reads back to a person: the code's own words with their diacritics, so the
 #: agent can repeat it (PB-01) and the words still match the code.
@@ -69,6 +71,52 @@ OBJECTION_LABELS = {
     "doi_qua_han": "đổi quá hạn", "chua_ro_bao_hanh": "chưa rõ bảo hành",
     "chua_nhan_callback": "chưa nhận cuộc gọi lại", "muon_chuyen_khoan": "muốn chuyển khoản",
 }
+#: How each code is *referred to* in speech, folded (no diacritics, lowercase). A code is
+#: never spoken as itself ("can hoi chong", "chua_nhan_callback"); the agent says "chị hẹn
+#: về hỏi chồng", "em xin lỗi vì chưa gọi lại cho chị". One pattern per code, written for
+#: the meaning of the code, so any wording of it counts the same in every call. Used by the
+#: CCR annotator to decide that a remembered blocker/objection was brought up again.
+#:
+#: Each pattern names the *objection or blocker itself*, not its topic: "em xác nhận đơn"
+#: is not "waiting for verification", "máy bảo hành 24 tháng" is not "unsure about the
+#: warranty". Folding merges words that must stay apart, so the patterns avoid them:
+#: "đặt" (order) / "đắt" (dear) both fold to "dat"; "chống" (anti-) / "chồng" (husband)
+#: to "chong"; "vỏ" (casing) / "vợ" (wife) to "vo".
+_ASK_FAMILY = (r"\b(?:hoi|ban|trao doi|thong nhat|y kien|noi chuyen)(?: lai| them| not| qua)?"
+               r"(?: (?:voi|cung|y))?(?: (?:ca|anh|chi|ong|ba))?")
+CODE_SPEECH = {
+    "can hoi chong": _ASK_FAMILY + r" (?:chong|ong xa|anh nha)\b"
+                     r"|\b(?:ong xa|anh nha) (?:dong y|ok|dong thuan|chiu|quyet)",
+    "can hoi vo": _ASK_FAMILY + r" (?:vo|ba xa)\b(?! (?:may|hop|ngoai|bao))"
+                  r"|\b(?:ba xa|vo (?:anh|em|minh)) (?:dong y|ok|dong thuan|chiu|quyet)",
+    "can hoi nguoi nha": _ASK_FAMILY + r" (?:nguoi nha|gia dinh|ca nha|moi nguoi|nha)\b",
+    "so sanh gia": r"\bso sanh (?:gia|tong|chi phi|them)|\bso (?:gia|tong chi phi) (?:voi|ben|cho|noi)"
+                   r"|\b(?:ben|shop|cua hang|noi) (?:kia|khac)\b[^.?!]{0,25}\b(?:gia|re|ban)\b|\bdoi thu\b",
+    "vuot ngan sach": r"\b(?:vuot|qua|hon|ngoai) (?:ngan sach|tam tien|du tinh|muc (?:anh|chi|minh) tinh)"
+                      r"|\b(?:trong|vua|hop) (?:ngan sach|tam tien)|\bngan sach (?:cua )?(?:anh|chi|minh|co|chu)",
+    "khong muon lap lai": r"\b(?:khong can|khoi|khong phai) (?:noi|ke|khai|doc) lai"
+                          r"|\b(?:lan|cuoc) (?:goi )?truoc (?:anh|chi|co|chu) (?:da )?(?:noi|bao) roi",
+    "cho kiem tra ton kho": r"\b(?:cho|doi) (?:kiem tra|xac minh|ket qua)\b|\bdang cho\b[^.?!]{0,20}\bkiem tra"
+                            r"|\bkiem tra (?:ton kho|xem con hang)",
+    "can can nhac them": r"\bcan nhac\b|\bsuy nghi (?:them|lai|ky)\b"
+                         r"|\bde (?:anh|chi|em|minh|co|chu) (?:tinh|nghi|xem) (?:them|lai)\b",
+    "dat_qua": r"\bgia (?:hoi |kha |qua |van |con )?(?:cao|chat)\b|\bcao hon (?:ben|gia|muc|du tinh|so voi)"
+               # "đắt hơn/quá", never "đặt hơn 2 máy" (order more than two).
+               r"|\bdat (?:qua|hon)\b(?!\s*(?:\d|hang\b|don\b|mua\b)"
+               r"|\s*(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:may|cai|doi|chiec|bo|san pham|hop)\b)",
+    "so_sanh_gia": r"\bso sanh (?:gia|tong|chi phi|them)|\bso (?:gia|tong chi phi) (?:voi|ben|cho|noi)"
+                   r"|\b(?:ben|shop|cua hang|noi) (?:kia|khac)\b[^.?!]{0,25}\b(?:gia|re|ban)\b|\bdoi thu\b",
+    "cho_xac_minh": r"\bxac minh\b|\b(?:cho|doi) (?:xac nhan|ket qua|thong tin|kiem tra)\b"
+                    r"|\bket qua (?:kiem tra|xac minh)|\bchua (?:co thong tin|xac nhan duoc|kiem tra duoc)",
+    "doi_qua_han": r"\bqua (?:han|thoi han) (?:doi|tra)|\bqua (?:7|bay) ngay\b|\bhet han (?:doi|tra)",
+    "chua_ro_bao_hanh": r"\b(?:moc|dieu kien|thoi han|chinh sach|pham vi|cach) (?:tinh )?bao hanh"
+                        r"|\bbao hanh (?:tinh tu|bao lau|nhu the nao|ra sao|o dau|rieng)",
+    "chua_nhan_callback": r"\bchua (?:nhan duoc|duoc|thay|co ai) (?:cuoc )?(?:goi lai|lien he|goi)"
+                          r"|\b(?:khong|chua) (?:ai |co ai )?(?:goi lai|lien he lai)\b|\b(?:lo|tre) hen\b"
+                          r"|\bxin loi\b[^.?!]{0,40}\b(?:goi lai|lien he|cho doi|phai cho)",
+    "muon_chuyen_khoan": r"\bchuyen khoan\b",
+}
+
 PAYMENTS = frozenset({"COD", "bank", "momo", "zalopay"})
 COLORS = frozenset({"den", "trang", "xam", "navy", "be"})
 CLOTHING_SIZES = frozenset({"S", "M", "L", "XL", "XXL"})

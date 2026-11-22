@@ -61,7 +61,7 @@ class RelationTests(unittest.TestCase):
         self.assertFalse(is_generic_restatement("trait.size", "XL", "L"))
         self.assertFalse(is_generic_restatement("need.budget_vnd", 5000000, 5))
         self.assertFalse(is_generic_restatement("need.color", "xanh dương", "xanh"))
-        self.assertEqual(NAMED_OBJECT_KEYS, {PRODUCT})
+        self.assertEqual(NAMED_OBJECT_KEYS, {PRODUCT, "need.product_advised"})
 
     def test_a_non_string_value_is_never_a_restatement(self):
         self.assertFalse(is_generic_restatement(PRODUCT, SPECIFIC, None))
@@ -130,7 +130,7 @@ class ReconciliationTests(unittest.TestCase):
                    call_date=CALL_2)
         rows = self.store._conn.execute(
             "SELECT value_json, lifecycle_status FROM profile_fact "
-            "WHERE btc_export_key = 'product_advised' ORDER BY revision").fetchall()
+            "WHERE btc_export_key = 'product_interest' ORDER BY revision").fetchall()
         self.assertEqual([row[1] for row in rows], ["superseded", "active"])
 
     # R4
@@ -171,7 +171,7 @@ class ReconciliationTests(unittest.TestCase):
             self.write(GENERIC, session="SAMPLE-03:call_2", turn="t5", call_date=CALL_2)
         rows = self.store._conn.execute(
             "SELECT count(*) FROM profile_fact "
-            "WHERE btc_export_key = 'product_advised'").fetchone()[0]
+            "WHERE btc_export_key = 'product_interest'").fetchone()[0]
         self.assertEqual(rows, 1)
 
     # R8
@@ -188,7 +188,7 @@ class ReconciliationTests(unittest.TestCase):
                            call_date=CALL_2)
                 active = self.store._conn.execute(
                     "SELECT count(*) FROM profile_fact WHERE btc_export_key = "
-                    "'product_advised' AND lifecycle_status IN ('active','stale')"
+                    "'product_interest' AND lifecycle_status IN ('active','stale')"
                 ).fetchone()[0]
                 self.assertEqual(active, 1)
                 self.assertEqual(self.current().value, SPECIFIC)

@@ -75,12 +75,11 @@ _STOCK_QUERY = re.compile(r"\bcon\b.*\bkhong\b|\bco\b.*\bkhong\b|\bcon hang\b")
 
 @dataclass(frozen=True)
 class Selection:
-    """What was chosen, why, and under which mode -- the whole record of a decision."""
+    """What was chosen and why -- the whole record of a decision."""
 
     skill_id: str | None
     workflow: str | None
     selection_reason: str
-    selection_mode: str = "shadow"
     should_inject: bool = False
     matched_signals: tuple[str, ...] = ()
     identity_status: str | None = None
@@ -89,7 +88,6 @@ class Selection:
     def as_dict(self) -> dict[str, Any]:
         return {"skill_id": self.skill_id, "workflow": self.workflow,
                 "selection_reason": self.selection_reason,
-                "selection_mode": self.selection_mode,
                 "should_inject": self.should_inject,
                 "matched_signals": list(self.matched_signals),
                 "identity_status": self.identity_status,
@@ -114,8 +112,7 @@ def _entity_names(state: dict) -> set[str]:
             if isinstance(item, dict)}
 
 
-def select(state: dict, *, mode: str = "shadow",
-           skill_version: str | None = None) -> Selection:
+def select(state: dict, *, skill_version: str | None = None) -> Selection:
     """The procedure this turn calls for, or none, from state alone.
 
     Deterministic by construction: the same state yields the same answer, and the
@@ -128,10 +125,9 @@ def select(state: dict, *, mode: str = "shadow",
     def decide(workflow: str | None, reason: str) -> Selection:
         return Selection(
             skill_id=SKILL_ID if workflow else None, workflow=workflow,
-            selection_reason=reason, selection_mode=mode,
-            # Shadow never injects. S3 is what turns a selection into prompt content,
-            # and until then this flag stays false so a trace cannot be misread as
-            # evidence that the agent was guided.
+            selection_reason=reason,
+            # The runtime sets this once the text is rendered and fits its budget, so a
+            # trace never records a selection as guidance the prompt did not carry.
             should_inject=False,
             matched_signals=tuple(signals), identity_status=identity_status,
             skill_version=skill_version)
@@ -171,8 +167,7 @@ def select(state: dict, *, mode: str = "shadow",
     return decide(None, "no_order_intent")
 
 
-def select_for_stage(state: dict, *, mode: str = "shadow",
-                     versions: dict[str, str] | None = None) -> Selection:
+def select_for_stage(state: dict, *, versions: dict[str, str] | None = None) -> Selection:
     """At most one skill for this turn, from the stage, its flags and the customer's words.
 
     Deterministic and first-match: the order of ``STAGE_SKILL_ORDER`` is the contract, so
@@ -186,7 +181,7 @@ def select_for_stage(state: dict, *, mode: str = "shadow",
     flags = set(state.get("stage_flags") or [])
     turn = classify_turn(state)
     verdict = (turn.get("handoff") or {}).get("verdict")
-    base = select(state, mode=mode, skill_version=versions.get(SKILL_ID))
+    base = select(state, skill_version=versions.get(SKILL_ID))
     wanted = {
         "handoff": verdict == "required" or (verdict == "allowed" and stage == "H1"),
         "price-change": "gia_km_doi" in flags,
@@ -207,9 +202,9 @@ def select_for_stage(state: dict, *, mode: str = "shadow",
         if skill_id == SKILL_ID:
             return replace(base, selection_reason=reason)
         return Selection(
-            skill_id=skill_id, workflow=DOMAIN, selection_reason=reason, selection_mode=mode,
+            skill_id=skill_id, workflow=DOMAIN, selection_reason=reason,
             should_inject=False, matched_signals=tuple(sorted(flags)),
             identity_status=identity_status, skill_version=versions.get(skill_id))
     return Selection(skill_id=None, workflow=None, selection_reason=f"stage:{stage}:none",
-                     selection_mode=mode, matched_signals=tuple(sorted(flags)),
+                     matched_signals=tuple(sorted(flags)),
                      identity_status=identity_status)

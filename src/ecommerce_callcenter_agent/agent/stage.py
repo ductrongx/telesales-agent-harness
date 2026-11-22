@@ -13,7 +13,6 @@ Nothing here is wired into the graph yet.
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -71,13 +70,6 @@ FLAG_LABELS: dict[str, str] = {
 }
 
 
-def stage_mode() -> str:
-    """``off`` (nothing computed), ``shadow`` (computed and traced, prompt unchanged) or
-    ``active`` (the stage line and checklist join the prompt). Anything else is off."""
-    value = (os.environ.get("SUDO_STAGE") or "").strip().lower()
-    return value if value in ("shadow", "active") else "off"
-
-
 #: What each stage is for, in the model's language and without numbers (design 18.5.4).
 #: Short on purpose: it rides in the data block of every turn.
 STAGE_CHECKLIST: dict[str, dict[str, list[str]]] = {
@@ -99,9 +91,10 @@ STAGE_CHECKLIST: dict[str, dict[str, list[str]]] = {
                "Từ chối: ghi nhận, không ép."],
         "dont": ["Tạo áp lực giả khi tồn kho chưa xác nhận.", "Hứa giảm giá ngoài chương trình."]},
     "S5": {
-        "do": ["Đọc lại đơn đúng một lần: biến thể, số lượng, giá cuối, địa chỉ, thanh toán.",
-               "Khi khách đồng ý rõ ràng mới tạo đơn."],
-        "dont": ["Đọc lại lần hai khi khách đã xác nhận."]},
+        "do": ["Khách đã bảo lên đơn: tạo đơn ngay, rồi đọc lại đơn một lần trong câu báo đã lên "
+               "đơn (biến thể, số lượng, giá cuối, địa chỉ, thanh toán).",
+               "Khách chưa bảo lên đơn: đọc lại đơn một lần rồi hỏi khách chốt."],
+        "dont": ["Hỏi xác nhận lại khi khách đã bảo lên đơn."]},
     "S6": {
         "do": ["Tóm tắt kết quả và bước tiếp theo trong một đến hai câu."],
         "dont": ["Mở thêm câu hỏi mới."]},

@@ -127,6 +127,19 @@ def _is_host_label(sentence: str) -> bool:
     return len(letters) >= 6 and head.isupper()
 
 
+#: A tool call written into the text instead of made: the provider's own call syntax
+#: (DeepSeek's ``<｜DSML｜invoke ...>``, ``<tool_call>``, ``<function_calls>``) as a tag.
+TOOL_MARKUP = re.compile(
+    r"<\s*/?\s*(?:[｜|]+\s*DSML\s*[｜|]+[^>]*|tool_calls?\b[^>]*|function_calls?\b[^>]*|"
+    r"invoke\b[^>]*|parameter\b[^>]*)>", re.IGNORECASE)
+#: The whole written call, opening tag to closing tag, with what sits between.
+TOOL_MARKUP_BLOCK = re.compile(
+    r"<\s*[｜|]+\s*DSML\s*[｜|]+\s*(?:function_)?calls?\s*>.*?"
+    r"<\s*/\s*[｜|]+\s*DSML\s*[｜|]+\s*(?:function_)?calls?\s*>"
+    r"|<\s*(tool_calls?|function_calls?)\b[^>]*>.*?<\s*/\s*\1\s*>",
+    re.IGNORECASE | re.DOTALL)
+
+
 def strip_internal_notes(reply: str) -> str:
     """Remove host notes the model copied into its answer.
 
@@ -137,7 +150,8 @@ def strip_internal_notes(reply: str) -> str:
     """
     if not isinstance(reply, str):
         return reply
-    text = _BRACKET_NOTE.sub(" ", reply)
+    text = _BRACKET_NOTE.sub(" ", TOOL_MARKUP_BLOCK.sub(" ", reply))
+    text = TOOL_MARKUP.sub(" ", text)
     kept, changed = [], text != reply
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         if not sentence.strip():

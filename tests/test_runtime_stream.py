@@ -1,4 +1,5 @@
 """run_stream: sentences reach the customer as they complete, each past the guards first."""
+import asyncio
 import json
 import unittest
 from unittest.mock import patch
@@ -72,11 +73,6 @@ async def collect(runtime, req):
 
 
 class RuntimeStreamTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        patcher = patch.dict("os.environ", {streaming.STREAM_ENV: "1"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def runtime(self, model, **kwargs):
         return AgentRuntime(model, turn_timeout=30, **kwargs)
 
@@ -106,16 +102,38 @@ class RuntimeStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(model.calls), 2)
         self.assertNotIn("4.890.000", events[-1]["response"].reply)
 
-    async def test_a_bad_second_sentence_is_replaced_and_the_rest_is_dropped(self):
-        model = StreamingModel(pieces(
-            "Dạ em chào chị ạ. " + PRICED_SENTENCE + " Chị cần gì thêm không ạ?"))
+    async def test_a_bad_second_sentence_holds_the_rest_for_a_rewrite_that_continues(self):
+        model = StreamingModel(
+            pieces("Dạ em chào chị ạ. " + PRICED_SENTENCE + " Chị cần gì thêm không ạ?"),
+            "Dạ phần giá em kiểm tra rồi báo chị ngay ạ. Chị cần gì thêm không ạ?")
         events = await collect(self.runtime(model), request())
         sentences = [e["text"] for e in events if e["type"] == "sentence"]
         self.assertEqual(sentences[0], "Dạ em chào chị ạ.")
-        self.assertEqual(sentences[1], streaming.SAFE_LINES["price_claim"])
-        self.assertEqual(len(sentences), 2)                       # the third was never sent
-        self.assertEqual(len(model.calls), 1)                     # and the model was not asked again
-        self.assertEqual(events[-1]["response"].reply, " ".join(sentences))
+        self.assertEqual(len(model.calls), 2)                     # the rest was rewritten
+        rewrite_notes = [m["content"] for m in model.calls[1]["messages"]
+                         if m["role"] == "system"]
+        self.assertIn("Dạ em chào chị ạ.", rewrite_notes[-1])     # told what was heard
+        reply = events[-1]["response"].reply
+        self.assertNotIn("4.890.000", reply)
+        self.assertTrue(reply.startswith("Dạ em chào chị ạ."))
+        self.assertEqual(reply.count("em chào"), 1)
+        self.assertEqual(reply, " ".join(sentences))              # deltas add up to the reply
+
+    async def test_sentences_said_before_a_tool_call_are_not_repeated_after_it(self):
+        commerce = Commerce()
+        model = StreamingModel(
+            [*pieces("Dạ chị đợi em kiểm tra giá nhé. "),
+             tool_chunk("pricing_get_quote", json.dumps({"sku": "SKU-AP-X", "on": "2026-10-15"}))],
+            pieces("Dạ giá máy này là 4.890.000đ ạ."))
+        events = await collect(self.runtime(model, crm_client=commerce), request())
+        sentences = [e["text"] for e in events if e["type"] == "sentence"]
+        self.assertEqual(sentences[0], "Dạ chị đợi em kiểm tra giá nhé.")
+        second_notes = [m["content"] for m in model.calls[1]["messages"] if m["role"] == "system"]
+        self.assertIn("Dạ chị đợi em kiểm tra giá nhé.", second_notes[-1])
+        reply = events[-1]["response"].reply
+        self.assertEqual(reply, " ".join(sentences))
+        self.assertTrue(reply.startswith("Dạ chị đợi em kiểm tra giá nhé."))
+        self.assertIn("4.890.000đ", reply)
 
     async def test_a_tool_call_in_the_stream_sends_no_sentence_and_runs_the_tool(self):
         commerce = Commerce()
@@ -130,19 +148,41 @@ class RuntimeStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1]["response"].status, "completed")
         self.assertIn("4.890.000đ", events[-1]["response"].reply)
 
-    async def test_with_the_flag_off_run_is_the_old_path_and_never_streams(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "0"}):
-            model = StreamingModel("Dạ em chào chị ạ.")
-            response = await self.runtime(model).run(request())
-        self.assertEqual(response.reply, "Dạ em chào chị ạ.")
-        self.assertFalse(model.calls[0]["stream"])
+    async def test_a_stream_that_stalls_after_a_sentence_is_finished_unstreamed(self):
+        class Stalling(StreamingModel):
+            async def acompletion(self, *, messages, **kwargs):
+                if kwargs.get("stream") and not kwargs.get("response_format"):
+                    self.calls.append({"stream": True, "messages": messages})
 
-    async def test_run_stream_with_the_flag_off_still_works_without_sentences(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "0"}):
-            model = StreamingModel("Dạ em chào chị ạ.")
+                    async def stall():
+                        for chunk in pieces("Dạ em chào chị ạ. Máy"):
+                            yield chunk
+                        await asyncio.sleep(10)
+                    return stall()
+                return await super().acompletion(messages=messages, **kwargs)
+
+        model = Stalling("Máy này chạy êm lắm ạ.")
+        with patch.object(streaming, "STREAM_STALL_S", 0.3):
             events = await collect(self.runtime(model), request())
-        self.assertEqual([e["type"] for e in events], ["reply_ready", "final"])
-        self.assertEqual(events[-1]["response"].reply, "Dạ em chào chị ạ.")
+        sentences = [e["text"] for e in events if e["type"] == "sentence"]
+        self.assertEqual(sentences[0], "Dạ em chào chị ạ.")
+        self.assertFalse(model.calls[-1]["stream"])
+        notes = [m["content"] for m in model.calls[-1]["messages"] if m["role"] == "system"]
+        self.assertIn("Dạ em chào chị ạ.", notes[-1])
+        reply = events[-1]["response"].reply
+        self.assertEqual(reply, "Dạ em chào chị ạ. Máy này chạy êm lắm ạ.")
+        self.assertEqual(reply, " ".join(sentences))
+
+    async def test_a_tool_call_written_as_text_is_rewritten_not_read_out(self):
+        markup = ('<｜｜DSML｜｜ calls> <｜｜DSML｜｜ invoke name="order_status"> '
+                  '</｜｜DSML｜｜ invoke> </｜｜DSML｜｜ calls>')
+        model = StreamingModel(pieces(markup), "Dạ máy này chạy êm lắm ạ.")
+        events = await collect(self.runtime(model), request())
+        self.assertEqual([e for e in events if e["type"] == "sentence"], [])
+        self.assertEqual(len(model.calls), 2)
+        reply = events[-1]["response"].reply
+        self.assertEqual(reply, "Dạ máy này chạy êm lắm ạ.")
+        self.assertNotIn("DSML", reply)
 
     async def test_a_failing_turn_ends_in_a_failed_final_event(self):
         class Boom:

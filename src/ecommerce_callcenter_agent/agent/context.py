@@ -48,3 +48,6 @@ class LLMContext:
     final_continuation: bool = False
     approved_quote_snapshot: dict | None = field(default=None, repr=False)
     executed_calls: list[dict] = field(default_factory=list, repr=False)
+    #: The request this turn's last model round sent, extended by the next round so its
+    #: cached prefix holds (agent.request.continue_request).
+    turn_request: dict | None = field(default=None, repr=False)

@@ -19,12 +19,36 @@ from langsmith import traceable, get_current_run_tree
 
 logger = logging.getLogger(__name__)
 
-#: Per request, enforced here. configs/model.yaml already says ``timeout: 30``, but one
-#: request still waited 19 minutes on a socket read inside LiteLLM's Responses bridge, so
-#: the limit has to hold even when the provider layer ignores its own.
-REQUEST_TIMEOUT_S = 45.0
+#: Per attempt, enforced here. configs/model.yaml already says ``timeout: 30``, but requests
+#: have waited 87 s, and once 19 minutes, on a body read the provider layer never timed out,
+#: so the limit has to hold even when that layer ignores its own. Well under the turn's own
+#: limit, so an attempt that stalls still leaves time for the fallback deployment: an
+#: ordinary call answers in under 5 s, and one past this is a stall, not a slow answer.
+ATTEMPT_TIMEOUT_S = 12.0
+
+
+async def hard_timeout(awaitable, timeout: float):
+    """``await awaitable``, but give up at ``timeout`` seconds -- exactly then.
+
+    ``asyncio.wait_for`` cancels at the deadline and then waits for the cancelled call to
+    finish, and a provider call cancelled mid-read has taken 15 s more to do that (a 12 s
+    limit returned after 26.8 s). Here the cancelled call finishes on its own, unwatched.
+    """
+    task = asyncio.ensure_future(awaitable)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=timeout)
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+    if task in done:
+        return task.result()
+    task.cancel()
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())   # never "never retrieved"
+    raise TimeoutError(f"no answer within {timeout:.1f} s")
+
+
 #: A call this slow is logged, so a slow model is seen before it is a timeout.
-SLOW_CALL_S = 20.0
+SLOW_CALL_S = 8.0
 
 
 def _record_llm_usage(response: ModelResponse) -> None:
@@ -62,6 +86,22 @@ def _record_llm_usage(response: ModelResponse) -> None:
         }
     )
 
+#: Routers by the exact configuration they were built from. A LiteLLM Router registers
+#: itself in litellm's global callback lists when built, so a discarded one is never freed
+#: (with its HTTP clients), and past 100 litellm refuses to register more. An evaluation
+#: builds an LLMClient per scenario, so each one must reuse the Router, not build its own.
+#: A Router keeps provider health (cooldowns), never conversation, so sharing it is safe.
+_ROUTERS: dict[str, Router] = {}
+
+
+def _shared_router(model_list: list[dict[str, Any]], settings: dict[str, Any]) -> Router:
+    key = json.dumps([model_list, settings], sort_keys=True, default=str)
+    router = _ROUTERS.get(key)
+    if router is None:
+        router = _ROUTERS[key] = Router(model_list=model_list, **settings)
+    return router
+
+
 class LLMClient:
     """Reuse one Router for synchronous and asynchronous model requests.
 
@@ -83,10 +123,17 @@ class LLMClient:
         self._schema_unsupported = {
             deployment["model_name"] for deployment in model_list
             if str(deployment["litellm_params"].get("model", "")).startswith("deepseek/")}
-        self._router = Router(
-            model_list=model_list,
-            **available_router_settings(config.get("router_settings", {}), model_list),
-        )
+        #: Aliases served by OpenAI, which routes requests sharing a ``prompt_cache_key`` to
+        #: the same cache. Other providers cache by prefix alone.
+        self._keyed_cache = {
+            deployment["model_name"] for deployment in model_list
+            if str(deployment["litellm_params"].get("model", "")).startswith("openai/")}
+        settings = available_router_settings(config.get("router_settings", {}), model_list)
+        self._router = _shared_router(model_list, settings)
+        #: The deployment an alias falls back to when an attempt stalls. The router's own
+        #: fallback only runs on an error it sees; a stall cut by our timeout cancels it.
+        self._stall_fallback = {alias: targets[0] for route in settings.get("fallbacks", [])
+                                for alias, targets in route.items() if targets}
     def _compatible(self, model: str, messages: list[dict[str, Any]],
                     kwargs: dict[str, Any]) -> list[dict[str, Any]]:
         """Downgrade a JSON-schema request to JSON mode for a provider without schemas.
@@ -151,25 +198,44 @@ class LLMClient:
         """Call a configured model alias without blocking the caller's event loop."""
         if tools is not None:
             kwargs["tools"] = tools
-        messages = self._compatible(model, messages, kwargs)
+        cache_key = kwargs.pop("cache_key", None)
+        original = dict(kwargs)
 
-        async def call() -> ModelResponse | CustomStreamWrapper:
-            response = await self._router.acompletion(
-                model=model,
-                messages=messages,
-                **kwargs,
-            )
+        async def call(alias: str) -> ModelResponse | CustomStreamWrapper:
+            options = dict(original)
+            if cache_key and alias in getattr(self, "_keyed_cache", ()):
+                # One key per conversation keeps its requests on one cache. A fallback to a
+                # provider without the parameter drops it rather than failing.
+                options.update(prompt_cache_key=cache_key, drop_params=True)
+            sent = self._compatible(alias, messages, options)
+            began = time.perf_counter()
+            try:
+                response = await self._router.acompletion(model=alias, messages=sent, **options)
+            finally:
+                elapsed = time.perf_counter() - began
+                if elapsed > SLOW_CALL_S:
+                    logger.warning("slow LLM call: %.1f s (model %s)", elapsed, alias)
             if isinstance(response, ModelResponse):
                 _record_llm_usage(response)
+                # A streamed call is timed by the stream's consumer, which sees its end.
+                from ecommerce_callcenter_agent.agent import timeline
+
+                timeline.record("llm", began=began, stream=False,
+                                purpose="extract" if options.get("response_format") else "model",
+                                tool_calls=bool(getattr(response.choices[0].message,
+                                                        "tool_calls", None)),
+                                **timeline.usage_fields(response))
             return response
 
-        started = time.perf_counter()
         try:
-            return await asyncio.wait_for(call(), timeout=REQUEST_TIMEOUT_S)
-        finally:
-            elapsed = time.perf_counter() - started
-            if elapsed > SLOW_CALL_S:
-                logger.warning("slow LLM call: %.1f s (model %s)", elapsed, model)
+            return await hard_timeout(call(model), ATTEMPT_TIMEOUT_S)
+        except TimeoutError:
+            fallback = getattr(self, "_stall_fallback", {}).get(model)
+            if fallback is None:
+                raise
+            logger.warning("LLM call on %s stalled past %.0f s; retrying on %s",
+                           model, ATTEMPT_TIMEOUT_S, fallback)
+            return await hard_timeout(call(fallback), ATTEMPT_TIMEOUT_S)
 
 
 if __name__ == "__main__":

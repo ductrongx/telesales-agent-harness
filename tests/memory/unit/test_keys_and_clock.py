@@ -98,7 +98,12 @@ class RegistryShapeTests(unittest.TestCase):
         self.assertIn("trait.has_small_children", differing)
         self.assertEqual(differing["trait.has_small_children"], "has_children")
         self.assertEqual(differing["logistics.payment_preference"], "payment")
-        self.assertEqual(differing["need.product_interest"], "product_advised")
+        # What was advised and what was only asked about are two keys, each exported
+        # under its own name: "cái hôm trước" must never read a mere inquiry.
+        self.assertEqual(keys.BY_CANONICAL["need.product_advised"].btc_export_key,
+                         "product_advised")
+        self.assertEqual(keys.BY_CANONICAL["need.product_interest"].btc_export_key,
+                         "product_interest")
 
     def test_the_three_price_meanings_are_not_merged(self):
         """price_quoted_vnd is what the customer was told, not the list or current price."""

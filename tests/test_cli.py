@@ -70,7 +70,7 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
         first = await runtime.run(request("failed input"))
         self.assertEqual(first.status, "failed")
         self.assertEqual(first.error.code, "turn_timeout")
-        runtime.turn_timeout = 2
+        runtime.turn_timeout = 30   # the recovery turn's ceiling, not a speed check
         second = await runtime.run(request("retry input", turn_id="turn-2"))
         self.assertEqual(second.status, "completed")
         state = (await runtime.graph.aget_state({"configurable": {"thread_id": "default"}})).values

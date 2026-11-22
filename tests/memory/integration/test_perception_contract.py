@@ -46,6 +46,9 @@ UNREACHABLE_FROM_SPEECH = (
     "honorific",
     "payment",
     "price_quoted_vnd",
+    # Not from an extracted entity by design: the customer's choice reaches it through the
+    # reading of the reply (agent.advice), and a product merely named is product_interest.
+    "product_advised",
     "promo_code",
     "variant_sku",
 )
@@ -91,7 +94,7 @@ class PerceptionVocabularyTests(unittest.TestCase):
         # list moved: BTC public sample CCR 47.6 -> 66.7, private 43.8-46.9 against an
         # earlier 37.5-56.2 range; the blockers then reached memory, which they never had.
         self.assertEqual(speech_keys(named=True),
-                         ["blocker", "budget_vnd", "color", "objection", "product_advised",
+                         ["blocker", "budget_vnd", "color", "objection", "product_interest",
                           "room_area_m2", "size"])
 
     def test_a_tool_only_key_is_not_expected_in_the_prompt(self):

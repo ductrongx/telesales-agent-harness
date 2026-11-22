@@ -79,8 +79,7 @@ class AskingModel:
                        "Hai máy AirPure Pro đã có giá, anh xác nhận giúp em là mình lên đơn nhé."}
         elif phase == 3:
             message = self.call("order_create", {
-                "lines": self.lines, "payment": "bank", "on": "2099-01-01",
-                "customer_confirmation": "Chọn hai máy AirPure Pro"})
+                "lines": self.lines, "payment": "bank", "on": "2099-01-01"})
         elif phase == 4:
             message = {"role": "assistant", "content": "Em cảm ơn anh, khi nào anh chốt em lên đơn ngay ạ."}
         else:

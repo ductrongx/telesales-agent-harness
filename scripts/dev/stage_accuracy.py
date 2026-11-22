@@ -1,8 +1,8 @@
 """How often the computed stage matches a hand-labelled one.
 
-Run an evaluation with the stage on and the capture trace set, then compare:
+Run an evaluation with the capture trace set, then compare:
 
-    SUDO_STAGE=shadow SUDO_CAPTURE_TRACE=runs/stage/capture.jsonl \\
+    SUDO_CAPTURE_TRACE=runs/stage/capture.jsonl \\
         uv run python run_eval.py --scenarios <dir> --config full --out runs/stage/full.jsonl
     uv run python scripts/dev/stage_accuracy.py --trace runs/stage/capture.jsonl
 

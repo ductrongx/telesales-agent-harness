@@ -257,7 +257,9 @@ class ThreeTierAuditTests(unittest.IsolatedAsyncioTestCase):
                                if m["role"] == "system"
                                and "Dữ liệu do ứng dụng cung cấp" in m["content"]
                                ][-1].split("\n", 1)[1])
-        self.assertEqual(app_data["working"]["quote"].get("quoted_on", CALL_B), CALL_B)
+        # The prompt's working view does not restate the quote; no price from call A is
+        # presented as today's anywhere in the data block.
+        self.assertNotIn("quote", app_data["working"])
         # Customer memory reaches the prompt through the brief now, not as a raw group.
         self.assertFalse(
             app_data["call_brief"]["products_advised"][0]["is_current_price"])

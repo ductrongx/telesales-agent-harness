@@ -26,10 +26,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from ecommerce_callcenter_agent.agent import streaming
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
+from ecommerce_callcenter_agent.evaluation.speech_rules import bind_trace_file
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.evaluation.scenarios import (
@@ -192,6 +192,9 @@ class ScenarioRunner:
             else:
                 await self._run_concurrently(plans, pool, writer, report)
             report.rows = writer.rows
+        # Rows are written turn by turn; which product a call is about is known only once
+        # the call has ended, so claims are bound to it over the finished trace.
+        bind_trace_file(trace_path)
         return report
 
     async def _run_concurrently(self, plans, pool, writer: TraceWriter,
@@ -362,20 +365,17 @@ class ScenarioRunner:
                 message=customer_text, channel=call.channel,
                 call_date=call.call_date.isoformat(),
                 identifiers=call.identifiers if index == 1 else {})
-            if streaming.enabled():
-                response = None
-                async for event in runtime.run_stream(request):
-                    now = (time.perf_counter_ns() - started) // 1_000_000
-                    if event["type"] == "first_token" and first_token_ms is None:
-                        first_token_ms = now
-                    elif event["type"] == "sentence" and first_sentence_ms is None:
-                        first_sentence_ms = now
-                    elif event["type"] == "reply_ready":
-                        ready_ms = now
-                    elif event["type"] == "final":
-                        response = event["response"]
-            else:
-                response = await runtime.run(request)
+            response = None
+            async for event in runtime.run_stream(request):
+                now = (time.perf_counter_ns() - started) // 1_000_000
+                if event["type"] == "first_token" and first_token_ms is None:
+                    first_token_ms = now
+                elif event["type"] == "sentence" and first_sentence_ms is None:
+                    first_sentence_ms = now
+                elif event["type"] == "reply_ready":
+                    ready_ms = now
+                elif event["type"] == "final":
+                    response = event["response"]
         elapsed_ms = (time.perf_counter_ns() - started) // 1_000_000
         # Total is when the finished reply existed, not when memory finished writing it.
         total_ms = ready_ms if ready_ms is not None else elapsed_ms
@@ -392,9 +392,9 @@ class ScenarioRunner:
             call=call.call, turn=index,
             customer_text=self._trace_vault.render_audit(customer_text),
             agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
-            # Without streaming there is no first token distinct from the finished reply, so
-            # both fields carry one measurement. With streaming, ttft is when the first
-            # sentence reached the customer -- the thing the latency guide asks for.
+            # ttft is when the first sentence reached the customer -- the thing the latency
+            # guide asks for. A turn that sent no sentence early (a host continuation, a reply
+            # rewritten after a bad first sentence) has one measurement for both.
             ttft_ms=int(first_sentence_ms if first_sentence_ms is not None else total_ms),
             total_ms=int(total_ms),
             customer_input_mode=call.input_mode)
@@ -437,6 +437,9 @@ class ScenarioRunner:
             "tool_calls": tool_calls, "annotation": annotation.model_dump(mode="json"),
             # Time to the model's first token: internal only, never part of the BTC trace row.
             "ttft_gen_ms": first_token_ms,
+            # Every model and tool call of the turn, timed, with the prompt tokens the
+            # provider served from its cache (agent/timeline.py).
+            "timeline": runtime.turn_timeline(call.session_id),
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._audit.flush()
         if customer_text:

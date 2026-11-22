@@ -361,38 +361,21 @@ def category_suggestions(category: str | None, limit: int = 8) -> tuple[str, ...
 @mcp.tool(
     name="catalog_search",
     description=(
-        "Search the product catalog. Matching is token-AND substring over name, brand, category and "
-        "SKU, lowercased and WITHOUT accent folding, so an accented query and its unaccented form "
-        "behave differently. 'items' is truncated to 20 entries while 'total' reports the full "
-        "number of matches, so total may exceed the list returned. Discontinued products are hidden "
-        "unless you pass their exact sku, which is the only way to learn a product is discontinued. "
-        "Returns no error for a miss: an unmatched query gives items:[] and total:0. "
-        "Variant colour and size are NOT searchable -- they live on each item's "
-        "'variants', not in the indexed text -- so putting a colour or size in 'query' "
-        "guarantees an empty result. To reach a variant: search the product name alone, "
-        "pick the entry from 'variants', then call inventory.check on its variant_sku. "
-        "When a miss was caused by unsearchable terms the result names them in "
-        "'unmatchable_terms'; an empty result WITHOUT that field is the only kind that "
-        "suggests the product may genuinely not be carried, and even then confirm by "
-        "searching its exact sku WITH NO OTHER ARGUMENT -- filters are conjunctive, so "
-        "a sku probe that also carries query/category/price proves nothing when empty. "
-        "'category' must be a PREFIX of a product category (for example 'thoi-trang', "
-        "not 'giay' or 'sneaker'); a value that is not a prefix of any empties the "
-        "result and the response then carries 'unmatched_category' and "
-        "'category_suggestions'. Not finding a sku here is not the same as having none "
-        "in stock: only inventory.check answers stock. On such a miss the response "
-        "carries 'miss_reason' and 'retry_with': these are instructions for your next "
-        "tool call and must never be read out or described to the customer."
+        "Tìm sản phẩm trong catalog theo tên, hãng hoặc sku; lọc theo category (tiền tố như "
+        "'gia-dung'), giá tối đa, diện tích phòng. Size và màu không tìm được bằng query: chúng nằm "
+        "trong 'variants' của từng sản phẩm. Kết quả có attributes (thông số) và list_price_vnd "
+        "(giá niêm yết, không phải giá bán hôm nay). Không thấy kết quả không có nghĩa là hết "
+        "hàng; các trường miss_reason, retry_with là gợi ý cho lần tra tiếp, không đọc cho khách."
     ),
     meta={"visibility": "model_safe", "business_name": "catalog.search"},
     tags={"model_safe", "catalog"},
 )
 def catalog_search(
-    query: Annotated[str | None, Field(description="Free-text terms, all must match")] = None,
-    category: Annotated[str | None, Field(description="Category prefix, e.g. 'gia-dung'")] = None,
-    sku: Annotated[str | None, Field(description="Exact sku or variant_sku")] = None,
-    max_price_vnd: Annotated[int | None, Field(description="Maximum list price in VND", ge=0)] = None,
-    min_room_area_m2: Annotated[int | None, Field(description="Minimum room area in m2", ge=0)] = None,
+    query: Annotated[str | None, Field(description="Tên, hãng hoặc từ khoá sản phẩm (không ghi size, màu)")] = None,
+    category: Annotated[str | None, Field(description="Tiền tố danh mục, ví dụ 'gia-dung'")] = None,
+    sku: Annotated[str | None, Field(description="sku hoặc variant_sku chính xác")] = None,
+    max_price_vnd: Annotated[int | None, Field(description="Giá niêm yết tối đa (VND)", ge=0)] = None,
+    min_room_area_m2: Annotated[int | None, Field(description="Diện tích phòng tối thiểu (m²)", ge=0)] = None,
 ) -> dict[str, Any]:
     result = public(
         BTC.catalog_search(
@@ -438,13 +421,9 @@ def catalog_search(
 @mcp.tool(
     name="inventory_check",
     description=(
-        "Check stock for a sku or variant_sku on a given business date. 'on' is required and must be "
-        "the call date of the conversation, never today's machine date. Returns in_stock and qty; "
-        "adds restock_expected when qty is 0 and a later delivery is scheduled; returns "
-        "discontinued:true with successor_sku for a retired product; returns "
-        "{'error':'unknown_sku'} for an unrecognised sku, which is a business answer rather than a "
-        "failure. A date earlier than the first stock event yields the static catalog figure, not a "
-        "historical level."
+        "Tồn kho của một sku hoặc variant_sku vào ngày 'on' (= call_date). Trả in_stock, qty; "
+        "restock_expected khi đang hết và có lịch về hàng; discontinued kèm successor_sku khi "
+        "ngừng bán; error unknown_sku khi không có sku đó."
     ),
     meta={"visibility": "model_safe", "business_name": "inventory.check"},
     tags={"model_safe", "inventory"},
@@ -460,15 +439,12 @@ def inventory_check(
 @mcp.tool(
     name="pricing_get_quote",
     description=(
-        "Final price for ONE unit of a sku on a business date, after the promotions in force. "
-        "'on' is required and must be the call date. final_price_vnd is per unit and is NOT "
-        "multiplied by qty; qty only decides whether a minimum-quantity promotion applies. Promotion "
-        "outcomes are reported in four separate lists: applied_promos are in force; expired_promos "
-        "ended before 'on'; ineligible_promos matched the product but failed a condition and carry a "
-        "reason; not_applied_exclusive were eligible but less favourable than the one chosen. A "
-        "promotion that has not started yet is omitted entirely and must not be mentioned. Returns "
-        "{'error':'unknown_sku'} for an unrecognised sku. Prices are integer VND; never recompute "
-        "them."
+        "Giá bán cuối của MỘT đơn vị sku vào ngày 'on' (= call_date), sau khuyến mãi đang hiệu "
+        "lực. final_price_vnd là giá một cái, không nhân qty (qty chỉ để xét khuyến mãi theo số "
+        "lượng). applied_promos: đang áp dụng; expired_promos: đã hết hạn; ineligible_promos: "
+        "không đủ điều kiện, có reason; not_applied_exclusive: đủ điều kiện nhưng không được "
+        "chọn. promo_validity: hạn của từng mã. Khuyến mãi chưa bắt đầu không có trong kết quả "
+        "và không được nhắc. Không tự tính lại giá."
     ),
     meta={"visibility": "model_safe", "business_name": "pricing.get_quote"},
     tags={"model_safe", "pricing"},
@@ -508,9 +484,9 @@ def pricing_get_quote(
 @mcp.tool(
     name="pricing_quote_order",
     description=(
-        "Quote every unit in a multi-line order on the supplied business date. "
-        "Returns BTC's per-unit `units` and total; preserve separate unit prices, including "
-        "multiple units of the same SKU. Never calculate or merge these prices."
+        "Báo giá từng đơn vị của một đơn nhiều sản phẩm hoặc nhiều cái vào ngày 'on'. Trả units "
+        "(giá từng cái, có thể khác nhau dù cùng sku) và total. Tạo đơn bằng đúng các đơn giá "
+        "này; không tự cộng hay gộp."
     ),
     meta={"visibility": "model_safe", "business_name": "pricing.quote_order"},
     tags={"model_safe", "pricing"},
@@ -543,9 +519,9 @@ def pricing_quote_order(
 @mcp.tool(
     name="order_create",
     description=(
-        "Create an order from either legacy sku/price_vnd/qty arguments or explicit lines "
-        "[{sku,qty,price_vnd}]. Each line price is its quoted per-unit amount. BTC owns stock, "
-        "promotions, prices and COD limits; business errors are returned unchanged."
+        "Tạo đơn hàng. Một sản phẩm: sku, qty, price_vnd (đơn giá từ báo giá). Nhiều sản phẩm: "
+        "lines [{sku, qty, price_vnd}] theo pricing_quote_order. Lỗi nghiệp vụ (hết hàng, quá "
+        "hạn mức COD...) được trả nguyên văn."
     ),
     meta={"visibility": "model_safe", "business_name": "order.create"},
     tags={"model_safe", "orders"},
@@ -553,10 +529,10 @@ def pricing_quote_order(
 def order_create(
     customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
     on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
-    sku: Annotated[str | None, Field(description="Legacy single-SKU argument")] = None,
-    price_vnd: Annotated[int | None, Field(description="Legacy quoted unit price", ge=0)] = None,
-    qty: Annotated[int, Field(description="Legacy unit count", ge=1)] = 1,
-    lines: Annotated[list[PricedOrderLine] | None, Field(description="Explicit priced order lines")] = None,
+    sku: Annotated[str | None, Field(description="sku của đơn một sản phẩm")] = None,
+    price_vnd: Annotated[int | None, Field(description="Đơn giá từ báo giá", ge=0)] = None,
+    qty: Annotated[int, Field(description="Số lượng", ge=1)] = 1,
+    lines: Annotated[list[PricedOrderLine] | None, Field(description="Các dòng đơn khi có nhiều sản phẩm")] = None,
     promo_code: Annotated[str | None, Field(description="Promotion code")] = None,
     payment: Annotated[
         str, Field(description="Payment method: COD, bank, momo, or zalopay",
@@ -596,8 +572,7 @@ def order_create(
 @mcp.tool(
     name="order_status",
     description=(
-        "Look up orders by order_id, customer_phone, or both. BTC combines supplied selectors with "
-        "OR, so the host should use an owned exact order_id when resolving one order."
+        "Tra trạng thái đơn theo order_id của chính khách."
     ),
     meta={"visibility": "model_safe", "business_name": "order.status"},
     tags={"model_safe", "orders"},
@@ -619,9 +594,8 @@ def order_status(
 @mcp.tool(
     name="order_update",
     description=(
-        "Request a BTC-supported order action using call_date as 'on'. BTC owns business errors; "
-        "update_address only creates a ticket and does not actually change an address. Tickets and "
-        "exchange history are process-local."
+        "Thực hiện thay đổi trên một đơn đã có, ngày 'on' = call_date. update_address chỉ tạo "
+        "yêu cầu đổi địa chỉ, chưa phải đã đổi."
     ),
     meta={"visibility": "model_safe", "business_name": "order.update"},
     tags={"model_safe", "orders"},
@@ -650,16 +624,16 @@ def order_update(
 @mcp.tool(
     name="schedule_callback",
     description=(
-        "Schedule a callback; BTC applies scheduling rules and returns the actual callback_at and "
-        "moved_from when it adjusts the requested time. Tell the customer the returned callback_at. "
-        "Callback state is process-local."
+        "Hẹn gọi lại khách. callback_at là ngày giờ khách muốn, dạng YYYY-MM-DDTHH:MM, ngày lấy "
+        "từ calendar. Shop có thể dời giờ theo quy định; kết quả trả callback_at thật (và "
+        "moved_from nếu đã dời): báo khách đúng giờ đó."
     ),
     meta={"visibility": "model_safe", "business_name": "schedule.callback"},
     tags={"model_safe", "callbacks"},
 )
 def schedule_callback(
     customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
-    callback_at: Annotated[str, Field(description="Requested ISO datetime")],
+    callback_at: Annotated[str, Field(description="Ngày giờ hẹn YYYY-MM-DDTHH:MM")],
     note: Annotated[str | None, Field(description="Callback note")] = None,
 ) -> dict[str, Any]:
     try:
@@ -678,17 +652,16 @@ def schedule_callback(
 @mcp.tool(
     name="handoff_transfer",
     description=(
-        "Transfer a handoff brief. Required fields: customer_phone, customer_name, "
-        "escalation_reason, conversation_summary, product_advised, price_quoted_vnd, open_questions, "
-        "next_action, generated_at. The host supplies customer identity; provide other values from "
-        "actual conversation data, never fabricate them. Missing fields are reported. A queued "
-        "ticket puts the conversation in the staff queue."
+        "Gửi yêu cầu chuyển nhân viên kèm brief: escalation_reason, conversation_summary, "
+        "product_advised, price_quoted_vnd, open_questions, next_action, generated_at. Viết từ "
+        "chính cuộc gọi, không bịa; trường thiếu sẽ được báo lại. Thành công nghĩa là yêu cầu đã "
+        "vào hàng chờ, chưa phải nhân viên đã nhận."
     ),
     meta={"visibility": "model_safe", "business_name": "handoff.transfer"},
     tags={"model_safe", "handoff"},
 )
 def handoff_transfer(
-    brief: Annotated[dict[str, Any], Field(description="Handoff brief; BTC validates required fields")],
+    brief: Annotated[dict[str, Any], Field(description="Brief chuyển nhân viên")],
 ) -> dict[str, Any]:
     if EVAL_FIXTURES:
         return public(BTC.handoff_transfer(brief))

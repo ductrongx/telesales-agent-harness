@@ -114,6 +114,94 @@ def parse_spoken_number(text: str) -> int | None:
     return _under_thousand(words)
 
 
+_UNDER_HUNDRED_WORD = "|".join((*_DIGITS, "mười", "mươi", "linh", "lẻ"))
+#: A size said in words after its label: "size bốn mươi ba", "cỡ ba mươi chín".
+_SPOKEN_SIZE = re.compile(
+    r"(?<!\w)(size|sai|cỡ)\s+((?:" + _UNDER_HUNDRED_WORD + r")(?:\s+(?:"
+    + _UNDER_HUNDRED_WORD + r"))*)(?!\w)", re.I)
+
+
+def normalize_sizes(text: str) -> str:
+    """A spoken shoe or clothing size as digits, only right after its label.
+
+    Hotline speech says sizes in words; the rules read "size 43". A span that does not
+    parse as one number stays as said.
+    """
+    def size(match: re.Match) -> str:
+        words = match[2].split()
+        # The span can run into a following word that is also a digit ("... ba không ạ?"):
+        # the longest leading part that reads as one number is the size.
+        for end in range(len(words), 0, -1):
+            value = _under_hundred([word.lower() for word in words[:end]])
+            if value is not None and 10 <= value < 100:
+                return f"size {value}" + "".join(" " + word for word in words[end:])
+        return match[0]
+
+    return _SPOKEN_SIZE.sub(size, text)
+
+
+#: How letters are said in a code read out on the phone ("ô đê" for OD), plus the letter.
+_LETTER_NAMES = {"ô": "O", "o": "O", "đê": "D", "dê": "D", "a": "A", "bê": "B", "xê": "C",
+                 "ê": "E", "e": "E", "gờ": "G", "giê": "G", "hát": "H", "ca": "K", "ka": "K",
+                 "lờ": "L", "mờ": "M", "nờ": "N", "pê": "P", "rờ": "R", "ét": "S", "tê": "T",
+                 "vê": "V", "ích": "X"}
+_DIGIT_NAMES = {"không": "0", "một": "1", "hai": "2", "ba": "3", "bốn": "4", "tư": "4",
+                "năm": "5", "lăm": "5", "sáu": "6", "bảy": "7", "bẩy": "7", "tám": "8", "chín": "9"}
+_TRAILING = ".,;:!?"
+
+
+def _code_letter(word: str) -> str | None:
+    if len(word) == 1 and word.isascii() and word.isalpha():
+        return word.upper()
+    return _LETTER_NAMES.get(word.lower())
+
+
+def _code_digits(word: str) -> str | None:
+    if word.isascii() and word.isdigit():
+        return word
+    return _DIGIT_NAMES.get(word.lower())
+
+
+def normalize_spoken_codes(text: str) -> str:
+    """A code read out letter by letter and digit by digit, written as the code.
+
+    An order or tracking number on the phone is said "O D ba không một một bảy bảy" or "ô đê
+    một tám tám hai một ba". Only letters directly followed by at least four digits are
+    joined, so ordinary words that happen to be letter names ("a", "ca") stay as said.
+    """
+    words = list(re.finditer(r"\S+", text))
+    out, index, last = [], 0, 0
+    while index < len(words):
+        letters, cursor = [], index
+        while cursor < len(words) and len(letters) < 4:
+            letter = _code_letter(words[cursor].group().rstrip(_TRAILING))
+            if letter is None or words[cursor].group() != words[cursor].group().rstrip(_TRAILING):
+                break
+            letters.append(letter)
+            cursor += 1
+        digits, end = [], cursor
+        while letters and end < len(words):
+            raw = words[end].group()
+            digit = _code_digits(raw.rstrip(_TRAILING))
+            if digit is None:
+                break
+            digits.append(digit)
+            end += 1
+            if raw != raw.rstrip(_TRAILING):
+                break  # a comma or full stop ends the code
+        if letters and sum(len(d) for d in digits) >= 4:
+            tail = words[end - 1].group()
+            punctuation = tail[len(tail.rstrip(_TRAILING)):]
+            out.append(text[last:words[index].start()])
+            out.append("".join(letters) + "".join(digits) + punctuation)
+            last = words[end - 1].end()
+            index = end
+            continue
+        index += 1
+    out.append(text[last:])
+    return "".join(out)
+
+
 def normalize_money(text: str) -> str:
     # Grouped amounts (one or more thousands groups) after a money cue state their
     # magnitude completely, even when Whisper omits the spoken currency suffix:

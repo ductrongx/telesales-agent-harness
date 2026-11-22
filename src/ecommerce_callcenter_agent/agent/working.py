@@ -306,30 +306,10 @@ def _quoted_product(state: dict) -> str | None:
     return next(iter(skus)) if len(skus) == 1 else None
 
 
-def observe_slots(state: dict) -> dict:
-    """Read this turn and return the working_slots/confirmed_slots patch."""
-    slots = {ref: dict(slot) for ref, slot in (state.get("working_slots") or {}).items()}
-    turn_id = state.get("turn_id") or ""
-    message = _current_message(state)
-
-    question = _previous_agent_question(state)
-    if question:
-        for slot in slots.values():
-            if slot["status"] == "stated" and _mentions(question, slot["value"]):
-                slot["status"] = "pending"
-                slot["evidence"] = _with_evidence(slot, question)
-
-    awaiting = [ref for ref, slot in slots.items() if slot["status"] == "pending"]
-    if len(awaiting) == 1:
-        ref = awaiting[0]
-        if is_affirmation(message):
-            slots[ref]["status"] = "confirmed"
-            slots[ref]["evidence"] = _with_evidence(slots[ref], message)
-            slots[ref]["source_turn_id"] = turn_id
-        elif is_rejection(message):
-            del slots[ref]
-
-    for entity in (state.get("perception") or {}).get("entities", []):
+def _apply_entities(slots: dict, entities: list[dict], turn_id: str, message: str,
+                    state: Mapping) -> None:
+    """Record this turn's entities in ``slots`` (in place)."""
+    for entity in entities:
         name, value = entity.get("name"), entity.get("value")
         if not name or name in NEVER_RECORD or value is None:
             continue
@@ -354,6 +334,46 @@ def observe_slots(state: dict) -> dict:
         slots[ref] = _slot(
             slot_name, scope, value,
             "confirmed" if _is_decision(quote) else "stated", quote, turn_id)
+
+
+def slots_with_extraction(state: Mapping, entities: list[dict]) -> dict:
+    """The working_slots patch that adds the model's reading of a finished turn.
+
+    The rules read the turn before the reply; the model's extraction lands after it. What
+    the model understood (a small child at home -> has_children) is added to working memory
+    here, so the rest of the call reasons from it, not from the rules alone. Only the
+    entity step of ``observe_slots``: confirmation handling already ran for this turn.
+    """
+    slots = {ref: dict(slot) for ref, slot in (state.get("working_slots") or {}).items()}
+    _apply_entities(slots, entities, state.get("turn_id") or "", _current_message(state), state)
+    return {"working_slots": slots} if slots != (state.get("working_slots") or {}) else {}
+
+
+def observe_slots(state: dict) -> dict:
+    """Read this turn and return the working_slots/confirmed_slots patch."""
+    slots = {ref: dict(slot) for ref, slot in (state.get("working_slots") or {}).items()}
+    turn_id = state.get("turn_id") or ""
+    message = _current_message(state)
+
+    question = _previous_agent_question(state)
+    if question:
+        for slot in slots.values():
+            if slot["status"] == "stated" and _mentions(question, slot["value"]):
+                slot["status"] = "pending"
+                slot["evidence"] = _with_evidence(slot, question)
+
+    awaiting = [ref for ref, slot in slots.items() if slot["status"] == "pending"]
+    if len(awaiting) == 1:
+        ref = awaiting[0]
+        if is_affirmation(message):
+            slots[ref]["status"] = "confirmed"
+            slots[ref]["evidence"] = _with_evidence(slots[ref], message)
+            slots[ref]["source_turn_id"] = turn_id
+        elif is_rejection(message):
+            del slots[ref]
+
+    _apply_entities(slots, (state.get("perception") or {}).get("entities", []),
+                    turn_id, message, state)
 
     patch: dict[str, Any] = {}
     if slots != (state.get("working_slots") or {}):
@@ -873,8 +893,13 @@ def _display(value: Any) -> Any:
     return value
 
 
-def working_projection(state: dict) -> dict:
-    """What the model may see of working memory."""
+def working_projection(state: dict, *, full: bool = True) -> dict:
+    """What the model may see of working memory.
+
+    ``full=False`` is the prompt's view while the customer's words are all in the history:
+    what they said is not repeated, only what the host holds beyond them -- the cart, a
+    value awaiting confirmation, and what must not be asked again.
+    """
     slots = state.get("working_slots") or {}
     product = _current_product(slots)
     confirmed: dict[str, Any] = {}
@@ -905,6 +930,9 @@ def working_projection(state: dict) -> dict:
     unscoped = _unscoped_names(state, product)
     if unscoped:
         projection["needs_product_before_recording"] = unscoped[:MAX_PROJECTED]
+    if not full:
+        for key in ("current_product", "confirmed", "stated", "quote"):
+            projection.pop(key)
     return projection
 
 

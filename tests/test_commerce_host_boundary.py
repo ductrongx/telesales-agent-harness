@@ -16,6 +16,10 @@ from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 
 ROOT = Path(__file__).resolve().parents[1]
 DATE = "2026-10-15"
+#: The turn as one where a transfer is the model's choice: a PB-06/PB-07 reason was given
+#: earlier in the call (``handoff_rules.handoff_verdict`` -> ``allowed``).
+ALLOWED_TRANSFER = patch("ecommerce_callcenter_agent.agent.turn_kind.handoff_verdict",
+                         return_value={"verdict": "allowed", "reasons": ["customer_asked"]})
 SKU = "SKU-AP-X"
 
 
@@ -103,8 +107,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         address_token = trust.vault.token(address, "ADDRESS")
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "on": "2099-01-01",
-                                       "price_vnd": price, "address": address_token,
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+                                       "price_vnd": price, "address": address_token}),
             "Đơn hàng đã được tạo.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -125,8 +128,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         model.steps = iter((
             tool_call("order_status", {"order_id": order_id}),
             tool_call("order_update", {"order_id": order_id, "action": "return",
-                                        "reason": "changed mind", "on": "2099-01-01",
-                                        "customer_confirmation": "kiểm tra đơn hàng"}),
+                                        "reason": "changed mind", "on": "2099-01-01"}),
             "Đã kiểm tra trạng thái và ghi nhận yêu cầu trả hàng.",
         ))
         checked = await runtime.run(self.request("status-update"))
@@ -166,8 +168,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 by_phone.setdefault(row["phone"], []).append(row["customer_id"])
         shared_phone = next(phone for phone, refs in by_phone.items() if len(refs) > 1)
         model = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 1,
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
             "Cần xác minh khách hàng trước khi đặt hàng.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -183,8 +184,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejected_price_has_no_success_result_or_order_commit(self):
         model = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 1,
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 1}),
             "Giá chưa khớp, chưa tạo được đơn.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -202,8 +202,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         the address after it."""
         model = ScriptedModel(
             tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
-                                       "address": "[[ADDRESS_999]]",
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+                                       "address": "[[ADDRESS_999]]"}),
             "Dạ em đã lên đơn, chị cho em xin địa chỉ giao hàng ạ.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -221,8 +220,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_address_is_used_when_an_earlier_order_has_one(self):
         """"Địa chỉ cũ" names the address of the customer's earlier order: no question."""
         first_call = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000}),
             "Dạ em đã lên đơn ạ.",
         )
         first = await AgentRuntime(first_call, crm_client=self.client, turn_timeout=30).run(
@@ -231,8 +229,7 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(t["name"] == "order.create" and t.get("result", {}).get("order_id")
                             for t in first.tool_calls), first.tool_calls)
         model = ScriptedModel(
-            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000,
-                                       "customer_confirmation": "lên đơn giúp tôi"}),
+            tool_call("order_create", {"sku": SKU, "price_vnd": 4890000}),
             "Dạ em đã lên đơn, giao về địa chỉ đơn trước ạ.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
@@ -258,11 +255,13 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "Đã gửi yêu cầu hỗ trợ, đang chờ nhân viên tiếp nhận.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        # A complaint, not a request for a person: a transfer the model may choose, so the brief
-        # it writes is the one that goes out. (A request for a person is made by the host.)
+        # A transfer the model may choose (``allowed``: a PB-06/PB-07 reason given earlier in
+        # the call), so the brief it writes is the one that goes out. A request in this very
+        # turn is ``required`` and the host writes the transfer itself.
         request = self.request("handoff").model_copy(
             update={"message": "Chị muốn khiếu nại vì đơn giao trễ quá, mong shop xem xét giúp."})
-        response = await runtime.run(request)
+        with ALLOWED_TRANSFER:
+            response = await runtime.run(request)
         self.assertEqual(response.status, "completed", response.error)
         transfer = next(t for t in response.tool_calls if t["name"] == "handoff.transfer")
         self.assertEqual(transfer["result"]["status"], "queued")
@@ -296,10 +295,11 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "Chưa gửi được yêu cầu bàn giao do thiếu thông tin.",
         )
         runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
-        # A complaint: the transfer itself is warranted and left to the model, so only the
-        # brief it wrote is what the host returns.
-        response = await runtime.run(self.request(
-            "incomplete-handoff", "Tôi muốn khiếu nại vì đơn giao trễ quá, không ai báo gì."))
+        # A transfer left to the model (``allowed``), so only the brief it wrote is what the
+        # host returns.
+        with ALLOWED_TRANSFER:
+            response = await runtime.run(self.request(
+                "incomplete-handoff", "Tôi muốn khiếu nại vì đơn giao trễ quá, không ai báo gì."))
         self.assertEqual(response.status, "completed", response.error)
         self.assertFalse(any(t["name"] == "handoff.transfer" for t in response.tool_calls))
         outcome = next(json.loads(m["content"]) for m in model.requests[-1]["messages"]

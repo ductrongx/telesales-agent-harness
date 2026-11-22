@@ -211,7 +211,7 @@ def _quotes(commerce: dict, customer_ref: str | None) -> list[dict]:
     for quote in (commerce.get("quotes_history") or []):
         if not _admissible(quote, customer_ref):
             continue
-        entries.append(_render({
+        entry = _render({
             "sku": quote.get("sku"),
             "variant_sku": quote.get("variant_sku"),
             "price_quoted_vnd": quote.get("price_quoted_vnd"),
@@ -222,7 +222,18 @@ def _quotes(commerce: dict, customer_ref: str | None) -> list[dict]:
             # from a pricing tool.
             "price_status": "quoted",
             "is_current_price": False,
-        }))
+        })
+        # The same quote recorded twice (once per turn that saw it, one of them with its
+        # promo code) is one fact.
+        key = tuple(entry.get(name) for name in ("sku", "variant_sku", "price_quoted_vnd",
+                                                  "quoted_on"))
+        same = next((kept for kept in entries if tuple(
+            kept.get(name) for name in ("sku", "variant_sku", "price_quoted_vnd",
+                                        "quoted_on")) == key), None)
+        if same is None:
+            entries.append(entry)
+        elif entry.get("promo_code") and not same.get("promo_code"):
+            same["promo_code"] = entry["promo_code"]
         if len(entries) >= MAX_QUOTES:
             break
     return entries
@@ -293,7 +304,11 @@ def prompt_brief(brief: Mapping) -> dict:
 
     ``_budget_meta`` is useful in a checkpoint and in a trace, and is never a model input.
     """
-    return {key: value for key, value in brief.items() if key != "_budget_meta"}
+    shown = {key: value for key, value in brief.items() if key != "_budget_meta"}
+    if shown.get("suggested_next_action") == shown.get("pending_task"):
+        # Both name the next step; when they agree it is said once.
+        shown.pop("suggested_next_action", None)
+    return shown
 
 
 def serialize_for_prompt(brief: Mapping) -> str:

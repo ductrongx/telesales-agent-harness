@@ -1,82 +1,271 @@
 """Read-tool calls the host issues before the model runs (design 6.4, 18.5.4).
 
-Which products and prices a turn needs is often plain from the customer's words and the
-stage. Asking the model to decide to look them up costs a round trip, so the host does it,
-through exactly the path a model's call takes: every guard, the trace and the quote ledger
-see the result as a tool result, and the verifier accepts it as a source.
+What a turn may need to read follows from the state of the call, not from guessing what the
+customer asked: the product under discussion has a record, a price and a stock level; a
+cart about to be ordered has an order quote; an order the customer refers to has a status;
+a customer with stated needs and no product yet has a category to search. The host reads
+those before the model runs, through exactly the path a model's call takes: every guard,
+the trace and the quote ledger see the result as a tool result, and the verifier accepts it
+as a source.
+
+Nothing here reads the customer's phrasing for intent ("bao nhiêu", "còn hàng"...): a list
+of phrases misses every way of saying it that is not on the list, and a missed read costs a
+whole model round. Each read is made once per call; a later turn finds the result in the
+history.
 
 Reads only. A prefetch can never create an order, change one, book a callback or transfer a
-call, so the worst a wrong guess costs is one unneeded lookup.
+call, so the worst a read costs is a few hundred tokens of tool result.
 """
 from __future__ import annotations
 
-import os
 import re
 from uuid import uuid4
 
 from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
-from ecommerce_callcenter_agent.agent.working import normalise, quote_status
+from ecommerce_callcenter_agent.agent.working import SESSION_SCOPE, normalise, quote_status
 
-PREFETCH_ENV = "SUDO_PREFETCH"
 MAX_ORDER_SKUS = 3
-
-PRICE_ASK = re.compile(
-    r"\b(?:bao nhieu|gia sao|gia bn|nhieu tien|het bao nhieu|con (?:km|khuyen mai)|"
-    r"khuyen mai|giam gia)\b")
-STOCK_ASK = re.compile(r"\b(?:con hang|het hang|con khong|co san)\b")
-
-
-def enabled() -> bool:
-    return (os.environ.get(PREFETCH_ENV) or "").strip() == "1"
+#: "đơn", "mã đơn", "đơn hàng": the customer refers to one of their orders.
+ORDER_REF = re.compile(r"(?<!\w)(?:đơn|mã đơn|đơn hàng)(?!\w)")
+#: Stages at which the customer is choosing a product.
+_CHOOSING = ("S2", "S3", "S4", "S5")
 
 
 def _call(name: str, args: dict) -> dict:
     return {"id": f"call_{uuid4().hex}", "name": name, "args": args}
 
 
-def _turn_sku(state: dict) -> str | None:
-    """The product this turn is about: one the customer named now, else the one in focus."""
+def _this_turn(state: dict, name: str):
     turn_id = state.get("turn_id")
     for entity in (state.get("perception") or {}).get("entities") or []:
-        if isinstance(entity, dict) and entity.get("name") == "sku" \
-                and entity.get("source_turn_id") == turn_id and entity.get("value"):
-            return str(entity["value"])
-    focus = (checkout_view(state).get("focus") or {})
-    return focus.get("parent_sku") or None
+        if isinstance(entity, dict) and entity.get("name") == name \
+                and entity.get("source_turn_id") == turn_id and entity.get("value") is not None:
+            return entity["value"]
+    return None
 
 
-def _read_pair(sku: str, call_date: str) -> list[dict]:
-    return [_call("pricing_get_quote", {"sku": sku, "on": call_date}),
-            _call("inventory_check", {"sku": sku, "on": call_date})]
+def _known(state: dict, name: str):
+    """A value the customer gave: said this turn, held in this session, or remembered."""
+    value = _this_turn(state, name)
+    if value is not None:
+        return value
+    for slots in (state.get("working_slots") or {}, state.get("confirmed_slots") or {}):
+        slot = slots.get(f"{SESSION_SCOPE}/{name}") or {}
+        if slot.get("value") is not None:
+            return slot["value"]
+    fact = ((state.get("call_brief") or {}).get("profile_facts") or {}).get(name)
+    return fact.get("value") if isinstance(fact, dict) else fact
 
 
-def _quoted_this_turn(state: dict, sku: str) -> bool:
-    return any(event.get("name") == "pricing_get_quote" and event.get("ok")
-               and event.get("turn_id") == state.get("turn_id")
-               and (event.get("args") or {}).get("sku") == sku
-               for event in tool_events(state))
+def _focus_sku(state: dict) -> str | None:
+    """The product under discussion, by the one definition checkout uses, or None.
+
+    Several products named this turn: the model picks, not the host. Outside the stages
+    where a product is being chosen, only a product the customer names now is read.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    resolver = default_resolver()
+    named = {resolver.parent_of(sku) or sku
+             for _, sku in product_mentions(current_customer_message(state))}
+    if len(named) > 1:
+        return None
+    said = _this_turn(state, "sku")
+    if said:
+        # The customer's own words this turn, whatever is remembered or was quoted before.
+        return str(said)
+    if not named and state.get("stage") not in _CHOOSING:
+        return None
+    return (checkout_view(state).get("focus") or {}).get("parent_sku") or None
+
+
+def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict]:
+    """The quote and stock of a product, priced for the variant the customer described.
+
+    A size can carry a surcharge and be left out of a promotion ("size 43 không áp mã"), so
+    the parent's price is not that customer's price. Stock stays the parent's until the
+    variant is fully chosen: a colour picked by the host is no answer to "còn không".
+    """
+    priced = _priced_sku(state, sku) if state is not None else sku
+    stocked = priced if priced and _fully_chosen(state, sku, priced) else sku
+    return [_call("pricing_get_quote", {"sku": priced, "on": call_date}),
+            _call("inventory_check", {"sku": stocked, "on": call_date})]
+
+
+def _stated(state: dict, name: str, parent: str, resolver):
+    from ecommerce_callcenter_agent.agent.checkout import _slot_value
+
+    value = _this_turn(state, name)
+    return value if value is not None else _slot_value(state, name, parent, resolver)
+
+
+def _priced_sku(state: dict, sku: str) -> str:
+    """The SKU whose price is this customer's: the variant matching their size and colour.
+
+    With a size but no colour, any variant of that size prices it when all of them carry
+    the same surcharge; otherwise the parent, as before.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    parent = resolver.parent_of(sku)
+    if not parent or resolver.is_variant(sku) or not resolver.has_variants(parent):
+        return sku
+    size, color = _stated(state, "size", parent, resolver), _stated(state, "color", parent, resolver)
+    if size is None and color is None:
+        return sku
+    exact = resolver.resolve_variant(parent, size=size, color=color)
+    if exact:
+        return exact
+    def matches(variant: dict) -> bool:
+        return ((size is None or str(variant.get("size")).upper() == str(size).upper())
+                and (color is None or normalise(str(variant.get("color"))) == normalise(str(color))))
+    candidates = [v for v in resolver.variants(parent) if matches(v)]
+    if candidates and len({v.get("price_delta_vnd", 0) for v in candidates}) == 1:
+        in_stock = [v for v in candidates if v.get("stock", 1)]
+        return (in_stock or candidates)[0]["variant_sku"]
+    return sku
+
+
+def _fully_chosen(state: dict, sku: str, priced: str) -> bool:
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    parent = resolver.parent_of(sku)
+    return bool(parent) and resolver.resolve_variant(
+        parent, size=_stated(state, "size", parent, resolver),
+        color=_stated(state, "color", parent, resolver)) == priced
+
+
+def _already_read(state: dict, call: dict) -> bool:
+    """This call has read the same thing successfully: its result is in the history."""
+    def key(args: dict) -> dict:
+        return {k: v for k, v in (args or {}).items() if k != "on"}
+    return any(event.get("name") == call["name"] and event.get("ok")
+               and key(event.get("args")) == key(call["args"]) for event in tool_events(state))
+
+
+def _int(value) -> int | None:
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _alternatives_search(state: dict, sku: str | None) -> dict | None:
+    """A catalog search for other models, within the customer's own constraints."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    category = None
+    if sku:
+        product = resolver.product(resolver.parent_of(sku) or sku) or {}
+        category = product.get("category")
+    category = category or _known(state, "category")
+    if not category:
+        return None   # nothing says what kind of product: the model decides what to search
+    args: dict = {"category": str(category)}
+    budget = _int(_known(state, "budget_vnd"))
+    if budget:
+        args["max_price_vnd"] = budget
+    area = _int(_known(state, "room_area_m2"))
+    if area and str(category).startswith("gia-dung"):
+        args["min_room_area_m2"] = area
+    return _call("catalog_search", args)
+
+
+def _orders(state: dict) -> list[dict]:
+    """The customer's orders as this session knows them: the brief built from their CRM
+    record, and what retrieval loaded. The action guard still checks ownership."""
+    records = [*((state.get("call_brief") or {}).get("orders") or []),
+               *(((state.get("retrieval_context") or {}).get("commerce") or {}).get("orders") or [])]
+    return [order for order in records if isinstance(order, dict) and order.get("order_id")]
+
+
+def _fold(value: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", normalise(value))
+
+
+def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | None:
+    """The customer's own order this turn refers to, or None.
+
+    By its id in the customer's words (however it was typed or read out: "OD301177",
+    "SRC-OD-C019-01"), then the id perception extracted, then -- when the turn is about an
+    order and the customer has exactly one -- that one. Matching the ids on record needs
+    no phrase list: an order id is what it is.
+    """
+    orders = _orders(state)
+    owned = {_fold(str(order["order_id"])): str(order["order_id"]) for order in orders}
+    said = _fold(text)
+    for key, order_id in owned.items():
+        if len(key) >= 4 and key in said:
+            return order_id
+    named = _this_turn(state, "order_id")
+    if named and _fold(str(named)) in owned:
+        return owned[_fold(str(named))]
+    if not named and (post_sale or ORDER_REF.search(text)) and len(owned) == 1:
+        return next(iter(owned.values()))
+    return None
+
+
+def _post_sale(state: dict) -> bool:
+    """The stage read this turn as being about an existing order (rule R02_post_sale)."""
+    history = state.get("stage_history") or []
+    entry = history[-1] if history else {}
+    return entry.get("turn_id") == state.get("turn_id") and entry.get("rule") == "R02_post_sale"
+
+
+def _exchange_stock(state: dict, order_id: str, call_date: str) -> list[dict]:
+    """The stock of the variant an exchange would ship, when the customer named a new size
+    or colour: the replacement is resolved from the ordered item, as the update will be."""
+    from ecommerce_callcenter_agent.agent.checkout import assemble_order_update
+
+    if not any(_this_turn(state, name) for name in ("size_new", "size", "color")):
+        return []
+    variant = assemble_order_update(
+        state, {"order_id": order_id, "action": "exchange_size"}).get("new_variant_sku")
+    return [_call("inventory_check", {"sku": variant, "on": call_date})] if variant else []
+
+
+def _product_reads(state: dict, sku: str, call_date: str) -> list[dict]:
+    """The record, the price (for the variant described) and the stock of one product."""
+    return [_call("catalog_search", {"sku": sku}), *_read_pair(sku, call_date, state)]
 
 
 def prefetch_plan(state: dict) -> list[dict]:
     """The read calls to issue before the model's first pass of this turn, or ``[]``."""
-    if not enabled() or (state.get("orchestration") or {}).get("prefetched"):
+    if (state.get("orchestration") or {}).get("prefetched"):
         return []
     call_date = state["call_date"]
-    flat = normalise(current_customer_message(state))
-    sku = _turn_sku(state)
-    stage = state.get("stage")
-
     plan: list[dict] = []
-    if sku and (PRICE_ASK.search(flat) or STOCK_ASK.search(flat)):
-        plan += _read_pair(sku, call_date)
-    elif stage == "S5" and state.get("cart") and quote_status(state)[0] != "valid":
+    post_sale = _post_sale(state)
+    order_id = _owned_order(state, current_customer_message(state).lower(), post_sale=post_sale)
+    if order_id:
+        plan.append(_call("order_status", {"order_id": order_id}))
+    if post_sale:
+        # About an order the customer has: its status, and the stock an exchange needs.
+        # The product's catalog record, list price and stock answer nothing asked here, and
+        # read out they become a sales pitch in the middle of an after-sales answer.
+        if order_id:
+            plan += _exchange_stock(state, order_id, call_date)
+        return [call for call in plan if not _already_read(state, call)]
+    cart = [line for line in state.get("cart") or [] if line.get("sku")]
+    if state.get("stage") == "S5" and cart and quote_status(state)[0] != "valid":
         lines = [{"sku": line["sku"], "qty": int(line.get("qty") or 1)}
-                 for line in state["cart"] if line.get("sku")][:MAX_ORDER_SKUS]
-        if lines:
-            plan.append(_call("pricing_quote_order", {"lines": lines, "on": call_date}))
-            for line in lines:
-                plan.append(_call("inventory_check", {"sku": line["sku"], "on": call_date}))
-    elif stage == "S3" and sku and not _quoted_this_turn(state, sku):
-        plan += _read_pair(sku, call_date)
-    return plan
+                 for line in cart][:MAX_ORDER_SKUS]
+        plan.append(_call("pricing_quote_order", {"lines": lines, "on": call_date}))
+        plan += [_call("inventory_check", {"sku": line["sku"], "on": call_date})
+                 for line in lines]
+    else:
+        sku = _focus_sku(state)
+        if sku:
+            plan += _product_reads(state, sku, call_date)
+        elif state.get("stage") in _CHOOSING:
+            # Needs stated, no product yet: the products that meet them.
+            search = _alternatives_search(state, None)
+            if search:
+                plan.append(search)
+    return [call for call in plan if not _already_read(state, call)]

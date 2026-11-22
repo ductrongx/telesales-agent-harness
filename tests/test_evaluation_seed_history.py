@@ -86,8 +86,8 @@ class EvaluationSeedHistoryTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual([c["call_date"] for c in contexts],
                                      ["2026-10-15", "2026-10-15", "2026-10-16",
                                       "2026-10-16", "2026-10-15", "2026-10-15"])
-                    histories = [c["identity"]["matches"][0]["customer_data"].get(
-                        "sessions", []) for c in contexts]
+                    histories = [c["identity"]["customer"].get("sessions", [])
+                                 for c in contexts]
                     self.assertEqual(histories[0], [], "future call fixture leaked backwards")
                     self.assertEqual(histories[1], [], "final turn saw future call fixture")
                     self.assertEqual(histories[2:4],

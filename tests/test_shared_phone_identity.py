@@ -124,12 +124,10 @@ class IdentityNodeTests(unittest.TestCase):
     def test_select_customer_needs_the_customers_own_introduction(self):
         self.run_node(self.state("t1", "Số này cô với Dung dùng chung nha"))
         for args, code in (
-            ({"candidate_ref": "C9", "customer_quote": "Số này cô với Dung dùng chung nha"},
-             "unknown_candidate"),
-            ({"candidate_ref": "C1", "customer_quote": "cô Loan đây"},
-             "quote_not_from_customer"),
-            ({"candidate_ref": "C2", "customer_quote": "Số này cô với Dung dùng chung nha"},
-             "quote_does_not_introduce_candidate"),
+            ({"candidate_ref": "C9"}, "unknown_candidate"),
+            # Nobody introduced themselves: "cô với Dung dùng chung" names Dung, not as the caller.
+            ({"candidate_ref": "C1"}, "customer_did_not_introduce_candidate"),
+            ({"candidate_ref": "C2"}, "customer_did_not_introduce_candidate"),
         ):
             with self.subTest(code=code):
                 task = {"action": "select_customer", "call_id": "x", "arguments": args}
@@ -137,12 +135,12 @@ class IdentityNodeTests(unittest.TestCase):
                 self.assertEqual(update["identity"]["status"], "ambiguous")
                 self.assertEqual(update["orchestration"]["last_result"]["code"], code)
 
-    def test_select_customer_with_a_verbatim_introduction_resolves(self):
+    def test_select_customer_after_the_customer_introduced_themselves_resolves(self):
         self.run_node(self.state("t1", "Máy này giá sao em?"))
         self.messages.append(HumanMessage(content="Dạ, chị là Dung nha em",
                                           additional_kwargs={"turn_id": "t2"}))
         task = {"action": "select_customer", "call_id": "x",
-                "arguments": {"candidate_ref": "C2", "customer_quote": "chị là Dung nha em"}}
+                "arguments": {"candidate_ref": "C2"}}
         state = self.state("t2", task=task)
         state["orchestration"]["identity_attempted_for_turn_id"] = "t2"
         update = self.run_node(state)
@@ -154,12 +152,11 @@ class ControlBatchTests(unittest.TestCase):
     def call(self, args):
         return {"name": "select_customer", "args": args, "id": "1"}
 
-    def test_select_customer_requires_both_arguments(self):
-        good = {"candidate_ref": "C1", "customer_quote": "cô Loan đây"}
-        self.assertTrue(check_control_batch([self.call(good)], []).allowed)
-        self.assertFalse(check_control_batch([self.call({"candidate_ref": "C1"})], []).allowed)
+    def test_select_customer_requires_a_candidate(self):
+        self.assertTrue(check_control_batch([self.call({"candidate_ref": "C1"})], []).allowed)
+        self.assertFalse(check_control_batch([self.call({"candidate_ref": " "})], []).allowed)
         self.assertFalse(check_control_batch(
-            [self.call({**good, "customer_quote": " "})], []).allowed)
+            [self.call({"candidate_ref": "C1", "customer_quote": "cô Loan đây"})], []).allowed)
 
 
 if __name__ == "__main__":

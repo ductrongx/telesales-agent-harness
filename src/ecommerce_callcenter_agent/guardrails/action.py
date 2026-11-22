@@ -23,6 +23,9 @@ TURN_SOFT_BUDGET_S = float(os.environ.get("SUDO_TURN_BUDGET_S", "9"))
 #: measured p95 once there is one.
 R_FINAL_S = float(os.environ.get("SUDO_R_FINAL_S", "2.5"))
 T_READ_S = 1.5     # timeout for one read tool
+#: The dense policy search (Jina on CPU) answers in 0.2-0.6 s once loaded, but a stall of
+#: tens of seconds was measured (an evicted model). Past this it falls back to BM25.
+T_POLICY_S = 2.5
 T_WRITE_S = 3.0    # timeout for one write tool
 DEADLINE_NOTE = (
     "Đã hết thời gian tra cứu cho lượt này. Trả lời bằng dữ liệu đang có; phần chưa có thì nói "
@@ -46,7 +49,7 @@ CONTROL_ROUTES = {
 #: The exact, nonblank string arguments each control call takes.
 CONTROL_ARGS = {
     "route_identity": {"reason"},
-    "select_customer": {"candidate_ref", "customer_quote"},
+    "select_customer": {"candidate_ref"},
 }
 
 

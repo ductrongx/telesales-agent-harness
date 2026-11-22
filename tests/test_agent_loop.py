@@ -41,7 +41,9 @@ class Model:
 
 
 def request(turn="one"):
-    return AgentRequest(session_id="loop", turn_id=turn, message="Tra SKU-AP-X",
+    # No product named: these cases are about the model's own tool loop, so the host's
+    # prefetched reads (tests/test_prefetch.py) are kept out of it.
+    return AgentRequest(session_id="loop", turn_id=turn, message="Em tra giúp chị với",
                         channel="web_chat", call_date="2026-10-15", identifiers={})
 
 

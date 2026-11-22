@@ -1,10 +1,8 @@
-"""Chat: with streaming on, each sentence reaches the event feed before the turn finishes."""
+"""Chat: each streamed sentence reaches the event feed before the turn finishes."""
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from ecommerce_callcenter_agent.agent import streaming
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
@@ -31,9 +29,8 @@ class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
         return conversation["id"], receipt
 
     async def test_the_events_carry_each_sentence_and_match_the_final_text(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "1"}):
-            conversation_id, receipt = await self._send(
-                AgentRuntime(StreamingModel(pieces(TEXT)), turn_timeout=30))
+        conversation_id, receipt = await self._send(
+            AgentRuntime(StreamingModel(pieces(TEXT)), turn_timeout=30))
         events = self.store.list_events(conversation_id)
         deltas = [e["data"]["text"] for e in events if e["type"] == "message_delta"]
         self.assertGreaterEqual(len(deltas), 3)
@@ -42,10 +39,10 @@ class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(max(i for i, t in enumerate(types) if t == "message_delta"),
                         types.index("message.processed"))
 
-    async def test_with_streaming_off_there_are_no_deltas(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "0"}):
-            conversation_id, receipt = await self._send(
-                AgentRuntime(ScriptedClient("Dạ em chào chị ạ."), turn_timeout=30))
+    async def test_a_provider_that_returns_the_whole_reply_sends_no_deltas(self):
+        """A fallback model answering a streamed request at once: the reply, no deltas."""
+        conversation_id, receipt = await self._send(
+            AgentRuntime(ScriptedClient("Dạ em chào chị ạ."), turn_timeout=30))
         self.assertEqual(receipt["agent_message"]["content"], "Dạ em chào chị ạ.")
         self.assertNotIn("message_delta",
                          [e["type"] for e in self.store.list_events(conversation_id)])

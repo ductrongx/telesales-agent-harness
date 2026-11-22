@@ -8,7 +8,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent import streaming
 from ecommerce_callcenter_agent.agent.streaming import (
-    SAFE_LINES, check_sentence, render_sentence, stream_allowed,
+    check_sentence, render_sentence, stream_allowed,
 )
 from tests.test_turn_contracts import conversation
 
@@ -52,17 +52,18 @@ class CheckSentenceTests(unittest.TestCase):
     def test_an_ordinary_sentence_passes(self):
         self.assertIsNone(check_sentence("Dạ em chào chị ạ.", base_state()))
 
+    def test_a_tool_call_written_as_text_is_never_sent(self):
+        for fragment in ('<｜｜DSML｜｜ invoke name="order_status">',
+                         '2026-10-19</｜｜DSML｜｜ parameter>', '<tool_call>{"name": "x"}'):
+            with self.subTest(fragment=fragment):
+                self.assertEqual(check_sentence(fragment, base_state()), "tool_markup")
+
+    def test_a_less_than_sign_in_prose_is_not_markup(self):
+        self.assertIsNone(check_sentence("Dạ phòng dưới 20m2 thì < 25m2 là đủ ạ.", base_state()))
+
     def test_talking_about_the_system_is_internal(self):
         self.assertEqual(check_sentence("Dạ hệ thống CRM của em báo vậy ạ.", base_state()),
                          "internal")
-
-
-class SafeLineTests(unittest.TestCase):
-    def test_every_kind_has_an_entry_and_the_money_one_apologises_for_the_price(self):
-        self.assertEqual(set(SAFE_LINES),
-                         {"price_claim", "policy_claim", "state_claim", "ask", "internal"})
-        self.assertIn("giá", SAFE_LINES["price_claim"])
-        self.assertIsNone(SAFE_LINES["ask"])
 
 
 class RenderTests(unittest.TestCase):
@@ -73,27 +74,39 @@ class RenderTests(unittest.TestCase):
 
 
 class StreamAllowedTests(unittest.TestCase):
-    def test_off_by_default(self):
-        with patch.dict("os.environ", {}, clear=False):
-            import os
-            os.environ.pop(streaming.STREAM_ENV, None)
-            self.assertFalse(stream_allowed(base_state(), SimpleNamespace(final_continuation=False)))
-
-    def test_on_with_the_flag(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "1"}):
-            self.assertTrue(streaming.enabled())
-            self.assertTrue(stream_allowed(base_state(), SimpleNamespace(final_continuation=False)))
+    def test_every_customer_turn_is_streamed(self):
+        self.assertTrue(stream_allowed(base_state(), SimpleNamespace(final_continuation=False)))
 
     def test_never_for_a_continuation(self):
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "1"}):
-            self.assertFalse(stream_allowed(base_state(), SimpleNamespace(final_continuation=True)))
+        self.assertFalse(stream_allowed(base_state(), SimpleNamespace(final_continuation=True)))
 
     def test_a_required_transfer_no_longer_turns_streaming_off(self):
         """The host makes that transfer now, and the reply that follows is an ordinary one."""
-        with patch.dict("os.environ", {streaming.STREAM_ENV: "1"}), patch(
-                "ecommerce_callcenter_agent.agent.turn_kind.classify_turn",
-                return_value={"handoff": {"verdict": "required"}}):
+        with patch("ecommerce_callcenter_agent.agent.turn_kind.classify_turn",
+                   return_value={"handoff": {"verdict": "required"}}):
             self.assertTrue(stream_allowed(base_state(), SimpleNamespace(final_continuation=False)))
+
+
+class WholeResponseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_provider_that_returns_the_whole_reply_is_handled_unstreamed(self):
+        """A fallback model may answer a streamed request at once: nothing is sent early."""
+        from litellm import ModelResponse
+
+        from ecommerce_callcenter_agent.agent.streaming import stream_completion
+
+        whole = ModelResponse(choices=[{"message": {"role": "assistant", "content": "Dạ có ạ."}}])
+
+        class Client:
+            async def acompletion(self, **kwargs):
+                return whole
+
+        sent = []
+        context = SimpleNamespace(client=Client(), model="fast", final_continuation=False)
+        response, delivered = await stream_completion(
+            base_state(), context, [{"role": "user", "content": "x"}], {}, writer=sent.append)
+        self.assertIs(response, whole)
+        self.assertIsNone(delivered)
+        self.assertEqual(sent, [])
 
 
 if __name__ == "__main__":

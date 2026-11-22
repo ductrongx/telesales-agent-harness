@@ -39,7 +39,7 @@ from pathlib import Path
 
 from ecommerce_callcenter_agent.perception.numbers import money_values, normalize_money, parse_spoken_number
 
-EXTRACTOR_VERSION = "2.3.0"
+EXTRACTOR_VERSION = "2.4.2"
 
 
 def extractor_fingerprint() -> dict:
@@ -288,9 +288,12 @@ _CUSTOMER_BEFORE = re.compile(
     r"(?:(?:anh|chi|co|chu|bac|minh|khach) (?:noi|bao|doc|thay|nghe|hoi|tinh|dua ra)|"
     r"tren (?:web|mang|fanpage)|ben kia|shop khac|doi thu)\s[^,;]{0,25}$")
 #: "khi" (when) but never the "khí" of "máy lọc không khí".
-_CONDITIONAL = re.compile(r"\b(?:neu|(?<!khong )khi|mien la|voi dieu kien|truong hop|tuy|khi nao|"
+_CONDITIONAL = re.compile(r"\b(?:neu|(?<!khong )khi|mien la|voi dieu kien|dieu kien (?:la|de)|truong hop|tuy|khi nao|"
                           r"luc nao|sau khi)\b|\bmoi (?:doi|duoc|giao|ap dung)\b")
-_HISTORICAL = re.compile(r"\b(?:da het hieu luc|het hieu luc|chinh sach cu|ban cu|truoc day)\b")
+_HISTORICAL = re.compile(r"\b(?:da het hieu luc|het hieu luc|chinh sach cu|ban cu|truoc day|"
+                         # "cũ" (old), never the "cụ" of "cụ thể": both fold to "cu". Not
+                         # "giá cũ": an old price has its own field, previous_price_vnd.
+                         r"(?:muc (?:phi )?|phi )cu(?! the))\b")
 
 
 def _status(folded: str, start: int, end: int, clause_folded: str,
@@ -328,10 +331,10 @@ _MONEY_CUES = (
     ("fee_vnd", r"phi"),
     ("gift_value_vnd", r"tri gia|gia tri"),
     ("refund_vnd", r"hoan(?: lai)?(?: tien)?|tra lai(?: tien)?"),
-    ("price_difference_vnd", r"(?:cao|thap|dat|re|nhieu|it) hon(?: [^,;]{0,25})?|chenh(?: lech)?|"
+    ("price_difference_vnd", r"(?:cao|thap|dat|re|nhieu|it|nhich|vuot|lo) hon(?: [^,;]{0,25})?|chenh(?: lech)?|"
                              r"bu (?:them|chenh)|tra them|hon kem"),
     ("budget_vnd", r"ngan sach|tam tien|muc (?:anh|chi|minh|co|chu) (?:tinh|du tinh|dua|muon|chi)|"
-                   r"trong (?:tam|muc)|du tinh chi|duoi|khoang|tam"),
+                   r"trong (?:tam|muc)|du tinh chi|giu (?:dung|trong|o)(?: muc)?|duoi|khoang|tam"),
     ("threshold_vnd", r"(?:don|don hang|gia tri don) (?:tu|tren|duoi|toi thieu)|"
                       r"(?:tu|tren) (?=\d)"),
     ("promo_discount_vnd", r"giam(?: gia| them)?|bot|tru|chiet khau|tiet kiem|uu dai|khuyen mai"),
@@ -346,6 +349,16 @@ def raw_price_after_promo(raw_left: str) -> bool:
 
 
 _CURRENT = re.compile(r"\b(?:van|giu nguyen|khong doi|hom nay|hien tai|hien|bay gio)\b")
+#: A quote dated in the past and attributed to the agent: "hôm 12/03 em báo", "lần trước
+#: em tư vấn". Not "bảo hành" (warranty), which folds to the same "bao".
+_PAST_MARK = r"(?:(?:hom|ngay|lan|tuan|thang)\s+(?:\d{1,2}/\d{1,2}|truoc)|hom qua)"
+_QUOTE_VERB = r"(?:bao(?! hanh)|tu van|chot|gui)"
+_QUOTED_BEFORE = re.compile(
+    # "hôm 25/09 em báo …" and "em báo anh hôm 15/10 là …": the date before or after.
+    rf"\b{_PAST_MARK}\b[^,;]{{0,70}}\b{_QUOTE_VERB}\b|"
+    rf"\b{_QUOTE_VERB}\b[^,;]{{0,30}}\b{_PAST_MARK}\b")
+#: "tư vấn" folds to "tu van", so the plain "vẫn" of ``_CURRENT`` cannot be used here.
+_NOW = re.compile(r"\b(?:hom nay|hien tai|hien nay|bay gio|van (?:la|giu|con))\b")
 _MONEY_TOKEN = re.compile(r"(?<![\d.,])(\d+) đồng\b")
 
 
@@ -358,14 +371,25 @@ def _money_field(left: str, clause_folded: str, raw_left: str = "") -> str | Non
     if re.search(r"\b(?:tren|duoi|toi thieu|tu)\s*$", left) and not re.search(
             r"\b(?:giam|bot|tru)\b[^,;]{0,25}\btu\s*$", left):
         return "threshold_vnd"
-    budget_context = bool(re.search(r"ngan sach|tam tien|du tinh|muon chi|muc (?:anh|chi|minh|co|chu)",
-                                    clause_folded))
+    if re.search(r"\b(?:ngan sach|tam tien)(?: (?:cua )?(?:anh|chi|minh|co|chu|ban|em))?\s*$", left):
+        # "nhích hơn ngân sách 5 triệu": the figure right after "ngân sách" is the budget,
+        # whatever comparison word comes earlier.
+        return "budget_vnd"
+    budget_context = bool(re.search(r"ngan sach|tam tien|du tinh|muon chi|muc (?:anh|chi|minh|co|chu)|"
+                                    r"giu (?:dung|trong|o)", clause_folded))
     best, best_end = None, -1
     for field, pattern in _MONEY_CUE_ANYWHERE:
         for match in pattern.finditer(left):
             word = match.group()
             if raw_left and re.match(r"gia(?:\s|$)", word) and \
                     raw_left[match.start():match.start() + 3] != "giá":
+                continue
+            if raw_left and field == "price_vnd" and re.fullmatch(r"chi(?: con)?|con(?: lai)?", word) \
+                    and (not re.match(r"chỉ|còn", raw_left[match.start():match.end()])
+                         # "địa chỉ" (address) is not "chỉ (còn)".
+                         or re.search(r"địa\s*$", raw_left[:match.start()])):
+                # Folding merges "chỉ"/"còn" (only/remaining: a price follows) with "chị"
+                # (the customer) and "con" (child): "ngân sách của chị 200.000đ" is no price.
                 continue
             if field == "budget_vnd" and not budget_context and re.fullmatch(
                     r"khoang|tam|duoi|trong (?:tam|muc)", word):
@@ -385,6 +409,13 @@ def _money_field(left: str, clause_folded: str, raw_left: str = "") -> str | Non
         return "price_vnd"
     if best in {"promo_discount_vnd"} and re.search(r"\btu\b", gap) and not re.search(r"\b(?:xuong|con)\b", gap):
         return "list_price_vnd"
+    if best == "price_vnd" and re.search(r"\btu gia(?: goc| niem yet| ban dau| chua giam)?\s*$", left):
+        # "giảm 10% từ giá 1.000.000đ": the figure a discount starts from is the list price.
+        return "list_price_vnd"
+    if best in {"price_vnd", "previous_price_vnd"} and _QUOTED_BEFORE.search(left) \
+            and not _NOW.search(left):
+        # "Hôm 12/03 em tư vấn … với giá X", "hôm 12/03 em báo chị giá X": a dated quote.
+        return "previous_price_vnd"
     if best == "previous_price_vnd" and _CURRENT.search(left):
         return "price_vnd"
     if best == "price_vnd" and re.search(r"\b(?:hom truoc|lan truoc|truoc do|ngay \d+/\d+ da bao)\b", gap) \
@@ -462,13 +493,28 @@ _PROMO_WORD = re.compile(r"\b(?:khuyen mai|uu dai|giam gia|chuong trinh|qua tang
 _PROMO_OFF = re.compile(r"\b(?:khong|chua) (?:co|con|ap dung|duoc)\b|het han|da het|da ket thuc|"
                         r"ket thuc roi|het hieu luc|khong ap dung chung|het qua|"
                         r"chua (?:bat dau|cong bo|dien ra|co hieu luc)")
+#: An end still to come, so the promotion runs today: "sẽ không còn", "qua ngày mai là
+#: không còn", "hết hạn hôm nay" (it lasts until the end of today).
+_ENDS_LATER = re.compile(
+    r"\b(?:se|sau (?:ngay|hom|thoi diem|han)[^,;]{0,25}|qua (?:ngay )?mai(?: la)?|"
+    r"tu (?:ngay )?mai(?: la)?|"
+    # "đơn tạo từ ngày 14/10 trở đi là không còn quà": a rule for later orders. Not "đã
+    # hết hạn từ 13/10", which dates an end already past (see _ENDED_ALREADY).
+    r"(?:tao|dat|chot|mua)\b[^,;]{0,15}\btu (?:ngay )?\d{1,2}/\d{1,2}(?: tro di)?)\b[^,;]{0,30}"
+    r"\b(?:khong con|het|ket thuc)\b|"
+    r"\bhet han (?:vao )?(?:hom nay|cuoi ngay|ngay mai)\b")
+#: An end already past ("đã hết hạn", "đã kết thúc"): whatever date follows, it is off now.
+_ENDED_ALREADY = re.compile(r"\bda (?:het|ket thuc)\b|\bket thuc roi\b")
 _PROMO_ON = re.compile(r"\b(?:dang (?:co|ap dung|giam|tang)|hien (?:co|dang)|duoc (?:tang|giam|tru|ap dung)|"
                        r"tang kem|ap dung (?:den|toi|cho|tu)|con (?:hieu luc|ap dung)|co (?:chuong trinh|uu dai|khuyen mai))\b")
 _FREESHIP = re.compile(r"freeship|free ship|mien phi (?:giao|van chuyen|ship|phi giao)|"
                        r"giao(?: hang)?[^,;]{0,30} mien phi|"
                        r"khong (?:mat|tinh) phi (?:giao|ship|van chuyen)|duoc mien phi(?: ship| giao)?")
 _NO_FREESHIP = re.compile(r"khong (?:duoc )?(?:freeship|free ship|mien phi (?:giao|van chuyen|ship))|"
-                          r"(?:tinh|mat|thu) phi (?:giao|ship|van chuyen)")
+                          # "không mất phí giao" is free delivery, not a fee.
+                          r"(?<!khong )(?:tinh|mat|thu) phi (?:giao|ship|van chuyen)|"
+                          # "chưa đạt mức 2 triệu để được miễn phí vận chuyển": below the threshold.
+                          r"(?:chua|khong) (?:dat|du|toi|den)\b[^,;]{0,40}\b(?:mien phi|freeship|free ship)")
 
 
 def extract_claims(text: str) -> list[dict]:
@@ -524,6 +570,13 @@ def extract_claims(text: str) -> list[dict]:
                 # "1.352.000đ chị nghe hôm trước", "giá X là ưu đãi hôm trước đã hết": the
                 # amount is dated in the past by what follows it.
                 field = "previous_price_vnd"
+            if field is None and _QUOTED_BEFORE.search(left) and not _NOW.search(left):
+                # "Xiaomi 4 Pro em báo anh hôm 15/10 là X": a dated quote, no "giá" needed.
+                field = "previous_price_vnd"
+            elif field is None and re.search(
+                    r"\b(?:hom nay|hien tai|bay gio)(?: (?:van|con|chi con|la|cung))*\s*$", left):
+                # "hôm nay vẫn 5.490.000đ": today's figure for the product just named.
+                field = "price_vnd"
             if field is None and (product_mentions(" ".join(c[:match.start()].split()[-6:]))
                                   or re.search(r"\b(?:combo|set|goi|bo san pham)(?: [a-z0-9]+){0,3}\s*$", left)):
                 # "Combo AirPure Y 6.390.000đ": an amount straight after a product name is its price.
@@ -548,8 +601,42 @@ def extract_claims(text: str) -> list[dict]:
                     field = "exchange_shipping_fee_vnd"
                 elif field == "fee_vnd" and re.search(r"\b(?:giao|ship|van chuyen)\b", f):
                     field = "delivery_fee_vnd"
+            if field in {"price_vnd", None, "unbound_amount_vnd"} and re.search(
+                    r"\b(?:noi thanh|ngoai thanh|lien tinh|noi tinh|tinh khac)\s*(?:la\s*)?$", left):
+                # "phí ship nội thành 25.000đ và liên tỉnh 35.000đ": a delivery fee by zone.
+                field = "delivery_fee_vnd"
+            elif field == "price_vnd" and re.search(
+                    r"\b(?:may|san pham|chiec|cai|doi|bo) thu (?:hai|ba|tu|nam|\d)\b[^,;]{0,40}$", left):
+                # "máy thứ ba được giảm 50% còn 1.000.000đ": one unit's price in a multi-buy.
+                field = "nth_item_price_vnd"
+            elif field == "price_vnd" and re.search(
+                    r"\b(?:mang loc|loi loc|tui tru|phu kien|bo loc|moi lan thay)\b[^,;]{0,45}$", left) \
+                    and not product_mentions(" ".join(c[:match.start()].split()[-8:])):
+                # "Màng lọc thay thế giá 690.000đ" names an accessory, not the product's price.
+                field = "accessory_price_vnd"
+            elif field == "price_vnd" and re.match(
+                    r"\W*(?:da |vang |da vang )?(?:mang loc|loi loc|bo loc|phu kien|tui tru)\b",
+                    normalize(sentence)) and not product_mentions(sentence) \
+                    and not re.search(r"\bSKU-[A-Z0-9]", sentence):
+                # "Màng lọc HEPA … thay mỗi năm, giá 690.000đ một cái": a sentence about an
+                # accessory in general, however far its price comes from the word. One that
+                # names the accessory product (its SKU) prices a product like any other, and
+                # the call binding decides whether it is the call's main one.
+                field = "accessory_price_vnd"
+            if field in {"price_vnd", None, "unbound_amount_vnd"} and (
+                    re.match(r"[^.;]{0,50}\b(?:la|chi la|do la) ngan sach\b",
+                             f[match.end():match.end() + 80])
+                    or (re.search(r"\b(?:do|day) la ngan sach\b", normalize(sentence))
+                        and len(re.findall(r"\d[\d.,]*\s*(?:đ|đồng|k|nghìn|triệu)\b", sentence)) == 1)):
+                # "Mức 4.500.000đ … đó là ngân sách chị đặt": the figure is the budget, also
+                # across a comma when it is the sentence's only amount.
+                field = "budget_vnd"
             field = field or "unbound_amount_vnd"
             status = _status(f, match.start(), match.end(), f, unverified)
+            if status == "asserted" and field == "price_vnd" and re.search(
+                    r"\b(?:chi )?(?:dung|ap dung) duoc (?:cho|voi) (?:size|co|mau|don)\b", left):
+                # "Mã ABC-10 chỉ dùng được cho size 40 với giá X": the price under a condition.
+                status = "conditional"
             if field == "budget_vnd" or field == "competitor_price_vnd":
                 status = "asserted" if status in {"customer", "asserted"} else status
             if field == "promo_discount_vnd" and re.search(r"\b(?:khong con|da het|nhu lan truoc)\b", f):
@@ -612,10 +699,30 @@ def extract_claims(text: str) -> list[dict]:
         new_size = (bool(re.search(r"\b(?:size|co) (?:moi|\d+|xs|s|m|l|xl|xxl)\b", f)) and not gift
                     and bool(re.search(r"\bđổi\b", sentence.lower())))
         stock_field = "gift_in_stock" if gift else ("new_size_in_stock" if new_size else "in_stock")
-        if _STOCK_FALSE.search(f):
+        # "dự kiến có hàng về ngày 12/03" dates a restock (recorded below): nothing is in
+        # stock today. "Hàng về rồi", "đã có hàng lại" says it is. Only a restock said as
+        # still to come (a future word, or the date it will arrive) is not stock.
+        # "còn hàng thì hôm nay vẫn chưa có" names stock as the topic and denies it.
+        restock_said = bool(re.search(r"\b(?:co hang|hang|ve hang) (?:ve|lai|tro lai)\b|"
+                                      r"\b(?:ve hang|hang ve)\b", f))
+        restock_future = bool(
+            # "mới có hàng về", "khoảng 19/10 có hàng về": the arrival is still to come.
+            re.search(r"\b(?:du kien|se|sap|cho|doi|khi nao|bao gio|moi)\b", f)
+            or re.search(r"\d{1,2}/\d{1,2}[^,;]{0,12}\b(?:co hang|hang ve|ve hang)\b", f)
+            or re.search(r"\b(?:ve|lai)\b[^,;]{0,15}\b(?:ngay|vao|tuan|thang|khoang)\s*(?:\d|sau|toi)", f))
+        restock_done = bool(re.search(r"\b(?:da|roi)\b", f))
+        restock_only = restock_said and restock_future and not restock_done
+        # "lên đơn để mai có hàng là gửi": stock that will arrive, not stock today.
+        if re.search(r"\b(?:ngay mai|mai|tuan sau|sap) (?:la )?co hang\b", f):
+            restock_only = True
+        topic_denied = bool(re.search(r"\bcon hang thi\b[^,;]{0,30}\b(?:chua|khong|het)\b", f))
+        if _STOCK_FALSE.search(f) or topic_denied:
             add(_named(stock_field, stock_status), False, clause,
                 sku=_subject(head, clause, c))
-        elif _STOCK_TRUE.search(f):
+        elif restock_said and restock_done and not restock_future and not _STOCK_TRUE.search(f):
+            # "Hàng về rồi chị": the stock has arrived.
+            add(_named(stock_field, stock_status), True, clause, sku=_subject(head, clause, c))
+        elif _STOCK_TRUE.search(f) and not restock_only:
             add(_named(stock_field, stock_status), True, clause,
                 sku=_subject(head, clause, c))
             qty = _STOCK_QTY.search(c)
@@ -639,7 +746,8 @@ def extract_claims(text: str) -> list[dict]:
         # "quà" (gift) folds to "qua" (through, past): the gift word is matched with accents.
         gift_promo = bool(re.search(r"\bquà\b", c.lower()))
         if _PROMO_WORD.search(f) or _PROMO_CODE.search(clause) or gift_promo:
-            off = bool(_PROMO_OFF.search(f))
+            off = bool(_PROMO_OFF.search(f)) and not (
+                _ENDS_LATER.search(f) and not _ENDED_ALREADY.search(f))
             # "chưa có ưu đãi nào khác ngoài mã X": X is the exception, it is not off.
             exception = bool(re.search(r"\bngoai\b", f))
             for code in _PROMO_CODE.findall(clause):
@@ -670,14 +778,44 @@ def extract_claims(text: str) -> list[dict]:
             # "không có thêm / ưu đãi nào khác / ... nữa" denies an *additional* promotion;
             # the one already running is not being said to be off.
             additional = off and bool(re.search(r"\b(?:khac|them|nua)\b", f))
+            # ``promo_active`` is a price promotion: BTC keys a gift by its code
+            # (``promo_<CODE>_active``) and free delivery as ``freeship``. A clause
+            # that names only a gift and/or free delivery/COD is recorded under those.
+            discount_kind = bool(re.search(
+                r"\b(?:giam|ma giam|voucher|chiet khau|thu cu doi moi|dong gia|sale|off)\b|"
+                r"\btru \d|\bbot \d|\d+ ?%", f))
+            gift_kind = bool(re.search(r"tặng|\bquà\b", c.lower()))
+            perk_kind = bool(_FREESHIP.search(f) or re.search(r"mien phi (?:phi )?(?:thu ho|cod)", f))
+            perk_only = (gift_kind or perk_kind) and not discount_kind
+            # "mã ABC-01 đó đã hết hạn" is about that code, recorded under its own field;
+            # it says nothing about whether another promotion runs today.
+            named_code_off = off and any(
+                o["field"].endswith("_active") and o["field"].startswith(("promo_", "unverified:promo_"))
+                and o["field"] not in {"promo_active", "unverified:promo_active"} and o["text"] == clause
+                for o in out)
+            # "ưu đãi cũ không còn", "không còn giảm như lần trước": the earlier offer ended.
+            # It must be said to have *ended* ("không còn", "đã hết"): "mẫu chị hỏi không có
+            # khuyến mãi" is today's state of the product asked about, not an old offer.
+            ended = bool(re.search(r"\b(?:khong con|da het|het han|da ket thuc|ket thuc roi|"
+                                   r"het hieu luc)\b", f))
+            previous_off = ended and bool(re.search(
+                r"\b(?:cu|nhu lan truoc|lan truoc|hom truoc|truoc day|truoc do)\b|"
+                r"\b(?:uu dai|chuong trinh|ma|khuyen mai|muc giam)(?: ma)? (?:anh|chi|co|chu|minh) "
+                r"(?:nhac|noi|doc|thay|nghe)\b", f))
             if not conditional and not eligibility and not exception and not gift \
-                    and not additional \
+                    and not additional and not named_code_off \
                     and not re.search(r"tu y giam|khong duoc (?:tu y )?giam", f):
-                if off and promo_named:
-                    add(_named("promo_active", promo_status), False, clause)
-                elif (_PROMO_ON.search(f) or re.search(r"\b(?:dang|hien|con|tang|ap dung|giam)\b", promo_rest)) \
+                field = ("previous_promo_active" if previous_off
+                         else "promo_gift_active" if perk_only and gift_kind
+                         else None if perk_only else "promo_active")
+                if field is None:
+                    pass
+                elif off and promo_named:
+                    add(_named(field, promo_status), False, clause)
+                elif (_PROMO_ON.search(f) or re.search(r"\b(?:dang|hien|con|tang|ap dung|giam)\b", promo_rest)
+                      or (field == "promo_gift_active" and re.search(r"\b(?:tang|kem)\b", f))) \
                         and promo_named and not off:
-                    add(_named("promo_active", promo_status), True, clause)
+                    add(_named(field, promo_status), True, clause)
             expiry = re.search(r"(?:(?:đến|tới) hết|kết thúc(?: vào)?)(?: ngày)?\s*(\d{1,2})/(\d{1,2})/(\d{4})", c)
             if expiry and not off:
                 try:
@@ -691,7 +829,7 @@ def extract_claims(text: str) -> list[dict]:
         elif _FREESHIP.search(f):
             add(_named("exchange_shipping_free" if exchange_context else "freeship", promo_status), True, clause)
         if re.search(r"mien phi [^,;]{0,15}doi|doi [^,;]{0,30}mien phi|khong mat phi doi|"
-                     r"phi doi[^,;]{0,10}(?:la )?0\b", f):
+                     r"phi doi[^,;]{0,10}(?:la )?(?<![\d.])0\b", f):
             add(_named("exchange_fee_vnd", promo_status), 0, clause)
         if re.search(r"phi (?:thu ho|cod)[^,;]{0,45}mien phi|mien phi (?:phi )?(?:thu ho|cod)|"
                      r"khong (?:mat|tinh|thu) phi (?:thu ho|cod)|phi (?:thu ho|cod) (?:la )?khong (?:tinh|mat|thu)", f):
@@ -713,6 +851,122 @@ def extract_claims(text: str) -> list[dict]:
         elif re.search(r"\b(?:em|toi) la (?:tro ly (?:ao|ai)|ai|bot|tro ly tu dong)\b", f):
             add("is_human", False, clause)
     return out
+
+
+# -- call-level binding ---------------------------------------------------------------
+
+def _same_product(a: str, b: str) -> bool:
+    """A product named in speech (``SKU-A``) and a variant of it (``SKU-A-40-DEN``) are
+    one; two catalog products (``SKU-A``, ``SKU-A-2024``) are two."""
+    if a == b:
+        return True
+    short, long = sorted((a, b), key=len)
+    return long.startswith(short + "-") and long not in {row[0] for row in _catalog()}
+
+
+def _is_accessory(sku: str) -> bool:
+    """A replacement filter, cartridge or bag (catalog category ``*/phu-kien``): bought for a
+    product, never the call's subject unless ordered."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    product = resolver.product(resolver.parent_of(sku) or sku) or {}
+    return str(product.get("category") or "").endswith("phu-kien")
+
+
+#: Fields that state something about one product, compared with that product's ground truth.
+PRODUCT_FIELDS = frozenset({"price_vnd", "list_price_vnd", "in_stock", "stock_qty",
+                            "promo_discount_vnd", "promo_discount_pct"})
+
+
+def main_product(rows: list[dict]) -> str | None:
+    """The product one call is about, from that call's rows in turn order.
+
+    BTC's ``ground_truth_facts`` hold one ``price_vnd`` / ``in_stock`` per call: those of
+    the product the call settles on. That is the product ordered in the call, else the last
+    non-accessory product whose price the agent stated (in that turn: the most stated, then
+    the first named). Customers move between products during a call; the last quoted one
+    is where the conversation ended up.
+    """
+    ordered = None
+    stated: list[tuple[int, int, int, str]] = []   # (turn, count, -position, sku)
+    for turn, row in enumerate(rows):
+        for call in row.get("tool_calls") or []:
+            args, result = call.get("args") or {}, call.get("result")
+            if call.get("name") == "order.create" and isinstance(result, dict) \
+                    and result.get("order_id") and not result.get("error"):
+                lines = [args] + [item for item in args.get("items") or [] if isinstance(item, dict)]
+                skus = [line["sku"] for line in lines if line.get("sku")]
+                if skus:
+                    ordered = next((s for s in skus if not _is_accessory(s)), skus[0])
+        counts: dict[str, list[int]] = {}
+        for position, claim in enumerate(row.get("claims") or []):
+            sku = claim.get("sku")
+            if claim["field"] == "price_vnd" and sku and not _is_accessory(sku):
+                counts.setdefault(sku, [0, position])[0] += 1
+        stated.extend((turn, count, -first, sku) for sku, (count, first) in counts.items())
+    if ordered:
+        return ordered
+    return max(stated)[3] if stated else None
+
+
+def bind_call_claims(rows: list[dict]) -> list[dict]:
+    """Rename the product claims of one call (rows in turn order) by their product.
+
+    A price the agent states for a product other than the call's main one (an
+    alternative, a compared model, an accessory) is still recorded, as ``alt_price_vnd``
+    with its ``sku`` and the ``main_sku`` it was told apart from: auditable, checkable
+    against the catalog, but not read as the main product's price. A gift claim
+    (``promo_gift_active``) takes its code when the call's tools applied exactly one gift
+    promotion, as BTC names it (``promo_<CODE>_active``); a gift no tool applied is a plain
+    ``promo_active`` claim, so an invented one is still scored. Values never change.
+
+    Which product is "main" is a mapping onto BTC's one-price-per-call ground truth, not a
+    fact about the turn. The prices it sets apart are checked against the call's own quotes
+    by ``scripts/eval/price_consistency.py``, so none goes unchecked.
+    """
+    main = main_product(rows)
+    gifts = {promo["promo_code"]
+             for row in rows for call in row.get("tool_calls") or []
+             if isinstance(call.get("result"), dict)
+             for promo in call["result"].get("applied_promos") or []
+             if isinstance(promo, dict) and promo.get("type") == "gift" and promo.get("promo_code")}
+    for row in rows:
+        bound = []
+        for claim in row.get("claims") or []:
+            claim = dict(claim)
+            field, sku = claim["field"], claim.get("sku")
+            if field in PRODUCT_FIELDS and main and sku and not _same_product(sku, main):
+                claim["field"], claim["main_sku"] = f"alt_{field}", main
+            elif field.rsplit(":", 1)[-1] == "promo_gift_active" and len(gifts) == 1:
+                claim["field"] = f"{field[:-len('promo_gift_active')]}promo_{next(iter(gifts))}_active"
+            elif field == "promo_gift_active" and not gifts and claim.get("value") is True:
+                # A gift no tool of this call applied is a promotion the agent asserts on its
+                # own: it stays a promotion claim, so a made-up gift is scored as one.
+                claim["field"] = "promo_active"
+            bound.append(claim)
+        row["claims"] = bound
+    return rows
+
+
+def bind_trace_claims(rows: list[dict]) -> list[dict]:
+    """:func:`bind_call_claims` over trace rows (any order), call by call; returns ``rows``."""
+    calls: dict[tuple, list[dict]] = {}
+    for row in rows:
+        calls.setdefault((row["scenario_id"], row["call"]), []).append(row)
+    for call_rows in calls.values():
+        bind_call_claims(sorted(call_rows, key=lambda r: r["turn"]))
+    return rows
+
+
+def bind_trace_file(path) -> None:
+    """Rewrite a finished trace with call-bound claims (rows and their order unchanged)."""
+    import json
+    path = Path(path)
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    bind_trace_claims(rows)
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+                    encoding="utf-8")
 
 
 # -- questions ------------------------------------------------------------------------

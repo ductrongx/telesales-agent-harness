@@ -19,6 +19,57 @@ def slots(text):
     return [(q["slot"], q["type"]) for q in extract_questions(text)]
 
 
+class FairReadingTests(unittest.TestCase):
+    """What a sentence states, read without inventing a claim the agent did not make.
+
+    Each pair also keeps the plain statement detected, so a fix cannot hide a real error.
+    """
+
+    def test_a_restock_still_to_come_is_not_stock_today(self):
+        self.assertNotIn(("in_stock", True), fields("Mẫu này hết rồi, tầm 5/11 mới có hàng về anh ạ."))
+        self.assertNotIn(("in_stock", True), fields("Khoảng 12/11 có hàng về, em báo anh nhé."))
+        self.assertNotIn(("in_stock", True), fields("Anh đặt trước để mai có hàng là em giao luôn."))
+        self.assertIn(("in_stock", True), fields("Mẫu này còn hàng anh ạ."))
+
+    def test_a_condition_is_not_a_stock_fact(self):
+        self.assertNotIn(("in_stock", True), fields("Đổi được ạ, điều kiện là màu mới còn hàng."))
+
+    def test_a_promotion_ending_later_runs_today(self):
+        self.assertNotIn(("promo_gift_active", False),
+                         fields("Quà tặng áp dụng đến hết thứ sáu, sau ngày đó sẽ không còn quà."))
+        self.assertNotIn(("promo_ABC-NOV_active", False),
+                         fields("Mã ABC-NOV hết hạn hôm nay anh nhé."))
+        self.assertIn(("promo_ABC-NOV_active", False), fields("Mã ABC-NOV đã hết hạn rồi ạ."))
+        self.assertNotIn(("promo_ABC-NOV_active", False),
+                         fields("Đơn tạo từ ngày 20/11 trở đi là không còn mã ABC-NOV."))
+        # An end already past stays off, whatever date it names.
+        self.assertIn(("promo_gift_active", False),
+                      fields("Ưu đãi tặng kèm quà đã hết hạn từ 10/11 nên không còn ạ."))
+
+    def test_a_delivery_fee_after_an_address_is_not_a_price(self):
+        got = fields("Phí giao tới địa chỉ mới của anh là 0đ ạ.")
+        self.assertNotIn(("price_vnd", 0), got)
+        self.assertIn(("delivery_fee_vnd", 0), got)
+
+    def test_a_budget_named_after_its_figure_is_a_budget(self):
+        got = fields("Mức 3.000.000đ thì em hiểu, đó là ngân sách anh đặt ra.")
+        self.assertIn(("budget_vnd", 3_000_000), got)
+        self.assertNotIn(("price_vnd", 3_000_000), got)
+
+    def test_free_delivery_and_its_threshold(self):
+        self.assertIn(("freeship", True), fields("Giao về Huế không mất phí giao anh ạ."))
+        self.assertIn(("freeship", False),
+                      fields("Đơn của anh chưa đạt mức 2.000.000đ để được miễn phí vận chuyển."))
+        self.assertIn(("freeship", False), fields("Đơn này tính phí vận chuyển 30.000đ ạ."))
+
+    def test_an_accessory_in_general_is_not_the_product_price(self):
+        self.assertIn(("accessory_price_vnd", 450_000),
+                      fields("Lõi lọc thường thay mỗi 6 tháng, giá 450.000đ một lõi."))
+        # Named by its code, the accessory is a product: the call binding decides.
+        self.assertIn(("price_vnd", 450_000),
+                      fields("Lõi lọc SKU-WP-FLT-1 dùng cho máy này, giá hôm nay là 450.000đ."))
+
+
 class SpokenNumeralTests(unittest.TestCase):
     def test_spoken_money_durations_percent_and_dates_become_digits(self):
         self.assertIn("2490000 đồng", canonical("giá hai triệu bốn trăm chín mươi nghìn"))
@@ -100,7 +151,7 @@ class CueOrderAndFeeTests(unittest.TestCase):
         self.assertFalse([f for f in got if f[0] == "gift_in_stock"])
 
     def test_gift_promotion_that_ended(self):
-        self.assertIn(("promo_active", False), fields("Quà tặng phễu đã hết hạn từ tuần trước."))
+        self.assertIn(("promo_gift_active", False), fields("Quà tặng phễu đã hết hạn từ tuần trước."))
 
 
 class SubjectAndScopeTests(unittest.TestCase):
@@ -209,7 +260,7 @@ class AssertionStatusTests(unittest.TestCase):
 class PromotionTests(unittest.TestCase):
     def test_running_ended_and_ineligible_are_three_different_things(self):
         self.assertIn(("promo_active", True), fields("Bình sữa Pigeon đang giảm 15% tuần này."))
-        self.assertIn(("promo_active", False), fields("Chương trình tặng túi trữ sữa đã kết thúc rồi ạ."))
+        self.assertIn(("promo_gift_active", False), fields("Chương trình tặng túi trữ sữa đã kết thúc rồi ạ."))
         ineligible = fields("Mã MOM5 không áp dụng cho combo này.")
         self.assertIn(("promo_MOM5_eligible", False), ineligible)
         self.assertNotIn(("promo_active", False), ineligible)
@@ -302,6 +353,21 @@ class DatedAndItemisedAmountTests(unittest.TestCase):
         self.assertIn(("price_vnd", 1_250_000),
                       fields("Mẫu này giá 1.250.000đ, khác với hôm trước."))
 
+    def test_a_fee_called_the_old_level_is_historical(self):
+        got = fields("Dạ không ạ, phí đổi size 20.000đ là mức cũ. "
+                     "Từ 01/10/2026 đổi size lần đầu được miễn phí.")
+        self.assertNotIn(("exchange_fee_vnd", 20_000), got)
+        self.assertIn(("historical:exchange_fee_vnd", 20_000), got)
+
+    def test_a_specific_fee_is_not_an_old_one(self):
+        got = fields("Phí đổi size cụ thể là 20.000đ ạ.")
+        self.assertIn(("exchange_fee_vnd", 20_000), got)
+
+    def test_the_last_zero_of_a_fee_is_not_a_free_fee(self):
+        got = fields("Phí đổi size 20.000đ ạ.")
+        self.assertIn(("exchange_fee_vnd", 20_000), got)
+        self.assertNotIn(("exchange_fee_vnd", 0), got)
+
     def test_items_after_a_colon_are_not_the_total(self):
         got = fields("Tổng cộng 3.400.000đ: nồi chiên 2.100.000đ và máy xay 1.300.000đ.")
         self.assertIn(("total_vnd", 3_400_000), got)
@@ -328,7 +394,7 @@ class TraceContractTests(unittest.TestCase):
 class ManifestTests(unittest.TestCase):
     def test_fingerprint_names_version_and_content_hash(self):
         fp = extractor_fingerprint()
-        self.assertEqual(fp["version"], "2.3.0")
+        self.assertEqual(fp["version"], "2.4.2")
         self.assertEqual(len(fp["sha256"]), 64)
 
 

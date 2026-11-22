@@ -3,7 +3,9 @@ import re
 import unicodedata
 
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault, safe_text
-from ecommerce_callcenter_agent.perception.numbers import normalize_money
+from ecommerce_callcenter_agent.perception.numbers import (
+    normalize_money, normalize_sizes, normalize_spoken_codes,
+)
 from ecommerce_callcenter_agent.perception.audio_dates import normalize_audio_dates
 
 _WORD_DIGITS = {"không": "0", "zero": "0", "oh": "0", "o": "0", "một": "1",
@@ -88,13 +90,23 @@ def postprocess_audio_text(text: str, call_date: str | None = None) -> str:
 
     text = _PHONE_CUE.sub(explicit_phone, text)
     text = _LONG_SEQUENCE.sub(lambda m: _phone_digits(m[0]) or m[0], text)
+    text = normalize_spoken_codes(text)
     text = normalize_money(text)
+    text = normalize_sizes(text)
     text = normalize_audio_dates(text, call_date)
     return re.sub(r"\s+", " ", text).strip()
 
 
 def prepare_audio_text(text: str, vault: PIIVault, call_date: str) -> tuple[str, str]:
+    """The protected transcript as heard, and its canonical form for the rules.
+
+    Canonical = product names corrected (the same step a recording gets after ASR, so a
+    hotline transcript that arrives as text is read the same way), then numeric ITN.
+    The correction is idempotent, so a recording already corrected is unchanged.
+    """
+    from ecommerce_callcenter_agent.audio.corrections import correct_asr_terms
+
     source = protect_audio_text(text, vault)
-    canonical = postprocess_audio_text(source, call_date)
+    canonical = postprocess_audio_text(correct_asr_terms(source), call_date)
     safe_text(canonical)
     return source, canonical

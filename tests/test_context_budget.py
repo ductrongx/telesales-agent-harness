@@ -184,6 +184,32 @@ class StalePriceTests(unittest.TestCase):
                                                "cart": [], "quote_snapshot": None})
         self.assertNotIn("12", repr(kept))
 
+    def test_a_later_identical_lookup_keeps_the_earlier_one_unchanged(self):
+        """A re-quote at the same price, or a stock re-check with the same count, is not
+        news: rewriting the earlier result would only change the cached history."""
+        history = [ai_call("c1", name="inventory_check", turn="t1"),
+                   tool_result("c1", {"sku": "SKU-AP-X", "in_stock": True, "qty": 12},
+                               name="inventory_check", turn="t1"),
+                   ai_call("c2", name="inventory_check", turn="t2"),
+                   tool_result("c2", {"sku": "SKU-AP-X", "in_stock": True, "qty": 12},
+                               name="inventory_check", turn="t2")]
+        kept = withhold_stale_prices(history, {"call_date": "2026-10-15", "turn_id": "t9",
+                                               "cart": [], "quote_snapshot": None})
+        contents = [m.content for m in kept if isinstance(m, ToolMessage)]
+        self.assertIn('"qty": 12', contents[0])        # vouched for by the later check
+        self.assertIn("historical", contents[1])       # the latest still ages as before
+
+    def test_a_later_lookup_with_a_different_figure_still_withholds_the_earlier(self):
+        history = [ai_call("c1", name="inventory_check", turn="t1"),
+                   tool_result("c1", {"sku": "SKU-AP-X", "in_stock": True, "qty": 12},
+                               name="inventory_check", turn="t1"),
+                   ai_call("c2", name="inventory_check", turn="t2"),
+                   tool_result("c2", {"sku": "SKU-AP-X", "in_stock": True, "qty": 3},
+                               name="inventory_check", turn="t2")]
+        kept = withhold_stale_prices(history, {"call_date": "2026-10-15", "turn_id": "t9",
+                                               "cart": [], "quote_snapshot": None})
+        self.assertNotIn('"qty": 12', repr(kept))
+
     def test_this_turns_own_lookup_is_left_alone(self):
         """The turn is being answered from it, and there is nothing fresher to prefer."""
         history = [ai_call("c7", name="inventory_check", turn="t9"),

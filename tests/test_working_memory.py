@@ -730,11 +730,13 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, "completed")
 
         working = _app_data(client.histories[-1])["working"]
-        self.assertEqual(working["current_product"], "SKU-AP-X")
+        # The customer's words are in the history: the prompt's view does not repeat them.
+        self.assertNotIn("current_product", working)
+        self.assertNotIn("stated", working)
         # Nothing was confirmed: the customer named values, and that is all. A projection
         # that reported these as confirmed would be the inflated carry-over this layer exists
         # to refuse.
-        self.assertEqual(working["confirmed"], {})
+        self.assertNotIn("confirmed", working)
         # Scope keys and evidence quotes stay in state. The model gets names and values,
         # which is what it needs in order not to re-ask, and nothing it could cite as proof
         # of a confirmation it never received.
@@ -745,7 +747,7 @@ class PromptTests(unittest.IsolatedAsyncioTestCase):
         # empty until a catalog, pricing or inventory result answers for it. A string
         # that merely looks like a SKU is still only what the customer said.
         self.assertEqual(working["cart"], [])
-        self.assertEqual(working["quote"], {"status": "none"})
+        self.assertNotIn("quote", working)
         flat = repr(working)
         self.assertNotIn("product:SKU-AP-X/color", flat)
         self.assertNotIn("evidence", flat)
@@ -805,19 +807,24 @@ class QuoteGraphTests(unittest.IsolatedAsyncioTestCase):
         snapshot = state["quote_snapshot"]
         self.assertEqual(snapshot["quoted_on"], "2026-10-15")
         self.assertEqual(snapshot["cart_snapshot"], state["cart"])
-        # The runtime issues its own call id, so the assertion is that the snapshot points at
-        # the lookup that actually ran rather than at the id the fixture supplied.
-        self.assertEqual(snapshot["source_tool_call_ids"],
-                         [m.tool_call_id for m in state["messages"]
-                          if getattr(m, "type", "") == "tool"])
-        self.assertEqual(snapshot["revision"], 1)
+        # The runtime issues its own call ids, so the assertion is that the snapshot points at
+        # lookups that actually ran (the prefetched quote among them), not at the id the
+        # fixture supplied.
+        ran = {m.tool_call_id for m in state["messages"] if getattr(m, "type", "") == "tool"}
+        self.assertTrue(snapshot["source_tool_call_ids"])
+        self.assertLessEqual(set(snapshot["source_tool_call_ids"]), ran)
+        self.assertNotIn("call-quote-1", snapshot["source_tool_call_ids"])
+        # Each distinct lookup is a revision: the prefetched quote, then the model's own.
+        quotes = [m for m in state["messages"] if getattr(m, "type", "") == "tool"
+                  and getattr(m, "name", "") == "pricing_get_quote"]
+        self.assertEqual(snapshot["revision"], len(quotes))
         price = snapshot["quotes"][0]["final_price_vnd"]
         self.assertIsInstance(price, int)
 
         # The reply turn is the one that may state a price, and its prompt says so.
-        quote = _app_data(model.histories[-1])["working"]["quote"]
-        self.assertEqual(quote["status"], "valid")
-        self.assertEqual(quote["prices"], {"SKU-AP-X": price})
+        checkout = _app_data(model.histories[-1])["checkout"]
+        self.assertEqual(checkout["sku"], "SKU-AP-X")
+        self.assertEqual(checkout["unit_price_vnd_today"], price)
 
 
 def _app_data(messages) -> dict:

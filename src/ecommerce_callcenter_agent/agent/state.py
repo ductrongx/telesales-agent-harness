@@ -226,6 +226,11 @@ class AgentState(TypedDict):
     #: the keys are things the customer said, so it is cleared with the rest of the
     #: private context when the caller changes.
     resolved_skus: dict[str, str]
+    #: The product the conversation is on, as the model read the agent's last reply and the
+    #: customer's words (agent.advice): {"sku", "recommended", "customer_chose", "turn_id"}.
+    #: Explicit state, not inferred from which price was said last. Absent until a reply
+    #: names a product.
+    product_focus: NotRequired[dict[str, JsonValue] | None]
     #: Catalog rows this session has seen, reduced to what resolution needs: the sku,
     #: the name, and each variant with its size and colour. Kept for the same reason as
     #: ``resolved_skus`` -- the tool results they come from do not survive the turn --

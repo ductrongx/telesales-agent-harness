@@ -1,4 +1,4 @@
-"""SUDO_PERCEIVE=parallel: rules before the graph, the model's reading beside it, merged at W1."""
+"""Perception: rules before the graph, the model's reading beside it, merged at W1."""
 import asyncio
 import json
 import tempfile
@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 from litellm import ModelResponse
 
-from ecommerce_callcenter_agent.agent import streaming
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, Entity, PerceptionResult
 from ecommerce_callcenter_agent.agent.memory import MemoryServices, merge_extraction
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
@@ -19,6 +18,9 @@ from tests.memory.e2e.test_journey_runtime import CALL_A, CUSTOMER, Commerce, PH
 
 MESSAGE = "Chị cần máy lọc cho phòng 25 mét vuông, ngân sách tầm 5 triệu, để chị hỏi chồng đã nhé"
 #: Only the model reads this one: no rule recognises a reason for hesitating.
+#: Far past SUDO_EXTRACT_WAIT_S (0.5 s) and past any turn, however slow the machine: a
+#: reading this late is late in every run. Nothing waits for it, so the test is not slower.
+LATE_S = 30.0
 BLOCKER = {"name": "blocker", "value": "can hoi chong", "source_turn_id": "t1",
            "source_text": "hỏi chồng", "polarity": "assert"}
 
@@ -59,8 +61,7 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.store.close)
         self.store.migrate()
         self.services = MemoryServices(store=self.store)
-        env = patch.dict("os.environ", {"SUDO_PERCEIVE": "parallel", "SUDO_EXTRACT_WAIT_S": "0.5",
-                                        streaming.STREAM_ENV: "0"})
+        env = patch.dict("os.environ", {"SUDO_EXTRACT_WAIT_S": "0.5"})
         env.start()
         self.addCleanup(env.stop)
 
@@ -81,10 +82,11 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         return ready
 
     async def test_a_slow_extractor_does_not_delay_the_reply(self):
-        fast = await self.ready_time(Model(delay=0.0, entities=[BLOCKER]))
-        slow = await self.ready_time(Model(delay=1.0, entities=[BLOCKER]))
-        # The reply is ready before the model's reading is: the wait comes afterwards.
-        self.assertLess(slow, fast + 0.5, (fast, slow))
+        # The reply is ready long before the model's reading is: the wait comes afterwards.
+        # Measured against the extractor's own delay, not against a second run, so a loaded
+        # machine (a slow turn) cannot make it fail.
+        ready = await self.ready_time(Model(delay=LATE_S, entities=[BLOCKER]))
+        self.assertLess(ready, LATE_S / 2, ready)
 
     async def test_a_reading_that_arrives_in_time_is_written_to_memory(self):
         runtime = self.runtime(Model(delay=0.05, entities=[BLOCKER]))
@@ -93,7 +95,7 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("blocker", self.keys())
 
     async def test_a_late_reading_is_left_out_but_what_the_rules_read_is_kept(self):
-        model = Model(delay=3.0, entities=[BLOCKER])
+        model = Model(delay=LATE_S, entities=[BLOCKER])
         runtime = self.runtime(model)
         response = await runtime.run(request())
         self.assertEqual(response.status, "completed")
@@ -104,7 +106,7 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_late_reading_is_traced(self):
         trace = Path(self._tmp.name) / "capture.jsonl"
         with patch.dict("os.environ", {"SUDO_CAPTURE_TRACE": str(trace)}):
-            await self.runtime(Model(delay=3.0, entities=[BLOCKER])).run(request())
+            await self.runtime(Model(delay=LATE_S, entities=[BLOCKER])).run(request())
         self.assertIn("timeout_or_error", trace.read_text(encoding="utf-8")
                       if trace.exists() else "")
 
@@ -119,32 +121,6 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime(model).run(request())
         self.assertEqual(model.perception_calls, 1)
         self.assertEqual(model.answer_calls, 1)
-
-    async def test_with_the_flag_false_the_model_still_perceives_before_the_graph(self):
-        with patch.dict("os.environ", {"SUDO_PERCEIVE": "false"}):
-            model = Model(delay=0.0, entities=[BLOCKER])
-            await self.runtime(model).run(request())
-        self.assertEqual(model.perception_calls, 1)
-
-    def test_the_flag_unset_means_parallel_and_false_means_llm(self):
-        import os
-        from ecommerce_callcenter_agent.agent import runtime as runtime_module
-
-        with patch.dict("os.environ", {}):
-            os.environ.pop("SUDO_PERCEIVE", None)
-            self.assertEqual(runtime_module._perceive_mode(), "parallel")
-        for off in ("false", "FALSE", "0", "off", "no", "llm"):
-            with patch.dict("os.environ", {"SUDO_PERCEIVE": off}):
-                self.assertEqual(runtime_module._perceive_mode(), "llm", off)
-        for on in ("", "true", "1", "parallel"):
-            with patch.dict("os.environ", {"SUDO_PERCEIVE": on}):
-                self.assertEqual(runtime_module._perceive_mode(), "parallel", on)
-
-    async def test_an_unknown_mode_falls_back_to_the_model(self):
-        from ecommerce_callcenter_agent.agent import runtime as runtime_module
-
-        with patch.dict("os.environ", {"SUDO_PERCEIVE": "turbo"}):
-            self.assertEqual(runtime_module._perceive_mode(), "llm")
 
 
 def entity(name, value, text, turn="t1"):

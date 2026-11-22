@@ -110,6 +110,9 @@ def review_proposal(request: Request, proposal_id: str, review: ProposalReview):
 
 
 async def _run_step(*args: str, cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+    from ecommerce_callcenter_agent import process_guard
+
+    process_guard.install()
     process = await asyncio.create_subprocess_exec(
         *args, cwd=str(cwd), env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)

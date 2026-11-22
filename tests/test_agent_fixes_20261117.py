@@ -5,7 +5,7 @@ from unittest.mock import patch
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent import checkout
-from ecommerce_callcenter_agent.agent.checkout import _still_asking, stated_delivery_address
+from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address, waits_on_answer
 from ecommerce_callcenter_agent.agent.verifier import drop_unsupported
 
 
@@ -48,16 +48,15 @@ class StillAskingTests(unittest.TestCase):
     def test_a_condition_question_without_an_order_word_waits(self):
         text = ("Vâng, chị xác nhận giao về 25 Nguyễn Xí nhé. Được miễn phí vận chuyển nếu "
                 "tạo đơn trước ngày 5/11 chứ em?")
-        self.assertTrue(_still_asking(said(text), "Vâng, chị xác nhận giao về 25 Nguyễn Xí"))
-        self.assertTrue(_still_asking(said("Ừ được, nhưng nếu đặt hôm nay thì có quà không em?"),
-                                      "Ừ được"))
+        self.assertTrue(waits_on_answer(text))
+        self.assertTrue(waits_on_answer("Ừ được, nhưng nếu đặt hôm nay thì có quà không em?"))
 
     def test_an_explicit_order_with_a_question_still_orders(self):
-        for text, quoted in (("Ok em lên đơn nha, khi nào giao em?", "Ok em lên đơn nha"),
-                             ("Ừ chốt đơn luôn nhé, có được miễn phí ship không em?", "chốt đơn luôn"),
-                             ("Dạ đồng ý, em lên đơn giúp chị.", "em lên đơn giúp chị")):
+        for text in ("Ok em lên đơn nha, khi nào giao em?",
+                     "Ừ chốt đơn luôn nhé, có được miễn phí ship không em?",
+                     "Dạ đồng ý, em lên đơn giúp chị."):
             with self.subTest(text=text):
-                self.assertFalse(_still_asking(said(text), quoted))
+                self.assertFalse(waits_on_answer(text))
 
 
 class StatedAddressTests(unittest.TestCase):

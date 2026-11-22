@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 
 TOKEN = re.compile(r"\[\[[A-Z]+_[0-9]+\]\]")
 # Not right after "<digit><separator>": in "310.000. 2026-10-15" the amount's last group
-# would otherwise start a "phone" that runs into the date ITN wrote next to it.
-PHONE = re.compile(r"(?<!\w)(?<!\d[.,])(?:\+84|0084|0)(?:[ .-]*\d){9,10}(?!\d)")
+# would otherwise start a "phone" that runs into the date ITN wrote next to it; likewise the
+# minutes of "09:00 2026-10-26" ("9 giờ sáng thứ Hai tuần sau").
+PHONE = re.compile(r"(?<!\w)(?<!\d[.,:])(?:\+84|0084|0)(?:[ .-]*\d){9,10}(?!\d)")
 NATIONAL_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 LABEL = re.compile(

@@ -15,6 +15,8 @@ CHAT_WORDS = {
     "ib": "nhắn tin", "inb": "nhắn tin", "rep": "trả lời",
     "freeship": "miễn phí vận chuyển", "sz": "size", "sl": "số lượng",
     "hnay": "hôm nay", "hqua": "hôm qua", "bth": "bình thường", "tks": "cảm ơn",
+    # Not "k" (kg, nghìn) nor "bn" (bạn): ambiguous alone, so left for the context rules.
+    "kh": "không", "hk": "không", "v": "vậy", "j": "gì", "bít": "biết",
 }
 _WORDS = re.compile(
     r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, CHAT_WORDS), key=len, reverse=True))

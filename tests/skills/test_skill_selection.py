@@ -22,7 +22,6 @@ from unittest.mock import patch
 from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.skills import registry
-from ecommerce_callcenter_agent.skills.runtime import OFF, SHADOW, mode, observe
 from ecommerce_callcenter_agent.skills.selector import CREATE, MODIFY, select
 
 TURN = "call_2-t3"
@@ -156,73 +155,23 @@ class DeterminismTests(unittest.TestCase):
         self.assertIsNone(select(live).workflow)
 
 
-class ShadowModeTests(unittest.TestCase):
-    """Observation must be observation: no state, no prompt, no behaviour."""
+class ObservabilityTests(unittest.TestCase):
+    def test_the_record_carries_what_a_reader_needs(self):
+        chosen = select(state("Đổi size đơn hôm trước giúp anh."),
+                        skill_version=registry.load()["order-completion"].version)
 
-    def test_skills_are_off_unless_asked(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(mode(), OFF)
-            self.assertIsNone(observe(state("Ừ em lên đơn cho chị đi.")))
+        record = chosen.as_dict()
+        for field in ("skill_id", "workflow", "selection_reason",
+                      "should_inject", "skill_version", "identity_status"):
+            self.assertIn(field, record)
 
-    def test_an_unimplemented_mode_is_refused_rather_than_downgraded(self):
-        """A run that asked to inject must not silently only observe."""
-        with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "1"}):
-            self.assertEqual(mode(), OFF)
-
-    def test_shadow_selects_but_never_asks_to_inject(self):
-        with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "shadow"}):
-            chosen = observe(state("Ừ em lên đơn cho chị đi."))
-
-        self.assertEqual(chosen.selection_mode, SHADOW)
-        self.assertFalse(chosen.should_inject)
-
-    def test_shadow_leaves_the_state_it_was_given_untouched(self):
+    def test_selection_leaves_the_state_it_was_given_untouched(self):
         import copy
 
         live = state("Đổi size đơn hôm trước giúp anh.")
         before = copy.deepcopy(live)
-
-        with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "shadow"}):
-            observe(live)
-
+        select(live)
         self.assertEqual(live, before)
-
-    # The two structural tests that stood here asserted the prompt builder knew
-    # nothing about skills. That was the shadow guarantee, and S3 is where it had to
-    # stop holding. They are replaced by per-mode request tests in
-    # tests/skills/test_skill_injection.py, which ask the same question of a real
-    # request: no procedure in off or shadow, exactly the selected one in active.
-
-    def test_nothing_is_recorded_when_skills_are_off(self):
-        import tempfile
-
-        handle = tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False)
-        handle.close()
-        self.addCleanup(lambda: os.path.exists(handle.name) and os.unlink(handle.name))
-
-        with patch.dict(os.environ, {"SUDO_CAPTURE_TRACE": handle.name}, clear=True):
-            observe(state("Ừ em lên đơn cho chị đi."))
-
-        with open(handle.name, encoding="utf-8") as trace:
-            self.assertEqual(trace.read().strip(), "")
-
-
-class ObservabilityTests(unittest.TestCase):
-    def test_the_record_carries_what_a_reader_needs(self):
-        with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "shadow"}):
-            chosen = observe(state("Đổi size đơn hôm trước giúp anh."))
-
-        record = chosen.as_dict()
-        for field in ("skill_id", "workflow", "selection_reason", "selection_mode",
-                      "should_inject", "skill_version", "identity_status"):
-            self.assertIn(field, record)
-
-    def test_the_version_is_the_document_it_actually_read(self):
-        with patch.dict(os.environ, {"SUDO_SKILL_RUNTIME": "shadow"}):
-            chosen = observe(state("Ừ em lên đơn cho chị đi."))
-
-        self.assertEqual(chosen.skill_version,
-                         registry.load()["order-completion"].version)
 
     def test_the_reason_names_the_rule_that_fired(self):
         chosen = select(state("Đổi size đơn hôm trước giúp anh."))
