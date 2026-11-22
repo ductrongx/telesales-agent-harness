@@ -1247,9 +1247,12 @@ function factValue(key,value){
   if(value==null||value==='')return '—';
   return typeof value==='object'?JSON.stringify(value):String(value);
 }
+const POLARITY={assert:'khách xác nhận',retract:'khách đã bỏ',inquire:'khách đang hỏi'};
 function audioResult(res){
   const t=res.timing||{},asr=res.asr||{},per=res.perception||{},turns=res.turns||[];
   const sec=v=>Number.isFinite(v)?v.toFixed(1)+'s':'—';
+  const speakers=new Set();
+  (res.segments||[]).concat(turns).forEach(x=>{if(x.speaker_id&&x.speaker_id!=='unknown')speakers.add(x.speaker_id)});
   const tabs=[['transcript','Lời thoại'],['turns','Lượt nói'],['entities','Trích xuất'],['unsure','Điểm chưa rõ']];
   const body={
     transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(res.text||'')}</div>
@@ -1259,7 +1262,8 @@ function audioResult(res){
       <b style="max-width:62%;text-align:right;font-weight:500">${esc(x.text||'')}</b></div>`).join('')+inlineNotice('Vai trò chưa xác minh giữ nguyên là unknown; không suy ra từ thứ tự nói.','warning')
       :inlineNotice('Không có lượt nói nào.'),
     entities:`${per.intent?`<div class="ops-status-row"><span>Ý định</span><b>${esc(per.intent)}</b></div>`:''}
-      ${(per.entities||[]).length?per.entities.map(e=>`<div class="ops-status-row"><span>${esc(e.name||e.type||'')}</span><b>${esc(typeof e.value==='object'?JSON.stringify(e.value):e.value)}</b></div>`).join('')
+      ${(per.entities||[]).length?per.entities.map(e=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(e.name||e.type||'')}${e.polarity&&e.polarity!=='assert'?`<br><span class="tiny muted">${esc(POLARITY[e.polarity]||e.polarity)}</span>`:''}</span>
+        <b style="max-width:62%;text-align:right">${esc(typeof e.value==='object'?JSON.stringify(e.value):e.value)}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(e.source_text)}”</span>`:''}</b></div>`).join('')
         :inlineNotice('Không trích xuất được thông tin nào.')}`,
     unsure:(per.uncertainties||[]).length?per.uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
       :inlineNotice('Không có điểm nào cần làm rõ.')
@@ -1267,7 +1271,7 @@ function audioResult(res){
   return `<div class="panel-body stack">
     <div class="ops-status-row"><span>Thời lượng</span><b>${sec(asr.duration_seconds)} · ${esc(asr.language||'')}</b></div>
     <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)} · ${esc(asr.model||'')}</b></div>
-    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${turns.length} lượt</b></div>
+    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size||'?'} người · ${turns.length} lượt</b></div>
     <div class="ops-status-row"><span>Tổng thời gian</span><b>${sec(t.total_seconds)}</b></div>
     <div class="ops-tabs scroll-tabs">${tabs.map(x=>`<button class="ops-tab ${audio.tab===x[0]?'selected':''}" data-app-action="audio-tab" data-value="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div>${body}</div></div>`;

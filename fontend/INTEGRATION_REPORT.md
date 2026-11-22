@@ -57,7 +57,8 @@ Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module
 | **Phân trang danh sách** | `GET /conversations?before_id` | **End-to-end** | 61 phiên: trang đầu 50 ⇒ “Tải thêm” ⇒ 61, không trùng dòng |
 | Bộ lọc inbox | `GET /conversations?owner_type&status&staff_id` | **End-to-end** | Lọc “Đã kết thúc” trả đúng 3 phiên từ máy chủ |
 | Hàng đợi theo trạng thái | `GET /staff/handoffs?status=` | Successful execution | 4 tab gọi đúng tham số; `queued/all` chạy thật |
-| **Audio · ASR** | `POST /audio/recordings` | Successful execution (một phần) | Bản ghi giọng nói thật 10 s ⇒ ASR chạy, pipeline dừng ở bước tách người nói: 503 `diarization_unavailable`; UI map đúng thông điệp. Tệp không có lời nói ⇒ 422 `no_speech` |
+| **Audio · toàn pipeline** | `POST /audio/recordings` | **End-to-end (thực thi)** | Bản ghi 61 s, hai người nói ⇒ 200 `completed` sau 50,3 s: ASR 34,4 s (`small`, `vi`) → diarization 10,3 s → alignment → trích xuất 4,2 s; UI hiện số người nói, 17 lượt kèm `speaker_id`, bảng thời gian và các điểm chưa rõ. Tệp không có lời nói ⇒ 422 `no_speech` |
+| Audio · độ chính xác tiếng Việt | `POST /audio/recordings` | **Chưa kiểm chứng** | Bản ghi kiểm thử là TTS giọng tiếng Anh đọc tiếng Việt (máy không có giọng tiếng Việt): transcript sai nặng nên Perception trả `entities: []`, và diarization gom thành 3 nhóm trên 2 người nói. Cần một bản ghi người Việt thật để nghiệm thu chất lượng |
 | C.5 · trạng thái kho | `GET /improvement/status` | **End-to-end** | Hiển thị `default_reviewer`, `scene_id`, trạng thái demo |
 | C.5 · danh sách + chi tiết | `GET /improvement/proposals[/{id}]` | **End-to-end** | Chi tiết hiển thị `draft`, `strategy`, `guardrails`, `feedback`, `review_decisions` |
 | **C.5 · duyệt đề xuất** | `POST /improvement/proposals/{id}/review` | **End-to-end** | `EX-ITEST-001` ⇒ `status=approved`, DB ghi `reviewer_id=qa-reviewer` + lý do |
@@ -82,12 +83,15 @@ Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module
 | 8 | **Số điện thoại nhập ở kênh Zalo bị gửi dưới khoá `zalo_id`** nên CRM không resolve được khách | chạy thật với SĐT trong `crm_seed.json` | Nhận diện số điện thoại và gửi `identifiers.phone` ở mọi kênh |
 | 9 | Lỗi xử lý audio chỉ hiện ở panel upload, panel kết quả vẫn báo “chưa có dữ liệu” | chạy audio thật | Hiện lỗi ngay trong panel kết quả |
 | 10 | Nhãn hồ sơ thiếu (`product_advised` hiện dạng khoá thô) | xem UI với memory thật | Bổ sung nhãn tiếng Việt, áp cả cho `must_not_ask` |
+| 11 | UI không hiển thị **số người nói** — dữ liệu `segments[].speaker_id` của diarization bị bỏ qua, chỉ hiện số lượt | chạy diarization thật | Đếm `speaker_id` khác `unknown` từ `segments` + `turns`, hiện “N người · M lượt” |
+| 12 | Thực thể khách **đã từ chối** (`polarity: retract`) hiển thị y như giá trị khách chọn, không có trích dẫn bằng chứng | đối chiếu `Entity` trong `agent/contracts.py` | Hiện nhãn “khách đã bỏ / đang hỏi” và trích dẫn `source_text` |
 
 ## 5. Giới hạn còn lại
 
 | Hạng mục | Phân loại | Ghi chú |
 |---|---|---|
-| Tách người nói trong audio | BLOCKED_BY_CONFIG | Thiếu `sherpa_onnx` và model: cài extra `audio` rồi chạy `scripts/download_diarization_models.py`. ASR (`faster_whisper`) đã chạy được |
+| Chất lượng ASR / Perception trên tiếng Việt thật | Chưa kiểm chứng | Pipeline đã chạy trọn vẹn, nhưng chỉ với audio tổng hợp giọng không phải tiếng Việt. Cần bản ghi người thật (hoặc audio dataset của nhóm) rồi chạy lại với `SUDO_TEST_AUDIO` |
+| Pin `sherpa-onnx>=1.12,<3` trong `pyproject.toml` | Lỗi phía backend — chỉ báo cáo | `audio/diarization.py` truyền `window_shift_ratio`, tham số chỉ có từ **1.13.0**. Cài 1.12.40 ⇒ `TypeError` ⇒ API trả 503 `diarization_failed`. Môi trường này còn bị Windows Smart App Control chặn DLL của 2.0.2. Bản chạy được đã kiểm chứng: **1.13.8** |
 | Playground chạy thật, `POST /improvement/c5-demo` | Không nối có chủ đích | Tốn chi phí mô hình; c5-demo chạy lại pipeline C.5 |
 | Ghi chú nội bộ, tiếp nhận phản hồi, ghi outcome khi đóng phiên | BACKEND_NOT_EXPOSED | Có logic hoặc CLI nhưng không có endpoint |
 | Xuất bản tài liệu RAG, cập nhật Project Skills | BACKEND_NOT_EXPOSED | Chỉ mục dựng ngoài giao diện |
@@ -97,20 +101,43 @@ Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module
 | Xác thực, phân quyền | NOT_SUPPORTED | `staff_id` tự khai ⇒ **chưa sẵn sàng production**, cần proxy TLS + đăng nhập + giới hạn tần suất |
 | `conversation.recovery_required` | API integration | Đã đăng ký sự kiện, chưa dựng được tình huống restart để kiểm chứng |
 
+## 5b. Bật tách người nói (diarization)
+
+Chức năng đã có trong `audio/diarization.py`; chỉ thiếu gói và model. Các bước đã chạy trong
+môi trường kiểm thử, **không sửa một dòng backend nào**:
+
+```powershell
+# 1. Extra `audio` trong pyproject.toml là alias rỗng — sherpa-onnx đã là dependency mặc định
+.\.venv\Scripts\python.exe -m pip install "sherpa-onnx==1.13.8"   # 1.12.x thiếu window_shift_ratio
+# 2. Model về models/diarization/sherpa-onnx (Git bỏ qua thư mục này)
+.\.venv\Scripts\python.exe scripts\download_diarization_models.py
+```
+
+Không cần biến môi trường nào: `DiarizationConfig` mặc định đã trỏ đúng backend `sherpa-onnx`
+và thư mục `models/diarization/sherpa-onnx`. Tải về gồm `sherpa-onnx-pyannote-segmentation-3-0/model.onnx`
+(5,9 MB) và `nemo_en_titanet_small.onnx` (40 MB).
+
+Hai chỗ chặn đã gặp và cách xử lý:
+
+| Hiện tượng | Nguyên nhân | Xử lý |
+|---|---|---|
+| 503 `diarization_unavailable` | `sherpa-onnx` 2.0.2 cài được nhưng DLL `_sherpa_onnx.pyd` bị Windows Smart App Control chặn (CodeIntegrity event 3077) | Dùng bản 1.13.8, nạp được dưới chính sách hiện tại |
+| 503 `diarization_failed` | 1.12.40 chưa có tham số `window_shift_ratio` mà `diarization.py` truyền vào ⇒ `TypeError` | Nâng lên 1.13.0+; pin trong `pyproject.toml` nên siết lại (lỗi backend, chỉ báo cáo) |
+
 ## 6. Kết quả kiểm thử
 
 ```
 # Không cần backend
 node fontend/tests/run.cjs
-  ui.test.cjs        42/42      contract.test.cjs  20/20
+  ui.test.cjs        45/45      contract.test.cjs  20/20
   states.test.cjs    23/23      demo.test.cjs      10/10
-  ═══ 95/95 ═══
+  ═══ 98/98 ═══
 
 # Có FastAPI thật + dữ liệu kiểm thử (handoff đang chờ, đề xuất pending, tệp audio)
 SUDO_API_BASE=http://127.0.0.1:8095 SUDO_TEST_HANDOFF=... SUDO_TEST_HANDOFF_CONV=... \
 SUDO_TEST_PROPOSAL=... SUDO_TEST_AUDIO=... node fontend/tests/run.cjs
-  live.test.cjs      19/19
-  ═══ 114/114 ═══
+  live.test.cjs      23/23
+  ═══ 121/121 ═══
 ```
 
 Kịch bản chạy thật ngoài bộ test (ghi lại trong lần nghiệm thu này): một lượt tư vấn có gọi

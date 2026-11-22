@@ -67,8 +67,12 @@ module.exports = async function run() {
   app.click({ appAction: 'audio-run' }); await sleep(250);
   s.assert('upload dùng endpoint chuẩn /audio/recordings', app.called('POST', '/audio/recordings'));
   s.check('kết quả audio', app, ['dạ em nghe ạ', 'Tổng thời gian', 'Lượt nói']);
+  s.check('audio · hiện số người nói từ diarization', app, ['2 người', '2 lượt']);
   app.click({ appAction: 'audio-tab', value: 'turns' }); await sleep(40);
-  s.check('audio · lượt nói giữ vai trò unknown', app, ['spk_0', 'unknown']);
+  s.check('audio · lượt nói giữ vai trò unknown', app, ['speaker_0', 'speaker_1', 'unknown']);
+  app.click({ appAction: 'audio-tab', value: 'entities' }); await sleep(40);
+  s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['room_area_m2', 'phòng hai mươi lăm mét']);
+  s.check('audio · giá trị khách đã bỏ không hiện như khẳng định', app, ['khách đã bỏ']);
 
   /* 24–26 · Tri thức và cải tiến */
   app.nav('/workspace/knowledge/documents'); await sleep(120);
