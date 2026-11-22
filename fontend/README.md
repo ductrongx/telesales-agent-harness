@@ -9,14 +9,28 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 
 - **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu RAG, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
 - **Đã nối một phần với FastAPI:** mã frontend gọi các endpoint hội thoại, bàn giao, audio và đề xuất cải tiến. FastAPI và Agent Harness đã có mã nguồn trong repo; việc có mã tích hợp không có nghĩa là toàn bộ luồng đã được kiểm thử đầu-cuối.
-- **Chưa hoàn thiện:** xác thực và phân quyền thực sự; tổng đài / thoại thời gian thực; API xuất bản tài liệu RAG, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
+- **Chưa hoàn thiện:** tổng đài / thoại thời gian thực; API xuất bản tài liệu RAG, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
 - **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách có hồ sơ trong CRM và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
 - **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
 - **Audio đã chạy trọn pipeline (2026-11-22):** cài `sherpa-onnx==1.13.8` và chạy `scripts/download_diarization_models.py` là đủ — một bản ghi 61 giây hai người nói đi qua Upload → ASR (`small`, `vi`) → Diarization → Alignment → Perception → 200 `completed` trong 50,3 giây, UI hiện số người nói, 17 lượt kèm `speaker_id` và bảng thời gian. Cách bật và hai chỗ chặn gặp phải: [INTEGRATION_REPORT.md §5b](INTEGRATION_REPORT.md).
-- **Giới hạn còn lại:** độ chính xác ASR/Perception trên tiếng Việt **chưa kiểm chứng** (bản ghi kiểm thử là TTS giọng tiếng Anh, transcript sai nặng nên không trích được dữ kiện); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint; **chưa có xác thực nên chưa sẵn sàng production**.
+- **Giới hạn còn lại:** độ chính xác ASR/Perception trên tiếng Việt **chưa kiểm chứng** (bản ghi kiểm thử là TTS giọng tiếng Anh, transcript sai nặng nên không trích được dữ kiện); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint.
 - **Bộ kiểm thử:** `node fontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
+
+## Phạm vi: không có đăng nhập và phân quyền
+
+Chốt ngày 2026-11-22: đợt phát triển này **không làm Authentication/Authorization** — không đăng
+nhập/đăng xuất, không tài khoản và vai trò (Admin / Staff / Manager), không JWT, OAuth hay RBAC,
+không thêm API, bảng database hay middleware xác thực. Đây là quyết định phạm vi, không phải việc
+còn thiếu, nên nó không nằm trong điều kiện hoàn thành của đợt này.
+
+`staff_id` tiếp tục dùng như **định danh nghiệp vụ**: nhận bàn giao, phân công, gửi tin của nhân
+viên. Backend vẫn kiểm `assigned_staff_id` nên hai nhân viên không thể cùng tiếp nhận một phiên
+(lần nhận thứ hai trả 409 và giao diện báo người khác đã nhận).
+
+`staff_id` không phải bằng chứng danh tính. Khi chưa có lớp bảo vệ truy cập nào khác, chạy hệ
+thống trong môi trường phát triển hoặc mạng nội bộ đáng tin cậy.
 
 ## Chạy cả UI và API bằng một lệnh
 
@@ -37,7 +51,7 @@ Rồi mở:
 
 Ô **Địa chỉ API** trong Cài đặt để trống nghĩa là dùng cùng origin với trang đang mở — không cần
 nhập gì, và không cần `API_CORS_ORIGINS`. Chỉ nhập địa chỉ khi backend nằm ở origin khác. Mã nhân
-viên vẫn phải tự khai: máy chủ chưa có xác thực.
+viên vẫn phải tự khai: theo phạm vi đã chốt, hệ thống không có đăng nhập (xem **Phạm vi** bên dưới).
 
 Phần phục vụ tĩnh nằm trong `api/app.py` (`mount_ui`): route nghiệp vụ đăng ký trước nên giao diện
 không che endpoint nào, `/openapi.json` vẫn đúng 20 operation, và đường dẫn asset không tồn tại
@@ -98,4 +112,4 @@ Nếu báo `WinError 10048`, cổng đã có tiến trình sử dụng; kiểm t
 
 Có thể đưa mã frontend, FastAPI, Agent, Memory/MCP, dữ liệu mock được phép chia sẻ, test và tài liệu lên GitHub trước khi hoàn thiện. Không đưa `.env`, API key, database thật hoặc log chứa dữ liệu nhạy cảm vào repository. Kiểm tra `git status` và `.gitignore` trước khi chọn file; `.gitignore` không tự loại bỏ dữ liệu nhạy cảm đã được Git theo dõi.
 
-Các bước tiếp theo là kiểm thử các luồng `UI → FastAPI → dịch vụ mock / Agent` với dữ liệu kiểm thử phù hợp; hoàn thiện các tích hợp còn thiếu; sau đó kiểm thử đầu-cuối và bổ sung xác thực, phân quyền trước khi triển khai. Chế độ `?demo=1` hiện chạy mock **trong trình duyệt**, không phải mock service phía FastAPI.
+Các bước tiếp theo là kiểm thử các luồng `UI → FastAPI → dịch vụ mock / Agent` với dữ liệu kiểm thử phù hợp; hoàn thiện các tích hợp còn thiếu; sau đó kiểm thử đầu-cuối. Chế độ `?demo=1` hiện chạy mock **trong trình duyệt**, không phải mock service phía FastAPI.
