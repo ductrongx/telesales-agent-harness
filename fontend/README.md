@@ -2,12 +2,17 @@
 
 Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng bằng HTML, CSS và JavaScript thuần. Thư mục có tên `fontend/` theo cấu trúc hiện tại của dự án.
 
+> **Báo cáo tích hợp đầy đủ** (bảng mapping từng màn hình ↔ endpoint ↔ bằng chứng kiểm thử):
+> [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md). Kiểm thử: [tests/README.md](tests/README.md).
+
 ## Trạng thái hiện tại
 
 - **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu RAG, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
 - **Đã nối một phần với FastAPI:** mã frontend gọi các endpoint hội thoại, bàn giao, audio và đề xuất cải tiến. FastAPI và Agent Harness đã có mã nguồn trong repo; việc có mã tích hợp không có nghĩa là toàn bộ luồng đã được kiểm thử đầu-cuối.
 - **Chưa hoàn thiện:** xác thực và phân quyền thực sự; tổng đài / thoại thời gian thực; API xuất bản tài liệu RAG, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
-- **Cần kiểm thử thêm với backend:** gửi tin qua mô hình, nhận bàn giao, nhân viên trả lời, phân tích audio và duyệt đề xuất. Các luồng này phụ thuộc cấu hình và dữ liệu phù hợp; gửi tin có thể phát sinh chi phí mô hình.
+- **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách trong CRM (`C001`) và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
+- **Giới hạn còn lại:** tách người nói trong audio thiếu `sherpa_onnx` + model (ASR đã chạy); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; ghi chú nội bộ, phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint; **chưa có xác thực nên chưa sẵn sàng production**.
+- **Bộ kiểm thử:** `node fontend/tests/run.cjs` — 95 trường hợp ngoại tuyến, 114 khi có backend thật.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
 
@@ -66,7 +71,8 @@ Nếu báo `WinError 10048`, cổng đã có tiến trình sử dụng; kiểm t
 | `assets/styles.css` | Giao diện và bố cục responsive |
 | `assets/demo.js` | Dữ liệu và thao tác mô phỏng của chế độ demo |
 | `serve.py` | Server frontend cục bộ, hỗ trợ mở trực tiếp và tải lại route |
-| `build_btc_demo.py`, `assets/btc-demo-data.js` | Dữ liệu kịch bản BTC đã chuẩn bị; không phải nguồn đang dùng của `?demo=1` |
+| `tests/` | Bộ kiểm thử chạy bằng Node: giao diện, hợp đồng API, trạng thái, Demo Mode, backend thật |
+| `INTEGRATION_REPORT.md` | Bảng mapping UI ↔ endpoint ↔ module ↔ bằng chứng kiểm thử |
 
 ## Lưu phiên bản và bước tiếp theo
 

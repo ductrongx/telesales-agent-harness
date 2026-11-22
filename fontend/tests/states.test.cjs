@@ -1,0 +1,139 @@
+/* Kiểm thử trạng thái: loading, rỗng, lỗi, timeout, mất kết nối,
+   SSE/polling, chống gửi trùng, xung đột nhận handoff, điều hướng và responsive. */
+const { createApp, suite, sleep } = require('./harness.cjs');
+const { makeServer, CONV, conversation } = require('./fixtures.cjs');
+
+const empty = () => async (url, init, parsed) => {
+  const u = new URL(url), json = (d, s = 200) => ({ ok: s < 400, status: s, json: async () => d });
+  if (u.pathname === '/conversations') return json({ conversations: [] });
+  if (u.pathname === '/staff/handoffs') return json({ handoffs: [] });
+  return json({ error: { code: 'not_found', message: 'x' } }, 404);
+};
+const erroring = (code, status) => async () => ({ ok: false, status, json: async () => ({ error: { code, message: code } }) });
+
+module.exports = async function run() {
+  const s = suite('Trạng thái & đồng bộ');
+
+  /* 1 · Chưa cấu hình API */
+  const blank = createApp({ fetchImpl: makeServer(), settings: { apiBase: '' } });
+  await sleep(120);
+  s.check('chưa cấu hình API · trạng thái rỗng, không dữ liệu giả', blank, ['Chưa kết nối dữ liệu'], ['Nguyễn A']);
+  s.assert('không gọi mạng khi thiếu địa chỉ API', blank.calls.length === 0);
+  blank.restore();
+
+  /* 2 · Danh sách rỗng */
+  const none = createApp({ fetchImpl: empty() });
+  await sleep(150);
+  s.check('danh sách rỗng · không thay bằng dữ liệu minh họa', none, ['Chưa có hội thoại']);
+  none.nav('/workspace/queue'); await sleep(150);
+  s.check('hàng đợi rỗng', none, ['Chưa có yêu cầu nào']);
+  none.restore();
+
+  /* 3 · Lỗi máy chủ có mã riêng */
+  const broken = createApp({ fetchImpl: erroring('chat_not_configured', 503) });
+  await sleep(150);
+  s.check('503 chat_not_configured · thông điệp riêng', broken, ['Máy chủ chưa cấu hình dịch vụ hội thoại']);
+  broken.restore();
+
+  /* 4 · Mất kết nối giữa chừng: giữ dữ liệu cũ và báo rõ */
+  const flaky = createApp({ fetchImpl: makeServer() });
+  await sleep(150);
+  flaky.setOffline(true);
+  flaky.click({ action: 'refresh' }); await sleep(200);
+  s.check('mất kết nối · báo lỗi, không trắng trang', flaky, ['Không thể tải hội thoại']);
+  flaky.setOffline(false);
+  flaky.click({ action: 'refresh' }); await sleep(250);
+  s.check('kết nối lại · dữ liệu trở lại', flaky, ['phiên đã tải']);
+  flaky.restore();
+
+  /* 5 · Chống gửi trùng: receipt processing giữ nguyên client_message_id */
+  const dedupe = createApp({ fetchImpl: makeServer() });
+  await sleep(150);
+  dedupe.nav('/chat'); await sleep(150);
+  dedupe.click({ appAction: 'cx-open' }); await sleep(250);
+  dedupe.setField('#cx-input', 'Tin nhắn thử');
+  dedupe.click({ appAction: 'cx-send' }); await sleep(250);
+  const first = dedupe.callsMatching('/messages$').filter(c => c.method === 'POST');
+  s.assert('mỗi lần gửi sinh một client_message_id', new Set(first.map(c => c.body.client_message_id)).size === first.length);
+  dedupe.restore();
+
+  /* 6 · Retry dùng lại đúng client_message_id */
+  const pending = createApp({ fetchImpl: async (url, init, parsed) => {
+    const u = new URL(url), json = (d, st = 200) => ({ ok: st < 400, status: st, json: async () => d });
+    if (u.pathname === '/conversations' && parsed.method === 'POST') return json({ conversation: conversation({ id: 'cx-1', owner_type: 'agent', handoff_status: 'none', handoff_id: null, last_message: null }) }, 201);
+    if (/\/messages$/.test(u.pathname) && parsed.method === 'POST') return json({ message: { id: 'm1', sequence: 1, sender_type: 'customer', content: parsed.body.content, created_at: '2026-11-22T03:00:00Z' }, agent_message: null, status: 'processing', error: null }, 202);
+    if (/\/messages$/.test(u.pathname)) return json({ messages: [] });
+    if (/^\/conversations\/[^/]+$/.test(u.pathname)) return json(conversation({ id: 'cx-1', owner_type: 'agent' }));
+    if (u.pathname === '/conversations') return json({ conversations: [] });
+    if (u.pathname === '/staff/handoffs') return json({ handoffs: [] });
+    return json({ error: { code: 'not_found', message: 'x' } }, 404);
+  } });
+  await sleep(120);
+  pending.nav('/chat'); await sleep(150);
+  pending.click({ appAction: 'cx-open' }); await sleep(250);
+  pending.setField('#cx-input', 'Chờ phản hồi');
+  pending.click({ appAction: 'cx-send' }); await sleep(250);
+  s.check('receipt processing · khoá ô soạn và mời kiểm tra lại', pending, ['Đang gửi và chờ phản hồi', 'Kiểm tra lại']);
+  pending.click({ appAction: 'cx-retry' }); await sleep(250);
+  const ids = pending.callsMatching('/messages$').filter(c => c.method === 'POST').map(c => c.body.client_message_id);
+  s.assert('kiểm tra lại gửi đúng mã cũ, không tạo tin trùng', ids.length === 2 && ids[0] === ids[1]);
+  pending.setField('#cx-input', 'Gửi chen khi đang chờ');
+  pending.click({ appAction: 'cx-send' }); await sleep(200);
+  const after = pending.callsMatching('/messages$').filter(c => c.method === 'POST');
+  s.assert('đang chờ phản hồi thì chặn gửi tin mới', after.length === ids.length);
+  pending.restore();
+
+  /* 7 · Xung đột nhận handoff (409) */
+  const taken = createApp({ fetchImpl: async (url, init, parsed) => {
+    const u = new URL(url), json = (d, st = 200) => ({ ok: st < 400, status: st, json: async () => d });
+    if (/\/accept$/.test(u.pathname)) return json({ error: { code: 'handoff_already_assigned', message: 'x' } }, 409);
+    return makeServer()(url, init, parsed);
+  } });
+  await sleep(150);
+  taken.click({ conversation: CONV.id }); await sleep(200);
+  taken.click({ appAction: 'accept', handoff: 'h-1', cid: CONV.id }); await sleep(250);
+  s.assert('409 không làm đổi trạng thái tại chỗ', !taken.html().includes('Nhân viên xử lý') || taken.html().includes('Chờ tiếp nhận'));
+  s.assert('vẫn ở lại màn hội thoại sau 409', taken.html().includes('Ngữ cảnh khách hàng'));
+  taken.restore();
+
+  /* 8 · Nhân viên chưa được phân công thì không gửi được */
+  const notMine = createApp({ fetchImpl: makeServer(), settings: { staffId: 'sale-09' } });
+  await sleep(150);
+  notMine.click({ conversation: 'c-mine' }); await sleep(200);
+  s.check('phiên của người khác · chỉ xem', notMine, ['phụ trách']);
+  s.assert('không gọi API gửi tin khi chưa được phân công',
+    (notMine.click({ appAction: 'staff-send' }), !notMine.called('POST', '/staff/conversations/.*/messages')));
+  notMine.restore();
+
+  /* 9 · SSE và polling */
+  const live = createApp({ fetchImpl: makeServer() });
+  await sleep(150);
+  live.click({ conversation: CONV.id }); await sleep(200);
+  const before = live.callsMatching('/messages\\?').length;
+  live.emitSse('message.created'); await sleep(250);
+  s.assert('sự kiện SSE kích hoạt tải lại hội thoại', live.callsMatching('/messages\\?').length > before);
+  s.assert('chỉ mở một kết nối SSE cho mỗi phiên', live.sse.filter(x => !x.closed).length <= 1);
+  live.restore();
+
+  /* 10 · Điều hướng và deep-link */
+  const routed = createApp({ fetchImpl: makeServer(), pathname: '/workspace/playground' });
+  await sleep(150);
+  s.check('deep-link /workspace/playground', routed, ['Playground', 'Inspector']);
+  routed.nav('/workspace/settings'); await sleep(120);
+  s.assert('điều hướng cập nhật URL', routed.path() === '/workspace/settings');
+  routed.restore();
+  const deep = createApp({ fetchImpl: makeServer(), pathname: '/chat/' + CONV.id });
+  await sleep(250);
+  s.check('deep-link /chat/:id mở đúng phiên', deep, ['Trợ lý AI']);
+  s.assert('không hiện công cụ nội bộ ở trang khách', !deep.html().includes('Playground') && !deep.html().includes('Handoff Brief'));
+  deep.restore();
+
+  /* 11 · Responsive: bố cục hẹp vẫn render đủ */
+  const mobile = createApp({ fetchImpl: makeServer(), innerWidth: 420 });
+  await sleep(150);
+  s.check('màn hình hẹp vẫn dựng được giao diện', mobile, ['Danh sách hội thoại']);
+  s.assert('có nút mở menu cho màn hình hẹp', mobile.html().includes('data-action="menu"'));
+  mobile.restore();
+
+  return s.report();
+};

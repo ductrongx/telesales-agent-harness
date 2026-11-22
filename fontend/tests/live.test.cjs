@@ -1,0 +1,100 @@
+/* Kiểm thử với FastAPI thật. Chỉ chạy khi có biến môi trường:
+     SUDO_API_BASE=http://127.0.0.1:8096 node fontend/tests/run.cjs
+   Các bước ghi dữ liệu đều nằm trong database kiểm thử riêng; không gọi mô hình
+   (không gửi tin của khách) nên không phát sinh chi phí LLM.
+   Tuỳ chọn: SUDO_TEST_HANDOFF=<handoff_id> để kiểm thử nhận phiên và trả lời. */
+const { createApp, suite, sleep } = require('./harness.cjs');
+
+const BASE = process.env.SUDO_API_BASE;
+const realFetch = globalThis.fetch;
+
+module.exports = async function run() {
+  const s = suite('Backend thật');
+  if (!BASE) { console.log('  (bỏ qua: chưa đặt SUDO_API_BASE)'); return { total: 0, failed: 0 }; }
+
+  const app = createApp({
+    settings: { apiBase: BASE, staffId: process.env.SUDO_TEST_STAFF || 'sale-01' },
+    fetchImpl: (url, init) => realFetch(url, init)
+  });
+  await sleep(1200);
+
+  s.check('tải danh sách hội thoại từ máy chủ', app, ['Danh sách hội thoại']);
+  s.assert('GET /conversations trả 200', app.called('GET', '/conversations\\?'));
+
+  /* Tạo phiên thật ở trang khách rồi mở lại trong workspace */
+  app.nav('/chat'); await sleep(400);
+  app.click({ appAction: 'cx-open' }); await sleep(1500);
+  s.check('tạo phiên thật từ /chat', app, ['Trợ lý AI']);
+  const created = app.path().startsWith('/chat/') ? app.path().slice(6) : null;
+  s.assert('URL chuyển sang /chat/<uuid>', !!created);
+
+  app.nav('/workspace'); await sleep(1500);
+  if (created) {
+    app.click({ conversation: created }); await sleep(1500);
+    s.check('mở phiên thật kèm staff_context', app, ['Ngữ cảnh khách hàng']);
+    s.assert('gọi GET staff_context', app.called('GET', '/staff/conversations/.*/context'));
+    app.click({ contextTab: 'profile' }); await sleep(600);
+    s.check('hồ sơ · khách chưa xác minh', app, ['Chưa xác minh được khách']);
+    app.click({ contextTab: 'handoff' }); await sleep(400);
+    s.check('bàn giao · chưa có yêu cầu', app, ['Chưa có yêu cầu bàn giao']);
+  }
+
+  /* Hàng đợi + nhận phiên nếu được cung cấp handoff kiểm thử */
+  app.nav('/workspace/queue'); await sleep(1200);
+  s.check('trang hàng đợi hoạt động', app, ['Hàng đợi bàn giao']);
+  const hid = process.env.SUDO_TEST_HANDOFF, hcid = process.env.SUDO_TEST_HANDOFF_CONV;
+  if (hid && hcid) {
+    app.click({ appAction: 'handoff-detail', handoff: hid }); await sleep(900);
+    s.assert('GET chi tiết handoff', app.called('GET', '/staff/handoffs/' + hid + '$'));
+    app.click({ appAction: 'accept', handoff: hid, cid: hcid }); await sleep(2500);
+    s.assert('POST accept trả về và phiên chuyển cho nhân viên', app.html().includes('Nhân viên xử lý'));
+    app.setField('#staff-input', 'Kiểm thử tự động: nhân viên phản hồi.');
+    app.click({ appAction: 'staff-send' }); await sleep(2500);
+    s.check('tin nhân viên vào hội thoại', app, ['Kiểm thử tự động']);
+    app.change({ appChange: 'close-confirm', __checked: true }); await sleep(200);
+    app.click({ appAction: 'close-conv' }); await sleep(2000);
+    s.check('kết thúc phiên', app, ['Đã kết thúc']);
+  } else {
+    console.log('  (bỏ qua nhận phiên: chưa đặt SUDO_TEST_HANDOFF / SUDO_TEST_HANDOFF_CONV)');
+  }
+
+  /* C.5 */
+  app.nav('/workspace/learning'); await sleep(400);
+  app.click({ v10Action: 'c5-load' }); await sleep(1500);
+  const configured = !app.html().includes('chưa cấu hình kho đề xuất');
+  if (configured) {
+    s.check('danh sách đề xuất từ máy chủ', app, ['Người duyệt mặc định']);
+    const pid = process.env.SUDO_TEST_PROPOSAL;
+    if (pid) {
+      app.click({ appAction: 'c5-select', pid }); await sleep(1200);
+      s.assert('GET chi tiết đề xuất', app.called('GET', '/improvement/proposals/' + pid));
+      s.check('chi tiết đề xuất hiển thị nội dung draft', app, ['Mẫu phản hồi của trợ lý']);
+    }
+  } else {
+    s.check('kho đề xuất chưa cấu hình · thông điệp riêng', app, ['chưa cấu hình kho đề xuất']);
+  }
+
+  /* Audio: gửi một tệp thật qua đúng multipart của UI (tuỳ chọn) */
+  if (process.env.SUDO_TEST_AUDIO) {
+    const fs = require('fs');
+    const { Blob: NodeBlob } = require('node:buffer');
+    const buf = fs.readFileSync(process.env.SUDO_TEST_AUDIO);
+    const blob = new NodeBlob([buf], { type: 'audio/wav' });
+    blob.name = 'call.wav';
+    app.useRealFormData();
+    app.nav('/workspace/recordings'); await sleep(400);
+    app.input({ __id: 'audio-upload', __files: [blob] }); await sleep(200);
+    app.click({ appAction: 'audio-run' }); await sleep(8000);
+    s.assert('gửi tệp tới /audio/recordings', app.called('POST', '/audio/recordings'));
+    const html = app.html();
+    const ok = html.includes('Tổng thời gian') || html.includes('Không nhận ra lời nói') || html.includes('Máy chủ chưa sẵn sàng');
+    s.assert('máy chủ phản hồi đúng hợp đồng audio (kết quả hoặc mã lỗi đã map)', ok);
+  }
+
+  app.nav('/workspace/settings'); await sleep(400);
+  s.check('cài đặt hiển thị trạng thái kết nối', app, ['Đã kết nối']);
+
+  s.collectErrors(app);
+  app.restore();
+  return s.report();
+};
