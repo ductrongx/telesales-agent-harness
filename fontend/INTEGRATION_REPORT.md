@@ -5,6 +5,17 @@ cổng tạm `8095` với database kiểm thử riêng (`chat`, `memory`, `impro
 gọi **3 lượt** bằng cấu hình `fast` (DeepSeek, fallback `gpt-4.1-mini`) để kiểm chứng luồng Agent.
 Không thao tác trên dữ liệu vận hành, không thêm endpoint hay module backend nào.
 
+## 0. Phạm vi đợt nghiệm thu
+
+Tiêu chí nghiệm thu là luồng **UI → FastAPI → LangGraph → Memory / CRM / MCP → Response → UI**,
+kèm Handoff, Audio và C.5 trong phần backend đã hỗ trợ.
+
+Authentication/Authorization **không thuộc phạm vi đợt này** (chốt 2026-11-22): không đăng
+nhập/đăng xuất, không tài khoản và vai trò, không JWT/OAuth/RBAC, không thêm API, bảng database
+hay middleware xác thực. `staff_id` giữ nguyên vai trò định danh nghiệp vụ và backend vẫn kiểm
+`assigned_staff_id` để hai nhân viên không cùng tiếp nhận một phiên. Vì `staff_id` không phải
+bằng chứng danh tính, hệ thống nên chạy trong môi trường phát triển hoặc mạng nội bộ đáng tin cậy.
+
 ## 1. Ba mức xác minh
 
 | Mức | Ý nghĩa |
@@ -118,7 +129,7 @@ mọi độ sâu route; bản mở bằng `file://` vẫn dùng đường dẫn 
 | Tạo / kích hoạt / rollback release C.5 | BACKEND_NOT_EXPOSED | Chỉ có CLI; DB chặn sửa release |
 | Telephony, nghe trực tiếp, chuyển cuộc gọi | NOT_SUPPORTED | Repo không có module thoại |
 | Catalog / đơn hàng qua HTTP, sửa CRM | NOT_SUPPORTED | Commerce MCP không kiểm quyền sở hữu phía máy chủ |
-| Xác thực, phân quyền | NOT_SUPPORTED | `staff_id` tự khai ⇒ **chưa sẵn sàng production**, cần proxy TLS + đăng nhập + giới hạn tần suất |
+| Đăng nhập, tài khoản, phân quyền | Ngoài phạm vi (chốt 2026-11-22) | Không làm trong đợt này: không JWT/OAuth/RBAC, không thêm API hay middleware xác thực. `staff_id` chỉ là định danh nghiệp vụ, không phải bằng chứng danh tính ⇒ chạy trong môi trường phát triển hoặc mạng nội bộ đáng tin cậy |
 | `conversation.recovery_required` | API integration | Đã đăng ký sự kiện, chưa dựng được tình huống restart để kiểm chứng |
 
 ## 5b. Bật tách người nói (diarization)

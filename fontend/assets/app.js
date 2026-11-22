@@ -652,7 +652,7 @@ function renderSettings(){
           <small>${apiBaseIsSameOrigin()?'Đang dùng cùng origin: <b>'+esc(apiBaseUrl())+'</b> — trang này do chính FastAPI phục vụ, không cần nhập gì.':'Backend FastAPI của hệ thống. Khác origin thì máy chủ phải bật API_CORS_ORIGINS.'}</small></div>
         <div class="field"><label for="staff-id">Mã nhân viên</label>
           <input class="input" id="staff-id" value="${esc(settings.staffId||'')}" placeholder="vd: sale-01" spellcheck="false" />
-          <small><b>Không phải đăng nhập.</b> Máy chủ chưa có xác thực; mã này chỉ dùng để nhận phiên và gửi tin, không được chứa khoảng trắng.</small></div>
+          <small><b>Không phải đăng nhập.</b> Hệ thống không có lớp xác thực; mã này là định danh nghiệp vụ để nhận phiên và gửi tin, không được chứa khoảng trắng.</small></div>
         <div class="hstack"><button class="btn btn-primary" data-action="save-api">${ic('check')} Lưu & kết nối</button>
           <button class="btn" data-action="refresh">${ic('reset')} Tải dữ liệu</button></div>
         <div class="ops-status-row"><span>Trạng thái</span><b>${source.status==='connected'?'Đã kết nối · '+esc(source.lastChecked||''):source.status==='error'?'Lỗi: '+esc(source.lastError||''):'Chưa kết nối'}</b></div>
@@ -1293,7 +1293,7 @@ const PG_PIPELINE=[
 ];
 const PG_LAYERS=[
   ['Giao diện','Trang này · CLI · bộ đánh giá offline','layout'],
-  ['HTTP','api/ · 4 router · SafetyMiddleware · 1 worker · chưa có xác thực','shield'],
+  ['HTTP','api/ · 4 router · SafetyMiddleware · 1 worker · không có lớp xác thực','shield'],
   ['Vận hành','chat/ — chỉ FastAPI dùng; coordinator giữ owner_type','inbox'],
   ['Agent','AgentRuntime + LangGraph 11 node + 4 guardrail','route'],
   ['Năng lực','memory · rag · tools · skills · catalog · llm · improvement','panel'],
