@@ -1630,8 +1630,8 @@ input::placeholder { color: var(--faint); }
 .chat-messages,.msg-row,.msg-row .bubble-label,.bubble{text-align:left}
 /* Bong bóng rộng theo nội dung và dừng ở 68% chiều ngang khung chat (85% trên màn hẹp),
    giống Zalo/Messenger; tin dài xuống dòng sớm thay vì kéo hết chiều ngang. */
-.msg-row .bubble{width:fit-content;max-width:68%}
-@media(max-width:760px){.msg-row .bubble{max-width:85%}}
+.msg-row .bubble{width:fit-content;max-width:min(58%,440px)}
+@media(max-width:760px){.msg-row .bubble{max-width:min(85%,440px)}}
 .bubble.system{background:var(--surface-2,#f7f9fc);border:1px dashed var(--edge,#e5e9f1);color:var(--muted,#77839a);font-style:italic;border-radius:10px}
 .chat-messages{display:flex;flex-direction:column}
 .customer-card .chat-messages{min-height:320px}
