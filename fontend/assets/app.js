@@ -60,12 +60,26 @@ const settings={theme:'light',density:'standard',corners:'medium',apiBase:'',sta
 const demoMode=new URLSearchParams(location.search).get('demo')==='1';
 document.body.dataset.demo=demoMode?'true':'false';
 if(demoMode)settings.staffId='reviewer';
-const pg={message:'',channel:'chat',identity:'unresolved',memory:true,handoff:true,goal:'consultation',context:'{}',tab:'result',inspectorTab:'json',last:null,history:[],mode:'preview',busy:false,callDate:new Date().toISOString().slice(0,10),identifier:'',allowWrites:false};
+const pg={message:'',channel:'hotline',identity:'unresolved',memory:true,handoff:true,goal:'consultation',context:'{}',tab:'result',inspectorTab:'json',last:null,history:[],mode:'preview',busy:false,callDate:new Date().toISOString().slice(0,10),identifier:'',allowWrites:false};
 const source={status:'idle',conversations:[],handoffs:[],lastError:null,lastChecked:null,
   hasMore:false,loadingMore:false,queueStatus:'queued',queueLoading:false,queueError:null,handoffDetail:null};
 let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',settingsDirty=false;
 /* Nhóm khách đã xác minh đang thu gọn; mặc định mở để không giấu phiên nào. */
 const collapsedGroups=new Set();
+/* Read markers are local to this browser, API and staff identity. */
+function readMarkerKey(){return 'sudo.inbox.read.v1:'+JSON.stringify([demoMode?'demo':apiBaseUrl(),settings.staffId||''])}
+function readMarkers(){const data=safelyGet(readMarkerKey(),{});return data&&typeof data==='object'&&!Array.isArray(data)?data:{}}
+function conversationUnread(c){
+  const m=c&&c.last_message;if(!m||!m.id)return false;
+  const seen=readMarkers()[c.id];if(!seen)return true;
+  if(Number.isFinite(m.sequence)&&Number.isFinite(seen.sequence))return m.sequence>seen.sequence;
+  return m.id!==seen.id;
+}
+function markConversationRead(id,messages){
+  const last=messages.filter(m=>m.id&&!m.pending).slice(-1)[0];if(!last)return;
+  const markers=readMarkers();markers[id]={id:last.id,sequence:last.sequence};
+  try{localStorage.setItem(readMarkerKey(),JSON.stringify(markers))}catch{}
+}
 /* ═══════════════ TẦNG DỮ LIỆU · nối thẳng FastAPI của dự án ═══════════════
    Hợp đồng lấy từ mã nguồn:
      api/chat.py           · /conversations, /staff/*          (13 trường public)
@@ -143,9 +157,10 @@ async function api(path,opts){
   return {ok:false,status:res.status,code,data,message:errText(code,res.status)};
 }
 const newClientId=()=>'cm-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
-const CHANNELS=[{id:'web_chat',label:'Web chat'},{id:'chat_fanpage',label:'Facebook'},{id:'zalo_oa',label:'Zalo OA'},{id:'hotline',label:'Hotline'}];
+const CHANNELS=[{id:'chat_fanpage',label:'Facebook'},{id:'zalo_oa',label:'Zalo OA'},{id:'hotline',label:'Hotline'}];
 const chLabel=id=>{const c=CHANNELS.find(x=>x.id===id);return c?c.label:(id||'—')};
-const IDENT_FIELD={web_chat:{key:'phone',label:'Số điện thoại (tuỳ chọn)'},hotline:{key:'phone',label:'Số điện thoại (tuỳ chọn)'},
+const chIcon=id=>({hotline:'phone',web_chat:'message',chat_fanpage:'users',zalo_oa:'message'}[id]||'message');
+const IDENT_FIELD={hotline:{key:'phone',label:'Số điện thoại (tuỳ chọn)'},
   zalo_oa:{key:'zalo_id',label:'Số điện thoại hoặc Zalo ID (tuỳ chọn)'},chat_fanpage:{key:'fb_id',label:'Facebook ID (tuỳ chọn)'}};
 const todayISO=()=>new Date().toISOString().slice(0,10);
 /* IdentifiersInput của backend nhận phone | zalo_id | fb_id. Người dùng thường nhập số điện thoại
@@ -155,7 +170,7 @@ function identifierPayload(channel,raw){
   if(!value)return {};
   const digits=value.replace(/[\s.()-]/g,'');
   if(/^(0|\+84)\d{8,10}$/.test(digits))return {phone:digits.replace(/^\+84/,'0')};
-  const key=(IDENT_FIELD[channel]||IDENT_FIELD.web_chat).key;
+  const key=(IDENT_FIELD[channel]||IDENT_FIELD.hotline).key;
   return {[key]:value};
 }
 const hhmm=v=>{const d=v?new Date(v):null;return d&&!isNaN(d)?d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''};
@@ -183,9 +198,12 @@ function convBadge(c){
 }
 /* Chi tiết một phiên: hội thoại + staff_context, tải theo yêu cầu */
 const conv={id:null,data:null,messages:[],context:null,loading:false,error:null,sending:false,draft:'',closeConfirm:false};
-const audio={file:null,running:false,error:null,result:null,tab:'transcript',channel:'hotline',date:todayISO(),recId:''};
+const audio={file:null,running:false,error:null,result:null,tab:'transcript',channel:'hotline',date:todayISO(),recId:'',
+  /* phase: idle | uploading | processing | done | failed. progress chỉ có nghĩa ở phase uploading,
+     đo từ sự kiện upload thật của XMLHttpRequest, không bao giờ tự tăng theo thời gian. */
+  phase:'idle',progress:0,fileName:''};
 const cx={convId:null,data:null,messages:[],draft:'',pending:null,loading:false,error:null,starting:false,
-  channel:'web_chat',identifier:'',callDate:todayISO()};
+  channel:'hotline',identifier:'',callDate:todayISO()};
 let stream=null,poll=null,cxRouteKey=null;
 const SSE_EVENTS=['message.created','message.processed','conversation.closed','conversation.recovery_required',
   'handoff.queued','handoff.accepted','handoff.unknown','handoff.failed','handoff.submitting'];
@@ -273,6 +291,7 @@ async function reloadConversation(id,fresh){
   if(m.rows.length)conv.messages=fresh?m.rows:mergeMessages(conv.messages,m.rows);
   else if(fresh&&m.ok)conv.messages=[];
   if(ctx.ok)conv.context=ctx.data;
+  if(m.ok&&conv.id===id)markConversationRead(id,conv.messages);
   renderConversation();
 }
 async function acceptHandoff(handoffId,conversationId){
@@ -304,18 +323,58 @@ async function closeConversation(){
   await reloadConversation(conv.data.id,false);
   refreshData(true);
 }
+/* fetch() không báo tiến độ upload, nên dùng XMLHttpRequest để lấy số byte đã gửi thật.
+   Không có XHR (môi trường kiểm thử cũ) thì lui về api() và bỏ qua phần trăm. */
+function uploadRecording(form,onProgress,onUploadComplete){
+  if(demoMode)return window.SudoDemoApi('/audio/recordings',{method:'POST',form});
+  if(typeof XMLHttpRequest!=='function')return api('/audio/recordings',{method:'POST',form,timeout:200000});
+  const base=apiBaseUrl();
+  if(!/^https?:\/\//i.test(base))return Promise.resolve({ok:false,status:0,code:'no_base',message:ERROR_TEXT.no_base||'Chưa cấu hình địa chỉ API trong Cài đặt.'});
+  return new Promise(resolve=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST',base+'/audio/recordings');
+    xhr.timeout=200000;
+    if(xhr.upload&&xhr.upload.addEventListener){
+      xhr.upload.addEventListener('progress',ev=>{
+        onProgress(ev&&ev.lengthComputable&&ev.total?Math.min(100,Math.floor(ev.loaded/ev.total*100)):null);
+      });
+      xhr.upload.addEventListener('load',onUploadComplete);
+    }
+    xhr.addEventListener('load',()=>{
+      let data=null;try{data=JSON.parse(xhr.responseText||'null')}catch{}
+      if(xhr.status>=200&&xhr.status<300){source.lastChecked=new Date().toLocaleTimeString('vi-VN');return resolve({ok:true,status:xhr.status,data})}
+      const code=(data&&data.error&&data.error.code)||'';
+      resolve({ok:false,status:xhr.status,code,data,message:ERROR_TEXT[code]||data?.error?.message||errText(code,xhr.status)});
+    });
+    xhr.addEventListener('error',()=>resolve({ok:false,status:0,code:'network_error',message:ERROR_TEXT.network_error}));
+    xhr.addEventListener('timeout',()=>resolve({ok:false,status:0,code:'audio_timeout',message:'Hết thời gian chờ máy chủ.'}));
+    xhr.send(form);
+  });
+}
+/* Cập nhật thanh tiến trình tại chỗ: không render lại cả trang nên tiến độ không bị giật/đặt lại. */
+function paintAudioProgress(){
+  const bar=$('#audio-progress-bar'),pct=$('#audio-progress-pct'),track=$('#audio-progress-track');
+  if(audio.progress==null){render();return}
+  if(bar)bar.style.width=audio.progress+'%';
+  if(pct)pct.textContent=audio.progress+'%';
+  if(track){track.classList.remove('is-indeterminate');track.setAttribute('aria-valuenow',String(audio.progress))}
+}
 async function runAudio(){
   if(!audio.file||audio.running)return;
   if(audio.file.size>20*1048576){audio.error='Tệp vượt giới hạn 20 MiB.';render();return}
-  audio.running=true;audio.error=null;audio.result=null;render();
+  audio.running=true;audio.error=null;audio.result=null;
+  audio.phase='uploading';audio.progress=typeof XMLHttpRequest==='function'?0:null;audio.fileName=audio.file.name||'uploaded-audio';render();
   const form=new FormData();
   form.append('file',audio.file,'uploaded-audio');
   form.append('metadata',JSON.stringify({recording_id:(audio.recId||('audio-'+Date.now().toString(36))).replace(/\s+/g,''),
     channel:audio.channel,call_date:audio.date}));
-  const res=await api('/audio/recordings',{method:'POST',form,timeout:200000});
+  const res=await uploadRecording(form,pct=>{
+    if(audio.phase!=='uploading')return;
+    audio.progress=pct;paintAudioProgress();
+  },()=>{if(audio.running&&audio.phase==='uploading'){audio.phase='processing';render()}});
   audio.running=false;
-  if(!res.ok){audio.error=res.message;render();return}
-  audio.result=res.data;audio.tab='transcript';render();
+  if(!res.ok||!res.data){audio.phase='failed';audio.error=res.message||'Máy chủ không trả về kết quả phân tích.';render();return}
+  audio.phase='done';audio.result=res.data;audio.tab='transcript';render();
 }
 /* ── Không gian khách /chat ── */
 const CX_KEY=demoMode?'sudo.customer.demo.session.v1':'sudo.customer.session.v1';
@@ -367,7 +426,7 @@ async function cxSend(){
   const cid=newClientId();
   cx.pending={cid,content:val};cx.draft='';
   cx.messages=cx.messages.concat([{id:'local-'+cid,sequence:9e9,sender_type:'customer',content:val,created_at:new Date().toISOString(),pending:true}]);
-  cxSave();render();
+  cxSave();customerScrollToEnd=true;render();
   const res=await api('/conversations/'+encodeURIComponent(cx.data.id)+'/messages',{method:'POST',body:{client_message_id:cid,content:val}});
   await cxReceipt(res);
 }
@@ -413,8 +472,8 @@ const ROUTES=[
 {path:'/workspace/channels',label:'Kênh tương tác',icon:'channels',title:'Kênh tương tác',sub:'Kênh xuất hiện trong các hội thoại đã tải'},
 {path:'/workspace/contacts',label:'Liên hệ',icon:'users',title:'Liên hệ',sub:'Thông tin liên hệ theo dữ liệu phiên được cho phép'},
 {path:'/workspace/recordings',label:'Audio',icon:'audio',title:'Audio',sub:'Tiếp nhận audio và kết quả phân tích'},
-{path:'/workspace/knowledge/documents',label:'Tài liệu Policy',icon:'file',title:'Tài liệu RAG',sub:'Biên tập tài liệu trước khi phát hành'},
-{path:'/workspace/skills',label:'Project Skills',icon:'code',title:'Project Skills',sub:'Hướng dẫn nghiệp vụ của Agent'},
+{path:'/workspace/knowledge/documents',label:'Tài liệu Policy',icon:'file',title:'Tài liệu Policy',sub:'Biên tập tài liệu trước khi phát hành'},
+{path:'/workspace/skills',label:'Skills',icon:'code',title:'Skills',sub:'Hướng dẫn nghiệp vụ của Agent'},
 {path:'/workspace/learning',label:'Bài học & Cải tiến',icon:'graduation',title:'Bài học & Cải tiến',sub:'Góp ý và đề xuất có kiểm duyệt'},
 {path:'/workspace/settings',label:'Cài đặt & Giao diện',icon:'settings',title:'Cài đặt & Giao diện',sub:'Tùy chỉnh giao diện và kết nối'},
 {path:'/workspace/playground',label:'Playground',icon:'flask',title:'Playground',sub:'Khu thử nghiệm độc lập'}];
@@ -426,7 +485,7 @@ function sidebar(){
  return `<div class="sidebar-overlay ${sidebarOpen?'visible':''}" data-action="close-menu"></div><aside class="sidebar v11-sidebar ${sidebarOpen?'open':''}" aria-label="Điều hướng nhân viên">
  <div class="brand"><div class="logo">${ic('layout',23)}</div><div><strong>SUDO CODE 2026</strong><small>OPERATIONS PLATFORM</small></div></div>
  <div class="v11-side-scroll">${group('KHÁCH HÀNG',ROUTES.slice(0,5))}${group('TRỢ LÝ & TRI THỨC',ROUTES.slice(5,9))}${group('HỆ THỐNG',[ROUTES[9]])}</div>
- <div class="side-bottom"><div class="v11-lab-label">CÔNG CỤ NỘI BỘ</div>${sideLink(ROUTES[10])}<div class="sidebar-user"><div class="side-user-avatar">NV</div><div><b>Nhân viên vận hành</b><small style="display:block">Quyền do backend xác nhận</small></div></div></div></aside>`}
+ <div class="side-bottom"><div class="v11-lab-label">CÔNG CỤ NỘI BỘ</div>${sideLink(ROUTES[10])}</div></aside>`}
 function topbar(){let act=getActive();return `<header class="topbar v11-topbar"><div class="top-left"><button class="iconbtn mobile-menu" aria-label="Mở menu" data-action="menu">${ic('menu')}</button><div><div class="top-title">${esc(act.title)}</div><div class="top-sub">${esc(act.sub)}</div></div></div><div class="v11-search-wrap"><button class="v11-command-trigger" data-v11-action="command" aria-label="Tìm nhanh trang chức năng">${ic('search',16)}<span>Tìm trang, chức năng...</span><kbd>Ctrl K</kbd></button></div><div class="top-actions"><button class="iconbtn v10-header-btn" data-v10-action="header" title="Thu gọn / mở rộng thanh tiêu đề (Alt+Shift+H)">${ic(ops.header==='compact'?'maximize':'minimize',16)}</button><button class="iconbtn v10-header-btn" data-v10-action="fullscreen" title="Chế độ toàn màn hình">${ic('maximize',16)}</button><span class="status-pill ${source.status==='connected'?'connected':''}"><span class="dot"></span>${demoMode?'Dữ liệu mẫu':source.status==='connected'?'Đã kết nối API':source.status==='loading'?'Đang tải dữ liệu...':'Chưa kết nối API'}</span><button class="iconbtn hide-mobile" title="Tải lại dữ liệu" data-action="refresh">${ic('reset')}</button><button class="iconbtn" title="Cài đặt" data-nav="/workspace/settings">${ic('settings')}</button><span class="avatar">NV</span></div></header>`}
 
 function shell(content,wide=false){return `<div class="app">${sidebar()}<div class="main">${topbar()}${demoMode?'<div class="demo-banner">DỮ LIỆU MẪU · Thao tác mô phỏng trong trình duyệt, không kết nối Agent hoặc ghi dữ liệu thật.</div>':''}<main id="main-content" class="body">${content}</main></div></div>`}
@@ -518,12 +577,22 @@ function inboxGroups(rows){
   });
   return groups;
 }
-function convRow(c){
+/* nested = phiên nằm trong khung của một nhóm khách đã xác minh. Nhóm cha đã đại diện cho khách
+   nên dòng con bỏ avatar và tên lặp lại, chỉ còn kênh, nội dung, trạng thái và giờ. */
+function convRow(c,nested){
   const id=c.id,msg=(c.last_message&&c.last_message.content)||'',t=c.last_message?c.last_message.created_at:(c.updated_at||c.created_at);
-  return `<button class="list-row v11-convo-row ${activeConversation===id?'is-selected':''}" data-conversation="${esc(id)}" type="button">
+  const selected=activeConversation===id?'is-selected':'';
+  const unread=conversationUnread(c)?'is-unread':'';
+  const flag=c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':'';
+  if(nested)return `<button class="convo-session ${selected} ${unread}" data-conversation="${esc(id)}" type="button">
+    <span class="convo-session-channel" title="${esc(chLabel(c.channel))}">${ic(chIcon(c.channel),15)}</span>
+    <span class="v11-convo-main"><strong>${esc(chLabel(c.channel))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
+    <span>${convBadge(c)}${flag}</span></span>
+    <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`;
+  return `<button class="list-row v11-convo-row ${selected} ${unread}" data-conversation="${esc(id)}" type="button">
     <span class="v11-convo-avatar">${esc((c.customer_ref||'KH').slice(0,2).toUpperCase())}</span>
     <span class="v11-convo-main"><strong>${esc(convTitle(c))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
-    <span><i>${esc(chLabel(c.channel))}</i>${convBadge(c)}${c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':''}</span></span>
+    <span><i>${esc(chLabel(c.channel))}</i>${convBadge(c)}${flag}</span></span>
     <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`;
 }
 function conversationList(){
@@ -537,13 +606,15 @@ function conversationList(){
    if(g.rows.length===1)return convRow(g.rows[0]);
    const open=!collapsedGroups.has(g.key);
    const latest=g.rows.reduce((a,b)=>((b.updated_at||'')>(a.updated_at||'')?b:a));
-   return `<div class="inbox-group ${open?'is-open':''}">
+   return `<section class="inbox-group ${open?'is-open':''}">
      <button class="inbox-group-head" data-inbox-group="${esc(g.key)}" type="button" aria-expanded="${open}">
        <span class="v11-convo-avatar">${esc(String(g.ref).slice(0,2).toUpperCase())}</span>
        <span class="v11-convo-main"><strong>Khách ${esc(g.ref)}</strong>
-         <small>${g.rows.length} phiên · danh tính đã xác minh</small></span>
-       <span class="v11-convo-time">${esc(hhmm(latest.updated_at||latest.created_at))}${ic('chevron-down',14)}</span></button>
-     ${open?g.rows.map(convRow).join(''):''}</div>`;
+         <small><span class="inbox-group-verified">${ic('check',11)} danh tính đã xác minh</span></small></span>
+       <span class="inbox-group-meta"><span class="tag">${g.rows.length} phiên</span>
+         <span class="inbox-group-chevron">${ic('chevron-down',14)}</span></span></button>
+     <div class="inbox-group-sessions" ${open?'':'hidden'}>${g.rows.map(r=>convRow(r,true)).join('')}</div>
+     <div class="inbox-group-collapsed" ${open?'hidden':''}>Gần nhất ${esc(hhmm(latest.updated_at||latest.created_at))} · ${esc(chLabel(latest.channel))}</div></section>`;
  }).join('');
 }
 function conversationBody(){
@@ -651,7 +722,7 @@ function renderRecordings(){
   <div class="two-cols" style="margin-top:0">
     <div class="panel"><div class="panel-head"><h2>Tải tệp audio</h2>${ic('audio')}</div>
       <div class="panel-body stack">
-        <label class="field"><span class="field-label">Chọn tệp audio</span><input id="audio-upload" class="input" type="file" accept="audio/*" /></label>
+        <label class="field"><span class="field-label">Chọn tệp audio</span><input id="audio-upload" class="input" type="file" accept="audio/*" ${audio.running?'disabled':''} /></label>
         <div id="audio-preview" class="notice">${ic('file')} ${audio.file?esc(audio.file.name)+' · '+(audio.file.size/1048576).toFixed(2)+' MiB':'Chưa chọn tệp.'}</div>
         ${audio.error?inlineNotice(audio.error,'warning'):''}
         <div class="cols2">
@@ -662,11 +733,34 @@ function renderRecordings(){
         <span class="tiny muted">Tối đa 20 MiB. Tên tệp gốc không được gửi đi (luôn là uploaded-audio). Quá trình chạy trên máy chủ, có thể mất tới 2 phút.</span></div></div>
     <div class="panel"><div class="panel-head"><h2>Kết quả xử lý</h2>
       <span class="tag ${r?'green':'grey'}">${r?'Đã có kết quả':'Chưa có dữ liệu'}</span></div>
-      ${audio.running?empty('reset','Đang xử lý','Máy chủ đang nhận dạng và trích xuất.')
+      ${audio.running?`<div class="panel-body stack">${empty('reset',audio.phase==='uploading'?'Đang tải lên':'Đang xử lý',
+            audio.phase==='uploading'?'Giao diện đang gửi tệp lên máy chủ.':'Máy chủ đang nhận dạng và trích xuất.')}</div>`
         :audio.error?`<div class="panel-body stack">${inlineNotice(audio.error,'warning')}
-          <span class="tiny muted">Máy chủ đã nhận tệp nhưng không tạo được bản phân tích. Giao diện không tự sinh transcript thay thế.</span></div>`
+          <span class="tiny muted">Kiểm tra lỗi và thử gửi lại khi phù hợp.</span></div>`
         :!r?empty('audio','Không có bản phân tích','Kết quả hiển thị khi máy chủ hoàn tất; giao diện không tự sinh transcript.')
-        :audioResult(r)}</div></div>`;
+        :audioResult(r)}
+      ${audioProgress()}</div></div>`;
+}
+/* Thanh tiến trình nằm trong panel Kết quả xử lý. Phần trăm chỉ hiện ở giai đoạn upload vì đó là
+   con số đo được thật; giai đoạn máy chủ xử lý dùng thanh không xác định vì backend không báo tiến
+   độ (POST /audio/recordings trả kết quả một lần, không có job status). */
+const AUDIO_PHASE={uploading:'Đang tải tệp lên máy chủ',processing:'Đang xử lý audio…',
+  done:'Hoàn tất',failed:'Thất bại'};
+function audioProgress(){
+  if(audio.phase==='idle')return '';
+  const uploading=audio.phase==='uploading',processing=audio.phase==='processing',unknown=uploading&&audio.progress==null;
+  const tone=audio.phase==='failed'?'is-failed':audio.phase==='done'?'is-done':'';
+  return `<div class="audio-progress ${tone}">
+    <div class="audio-progress-top">
+      <span class="audio-progress-label">${esc(AUDIO_PHASE[audio.phase]||'')}</span>
+      <span class="audio-progress-pct" id="audio-progress-pct">${uploading?(unknown?'—':audio.progress+'%'):processing?'—':audio.phase==='done'?'100%':''}</span></div>
+    <div id="audio-progress-track" class="audio-progress-track ${processing||unknown?'is-indeterminate':''}" role="progressbar" aria-label="${esc(AUDIO_PHASE[audio.phase]||'')}"
+      aria-valuemin="0" aria-valuemax="100" ${uploading&&!unknown?'aria-valuenow="'+audio.progress+'"':''}>
+      <div class="audio-progress-bar" id="audio-progress-bar" style="width:${uploading?(audio.progress??0):audio.phase==='idle'?0:100}%"></div></div>
+    <div class="audio-progress-foot"><span>${esc(audio.fileName||'')}</span>
+      <span>${uploading?'Tải lên xong 100% chưa có nghĩa là đã phân tích xong'
+        :processing?'Máy chủ đang nhận dạng và tách người nói; thời gian tuỳ độ dài bản ghi'
+        :audio.phase==='failed'?'Có thể chọn lại tệp và gửi lại':'Kết quả bên dưới do máy chủ trả về'}</span></div></div>`;
 }
 function v11DateValue(v){if(!v)return null;const d=new Date(v);return Number.isFinite(d.getTime())?d:null}
 function v11ChannelOf(c){return typeof c.channel==='string'?c.channel.trim():''}
@@ -749,7 +843,7 @@ function renderPlayground(){
   const status=!r?'<span class="tag grey">Chưa chạy</span>'
     :r.valid?`<span class="tag ${r.kind==='live'?'green':''}">${r.kind==='live'?'Chạy thật':'Xem trước'}</span>`
     :'<span class="tag amber">Cần sửa đầu vào</span>';
-  const field=IDENT_FIELD[pg.channel]||IDENT_FIELD.web_chat;
+  const field=IDENT_FIELD[pg.channel]||IDENT_FIELD.hotline;
   return `<div class="page-head"><div><div class="eyebrow">INTERNAL WORKBENCH / ISOLATED</div>
     <h1>Playground <span class="tag amber" style="vertical-align:middle;margin-left:6px">Khu thử nghiệm</span></h1>
     <div class="desc">Dựng một lượt hội thoại giả định và xem nó đi qua những chặng nào của hệ thống. Mặc định không gọi mô hình và không ghi dữ liệu.</div></div>
@@ -981,7 +1075,7 @@ function renderCustomer(){
     :c.status==='closed'?inlineNotice('Cuộc trò chuyện đã kết thúc. Nội dung vẫn được lưu để bạn xem lại.')
     :c.owner_type==='queue'?inlineNotice('Yêu cầu của bạn đang chờ nhân viên tiếp nhận. Bạn vẫn có thể nhắn thêm.','warning')
     :c.owner_type==='staff'?inlineNotice('Nhân viên đã tiếp nhận và đang hỗ trợ bạn trong chính cuộc trò chuyện này.'):'';
-  return `<div class="customer-shell"><section class="customer-card">
+  return `<div class="customer-shell is-chat"><section class="customer-card">
     <header class="customer-top"><div class="customer-logo"><span class="logo" style="height:37px;width:37px;color:#fff">${ic('message',21)}</span>
       <div><strong>${esc(who)}</strong><small>${c.status==='closed'?'Đã kết thúc':'Đang hỗ trợ bạn'}</small></div></div>
       <div class="hstack">${c.status==='active'?`<button class="btn btn-sm" data-app-action="cx-close">${ic('check',14)} Kết thúc</button>`:''}
@@ -1004,10 +1098,112 @@ const ops={
   skill:{title:'SKILL.md',content:'',file:'',version:'Nháp cục bộ',savedAt:null},
   preview:'source',skillPreview:'source',
   learningTab:'proposals',
-  c5:{status:null,proposals:null,loading:false,error:null,lastChecked:null,filter:'pending',selected:null,detail:null,reviewer:'',reason:''}
+  c5:{status:null,proposals:null,loading:false,error:null,lastChecked:null,filter:'pending',selected:null,detail:null,reviewer:'',reason:''},
+  /* Tài liệu policy gốc và chỉ mục RAG: CHỈ ĐỌC từ backend, không liên quan tới bản nháp. */
+  policy:{loaded:false,loading:false,error:null,index:null,docs:[],selected:null,doc:null,
+    content:null,contentError:null,chunks:[],chunkTotal:0,chunkError:null,chunkLoading:false,chunkSelected:null},
+  /* Skill gốc trong repository: CHỈ ĐỌC qua API, tách hẳn khỏi bản nháp Skill trên trình duyệt. */
+  skills:{loaded:false,loading:false,error:null,meta:null,list:[],selected:null,item:null,
+    content:null,contentError:null}
 };
 try{let d=JSON.parse(sessionStorage.getItem('sudo.ops.drafts.v10')||'null');if(d?.doc&&d?.skill){ops.doc=d.doc;ops.skill=d.skill}}catch{}
 function saveOpsDraft(){try{sessionStorage.setItem('sudo.ops.drafts.v10',JSON.stringify({doc:ops.doc,skill:ops.skill}))}catch{}}
+const SKILL_DRAFTS_KEY=demoMode?'sudo.skills.demo.drafts.v1':'sudo.skills.drafts.v1';
+let skillDrafts=safelyGet(SKILL_DRAFTS_KEY,[]),skillEditing=false;
+let skillAdding=false;
+if(!Array.isArray(skillDrafts))skillDrafts=[];
+function saveSkillDrafts(){try{localStorage.setItem(SKILL_DRAFTS_KEY,JSON.stringify(skillDrafts));return true}catch{return false}}
+async function addSkillFile(file){
+  if(!file||skillAdding)return;
+  if(!/\.md$/i.test(file.name)){toast('Chỉ hỗ trợ tệp .md.');return}
+  if(file.size>60000){toast('Tệp Skills vượt giới hạn 60.000 byte.');return}
+  skillAdding=true;render();
+  try{
+    const content=await file.text();
+    if(!content.trim()||content.includes('\u0000')){toast('Tệp Markdown trống hoặc không hợp lệ.');return}
+    const res=await api('/skills',{method:'POST',body:{content}});
+    if(!res.ok){toast(res.data?.error?.message||res.message);return}
+    toast('Đã thêm Skill vào thư mục. Skill chưa được đăng ký trong registry.');
+    ops.skills.selected=null;await skillsLoadList(true);await skillsOpen(res.data.skill_id);
+  }catch{toast('Không thể đọc hoặc gửi tệp Markdown.')}
+  finally{skillAdding=false;render()}
+}
+function skillDraftAction(action){
+  const index=skillDrafts.findIndex(x=>x.id===ops.skill.id);
+  if(index<0){toast('Chọn Skills đã lưu trước.');return}
+  if(action==='delete'){
+    if(!window.confirm('Bạn có chắc chắn muốn xóa không?'))return;
+    const previous=skillDrafts;skillDrafts=skillDrafts.filter(x=>x.id!==ops.skill.id);
+    if(!saveSkillDrafts()){skillDrafts=previous;toast('Không thể xóa bản nháp trên trình duyệt.');return}
+    ops.skill={title:'',content:'',file:'',version:'Nháp cục bộ',savedAt:null};skillEditing=false;saveOpsDraft();render();toast('Đã xóa bản nháp Skills.');return;
+  }
+  if(!ops.skill.title.trim()||!ops.skill.content.trim()){toast('Nhập tiêu đề và nội dung Skills.');return}
+  const previous=skillDrafts.slice();skillDrafts[index]={id:ops.skill.id,title:ops.skill.title.trim(),content:ops.skill.content};
+  if(!saveSkillDrafts()){skillDrafts=previous;toast('Không thể lưu bản nháp trên trình duyệt.');return}
+  ops.skill.title=skillDrafts[index].title;ops.skill.savedAt=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+  skillEditing=false;ops.skillPreview='preview';saveOpsDraft();render();toast('Đã cập nhật bản nháp Skills.');
+}
+const POLICY_DRAFTS_KEY=demoMode?'sudo.policy.demo.drafts.v1':'sudo.policy.drafts.v1';
+let policyDrafts=safelyGet(POLICY_DRAFTS_KEY,[]);
+let policyEditing=false;
+let policyAdding=false;
+if(!Array.isArray(policyDrafts))policyDrafts=[];
+function savePolicyDrafts(){try{localStorage.setItem(POLICY_DRAFTS_KEY,JSON.stringify(policyDrafts));return true}catch{return false}}
+try{
+  const seedKey=POLICY_DRAFTS_KEY+'.test-actions-v1';
+  if(!localStorage.getItem(seedKey)){
+    policyDrafts.push({id:'policy-test-add-v1',title:'Policy thử nghiệm 1.md',content:'# Policy thử nghiệm 1\n\nDữ liệu giả để thử thêm và cập nhật.'},
+      {id:'policy-test-delete-v1',title:'Policy thử nghiệm 2.md',content:'# Policy thử nghiệm 2\n\nDữ liệu giả để thử xóa.'});
+    if(savePolicyDrafts())localStorage.setItem(seedKey,'1');
+  }
+}catch{}
+const POLICY_SAMPLE_ID='policy-example-v1';
+try{
+  if(policyDrafts.some(x=>x.id===POLICY_SAMPLE_ID)){
+    policyDrafts=policyDrafts.filter(x=>x.id!==POLICY_SAMPLE_ID);savePolicyDrafts();
+  }
+  if(ops.doc.id===POLICY_SAMPLE_ID){ops.doc={title:'',content:'',file:'',version:'Nháp cục bộ',savedAt:null};saveOpsDraft()}
+}catch{}
+function policyDraftAction(action){
+  const d=ops.doc;
+  if(action==='add'||action==='update'){
+    if(!d.title.trim()||!d.content.trim()){toast('Nhập tiêu đề và nội dung tài liệu.');return}
+    const index=policyDrafts.findIndex(x=>x.id===d.id);
+    if(action==='update'&&index<0){toast('Chọn tài liệu đã lưu để cập nhật.');return}
+    const id=action==='add'?newClientId():d.id;
+    const item={id,title:d.title.trim(),content:d.content,...(d.sourceId?{sourceId:d.sourceId}:{})};
+    const previous=policyDrafts.slice();
+    if(action==='add')policyDrafts.push(item);else policyDrafts[index]=item;
+    if(!savePolicyDrafts()){policyDrafts=previous;toast('Không thể lưu bản nháp trên trình duyệt.');return}
+    ops.doc={...d,id,title:item.title,savedAt:new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})};policyEditing=false;ops.preview='preview';
+    saveOpsDraft();render();toast(action==='add'?'Đã thêm bản nháp Policy.':'Đã cập nhật bản nháp Policy.');return;
+  }
+  if(action==='delete'){
+    if(!d.id){toast('Chọn tài liệu đã lưu để xóa.');return}
+    if(!window.confirm('Bạn có chắc chắn muốn xóa không?'))return;
+    const previous=policyDrafts;policyDrafts=policyDrafts.filter(x=>x.id!==d.id);
+    if(!savePolicyDrafts()){policyDrafts=previous;toast('Không thể xóa bản nháp trên trình duyệt.');return}
+    ops.doc={title:'',content:'',file:'',version:'Nháp cục bộ',savedAt:null};policyEditing=false;
+    saveOpsDraft();render();toast('Đã xóa bản nháp Policy.');
+  }
+}
+async function addPolicyFile(file){
+  if(!file||policyAdding)return;
+  if(!/\.md$/i.test(file.name)){toast('Chỉ hỗ trợ tệp .md.');return}
+  if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.md$/.test(file.name)){toast('Tên tệp chỉ được chứa chữ không dấu, số, dấu gạch ngang, gạch dưới hoặc dấu chấm.');return}
+  if(file.size>60000){toast('Tệp Policy vượt giới hạn 60.000 byte.');return}
+  policyAdding=true;render();
+  try{
+    const content=await file.text();
+    if(!content.trim()||content.includes('\u0000')){toast('Tệp Markdown trống hoặc không hợp lệ.');return}
+    const res=await api('/policy/documents',{method:'POST',body:{filename:file.name,content},timeout:200000});
+    if(!res.ok){toast(res.data?.error?.message||res.message);return}
+    toast('Đã thêm Policy và lập lại chỉ mục.');
+    ops.policy.selected=null;await policyLoadList(true);
+    ops.preview='preview';await policyOpenSource(res.data.doc_id);
+  }catch{toast('Không thể đọc hoặc gửi tệp Markdown.');}
+  finally{policyAdding=false;render()}
+}
 
 // Aco-inspired UI utilities; isolated local editor state, never source of production CRM facts.
 const extra={command:false,commandQuery:'',inboxChannel:'all',channelSearch:'',contactSearch:'',drafts:[],feedback:[],feedbackCategory:'Sai/chưa đủ tri thức',feedbackText:'',feedbackSuggestion:''};
@@ -1017,6 +1213,87 @@ function v11SourceList(){const docs=v11DraftsList();return docs.length?`<div cla
 function v11RenderCommand(){return `<div class="v11-command-scrim" data-v11-action="command-close"><div class="v11-command-dialog" role="dialog" aria-modal="true" aria-label="Tìm nhanh"><div class="v11-command-input">${ic('search',19)}<input id="v11-command-query" placeholder="Tìm trang hoặc công cụ..." autocomplete="off" value="${esc(extra.commandQuery)}"/><kbd>Esc</kbd></div><div class="v11-command-results">${ROUTES.filter(r=>`${r.title} ${r.label} ${r.sub}`.toLowerCase().includes(extra.commandQuery.toLowerCase())).map(r=>`<button data-v11-action="command-go" data-path="${r.path}">${ic(r.icon,18)}<span><b>${esc(r.label)}</b><small>${esc(r.sub)}</small></span>${ic('arrow',15)}</button>`).join('')||'<div class="v11-command-empty">Không tìm thấy chức năng phù hợp</div>'}</div><div class="v11-command-footer">Chỉ tìm trong các màn hình hệ thống · Không tìm dữ liệu khách</div></div></div>`}
 
 function opsNotice(text){return `<div class="ops-note">${ic('shield',16)}<span>${esc(text)}</span></div>`}
+/* Đọc tài liệu policy và chunk đã index từ API chỉ đọc. Không chunk lại, không gọi ingest. */
+async function policyLoadList(force){
+  const st=ops.policy;
+  if(st.loading||(st.loaded&&!force))return;
+  if(!demoMode&&!apiBaseUrl()){st.error='Vào Cài đặt để nhập địa chỉ API.';render();return}
+  st.loading=true;st.error=null;render();
+  const res=await api('/policy/documents');
+  st.loading=false;st.loaded=true;
+  if(!res.ok){st.error=res.message;st.docs=[];st.index=null;render();return}
+  st.error=null;
+  st.index=(res.data&&res.data.index)||null;
+  st.docs=(res.data&&res.data.documents)||[];
+  render();
+  /* Deep-link ?policy=<tệp>&tab=chunks để mở sẵn một tài liệu; chỉ đọc, không ghi lại URL. */
+  const want=new URLSearchParams(location.search).get('policy');
+  const tab=new URLSearchParams(location.search).get('tab');
+  if(want&&!st.selected&&st.docs.some(d=>d.doc_id===want)){
+    if(tab==='chunks'||tab==='preview')ops.preview=tab;
+    policyOpenSource(want);
+  }
+}
+async function policyOpenSource(docId){
+  const st=ops.policy;
+  if(!docId)return;
+  st.selected=docId;st.chunkSelected=null;st.content=null;st.contentError=null;
+  st.chunks=[];st.chunkTotal=0;st.chunkError=null;
+  st.doc=st.docs.find(d=>d.doc_id===docId)||null;
+  if(ops.preview!=='chunks'&&ops.preview!=='preview')ops.preview='source';
+  render();
+  const res=await api('/policy/documents/'+encodeURIComponent(docId));
+  if(st.selected!==docId)return;
+  if(!res.ok){st.contentError=res.message;render();return}
+  st.doc=(res.data&&res.data.document)||st.doc;
+  st.content=res.data?res.data.content:null;
+  render();
+  policyLoadChunks(docId,true);
+}
+async function policyLoadChunks(docId,fresh){
+  const st=ops.policy;
+  if(!docId||st.chunkLoading)return;
+  st.chunkLoading=true;if(fresh){st.chunks=[];st.chunkTotal=0}st.chunkError=null;render();
+  const offset=fresh?0:st.chunks.length;
+  const res=await api('/policy/documents/'+encodeURIComponent(docId)+'/chunks?limit=50&offset='+offset);
+  st.chunkLoading=false;
+  if(st.selected!==docId)return;
+  if(!res.ok){st.chunkError=res.message;render();return}
+  const rows=(res.data&&res.data.chunks)||[];
+  st.chunks=fresh?rows:st.chunks.concat(rows);
+  st.chunkTotal=(res.data&&res.data.total)||st.chunks.length;
+  render();
+}
+/* Đọc skill gốc từ API chỉ đọc. Không ghi, không đổi registry, không ảnh hưởng selector. */
+async function skillsLoadList(force){
+  const st=ops.skills;
+  if(st.loading||(st.loaded&&!force))return;
+  if(!demoMode&&!apiBaseUrl()){st.error='Vào Cài đặt để nhập địa chỉ API.';render();return}
+  st.loading=true;st.error=null;render();
+  const res=await api('/skills');
+  st.loading=false;st.loaded=true;
+  if(!res.ok){st.error=res.message;st.list=[];st.meta=null;render();return}
+  st.error=null;
+  st.meta=res.data||null;
+  st.list=(res.data&&res.data.skills)||[];
+  render();
+  const want=new URLSearchParams(location.search).get('skill');
+  if(want&&!st.selected&&st.list.some(x=>x.skill_id===want))skillsOpen(want);
+}
+async function skillsOpen(skillId){
+  const st=ops.skills;
+  if(!skillId)return;
+  st.selected=skillId;st.content=null;st.contentError=null;
+  st.item=st.list.find(x=>x.skill_id===skillId)||null;
+  ops.skillPreview='preview';
+  render();
+  const res=await api('/skills/'+encodeURIComponent(skillId));
+  if(st.selected!==skillId)return;
+  if(!res.ok){st.contentError=res.message;render();return}
+  st.item=res.data||st.item;
+  st.content=(res.data&&res.data.content)||'';
+  render();
+}
 function opsTag(text,cls=''){return `<span class="ops-tag ${cls}">${esc(text)}</span>`}
 function opsHead(eyebrow,title,subtitle,actions=''){return `<div class="page-head ops-page-head"><div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1><div class="desc">${esc(subtitle)}</div></div>${actions?`<div class="hstack ops-actions">${actions}</div>`:''}</div>`}
 function opsKPI(label,value,sub,ico='chart'){return `<div class="ops-kpi"><div class="ops-kpi-top">${ic(ico,17)}<span>${esc(label)}</span></div><div class="ops-kpi-value">${esc(value)}</div><small>${esc(sub)}</small></div>`}
@@ -1090,16 +1367,177 @@ function opsMarkdown(raw){
   }
   if(inCode)out.push('</code></pre>');return out.join('');
 }
-function opsChunks(raw){let t=raw.trim();if(!t)return empty('file','Chưa có nội dung','Nhập nội dung trước khi ước tính chunk.');let bits=t.match(/[\s\S]{1,620}/g)||[];return `<div class="ops-chunks-note">Ước tính chia theo ký tự ở trình duyệt; KHÔNG phải chunk từ pipeline RAG thật, không tạo embedding hoặc index.</div>${bits.slice(0,30).map((x,i)=>`<section class="ops-chunk"><div>ĐOẠN ${String(i+1).padStart(2,'0')} · ${x.length} ký tự</div><pre>${esc(x)}</pre></section>`).join('')}`}
-function editorView(kind){let d=ops[kind],pre=kind==='doc'?ops.preview:ops.skillPreview;let id=kind==='doc'?'rag':'skill';let tokenEst=Math.ceil(d.content.length/4);return `<div class="ops-editor-layout"><aside class="ops-surface ops-editor-files"><div class="ops-panel-header"><b>${kind==='doc'?'Nguồn tài liệu':'Thư viện Skills'}</b></div><button class="ops-file-row active" data-v10-action="noop">${ic(kind==='doc'?'file':'code',18)}<span><b>${esc(d.title||'Chưa đặt tên')}</b><small>${d.content?'Nháp đang biên tập':'Chưa nhập tài liệu'}</small></span></button><div class="ops-editor-help">${ic('shield',17)}<p>Chỉ biên tập tạm trong phiên trình duyệt; chưa tự động ghi vào kho RAG hay repository.</p></div></aside>
-<section class="ops-surface ops-editor-main"><div class="ops-panel-header"><div><b>${kind==='doc'?'Biên tập tài liệu RAG':'Biên tập Project Skill'}</b><small>${esc(d.file||'Bản nháp mới')} · ${esc(d.version||'Nháp')}</small></div><div class="hstack"><button class="btn" data-v10-action="${id}-import">${ic('folder',15)} Mở file</button><button class="btn" data-v10-action="${id}-export">${ic('download',15)} Xuất .md</button></div></div>
-<div class="ops-editor-meta"><label>Tiêu đề tài liệu<input class="input" id="${id}-title" value="${esc(d.title)}" maxlength="160" placeholder="Nhập tiêu đề" /></label><div class="ops-editor-badges">${opsTag('DRAFT · LOCAL','muted')}${opsTag('Chưa index','amber')}</div></div>
-<div class="ops-editor-switch"><button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="${kind}:source">${ic('code',14)} Nội dung</button><button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="${kind}:preview">${ic('eye',14)} Xem trước</button>${kind==='doc'?`<button class="ops-tab ${pre==='chunks'?'selected':''}" data-v10-view="doc:chunks">${ic('panel',14)} Ước tính Chunks</button>`:''}</div>
-<div class="ops-editor-content">${pre==='source'?`<textarea spellcheck="false" id="${id}-content" class="ops-code-editor" placeholder="${kind==='doc'?'# Tên tài liệu\n\nNội dung chính sách, hướng dẫn hoặc FAQ...':'# Tên Skill\n\n## Khi nào sử dụng\n\n## Quy trình\n\n## Giới hạn an toàn'}">${esc(d.content)}</textarea>`:`<div class="ops-markdown-preview">${pre==='chunks'?opsChunks(d.content):d.content?opsMarkdown(d.content):empty('file','Chưa có nội dung','Nhập nội dung trước khi xem trước.')}</div>`}</div>
+/* Ba cột cho trang Tài liệu Policy. Cột trái gộp hai nguồn TÁCH BIỆT: tài liệu policy gốc (chỉ
+   đọc, từ API) và bản nháp trên trình duyệt. Cột giữa và Inspector đổi theo thứ đang chọn. */
+function policyFileList(){
+  const st=ops.policy;
+  const srcRows=st.loading&&!st.docs.length?'<div class="ops-editor-help">Đang tải tài liệu policy…</div>'
+    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>${esc(st.error)}</p></div>`
+    :!st.docs.length?'<div class="ops-editor-help">Chưa đọc được tài liệu policy nào từ máy chủ.</div>'
+    :st.docs.map(d=>`<button class="ops-file-row ${st.selected===d.doc_id?'active':''}" data-v10-action="policy-src-open" data-id="${esc(d.doc_id)}">
+      ${ic('file',18)}<span><b>${esc(d.title||d.doc_id)}</b>
+      <small>${esc(d.doc_id)} · ${d.chunk_count} chunk${d.body_available?'':' · nội bộ'}</small></span></button>`).join('');
+  const draftRows=policyDrafts.length?policyDrafts.map(item=>`<button class="ops-file-row ${!st.selected&&ops.doc.id===item.id?'active':''}" data-v10-action="policy-open" data-id="${esc(item.id)}">
+      ${ic('file',18)}<span><b>${esc(item.title)}</b><small>Bản nháp trên trình duyệt</small></span></button>`).join('')
+    :'';
+  return `<aside class="ops-surface ops-editor-files">
+    <div class="ops-panel-header"><b>Nguồn tài liệu</b>${opsTag('CHỈ ĐỌC','muted')}</div>
+    <div class="ops-source-group"><div class="ops-subhead">POLICY CỦA HỆ THỐNG${st.index&&st.index.chunk_count?' · '+st.index.chunk_count+' chunk':''}</div></div>
+    ${srcRows}
+    ${draftRows}</aside>`;
+}
+function policyChunkRows(){
+  const st=ops.policy;
+  if(st.chunkError)return inlineNotice(st.chunkError,'warning');
+  if(st.chunkLoading&&!st.chunks.length)return empty('reset','Đang đọc chỉ mục','Lấy các chunk đã lập chỉ mục của tài liệu này.');
+  if(!st.chunks.length)return empty('panel','Chưa có chunk trong chỉ mục','Tài liệu này không có bản ghi nào trong outputs/rag/index.json.');
+  return `${st.chunks.map(c=>`<section class="ops-chunk ${st.chunkSelected===c.chunk_id?'is-selected':''}" data-v10-action="policy-chunk" data-id="${esc(c.chunk_id)}">
+      <div>${esc(c.chunk_id)} · vị trí ${c.position}${c.version?' · '+esc(c.version):''} · ${esc(c.classification)}${(c.metadata&&c.metadata.effective_from)?' · hiệu lực '+esc(c.metadata.effective_from):''}</div>
+      <b class="ops-chunk-title">${esc(c.title||'(không có tiêu đề)')}</b>
+      <pre>${c.content_withheld&&!c.content?'(nội dung hạn chế không được lưu trong chỉ mục)':esc(c.content)}</pre></section>`).join('')}
+    ${st.chunks.length<st.chunkTotal?`<button class="btn btn-sm" data-v10-action="policy-chunk-more" ${st.chunkLoading?'disabled':''}>${ic('chevron-down',14)} ${st.chunkLoading?'Đang tải…':'Tải thêm chunk'}</button>`:''}`;
+}
+function policySourceMain(){
+  const st=ops.policy,d=st.doc||{},pre=ops.preview==='preview'?'preview':ops.preview==='chunks'?'chunks':'source';
+  const body=pre==='chunks'?policyChunkRows()
+    :st.contentError?inlineNotice(st.contentError,'warning')
+    :d.body_available===false?inlineNotice(d.body_withheld_reason||'Nội dung tài liệu này không được phát qua API.','warning')
+    :st.content===null?empty('reset','Đang tải nội dung','Đọc nguyên văn tệp từ máy chủ.')
+    :pre==='preview'?`<div class="ops-markdown-preview">${opsMarkdown(st.content||'')}</div>`
+    :`<pre class="ops-code-editor ops-policy-source">${esc(st.content||'')}</pre>`;
+  return `<section class="ops-surface ops-editor-main">
+    <div class="ops-panel-header"><div><b>Nội dung Policy</b>
+      <small>${esc(d.doc_id||'')}${d.indexed?' · đã lập chỉ mục':' · chưa có trong chỉ mục'}</small></div>
+      <div class="hstack">
+        <button class="btn" data-v10-action="policy-add" ${policyAdding?'disabled':''}>${ic('plus',15)} Thêm</button>
+        <button class="btn" data-v10-action="policy-source-update" ${typeof st.content==='string'?'':'disabled'}>${ic('check',15)} Cập nhật</button>
+        <button class="btn btn-danger" data-v10-action="policy-source-delete">${ic('cross',15)} Xóa</button></div></div>
+    <div class="ops-editor-meta"><label>Tiêu đề tài liệu<input class="input" value="${esc(d.title||'')}" readonly /></label>
+      <div class="ops-editor-badges">${opsTag('POLICY NGUỒN','')}${d.indexed?opsTag(d.chunk_count+' chunk đã index','green'):opsTag('Chưa index','amber')}${d.index_matches_file===false?opsTag('Lệch hash với chỉ mục','amber'):''}</div></div>
+    <div class="ops-editor-switch">
+      <button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="doc:preview">${ic('eye',14)} Xem trước</button>
+      <button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="doc:source">${ic('code',14)} Nội dung gốc</button>
+      <button class="ops-tab ${pre==='chunks'?'selected':''}" data-v10-view="doc:chunks">${ic('panel',14)} Chunks đã index</button></div>
+    <div class="ops-editor-content">${body}</div>
+    <div class="ops-editor-status"><span>${d.size_bytes!==undefined?d.size_bytes+' byte':''}${typeof st.content==='string'?' · '+st.content.split('\n').length+' dòng':''}</span>
+      <span>Không có thao tác ghi lên tài liệu nguồn</span></div></section>`;
+}
+function policyInspector(){
+  const st=ops.policy,d=st.doc||{};
+  const chunk=st.chunkSelected?st.chunks.find(c=>c.chunk_id===st.chunkSelected):null;
+  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b style="max-width:62%;text-align:right;overflow-wrap:anywhere">${esc(v)}</b></div>`;
+  const idx=st.index||{};
+  return `<aside class="ops-surface ops-editor-inspector">
+    <div class="ops-panel-header"><b>Inspector</b>${opsTag(chunk?'CHUNK ĐÃ INDEX':'POLICY NGUỒN','muted')}</div>
+    ${chunk?`<div class="ops-context-block"><div class="ops-subhead">CHUNK ĐÃ LẬP CHỈ MỤC</div>
+      ${row('Chunk ID',chunk.chunk_id)}${row('Tài liệu nguồn',chunk.source)}${row('Vị trí',String(chunk.position))}
+      ${row('Tiêu đề mục',chunk.title||'—')}${row('Phiên bản',chunk.version||'—')}${row('Phân loại',chunk.classification)}
+      ${Object.entries(chunk.metadata||{}).filter(x=>x[1]!==null&&x[1]!==''&&!(Array.isArray(x[1])&&!x[1].length)).map(x=>row(x[0],Array.isArray(x[1])?x[1].join(' · '):String(x[1]))).join('')}</div>`
+    :`<div class="ops-context-block"><div class="ops-subhead">TÀI LIỆU NGUỒN</div>
+      ${row('Tệp',d.doc_id||'—')}${row('Tiêu đề',d.title||'—')}${row('Đường dẫn',d.path||'—')}
+      ${row('Dung lượng',(d.size_bytes||0)+' byte')}${row('SHA-256 tệp',(d.sha256||'').slice(0,24)+'…')}
+      ${row('Hash trong chỉ mục',d.indexed_sha256?(d.index_matches_file?'khớp':'LỆCH'):'không có')}
+      ${row('Chunk đã index',String(d.chunk_count||0))}
+      ${row('Phân loại',Object.entries(d.classifications||{}).map(x=>x[0]+': '+x[1]).join(' · ')||'—')}
+      ${row('Phiên bản',(d.versions||[]).join(' · ')||'—')}
+      ${row('Hiệu lực từ',(d.effective_from||[]).join(' · ')||'—')}
+      ${row('Hiệu lực đến',(d.effective_until||[]).join(' · ')||'—')}
+      ${row('Chế độ','chỉ đọc')}</div>`}
+    <div class="ops-context-block"><div class="ops-subhead">CHỈ MỤC RAG</div>
+      ${row('Tổng tài liệu',String(idx.documents_on_disk!==undefined?idx.documents_on_disk:'—'))}
+      ${row('Tài liệu có trong chỉ mục',String(idx.documents_in_index!==undefined?idx.documents_in_index:'—'))}
+      ${row('Khớp hash nguồn',String(idx.documents_matching_hash!==undefined?idx.documents_matching_hash:'—'))}
+      ${row('Tổng chunk',String(idx.chunk_count!==undefined&&idx.chunk_count!==null?idx.chunk_count:'—'))}
+      ${row('Parser',idx.parser_version||'—')}
+      ${row('SHA-256 chỉ mục',idx.sha256?idx.sha256.slice(0,24)+'…':'—')}
+      ${(idx.documents_hash_mismatch||[]).length?inlineNotice('Lệch hash: '+idx.documents_hash_mismatch.join(', '),'warning'):''}
+      ${(idx.documents_missing_from_index||[]).length?inlineNotice('Chưa có trong chỉ mục: '+idx.documents_missing_from_index.join(', '),'warning'):''}
+      ${idx.error?inlineNotice(idx.error,'warning'):''}</div>
+    <div class="ops-panel-bottom">Giao diện chỉ quan sát. Chunk do scripts/ingest_policy.py tạo; không chạy lại từ đây.</div></aside>`;
+}
+function policyView(){
+  if(!ops.policy.loaded&&!ops.policy.loading&&!demoMode)policyLoadList();
+  if(!ops.policy.selected)return `<div class="ops-editor-layout">${policyFileList()}${editorView('doc',true)}</div>`;
+  return `<div class="ops-editor-layout">${policyFileList()}${policySourceMain()}${policyInspector()}</div>`;
+}
+/* Trang Skills: cột trái tách Skill gốc (repository, chỉ đọc) và bản nháp trên trình duyệt. */
+function skillsFileList(){
+  const st=ops.skills;
+  const rows=st.loading&&!st.list.length?'<div class="ops-editor-help">Đang tải Skills…</div>'
+    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>${esc(st.error)}</p></div>`
+    :!st.list.length?'<div class="ops-editor-help">Chưa đọc được Skill nào từ máy chủ.</div>'
+    :st.list.map(x=>`<button class="ops-file-row ${st.selected===x.skill_id?'active':''}" data-v10-action="skill-src-open" data-id="${esc(x.skill_id)}">
+      ${ic('code',18)}<span><b>${esc(x.name||x.skill_id)}</b>
+      <small>${esc(x.skill_id)}/SKILL.md${x.stage_priority?' · ưu tiên '+x.stage_priority:''}${x.loadable?'':' · lỗi nạp'}</small></span></button>`).join('');
+  const drafts=skillDrafts.map(item=>`<button class="ops-file-row ${!st.selected&&ops.skill.id===item.id?'active':''}" data-v10-action="skill-open" data-id="${esc(item.id)}">
+    ${ic('file',18)}<span><b>${esc(item.title)}</b><small>Bản nháp thử nghiệm</small></span></button>`).join('');
+  return `<aside class="ops-surface ops-editor-files">
+    <div class="ops-panel-header"><b>Thư viện Skills</b>${opsTag('CHỈ ĐỌC','muted')}</div>
+    <div class="ops-source-group"><div class="ops-subhead">SKILL CỦA AGENT${st.meta?' · '+st.meta.total+' skill':''}</div></div>
+    ${rows}
+    ${drafts}
+    </aside>`;
+}
+function skillsSourceMain(){
+  const st=ops.skills,d=st.item||{},pre=ops.skillPreview==='preview'?'preview':'source';
+  const body=st.contentError?inlineNotice(st.contentError,'warning')
+    :st.content===null?empty('reset','Đang tải nội dung','Đọc nguyên văn SKILL.md từ máy chủ.')
+    :pre==='preview'?`<div class="ops-markdown-preview">${opsMarkdown(st.content||'')}</div>`
+    :`<pre class="ops-code-editor ops-policy-source">${esc(st.content||'')}</pre>`;
+  return `<section class="ops-surface ops-editor-main">
+    <div class="ops-panel-header"><div><b>Nội dung Skill</b>
+      <small>${esc(d.skill_id||'')}/SKILL.md${d.loadable?' · registry nạp được':' · registry không nạp được'}</small></div>
+      <div class="hstack"><button class="btn" data-v10-action="skill-add" ${skillAdding?'disabled':''}>${ic('plus',15)} Thêm</button>
+        <button class="btn" data-v10-action="skill-source-update" ${typeof st.content==='string'?'':'disabled'}>${ic('check',15)} Cập nhật</button>
+        <button class="btn btn-danger" disabled title="Chỉ xóa bản nháp thử nghiệm">${ic('cross',15)} Xóa</button></div></div>
+    <div class="ops-editor-meta"><label>Tên Skill<input class="input" value="${esc(d.name||'')}" readonly /></label>
+      <div class="ops-editor-badges">${opsTag('REPOSITORY','')}${d.stage_priority?opsTag('Ưu tiên '+d.stage_priority+'/9','green'):opsTag('Ngoài vòng chọn theo stage','amber')}${d.load_error?opsTag('Lỗi nạp','amber'):''}</div></div>
+    <div class="ops-editor-switch">
+      <button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="skill:preview">${ic('eye',14)} Xem trước</button>
+      <button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="skill:source">${ic('code',14)} Nội dung gốc</button></div>
+    <div class="ops-editor-content">${body}</div>
+    <div class="ops-editor-status"><span>${d.line_count||0} dòng · ${d.size_bytes||0} byte</span>
+      <span>Không có thao tác ghi lên skill gốc</span></div></section>`;
+}
+function skillsInspector(){
+  const st=ops.skills,d=st.item||{},meta=st.meta||{};
+  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b style="max-width:62%;text-align:right;overflow-wrap:anywhere">${esc(v)}</b></div>`;
+  return `<aside class="ops-surface ops-editor-inspector">
+    <div class="ops-panel-header"><b>Inspector</b>${opsTag('SKILL GỐC','muted')}</div>
+    <div class="ops-context-block"><div class="ops-subhead">SKILL TRONG REPOSITORY</div>
+      ${row('Mã skill',d.skill_id||'—')}${row('Tên khai báo',d.name||'—')}
+      ${row('Đường dẫn',d.path||'—')}${row('Số dòng',String(d.line_count||0))}${row('Số ký tự',String(d.size_bytes||0))}
+      ${row('SHA-256',(d.sha256||'').slice(0,24)+(d.sha256?'…':'—'))}
+      ${row('Digest registry',d.digest_version||'—')}
+      ${row('Cập nhật',d.modified_at?d.modified_at.slice(0,19).replace('T',' '):'—')}
+      ${row('YAML frontmatter',d.has_frontmatter?'có':'không')}
+      ${row('Registry nạp được',d.loadable?'có':'không — '+(d.load_error||''))}
+      ${row('Chế độ','chỉ đọc')}</div>
+    <div class="ops-context-block"><div class="ops-subhead">ÁP DỤNG CHO AGENT</div>
+      ${row('Thứ tự ưu tiên stage',d.stage_priority?d.stage_priority+' / '+(meta.stage_order||[]).length:'không nằm trong vòng chọn')}
+      ${row('Đã chạy trong phiên nào chưa','chưa xác định')}
+      <p>Selector chọn skill theo từng lượt dựa trên trạng thái hội thoại. Có tệp SKILL.md không có nghĩa là agent đã dùng, nên giao diện không khẳng định điều đó.</p></div>
+    <div class="ops-context-block"><div class="ops-subhead">THƯ VIỆN</div>
+      ${row('Tổng skill',String(meta.total!==undefined?meta.total:'—'))}
+      ${row('Registry nạp được',String(meta.loadable!==undefined?meta.loadable:'—'))}
+      ${row('Thiếu SKILL.md',(meta.missing||[]).join(', ')||'không có')}
+      ${row('Thư mục',meta.root||'—')}</div>
+    <div class="ops-panel-bottom">Chỉ quan sát: không sửa Skill Loader, Skill Registry hay thứ tự ưu tiên.</div></aside>`;
+}
+function skillsView(){
+  if(!ops.skills.loaded&&!ops.skills.loading&&!demoMode)skillsLoadList();
+  if(!ops.skills.selected)return `<div class="ops-editor-layout">${skillsFileList()}${editorView('skill',true)}</div>`;
+  return `<div class="ops-editor-layout">${skillsFileList()}${skillsSourceMain()}${skillsInspector()}</div>`;
+}
+function editorView(kind,withoutFiles){let d=ops[kind],pre=kind==='doc'?ops.preview:ops.skillPreview;let id=kind==='doc'?'rag':'skill';let tokenEst=Math.ceil(d.content.length/4);return `${withoutFiles?'':'<div class="ops-editor-layout">'}${withoutFiles?'':`<aside class="ops-surface ops-editor-files"><div class="ops-panel-header"><b>${kind==='doc'?'Nguồn tài liệu':'Thư viện Skills'}</b></div>${kind==='doc'?policyDrafts.map(item=>`<button class="ops-file-row ${d.id===item.id?'active':''}" data-v10-action="policy-open" data-id="${esc(item.id)}">${ic('file',18)}<span><b>${esc(item.title)}</b><small>Bản nháp trên trình duyệt</small></span></button>`).join('')||'<div class="ops-editor-help">Chưa có bản nháp Policy.</div>':skillDrafts.map(item=>`<button class="ops-file-row ${d.id===item.id?'active':''}" data-v10-action="skill-open" data-id="${esc(item.id)}">${ic('code',18)}<span><b>${esc(item.title)}</b><small>Bản nháp trên trình duyệt</small></span></button>`).join('')}${kind==='doc'?`<div class="ops-editor-help">${ic('shield',17)}<p>Bản nháp chỉ lưu trên trình duyệt; không thay đổi Policy của hệ thống.</p></div>`:''}</aside>`}
+<section class="ops-surface ops-editor-main"><div class="ops-panel-header"><div><b>${kind==='doc'?'Biên tập tài liệu Policy':'Biên tập Skills'}</b><small>${esc(d.file||'Bản nháp mới')} · ${esc(d.version||'Nháp')}</small></div><div class="hstack">${kind==='doc'?`<button class="btn" data-v10-action="policy-add" ${policyAdding?'disabled':''}>${ic('plus',15)} Thêm</button>${policyEditing?`<button class="btn btn-primary" data-v10-action="policy-save">${ic('check',15)} Lưu</button>`:`<button class="btn" data-v10-action="policy-update" ${d.id?'':'disabled'}>${ic('check',15)} Cập nhật</button>`}<button class="btn btn-danger" data-v10-action="policy-delete" ${d.id?'':'disabled'}>${ic('cross',15)} Xóa</button>`:`<button class="btn" data-v10-action="skill-add">${ic('plus',15)} Thêm</button>${skillEditing?`<button class="btn btn-primary" data-v10-action="skill-save-changes">${ic('check',15)} Lưu</button>`:`<button class="btn" data-v10-action="skill-update" ${d.id?'':'disabled'}>${ic('check',15)} Cập nhật</button>`}<button class="btn btn-danger" data-v10-action="skill-delete" ${d.id?'':'disabled'}>${ic('cross',15)} Xóa</button>`}</div></div>
+<div class="ops-editor-meta"><label>Tiêu đề tài liệu<input class="input" id="${id}-title" value="${esc(d.title)}" ${(kind==='doc'&&!policyEditing)||(kind==='skill'&&!skillEditing)?'readonly':''} maxlength="160" placeholder="Nhập tiêu đề" /></label><div class="ops-editor-badges">${opsTag('DRAFT · LOCAL','muted')}${opsTag('Chưa index','amber')}</div></div>
+<div class="ops-editor-switch">${kind==='doc'?`<button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="doc:preview">${ic('eye',14)} Xem trước</button><button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="doc:source">${ic('code',14)} Nội dung gốc</button>`:`<button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="skill:preview">${ic('eye',14)} Xem trước</button><button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="skill:source">${ic('code',14)} Nội dung gốc</button>`}</div>
+<div class="ops-editor-content">${pre==='source'?`<textarea spellcheck="false" id="${id}-content" class="ops-code-editor" ${(kind==='doc'&&!policyEditing)||(kind==='skill'&&!skillEditing)?'readonly':''} placeholder="${kind==='doc'?'# Tên tài liệu\n\nNội dung chính sách, hướng dẫn hoặc FAQ...':'# Tên Skill\n\n## Khi nào sử dụng\n\n## Quy trình\n\n## Giới hạn an toàn'}">${esc(d.content)}</textarea>`:`<div class="ops-markdown-preview">${d.content?opsMarkdown(d.content):empty('file','Chưa có nội dung','Nhập nội dung trước khi xem trước.')}</div>`}</div>
 <div class="ops-editor-status"><span>${d.content.split('\n').length} dòng · ${d.content.length} ký tự · ~${tokenEst} tokens (ước lượng)</span><span>${d.savedAt?'Đã lưu nháp lúc '+esc(d.savedAt):'Chưa lưu bản nháp'}</span></div></section>
-<aside class="ops-surface ops-editor-inspector"><div class="ops-panel-header"><b>Inspector</b>${opsTag('Chưa phát hành','muted')}</div><div class="ops-context-block"><div class="ops-subhead">CHẤT LƯỢNG NỘI DUNG</div><div class="ops-status-row"><span>Tiêu đề Markdown</span><b>${/^#\s/m.test(d.content)?'Có':'Thiếu'}</b></div><div class="ops-status-row"><span>Số ký tự</span><b>${d.content.length}</b></div><div class="ops-status-row"><span>Trạng thái</span><b>Bản nháp</b></div>${kind==='doc'?`<div class="ops-status-row"><span>Vector index</span><b>Chưa tạo</b></div>`:`<div class="ops-status-row"><span>Áp dụng cho Agent</span><b>Chưa áp dụng</b></div>`}</div><div class="ops-context-block"><div class="ops-subhead">QUẢN LÝ PHIÊN BẢN</div><p>Mọi thay đổi ở đây là bản nháp. Khi tích hợp backend, cần kiểm tra version, phân quyền và phê duyệt trước khi xuất bản.</p><button class="btn btn-primary" data-v10-action="${id}-save">${ic('check',15)} Lưu bản nháp</button><button class="btn" disabled title="Chưa có API xuất bản tài liệu đã duyệt">Xuất bản lên hệ thống</button></div><div class="ops-panel-bottom">${kind==='doc'?'Chưa có thao tác embedding/chunking thực tế.':'Chưa cập nhật repository hoặc procedural memory.'}</div></aside></div>`}
-function renderV10Documents(){return `${opsHead('KNOWLEDGE / DOCUMENTS','Tài liệu RAG','Soạn thảo, kiểm tra và xuất bản nháp tài liệu tri thức, không tự động thay đổi chỉ mục RAG.',opsBtn('Project Skills','to-skills','code'))}${editorView('doc')}`}
-function renderV10Skills(){return `${opsHead('KNOWLEDGE / SKILLS','Project Skills','Quản lý hướng dẫn thao tác và quy trình của Agent; tách riêng khỏi dữ liệu hồ sơ khách hàng.',opsBtn('Tài liệu Policy','to-docs','file'))}${editorView('skill')}`}
+<aside class="ops-surface ops-editor-inspector"><div class="ops-panel-header"><b>Inspector</b>${opsTag('Chưa phát hành','muted')}</div><div class="ops-context-block"><div class="ops-subhead">CHẤT LƯỢNG NỘI DUNG</div><div class="ops-status-row"><span>Tiêu đề Markdown</span><b>${/^#\s/m.test(d.content)?'Có':'Thiếu'}</b></div><div class="ops-status-row"><span>Số ký tự</span><b>${d.content.length}</b></div><div class="ops-status-row"><span>Trạng thái</span><b>Bản nháp</b></div>${kind==='doc'?`<div class="ops-status-row"><span>Vector index</span><b>Chưa tạo</b></div>`:`<div class="ops-status-row"><span>Áp dụng cho Agent</span><b>Chưa áp dụng</b></div>`}</div><div class="ops-context-block"><div class="ops-subhead">QUẢN LÝ PHIÊN BẢN</div><p>Mọi thay đổi ở đây là bản nháp. Khi tích hợp backend, cần kiểm tra version, phân quyền và phê duyệt trước khi xuất bản.</p><button class="btn" disabled title="Chưa có API xuất bản tài liệu đã duyệt">Xuất bản lên hệ thống</button></div><div class="ops-panel-bottom">${kind==='doc'?'Chưa có thao tác embedding/chunking thực tế.':'Chưa cập nhật repository hoặc procedural memory.'}</div></aside>${withoutFiles?'':'</div>'}`}
+function renderV10Documents(){return `${opsHead('KNOWLEDGE / DOCUMENTS','Tài liệu Policy','Đọc tài liệu policy gốc và các chunk đã lập chỉ mục; bản nháp tách riêng, không ghi vào dữ liệu nguồn.',opsBtn('Tải lại','policy-reload','reset')+opsBtn('Skills','to-skills','code'))}${policyView()}`}
+function renderV10Skills(){return `${opsHead('KNOWLEDGE / SKILLS','Skills','Đọc SKILL.md gốc của agent; bản nháp tách riêng, không ghi vào repository.',opsBtn('Tài liệu Policy','to-docs','file'))}${skillsView()}`}
 function c5Rows(){
   const r=ops.c5.proposals;
   if(!r)return '';
@@ -1164,10 +1602,10 @@ function renderV10Learning(){
       <div class="field"><label for="v11-feedback-suggestion">Đề xuất xử lý</label><textarea id="v11-feedback-suggestion" class="textarea" placeholder="Cần bổ sung hoặc chỉnh sửa nội dung nào?">${esc(extra.feedbackSuggestion)}</textarea></div>
       <button class="btn btn-primary" data-v11-action="feedback-export">${ic('download',15)} Xuất nháp JSON</button>
       <p class="v11-muted">Máy chủ chưa có endpoint tiếp nhận phản hồi; tệp này dùng cho quy trình ngoài giao diện.</p></div>`:''}
-    ${active==='gaps'?opsBtn('Đi đến tài liệu RAG','to-docs','file'):active==='reflection'?opsBtn('Đi đến Skills','to-skills','code'):''}</div>`}
+    ${active==='gaps'?opsBtn('Đi đến tài liệu Policy','to-docs','file'):active==='reflection'?opsBtn('Đi đến Skills','to-skills','code'):''}</div>`}
   ${ops.c5.lastChecked?`<div class="tiny muted" style="margin-top:10px">Cập nhật lúc ${esc(ops.c5.lastChecked)}</div>`:''}`;
 }
-function downloadMD(kind){let d=ops[kind];if(!d.content.trim()){toast('Tài liệu đang trống.');return}let filename=(d.title|| (kind==='doc'?'tai-lieu-rag':'SKILL')).replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,70);if(!filename.toLowerCase().endsWith('.md'))filename+='.md';const blob=new Blob([d.content],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất bản nháp Markdown, chưa cập nhật backend.')}
+function downloadMD(kind){let d=ops[kind];if(!d.content.trim()){toast('Tài liệu đang trống.');return}let filename=(d.title|| (kind==='doc'?'tai-lieu-policy':'SKILL')).replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,70);if(!filename.toLowerCase().endsWith('.md'))filename+='.md';const blob=new Blob([d.content],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất bản nháp Markdown, chưa cập nhật backend.')}
 async function opsImport(kind, file){if(!file)return;if(file.size>1024*1024){toast('Giới hạn 1 MiB cho bản nháp văn bản.');return}if(!/\.(md|txt|markdown)$/i.test(file.name)){toast('Chỉ hỗ trợ .md / .txt trong trình biên tập này.');return}let text=await file.text();if(text.includes('\u0000')){toast('Tệp không phải văn bản UTF-8 hợp lệ.');return}ops[kind].content=text;ops[kind].title=file.name;ops[kind].file=file.name;ops[kind].savedAt=null;saveOpsDraft();render();toast('Đã mở tài liệu trong trình biên tập cục bộ. Chưa ghi vào backend.')}
 async function opsLoadC5(){
   ops.c5.loading=true;ops.c5.error=null;render();
@@ -1185,6 +1623,42 @@ function handleV10Click(el){const action=el.dataset.v10Action;switch(action){cas
 case 'fullscreen':if(!document.fullscreenElement){document.documentElement.requestFullscreen?.().catch(()=>toast('Trình duyệt không hỗ trợ chế độ toàn màn hình ở đây.'))}else document.exitFullscreen?.();break;
 case 'refresh':refreshData();break;
 case 'to-inbox':go('/workspace');break;case 'to-recordings':go('/workspace/recordings');break;case 'to-queue':go('/workspace/queue');break;case 'to-docs':go('/workspace/knowledge/documents');break;case 'to-skills':go('/workspace/skills');break;case 'to-learning':go('/workspace/learning');break;
+case 'skill-src-open':skillsOpen(el.dataset.id);break;
+case 'skill-reload':{const sel=ops.skills.selected;skillsLoadList(true);if(sel)skillsOpen(sel);break}
+case 'policy-src-open':ops.preview='preview';policyOpenSource(el.dataset.id);break;
+case 'policy-chunk':{
+  ops.policy.chunkSelected=ops.policy.chunkSelected===el.dataset.id?null:el.dataset.id;
+  const list=$('.ops-editor-content'),inspector=$('.ops-editor-inspector');
+  if(list&&inspector&&inspector.parentNode){
+    list.querySelectorAll('[data-v10-action="policy-chunk"]').forEach(row=>row.classList.toggle('is-selected',row.dataset.id===ops.policy.chunkSelected));
+    inspector.outerHTML=policyInspector();
+  }else render();
+  break}
+case 'policy-chunk-more':policyLoadChunks(ops.policy.selected,false);break;
+case 'policy-reload':{const sel=ops.policy.selected;policyLoadList(true);if(sel)policyOpenSource(sel);break}
+case 'policy-add':{if(policyAdding)break;const input=document.createElement('input');input.type='file';input.accept='.md,text/markdown';input.onchange=()=>addPolicyFile(input.files?.[0]);input.click();break}
+case 'policy-source-update':{
+  const st=ops.policy;if(!st.selected||typeof st.content!=='string')break;
+  ops.doc={title:st.doc?.title||st.selected,content:st.content,file:st.selected,sourceId:st.selected,version:'Bản nháp thử nghiệm',savedAt:null};
+  st.selected=null;policyEditing=true;ops.preview='source';saveOpsDraft();render();toast('Đang sửa bản nháp thử nghiệm; Policy gốc không thay đổi.');break}
+case 'policy-source-delete':{
+  const st=ops.policy;if(!st.selected||!window.confirm('Bạn có chắc chắn muốn xóa không?\nThao tác thử nghiệm chỉ tạo bản nháp, không xóa Policy gốc.'))break;
+  const previous=ops.doc;ops.doc={title:'Thử xóa — '+st.selected,content:'Yêu cầu xóa thử nghiệm cho '+st.selected+'. Policy gốc chưa bị xóa.',sourceId:st.selected,version:'Bản nháp thử nghiệm',savedAt:null};
+  policyDraftAction('add');if(!ops.doc.id)ops.doc=previous;else{st.selected=null;ops.preview='preview';render()}break}
+case 'policy-update':if(ops.doc.id){policyEditing=true;ops.preview='source';render()}break;
+case 'policy-save':if(policyEditing)policyDraftAction(ops.doc.id?'update':'add');break;
+case 'policy-delete':policyDraftAction('delete');break;
+case 'policy-open':{const item=policyDrafts.find(x=>x.id===el.dataset.id);if(item){ops.policy.selected=null;ops.doc={...item,file:'',version:'Nháp cục bộ',savedAt:null};ops.preview='preview';policyEditing=false;saveOpsDraft();render()}break}
+case 'skill-add':{if(skillAdding)break;const input=document.createElement('input');input.type='file';input.accept='.md,text/markdown';input.onchange=()=>addSkillFile(input.files?.[0]);input.click();break}
+case 'skill-source-update':{
+  const st=ops.skills;if(!st.selected||typeof st.content!=='string')break;
+  const item={id:newClientId(),title:'Bản thử — '+st.selected,content:st.content},previous=skillDrafts.slice();skillDrafts.push(item);
+  if(!saveSkillDrafts()){skillDrafts=previous;toast('Không thể lưu bản nháp trên trình duyệt.');break}
+  st.selected=null;ops.skill={...item,file:'',version:'Nháp thử nghiệm',savedAt:null};skillEditing=true;ops.skillPreview='source';saveOpsDraft();render();toast('Đang chỉnh bản thử nghiệm; Skill gốc không thay đổi.');break}
+case 'skill-open':{const item=skillDrafts.find(x=>x.id===el.dataset.id);if(item){ops.skills.selected=null;ops.skill={...item,file:item.title,version:'Nháp cục bộ',savedAt:null};skillEditing=false;ops.skillPreview='preview';saveOpsDraft();render()}break}
+case 'skill-update':if(ops.skill.id){skillEditing=true;ops.skillPreview='source';render()}break;
+case 'skill-save-changes':if(skillEditing)skillDraftAction('update');break;
+case 'skill-delete':skillDraftAction('delete');break;
 case 'rag-import':case 'skill-import':{let k=action.startsWith('rag')?'doc':'skill';let input=document.createElement('input');input.type='file';input.accept='.md,.txt,.markdown,text/plain,text/markdown';input.onchange=()=>opsImport(k,input.files?.[0]);input.click();break}
 case 'rag-export':downloadMD('doc');break;case 'skill-export':downloadMD('skill');break;
 case 'rag-save':case 'skill-save':{let k=action.startsWith('rag')?'doc':'skill';ops[k].savedAt=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});saveOpsDraft();render();toast('Đã lưu nháp trong phiên trình duyệt, chưa gửi lên backend.');break}
@@ -1194,7 +1668,7 @@ case 'noop':break}}
 /* Mỗi lần render lại thay toàn bộ root.innerHTML, nên vùng cuộn và ô tìm kiếm bị dựng lại từ
    đầu. Hai hàm dưới chụp rồi khôi phục trạng thái đó; khi chỉ đổi hội thoại thì không đụng tới
    danh sách bên trái (xem renderConversation). */
-const SCROLL_AREAS=['#conversation-list','#conversation-body','#context-body','#queue-body','.chat-messages'];
+const SCROLL_AREAS=['#conversation-list','#conversation-body','#context-body','#queue-body','.chat-messages','.ops-editor-files','.ops-editor-content'];
 function uiSnapshot(){
   const snap={scroll:{},search:null};
   SCROLL_AREAS.forEach(sel=>{const el=$(sel);const top=el&&el.scrollTop;if(top)snap.scroll[sel]=top});
@@ -1231,7 +1705,7 @@ function renderConversationPanes(){
   card.innerHTML=conversationCard();
   ctx.innerHTML=contextCard();
   if(list.querySelectorAll)list.querySelectorAll('[data-conversation]').forEach(row=>{
-    if(row.classList&&row.classList.toggle)row.classList.toggle('is-selected',row.dataset.conversation===activeConversation)});
+    if(row.classList&&row.classList.toggle){row.classList.toggle('is-selected',row.dataset.conversation===activeConversation);const c=source.conversations.find(c=>c.id===row.dataset.conversation);row.classList.toggle('is-unread',conversationUnread(c))}});
   return true;
 }
 function renderConversation(){if(!renderConversationPanes())render()}
@@ -1244,7 +1718,8 @@ function renderInboxList(){
   if(box&&box.value)applyInboxSearch(box.value);
   list.scrollTop=top;
 }
-function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();root.innerHTML=renderCustomer();return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();const snap=uiSnapshot();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');uiRestore(snap);if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
+let lastCustomerChatId=null,customerScrollToEnd=false;
+function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();const old=root.querySelector('.customer-card .chat-messages'),oldTop=old?.scrollTop||0,nearBottom=!old||old.scrollHeight-old.clientHeight-oldTop<80,same=lastCustomerChatId===(cx.data?.id||null);root.innerHTML=renderCustomer();const messages=root.querySelector('.customer-card .chat-messages');if(messages)messages.scrollTop=same&&!nearBottom&&!customerScrollToEnd?oldTop:messages.scrollHeight;customerScrollToEnd=false;lastCustomerChatId=cx.data?.id||null;return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();const snap=uiSnapshot();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');uiRestore(snap);if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
 function syncPG(){let message=$('#pg-message');if(message)pg.message=message.value;let context=$('#pg-context');if(context)pg.context=context.value}
 function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function safeBase(){return apiBaseUrl()}
@@ -1308,7 +1783,7 @@ async function runPlayground(){
   }
   pgPush(analyzeInput());
 }
-function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let group=ev.target.closest('[data-inbox-group]');if(group){const key=group.dataset.inboxGroup;if(collapsedGroups.has(key))collapsedGroups.delete(key);else collapsedGroups.add(key);renderInboxList();return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
+function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let group=ev.target.closest('[data-inbox-group]');if(group){const key=group.dataset.inboxGroup;if(collapsedGroups.has(key))collapsedGroups.delete(key);else collapsedGroups.add(key);const panel=group.parentElement,list=$('#conversation-list'),sessions=panel?.querySelector('.inbox-group-sessions'),summary=panel?.querySelector('.inbox-group-collapsed');if(sessions&&summary){const open=!collapsedGroups.has(key),top=list.scrollTop;panel.classList.toggle('is-open',open);group.setAttribute('aria-expanded',String(open));sessions.hidden=!open;summary.hidden=open;list.scrollTop=top}else renderInboxList();return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
 root.addEventListener('click',onClick);
 root.addEventListener('input',ev=>{if(ev.target.id==='pg-message'){pg.message=ev.target.value;let n=ev.target.parentElement.querySelector('small');if(n)n.textContent=pg.message.length+' ký tự · Không nên nhập thông tin cá nhân thật.'}if(ev.target.id==='pg-context')pg.context=ev.target.value;if(ev.target.id==='ws-search'){applyInboxSearch(ev.target.value)}if(ev.target.id==='audio-upload'){let f=ev.target.files?.[0];let x=$('#audio-preview');if(x)x.textContent=f?`${f.name} · ${(f.size/1048576).toFixed(2)} MiB — Chưa gửi lên server.`:'Chưa chọn tệp.'}});
 root.addEventListener('change',ev=>{let k=ev.target.dataset.pgField;if(k)pg[k]=ev.target.value;if(ev.target.dataset.setting){settings[ev.target.dataset.setting]=ev.target.value;saveSettings();applyPrefs()}});
@@ -1322,7 +1797,7 @@ root.addEventListener('click',ev=>{
   let d=ev.target.closest('[data-v10-view]');if(d){let [k,v]=d.dataset.v10View.split(':');if(k==='doc')ops.preview=v;else ops.skillPreview=v;render();return}
 });
 root.addEventListener('input',ev=>{
-  for (let [id,k,key] of [['rag-title','doc','title'],['rag-content','doc','content'],['skill-title','skill','title'],['skill-content','skill','content']]) if(ev.target.id===id){ops[k][key]=ev.target.value;ops[k].savedAt=null;return}
+  for (let [id,k,key] of [['rag-title','doc','title'],['rag-content','doc','content'],['skill-title','skill','title'],['skill-content','skill','content']]) if(ev.target.id===id){if((k==='doc'&&!policyEditing)||(k==='skill'&&!skillEditing))return;ops[k][key]=ev.target.value;ops[k].savedAt=null;return}
 });
 window.addEventListener('keydown',ev=>{
   if(ev.altKey&&ev.shiftKey&&ev.code==='KeyH'){ev.preventDefault();handleV10Click({dataset:{v10Action:'header'}})}
@@ -1514,8 +1989,9 @@ root.addEventListener('input',ev=>{
   if(ev.target.id==='staff-input'){conv.draft=ev.target.value;return}
   if(ev.target.id==='cx-input'){cx.draft=ev.target.value;return}
   if(ev.target.id==='audio-upload'){
+    if(audio.running)return;
     const f=ev.target.files&&ev.target.files[0];
-    audio.file=f||null;audio.result=null;
+    audio.file=f||null;audio.result=null;audio.phase='idle';audio.fileName='';audio.progress=0;
     audio.error=f&&f.size>20*1048576?'Tệp vượt giới hạn 20 MiB — chặn tại trình duyệt, không gửi lên máy chủ.':null;
     render();return;
   }

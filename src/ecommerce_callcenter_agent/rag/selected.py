@@ -52,7 +52,7 @@ class EmbeddingPolicySearch(PolicySearch):
         self.mode = mode
 
 @lru_cache(maxsize=4)
-def _load_search(index_path: str, model: str, mode: str, data_dir: str) -> EmbeddingPolicySearch:
+def _load_search(index_path: str, model: str, mode: str, data_dir: str, revision=None) -> EmbeddingPolicySearch:
     return EmbeddingPolicySearch(index_path, model=model, mode=mode, data_dir=data_dir)
 
 def search_rag(query: str, *, context: PolicyContext, top_k: int = 5,
@@ -66,6 +66,12 @@ def search_rag(query: str, *, context: PolicyContext, top_k: int = 5,
     default for the legacy ``PolicySearch`` API; this explicit interface uses
     the benchmark winner, Jina v3 Hybrid (Linked + Dense, RRF k=60).
     """
-    search = _load_search(str(Path(index_path)), model, mode, str(Path(data_dir)))
+    path = Path(index_path)
+    try:
+        stat = path.stat()
+        revision = (stat.st_mtime_ns, stat.st_size)
+    except FileNotFoundError:
+        revision = None
+    search = _load_search(str(path), model, mode, str(Path(data_dir)), revision)
     return search.search_policy(query, context=context, top_k=top_k,
                                 access_context=access_context)

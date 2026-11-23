@@ -18,7 +18,7 @@ const conversation = (over = {}) => Object.assign({
 const CONV = conversation();
 const CONVS = [
   CONV,
-  conversation({ id: 'c-agent', owner_type: 'agent', handoff_status: 'none', handoff_id: null, customer_ref: null, channel: 'web_chat',
+  conversation({ id: 'c-agent', owner_type: 'agent', handoff_status: 'none', handoff_id: null, customer_ref: null, channel: 'hotline',
     last_message: { id: 'm9', sequence: 1, sender_type: 'customer', content: 'Cho em hỏi giá', created_at: '2026-11-22T02:00:00Z' } }),
   conversation({ id: 'c-mine', owner_type: 'staff', assigned_staff_id: 'sale-01', handoff_status: 'accepted', channel: 'hotline' }),
   conversation({ id: 'c-closed', status: 'closed', owner_type: 'agent', handoff_status: 'none', handoff_id: null, channel: 'chat_fanpage' })
@@ -86,6 +86,59 @@ const AUDIO = {
   asr: { model: 'small', language: 'vi', duration_seconds: 12.5, sample_rate: 16000 },
   timing: { decode_seconds: 0.4, asr_seconds: 2.2, diarization_seconds: 1.1, alignment_seconds: 0.2, preparation_extraction_seconds: 3.1, total_seconds: 7 }
 };
+/* Policy nguồn + chunk đã index, đúng hình dạng api/policy.py trả về (đã đối chiếu backend thật) */
+const POLICY_DOCS = [
+  { doc_id: 'chinh-sach-doi-tra.md', title: 'Chính sách đổi trả — Shop BTC (phiên bản 2026-10)',
+    path: 'dataset/btc/policy/chinh-sach-doi-tra.md', size_bytes: 2528, sha256: '2ee0c869537e0860ffee7065790b2d7766004d12e2081670802a2d56a3f8b985',
+    modified_at: '2026-11-23T01:00:00+00:00', indexed: true,
+    indexed_sha256: '2ee0c869537e0860ffee7065790b2d7766004d12e2081670802a2d56a3f8b985',
+    index_matches_file: true, chunk_count: 2, classifications: { public: 2 }, versions: ['2026-10'],
+    effective_from: ['2026-10-01'], effective_until: [], body_available: true, body_withheld_reason: null },
+  { doc_id: 'noi-quy-nhan-vien.md', title: 'Nội quy nhân viên', path: 'dataset/btc/policy/noi-quy-nhan-vien.md',
+    size_bytes: 1200, sha256: '4e28b250ef27ca3a5229fc1d03755615643e40d95e282c30a9c3dbcbafbd419b',
+    modified_at: '2026-11-23T01:00:00+00:00', indexed: true,
+    indexed_sha256: '4e28b250ef27ca3a5229fc1d03755615643e40d95e282c30a9c3dbcbafbd419b',
+    index_matches_file: true, chunk_count: 1, classifications: { restricted: 1 }, versions: [],
+    effective_from: [], effective_until: [], body_available: false,
+    body_withheld_reason: 'Tài liệu nội bộ: chỉ mục cố tình không lưu nội dung thô của phần hạn chế.' }
+];
+const POLICY_INDEX = {
+  available: true, path: 'outputs/rag/index.json', sha256: '987d633af27983936e937e3a1884473464d5ce0490de9893167369a7d84ab414',
+  format_version: 1, parser_version: 'btc-sections-public-v2', corpus_sha256: 'f85e6ef46009c32eea9e9485ec3cbb485a6d3ed6d652fd208928bb200f6070ed',
+  chunk_count: 99, raw_restricted_content_stored: false, documents_on_disk: 2, documents_in_index: 2,
+  documents_matching_hash: 2, documents_missing_from_index: [], documents_missing_on_disk: [],
+  documents_hash_mismatch: [], error: null
+};
+const POLICY_CONTENT = '# Chính sách đổi trả — Shop BTC (phiên bản 2026-10)\n\n## [DT-01] Thời hạn đổi trả\nTrong vòng **7 ngày**.\n';
+const POLICY_CHUNKS = [
+  { chunk_id: 'DT-01', source: 'dataset/btc/policy/chinh-sach-doi-tra.md', document_id: 'chinh-sach-doi-tra.md',
+    document_title: 'Chính sách đổi trả — Shop BTC (phiên bản 2026-10)', title: 'Thời hạn đổi trả',
+    content: 'Khách hàng được đổi hoặc trả sản phẩm trong vòng **7 ngày**.', position: 1, version: '2026-10',
+    classification: 'public', content_withheld: false,
+    metadata: { effective_from: '2026-10-01', effective_until: null, date_basis: 'call_date',
+      btc_chunk_id: 'DT-01', source_heading: '## [DT-01] Thời hạn đổi trả', warnings: [] } },
+  { chunk_id: 'DT-02', source: 'dataset/btc/policy/chinh-sach-doi-tra.md', document_id: 'chinh-sach-doi-tra.md',
+    document_title: 'Chính sách đổi trả — Shop BTC (phiên bản 2026-10)', title: 'Điều kiện đổi trả',
+    content: 'Sản phẩm còn nguyên tem, nhãn, hộp.', position: 2, version: '2026-10',
+    classification: 'public', content_withheld: false,
+    metadata: { effective_from: '2026-10-01', effective_until: null, warnings: [] } }
+];
+/* Skill gốc đọc từ repository, đúng hình dạng api/skills.py trả về */
+const SKILL_CONTENT = '---\nname: handoff\ndescription: >\n  Use when a transfer to a human is required.\n---\n\n# Handoff\n\n## Steps\n1. Thu thập đủ brief.\n';
+const SKILLS_LIST = [
+  { skill_id: 'handoff', name: 'handoff', description: 'Use when a transfer to a human is required.',
+    path: 'src/ecommerce_callcenter_agent/skills/handoff/SKILL.md', exists: true, loadable: true,
+    load_error: null, size_bytes: 892, line_count: 23, sha256: '431982fca273af17aa0b6d1c0ec2f4f1f8cbd3d2c45b7c6f4b0f1e9d8a7b6c5d',
+    digest_version: '1a8bc36286ce', modified_at: '2026-11-23T06:52:31+00:00', stage_priority: 1,
+    has_frontmatter: true, source: 'repository' },
+  { skill_id: 'order-completion', name: 'order-completion', description: 'Use when the customer has decided to place an order.',
+    path: 'src/ecommerce_callcenter_agent/skills/order-completion/SKILL.md', exists: true, loadable: true,
+    load_error: null, size_bytes: 2372, line_count: 52, sha256: '09b609656a88901538930677aa11bb22cc33dd44ee55ff6600112233445566aa',
+    digest_version: 'dd54446df005', modified_at: '2026-11-23T06:52:31+00:00', stage_priority: 3,
+    has_frontmatter: true, source: 'repository' }
+];
+const SKILLS_META = { root: 'src/ecommerce_callcenter_agent/skills', total: 2, loadable: 2,
+  stage_order: ['handoff', 'price-change', 'order-completion'], missing: [], skills: SKILLS_LIST };
 /* GET /improvement/proposals trả bản rút gọn; chi tiết nằm ở GET /improvement/proposals/{id} */
 const PROPOSAL_ROW = { id: 'EX-1', status: 'pending', intent: 'order_confirmation', situation: 'Khách quay lại muốn chốt', created_at: '2026-11-22' };
 const PROPOSAL_FULL = {
@@ -112,7 +165,8 @@ const IMPROVEMENT_STATUS = {
 
 /** Máy chủ giả lập: khớp path + method như FastAPI thật. */
 function makeServer(state = {}) {
-  const db = Object.assign({ conversations: CONVS.map(c => ({ ...c })), messages: MSGS.map(m => ({ ...m })), handoff: { ...HANDOFF }, acceptCount: 0 }, state);
+  const db = Object.assign({ conversations: CONVS.map(c => ({ ...c })), messages: MSGS.map(m => ({ ...m })), handoff: { ...HANDOFF }, acceptCount: 0,
+    policyDocs: POLICY_DOCS.map(d => ({ ...d })), policyContent: {} }, state);
   return async function server(url, init, parsed) {
     const u = new URL(url);
     const p = u.pathname, m = parsed.method, q = u.searchParams;
@@ -185,6 +239,48 @@ function makeServer(state = {}) {
     }
     if (p === '/audio/recordings' && m === 'POST') return json(AUDIO);
     if (p === '/perception/audio' && m === 'POST') return json(AUDIO);
+    if (p === '/skills' && m === 'GET') return json(SKILLS_META);
+    if (parts[0] === 'skills' && parts[1] && !parts[2] && m === 'GET') {
+      const item = SKILLS_LIST.find(x => x.skill_id === decodeURIComponent(parts[1]));
+      if (!item) return err('skill_not_found', 404);
+      return json(Object.assign({}, item, { content: SKILL_CONTENT }));
+    }
+    if (p === '/policy/documents' && m === 'GET') {
+      return json({ index: Object.assign({}, POLICY_INDEX, { documents_on_disk: db.policyDocs.length,
+        documents_in_index: db.policyDocs.length, documents_matching_hash: db.policyDocs.length }),
+        documents: db.policyDocs });
+    }
+    /* POST: máy chủ thêm tệp policy rồi lập lại chỉ mục. Bản giả chỉ thêm vào bộ nhớ của fixture,
+       không ghi đĩa, nên kiểm thử không bao giờ chạm vào dataset/btc/policy thật. */
+    if (p === '/policy/documents' && m === 'POST') {
+      const name = parsed.body && parsed.body.filename, content = parsed.body && parsed.body.content;
+      if (!name || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.md$/.test(name) || !content || !content.trim()) {
+        return err('validation_error', 422, 'Tên tệp hoặc nội dung Markdown không hợp lệ.');
+      }
+      if (db.policyDocs.some(d => d.doc_id === name)) return err('document_exists', 409, 'Tệp Policy đã tồn tại.');
+      db.policyContent[name] = content;
+      db.policyDocs.push({ doc_id: name, title: name, path: 'dataset/btc/policy/' + name,
+        size_bytes: content.length, sha256: 'x'.repeat(64), modified_at: '2026-11-23T08:00:00+00:00',
+        indexed: true, indexed_sha256: 'x'.repeat(64), index_matches_file: true, chunk_count: 1,
+        classifications: { public: 1 }, versions: [], effective_from: [], effective_until: [],
+        body_available: true, body_withheld_reason: null });
+      return json({ doc_id: name, chunk_count: db.policyDocs.length }, 201);
+    }
+    if (parts[0] === 'policy' && parts[1] === 'documents' && parts[2] && !parts[3] && m === 'GET') {
+      const id = decodeURIComponent(parts[2]);
+      const doc = db.policyDocs.find(d => d.doc_id === id);
+      if (doc && db.policyContent[id] !== undefined) {
+        return json({ document: doc, content: db.policyContent[id], content_format: 'markdown' });
+      }
+      if (!doc) return err('document_not_found', 404);
+      return json({ document: doc, content: doc.body_available ? POLICY_CONTENT : null, content_format: 'markdown' });
+    }
+    if (parts[0] === 'policy' && parts[3] === 'chunks' && m === 'GET') {
+      const doc = decodeURIComponent(parts[2]);
+      const all = POLICY_CHUNKS.filter(c => c.document_id === doc);
+      const offset = Number(q.get('offset') || 0), limit = Number(q.get('limit') || 50);
+      return json({ doc_id: doc, total: all.length, offset, limit, chunks: all.slice(offset, offset + limit) });
+    }
     if (p === '/improvement/status') return json(IMPROVEMENT_STATUS);
     if (p === '/improvement/proposals' && m === 'GET') return json({ proposals: [PROPOSAL_ROW] });
     if (parts[0] === 'improvement' && parts[1] === 'proposals' && parts[2] && !parts[3] && m === 'GET') {
@@ -198,4 +294,4 @@ function makeServer(state = {}) {
   };
 }
 
-module.exports = { CONV, CONVS, MSGS, HANDOFF, CONTEXT, AUDIO, PROPOSAL_ROW, PROPOSAL_FULL, IMPROVEMENT_STATUS, makeServer, conversation, NOW };
+module.exports = { SKILLS_LIST, SKILLS_META, SKILL_CONTENT, POLICY_DOCS, POLICY_INDEX, POLICY_CHUNKS, POLICY_CONTENT, CONV, CONVS, MSGS, HANDOFF, CONTEXT, AUDIO, PROPOSAL_ROW, PROPOSAL_FULL, IMPROVEMENT_STATUS, makeServer, conversation, NOW };

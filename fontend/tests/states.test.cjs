@@ -197,7 +197,11 @@ module.exports = async function run() {
   await sleep(250);
   const inbox = () => grouped.html();
   s.assert('hai phiên cùng customer_ref đã xác minh ⇒ gom một nhóm',
-    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên · danh tính đã xác minh'));
+    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('class="inbox-group-verified"') && inbox().includes('class="inbox-group-meta"'));
+  s.assert('phiên con nằm trong khung riêng của nhóm, không phải dòng rời rạc',
+    inbox().includes('inbox-group-sessions') && (inbox().match(/class="convo-session /g) || []).length === 2);
+  s.assert('phiên con không lặp lại tên khách, dùng chip kênh',
+    (inbox().match(/Khách C77/g) || []).length === 1 && inbox().includes('convo-session-channel'));
   s.assert('khách đã xác minh khác customer_ref ⇒ không gom chung',
     !inbox().includes('data-inbox-group="cus:C88"'));
   s.assert('hai phiên chưa xác minh dù thông tin giống nhau ⇒ không gom',
@@ -215,12 +219,28 @@ module.exports = async function run() {
   const gCalls = grouped.calls.length;
   grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
   s.assert('thu gọn nhóm ẩn các phiên bên trong',
-    (grouped.html().match(/data-conversation="/g) || []).length === 5);
+    grouped.html().includes('class="inbox-group-sessions" hidden') && grouped.html().includes('aria-expanded="false"'));
   s.assert('thu gọn nhóm không gọi lại API', grouped.calls.length === gCalls);
   s.assert('thu gọn nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
   grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
+  s.assert('session container restored', grouped.html().includes('class="inbox-group-sessions"') && grouped.html().includes('aria-expanded="true"'));
   s.assert('mở lại nhóm hiện đủ phiên', (grouped.html().match(/data-conversation="/g) || []).length === 7);
   grouped.restore();
+
+  const recent = { id: 'read-m1', conversation_id: 'read-1', sequence: 1, sender_type: 'customer', content: 'Hello', created_at: '2026-11-23T02:00:00Z' };
+  const readRows = [row({ id: 'read-1', last_message: recent })];
+  const readMessages = [recent];
+  const readApp = createApp({ fetchImpl: makeServer({ conversations: readRows, messages: readMessages }) });
+  await sleep(200);
+  s.assert('message initially unread', /v11-convo-row[^"]*is-unread[^"]*" data-conversation="read-1"/.test(readApp.html()));
+  readApp.click({ conversation: 'read-1' }); await sleep(200);
+  readApp.click({ action: 'refresh' }); await sleep(250);
+  s.assert('opened message becomes read', !/v11-convo-row[^"]*is-unread[^"]*" data-conversation="read-1"/.test(readApp.html()));
+  const next = { ...recent, id: 'read-m2', sequence: 2, content: 'New message' };
+  readMessages.push(next); readRows[0].last_message = next;
+  readApp.click({ action: 'refresh' }); await sleep(250);
+  s.assert('new message becomes unread again', /v11-convo-row[^"]*is-unread[^"]*" data-conversation="read-1"/.test(readApp.html()));
+  readApp.restore();
 
   return s.report();
 };

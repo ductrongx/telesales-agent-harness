@@ -14,6 +14,8 @@ from ecommerce_callcenter_agent.api.errors import ApiError, ErrorResponse, insta
 from ecommerce_callcenter_agent.api.improvement import router as improvement_router
 from ecommerce_callcenter_agent.api.message import router as message_router
 from ecommerce_callcenter_agent.api.middleware import SafetyMiddleware
+from ecommerce_callcenter_agent.api.policy import router as policy_router
+from ecommerce_callcenter_agent.api.skills import router as skills_router
 from ecommerce_callcenter_agent.api.services import open_services
 from ecommerce_callcenter_agent.api.settings import Settings
 
@@ -87,6 +89,8 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
     app.include_router(audio_router)
     app.include_router(chat_router)
     app.include_router(improvement_router)
+    app.include_router(policy_router)
+    app.include_router(skills_router)
     app.state.ui_mounted = mount_ui(app)
     app.add_middleware(SafetyMiddleware, settings=settings)
     if settings.cors_origins:

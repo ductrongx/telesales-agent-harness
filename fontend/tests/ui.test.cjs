@@ -61,6 +61,7 @@ module.exports = async function run() {
 
   /* 21–23 · Audio */
   app.nav('/workspace/recordings'); await sleep(120);
+  s.assert('recordings excludes web chat', !app.html().includes('web_chat'));
   s.check('/workspace/recordings · trạng thái rỗng', app, ['Audio', 'Chưa chọn tệp', 'Gửi phân tích']);
   app.input({ __id: 'audio-upload', __files: [{ name: 'call.wav', size: 120000 }] }); await sleep(40);
   app.click({ appAction: 'audio-run' }); await sleep(250);
@@ -73,6 +74,56 @@ module.exports = async function run() {
   s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['room_area_m2', 'phòng hai mươi lăm mét']);
   s.check('audio · giá trị khách đã bỏ không hiện như khẳng định', app, ['khách đã bỏ']);
   s.check('audio · nêu đúng giới hạn 20 MiB', app, ['Tối đa 20 MiB']);
+  /* Thanh tiến trình: upload đo thật, xử lý là indeterminate, xong mới hiện kết quả */
+  const slowServer = makeServer();
+  const prog = createApp({ xhrSteps: [0.4, 1], xhrStepDelay: 60,
+    fetchImpl: async (url, init, parsed) => {
+      if (/\/audio\/recordings$/.test(url)) await sleep(300);   // máy chủ xử lý lâu
+      return slowServer(url, init, parsed);
+    } });
+  await sleep(200);
+  prog.nav('/workspace/recordings'); await sleep(120);
+  prog.input({ __id: 'audio-upload', __files: [{ name: 'cuoc-goi.wav', size: 900000 }] }); await sleep(40);
+  prog.click({ appAction: 'audio-run' }); await sleep(20);
+  s.check('audio · hiện thanh tiến trình ngay khi bắt đầu', prog, ['Đang tải tệp lên máy chủ', 'cuoc-goi.wav', 'audio-progress-bar']);
+  await sleep(20);
+  s.assert('audio · phần trăm lấy từ sự kiện upload thật (' + prog.cache['#audio-progress-pct'].textContent + ')',
+    prog.cache['#audio-progress-pct'].textContent === '40%' && prog.cache['#audio-progress-bar'].style.width === '40%');
+  const before = prog.callsMatching('/audio/recordings').length;
+  prog.click({ appAction: 'audio-run' }); await sleep(20);
+  s.assert('audio · đang chạy thì không gửi trùng', prog.callsMatching('/audio/recordings').length === before);
+  await sleep(120);
+  s.check('audio · upload xong chuyển sang chờ máy chủ xử lý', prog,
+    ['Đang xử lý audio', 'is-indeterminate', 'nhận dạng và tách người nói']);
+  s.assert('audio · chưa có kết quả khi còn đang xử lý', !prog.html().includes('Tổng thời gian'));
+  await sleep(500);
+  s.check('audio · xong thì báo hoàn tất và hiện kết quả thật', prog, ['Hoàn tất', 'Tổng thời gian', 'dạ em nghe ạ']);
+  prog.restore();
+
+  const nearDone = createApp({ xhrSteps: [0.999], xhrStepDelay: 250,
+    fetchImpl: async (url, init, parsed) => {
+      if (/\/audio\/recordings$/.test(url)) await sleep(250);
+      return slowServer(url, init, parsed);
+    } });
+  await sleep(150);
+  nearDone.nav('/workspace/recordings'); await sleep(80);
+  nearDone.input({ __id: 'audio-upload', __files: [{ name: 'long.wav', size: 900000 }] });
+  nearDone.click({ appAction: 'audio-run' }); await sleep(40);
+  s.assert('audio · upload 99.9% does not start processing early',
+    nearDone.cache['#audio-progress-pct'].textContent === '99%' && nearDone.html().includes('Đang tải tệp lên máy chủ'));
+  await sleep(250);
+  s.check('audio · upload load event starts processing', nearDone, ['Đang xử lý audio', 'is-indeterminate']);
+  await sleep(300);
+  nearDone.restore();
+
+  /* Thất bại: báo lỗi rõ, cho gửi lại */
+  const bad = createApp({ fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: { code: 'diarization_unavailable', message: 'x' } }) }) });
+  await sleep(200);
+  bad.nav('/workspace/recordings'); await sleep(120);
+  bad.input({ __id: 'audio-upload', __files: [{ name: 'hong.wav', size: 500000 }] }); await sleep(40);
+  bad.click({ appAction: 'audio-run' }); await sleep(400);
+  s.check('audio · thất bại thì nêu lỗi và mời gửi lại', bad, ['Thất bại', 'tách người nói chưa sẵn sàng', 'chọn lại tệp']);
+  bad.restore();
   const sentBefore = app.callsMatching('/audio/recordings').length;
   app.input({ __id: 'audio-upload', __files: [{ name: 'qua-lon.wav', size: 20 * 1048576 + 1 }] }); await sleep(40);
   app.click({ appAction: 'audio-run' }); await sleep(120);
@@ -85,10 +136,129 @@ module.exports = async function run() {
     app.callsMatching('/audio/recordings').length === sentBefore + 1);
 
   /* 24–26 · Tri thức và cải tiến */
-  app.nav('/workspace/knowledge/documents'); await sleep(120);
-  s.check('/documents · nháp cục bộ', app, ['Tài liệu RAG', 'Chưa index']);
+  app.nav('/workspace/knowledge/documents'); await sleep(250);
+  s.check('/documents · nháp cục bộ', app, ['Tài liệu Policy', 'Chưa index']);
+  /* Policy nguồn đọc từ API chỉ đọc; tách khỏi bản nháp; chunk lấy từ chỉ mục RAG thật */
+  s.assert('policy · gọi GET /policy/documents', app.called('GET', '/policy/documents'));
+  s.check('policy · liệt kê tài liệu nguồn kèm số chunk', app,
+    ['POLICY CỦA HỆ THỐNG', 'chinh-sach-doi-tra.md', '2 chunk', 'CHỈ ĐỌC'],
+    ['BẢN NHÁP TRÊN TRÌNH DUYỆT', 'Chưa có bản nháp Policy.']);
+  app.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(300);
+  s.assert('policy · mặc định mở Xem trước', /class="ops-tab selected" data-v10-view="doc:preview"/.test(app.html()));
+  s.assert('policy · gọi endpoint nội dung và chunk của đúng tài liệu',
+    app.called('GET', '/policy/documents/chinh-sach-doi-tra.md$') &&
+    app.called('GET', '/policy/documents/chinh-sach-doi-tra.md/chunks'));
+  s.check('policy · hiện nguyên văn tài liệu ở chế độ chỉ đọc', app,
+    ['Nội dung Policy', 'Thời hạn đổi trả', 'POLICY NGUỒN', '2 chunk đã index', 'Không có thao tác ghi lên tài liệu nguồn']);
+  s.assert('policy · Xem trước đứng trước Nội dung gốc', app.html().indexOf('data-v10-view="doc:preview"') < app.html().indexOf('data-v10-view="doc:source"'));
+  s.check('policy · inspector nêu metadata nguồn thật', app,
+    ['TÀI LIỆU NGUỒN', 'Hash trong chỉ mục', 'khớp', '2026-10-01', 'chỉ đọc']);
+  s.check('policy · inspector nêu số liệu chỉ mục thật', app, ['CHỈ MỤC RAG', 'btc-sections-public-v2']);
+  app.click({ v10View: 'doc:chunks' }); await sleep(250);
+  s.check('policy · tab Chunks đã index đọc từ chỉ mục', app,
+    ['Chunks đã index', 'DT-01', 'DT-02', 'vị trí 1'], ['đã lập chỉ mục cho tài liệu này']);
+  s.assert('policy · không còn tab ước tính chunk ở trình duyệt', !app.html().includes('Ước tính Chunks'));
+  app.cache['.ops-editor-content'].scrollTop = 350;
+  const policyCalls = app.calls.length;
+  app.click({ v10Action: 'policy-chunk', id: 'DT-02' }); await sleep(150);
+  s.assert('policy · chọn chunk giữ vị trí cuộn và không tải lại dữ liệu', app.cache['.ops-editor-content'].scrollTop === 350 && app.calls.length === policyCalls);
+  s.check('policy · chọn chunk thì inspector hiện chi tiết chunk', app,
+    ['CHUNK ĐÃ LẬP CHỈ MỤC', 'DT-02', 'Điều kiện đổi trả', 'effective_from', '2026-10-01']);
+  app.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(250);
+  s.assert('policy · chọn lại sau tab chunks trở về Xem trước', /class="ops-tab selected" data-v10-view="doc:preview"/.test(app.html()));
+  app.click({ v10Action: 'policy-open', id: 'policy-test-add-v1' }); await sleep(200);
+  s.check('policy · chọn bản nháp thử nghiệm', app, ['Biên tập tài liệu Policy', 'Policy thử nghiệm 1.md']);
+
+  /* Tài liệu nội bộ: không hiện nội dung, nêu rõ lý do */
+  const internalDoc = createApp({ fetchImpl: makeServer() });
+  await sleep(200);
+  internalDoc.nav('/workspace/knowledge/documents'); await sleep(250);
+  internalDoc.click({ v10Action: 'policy-src-open', id: 'noi-quy-nhan-vien.md' }); await sleep(300);
+  s.check('policy · tài liệu nội bộ không phát nội dung', internalDoc,
+    ['chỉ mục cố tình không lưu nội dung thô']);
+  s.assert('policy · không có thao tác ghi lên tài liệu nguồn',
+    !internalDoc.calls.some(c => c.method !== 'GET' && /\/policy\//.test(c.url)));
+  internalDoc.restore();
+  s.check('policy draft actions', app, ['policy-add', 'policy-update', 'policy-delete'], ['data-v10-action="rag-import"', 'data-v10-action="rag-export"']);
+  /* Thêm tài liệu Policy: gửi lên máy chủ để ghi và lập lại chỉ mục (POST /policy/documents).
+     Giao diện không tự ghi tệp; bản nháp trên trình duyệt là một luồng tách biệt. */
+  const policy = createApp({fetchImpl: makeServer(), fileSelection: {name: 'example.md', size: 20, text: async () => '# Policy\nTest content'}});
+  await sleep(200); policy.nav('/workspace/knowledge/documents'); await sleep(250);
+  policy.click({ v10Action: 'policy-add' }); await sleep(350);
+  const created = policy.callsMatching('/policy/documents$').find(c => c.method === 'POST');
+  s.assert('thêm Policy gửi filename và nội dung lên máy chủ',
+    created && created.body.filename === 'example.md' && created.body.content === '# Policy\nTest content');
+  s.assert('sau khi thêm thì tải lại danh sách từ máy chủ',
+    policy.callsMatching('/policy/documents\\?').length >= 1 || policy.callsMatching('/policy/documents$').filter(c => c.method === 'GET').length >= 2);
+  s.check('tài liệu vừa thêm được mở từ máy chủ', policy, ['example.md', 'Nội dung Policy']);
+  s.assert('giao diện không tự tạo bản nháp khi thêm tài liệu gốc',
+    !(policy.globals.localStorage.store['sudo.policy.drafts.v1'] || '').includes('example.md'));
+
+  /* Sửa một tài liệu gốc chỉ tạo bản nháp; không có request ghi nào lên tài liệu nguồn */
+  const beforeEdit = policy.calls.length;
+  policy.click({ v10Action: 'policy-source-update' }); await sleep(200);
+  s.check('sửa tài liệu gốc chuyển sang bản nháp thử nghiệm', policy, ['Biên tập tài liệu Policy', 'Bản nháp thử nghiệm']);
+  s.assert('sửa tài liệu gốc không gửi request ghi nào',
+    !policy.calls.slice(beforeEdit).some(c => c.method !== 'GET'));
+  policy.input({ __id: 'rag-content', __value: '# Updated' });
+  policy.click({ v10Action: 'policy-save' }); await sleep(150);
+  const drafts = () => JSON.parse(policy.globals.localStorage.store['sudo.policy.drafts.v1'] || '[]');
+  s.assert('lưu bản nháp ghi vào trình duyệt, không ghi lên máy chủ',
+    drafts().some(x => x.content === '# Updated') &&
+    !policy.calls.slice(beforeEdit).some(c => c.method === 'POST'));
+  policy.restore();
+
+  /* Xóa tài liệu gốc: hỏi xác nhận, và từ chối thì không đụng gì */
+  const cancelDelete = createApp({fetchImpl: makeServer(), confirmResult: false});
+  await sleep(200); cancelDelete.nav('/workspace/knowledge/documents'); await sleep(250);
+  cancelDelete.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(300);
+  const beforeDelete = cancelDelete.calls.length;
+  cancelDelete.click({ v10Action: 'policy-source-delete' }); await sleep(150);
+  s.assert('hủy xác nhận thì không tạo bản nháp nào',
+    !(cancelDelete.globals.localStorage.store['sudo.policy.drafts.v1'] || '').includes('Thử xóa'));
+  s.assert('hủy xác nhận thì không gửi request nào',
+    cancelDelete.calls.length === beforeDelete);
+  s.check('tài liệu gốc vẫn mở bình thường', cancelDelete, ['Nội dung Policy', 'CHỈ ĐỌC']);
+  cancelDelete.restore();
+
+  /* Đồng ý xóa cũng chỉ tạo bản nháp ghi nhận, không xóa tài liệu gốc */
+  const okDelete = createApp({fetchImpl: makeServer(), confirmResult: true});
+  await sleep(200); okDelete.nav('/workspace/knowledge/documents'); await sleep(250);
+  okDelete.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(300);
+  const beforeOk = okDelete.calls.length;
+  okDelete.click({ v10Action: 'policy-source-delete' }); await sleep(250);
+  s.assert('xóa thử nghiệm chỉ tạo bản nháp ghi nhận',
+    (okDelete.globals.localStorage.store['sudo.policy.drafts.v1'] || '').includes('Thử xóa'));
+  s.assert('xóa thử nghiệm không gửi DELETE nào lên máy chủ',
+    !okDelete.calls.slice(beforeOk).some(c => c.method === 'DELETE'));
+  okDelete.restore();
   app.nav('/workspace/skills'); await sleep(120);
-  s.check('/skills', app, ['Project Skills']);
+  await sleep(250);
+  s.check('/skills', app, ['Skills']);
+  /* Skill gốc đọc từ API chỉ đọc; bản nháp tách riêng; không có thao tác ghi */
+  s.assert('skills · gọi GET /skills', app.called('GET', '/skills$'));
+  s.check('skills · liệt kê skill gốc kèm ưu tiên', app,
+    ['SKILL CỦA AGENT', 'handoff/SKILL.md', 'ưu tiên 1', 'order-completion']);
+  app.click({ v10Action: 'skill-src-open', id: 'handoff' }); await sleep(300);
+  s.assert('skills · đọc đúng tệp của skill đã chọn', app.called('GET', '/skills/handoff$'));
+  s.check('skills · mặc định xem trước', app, ['Nội dung Skill', 'ops-markdown-preview', 'name: handoff', 'Không có thao tác ghi lên skill gốc']);
+  app.click({ v10View: 'skill:source' }); await sleep(100);
+  s.check('skills · hiện nguyên văn SKILL.md kèm frontmatter', app, ['name: handoff', '# Handoff']);
+  s.check('skills · inspector nêu metadata thật', app,
+    ['SKILL TRONG REPOSITORY', 'Digest registry', '1a8bc36286ce', '23', '892', 'chỉ đọc']);
+  s.check('skills · không khẳng định đã áp dụng cho agent', app, ['ÁP DỤNG CHO AGENT', 'chưa xác định']);
+  app.click({ v10View: 'skill:preview' }); await sleep(150);
+  s.check('skills · xem trước render Markdown', app, ['ops-markdown-preview']);
+  s.assert('skills · xem trước không sửa nội dung nguồn', !app.html().includes('contenteditable'));
+  app.click({ v10View: 'skill:source' }); await sleep(150);
+  s.assert('skills · không có nút ghi lên skill gốc',
+    !/data-v10-action="skill-(save|delete|update)"/.test(app.html()));
+  s.assert('skills · không phát sinh request ghi',
+    !app.calls.some(c => c.method !== 'GET' && /\/skills/.test(c.url)));
+  app.click({ v10Action: 'skill-source-update' }); await sleep(200);
+  s.check('skills · cập nhật tạo bản nháp trên trình duyệt', app, ['Biên tập Skills']);
+  s.assert('skills · bản nháp giữ nguyên thao tác riêng của nó',
+    app.html().includes('data-v10-action="skill-add"') && app.html().includes('data-v10-action="skill-save-changes"'));
   app.nav('/workspace/learning'); await sleep(80);
   app.click({ v10Action: 'c5-load' }); await sleep(250);
   s.check('/learning · danh sách đề xuất', app, ['order_confirmation', 'Chờ duyệt', 'Người duyệt mặc định']);
@@ -105,6 +275,7 @@ module.exports = async function run() {
   app.nav('/workspace/settings'); await sleep(120);
   s.check('/settings', app, ['Địa chỉ API', 'Mã nhân viên', 'Không phải đăng nhập']);
   app.nav('/workspace/playground'); await sleep(120);
+  s.assert('playground excludes web chat', !app.html().includes('web_chat'));
   s.check('/playground', app, ['Đầu vào', 'Inspector', 'Ctrl + Enter']);
   app.click({ pgTab: 'arch' }); await sleep(40);
   s.check('playground · bản đồ kiến trúc', app, ['CÁC TẦNG CỦA HỆ THỐNG', 'AgentRuntime', 'POST /agent/message']);
@@ -119,6 +290,7 @@ module.exports = async function run() {
 
   /* 33–35 · Không gian khách */
   app.nav('/chat'); await sleep(200);
+  s.assert('customer channel selector excludes web chat', !app.html().includes('web_chat'));
   s.check('/chat · chưa có phiên', app, ['Bắt đầu hội thoại', 'Trung tâm hỗ trợ'], ['Hàng đợi', 'Playground', 'Handoff Brief']);
   app.click({ appAction: 'cx-open' }); await sleep(300);
   s.assert('POST tạo hội thoại', app.called('POST', '/conversations$'));

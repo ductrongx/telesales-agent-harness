@@ -61,6 +61,7 @@ function createApp(options = {}) {
 
   sandbox.window = {
     innerWidth: opts.innerWidth || 1500, innerHeight: 900,
+    confirm: () => opts.confirmResult !== false,
     addEventListener(ev, h) { (handlers.win[ev] = handlers.win[ev] || []).push(h); },
     location: sandbox.location, history: sandbox.history, EventSource: FakeEventSource, fullscreenElement: null
   };
@@ -68,7 +69,7 @@ function createApp(options = {}) {
     body: el('body'), documentElement: el('html'), fullscreenElement: null,
     querySelector(s) { return cache[s] || (cache[s] = el()); },
     querySelectorAll() { return []; },
-    createElement(t) { return el(t); },
+    createElement(t) { const node = el(t); if (t === 'input' && opts.fileSelection) node.click = () => { node.files = [opts.fileSelection]; node.onchange?.(); }; return node; },
     addEventListener(ev, h) { (handlers.doc[ev] = handlers.doc[ev] || []).push(h); },
     removeEventListener() {}
   };
@@ -120,6 +121,8 @@ function createApp(options = {}) {
     return fetchImpl(String(url), init, { method, body });
   };
 
+  const xhrs = [];
+  const xhrSteps = opts.xhrSteps || [0.5, 1];
   const code = fs.readFileSync(path.join(ROOT, 'assets', 'app.js'), 'utf8');
   const demoCode = opts.loadDemo ? fs.readFileSync(path.join(ROOT, 'assets', 'demo.js'), 'utf8') : null;
 
@@ -130,6 +133,34 @@ function createApp(options = {}) {
     requestAnimationFrame: (f) => f(),
     navigator: { clipboard: { writeText: () => Promise.resolve() } },
     FormData: function () { this.parts = []; this.append = (k) => this.parts.push(k); },
+    /* XMLHttpRequest tối giản: app.js dùng nó để đo tiến độ upload thật. Bản giả phát vài sự kiện
+       progress rồi gửi request qua chính fetch của harness, nên vẫn chạy được với backend thật. */
+    XMLHttpRequest: function () {
+      const self = this;
+      this.status = 0; this.responseText = ''; this.timeout = 0;
+      this.upload = { addEventListener: (type, fn) => { if (type === 'progress') self._progress = fn; if (type === 'load') self._uploadLoad = fn; } };
+      this._on = {};
+      this.addEventListener = (type, fn) => { self._on[type] = fn; };
+      this.open = (method, url) => { self._method = method; self._url = url; };
+      this.send = function (body) {
+        xhrs.push(self);
+        (async () => {
+          for (const frac of xhrSteps) {
+            if (self._progress) self._progress({ lengthComputable: true, loaded: Math.round(1000 * frac), total: 1000 });
+            await new Promise(r => setTimeout(r, opts.xhrStepDelay || 15));
+          }
+          if (self._uploadLoad) self._uploadLoad({});
+          try {
+            const res = await sandbox.fetch(String(self._url), { method: self._method, body });
+            const data = await res.json();
+            self.status = res.status; self.responseText = JSON.stringify(data);
+          } catch {
+            return self._on.error && self._on.error({});
+          }
+          if (self._on.load) self._on.load({});
+        })();
+      };
+    },
     Blob: function () {},
     FileReader: function () { this.readAsText = () => { this.result = '{}'; if (this.onload) this.onload(); }; }
   };
@@ -171,7 +202,7 @@ function createApp(options = {}) {
 
   const RealFormData = saved.FormData || global.FormData;
   const api = {
-    calls, errors, cache, sse: sseStreams, globals,
+    calls, errors, cache, sse: sseStreams, globals, xhrs,
     useRealFormData: () => { global.FormData = RealFormData; },
     html: () => {
       let out = String(cache['#app'].innerHTML || '');

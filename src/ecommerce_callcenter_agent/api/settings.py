@@ -10,6 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH
 from ecommerce_callcenter_agent.audio.diarization import DiarizationConfig
+from ecommerce_callcenter_agent.rag.ingestion import DEFAULT_CORPUS as DEFAULT_POLICY_DIR, DEFAULT_INDEX as DEFAULT_RAG_INDEX
+from ecommerce_callcenter_agent.skills import registry as _skill_registry
+
+DEFAULT_SKILLS_DIR = Path(_skill_registry.__file__).resolve().parent
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
 
 
@@ -43,6 +47,10 @@ class Settings(BaseModel):
     diarization_num_threads: int = Field(default=2, gt=0)
     extraction_batch_size: int = Field(default=12, gt=0)
     audio_max_duration_seconds: float = 1800.0
+    #: Chỉ đọc: thư mục policy gốc và chỉ mục RAG đã dựng sẵn (api/policy.py không ghi).
+    policy_dir: Path = DEFAULT_POLICY_DIR
+    rag_index: Path = DEFAULT_RAG_INDEX
+    skills_dir: Path = DEFAULT_SKILLS_DIR
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
 
@@ -126,6 +134,8 @@ class Settings(BaseModel):
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
+            ("policy_dir", "API_POLICY_DIR"), ("rag_index", "API_RAG_INDEX"),
+            ("skills_dir", "API_SKILLS_DIR"),
             ("diarization_backend", "API_DIARIZATION_BACKEND"),
             ("diarization_model_dir", "API_DIARIZATION_MODEL_DIR"),
             ("diarization_device", "API_DIARIZATION_DEVICE"),

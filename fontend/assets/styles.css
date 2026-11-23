@@ -793,6 +793,8 @@ body[data-header="compact"] .workspace-grid {
 .ops-editor-layout {
   gap: 16px;
 }
+.ops-editor-files { overflow-y: auto; }
+.ops-editor-files > * { flex-shrink: 0; }
 
 /* Invisible 16px Gap Splitter (reveals subtle pastel purple handle on hover) */
 .splitter {
@@ -1636,16 +1638,82 @@ input::placeholder { color: var(--faint); }
 .chat-messages{display:flex;flex-direction:column}
 .customer-card .chat-messages{min-height:320px}
 .customer-bottom .input{flex:1}
-/* Nhóm phiên của một khách đã xác minh danh tính. Chỉ là cách hiển thị; không hợp nhất dữ liệu. */
-.inbox-group{border-bottom:1px solid var(--edge,#e5e9f1)}
-.inbox-group .v11-convo-row{border-bottom:0}
-.inbox-group .v11-convo-row:not(:last-child){border-bottom:1px solid rgba(17,19,24,.04)}
-.inbox-group-head{width:100%;display:flex;align-items:center;gap:10px;padding:12px 13px;border:0;background:transparent;text-align:left;color:var(--ink,#111318);cursor:pointer}
-.inbox-group-head:hover{background:#f6f9fc}
-.inbox-group-head .v11-convo-time{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.inbox-group-head svg{transition:transform .15s}
-.inbox-group:not(.is-open) .inbox-group-head svg{transform:rotate(-90deg)}
-.inbox-group.is-open>.v11-convo-row{padding-left:30px}
+/* Keep the composer visible while only the conversation itself scrolls. */
+.customer-shell.is-chat{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.customer-shell.is-chat .customer-card{height:100%;min-height:0}
+.customer-shell.is-chat .customer-top,.customer-shell.is-chat .customer-bottom{flex-shrink:0}
+.customer-shell.is-chat .customer-body{flex:1;min-height:0;overflow:hidden}
+.customer-shell.is-chat .chat-messages{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:760px){.customer-shell.is-chat{padding:0}}
+/* Nhóm khách đã xác minh là MỘT THẺ CONTAINER, khác hẳn dòng hội thoại thường:
+   có viền, bo góc, nền riêng và một khung lồng bên trong chứa các phiên.
+   Chỉ là cách hiển thị; không hợp nhất dữ liệu CRM, memory hay tin nhắn. */
+.inbox-group{display:block;margin:10px;border:1px solid #d6e0f2;border-radius:14px;overflow:hidden;
+  background:#fff;box-shadow:0 1px 3px rgba(23,43,77,.06)}
+.inbox-group-head{width:100%;display:flex;align-items:center;gap:10px;padding:12px 13px;border:0;
+  background:linear-gradient(180deg,#f7faff,#eef3fc);text-align:left;color:var(--ink,#111318);cursor:pointer}
+.inbox-group-head:hover{background:linear-gradient(180deg,#eef4ff,#e4ecfa)}
+.inbox-group.is-open .inbox-group-head{border-bottom:1px solid #e2e9f6}
+.inbox-group-head .v11-convo-main strong{font-size:12.5px;font-weight:700}
+.inbox-group-verified{display:inline-flex;align-items:center;gap:4px;color:#1f8a6d;font-weight:600}
+.inbox-group-verified svg{width:11px;height:11px}
+.inbox-group-meta{display:flex;align-items:center;gap:8px;flex-shrink:0;color:var(--muted,#6b7280)}
+.inbox-group-meta .tag{font-size:10px}
+.inbox-group-chevron{display:grid;place-items:center;transition:transform .15s}
+.inbox-group:not(.is-open) .inbox-group-chevron{transform:rotate(-90deg)}
+.inbox-group-collapsed{padding:9px 14px;font-size:10.5px;color:var(--muted,#6b7280);background:#fbfcfe}
+/* Khung lồng chứa toàn bộ phiên của nhóm: nền ngả xanh nhạt, tách khỏi nền danh sách. */
+.inbox-group-sessions{display:flex;flex-direction:column;gap:4px;padding:8px;
+  margin:8px 8px 8px 16px;border:1px solid #dce6f5;border-radius:10px;
+  background:linear-gradient(180deg,#f4f8ff,#eef3fb)}
+.inbox-group-sessions[hidden],.inbox-group-collapsed[hidden]{display:none}
+.convo-session{display:flex;align-items:center;gap:9px;width:100%;text-align:left;cursor:pointer;
+  padding:9px 10px;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.72);
+  color:var(--ink,#111318)}
+.convo-session:hover{background:#fff;border-color:#dbe5f5}
+.convo-session.is-selected{background:var(--grad-signature);border-color:transparent;box-shadow:0 4px 16px rgba(124,131,253,.1)}
+.convo-session .v11-convo-main strong{font-size:11.5px;font-weight:600;color:#53627c}
+.convo-session .v11-convo-main small{font-size:11px}
+.convo-session .v11-convo-time{font-size:10px;color:var(--muted,#6b7280);white-space:nowrap}
+.convo-session-channel{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;
+  background:rgba(23,43,77,.06);color:#51658c;flex-shrink:0}
+.convo-session.is-selected .convo-session-channel{background:#e8f0ff;color:#2f5ec4}
+.v11-convo-row.is-unread .v11-convo-main strong,.v11-convo-row.is-unread .v11-convo-main small,
+.convo-session.is-unread .v11-convo-main strong,.convo-session.is-unread .v11-convo-main small{color:var(--text,#111318);font-weight:700}
+@media(max-width:760px){.inbox-group{margin:8px 6px}.inbox-group-sessions{padding:6px;gap:3px}}
+/* Thanh tiến trình upload/xử lý audio. Phần trăm thật chỉ có ở giai đoạn upload. */
+.audio-progress{margin:0 17px 17px;padding:12px 14px;border:1px solid var(--edge,#e5e9f1);
+  border-radius:12px;background:var(--surface,#fff)}
+.audio-progress-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.audio-progress-label{font-size:11.5px;font-weight:650}
+.audio-progress-pct{font-size:12px;font-weight:700;color:var(--accent,#366ce9);font-variant-numeric:tabular-nums}
+.audio-progress-track{position:relative;height:6px;border-radius:99px;background:rgba(23,43,77,.08);overflow:hidden}
+.audio-progress-bar{height:100%;border-radius:99px;background:var(--accent,#366ce9);
+  transition:width .25s ease;width:0}
+.audio-progress-track.is-indeterminate .audio-progress-bar{width:40%!important;
+  animation:audio-progress-slide 1.15s ease-in-out infinite}
+@keyframes audio-progress-slide{0%{transform:translateX(-105%)}100%{transform:translateX(255%)}}
+.audio-progress.is-done .audio-progress-bar{background:#1f8a6d}
+.audio-progress.is-done .audio-progress-pct{color:#1f8a6d}
+.audio-progress.is-failed .audio-progress-bar{background:var(--danger,#d9534f)}
+.audio-progress.is-failed .audio-progress-label{color:var(--danger,#d9534f)}
+.audio-progress-foot{display:flex;justify-content:space-between;gap:12px;margin-top:7px;
+  font-size:10px;color:var(--muted,#6b7280)}
+.audio-progress-foot span:first-child{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
+.audio-progress-foot span:last-child{text-align:right}
+@media(max-width:760px){.audio-progress{margin:0 12px 12px}
+  .audio-progress-foot{flex-direction:column;gap:3px}
+  .audio-progress-foot span:first-child,.audio-progress-foot span:last-child{max-width:100%;text-align:left}}
+@media(prefers-reduced-motion:reduce){.audio-progress-track.is-indeterminate .audio-progress-bar{animation:none;width:100%!important}}
+/* Trang Tài liệu Policy: tách rõ nhóm nguồn, chunk đã index và nội dung chỉ đọc. */
+.ops-source-group{padding:12px 14px 4px;background:var(--surface,#fff)}
+.ops-source-group .ops-subhead{margin:0}
+.ops-policy-source{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;border:0;background:transparent;
+  font:11.5px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink,#111318)}
+.ops-chunk{cursor:pointer;transition:border-color .15s,background .15s}
+.ops-chunk:hover{border-color:#b9cdf0}
+.ops-chunk.is-selected{border-color:#7fa7ff;background:#f4f8ff}
+.ops-chunk-title{display:block;margin:4px 0 6px;font-size:11.5px}
 .ops-proposal-row.is-selected{background:var(--surface-2,#f7f9fc);box-shadow:inset 3px 0 0 var(--accent,#366ce9)}
 .v11-table .mono.tiny{font-size:9.5px;opacity:.7}
 /* Dữ liệu demo chỉ chạy trong bộ nhớ trình duyệt. */

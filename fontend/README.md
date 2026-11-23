@@ -7,9 +7,9 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 
 ## Trạng thái hiện tại
 
-- **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu RAG, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
+- **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu Policy, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
 - **Đã nối một phần với FastAPI:** mã frontend gọi các endpoint hội thoại, bàn giao, audio và đề xuất cải tiến. FastAPI và Agent Harness đã có mã nguồn trong repo; việc có mã tích hợp không có nghĩa là toàn bộ luồng đã được kiểm thử đầu-cuối.
-- **Chưa hoàn thiện:** tổng đài / thoại thời gian thực; API xuất bản tài liệu RAG, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
+- **Chưa hoàn thiện:** tổng đài / thoại thời gian thực; API xuất bản tài liệu Policy, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
 - **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách có hồ sơ trong CRM và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
 - **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
 - **Audio đã chạy trọn pipeline (2026-11-22):** cài `sherpa-onnx==1.13.8` và chạy `scripts/download_diarization_models.py` là đủ — một bản ghi 61 giây hai người nói đi qua Upload → ASR (`small`, `vi`) → Diarization → Alignment → Perception → 200 `completed` trong 50,3 giây, UI hiện số người nói, 17 lượt kèm `speaker_id` và bảng thời gian. Cách bật và hai chỗ chặn gặp phải: [INTEGRATION_REPORT.md §5b](INTEGRATION_REPORT.md).

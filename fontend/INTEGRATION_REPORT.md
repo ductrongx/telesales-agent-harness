@@ -127,7 +127,7 @@ mọi độ sâu route; bản mở bằng `file://` vẫn dùng đường dẫn 
 | Pin `sherpa-onnx>=1.12,<3` trong `pyproject.toml` | Lỗi phía backend — chỉ báo cáo | `audio/diarization.py` truyền `window_shift_ratio`, tham số chỉ có từ **1.13.0**. Cài 1.12.40 ⇒ `TypeError` ⇒ API trả 503 `diarization_failed`. Môi trường này còn bị Windows Smart App Control chặn DLL của 2.0.2. Bản chạy được đã kiểm chứng: **1.13.8** |
 | Playground chạy thật, `POST /improvement/c5-demo` | Không nối có chủ đích | Tốn chi phí mô hình; c5-demo chạy lại pipeline C.5 |
 | Ghi chú nội bộ, tiếp nhận phản hồi, ghi outcome khi đóng phiên | BACKEND_NOT_EXPOSED | Có logic hoặc CLI nhưng không có endpoint |
-| Xuất bản tài liệu RAG, cập nhật Project Skills | BACKEND_NOT_EXPOSED | Chỉ mục dựng ngoài giao diện |
+| Xuất bản tài liệu Policy, cập nhật Skills | BACKEND_NOT_EXPOSED | Chỉ mục dựng ngoài giao diện |
 | Tạo / kích hoạt / rollback release C.5 | BACKEND_NOT_EXPOSED | Chỉ có CLI; DB chặn sửa release |
 | Telephony, nghe trực tiếp, chuyển cuộc gọi | NOT_SUPPORTED | Repo không có module thoại |
 | Catalog / đơn hàng qua HTTP, sửa CRM | NOT_SUPPORTED | Commerce MCP không kiểm quyền sở hữu phía máy chủ |

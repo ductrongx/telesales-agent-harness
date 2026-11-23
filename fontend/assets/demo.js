@@ -4,7 +4,7 @@ const reviewTime=new Date().toISOString();
 const reviewBrief={customer_name:'Nguyễn An',reason:'Khách muốn gặp nhân viên',intent:'Tư vấn máy lọc không khí',summary:'Khách cần sản phẩm cho phòng 25 m², ngân sách khoảng 5 triệu.',attempted:'Đã hỏi nhu cầu và giới thiệu lựa chọn phù hợp.',pending_question:'Xác nhận điều kiện bảo hành.',next_step:'Nhân viên xác nhận thông tin và tiếp tục tư vấn.'};
 const reviewConversations=[
  {id:'demo-001',channel:'zalo_oa',customer_ref:'Nguyễn An',status:'active',owner_type:'queue',handoff_id:'handoff-001',handoff_status:'queued',created_at:reviewTime,updated_at:reviewTime},
- {id:'demo-002',channel:'web_chat',customer_ref:'Minh Anh',status:'active',owner_type:'agent',created_at:reviewTime,updated_at:reviewTime},
+ {id:'demo-002',channel:'hotline',customer_ref:'Minh Anh',status:'active',owner_type:'agent',created_at:reviewTime,updated_at:reviewTime},
  {id:'demo-003',channel:'chat_fanpage',customer_ref:'Hoàng Nam',status:'active',owner_type:'staff',assigned_staff_id:'reviewer',created_at:reviewTime,updated_at:reviewTime},
  {id:'demo-004',channel:'hotline',customer_ref:'Phương Linh',status:'closed',owner_type:'staff',assigned_staff_id:'reviewer',created_at:reviewTime,updated_at:reviewTime}
 ];
@@ -24,7 +24,7 @@ async function demoApi(path,opts={}){
  const method=opts.method||'GET',body=opts.body||{},url=new URL(path,'http://review.invalid'),parts=url.pathname.split('/').filter(Boolean);
  const ok=data=>({ok:true,status:200,data}),fail=message=>({ok:false,status:400,message}),find=id=>reviewConversations.find(c=>c.id===id);
  if(method==='GET'&&url.pathname==='/conversations')return ok({conversations:reviewConversations.filter(c=>(!url.searchParams.get('owner_type')||c.owner_type===url.searchParams.get('owner_type'))&&(!url.searchParams.get('status')||c.status===url.searchParams.get('status'))&&(!url.searchParams.get('staff_id')||c.assigned_staff_id===url.searchParams.get('staff_id')))});
- if(method==='POST'&&url.pathname==='/conversations'){const c={id:'demo-new-'+Date.now(),channel:body.channel||'web_chat',customer_ref:'Khách mẫu',status:'active',owner_type:'agent',created_at:new Date().toISOString()};reviewConversations.unshift(c);reviewMessages[c.id]=[];return ok(c)}
+ if(method==='POST'&&url.pathname==='/conversations'){const c={id:'demo-new-'+Date.now(),channel:body.channel||'hotline',customer_ref:'Khách mẫu',status:'active',owner_type:'agent',created_at:new Date().toISOString()};reviewConversations.unshift(c);reviewMessages[c.id]=[];return ok(c)}
  if(method==='GET'&&url.pathname==='/staff/handoffs')return ok({handoffs:reviewHandoffs.filter(h=>!url.searchParams.get('status')||url.searchParams.get('status')==='all'||h.status===url.searchParams.get('status'))});
  if(method==='POST'&&parts[0]==='staff'&&parts[1]==='handoffs'&&parts[3]==='accept'){const h=reviewHandoffs.find(x=>x.id===parts[2]);if(!h)return fail('Không tìm thấy phiên mẫu.');const c=find(h.conversation_id);h.status='accepted';h.assigned_staff_id='reviewer';c.owner_type='staff';c.assigned_staff_id='reviewer';c.handoff_status='accepted';return ok(h)}
  const staff=parts[0]==='staff'&&parts[1]==='conversations',base=staff?2:parts[0]==='conversations'?1:-1;

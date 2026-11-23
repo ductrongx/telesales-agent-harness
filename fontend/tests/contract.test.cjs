@@ -9,7 +9,9 @@ const ENDPOINTS = [
   'GET /conversations/{id}/events', 'GET /staff/conversations/{id}/context', 'POST /staff/conversations/{id}/messages',
   'GET /staff/handoffs', 'GET /staff/handoffs/{id}', 'POST /staff/handoffs/{id}/accept',
   'POST /audio/recordings', 'GET /improvement/status', 'GET /improvement/proposals',
-  'GET /improvement/proposals/{id}', 'POST /improvement/proposals/{id}/review'
+  'GET /improvement/proposals/{id}', 'POST /improvement/proposals/{id}/review',
+  'GET /policy/documents', 'GET /policy/documents/{doc_id}',
+  'GET /policy/documents/{doc_id}/chunks', 'GET /policy/chunks/{chunk_id}'
 ];
 
 module.exports = async function run() {
@@ -27,7 +29,7 @@ module.exports = async function run() {
 
   /* Phân trang theo before_id */
   const app2 = createApp({ fetchImpl: makeServer({ conversations: Array.from({ length: 60 }, (_, i) => ({
-    id: 'c-' + i, channel: 'web_chat', call_date: '2026-11-22', status: 'active', owner_type: 'agent',
+    id: 'c-' + i, channel: 'hotline', call_date: '2026-11-22', status: 'active', owner_type: 'agent',
     assigned_staff_id: null, version: 1, created_at: '2026-11-22T00:00:00Z', updated_at: '2026-11-22T00:00:00Z',
     identity_status: 'unresolved', customer_ref: null, handoff_status: 'none', handoff_id: null, last_message: null })) }) });
   await sleep(200);
@@ -48,10 +50,11 @@ module.exports = async function run() {
   app.nav('/chat'); await sleep(200);
   app.click({ appAction: 'cx-open' }); await sleep(250);
   const created = app.callsMatching('/conversations$').find(c => c.method === 'POST');
+  s.assert('default channel is Hotline', created && created.body.channel === 'hotline');
   s.assert('POST /conversations body = {channel, call_date, identifiers}',
     created && typeof created.body.channel === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(created.body.call_date) && typeof created.body.identifiers === 'object');
   s.assert('channel là enum backend chấp nhận',
-    created && ['web_chat', 'chat_fanpage', 'zalo_oa', 'hotline'].includes(created.body.channel));
+    created && ['chat_fanpage', 'zalo_oa', 'hotline'].includes(created.body.channel));
   app.setField('#cx-input', 'Xin chào shop');
   app.click({ appAction: 'cx-send' }); await sleep(250);
   const sent = app.callsMatching('/messages$').find(c => c.method === 'POST');
@@ -100,11 +103,13 @@ module.exports = async function run() {
     /^\/conversations$/, /^\/conversations\?/, /^\/conversations\/[^/]+$/, /^\/conversations\/[^/]+\/messages/,
     /^\/conversations\/[^/]+\/close$/, /^\/conversations\/[^/]+\/events/, /^\/staff\/conversations\/[^/]+\/context$/,
     /^\/staff\/conversations\/[^/]+\/messages$/, /^\/staff\/handoffs(\?|$)/, /^\/staff\/handoffs\/[^/]+$/,
-    /^\/staff\/handoffs\/[^/]+\/accept$/, /^\/audio\/recordings$/, /^\/improvement\/(status|proposals)/
+    /^\/staff\/handoffs\/[^/]+\/accept$/, /^\/audio\/recordings$/, /^\/improvement\/(status|proposals)/,
+    /^\/policy\/documents(\?|$)/, /^\/policy\/documents\/[^/]+$/,
+    /^\/policy\/documents\/[^/]+\/chunks/, /^\/policy\/chunks\/[^/]+$/
   ];
   const unknown = app.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));
   s.assert('không gọi endpoint lạ' + (unknown.length ? ' (' + unknown.slice(0, 3).join(', ') + ')' : ''), unknown.length === 0);
-  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 17);
+  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 21);
 
   s.collectErrors(app);
   app.restore();

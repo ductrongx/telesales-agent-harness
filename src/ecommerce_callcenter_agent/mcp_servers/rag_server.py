@@ -33,7 +33,7 @@ def _settings(model: str | None, mode: str | None) -> tuple[str, str]:
 
 
 @lru_cache(maxsize=8)
-def _load_search(index: str, model: str, mode: str):
+def _load_search(index: str, model: str, mode: str, revision=None):
     if model == "linked":
         return PolicySearch(index, method="linked")
     return EmbeddingPolicySearch(index, model=model, mode=mode)
@@ -44,7 +44,12 @@ def _search(model: str | None = None, mode: str | None = None):
     index = Path(os.environ.get("SUDO_RAG_INDEX", DEFAULT_INDEX))
     if index == Path(DEFAULT_INDEX):
         ensure_policy_index(index)
-    return _load_search(str(index), selected_model, selected_mode)
+    try:
+        stat = index.stat()
+        revision = (stat.st_mtime_ns, stat.st_size)
+    except FileNotFoundError:
+        revision = None
+    return _load_search(str(index), selected_model, selected_mode, revision)
 
 
 @mcp.tool(

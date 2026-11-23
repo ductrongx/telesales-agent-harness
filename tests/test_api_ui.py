@@ -71,7 +71,9 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([path for path in schema["paths"] if path.startswith(("/assets", "/workspace/{", "/chat/{"))])
         operations = [(path, method) for path, item in schema["paths"].items()
                       for method in item if method in ("get", "post", "put", "patch", "delete")]
-        self.assertEqual(len(operations), 20)
+        # 20 nghiệp vụ ban đầu + 5 route /policy (4 đọc + 1 ghi) + 3 route /skills (2 đọc + 1 ghi). Con số cố
+        # định ở đây để một route mới lọt vào schema sẽ bị phát hiện.
+        self.assertEqual(len(operations), 28)
 
     async def test_business_routes_keep_priority_over_the_shell(self):
         response = await self.http.get("/conversations?limit=1")
