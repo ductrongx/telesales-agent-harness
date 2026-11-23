@@ -266,6 +266,15 @@ class PostSaleTests(unittest.TestCase):
         stranger["identity"] = {"status": "unresolved"}
         self.assertEqual(prefetch_plan(stranger), [])
 
+    def test_an_order_pointed_back_at_without_its_id_is_read(self):
+        base = state("Anh gọi lại về đơn hai cái máy em tư vấn hôm trước, tổng vẫn vậy đúng không em?")
+        base["call_brief"] = {"orders": [{"order_id": "OD600001", "sku": "SKU-AP-X"}]}
+        self.assertEqual([c["name"] for c in prefetch_plan(base)][:1], ["order_status"])
+        # An earlier contact without an order is not a reason to read one.
+        other = state("Hôm trước anh có hỏi máy lọc, giờ còn hàng không em?")
+        other["call_brief"] = {"orders": [{"order_id": "OD600001", "sku": "SKU-AP-X"}]}
+        self.assertNotIn("order_status", [c["name"] for c in prefetch_plan(other)])
+
     def test_a_post_sale_turn_with_one_order_reads_it_even_unnamed(self):
         base = self.post_sale("Giày nhận hôm qua hơi chật em ạ.",
                               orders=[{"order_id": "OD600001", "sku": "SKU-SN-CAS-39-DEN"}])

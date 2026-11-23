@@ -86,7 +86,7 @@ _SCOPE_WINDOW = 4
 _LEAD = frozenset(
     "anh chi em minh toi ban co chu bac ong ba u um uh vang da oi a ak ok oke okay thoi roi vay the "
     "nen xong luon gio bay tiep van cung xin vui long lam on giup gium ho dum cho nho hay cu nua "
-    "con muon can mong tien hanh".split())
+    "con muon can mong tien hanh xac nhan dong y".split())
 #: A yes/no question about whether it is allowed or possible ("COD được không em"): the answer
 #: comes before a decision that only says "nhé"/"nha". A wh-question ("khi nào giao") does not.
 _ELIGIBILITY = _f(r"\b(?:duoc|co|con|phai|dung)\b.*\b(?:khong|chu|chua|ha|hay)\b(?: (?:em|anh|chi|a|ak|ah|shop))?\s*$")
@@ -163,6 +163,10 @@ def _words(folded: str) -> str:
     return re.sub(r"\s+", " ", _clean(folded)).strip()
 
 
+_OWN_REQUEST = _f(
+    r"\b(?:kiem tra|xem|cho (?:\w+ )?(?:biet|xem)|bao (?:gia|lai)|hoi|tinh|gui|goi|tra cuu|ghi chu|cap nhat)\b")
+
+
 def _short_yes(text: str) -> bool:
     """A yes with at most a few words around it, and no question or refusal."""
     from ecommerce_callcenter_agent.agent.working import is_affirmation
@@ -173,6 +177,11 @@ def _short_yes(text: str) -> bool:
     if not clauses:
         return False
     first = fold(clauses[0]).strip()
+    # "Đúng rồi, em kiểm tra giúp anh tồn kho nhé": the yes answers one thing and the rest asks for
+    # another, so it is that request that the customer made, not a go-ahead to the offer.
+    rest = _words(fold(" ".join(clauses[1:])))
+    if _OWN_REQUEST.search(rest):
+        return False
     return is_affirmation(clauses[0]) or (
         len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))
 
@@ -261,7 +270,7 @@ def _order_topic(flat: str, acts: bool, revoked: bool) -> str | None:
     return None
 
 
-def read(previous_agent: str, customer: str) -> dict[str, Any]:
+def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[str, Any]:
     """The reading of one customer turn. ``previous_agent`` is the agent's last words before it."""
     text = normalise(customer)
     folded = fold(text)
@@ -269,7 +278,7 @@ def read(previous_agent: str, customer: str) -> dict[str, Any]:
     question = _is_question(text, folded)
     revoked = _revokes(text, folded)
     acts = _acts_now(text, previous_agent or "")
-    handoff = read_handoff(text, previous_agent or "")
+    handoff = read_handoff(text, previous_agent or "", typed=typed)
 
     deferral = None
     if _DEFERRAL.search(flat):
@@ -328,7 +337,7 @@ def reading_at(state: dict, index: int) -> dict[str, Any] | None:
     text = (message.additional_kwargs or {}).get("canonical") or message.content
     if not isinstance(text, str) or not text.strip():
         return None
-    return read(_previous_agent_text(messages, index), text)
+    return read(_previous_agent_text(messages, index), text, typed=message.content)
 
 
 def reading_for_turn(state: dict, turn_id: str | None = None) -> dict[str, Any] | None:

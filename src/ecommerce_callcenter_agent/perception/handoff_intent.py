@@ -14,10 +14,10 @@ illness, medicine and substances, or a safety word next to a child or a child's 
 
 What makes it hold across how people actually write:
 
-* **Accents are optional.** Every pattern is written once, with accents, and is matched on the
-  accented text and on the accent-folded text, so "cho tôi gặp nhân viên" and "cho toi gap nhan
-  vien" read alike. A word that folds into another common word (thuốc / thuộc) is matched
-  accented only, unless the message carries no accents at all.
+* **Accents are optional, not ignored.** Every pattern is written once, with accents. It matches
+  the words as written, and its folded form matches only where the customer typed no accents, so
+  "cho tôi gặp nhân viên" and "cho toi gap nhan vien" read alike while "chờ nhân viên gọi" is not
+  "cho nhân viên gọi" and "Hà Nội" is not "nôi".
 * **Input is the canonical text.** Chat shorthand (ko, dc, vs ...) is expanded, and accents are
   restored where the model is sure, once, by ``perception/normalize.py``; this module reads what
   that produced and does not keep a second table of its own.
@@ -37,7 +37,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from ecommerce_callcenter_agent.perception.accents import fold
+import contextvars
+
+from ecommerce_callcenter_agent.perception.accents import fold, types_accents
+
+#: Set for the reading of one message the customer typed without accents.
+_TYPED_BARE: contextvars.ContextVar[bool] = contextvars.ContextVar("typed_bare", default=False)
 
 # -- text handling -------------------------------------------------------------------------
 
@@ -56,18 +61,31 @@ def _clauses(text: str) -> list[str]:
 
 
 class _Pattern:
-    """One pattern, written with accents, matched accented and folded."""
+    """One pattern, written with accents; matched as written, or folded where the customer typed none.
+
+    Folding is how an unaccented message is read, not a second chance for an accented one: many
+    Vietnamese words fold into another ("chờ"/"cho", "nói"/"nôi", "bè"/"bé", "đầu có"/"đau cổ",
+    "chị"/"chì"). So a folded match counts only over a stretch the customer wrote without marks;
+    where they wrote marks, the words they wrote are the words read.
+    """
 
     def __init__(self, source: str, *, accent_only: bool = False):
         self.accented = re.compile(source)
         self.folded = re.compile(fold(source))
-        self.accent_only = accent_only
 
     def search(self, accented_text: str, folded_text: str):
-        has_marks = accented_text != folded_text
-        if self.accent_only and has_marks:
-            return self.accented.search(accented_text)
-        return self.accented.search(accented_text) or self.folded.search(folded_text)
+        found = self.accented.search(accented_text)
+        if found:
+            return found
+        if _TYPED_BARE.get():
+            # The customer typed no accents: those in the text were restored, not written.
+            return self.folded.search(folded_text)
+        if len(accented_text) != len(folded_text):
+            return None
+        for match in self.folded.finditer(folded_text):
+            if accented_text[match.start():match.end()] == match.group():
+                return match
+        return None
 
 
 # -- asking for a person (PB-07) ----------------------------------------------------------
@@ -249,10 +267,20 @@ def accepts_offer(customer_text: str, agent_text: str) -> bool:
     return about_transfer or len(text.split()) <= MAX_BARE_YES_WORDS
 
 
-def read_handoff(text: str, agent_text: str = "", *, child_goods_in_context: bool = False) -> HandoffReading:
-    """Read one customer turn. ``agent_text`` is the agent's last words before it."""
-    asks, why_asks = _asks_person(text or "")
-    health, why_health = _health(text or "", child_goods_in_context=child_goods_in_context)
-    accepted = accepts_offer(text or "", agent_text or "")
+def read_handoff(text: str, agent_text: str = "", *, child_goods_in_context: bool = False,
+                 typed: str | None = None) -> HandoffReading:
+    """Read one customer turn. ``agent_text`` is the agent's last words before it.
+
+    ``typed`` is the message as the customer wrote it, when ``text`` is the canonical form. Accents
+    perception restored were not the customer's, so a message typed without any is read folded
+    throughout; without ``typed``, only the stretches of ``text`` that carry no marks are.
+    """
+    token = _TYPED_BARE.set(typed is not None and not types_accents(typed))
+    try:
+        asks, why_asks = _asks_person(text or "")
+        health, why_health = _health(text or "", child_goods_in_context=child_goods_in_context)
+        accepted = accepts_offer(text or "", agent_text or "")
+    finally:
+        _TYPED_BARE.reset(token)
     evidence = tuple(w for w in (why_asks, why_health) if w)
     return HandoffReading(asks_person=asks, accepts_offer=accepted, health=health, evidence=evidence)

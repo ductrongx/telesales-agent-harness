@@ -49,6 +49,15 @@ class ConsentTests(unittest.TestCase):
                 s = state(*TWO_TURNS, readings={"t2": reading(acts_now=acts_now)})
                 self.assertEqual(consent_refusal(s), expected)
 
+    def test_the_go_ahead_has_to_be_for_this_kind_of_act(self):
+        # Telling the shop to change an address is not telling it to place an order.
+        change = state(*TWO_TURNS, readings={"t2": reading(acts_now=0.95, order_topic="thay_doi")})
+        self.assertEqual(consent_refusal(change), "customer_confirmation_required")
+        self.assertIsNone(consent_refusal(change, changing=True))
+        new = state(*TWO_TURNS, readings={"t2": reading(acts_now=0.95, order_topic="dat_moi")})
+        self.assertIsNone(consent_refusal(new))
+        self.assertEqual(consent_refusal(new, changing=True), "customer_confirmation_required")
+
     def test_an_earlier_go_ahead_does_not_count_for_this_turn(self):
         s = state(*TWO_TURNS, readings={"t1": reading(acts_now=0.99), "t2": reading(acts_now=0.1)})
         self.assertEqual(consent_refusal(s), "customer_confirmation_required")
@@ -126,7 +135,7 @@ class WorkingNodeTests(unittest.IsolatedAsyncioTestCase):
 
         calls = []
 
-        def fake(previous, customer):
+        def fake(previous, customer, typed=None):
             calls.append(customer)
             return reading()
         runtime = mock.Mock(context=mock.Mock(final_continuation=False))
@@ -142,7 +151,7 @@ def say(text, previous=""):
     """The reading production makes: the customer's words through perception, then the rules."""
     from ecommerce_callcenter_agent.perception.normalize import normalize
 
-    return intent.read(previous, normalize(text))
+    return intent.read(previous, normalize(text), typed=text)
 
 
 def typed(text):
@@ -198,6 +207,15 @@ class WordingTests(unittest.TestCase):
             with self.subTest(yes=yes):
                 self.assertGreaterEqual(say(yes, "Em lên đơn cho chị nhé?")["acts_now"], intent.YES)
         self.assertLess(say("Ừ", "Chị cần size nào ạ?")["acts_now"], intent.YES)
+
+    def test_a_yes_that_brings_its_own_request_answers_that_request(self):
+        offer = "Anh có muốn đặt hàng ngay không ạ?"
+        for form in typed("Đúng rồi, em kiểm tra giúp anh còn hàng hôm nay nha"):
+            with self.subTest(form=form):
+                self.assertLess(say(form, offer)["acts_now"], intent.YES)
+        for form in typed("Đúng rồi em, đặt luôn giúp anh nhé"):
+            with self.subTest(form=form):
+                self.assertGreaterEqual(say(form, offer)["acts_now"], intent.YES)
 
     def test_deferral_names_who_is_asked(self):
         self.check(DEFERS_TO_FAMILY, lambda r: self.assertEqual(r["deferral"], "hoi_nguoi_nha"))

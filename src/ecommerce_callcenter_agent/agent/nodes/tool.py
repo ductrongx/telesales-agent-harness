@@ -45,7 +45,8 @@ _GUARD_FEEDBACK = {
     "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
     "customer_confirmation_required": "The customer's latest words ask, wait on a condition, or only describe a need or a problem; they have not told the shop to act yet. Answer what they said and ask whether they want it done; act only after they decide.",
-    "callback_already_scheduled": "This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
+    "callback_not_requested": "The customer has not asked for a callback nor agreed to one. A callback does not record a note or a request that no tool performs: say what cannot be done now (\"hiện em chưa có thông tin về ...\"), offer a callback, and book it only after the customer agrees.",
+    "callback_already_scheduled":"This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
     "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
@@ -330,6 +331,19 @@ def _handoff_notice(state, brief, result) -> dict | None:
         return None
     return {"handoff_status": status, "handoff_ticket_id": ticket_id,
             "handoff_brief": brief, "handoff_turn_id": state["turn_id"]}
+
+
+def _callback_wanted(state) -> bool:
+    """The customer asked for a callback, agreed to one, or put the decision off in this call."""
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+
+    for index, message in enumerate(state.get("messages") or []):
+        if not isinstance(message, HumanMessage):
+            continue
+        reading = reading_at(state, index)
+        if reading and (reading.get("callback_agreed", 0.0) >= YES or reading.get("deferral")):
+            return True
+    return False
 
 
 def _update_already_done(state, args) -> bool:
@@ -730,6 +744,14 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
+        if name == "schedule_callback" and not _callback_wanted(state):
+            # Booking a call the customer never asked for is not a way to record a note or a
+            # request no tool takes: like an order, a callback needs the customer's go-ahead.
+            refuse(specs[name].business_name, args, "callback_consent", "callback_not_requested")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "callback_not_requested",
+                "message": _guard_feedback("callback_not_requested", state, context)}}})
+            continue
         if name == "schedule_callback" and str(args.get("callback_at") or "")[:10] \
                 < str(state.get("call_date") or "")[:10]:
             # A day before the call cannot be the day the customer asked for.
@@ -763,7 +785,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         if name == "order_update":
             # Changing an order is a decision of the customer's, like placing one: a
             # question ("đổi được không?") is not that decision.
-            code = consent_refusal(state) or (
+            code = consent_refusal(state, changing=True) or (
                 "order_update_already_done" if _update_already_done(state, args) else None)
             if code:
                 refuse(specs[name].business_name, args, "order_consent", code)

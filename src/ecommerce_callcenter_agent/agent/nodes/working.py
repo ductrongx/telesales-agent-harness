@@ -1,4 +1,5 @@
 """Working nodes — what this turn said, and what commerce actually answered."""
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
@@ -20,8 +21,11 @@ async def working_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     text = current_customer_message(state)
     if not continuation and text.strip() and turn_id not in (state.get("intents") or {}):
         # Read once per customer turn, before anything that depends on what they meant.
+        typed = next((m.content for m in reversed(state.get("messages") or [])
+                      if isinstance(m, HumanMessage) and m.additional_kwargs.get("turn_id") == turn_id
+                      and isinstance(m.content, str)), None)
         patch["intents"] = {**(state.get("intents") or {}),
-                            turn_id: read_intent(previous_agent_reply(state), text)}
+                            turn_id: read_intent(previous_agent_reply(state), text, typed=typed)}
     patch["turn"] = classify_turn({**state, **patch}, continuation=continuation)
     return patch
 

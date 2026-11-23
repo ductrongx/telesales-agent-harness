@@ -89,8 +89,11 @@ class UnsentTransferClaimTests(unittest.TestCase):
         self.assertEqual(finalize_reply(text, s), text)
 
     def test_no_transfer_attempt_leaves_the_reply_alone(self):
+        # The record of the earlier call shows it was transferred, which is what makes the sentence true.
         text = "Dạ hôm trước em đã chuyển yêu cầu cho nhân viên rồi ạ."
-        self.assertEqual(finalize_reply(text, state(human("Việc hôm trước sao rồi?"))), text)
+        earlier = state(human("Việc hôm trước sao rồi?"))
+        earlier["call_brief"] = {"last_session": {"outcome": "chuyen_may"}}
+        self.assertEqual(finalize_reply(text, earlier), text)
 
 
 class QuestionIsNotConsentTests(unittest.TestCase):

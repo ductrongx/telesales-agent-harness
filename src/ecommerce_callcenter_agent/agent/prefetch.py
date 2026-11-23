@@ -190,6 +190,10 @@ def _orders(state: dict) -> list[dict]:
 _ORDER_ID = re.compile(r"(?<![\w-])(?:[A-Za-z]{2,5}-)*OD-?[A-Za-z0-9]*\d[A-Za-z0-9-]*(?![\w-])", re.IGNORECASE)
 
 
+#: The word for an order, not "đơn giản" / "đơn vị" / "đơn lẻ".
+_AN_ORDER = re.compile(r"(?<!\w)đơn(?!\w)(?! (?:giản|vị|lẻ|thuần|điệu|sắc))")
+
+
 def _fold(value: str) -> str:
     return re.sub(r"[^0-9a-z]", "", normalise(value))
 
@@ -224,6 +228,11 @@ def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | No
     # a change), not as the word "đơn" appearing in it.
     about_an_order = post_sale or (reading is not None
                                    and reading["order_topic"] in ("tinh_trang", "thay_doi"))
+    # Or the customer points back at an order without its id ("đơn hai cái máy em tư vấn hôm
+    # trước"): an order mentioned together with an earlier contact. Reading it is a read, so
+    # looking when the customer has exactly one costs nothing even when it was not needed.
+    refers_back = reading is not None and reading["returning"] >= 0.7 and bool(_AN_ORDER.search(text))
+    about_an_order = about_an_order or refers_back
     if not named and about_an_order and len(owned) == 1:
         return next(iter(owned.values()))
     return None

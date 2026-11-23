@@ -111,9 +111,10 @@ def _candidates(model: _Model, word: str, accented_typist: bool = False) -> list
     found = model.variants.get(lower)
     if not found:
         return [lower]
-    if accented_typist and lower in found:
+    if accented_typist:
         # Someone who types accents leaves a syllable bare because it has none ("gia hạn", "con",
-        # "ma"): do not turn it into a commoner word ("giá", "còn", "mà").
+        # "hen suyễn"): do not turn it into a commoner word ("giá", "còn", "hẹn"), even one the
+        # model has never seen bare.
         return [lower]
     return found if lower in found else [*found, lower]
 
@@ -141,6 +142,11 @@ def _fixed_names(words: list[str], starts: list[bool]) -> dict[int, str]:
                 fixed[index] = words[index].lower()
             index += 1
     return fixed
+
+
+def types_accents(text: str) -> bool:
+    """Whether the writer of ``text`` uses a Vietnamese keyboard (most syllables carry a mark)."""
+    return _types_accents(_WORD.findall(text or ""))
 
 
 def _types_accents(words: list[str]) -> bool:

@@ -32,6 +32,8 @@ _ACTS: dict[str, str] = {
     "ordered": r"(?:tạo|lên|đặt|chốt)(?: \w+){0,2}? (?:đơn|hàng)",
     "callback": r"(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: \w+){0,2}? (?:gọi|liên hệ|lại|phản hồi)",
     "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)(?: \w+){0,2}? (?:size|màu|đơn|địa chỉ|tiền|sản phẩm|hàng)",
+    # No tool writes a note on an order or a delivery: such a sentence can never be true.
+    "noted": r"(?:ghi chú|lưu ý|note)",
 }
 #: With "đã được" the subject already names the object ("đơn hàng đã được đặt"), so the verb alone is
 #: enough there; the active form ("em đã tạo đơn") needs its object.
@@ -41,6 +43,7 @@ _PASSIVE: dict[str, str] = {
     "ordered": r"(?:tạo|đặt|lên|chốt)",
     "callback": r"(?:hẹn|đặt hẹn|lên lịch|đặt lịch)",
     "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)",
+    "noted": r"(?:ghi chú|lưu ý|ghi lại)",
 }
 _CLAIM = {
     kind: re.compile(r"\bđã (?:(?P<passive>được )" + _PASSIVE[kind] + r"\b|" + act + ")", re.IGNORECASE)
@@ -59,6 +62,7 @@ _PROOF = {
     "ordered": {"order_create"},
     "callback": {"schedule_callback"},
     "changed": {"order_update"},
+    "noted": set(),
 }
 #: The brief's outcome of an earlier call that proves each kind.
 _PROOF_OUTCOME = {"sent": {"chuyen_may"}, "callback": {"hen_goi_lai"}, "request": {"chuyen_may", "hen_goi_lai"}}
@@ -69,6 +73,7 @@ _UNKNOWN = {
     "ordered": "việc đơn hàng đã được tạo",
     "callback": "lịch gọi lại đã được hẹn",
     "changed": "việc thay đổi đơn hàng đã được thực hiện",
+    "noted": "việc ghi chú này được lưu cho đơn hàng",
 }
 
 
@@ -91,7 +96,7 @@ def _claim_kind(sentence: str) -> str | None:
     if sentence.rstrip().endswith("?") or _NOT_ASSERTED.search(sentence):
         return None
     # The more specific acts first: "lịch gọi lại đã được đặt hẹn" is a callback, not an order.
-    for kind in ("callback", "sent", "request", "changed", "ordered"):
+    for kind in ("noted", "callback", "sent", "request", "changed", "ordered"):
         for found in _CLAIM[kind].finditer(sentence):
             if not found["passive"] and _CUSTOMER_DID.search(sentence[:found.start()]):
                 continue

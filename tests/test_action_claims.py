@@ -87,3 +87,40 @@ class ActionClaimTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoteClaimTests(unittest.TestCase):
+    """No tool writes a note on an order or a delivery, so "đã ghi chú" can never be true."""
+
+    def test_a_note_is_never_proved(self):
+        for sentence in ("Em đã ghi chú giao hàng gần nhau cho đơn của chị.",
+                         "Yêu cầu giao chung đã được ghi chú cho đơn hàng.",
+                         "Em đã lưu ý bên giao hàng gọi trước cho anh rồi ạ."):
+            with self.subTest(sentence=sentence):
+                text, replaced = ground_actions(sentence, state("schedule_callback", "order_update"))
+                self.assertEqual(replaced, ["noted"])
+                self.assertIn("hiện em chưa có thông tin", text)
+
+
+class CallbackConsentTests(unittest.TestCase):
+    """A callback is booked only when the customer asked for one, agreed to one, or put off deciding."""
+
+    def wanted(self, *turns):
+        from langchain_core.messages import HumanMessage
+        from ecommerce_callcenter_agent.agent.nodes.tool import _callback_wanted
+        messages = []
+        for index, (speaker, text) in enumerate(turns, start=1):
+            if speaker == "c":
+                messages.append(HumanMessage(content=text, additional_kwargs={"turn_id": f"t{index}"}))
+            else:
+                messages.append(AIMessage(content=text, additional_kwargs={"turn_id": f"t{index}"}))
+        return _callback_wanted({"messages": messages, "turn_id": f"t{len(turns)}"})
+
+    def test_asked_agreed_or_deferred(self):
+        self.assertTrue(self.wanted(("c", "Chiều mai gọi lại cho chị nhé")))
+        self.assertTrue(self.wanted(("a", "Em hẹn gọi lại cho chị chiều mai nhé?"), ("c", "Ừ được em")))
+        self.assertTrue(self.wanted(("c", "Để chị hỏi chồng đã")))
+
+    def test_a_request_no_tool_performs_is_not_a_callback(self):
+        self.assertFalse(self.wanted(("c", "Em ghi chú giúp chị giao hai đơn gần nhau được không?")))
+        self.assertFalse(self.wanted(("c", "Máy này còn hàng không em")))

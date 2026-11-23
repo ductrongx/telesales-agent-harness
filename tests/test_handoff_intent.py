@@ -17,7 +17,7 @@ def variants(text):
 
 
 def reading(text, agent=""):
-    return read_handoff(normalize(text), agent)
+    return read_handoff(normalize(text), agent, typed=text)
 
 
 ASKS_FOR_A_PERSON = [

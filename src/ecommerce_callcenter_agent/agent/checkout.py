@@ -660,8 +660,11 @@ def asked_after_customer(state: dict) -> bool:
                for sentence in re.split(r"(?<=[.!?])\s+", reply.lower()))
 
 
-def consent_refusal(state: dict) -> str | None:
+def consent_refusal(state: dict, *, changing: bool = False) -> str | None:
     """Why the customer's latest words are not yet a decision to act, or None.
+
+    The go-ahead has to be for this kind of act: telling the shop to change an address is not
+    telling it to place an order, and the reverse (``changing`` says which is being asked).
 
     The decision is read once per turn (``perception.intent``): the customer told the shop
     to act now, or agreed to the agent's offer to. Uncertain is not yes, and neither is a
@@ -673,7 +676,8 @@ def consent_refusal(state: dict) -> str | None:
     # The customer's latest words decide: a go-ahead followed by a new question is not one.
     latest = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=None)
     reading = reading_at(state, latest) if latest is not None else None
-    if reading is not None and reading["acts_now"] >= YES:
+    wrong_kind = "dat_moi" if changing else "thay_doi"
+    if reading is not None and reading["acts_now"] >= YES and reading.get("order_topic") != wrong_kind:
         return None
     return "customer_confirmation_required"
 

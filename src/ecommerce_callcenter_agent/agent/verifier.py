@@ -396,6 +396,110 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     return " ".join(out), fixes
 
 
+#: "bảo hành 24 tháng", "bảo hành là 30 ngày", "bảo hành 2 năm": a duration said for the warranty.
+_WARRANTY_DURATION = re.compile(r"(bảo hành\D{0,25}?)(\d{1,3})\s*(ngày|tháng|năm)\b", re.IGNORECASE)
+#: The warranty of a part, or another kind of guarantee, is not the product's warranty.
+_NOT_PRODUCT_WARRANTY = re.compile(
+    r"motor|mô tơ|động cơ|máy nén|màng lọc|lõi lọc|pin|đổi mới|1 đổi 1|một đổi một|đổi trả|hoàn tiền",
+    re.IGNORECASE)
+
+
+def _catalog_warranty(state: dict, sentence: str) -> int | None:
+    """The catalog's warranty in months for the one product the sentence is about, if it has one.
+
+    The catalog is the host's own data, so it is read directly: whether the model happened to
+    search the catalog this call must not decide whether its warranty is checked.
+    """
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    resolver = default_resolver()
+    named = {resolver.parent_of(sku) or sku for _, sku in product_mentions(sentence)} - {None}
+    if not named:
+        focus = (checkout_view(state).get("focus") or {}).get("parent_sku")
+        named = {focus} if focus else set()
+    if len(named) != 1:
+        return None
+    try:
+        product = resolver.product(next(iter(named))) or {}
+    except Exception:  # noqa: BLE001 - an unknown SKU simply has no warranty on record
+        return None
+    months = (product.get("attributes") or {}).get("warranty_months")
+    return months if isinstance(months, int) and not isinstance(months, bool) else None
+
+
+def bind_warranty(text: str, state: dict) -> tuple[str, list[tuple[str, str]]]:
+    """Put the catalog's warranty into a sentence that gave the product another one.
+
+    "Bảo hành 30 ngày" for a product the catalog lists at 24 months took a real number from the
+    wrong rule (the 30-day defect exchange). A number found somewhere in the sources is not
+    enough; it has to be the warranty of the product the sentence is about.
+    """
+    out, fixes = [], []
+    for sentence in sentences(text):
+        new = sentence
+        if not _NOT_PRODUCT_WARRANTY.search(sentence):
+            for match in reversed(list(_WARRANTY_DURATION.finditer(sentence))):
+                months = _catalog_warranty(state, sentence)
+                if months is None:
+                    break
+                value, unit = int(match.group(2)), match.group(3).lower()
+                said_months = value * 12 if unit == "năm" else value if unit == "tháng" else None
+                if said_months == months:
+                    continue
+                right = f"{months} tháng"
+                new = new[:match.start(2)] + right + new[match.end(3):]
+                fixes.append((f"{value} {unit}", right))
+        out.append(new)
+    return (" ".join(out), fixes) if fixes else (text, [])
+
+
+def _quoted_before(state: dict) -> set[int]:
+    """The prices the customer's record says were quoted in earlier calls."""
+    brief = state.get("call_brief") or {}
+    values = {item.get("price_quoted_vnd") for item in brief.get("products_advised") or []
+              if isinstance(item, dict)}
+    fact = (brief.get("profile_facts") or {}).get("price_quoted_vnd")
+    values.add(fact.get("value") if isinstance(fact, dict) else fact)
+    return {v for v in values if isinstance(v, int) and not isinstance(v, bool)}
+
+
+def bind_earlier_quote(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
+    """Put the recorded earlier quote into a sentence about what was quoted before.
+
+    "Hôm trước chị được báo 4.890.000đ" when the record of that call says 4.500.000đ restates
+    today's price as the old one. A sentence about an earlier quote is held to the record of
+    earlier quotes; today's price may stand next to it ("hôm trước ..., hôm nay ...").
+    """
+    recorded = _quoted_before(state)
+    if len(recorded) != 1:
+        return text, []
+    before_price = next(iter(recorded))
+    out, fixes = [], []
+    for sentence in sentences(text):
+        new = sentence
+        cue = _EARLIER_PRICE.search(sentence)
+        for match in _MONEY_TOKEN.finditer(sentence) if cue else ():
+            if match.start() < cue.start():
+                continue
+            amount = int(re.sub(r"[.,]", "", match[1]))
+            if amount < 10 * MIN_MONEY or _NOT_A_PRICE_BEFORE.search(sentence[:match.start()]):
+                continue
+            # The first price after "hôm trước" is the earlier one, unless "hôm nay" stands between.
+            if _NOW.search(sentence[cue.end():match.start()]):
+                break
+            if amount != before_price:
+                new = new[:match.start()] + _format_vnd(before_price) + new[match.end():]
+                fixes.append((amount, before_price))
+            break
+        out.append(new)
+    return (" ".join(out), fixes) if fixes else (text, [])
+
+
+_NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới", re.IGNORECASE)
+
+
 def bound_reply(text: str, state: dict) -> str:
     """``bind_prices`` for a reply path, with each fix written to the turn's timeline."""
     import time
@@ -408,10 +512,18 @@ def bound_reply(text: str, state: dict) -> str:
     bound, fixes = bind_prices(text, state)
     for old, new in fixes:
         timeline.record("price_bound", began=began, old=old, new=new)
+    # A number has to be the value of the attribute the sentence states, not just any number on
+    # record: the product's own warranty, the price the record says was quoted before.
+    bound, warranty_fixes = bind_warranty(bound, state)
+    for old, new in warranty_fixes:
+        timeline.record("warranty_bound", began=began, old=old, new=new)
+    bound, quote_fixes = bind_earlier_quote(bound, state)
+    for old, new in quote_fixes:
+        timeline.record("earlier_quote_bound", began=began, old=old, new=new)
     # What the reply says the shop already did must be something the call shows it did.
     bound, unsupported = ground_actions(bound, state)
     for kind in unsupported:
-        timeline.record("action_claim_replaced", began=began, kind=kind)
+        timeline.record("action_claim_replaced", began=began, claim=kind)
     return bound
 
 
