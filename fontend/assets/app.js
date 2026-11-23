@@ -64,6 +64,8 @@ const pg={message:'',channel:'chat',identity:'unresolved',memory:true,handoff:tr
 const source={status:'idle',conversations:[],handoffs:[],lastError:null,lastChecked:null,
   hasMore:false,loadingMore:false,queueStatus:'queued',queueLoading:false,queueError:null,handoffDetail:null};
 let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',settingsDirty=false;
+/* Nhóm khách đã xác minh đang thu gọn; mặc định mở để không giấu phiên nào. */
+const collapsedGroups=new Set();
 /* ═══════════════ TẦNG DỮ LIỆU · nối thẳng FastAPI của dự án ═══════════════
    Hợp đồng lấy từ mã nguồn:
      api/chat.py           · /conversations, /staff/*          (13 trường public)
@@ -495,6 +497,35 @@ function contextCard(){
         <button class="btn btn-sm" style="margin-top:8px;width:100%" data-app-action="close-conv" ${conv.closeConfirm?'':'disabled'}>${ic('check',14)} Kết thúc phiên</button></div>`:''}`;
 }
 function pickId(c){return c.id||c.conversation_id||''}
+/* Gom nhóm CHỈ theo danh tính đã xác minh. Hàng hội thoại của backend chỉ mang identity_status
+   và customer_ref; store.py chỉ cho phép customer_ref khi identity_status = "resolved", nên đó là
+   trạng thái xác minh thật của hệ thống, không phải suy diễn từ việc có customer_ref.
+   Tên khách, số điện thoại hay thông tin giống nhau KHÔNG bao giờ là căn cứ gom nhóm. */
+function verifiedCustomerKey(c){
+  if(!c||c.identity_status!=='resolved')return null;
+  const ref=String(c.customer_ref||'').trim();
+  return ref?ref:null;
+}
+/* Mỗi phiên chưa xác minh đứng riêng, khoá hiển thị là chính id phiên. */
+function inboxGroups(rows){
+  const groups=[],index={};
+  rows.forEach(c=>{
+    const ref=verifiedCustomerKey(c);
+    const key=ref?('cus:'+ref):('ses:'+c.id);
+    if(ref&&index[key]!==undefined){groups[index[key]].rows.push(c);return}
+    index[key]=groups.length;
+    groups.push({key,ref,rows:[c]});
+  });
+  return groups;
+}
+function convRow(c){
+  const id=c.id,msg=(c.last_message&&c.last_message.content)||'',t=c.last_message?c.last_message.created_at:(c.updated_at||c.created_at);
+  return `<button class="list-row v11-convo-row ${activeConversation===id?'is-selected':''}" data-conversation="${esc(id)}" type="button">
+    <span class="v11-convo-avatar">${esc((c.customer_ref||'KH').slice(0,2).toUpperCase())}</span>
+    <span class="v11-convo-main"><strong>${esc(convTitle(c))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
+    <span><i>${esc(chLabel(c.channel))}</i>${convBadge(c)}${c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':''}</span></span>
+    <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`;
+}
 function conversationList(){
  if(source.status==='idle')return empty('link','Chưa kết nối dữ liệu','Nhập địa chỉ API trong Cài đặt, sau đó chọn Tải dữ liệu.');
  if(source.status==='loading')return empty('reset','Đang tải hội thoại','Đang đọc GET /conversations từ máy chủ.');
@@ -502,13 +533,18 @@ function conversationList(){
  if(!source.conversations.length)return empty('inbox','Chưa có hội thoại','Danh sách trống. Không dùng dữ liệu minh họa thay thế.');
  let rows=source.conversations.filter(c=>extra.inboxChannel==='all'||c.channel===extra.inboxChannel);
  if(!rows.length)return empty('filter','Không có phiên phù hợp','Bộ lọc được áp dụng phía máy chủ; thử bộ lọc hoặc kênh khác.');
- return rows.map(c=>{
-   const id=c.id,msg=(c.last_message&&c.last_message.content)||'',t=c.last_message?c.last_message.created_at:(c.updated_at||c.created_at);
-   return `<button class="list-row v11-convo-row ${activeConversation===id?'is-selected':''}" data-conversation="${esc(id)}" type="button">
-     <span class="v11-convo-avatar">${esc((c.customer_ref||'KH').slice(0,2).toUpperCase())}</span>
-     <span class="v11-convo-main"><strong>${esc(convTitle(c))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
-     <span><i>${esc(chLabel(c.channel))}</i>${convBadge(c)}${c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':''}</span></span>
-     <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`}).join('');
+ return inboxGroups(rows).map(g=>{
+   if(g.rows.length===1)return convRow(g.rows[0]);
+   const open=!collapsedGroups.has(g.key);
+   const latest=g.rows.reduce((a,b)=>((b.updated_at||'')>(a.updated_at||'')?b:a));
+   return `<div class="inbox-group ${open?'is-open':''}">
+     <button class="inbox-group-head" data-inbox-group="${esc(g.key)}" type="button" aria-expanded="${open}">
+       <span class="v11-convo-avatar">${esc(String(g.ref).slice(0,2).toUpperCase())}</span>
+       <span class="v11-convo-main"><strong>Khách ${esc(g.ref)}</strong>
+         <small>${g.rows.length} phiên · danh tính đã xác minh</small></span>
+       <span class="v11-convo-time">${esc(hhmm(latest.updated_at||latest.created_at))}${ic('chevron-down',14)}</span></button>
+     ${open?g.rows.map(convRow).join(''):''}</div>`;
+ }).join('');
 }
 function conversationBody(){
  if(!activeConversation)return `<div class="chat-welcome"><div class="chat-welcome-inner"><div class="orb">${ic('message',26)}</div>
@@ -1199,6 +1235,15 @@ function renderConversationPanes(){
   return true;
 }
 function renderConversation(){if(!renderConversationPanes())render()}
+function renderInboxList(){
+  const list=$('#conversation-list');
+  if(route!=='/workspace'||!list||!String(root.innerHTML||'').includes('id="conversation-list"'))return render();
+  const top=list.scrollTop;
+  list.innerHTML=conversationList();
+  const box=$('#ws-search');
+  if(box&&box.value)applyInboxSearch(box.value);
+  list.scrollTop=top;
+}
 function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();root.innerHTML=renderCustomer();return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();const snap=uiSnapshot();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');uiRestore(snap);if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
 function syncPG(){let message=$('#pg-message');if(message)pg.message=message.value;let context=$('#pg-context');if(context)pg.context=context.value}
 function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -1263,7 +1308,7 @@ async function runPlayground(){
   }
   pgPush(analyzeInput());
 }
-function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
+function onClick(ev){let nav=ev.target.closest('[data-nav]');if(nav){ev.preventDefault();go(nav.dataset.nav);return}let group=ev.target.closest('[data-inbox-group]');if(group){const key=group.dataset.inboxGroup;if(collapsedGroups.has(key))collapsedGroups.delete(key);else collapsedGroups.add(key);renderInboxList();return}let v10Act=ev.target.closest('[data-v10-action]');if(v10Act){handleV10Click(v10Act);return}let f=ev.target.closest('[data-filter]');if(f){currentFilter=f.dataset.filter;source.hasMore=false;refreshData(true);render();return}let convo=ev.target.closest('[data-conversation]');if(convo){openConversation(convo.dataset.conversation);return}let context=ev.target.closest('[data-context-tab]');if(context){ctxTab=context.dataset.contextTab;render();return}let sample=ev.target.closest('[data-template]');if(sample){syncPG();let t=templates.find(x=>x.id===sample.dataset.template);pg.message=t.message;pg.identity=t.identity;pg.goal=t.goal;render();toast('Đã điền mẫu trong Playground.');return}let toggle=ev.target.closest('[data-pg-toggle]');if(toggle){syncPG();pg[toggle.dataset.pgToggle]=!pg[toggle.dataset.pgToggle];toggle.classList.toggle('on');toggle.setAttribute('aria-checked',String(pg[toggle.dataset.pgToggle]));return}let pgT=ev.target.closest('[data-pg-tab]');if(pgT){syncPG();pg.tab=pgT.dataset.pgTab;$('.pg-panel:nth-of-type(1)')&&void(0);render();return}let insT=ev.target.closest('[data-inspector-tab]');if(insT){syncPG();pg.inspectorTab=insT.dataset.inspectorTab;render();return}let hist=ev.target.closest('[data-pg-history]');if(hist){syncPG();let found=pg.history.find(x=>x.runId===Number(hist.dataset.pgHistory));if(found){pg.last=found;pg.tab='result';render()}return}let act=ev.target.closest('[data-action]');if(!act)return;switch(act.dataset.action){case 'menu':sidebarOpen=true;render();break;case 'close-menu':sidebarOpen=false;render();break;case 'refresh':refreshData();break;case 'reset-prefs':Object.assign(settings,{theme:'light',density:'standard',corners:'medium'});saveSettings();render();toast('Đã khôi phục giao diện mặc định.');break;case 'save-api':{settings.apiBase=$('#api-url').value.trim();const sid=$('#staff-id');if(sid){const v=sid.value.trim();if(/\s/.test(v)){toast('Mã nhân viên không được chứa khoảng trắng.');break}settings.staffId=v}saveSettings();refreshData();break}case 'pg-run':runPlayground();break;case 'pg-clear':pg.last=null;pg.history=[];pg.tab='result';pg.inspectorTab='json';render();break;case 'pg-copy':{let val=JSON.stringify(pg.last||getPlaygroundRequest(),null,2);(navigator.clipboard?.writeText(val)||Promise.reject()).then(()=>toast('Đã sao chép JSON.')).catch(()=>toast('Trình duyệt không hỗ trợ sao chép tại địa chỉ này.'));break}case 'pg-download':downloadJSON(pg.last||getPlaygroundRequest(),'sudo-playground-inspection.json');break;}}
 root.addEventListener('click',onClick);
 root.addEventListener('input',ev=>{if(ev.target.id==='pg-message'){pg.message=ev.target.value;let n=ev.target.parentElement.querySelector('small');if(n)n.textContent=pg.message.length+' ký tự · Không nên nhập thông tin cá nhân thật.'}if(ev.target.id==='pg-context')pg.context=ev.target.value;if(ev.target.id==='ws-search'){applyInboxSearch(ev.target.value)}if(ev.target.id==='audio-upload'){let f=ev.target.files?.[0];let x=$('#audio-preview');if(x)x.textContent=f?`${f.name} · ${(f.size/1048576).toFixed(2)} MiB — Chưa gửi lên server.`:'Chưa chọn tệp.'}});
 root.addEventListener('change',ev=>{let k=ev.target.dataset.pgField;if(k)pg[k]=ev.target.value;if(ev.target.dataset.setting){settings[ev.target.dataset.setting]=ev.target.value;saveSettings();applyPrefs()}});

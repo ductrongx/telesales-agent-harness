@@ -179,5 +179,48 @@ module.exports = async function run() {
   s.assert('tải lại danh sách vẫn giữ từ khoá tìm kiếm', search.value === 'máy lọc');
   keep.restore();
 
+  /* 14 · Gom nhóm chỉ theo danh tính đã xác minh */
+  const row = (over) => Object.assign({
+    id: 'x', channel: 'hotline', call_date: '2026-11-23', status: 'active', owner_type: 'agent',
+    assigned_staff_id: null, version: 1, created_at: '2026-11-23T01:00:00Z', updated_at: '2026-11-23T02:00:00Z',
+    identity_status: 'unresolved', customer_ref: null, handoff_status: 'none', handoff_id: null,
+    last_message: { id: 'm', sequence: 1, sender_type: 'customer', content: 'Chị Lan 0900000001 hỏi máy lọc', created_at: '2026-11-23T02:00:00Z' }
+  }, over);
+  const grouped = createApp({ fetchImpl: makeServer({ conversations: [
+    row({ id: 'ver-1', customer_ref: 'C77', identity_status: 'resolved' }),
+    row({ id: 'ver-2', customer_ref: 'C77', identity_status: 'resolved' }),
+    row({ id: 'ver-3', customer_ref: 'C88', identity_status: 'resolved' }),
+    row({ id: 'unv-1' }), row({ id: 'unv-2' }),
+    row({ id: 'amb-1', customer_ref: 'C99', identity_status: 'ambiguous' }),
+    row({ id: 'amb-2', customer_ref: 'C99', identity_status: 'ambiguous' })
+  ] }) });
+  await sleep(250);
+  const inbox = () => grouped.html();
+  s.assert('hai phiên cùng customer_ref đã xác minh ⇒ gom một nhóm',
+    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên · danh tính đã xác minh'));
+  s.assert('khách đã xác minh khác customer_ref ⇒ không gom chung',
+    !inbox().includes('data-inbox-group="cus:C88"'));
+  s.assert('hai phiên chưa xác minh dù thông tin giống nhau ⇒ không gom',
+    !inbox().includes('data-inbox-group="ses:'));
+  s.assert('có customer_ref nhưng identity_status chưa phải resolved ⇒ không gom',
+    !inbox().includes('data-inbox-group="cus:C99"'));
+  s.assert('mọi phiên vẫn hiển thị đủ (7 phiên)',
+    (inbox().match(/data-conversation="/g) || []).length === 7);
+  s.assert('chỉ có đúng một nhóm trên danh sách',
+    (inbox().match(/data-inbox-group="/g) || []).length === 1);
+
+  /* 15 · Thu gọn nhóm: không gọi lại API, không mất vị trí cuộn */
+  const gList = grouped.cache['#conversation-list'];
+  gList.scrollTop = 260;
+  const gCalls = grouped.calls.length;
+  grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
+  s.assert('thu gọn nhóm ẩn các phiên bên trong',
+    (grouped.html().match(/data-conversation="/g) || []).length === 5);
+  s.assert('thu gọn nhóm không gọi lại API', grouped.calls.length === gCalls);
+  s.assert('thu gọn nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
+  grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
+  s.assert('mở lại nhóm hiện đủ phiên', (grouped.html().match(/data-conversation="/g) || []).length === 7);
+  grouped.restore();
+
   return s.report();
 };
