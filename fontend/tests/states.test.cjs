@@ -197,7 +197,10 @@ module.exports = async function run() {
   await sleep(250);
   const inbox = () => grouped.html();
   s.assert('hai phiên cùng customer_ref đã xác minh ⇒ gom một nhóm',
-    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên · danh tính đã xác minh'));
+    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên') && inbox().includes('Đã xác minh'));
+  s.assert('phiên con hiển thị dạng lồng, không lặp lại tên khách',
+    (inbox().match(/convo-session /g) || []).length === 2 && (inbox().match(/Khách C77/g) || []).length === 1);
+  s.assert('phiên con nêu kênh thay cho avatar khách', inbox().includes('convo-session-channel'));
   s.assert('khách đã xác minh khác customer_ref ⇒ không gom chung',
     !inbox().includes('data-inbox-group="cus:C88"'));
   s.assert('hai phiên chưa xác minh dù thông tin giống nhau ⇒ không gom',
@@ -220,6 +223,17 @@ module.exports = async function run() {
   s.assert('thu gọn nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
   grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
   s.assert('mở lại nhóm hiện đủ phiên', (grouped.html().match(/data-conversation="/g) || []).length === 7);
+  grouped.click({ conversation: 'ver-2' }); await sleep(260);
+  s.assert('chọn phiên trong nhóm vẫn giữ nhóm đang mở',
+    (grouped.html().match(/data-conversation="/g) || []).length === 7);
+  /* Đánh dấu dòng đang chọn là thao tác trên DOM thật (classList.toggle), DOM giả không mô phỏng
+     được; kiểm tra phần markup bằng một lần render đầy đủ. */
+  grouped.click({ action: 'refresh' }); await sleep(320);
+  s.assert('chỉ phiên đang chọn được tô nền',
+    (grouped.html().match(/is-selected/g) || []).length === 1 && grouped.html().includes('data-conversation="ver-2"'));
+  s.assert('tải lại danh sách không đóng nhóm đang mở',
+    (grouped.html().match(/data-conversation="/g) || []).length === 7);
+  s.assert('chọn phiên trong nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
   grouped.restore();
 
   return s.report();
