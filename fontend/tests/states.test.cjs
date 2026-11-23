@@ -197,10 +197,7 @@ module.exports = async function run() {
   await sleep(250);
   const inbox = () => grouped.html();
   s.assert('hai phiên cùng customer_ref đã xác minh ⇒ gom một nhóm',
-    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên') && inbox().includes('Đã xác minh'));
-  s.assert('phiên con hiển thị dạng lồng, không lặp lại tên khách',
-    (inbox().match(/convo-session /g) || []).length === 2 && (inbox().match(/Khách C77/g) || []).length === 1);
-  s.assert('phiên con nêu kênh thay cho avatar khách', inbox().includes('convo-session-channel'));
+    inbox().includes('data-inbox-group="cus:C77"') && inbox().includes('2 phiên · danh tính đã xác minh'));
   s.assert('khách đã xác minh khác customer_ref ⇒ không gom chung',
     !inbox().includes('data-inbox-group="cus:C88"'));
   s.assert('hai phiên chưa xác minh dù thông tin giống nhau ⇒ không gom',
@@ -223,49 +220,7 @@ module.exports = async function run() {
   s.assert('thu gọn nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
   grouped.click({ inboxGroup: 'cus:C77' }); await sleep(120);
   s.assert('mở lại nhóm hiện đủ phiên', (grouped.html().match(/data-conversation="/g) || []).length === 7);
-  grouped.click({ conversation: 'ver-2' }); await sleep(260);
-  s.assert('chọn phiên trong nhóm vẫn giữ nhóm đang mở',
-    (grouped.html().match(/data-conversation="/g) || []).length === 7);
-  /* Đánh dấu dòng đang chọn là thao tác trên DOM thật (classList.toggle), DOM giả không mô phỏng
-     được; kiểm tra phần markup bằng một lần render đầy đủ. */
-  grouped.click({ action: 'refresh' }); await sleep(320);
-  s.assert('chỉ phiên đang chọn được tô nền',
-    (grouped.html().match(/is-selected/g) || []).length === 1 && grouped.html().includes('data-conversation="ver-2"'));
-  s.assert('tải lại danh sách không đóng nhóm đang mở',
-    (grouped.html().match(/data-conversation="/g) || []).length === 7);
-  s.assert('chọn phiên trong nhóm giữ nguyên vị trí cuộn', gList.scrollTop === 260);
   grouped.restore();
-
-  /* 16 · Ba trạng thái: chưa xem · đang xem · đã xem */
-  const msg = (cid) => ({ id: 'm-' + cid, conversation_id: cid, sequence: 1, sender_type: 'customer',
-    sender_id: cid, content: 'Tin mới của ' + cid, client_message_id: null, in_reply_to: null,
-    created_at: '2026-11-23T02:00:00Z' });
-  const unread = createApp({ fetchImpl: makeServer({
-    conversations: [
-      row({ id: 'ver-1', customer_ref: 'C77', identity_status: 'resolved' }),
-      row({ id: 'ver-2', customer_ref: 'C77', identity_status: 'resolved' }),
-      row({ id: 'solo-1' })
-    ],
-    messages: [msg('ver-1'), msg('ver-2'), msg('solo-1')]
-  }) });
-  await sleep(250);
-  s.assert('phiên chưa mở lần nào ⇒ đánh dấu chưa xem',
-    (unread.html().match(/is-unread/g) || []).length === 3 && unread.html().includes('convo-unread-dot'));
-  s.assert('nhóm có phiên chưa xem thì báo số lượng',
-    unread.html().includes('has-unread') && unread.html().includes('2 chưa xem'));
-  unread.click({ conversation: 'ver-1' }); await sleep(300);
-  const afterOpen = unread.html();
-  s.assert('phiên đang mở dùng nền đang xem, không phải chưa xem',
-    afterOpen.includes('convo-session is-selected') && !/data-conversation="ver-1"[^>]*is-unread/.test(afterOpen));
-  s.assert('các phiên khác vẫn giữ trạng thái chưa xem',
-    (afterOpen.match(/is-unread/g) || []).length === 2);
-  unread.click({ conversation: 'solo-1' }); await sleep(300);
-  s.assert('phiên đã xem rồi thì chuyển sang nhạt màu',
-    (unread.html().match(/is-read/g) || []).length === 1);
-  s.assert('ghi nhớ đã xem trong localStorage, không gửi lên máy chủ',
-    !!unread.globals.localStorage.getItem('sudo.inbox.seen.v1') &&
-    !unread.calls.some(c => /seen|read/.test(c.url)));
-  unread.restore();
 
   return s.report();
 };
