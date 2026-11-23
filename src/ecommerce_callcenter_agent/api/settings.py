@@ -31,7 +31,7 @@ class Settings(BaseModel):
     chat_db: Path | None = None
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
-    upload_max_bytes: int = 10_485_760
+    upload_max_bytes: int = 20_971_520
     asr_model: str = "small"
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"

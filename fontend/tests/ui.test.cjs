@@ -72,6 +72,17 @@ module.exports = async function run() {
   app.click({ appAction: 'audio-tab', value: 'entities' }); await sleep(40);
   s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['room_area_m2', 'phòng hai mươi lăm mét']);
   s.check('audio · giá trị khách đã bỏ không hiện như khẳng định', app, ['khách đã bỏ']);
+  s.check('audio · nêu đúng giới hạn 20 MiB', app, ['Tối đa 20 MiB']);
+  const sentBefore = app.callsMatching('/audio/recordings').length;
+  app.input({ __id: 'audio-upload', __files: [{ name: 'qua-lon.wav', size: 20 * 1048576 + 1 }] }); await sleep(40);
+  app.click({ appAction: 'audio-run' }); await sleep(120);
+  s.check('audio · tệp vượt 20 MiB bị chặn ngay tại trình duyệt', app, ['vượt giới hạn 20 MiB']);
+  s.assert('audio · tệp quá lớn không được gửi lên máy chủ',
+    app.callsMatching('/audio/recordings').length === sentBefore);
+  app.input({ __id: 'audio-upload', __files: [{ name: 'vua-du.wav', size: 20 * 1048576 }] }); await sleep(40);
+  app.click({ appAction: 'audio-run' }); await sleep(250);
+  s.assert('audio · tệp đúng 20 MiB vẫn được gửi',
+    app.callsMatching('/audio/recordings').length === sentBefore + 1);
 
   /* 24–26 · Tri thức và cải tiến */
   app.nav('/workspace/knowledge/documents'); await sleep(120);

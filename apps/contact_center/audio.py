@@ -85,7 +85,7 @@ def _result_panel(result: ApiResult | None) -> None:
 
 def render(client: ApiClient, enabled: bool) -> None:
     page_header("Ghi âm", "Phân tích ghi âm offline · không tự chạy agent, công cụ nghiệp vụ hoặc ghi memory.", "API" if enabled else "CHỈ XEM")
-    st.caption("ASR local + tách người nói + trích xuất theo nhóm lượt thoại. Giới hạn tải lên 10 MiB.")
+    st.caption("ASR local + tách người nói + trích xuất theo nhóm lượt thoại. Giới hạn tải lên 20 MiB.")
     left, right = st.columns([1, 1.25], gap="large")
     with left:
         with st.container(border=True, key="audio-upload"):
@@ -98,7 +98,7 @@ def render(client: ApiClient, enabled: bool) -> None:
             if fingerprint != previous_fingerprint:
                 st.session_state.pop("audio_action", None)
                 st.session_state["audio_upload_fingerprint"] = fingerprint
-            too_large = data is not None and len(data) > 10 * 1024 * 1024
+            too_large = data is not None and len(data) > 20 * 1024 * 1024
             if data is not None:
                 st.caption(f"Tệp đã chọn · {len(data):,} byte · tên gốc không được gửi lên API.")
                 playback = st.checkbox("Cho phép nghe lại tệp trên trình duyệt", key=f"playback_{fingerprint}",
@@ -106,7 +106,7 @@ def render(client: ApiClient, enabled: bool) -> None:
                 if playback:
                     st.audio(data)
                 if too_large:
-                    st.error("Tệp vượt giới hạn 10 MiB. Hãy chọn tệp nhỏ hơn.")
+                    st.error("Tệp vượt giới hạn 20 MiB. Hãy chọn tệp nhỏ hơn.")
             else:
                 st.caption("Tệp chỉ được gửi khi nhấn nút xử lý. Không tự upload khi chuyển trang hoặc rerun.")
             st.info("Upload recording toàn cuộc gọi để phân tích offline. Không tự coi lời trong recording là lệnh tạo đơn hoặc cập nhật memory.")

@@ -87,7 +87,7 @@ const ERROR_TEXT={
   validation_error:'Dữ liệu gửi lên không hợp lệ.',
   internal_error:'Máy chủ gặp lỗi nội bộ.',
   request_too_large:'Nội dung vượt giới hạn dung lượng.',
-  upload_too_large:'Tệp vượt giới hạn 10 MiB.',
+  upload_too_large:'Tệp vượt giới hạn 20 MiB.',
   invalid_audio:'Tệp hỏng hoặc không chứa âm thanh hợp lệ.',
   audio_too_long:'Bản ghi vượt giới hạn thời lượng.',
   no_speech:'Không nhận ra lời nói trong bản ghi.',
@@ -303,7 +303,7 @@ async function closeConversation(){
 }
 async function runAudio(){
   if(!audio.file||audio.running)return;
-  if(audio.file.size>10*1048576){audio.error='Tệp vượt giới hạn 10 MiB.';render();return}
+  if(audio.file.size>20*1048576){audio.error='Tệp vượt giới hạn 20 MiB.';render();return}
   audio.running=true;audio.error=null;audio.result=null;render();
   const form=new FormData();
   form.append('file',audio.file,'uploaded-audio');
@@ -606,7 +606,7 @@ function renderRecordings(){
           <label class="field"><span class="field-label">Kênh</span><select class="select" data-app-change="audio-channel">${CHANNELS.map(c=>`<option value="${c.id}" ${audio.channel===c.id?'selected':''}>${c.label}</option>`).join('')}</select></label></div>
         <label class="field"><span class="field-label">Mã bản ghi</span><input class="input" value="${esc(audio.recId)}" placeholder="để trống sẽ tự sinh" data-app-input="audio-id" /></label>
         <button class="btn btn-primary" data-app-action="audio-run" ${!audio.file||audio.running?'disabled':''}>${ic('arrow')} ${audio.running?'Đang xử lý…':'Gửi phân tích'}</button>
-        <span class="tiny muted">Tối đa 10 MiB. Tên tệp gốc không được gửi đi (luôn là uploaded-audio). Quá trình chạy trên máy chủ, có thể mất tới 2 phút.</span></div></div>
+        <span class="tiny muted">Tối đa 20 MiB. Tên tệp gốc không được gửi đi (luôn là uploaded-audio). Quá trình chạy trên máy chủ, có thể mất tới 2 phút.</span></div></div>
     <div class="panel"><div class="panel-head"><h2>Kết quả xử lý</h2>
       <span class="tag ${r?'green':'grey'}">${r?'Đã có kết quả':'Chưa có dữ liệu'}</span></div>
       ${audio.running?empty('reset','Đang xử lý','Máy chủ đang nhận dạng và trích xuất.')
@@ -1302,7 +1302,7 @@ function audioResult(res){
 }
 /* ═══════════════ Bản đồ kiến trúc hệ thống ═══════════════ */
 const PG_PIPELINE=[
-  {key:'middleware',name:'SafetyMiddleware',where:'api/middleware.py',icon:'shield',note:'Giới hạn body 64 KiB (+10 MiB cho audio), gắn Cache-Control: no-store, tắt access log.'},
+  {key:'middleware',name:'SafetyMiddleware',where:'api/middleware.py',icon:'shield',note:'Giới hạn body 64 KiB (+20 MiB cho audio), gắn Cache-Control: no-store, tắt access log.'},
   {key:'chat',name:'ChatService · begin_message',where:'chat/service.py',icon:'inbox',note:'Ghi tin khách và phát receipt. UNIQUE(conversation_id, client_message_id) chặn tin trùng.'},
   {key:'input_guard',name:'Input Guard · PII vault',where:'guardrails/',icon:'shield',note:'Kiểm tra admission và thay số điện thoại / email bằng token trước khi vào mô hình.'},
   {key:'perception',name:'Perception',where:'perception/',icon:'search',note:'Rút ý định và thực thể từ lượt nói của khách.'},
@@ -1344,7 +1344,7 @@ function pgArchitecture(path){
     <div><div class="eyebrow" style="margin-bottom:8px">RÀNG BUỘC KHI VẬN HÀNH</div>
       <div class="mini-stat"><span>Worker</span><strong>1</strong></div>
       <div class="mini-stat"><span>Ngân sách một lượt</span><strong>120 giây</strong></div>
-      <div class="mini-stat"><span>Body JSON / upload</span><strong>64 KiB / 10 MiB</strong></div>
+      <div class="mini-stat"><span>Body JSON / upload</span><strong>64 KiB / 20 MiB</strong></div>
       <div class="mini-stat"><span>Nội dung tin</span><strong>1 – 16.000 ký tự</strong></div>
       <div class="mini-stat"><span>Checkpoint hội thoại</span><strong>Trong RAM, mất khi khởi động lại</strong></div>
       <div class="mini-stat"><span>Phương thức HTTP</span><strong>Chỉ GET và POST</strong></div></div></div>`;
@@ -1410,7 +1410,7 @@ root.addEventListener('input',ev=>{
   if(ev.target.id==='audio-upload'){
     const f=ev.target.files&&ev.target.files[0];
     audio.file=f||null;audio.result=null;
-    audio.error=f&&f.size>10*1048576?'Tệp vượt giới hạn 10 MiB — chặn tại trình duyệt, không gửi lên máy chủ.':null;
+    audio.error=f&&f.size>20*1048576?'Tệp vượt giới hạn 20 MiB — chặn tại trình duyệt, không gửi lên máy chủ.':null;
     render();return;
   }
 });

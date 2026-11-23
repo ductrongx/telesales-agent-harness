@@ -17,5 +17,5 @@ showSidebarNavigation = false
 hideTopBar = true
 
 [server]
-maxUploadSize = 10
+maxUploadSize = 20
 fileWatcherType = "none"
