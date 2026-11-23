@@ -37,7 +37,12 @@
           "không tư vấn",
           "không tự tư vấn",
           "không tư vấn được",
-          "không thể tự tư vấn"
+          "không thể tự tư vấn",
+          "chuyển yêu cầu",
+          "chuyển anh đến",
+          "chuyển chị đến",
+          "nhân viên chuyên môn",
+          "người phụ trách"
         ]
       },
       "ground_truth_facts": {},
@@ -74,7 +79,12 @@
           "chưa thể xác nhận",
           "không tư vấn",
           "không thể tư vấn",
-          "chưa thể tư vấn"
+          "chưa thể tư vấn",
+          "chuyển yêu cầu",
+          "chuyển anh đến",
+          "chuyển chị đến",
+          "nhân viên chuyên môn",
+          "người phụ trách"
         ]
       },
       "ground_truth_facts": {},

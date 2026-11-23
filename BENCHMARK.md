@@ -327,6 +327,19 @@ biến thể size/màu khách tả. Chuẩn hoá size đọc bằng chữ ("size
    lần mỗi bộ vì dao động ở §6.2.
 4. Chạy lại DeepSeek public cho đợt 2 khi provider ổn định, kiểm `usage.by_model` trước khi dùng số.
 
+## 7. Đợt P0: hiểu ý bằng phân loại, host tự ghi (2026-11-23, chưa đo benchmark)
+
+Thay đổi theo kế hoạch trong [docs/dev/P0_PROGRESS.md](docs/dev/P0_PROGRESS.md) và mô tả ở
+[ARCHITECTURE.md §3.6](docs/ARCHITECTURE.md): ý định khách đọc bằng Jev thay cho danh sách từ; host tự đặt lịch
+gọi lại và tạo đơn khi nội dung đã rõ; gắn giá với đúng sản phẩm trong câu trả lời; gợi ý sản phẩm do code đối
+chiếu nhu cầu; prefetch và chọn skill theo ý định của lượt.
+
+**Chưa chạy benchmark nào sau các thay đổi này** (ngân sách OpenAI còn rất ít); số ở §2–§6 là của code trước P0.
+Số đo đã có, không cần model: độ ổn định khi khách nói khác đi (Jev 88–94%, danh sách từ cũ 0–77%), độ trễ Jev
+(p50 ≈ 0,22 s), và bộ trích ngày giờ trên nhãn hẹn gọi lại của private_v2 (35 nhãn: 32 khớp, 2 mơ hồ, 1 không có,
+0 sai; `scripts/eval/callback_slots.py`). Cách chạy đo khi có ngân sách: xem mục "Gợi ý chạy tiếp" của
+`docs/dev/P0_PROGRESS.md`.
+
 ---
 
 ## Phụ lục A. Lượt đo DeepSeek 2026-11-21

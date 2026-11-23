@@ -1,0 +1,89 @@
+"""A reply says the shop did something only when the call shows it did.
+
+Each group is one kind of claim in several wordings; each wording is run with no evidence (the
+sentence is replaced), with the evidence of its own kind (it stays) and with the evidence of
+another kind (it is still replaced), so a claim is held to proof of the same kind of act.
+"""
+import json
+import unittest
+
+from langchain_core.messages import AIMessage, ToolMessage
+
+from ecommerce_callcenter_agent.agent.action_claims import ground_actions
+
+CLAIMS = {
+    "request": ["Dạ, yêu cầu đổi của chị đã được ghi nhận.", "Cuộc gọi hôm đó đã được tiếp nhận thành yêu cầu đổi chính thức.",
+                "Yêu cầu đã được xử lý xong.", "Phản ánh của anh đã được lưu lại trên hệ thống."],
+    "sent": ["Em đã gửi yêu cầu cho nhân viên phụ trách.", "Yêu cầu của chị đã được chuyển cho bộ phận kỹ thuật.",
+             "Em đã chuyển yêu cầu sang chuyên viên rồi."],
+    "ordered": ["Em đã tạo đơn cho chị rồi ạ.", "Đơn hàng đã được đặt thành công.", "Em đã lên đơn giúp anh."],
+    "callback": ["Em đã hẹn gọi lại cho chị lúc chín giờ.", "Lịch gọi lại đã được đặt hẹn vào chiều mai."],
+    "changed": ["Em đã đổi size cho đơn của chị.", "Đơn của anh đã được hủy.", "Em đã cập nhật địa chỉ giao hàng."],
+}
+WRITE_FOR = {"request": "order_update", "sent": "handoff_transfer", "ordered": "order_create",
+             "callback": "schedule_callback", "changed": "order_update"}
+STAYS = [
+    "Chị đã đặt hàng hôm qua đúng không ạ.",             # the customer's own act
+    "Em chưa thể xác nhận yêu cầu đã được ghi nhận.",    # a refusal
+    "Nếu đơn đã được tạo thì em báo chị ngay.",          # a condition
+    "Yêu cầu đã được ghi nhận chưa em?",                 # a question
+    "Em sẽ ghi nhận yêu cầu của chị.",                   # a promise, not a claim
+    "Dạ, em đã ghi nhận yêu cầu của anh về việc đó.",    # hearing the customer, as the playbook asks
+    "Máy lọc không khí này giá bốn triệu tám trăm nghìn.",
+]
+
+
+def state(*writes, brief=None):
+    messages = []
+    for index, name in enumerate(writes):
+        call_id = f"c{index}"
+        messages.append(AIMessage(content="", tool_calls=[{"id": call_id, "name": name, "args": {}}]))
+        messages.append(ToolMessage(content=json.dumps({"ok": True, "data": {"status": "ok"}}),
+                                    tool_call_id=call_id, name=name))
+    return {"messages": messages, "call_brief": brief or {}, "orchestration": {}, "identity": {"status": "resolved"}}
+
+
+class ActionClaimTests(unittest.TestCase):
+    def test_a_claim_without_proof_is_replaced_in_place(self):
+        for kind, wordings in CLAIMS.items():
+            for sentence in wordings:
+                with self.subTest(sentence=sentence):
+                    text, replaced = ground_actions(f"Dạ chào chị. {sentence} Chị cần gì thêm không ạ?", state())
+                    self.assertEqual(replaced, [kind])
+                    self.assertIn("hiện em chưa có thông tin về", text)
+                    self.assertNotIn(sentence, text)
+                    self.assertIn("Chị cần gì thêm không ạ?", text)   # the rest of the reply is untouched
+
+    def test_proof_of_the_same_kind_keeps_the_sentence(self):
+        for kind, wordings in CLAIMS.items():
+            for sentence in wordings:
+                with self.subTest(sentence=sentence):
+                    self.assertEqual(ground_actions(sentence, state(WRITE_FOR[kind])), (sentence, []))
+
+    def test_proof_of_another_kind_does_not_count(self):
+        for sentence in CLAIMS["ordered"] + CLAIMS["callback"]:
+            with self.subTest(sentence=sentence):
+                self.assertTrue(ground_actions(sentence, state("inventory_check"))[1])
+        # An order placed is not a callback booked.
+        self.assertTrue(ground_actions(CLAIMS["callback"][0], state("order_create"))[1])
+
+    def test_the_record_of_an_earlier_call_is_proof(self):
+        brief = {"last_session": {"outcome": "hen_goi_lai", "actions": []}, "orders": [{"order_id": "OD1"}]}
+        self.assertEqual(ground_actions(CLAIMS["callback"][0], state(brief=brief)), (CLAIMS["callback"][0], []))
+        self.assertEqual(ground_actions(CLAIMS["ordered"][0], state(brief=brief)), (CLAIMS["ordered"][0], []))
+        self.assertTrue(ground_actions(CLAIMS["sent"][0], state(brief=brief))[1])
+
+    def test_sentences_that_do_not_assert_the_shop_did_it_stay(self):
+        for sentence in STAYS:
+            with self.subTest(sentence=sentence):
+                self.assertEqual(ground_actions(sentence, state()), (sentence, []))
+
+    def test_a_failed_write_is_not_proof(self):
+        failed = state("order_create")
+        failed["messages"][1] = ToolMessage(
+            content=json.dumps({"ok": True, "data": {"error": "out_of_stock"}}), tool_call_id="c0", name="order_create")
+        self.assertTrue(ground_actions(CLAIMS["ordered"][0], failed)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

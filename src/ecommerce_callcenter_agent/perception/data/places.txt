@@ -1,0 +1,147 @@
+# Vietnamese place names, with accents, one per line (provinces, cities and the districts shoppers most often
+# give as a delivery address). General reference data: restoring a name's accents cannot be guessed from
+# running prose, so the accent restorer matches these as whole names before it scores syllables.
+Hà Nội
+Hồ Chí Minh
+Sài Gòn
+TP Hồ Chí Minh
+Đà Nẵng
+Hải Phòng
+Cần Thơ
+Huế
+Thừa Thiên Huế
+An Giang
+Bà Rịa Vũng Tàu
+Vũng Tàu
+Bạc Liêu
+Bắc Giang
+Bắc Kạn
+Bắc Ninh
+Bến Tre
+Bình Dương
+Bình Định
+Quy Nhơn
+Bình Phước
+Bình Thuận
+Phan Thiết
+Cà Mau
+Cao Bằng
+Đắk Lắk
+Buôn Ma Thuột
+Đắk Nông
+Điện Biên
+Đồng Nai
+Biên Hòa
+Đồng Tháp
+Gia Lai
+Pleiku
+Hà Giang
+Hà Nam
+Hà Tĩnh
+Hải Dương
+Hậu Giang
+Hòa Bình
+Hưng Yên
+Khánh Hòa
+Nha Trang
+Kiên Giang
+Phú Quốc
+Rạch Giá
+Kon Tum
+Lai Châu
+Lâm Đồng
+Đà Lạt
+Lạng Sơn
+Lào Cai
+Sa Pa
+Long An
+Nam Định
+Nghệ An
+Vinh
+Ninh Bình
+Ninh Thuận
+Phú Thọ
+Việt Trì
+Phú Yên
+Tuy Hòa
+Quảng Bình
+Đồng Hới
+Quảng Nam
+Hội An
+Tam Kỳ
+Quảng Ngãi
+Quảng Ninh
+Hạ Long
+Quảng Trị
+Sóc Trăng
+Sơn La
+Tây Ninh
+Thái Bình
+Thái Nguyên
+Thanh Hóa
+Tiền Giang
+Mỹ Tho
+Trà Vinh
+Tuyên Quang
+Vĩnh Long
+Vĩnh Phúc
+Yên Bái
+Ba Đình
+Hoàn Kiếm
+Hai Bà Trưng
+Đống Đa
+Tây Hồ
+Cầu Giấy
+Thanh Xuân
+Hoàng Mai
+Long Biên
+Nam Từ Liêm
+Bắc Từ Liêm
+Từ Liêm
+Hà Đông
+Sơn Tây
+Gia Lâm
+Đông Anh
+Thanh Trì
+Thường Tín
+Hoài Đức
+Thạch Thất
+Quốc Oai
+Sóc Sơn
+Mỹ Đình
+Quận Một
+Quận Ba
+Quận Bốn
+Quận Năm
+Quận Sáu
+Quận Bảy
+Quận Tám
+Quận Mười
+Bình Thạnh
+Gò Vấp
+Phú Nhuận
+Tân Bình
+Tân Phú
+Bình Tân
+Thủ Đức
+Hóc Môn
+Củ Chi
+Bình Chánh
+Nhà Bè
+Cần Giờ
+Hải Châu
+Thanh Khê
+Sơn Trà
+Ngũ Hành Sơn
+Liên Chiểu
+Cẩm Lệ
+Ninh Kiều
+Bình Thủy
+Cái Răng
+Ô Môn
+Thốt Nốt
+Lê Chân
+Ngô Quyền
+Hồng Bàng
+Kiến An
+Đồ Sơn

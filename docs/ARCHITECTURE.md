@@ -116,7 +116,7 @@ flowchart TB
 
 | Bước (đề C.2) | Hiện thực | Gọi LLM? |
 |---|---|---|
-| **PERCEIVE** — ASR / NLU | `perception/perceive.py`: normalize theo kênh → extract intent/entity → validate bằng code. Audio đi qua `audio/pipeline.py` trước đó | Có (1 lượt trích xuất có cấu trúc) |
+| **PERCEIVE** — ASR / NLU | `perception/perceive.py`: normalize theo kênh → extract intent/entity → validate bằng code. Audio đi qua `audio/pipeline.py` trước đó. Với chat, `perception/normalize.py` mở rộng viết tắt (cả nv/cskh/tvv/ql), gom chữ kéo dài, chuẩn đơn vị tiền, rồi `perception/accents.py` khôi phục dấu cho phần gõ không dấu bằng mô hình n-gram âm tiết (dựng bởi `scripts/dev/build_accent_lm.py` từ tài liệu và catalog, không đọc bộ test; đo bằng `scripts/eval/normalize_accuracy.py`). Không dùng LLM; bản gốc không bị ghi đè | Có (1 lượt trích xuất có cấu trúc) |
 | **RESOLVE IDENTITY** | Node `identity`: tra CRM theo SĐT / FB ID / Zalo ID; nhiều hồ sơ khớp → `ambiguous`, không nạp lịch sử ai | Không |
 | **RETRIEVE** — memory + RAG | Node `retrieval`: nạp Profile/Episodic/Journey/Quote của đúng khách + chính sách theo ngày; node `brief` nén thành Call Brief | Không |
 | **PLAN** | Node `orchestrator`: code quyết nghĩa vụ bắt buộc (identity/retrieval), chọn skill quy trình phù hợp (mục 3.5), LLM chọn tool hoặc trả lời | Có (LLM trung tâm) |
@@ -184,6 +184,36 @@ ngân sách token thì lượt chạy không có skill. Mỗi lựa chọn đư�
 
 Skill là hướng dẫn, không phải quyền: định danh, tồn kho, giá và guard tạo đơn vẫn do tool và code
 quyết định. Hiện có skill `order-completion`.
+
+### 3.6. Lớp hiểu ý định và việc host tự ghi
+
+**Ý định khách được đọc bằng luật trên văn bản chuẩn hoá.** Mỗi lượt `perception/intent.py` đọc một lần, trong
+vài micro-giây và không gọi mạng, câu khách đã qua `perception/normalize.py` (viết tắt được mở, dấu được khôi phục
+khi chắc) cùng câu agent vừa nói. Kết quả gồm 13 mục: đồng ý làm ngay, xin gặp người, câu hỏi y tế/an toàn, đổi
+hay hỏi tình trạng một đơn, liên hệ nhiều lần chưa xong, rút lại ý, trì hoãn (hỏi người nhà / cân nhắc), phản đối
+giá (đối thủ / chê đắt), nhắc cuộc trước, chào kết thúc, đang hỏi, hỏi giá/tồn kho, đồng ý hẹn gọi lại. Mỗi mục
+chấm `0` (không), `0,5` (có thể: người dùng chỉ ngụ ý) hoặc `1` (rõ); lưu ở `state["intents"][turn_id]`. Mọi
+quyết định theo ý khách đọc từ đó: loại lượt (`turn_kind`), kết luận chuyển máy (`handoff_rules`), tín hiệu stage,
+chọn skill, guard tạo/sửa đơn (`checkout.consent_refusal`: chỉ cho qua khi `acts_now ≥ 0,7`), prefetch.
+
+Luật giữ ổn định khi khách nói khác đi nhờ ba thói quen thay vì danh sách câu dài: (1) mỗi mẫu khớp trên cả dạng
+có dấu lẫn dạng đã bỏ dấu, (2) đọc cấu trúc theo mệnh đề (động từ + đối tượng + phủ định/câu hỏi), (3) chấm theo
+mức, nên chỗ mơ hồ không bị coi là rõ ràng. Việc **xin gặp người** và **y tế / an toàn trẻ em** nằm riêng trong
+`perception/handoff_intent.py` vì sai ở đó tốn nhất; test của nó (`tests/test_handoff_intent.py`) viết câu riêng,
+mỗi ý nói nhiều cách (có/không dấu, viết tắt, lịch sự). Trong `src/` regex chỉ còn đọc **cấu trúc** và các mẫu ý
+định này; TypeSafe Jev đã bỏ (2026-11-23) vì không cho lợi ích đo được, thêm độ trễ và một điểm hỏng ngoài hệ thống.
+
+**Host tự ghi khi nội dung đã quyết** (`origin = host_write`, `agent/nodes/orchestrator.py`; qua đúng các guard
+của `tool_node`, không tính vào vòng tool của model):
+
+| Việc | Điều kiện |
+|---|---|
+| `schedule_callback` | khách đồng ý/đề nghị gọi lại (`callback_agreed ≥ 0,7`), không rút ý, không phải câu hỏi, và lời khách (hoặc đề xuất của agent mà khách chấp nhận) nêu **đúng một** mốc ngày giờ đọc bằng cấu trúc (`perception/datetimes.py`); mơ hồ (ví dụ "8h" không rõ sáng/tối, hai mốc, khung giờ) thì để model hỏi lại |
+| `order_create` | khách ra lệnh đặt đơn mới (`acts_now ≥ 0,7`, `order_topic = dat_moi`), checkout đủ trong code (một sản phẩm, đã chọn biến thể, giá hôm nay đã báo và đã nghe), chưa có đơn trong cuộc |
+
+Câu trả lời sau đó nói về kết quả (đọc lại đơn theo PB-09, báo `callback_at` do tool trả). Giá nêu nhầm sản phẩm
+được sửa trong câu (`verifier.bind_prices`) trước khi qua các kiểm tra khác. Gợi ý sản phẩm do code đối chiếu với
+nhu cầu khách nói và đưa cho model dưới dạng dữ liệu (`shop_suggestion`, `agent/advisor.py`).
 
 ---
 

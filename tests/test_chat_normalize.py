@@ -55,7 +55,7 @@ class MessagingNormalizationTests(unittest.TestCase):
         cases = {
             "shop còn sp ko? ib e giá bn nhé": "shop còn sản phẩm không? nhắn tin em giá bao nhiêu nhé",
             "e mún mua sp, ngan sach toi da 5trieu": "em muốn mua sản phẩm, ngân sách tối đa 5 triệu",
-            "gia bn? freeship ko, bh 12 thang, doi tra ntn?": "giá bao nhiêu? miễn phí vận chuyển không, bảo hành 12 thang, đổi trả như thế nào?",
+            "gia bn? freeship ko, bh 12 thang, doi tra ntn?": "giá bao nhiêu? miễn phí vận chuyển không, bảo hành 12 tháng, đổi trả như thế nào?",
             "hỏi ck; hỏi vk; thanh toán ck": "hỏi chồng; hỏi vợ; thanh toán chuyển khoản",
             "k mua, dc k?": "không mua, được không?",
             "kooo đượccc khônggg": "không được không",
@@ -68,7 +68,7 @@ class MessagingNormalizationTests(unittest.TestCase):
                 self.assertEqual(normalize(expected), expected)
 
     def test_ambiguous_short_forms_units_and_models_are_not_blanket_rewritten(self):
-        original = "k ck bh bn kg 4K 2 kg size M chị Bao Hanh"
+        original = "k ck bh bn kg 4K 2 kg size M chị Bảo Hành"
         self.assertEqual(normalize(original), original)
         self.assertEqual(normalize("giá 500k, TV 4K, giá 2,5tr"),
                          "giá 500 nghìn, TV 4K, giá 2,5 triệu")

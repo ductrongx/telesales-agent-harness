@@ -19,6 +19,7 @@ from langchain_core.messages import (
     AIMessage, HumanMessage, SystemMessage, convert_to_openai_messages,
 )
 
+from ecommerce_callcenter_agent.agent.advisor import suggestion
 from ecommerce_callcenter_agent.agent.brief import compact_call_brief, prompt_brief
 from ecommerce_callcenter_agent.agent.budget import build_context
 from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
@@ -26,6 +27,7 @@ from ecommerce_callcenter_agent.agent.checkout import checkout_projection, check
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.nodes.retrieval import retrieval_projection
 from ecommerce_callcenter_agent.agent.persona import persona_projection
+from ecommerce_callcenter_agent.agent.return_window import return_window
 from ecommerce_callcenter_agent.agent.state import AgentState
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent, turn_note
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
@@ -173,9 +175,16 @@ def application_data(state: AgentState, plan) -> dict:
     moment = customer_time(state)
     if moment:
         data["customer_time"] = moment
-    # No host conclusion about what fits the customer: the model reads the customer's own
-    # words and the catalog results in the history and compares them itself. The host's
-    # reading of those words (recommendation, advice_check) serves the guards and memory.
+    # Days since the order was received and which policy version it falls under: counted by the
+    # host (agent.return_window); the model states the conclusion.
+    window = return_window(state)
+    if window:
+        data["return_window"] = window
+    # What the catalog check says fits the customer's stated needs (agent.advisor): the
+    # comparison is the host's, on the catalog's own attributes; the model words the advice.
+    advice = suggestion(state)
+    if advice:
+        data["shop_suggestion"] = advice
     return data
 
 

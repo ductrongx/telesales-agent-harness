@@ -21,13 +21,9 @@ from typing import Literal
 
 from ecommerce_callcenter_agent.agent.contracts import Stage
 from ecommerce_callcenter_agent.agent.turn_kind import (
-    _CLOSING, _DEFERRAL, _OBJECTION, affirms, classify_turn, current_customer_message,
-    is_confirmation_prompt, is_first_turn_of_call, previous_agent_reply, revokes_order,
+    classify_turn, is_first_turn_of_call,
 )
-from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT, is_rejection, normalise
-from ecommerce_callcenter_agent.skills.selector import (
-    _CHANGE_REQUEST, _EXISTING_ORDER, _STATUS_QUERY, _WITHDRAWAL,
-)
+from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT, normalise
 
 Flag = Literal["khach_quay_lai", "doi_kenh", "can_xac_minh", "mau_thuan", "doi_nhu_cau",
                "phan_doi_gia", "doi_thu", "hoi_nguoi_nha", "can_nhac", "gia_km_doi",
@@ -249,17 +245,6 @@ def next_stage_post(current: StageDecision, tool_events: list[dict]) -> StageDec
 
 # -- reading the state ------------------------------------------------------------------
 
-_HOI_NGUOI_NHA = re.compile(r"\bhoi (?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa)\b")
-_COMPETITOR = re.compile(r"\b(?:ben kia|cho khac|re hon|so sanh)\b")
-#: Nouns that contain the word "không" without negating anything: "máy lọc không khí" is not
-#: a refusal. Taken out before the text is tested for a "no".
-_NOT_A_NEGATION = re.compile(r"không\s+(?:khí|gian)", re.IGNORECASE)
-#: "đắt" and "đặt" fold to the same word, so a price complaint is read from the accented text.
-_PRICE_COMPLAINT = re.compile(r"(?:^|\W)(?:đắt|mắc)(?:\W|$)", re.IGNORECASE)
-_IMPATIENT = re.compile(r"\b(?:hoi (?:lai|hoai|mai)|noi roi|da noi|bao nhieu lan|met qua|"
-                        r"lam on nhanh)\b")
-_PRICE_OR_STOCK = re.compile(r"\b(?:gia|bao nhieu tien|con hang|het hang|ton kho)\b")
-_ORDER_WORD = re.compile(r"\b(?:don|hang)\b")
 _FAMILY_BLOCKER = re.compile(r"\b(?:nguoi nha|chong|vo|ong xa|ba xa|gia dinh|can nhac|hoi)\b")
 _PRODUCT_ENTITIES = frozenset({"sku", "product_name", "product"})
 _CATEGORY_ENTITIES = frozenset({"category", "product_category"})
@@ -401,85 +386,46 @@ def signals_from_state(state: dict, *, continuation: bool = False) -> StageSigna
 
 
 def _read_signals(state: dict, continuation: bool) -> StageSignals:
-    text = current_customer_message(state)
-    sanitised = _NOT_A_NEGATION.sub("khí", text)
-    flat = re.sub(r"[^\w\s]", " ", normalise(text))
-    kind = classify_turn(state, continuation=continuation)
-    withdrew = bool(_WITHDRAWAL.search(flat))
+    """Structure from the state; meaning from the turn's reading (perception.intent).
 
-    deferral = None
-    if _DEFERRAL.search(flat):
-        deferral = "hoi_nguoi_nha" if _HOI_NGUOI_NHA.search(flat) else "can_nhac"
-    objection = None
-    if _OBJECTION.search(flat) or _PRICE_COMPLAINT.search(text):
-        objection = "doi_thu" if _COMPETITOR.search(flat) else "phan_doi_gia"
-
-    existing_order = bool(_EXISTING_ORDER.search(flat))
-    # "bao lâu" or "khi nào" alone are ordinary questions about the product; a status query
-    # only counts as post-sale when it is about an order.
-    status_query = bool(_STATUS_QUERY.search(flat)) and bool(_ORDER_WORD.search(flat))
-    post_sale = (status_query or bool(_CHANGE_REQUEST.search(flat)) or existing_order) \
-        and not withdrew
-
-    earlier, this_turn = _current_categories(state)
-    need_changed = bool(earlier and this_turn and earlier != this_turn) \
-        or bool(state.get("changed_slots"))
-    asked = any(e.get("name") in _PRODUCT_ENTITIES for e in _entities(state)) \
-        or bool(_PRICE_OR_STOCK.search(flat))
-    returning, resume = _resume_from_brief(state)
-    previous = previous_agent_reply(state)
-
+    A turn with no reading carries no meaning signal (no deferral, objection, order intent,
+    closing, post-sale, impatience): the stage then moves only on what the state itself says.
+    """
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
 
+    kind = classify_turn(state, continuation=continuation)
+    earlier, this_turn = _current_categories(state)
+    need_changed = bool(earlier and this_turn and earlier != this_turn)         or bool(state.get("changed_slots"))
+    returning, resume = _resume_from_brief(state)
     reading = reading_for_turn(state)
-    if reading is not None:
-        # What the customer meant (perception.intent); structure stays read from state.
-        return StageSignals(
-            first_turn=is_first_turn_of_call(state),
-            continuation=continuation,
-            returning_with_journey=returning,
-            resume_hint=resume,
-            identity_status=str((state.get("identity") or {}).get("status") or "unresolved"),
-            turn_kind=str(kind.get("kind") or "statement"),
-            order_intent=bool(kind.get("order_intent")),
-            order_revoked=reading["revokes"] >= YES,
-            affirms_after_confirm_prompt=bool(kind.get("order_intent")),
-            rejection=reading["revokes"] >= YES,
-            deferral_kind=reading["deferral"],
-            objection_kind=reading["objection"],
-            closing=reading["closing"] >= YES,
-            handoff_verdict=str((kind.get("handoff") or {}).get("verdict") or "forbidden"),
-            post_sale=reading["order_topic"] in {"thay_doi", "tinh_trang"}
-            and reading["revokes"] < YES,
-            need_changed=need_changed,
-            has_min_slots=_has_min_slots(state),
-            product_or_price_asked=asked,
-            impatient=reading["repeat_unresolved"] >= YES,
-        )
-
-    return StageSignals(
+    named_product = any(e.get("name") in _PRODUCT_ENTITIES for e in _entities(state))
+    structure = dict(
         first_turn=is_first_turn_of_call(state),
         continuation=continuation,
         returning_with_journey=returning,
         resume_hint=resume,
         identity_status=str((state.get("identity") or {}).get("status") or "unresolved"),
         turn_kind=str(kind.get("kind") or "statement"),
-        order_intent=bool(kind.get("order_intent")),
-        order_revoked=revokes_order(sanitised),
-        affirms_after_confirm_prompt=bool(
-            text and is_confirmation_prompt(previous) and affirms(text)),
-        rejection=is_rejection(sanitised) or withdrew,
-        deferral_kind=deferral,
-        objection_kind=objection,
-        # Checked here rather than read from ``turn_kind``: "ok cảm ơn em nhé" is an
-        # acknowledgement there, and closing would never fire.
-        closing=bool(_CLOSING.search(flat)),
         handoff_verdict=str((kind.get("handoff") or {}).get("verdict") or "forbidden"),
-        post_sale=post_sale,
         need_changed=need_changed,
         has_min_slots=_has_min_slots(state),
-        product_or_price_asked=asked,
-        impatient=bool(_IMPATIENT.search(flat)),
+    )
+    if reading is None:
+        return StageSignals(**structure, product_or_price_asked=named_product)
+    revoked = reading["revokes"] >= YES
+    return StageSignals(
+        **structure,
+        order_intent=bool(kind.get("order_intent")),
+        order_revoked=revoked,
+        # A yes to the agent's own offer to place the order reads as agreement to act.
+        affirms_after_confirm_prompt=bool(kind.get("order_intent")),
+        rejection=revoked,
+        deferral_kind=reading["deferral"],
+        objection_kind=reading["objection"],
+        closing=reading["closing"] >= YES,
+        post_sale=reading["order_topic"] in {"thay_doi", "tinh_trang"} and not revoked,
+        product_or_price_asked=named_product or reading["asks_price_stock"] >= YES,
+        impatient=reading["repeat_unresolved"] >= YES,
     )
 
 

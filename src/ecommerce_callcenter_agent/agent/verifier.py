@@ -402,10 +402,16 @@ def bound_reply(text: str, state: dict) -> str:
 
     from ecommerce_callcenter_agent.agent import timeline
 
+    from ecommerce_callcenter_agent.agent.action_claims import ground_actions
+
     began = time.perf_counter()
     bound, fixes = bind_prices(text, state)
     for old, new in fixes:
         timeline.record("price_bound", began=began, old=old, new=new)
+    # What the reply says the shop already did must be something the call shows it did.
+    bound, unsupported = ground_actions(bound, state)
+    for kind in unsupported:
+        timeline.record("action_claim_replaced", began=began, kind=kind)
     return bound
 
 

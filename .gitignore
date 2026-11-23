@@ -23,6 +23,9 @@ dataset/generated/audio_zerotts/
 # Diarization weights are installed explicitly, not committed.
 /models/diarization/*
 /models/zerotts/*
+
+# Voice ASR weights (PhoWhisper converted to CTranslate2) are converted locally, not committed.
+/models/asr/*
 *.zip
 
 # RAG runtime artifacts: rebuild from corpus or restore private Drive backup.

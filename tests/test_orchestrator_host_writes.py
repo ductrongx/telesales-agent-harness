@@ -21,10 +21,7 @@ TOMORROW = (date.fromisoformat(CALL) + timedelta(days=1)).isoformat()
 
 
 def reading(**overrides):
-    base = {name: 0.0 for name, spec in intent.QUESTIONS.items() if spec["type"] == "noul"}
-    base.update({name: None for name, spec in intent.QUESTIONS.items() if spec["type"] == "choice"})
-    base.update(overrides)
-    return base
+    return {**intent.read("", ""), **overrides}
 
 
 AGREED = dict(callback_agreed=0.95)

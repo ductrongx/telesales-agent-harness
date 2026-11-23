@@ -38,40 +38,6 @@ STAGE_SKILL_ORDER = (
     "objection-handling", "returning-opening", "needs-discovery", "product-advice",
 )
 
-#: Asking where an order has got to. Checked first: it mentions an order and nothing
-#: else about it, and reading it as a change request would start a procedure the
-#: customer did not ask for.
-_STATUS_QUERY = re.compile(
-    r"\b(?:toi dau|den dau|giao chua|nhan chua|bao lau|khi nao"
-    r"|tinh trang|trang thai|kiem tra don|tra cuu don)\b")
-
-#: Walking away. Not a creation however much it looks like a decision, and not a change
-#: either until the customer says what they want done with the order they have.
-_WITHDRAWAL = re.compile(
-    r"\bdoi y\b|\bkhong mua\b|\bkhong lay\b|\bthoi khong\b|\bhuy bo y dinh\b")
-
-#: Something that already exists to be changed.
-_EXISTING_ORDER = re.compile(
-    r"\bdon (?:hom truoc|cu|truoc|hang hom truoc)\b|\bda dat\b|\bda nhan\b"
-    r"\b|\bdon hang cua (?:anh|chi|toi|em)\b|\bma don\b|\bdon so\b|\bod\d+\b"
-    r"|\bmoi nhan\b|\bnhan hang hom qua\b|\bdon nay\b")
-
-#: Doing something to an order that exists. "doi y" is excluded by the withdrawal rule
-#: above, which is why that rule has to come first.
-_CHANGE_REQUEST = re.compile(
-    r"\bdoi (?:size|mau|san pham|hang|sang)\b|\bdoi len\b|\btra hang\b|\btra lai\b"
-    r"|\bhoan tra\b|\bhuy don\b|\bsua don\b|\bcap nhat don\b|\bdoi dia chi\b"
-    r"|\blam thu tuc doi\b|\bthu tuc doi\b")
-
-#: Asking to be sold something now.
-_ORDER_REQUEST = re.compile(
-    r"\b(?:len|lam|chot|tao)\s+don\b|\bdat hang\b|\bdat mua\b|\blay cai nay\b"
-    r"|\blay cai do\b|\bchot don\b|\bmua luon\b")
-
-#: Questions that must not start an ordering procedure.
-_PRICE_QUERY = re.compile(r"\bbao gia\b|\bgia bao nhieu\b|\bgia the nao\b")
-_STOCK_QUERY = re.compile(r"\bcon\b.*\bkhong\b|\bco\b.*\bkhong\b|\bcon hang\b")
-
 
 @dataclass(frozen=True)
 class Selection:
@@ -119,7 +85,7 @@ def select(state: dict, *, skill_version: str | None = None) -> Selection:
     answer does not depend on how the registry happened to be ordered.
     """
     identity_status = (state.get("identity") or {}).get("status")
-    flat = normalise(_current_message(state))
+    said = _current_message(state)
     signals: list[str] = []
 
     def decide(workflow: str | None, reason: str) -> Selection:
@@ -132,14 +98,16 @@ def select(state: dict, *, skill_version: str | None = None) -> Selection:
             matched_signals=tuple(signals), identity_status=identity_status,
             skill_version=skill_version)
 
-    if not flat:
+    if not said.strip():
         return decide(None, "no_customer_utterance")
 
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
 
     reading = reading_for_turn(state)
     if reading is not None:
-        # What the customer meant, as read once for the turn (perception.intent).
+        # What the customer meant, as read once for the turn (perception.intent). The order of
+        # the cases is the contract: walking away and asking about an order's progress are
+        # not a sale, a change to an existing order is not a second sale.
         topic = reading["order_topic"]
         if reading["revokes"] >= YES:
             signals.append("withdrawal")
@@ -149,38 +117,16 @@ def select(state: dict, *, skill_version: str | None = None) -> Selection:
             return decide(None, "order_status_question")
         if topic == "thay_doi":
             signals.append("change_request")
-            return decide(MODIFY, "order_change_request")
+            return decide(MODIFY, "explicit_order_change_request")
         if topic == "dat_moi" and reading["acts_now"] >= YES:
             signals.append("order_request")
             return decide(CREATE, "explicit_order_request")
+        if "sku" in _entity_names(state) or "product_name" in _entity_names(state):
+            signals.append("product_mentioned")
+            return decide(None, "product_mentioned_without_a_decision")
         return decide(None, "no_order_intent")
 
-    # Ordered, and the order is the contract. "Doi size don hom truoc" matches both a
-    # change word and an existing-order reference; "chi doi y, khong mua nua" matches a
-    # change word too, and only the sequence below tells them apart.
-    if _STATUS_QUERY.search(flat):
-        signals.append("status_query")
-        return decide(None, "order_status_question")
-    if _WITHDRAWAL.search(flat):
-        signals.append("withdrawal")
-        return decide(None, "customer_withdrew_intent")
-    if _CHANGE_REQUEST.search(flat):
-        signals.append("change_request")
-        if _EXISTING_ORDER.search(flat):
-            signals.append("existing_order_reference")
-        return decide(MODIFY, "explicit_order_change_request")
-    if _EXISTING_ORDER.search(flat) and _ORDER_REQUEST.search(flat):
-        signals.extend(("existing_order_reference", "order_request"))
-        return decide(MODIFY, "order_request_about_an_existing_order")
-    if _ORDER_REQUEST.search(flat):
-        signals.append("order_request")
-        return decide(CREATE, "explicit_order_request")
-    if _PRICE_QUERY.search(flat):
-        signals.append("price_query")
-        return decide(None, "price_question")
-    if _STOCK_QUERY.search(flat):
-        signals.append("stock_query")
-        return decide(None, "stock_question")
+    # Not read: no order is started or changed on a meaning nobody read.
     if "sku" in _entity_names(state) or "product_name" in _entity_names(state):
         signals.append("product_mentioned")
         return decide(None, "product_mentioned_without_a_decision")
@@ -214,6 +160,18 @@ def select_for_stage(state: dict, *, versions: dict[str, str] | None = None) -> 
         "needs-discovery": stage == "S2",
         "product-advice": stage == "S3",
     }
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if reading is not None:
+        # What the customer means *this turn* decides these three; a flag raised turns ago
+        # (an objection already answered) no longer pulls its procedure into the prompt. The
+        # stage keeps the long-running ones: the opening of a returning call, discovery, advice.
+        wanted["after-sales-support"] = stage == "H1" or reading["order_topic"] in {
+            "tinh_trang", "thay_doi"}
+        wanted["callback-scheduling"] = (reading["deferral"] is not None
+                                         or reading.get("callback_agreed", 0.0) >= YES)
+        wanted["objection-handling"] = reading["objection"] is not None
     identity_status = (state.get("identity") or {}).get("status")
     for skill_id in STAGE_SKILL_ORDER:
         if not wanted[skill_id]:

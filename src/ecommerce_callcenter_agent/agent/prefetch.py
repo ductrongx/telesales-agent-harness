@@ -21,13 +21,12 @@ from __future__ import annotations
 import re
 from uuid import uuid4
 
+from ecommerce_callcenter_agent.agent.advisor import BUDGET_TOLERANCE
 from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 from ecommerce_callcenter_agent.agent.working import SESSION_SCOPE, normalise, quote_status
 
 MAX_ORDER_SKUS = 3
-#: "đơn", "mã đơn", "đơn hàng": the customer refers to one of their orders.
-ORDER_REF = re.compile(r"(?<!\w)(?:đơn|mã đơn|đơn hàng)(?!\w)")
 #: Stages at which the customer is choosing a product.
 _CHOOSING = ("S2", "S3", "S4", "S5")
 
@@ -170,7 +169,9 @@ def _alternatives_search(state: dict, sku: str | None) -> dict | None:
     args: dict = {"category": str(category)}
     budget = _int(_known(state, "budget_vnd"))
     if budget:
-        args["max_price_vnd"] = budget
+        # A little over what the customer said is still a candidate (the advisor's tolerance):
+        # a strict cap dropped the machine that met every other need.
+        args["max_price_vnd"] = int(budget * BUDGET_TOLERANCE)
     area = _int(_known(state, "room_area_m2"))
     if area and str(category).startswith("gia-dung"):
         args["min_room_area_m2"] = area
@@ -183,6 +184,10 @@ def _orders(state: dict) -> list[dict]:
     records = [*((state.get("call_brief") or {}).get("orders") or []),
                *(((state.get("retrieval_context") or {}).get("commerce") or {}).get("orders") or [])]
     return [order for order in records if isinstance(order, dict) and order.get("order_id")]
+
+
+#: An order id as the shop writes them: "OD600001", "SRC-OD-X001-01" (a code with OD and a digit in it).
+_ORDER_ID = re.compile(r"(?<![\w-])(?:[A-Za-z]{2,5}-)*OD-?[A-Za-z0-9]*\d[A-Za-z0-9-]*(?![\w-])", re.IGNORECASE)
 
 
 def _fold(value: str) -> str:
@@ -206,7 +211,20 @@ def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | No
     named = _this_turn(state, "order_id")
     if named and _fold(str(named)) in owned:
         return owned[_fold(str(named))]
-    if not named and (post_sale or ORDER_REF.search(text)) and len(owned) == 1:
+    # An id the customer reads out that this session's memory does not list (an order from the
+    # CRM record, not one placed through the agent): look it up and let the tool guard decide
+    # whether it is theirs. Not looking would leave the model to answer about an order unread.
+    quoted = _ORDER_ID.search(text)
+    if quoted and (state.get("identity") or {}).get("status") == "resolved":
+        return quoted.group().upper()
+    from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+    reading = reading_for_turn(state)
+    # The customer talks about an order they have: read as the meaning of the turn (status or
+    # a change), not as the word "đơn" appearing in it.
+    about_an_order = post_sale or (reading is not None
+                                   and reading["order_topic"] in ("tinh_trang", "thay_doi"))
+    if not named and about_an_order and len(owned) == 1:
         return next(iter(owned.values()))
     return None
 
@@ -263,6 +281,15 @@ def prefetch_plan(state: dict) -> list[dict]:
         sku = _focus_sku(state)
         if sku:
             plan += _product_reads(state, sku, call_date)
+            from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+            reading = reading_for_turn(state)
+            if reading is not None and reading["objection"]:
+                # A price objection about a product: what else fits the customer's own
+                # constraints is read now, so the reply can offer a real alternative.
+                search = _alternatives_search(state, sku)
+                if search:
+                    plan.append(search)
         elif state.get("stage") in _CHOOSING:
             # Needs stated, no product yet: the products that meet them.
             search = _alternatives_search(state, None)

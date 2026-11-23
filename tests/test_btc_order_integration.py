@@ -161,16 +161,7 @@ class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         from langchain_core.messages import AIMessage, ToolMessage
         from ecommerce_callcenter_agent.agent.checkout import checkout_view
-        from ecommerce_callcenter_agent.agent.turn_kind import consents_to_order
-
         readback_text = "Tổng đơn 4,89 triệu đồng, anh đồng ý không?"
-        for text in ("Không lên đơn.", "Không đồng ý lên đơn.", "Đừng lên đơn.",
-                     "Chưa đặt hàng.", "Không, lên đơn sau.", "Do not place the order."):
-            with self.subTest(refusal=text):
-                self.assertFalse(consents_to_order(text, readback_text))
-        for text in ("Đồng ý.", "Đúng, lên đơn.", "Không COD nữa, chuyển khoản rồi lên đơn."):
-            with self.subTest(approval=text):
-                self.assertTrue(consents_to_order(text, readback_text))
 
         def state(readback: str) -> dict:
             return {

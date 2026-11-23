@@ -1,0 +1,122 @@
+"""A reply may say the shop already did something only when the call shows that it did.
+
+"Yêu cầu của chị đã được ghi nhận", "đơn đã được tạo", "đã hẹn gọi lại lúc 9 giờ": each states
+an action of the shop as done. The customer hears it as a promise kept, so a customer who asks
+"was my request recorded?" and is told yes by a model that checked nothing is misled in the way
+that costs most. The sources that can make such a sentence true are, and are only:
+
+* a tool result of this call: the write the sentence is about, succeeded;
+* the customer's record from earlier calls (the call brief): an action, an order, an outcome.
+
+The customer's own words are never a source ("cuộc gọi đó đã được ghi nhận, đúng không?" is the
+question, not the answer). Without a source the sentence is replaced by the one the playbook
+gives for what is not known (PB-05: "hiện em chưa có thông tin về ..."), by the host, in place:
+no second model call, and the rest of the reply is untouched.
+
+The sentences are classified by what they claim (a request recorded, sent to staff, an order
+placed, a callback booked, an order changed), not by their wording around it; each class asks
+for the evidence of its own kind.
+"""
+from __future__ import annotations
+
+import re
+
+from ecommerce_callcenter_agent.agent.turn_kind import sentences
+
+#: What each kind of claim says the shop did. Each is "đã" (or "đã được") plus the act.
+_ACTS: dict[str, str] = {
+    # "Em đã ghi nhận yêu cầu của anh" is the agent saying it heard the customer, which the playbook
+    # asks of it (PB-05); only the status of a record ("yêu cầu đã được ghi nhận") is a claim.
+    "request": r"(?!)",
+    "sent": r"(?:gửi|chuyển)(?: \w+){0,3}? (?:yêu cầu|đề nghị|phản ánh|nhân viên|bộ phận|chuyên viên|người phụ trách)",
+    "ordered": r"(?:tạo|lên|đặt|chốt)(?: \w+){0,2}? (?:đơn|hàng)",
+    "callback": r"(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: \w+){0,2}? (?:gọi|liên hệ|lại|phản hồi)",
+    "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)(?: \w+){0,2}? (?:size|màu|đơn|địa chỉ|tiền|sản phẩm|hàng)",
+}
+#: With "đã được" the subject already names the object ("đơn hàng đã được đặt"), so the verb alone is
+#: enough there; the active form ("em đã tạo đơn") needs its object.
+_PASSIVE: dict[str, str] = {
+    "request": r"(?:ghi nhận|tiếp nhận|xử lý|lưu)",
+    "sent": r"(?:gửi|chuyển)",
+    "ordered": r"(?:tạo|đặt|lên|chốt)",
+    "callback": r"(?:hẹn|đặt hẹn|lên lịch|đặt lịch)",
+    "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)",
+}
+_CLAIM = {
+    kind: re.compile(r"\bđã (?:(?P<passive>được )" + _PASSIVE[kind] + r"\b|" + act + ")", re.IGNORECASE)
+    for kind, act in _ACTS.items()}
+#: The customer is the one who did it: "chị đã đặt hàng hôm qua".
+_CUSTOMER_DID = re.compile(r"(?:chị|anh|bạn|khách|cô|chú|mình|bác)\s+(?:vừa\s+)?$", re.IGNORECASE)
+#: A sentence that does not assert it: refusal, future, condition, an offer, a question.
+_NOT_ASSERTED = re.compile(
+    r"(?<!\w)(?:chưa|không|chẳng|nếu|khi nào|sẽ|để|liệu|có thể|hay|hoặc|muốn|cần|nên|phải|"
+    r"xin|vui lòng)(?!\w)", re.IGNORECASE)
+
+#: The tool results that prove each kind.
+_PROOF = {
+    "request": {"order_update", "order_create", "handoff_transfer", "schedule_callback"},
+    "sent": {"handoff_transfer"},
+    "ordered": {"order_create"},
+    "callback": {"schedule_callback"},
+    "changed": {"order_update"},
+}
+#: The brief's outcome of an earlier call that proves each kind.
+_PROOF_OUTCOME = {"sent": {"chuyen_may"}, "callback": {"hen_goi_lai"}, "request": {"chuyen_may", "hen_goi_lai"}}
+
+_UNKNOWN = {
+    "request": "việc yêu cầu của {h} đã được ghi nhận",
+    "sent": "việc yêu cầu đã được chuyển cho nhân viên",
+    "ordered": "việc đơn hàng đã được tạo",
+    "callback": "lịch gọi lại đã được hẹn",
+    "changed": "việc thay đổi đơn hàng đã được thực hiện",
+}
+
+
+def _proved(kind: str, state: dict) -> bool:
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    if {event["name"] for event in tool_events(state) if event.get("ok")} & _PROOF[kind]:
+        return True
+    brief = state.get("call_brief") or {}
+    last = brief.get("last_session") or {}
+    if kind == "request" and last.get("actions"):
+        return True
+    if kind in {"ordered", "changed"} and brief.get("orders"):
+        # An order the customer's record already holds was created and may have been changed.
+        return True
+    return str(last.get("outcome") or "") in _PROOF_OUTCOME.get(kind, set())
+
+
+def _claim_kind(sentence: str) -> str | None:
+    if sentence.rstrip().endswith("?") or _NOT_ASSERTED.search(sentence):
+        return None
+    # The more specific acts first: "lịch gọi lại đã được đặt hẹn" is a callback, not an order.
+    for kind in ("callback", "sent", "request", "changed", "ordered"):
+        for found in _CLAIM[kind].finditer(sentence):
+            if not found["passive"] and _CUSTOMER_DID.search(sentence[:found.start()]):
+                continue
+            return kind
+    return None
+
+
+def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
+    """The reply with each unsupported "the shop did it" sentence replaced; the kinds replaced."""
+    from ecommerce_callcenter_agent.agent.persona import customer_honorific
+
+    honorific = customer_honorific(state) or "mình"
+    out: list[str] = []
+    replaced: list[str] = []
+    for sentence in sentences(text):
+        kind = _claim_kind(sentence)
+        if kind is None or _proved(kind, state):
+            out.append(sentence)
+            continue
+        replaced.append(kind)
+        out.append(f"Dạ, hiện em chưa có thông tin về {_UNKNOWN[kind].format(h=honorific)}, "
+                   f"em có thể hẹn gọi lại để kiểm tra nếu {honorific} muốn ạ.")
+    if not replaced:
+        return text, []
+    # Two replaced sentences of one reply say it once.
+    seen: set[str] = set()
+    unique = [s for s in out if not (s in seen or seen.add(s))]
+    return " ".join(unique), replaced

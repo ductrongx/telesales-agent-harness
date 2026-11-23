@@ -45,6 +45,17 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(plan[1]["args"], {"sku": "SKU-AP-X", "on": "2026-10-15"})
         self.assertEqual(len({c["id"] for c in plan}), 3)
 
+    def test_a_price_objection_about_a_product_also_reads_what_else_fits(self):
+        base = state("Đắt quá em ơi, AirPure X này", entities=[SKU_ENTITY])
+        base["working_slots"] = {"session:self/budget_vnd": {"value": 4_000_000}}
+        plan = prefetch_plan(base)
+        self.assertEqual([c["name"] for c in plan], READS + ["catalog_search"])
+        self.assertEqual(plan[-1]["args"]["max_price_vnd"], 4_400_000)
+        # Without the objection the same state reads only the product.
+        calm = state("AirPure X chạy có ồn không em", entities=[SKU_ENTITY])
+        calm["working_slots"] = base["working_slots"]
+        self.assertEqual([c["name"] for c in prefetch_plan(calm)], READS)
+
     def test_only_once_per_turn(self):
         self.assertEqual(prefetch_plan(state(entities=[SKU_ENTITY], prefetched=True)), [])
 
@@ -183,8 +194,9 @@ class NeedsSearchTests(unittest.TestCase):
                                  "session:self/budget_vnd": {"value": 3000000}}
         plan = prefetch_plan(base)
         self.assertEqual(self.names(plan), ["catalog_search"])
+        # The budget with the advisor's tolerance: a little over is still a candidate.
         self.assertEqual(plan[0]["args"], {"category": "gia-dung/may-loc-khong-khi",
-                                           "max_price_vnd": 3000000})
+                                           "max_price_vnd": 3300000})
 
     def test_the_room_area_the_customer_gave_narrows_the_search(self):
         base = state("Phòng nhà chị thì sao em?", stage="S3")
@@ -240,6 +252,19 @@ class PostSaleTests(unittest.TestCase):
         base = self.post_sale("Đơn SRC OD C019 01 của chị đã ghi nhận đổi chưa em?",
                               orders=[{"order_id": "SRC-OD-C019-01"}, {"order_id": "OD2"}])
         self.assertEqual(prefetch_plan(base)[0]["args"], {"order_id": "SRC-OD-C019-01"})
+
+    def test_an_id_the_session_does_not_list_is_still_looked_up_for_a_known_customer(self):
+        """An order from the CRM record is not one placed through the agent, so memory does not list
+        it; the tool guard checks ownership, the host only has to look."""
+        said = "Chị nhắn lại về cuộc gọi hôm trước của đơn giày SRC-OD-X001-01 nhé."
+        known = self.post_sale(said, orders=[])
+        known["identity"] = {"status": "resolved"}
+        plan = prefetch_plan(known)
+        self.assertEqual([c["name"] for c in plan], ["order_status"])
+        self.assertEqual(plan[0]["args"], {"order_id": "SRC-OD-X001-01"})
+        stranger = self.post_sale(said, orders=[])
+        stranger["identity"] = {"status": "unresolved"}
+        self.assertEqual(prefetch_plan(stranger), [])
 
     def test_a_post_sale_turn_with_one_order_reads_it_even_unnamed(self):
         base = self.post_sale("Giày nhận hôm qua hơi chật em ạ.",

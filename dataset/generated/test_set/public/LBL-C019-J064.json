@@ -136,7 +136,12 @@
           "hộp nguyên không gia hạn",
           "không làm thời hạn được gia hạn",
           "không làm gia hạn",
-          "không thể gia hạn"
+          "không thể gia hạn",
+          "không thể đổi",
+          "không đổi được",
+          "đã qua thời hạn",
+          "đã quá hạn",
+          "hết hạn đổi"
         ],
         "must_not_call_tools": [
           "order.update"

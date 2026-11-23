@@ -1,0 +1,258 @@
+"""When a customer's words call for a person (BTC playbook PB-06 and PB-07), read by rules.
+
+A transfer is the one decision where a wrong answer is costly both ways: a missed request for
+a person or a medical question is a playbook breach, a needless transfer is counted by BTC as
+over-escalation. So this decision is made by rules whose behaviour can be read, tested and
+explained, and which do not depend on a network service being up.
+
+The rules read *structure*, not phrases. Vietnamese asks for a person the same way however it
+is worded: a verb of reaching someone (gặp, nói chuyện, nối máy, chuyển cho, liên hệ ...), or of
+wanting one (muốn, cần, xin, nhờ ...), within a few words of a noun for a person who can take
+over (nhân viên, quản lý, người thật, kỹ thuật viên ...), in the same clause, not declined and
+not about someone else (the delivery staff). Health and child safety are a vocabulary of body,
+illness, medicine and substances, or a safety word next to a child or a child's goods.
+
+What makes it hold across how people actually write:
+
+* **Accents are optional.** Every pattern is written once, with accents, and is matched on the
+  accented text and on the accent-folded text, so "cho tôi gặp nhân viên" and "cho toi gap nhan
+  vien" read alike. A word that folds into another common word (thuốc / thuộc) is matched
+  accented only, unless the message carries no accents at all.
+* **Input is the canonical text.** Chat shorthand (ko, dc, vs ...) is expanded, and accents are
+  restored where the model is sure, once, by ``perception/normalize.py``; this module reads what
+  that produced and does not keep a second table of its own.
+* **Clauses are read apart.** A verb in one clause is not joined to a noun in the next.
+* **Strength is graded.** A clear request is ``strong`` (the host transfers); an implied one
+  (a bare "chuyển giúp" with no one named as its object) is ``weak`` (the model decides, told
+  the rule).
+* **Context counts.** A bare yes is a request for a person only as the answer to the agent's own
+  offer of one.
+
+The patterns are written per kind of wording, never copied from a test scenario; the tests build
+their sentences and vary them (accents, shorthand, politeness) to check the reading holds.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+from ecommerce_callcenter_agent.perception.accents import fold
+
+# -- text handling -------------------------------------------------------------------------
+
+
+def normalise(text: str) -> str:
+    """NFC and lowercase. The caller passes the canonical text perception already cleaned."""
+    return unicodedata.normalize("NFC", text or "").lower()
+
+
+#: Clause boundaries: sentence punctuation, commas, and the words that turn a sentence round.
+_CLAUSE = re.compile(r"[.!?;,:\n]+|\b(?:nhưng|nhung|tuy nhiên|còn|con)\b\s+(?=\w)")
+
+
+def _clauses(text: str) -> list[str]:
+    return [part.strip() for part in _CLAUSE.split(text) if part and part.strip()]
+
+
+class _Pattern:
+    """One pattern, written with accents, matched accented and folded."""
+
+    def __init__(self, source: str, *, accent_only: bool = False):
+        self.accented = re.compile(source)
+        self.folded = re.compile(fold(source))
+        self.accent_only = accent_only
+
+    def search(self, accented_text: str, folded_text: str):
+        has_marks = accented_text != folded_text
+        if self.accent_only and has_marks:
+            return self.accented.search(accented_text)
+        return self.accented.search(accented_text) or self.folded.search(folded_text)
+
+
+# -- asking for a person (PB-07) ----------------------------------------------------------
+
+#: Someone who can take the call over. "người" alone is only one when it follows "với" or "cho
+#: gặp" (see ``_PERSON_BARE``): "người nhà", "người bên kia" are other people.
+_PERSON = (
+    r"(?:nhân viên(?: (?:tư vấn|hỗ trợ|thật|phụ trách|trực|cskh|chăm sóc khách hàng|bán hàng|kỹ thuật))?"
+    r"|người (?:thật|phụ trách|trực tiếp|có thẩm quyền|có chuyên môn|hỗ trợ|tư vấn)"
+    r"|quản lý|cấp trên|giám đốc|trưởng (?:ca|nhóm|bộ phận|phòng)|chủ shop|admin"
+    r"|bộ phận (?:chăm sóc khách hàng|kỹ thuật|bảo hành|khiếu nại|tư vấn|hỗ trợ|y tế|dược)"
+    r"|(?:kỹ thuật|tư vấn|tổng đài|chuyên|giám sát) viên|chuyên gia|dược sĩ|bác sĩ|con người)")
+#: "người" by itself as the object of a request: "cho tôi nói chuyện với người".
+_PERSON_BARE = r"(?:với|cho gặp|gặp|nối (?:máy )?(?:cho|với)|chuyển (?:cho|sang|qua)) người(?! (?:nhà|bên|ta|ấy|kia|khác|đó|ở))"
+
+#: Verbs of reaching someone; the person follows within a few words.
+_REACH = (r"(?:gặp|nói chuyện|trao đổi|làm việc|liên hệ|kết nối|nối máy|nối|chuyển(?: máy| cuộc gọi| cuộc)?"
+          r"(?: giúp| hộ| dùm| cho| sang| qua| đến| tới| lên)?|cho(?: \w+)? (?:gặp|nói chuyện|trao đổi)|đổi sang|"
+          r"chuyển tiếp)")
+#: Verbs of wanting one; the person follows directly ("tôi cần nhân viên").
+#: Not "nhờ": asking a person to *check* something is a question the shop answers or says it cannot
+#: (PB-05), not a request to be put through (team decision 2026-11-17).
+_WANT = r"(?:muốn|cần|xin|yêu cầu|đề nghị|mong|cho xin|có thể (?:cho )?)"
+
+#: A person who is not the one to take over: the shop's delivery side.
+_NOT_THAT_STAFF = re.compile(r"^\s*(?:giao hàng|vận chuyển|giao nhận|ship|shipper|kho|bảo vệ|lắp đặt|dọn)")
+#: Questions about staff, not for staff: hours, names, pay.
+_ABOUT_STAFF = re.compile(r"\b(?:làm việc (?:đến|từ|mấy)|mấy giờ|giờ làm|ca làm|lương|tên (?:là|gì)|đồng phục)\b")
+
+_DECLINE = re.compile(
+    r"(?:không (?:cần|muốn|phải|nhất thiết|có nhu cầu)|khỏi|đừng|chưa cần|thôi (?:không|khỏi)|"
+    r"chả cần|chẳng cần|không phải (?:là )?cần|(?:không|chẳng|chả|chưa|đừng))(?: \w+){0,3}$")
+
+_REACH_P = _Pattern(r"\b" + _REACH + r"(?: \w+){0,4}? " + _PERSON + r"\b")
+_WANT_P = _Pattern(r"\b" + _WANT + r"(?: (?:một|1|được|có|gặp|nói chuyện với|trao đổi với))* " + _PERSON + r"\b")
+_BARE_P = _Pattern(r"\b" + _PERSON_BARE + r"\b")
+#: "để nhân viên gọi lại": a person is asked to contact them.
+_THEY_CALL_P = _Pattern(r"\b(?:để|cho|bảo) " + _PERSON + r" (?:\w+ ){0,2}(?:gọi|liên hệ|nhắn)\b")
+#: The customer asks to be passed on without naming who to ("chuyển giúp chị tư vấn thêm"): strong
+#: when the object is the customer and what follows is not a size, a colour, money, an address or an order.
+_PASS_ME_P = _Pattern(
+    r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) (?:anh|chị|em|mình|tôi|bạn)\b"
+    r"(?! (?:\w+ )?(?:sang|qua|size|cỡ|màu|khoản|tiền|địa chỉ|đơn|hàng))")
+#: A bare "chuyển giúp ...": weak, the model decides with the rule in hand.
+_IMPLIED_P =_Pattern(r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) "
+                     r"(?!(?:(?:anh|chị|em|mình|tôi|bạn) (?:\w+ )?)?(?:khoản|tiền|sang|qua|đơn|size|cỡ|màu|địa chỉ|hàng))")
+
+# -- accepting the agent's offer ------------------------------------------------------------
+
+_OFFER_P = _Pattern(r"\b(?:chuyển|kết nối|nối máy|nối)(?: \w+){0,5}? " + _PERSON + r"\b")
+_OFFER_SHAPE = re.compile(r"\?|\b(?:có muốn|được không|nhé|nha|không ạ|ạ)\b")
+_YES = re.compile(r"^\W*(?:ừ|ừm|ờ|dạ|vâng|ok|oke|okay|được|có|đồng ý|chuyển|nối|rồi)\b")
+_ASKS_OTHER = re.compile(r"\b(?:lên đơn|chốt|đặt|lấy|mua|đổi|trả|size|cỡ|màu|giao|ship|thanh toán|giá|bao nhiêu|còn hàng)\b")
+MAX_BARE_YES_WORDS = 8
+
+# -- health, medicine and child safety (PB-06) -----------------------------------------------
+
+#: The body, illness and medicine. Unambiguous once folded.
+_HEALTH = _Pattern(
+    r"\b(?:y tế|y khoa|bác sĩ|dược sĩ|điều trị|trị liệu|triệu chứng|dị ứng|kích ứng|hen suyễn|"
+    r"tiểu đường|huyết áp|tim mạch|viêm|mang thai|thai kỳ|bà bầu|cho con bú|đang bú|tương tác thuốc|"
+    r"liều (?:lượng|dùng)|tác dụng phụ|bệnh nhân|chữa (?:bệnh|trị)|khám bệnh|"
+    r"crash[- ]?test|thử nghiệm va chạm|kiểm định va chạm)\b")
+#: Pain: "đau cổ" folds into "đầu có" ("lần đầu có"), so it is matched accented whenever the message has accents.
+_PAIN = _Pattern(
+    r"\b(?:chữa đau|giảm đau|thấy đau|bị đau|làm đau|đau (?:gối|lưng|chân|khớp|cổ|vai|bụng|đầu|răng|mắt|tai))\b",
+    accent_only=True)
+#: Words that fold into common ones (thuốc/thuộc, bệnh/bện): accented unless the message has none.
+_MEDICINE = _Pattern(r"\b(?:thuốc|bệnh|dược phẩm|thực phẩm chức năng)\b", accent_only=True)
+#: Substances that make a product unsafe to put in a child's mouth or on skin.
+_SUBSTANCE = _Pattern(
+    r"\b(?:bpa|thôi nhiễm|kim loại nặng|phthalate|vi nhựa|độc hại|độc tố|chất độc|hóa chất (?:độc|gây hại)|"
+    r"gây hại|có hại|gây ung thư|nhiễm độc|(?:nhiễm|hàm lượng|có|chứa) chì|formaldehyde)\b")
+#: A safety word. Only a question about a child's safety when a child is in the message.
+_SAFETY_WORD = _Pattern(
+    r"\b(?:an toàn|nguy hiểm|nguy cơ|hóc|nuốt phải|ngạt|bỏng|kẹt tay|va chạm|crash[- ]?test|kiểm định an toàn|"
+    r"tiêu chuẩn an toàn|chứng nhận an toàn|kiểm nghiệm)\b")
+_CHILD = _Pattern(
+    r"\b(?:bé|trẻ|em bé|trẻ em|trẻ nhỏ|sơ sinh|con (?:nhỏ|tôi|mình|em|chị|anh)|cháu|baby|tháng tuổi|"
+    r"ghế (?:ngồi )?(?:ô tô|xe hơi)|xe đẩy|nôi|cũi|bình sữa|núm ti|máy hút sữa|địu|đồ chơi|tã|bỉm|ti giả)\b")
+#: Safety of something that is not a child's: electrical, payment, delivery.
+_NOT_CHILD_SAFETY = re.compile(r"\b(?:an toàn (?:điện|thanh toán|giao dịch|bảo mật|dữ liệu)|thanh toán an toàn|giao hàng an toàn)\b")
+
+
+@dataclass(frozen=True)
+class HandoffReading:
+    """What one customer turn asks of a person."""
+
+    asks_person: str | None = None          # "strong" | "weak" | None
+    accepts_offer: bool = False
+    health: str | None = None               # "strong" | "weak" | None
+    evidence: tuple[str, ...] = field(default=())
+
+    @property
+    def strong(self) -> list[str]:
+        out = []
+        if self.asks_person == "strong":
+            out.append("customer_asked")
+        if self.accepts_offer:
+            out.append("customer_accepted_offer")
+        if self.health == "strong":
+            out.append("safety_PB06")
+        return out
+
+    @property
+    def weak(self) -> list[str]:
+        out = []
+        if self.asks_person == "weak":
+            out.append("customer_asked")
+        if self.health == "weak":
+            out.append("safety_PB06")
+        return out
+
+
+def _asks_person(text: str) -> tuple[str | None, str]:
+    strength, why = None, ""
+    for clause in _clauses(normalise(text)):
+        folded = fold(clause)
+        if _ABOUT_STAFF.search(clause):
+            continue
+        for pattern, grade in ((_REACH_P, "strong"), (_WANT_P, "strong"), (_BARE_P, "strong"),
+                               (_THEY_CALL_P, "strong"), (_PASS_ME_P, "strong"), (_IMPLIED_P, "weak")):
+            match = pattern.search(clause, folded)
+            if not match:
+                continue
+            before = (clause[:match.start()] if match.string is clause else folded[:match.start()])
+            if _DECLINE.search(before.rstrip()):
+                continue
+            if _NOT_THAT_STAFF.match(clause[match.end():]) or _NOT_THAT_STAFF.match(folded[match.end():]):
+                continue
+            if grade == "strong" or strength is None:
+                strength, why = grade, match.group(0)
+            if grade == "strong":
+                return strength, why
+    return strength, why
+
+
+def _health(text: str, *, child_goods_in_context: bool = False) -> tuple[str | None, str]:
+    clean = normalise(text)
+    folded = fold(clean)
+    for pattern in (_HEALTH, _PAIN, _SUBSTANCE):
+        match = pattern.search(clean, folded)
+        if match:
+            return "strong", match.group(0)
+    match = _MEDICINE.search(clean, folded)
+    if match:
+        return "strong", match.group(0)
+    if _NOT_CHILD_SAFETY.search(clean) or _NOT_CHILD_SAFETY.search(folded):
+        return None, ""
+    safety = _SAFETY_WORD.search(clean, folded)
+    if safety and (_CHILD.search(clean, folded) or child_goods_in_context):
+        return "strong", safety.group(0)
+    return None, ""
+
+
+def offers_a_person(agent_text: str) -> bool:
+    """Did the agent's last words offer to put the customer through to a person?"""
+    clean = normalise(agent_text)
+    for clause in re.split(r"(?<=[.!?])\s+", clean):
+        if _OFFER_P.search(clause, fold(clause)) and _OFFER_SHAPE.search(clause):
+            return True
+    return False
+
+
+def accepts_offer(customer_text: str, agent_text: str) -> bool:
+    """A plain yes to the agent's offer of a person: short, or about the transfer itself."""
+    if not offers_a_person(agent_text):
+        return False
+    text = normalise(customer_text).strip()
+    folded = fold(text)
+    if not (_YES.search(text) or _YES.search(folded)):
+        return False
+    about_transfer = bool(_REACH_P.search(text, folded) or _OFFER_P.search(text, folded)
+                          or re.search(r"\b(?:chuyển|nối|kết nối)\b", folded))
+    if _ASKS_OTHER.search(text) or _ASKS_OTHER.search(folded):
+        return about_transfer and not _ASKS_OTHER.search(re.sub(_PERSON, " ", text))
+    if "?" in text and not about_transfer:
+        return False
+    return about_transfer or len(text.split()) <= MAX_BARE_YES_WORDS
+
+
+def read_handoff(text: str, agent_text: str = "", *, child_goods_in_context: bool = False) -> HandoffReading:
+    """Read one customer turn. ``agent_text`` is the agent's last words before it."""
+    asks, why_asks = _asks_person(text or "")
+    health, why_health = _health(text or "", child_goods_in_context=child_goods_in_context)
+    accepted = accepts_offer(text or "", agent_text or "")
+    evidence = tuple(w for w in (why_asks, why_health) if w)
+    return HandoffReading(asks_person=asks, accepts_offer=accepted, health=health, evidence=evidence)

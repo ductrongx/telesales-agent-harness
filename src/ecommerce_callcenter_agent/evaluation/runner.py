@@ -244,9 +244,6 @@ class ScenarioRunner:
             else:
                 await crm.begin_scenario(plan.scenario_id, customer)
         services = self._services(plan)
-        from ecommerce_callcenter_agent.perception.intent import warm_up
-
-        await warm_up()  # once per process: later calls return at once
         runtime = AgentRuntime(
             self.config.client_factory(),
             model=self.config.model,

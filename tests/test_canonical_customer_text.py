@@ -23,7 +23,7 @@ def canonical(text: str, *, spoken: bool) -> str:
 
 class ChatTeencodeTests(unittest.TestCase):
     def test_short_forms_are_expanded(self):
-        self.assertEqual(normalize("sp nay hk v shop"), "sản phẩm nay không vậy shop")
+        self.assertEqual(normalize("sp nay hk v shop"), "sản phẩm này không vậy shop")
         self.assertEqual(normalize("mua j"), "mua gì")
 
 
@@ -48,7 +48,7 @@ class RulesReadCanonicalTests(unittest.TestCase):
 
     def test_the_rules_get_the_canonical_words_and_the_message_keeps_the_original(self):
         state = self.state("sp nay con hang ko", spoken=False)
-        self.assertEqual(current_customer_message(state), "sản phẩm nay còn hàng không")
+        self.assertEqual(current_customer_message(state), "sản phẩm này còn hàng không")
         self.assertEqual(state["messages"][0].content, "sp nay con hang ko")
 
     def test_a_spoken_product_name_prefetches_its_quote(self):

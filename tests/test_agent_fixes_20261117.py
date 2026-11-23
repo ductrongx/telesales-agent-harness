@@ -6,7 +6,11 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent import checkout
 from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
-from tests.intent_fixture import waits_on_answer
+from ecommerce_callcenter_agent.perception.intent import read as _read
+
+
+def waits_on_answer(text):
+    return _read("", text)["acts_now"] < 0.7
 from ecommerce_callcenter_agent.agent.verifier import drop_unsupported
 
 

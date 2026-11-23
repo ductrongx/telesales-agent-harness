@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from ecommerce_callcenter_agent.guardrails.pii import TOKEN, safe_text
+from ecommerce_callcenter_agent.perception.accents import restore
 
 
 CHAT_WORDS = {
@@ -15,6 +16,9 @@ CHAT_WORDS = {
     "ib": "nhắn tin", "inb": "nhắn tin", "rep": "trả lời",
     "freeship": "miễn phí vận chuyển", "sz": "size", "sl": "số lượng",
     "hnay": "hôm nay", "hqua": "hôm qua", "bth": "bình thường", "tks": "cảm ơn",
+    "nv": "nhân viên", "nvien": "nhân viên", "cskh": "chăm sóc khách hàng",
+    "tvv": "tư vấn viên", "ktv": "kỹ thuật viên", "ql": "quản lý", "qly": "quản lý",
+    "sdt": "số điện thoại", "stt": "số thứ tự",
     # Not "k" (kg, nghìn) nor "bn" (bạn): ambiguous alone, so left for the context rules.
     "kh": "không", "hk": "không", "v": "vậy", "j": "gì", "bít": "biết",
 }
@@ -37,7 +41,7 @@ _PROTECTED = re.compile(
     TOKEN.pattern + r"|\[\[[^\]\n]*\]\]|`[^`\n]*`|(?i:https?://|www\.)[^\s<>]+"
     r"|(?<!\w)[@#][\w.-]+"
     r"|(?<!\w)(?i:sku|model|order(?:\s+id)?|mã(?:\s+(?:đơn|giảm giá|khuyến mãi))?|ma(?:\s+don)?)"
-    r"(?:\s*[:#]\s*|\s+)[\"']?[A-Za-z0-9][A-Za-z0-9_.-]*[\"']?(?![\w.-])"
+    r"(?:\s*[:#]\s*|\s+)[\"']?(?=[A-Za-z0-9_.-]*\d|[A-Z][A-Z0-9_.-]+)[A-Za-z0-9][A-Za-z0-9_.-]*[\"']?(?![\w.-])"
     r"|(?<!\w)[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+(?!\w)"
     r"|(?<!\w)[A-Za-z_]+\d[A-Za-z0-9_]*(?!\w)"
 )
@@ -58,8 +62,11 @@ _PREDICATE = r"(?:còn|con|có|co|được|mua|lấy|lay|chốt|chot|đổi|doi|
 
 
 def _clean(part: str) -> str:
+    typed = part
     part = part.replace("\u200b", "").replace("\ufeff", "")
     part = re.sub(r"\s+", " ", part)
+    # Stretched letters ("quááá", "đượccc"): Vietnamese never repeats a letter three times.
+    part = re.sub(r"([^\W\d_])\1{2,}", r"\1", part)
     # Address labels with a colon have already been vaulted at runtime admission.
     part = re.sub(r"(?<!\w)(?:đ/?c|dc|dia chi)\s*[:：]", "địa chỉ:", part, flags=re.I)
     part = _PHRASE.sub(lambda m: m.group() if m.group().istitle()
@@ -97,7 +104,9 @@ def _clean(part: str) -> str:
         if unit == "k" and not _MONEY_CUE.search(part[max(0, match.start()-80):match.start()]):
             return match.group()
         return match["number"] + " " + _MONEY_UNITS[unit]
-    return _MONEY.sub(money, part)
+    # Last, so the word rules above still see the text as typed; then whatever they did not know
+    # (most chat is typed without accents) gets its accents from the syllable model.
+    return restore(_MONEY.sub(money, part), typed)
 
 
 def normalize(text: str) -> str:

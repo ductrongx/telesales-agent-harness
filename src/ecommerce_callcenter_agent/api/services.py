@@ -64,10 +64,6 @@ async def open_services(settings: Settings):
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
                                improvement_service=_improvement_service(resources, settings))
-        # The first customer turn should not pay the classifier's TLS handshake (~0.1 s).
-        from ecommerce_callcenter_agent.perception.intent import warm_up
-
-        await warm_up()
         # Memory is written in the background after each reply. Registered after the store,
         # so on shutdown (last in, first out) the last turns finish writing before it closes.
         resources.push_async_callback(runtime.flush_memory)

@@ -182,40 +182,6 @@ class VariantCheckoutTests(unittest.TestCase):
         self.assertEqual(model_orders(state, parent)["payment"], "bank")
 
 
-class ConsentLanguageTests(unittest.TestCase):
-    """A product word inside a deferral or a hypothetical is not a decision."""
-
-    def test_deferrals_and_hypotheticals_are_not_order_requests(self):
-        from ecommerce_callcenter_agent.agent.turn_kind import has_order_intent
-
-        for text in ("Để cô bàn với ông xã xem có lấy cái quạt này không.",
-                     "Nếu lấy cái nồi này thì có tặng gì không em",
-                     "Chú định đặt hàng nhưng chưa kịp chốt.",
-                     "Mai anh tính lấy máy, hôm nay chưa.",
-                     "Trước khi chốt đơn em kiểm tra giúp chị tồn kho nhé."):
-            with self.subTest(text=text):
-                self.assertFalse(has_order_intent(text))
-        for text in ("Ừ chốt đơn cái quạt đứng cho cô nhé.", "Lấy luôn em ơi", "Đặt hàng giúp chú nhé"):
-            with self.subTest(text=text):
-                self.assertTrue(has_order_intent(text))
-
-
-    def test_a_longer_yes_to_the_agent_confirmation_question_is_consent(self):
-        from ecommerce_callcenter_agent.agent.turn_kind import consents_to_order
-
-        prompt = "Tổng 890.000đ, cô xác nhận để em lên đơn nhé?"
-        for text in ("Ừ đúng rồi em. Cô nhận hàng buổi chiều nhé, cảm ơn em.",
-                     "Vâng, xác nhận đơn giúp cô."):
-            with self.subTest(text=text):
-                self.assertTrue(consents_to_order(text, prompt))
-        for text in ("Đúng rồi nhưng có giảm thêm không em?", "Vâng, để cô hỏi con gái đã.",
-                     "Thôi chưa lấy đâu em."):
-            with self.subTest(text=text):
-                self.assertFalse(consents_to_order(text, prompt))
-        # A yes to something that was not a confirmation question is not consent.
-        self.assertFalse(consents_to_order("ok em", "Dạ quạt này bảo hành 12 tháng ạ."))
-
-
 class ExchangeVariantTests(unittest.TestCase):
     def test_an_invented_variant_is_resolved_from_the_ordered_product(self):
         from ecommerce_callcenter_agent.agent.checkout import assemble_order_update

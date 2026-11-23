@@ -24,9 +24,6 @@ from ecommerce_callcenter_agent.identity.context import invalidate_private_conte
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.perception.pipeline import prepare_text, run_pipeline
-from ecommerce_callcenter_agent.perception.intent import configured as intent_configured
-from ecommerce_callcenter_agent.perception.intent import read_intent
-from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
 
 
 from ecommerce_callcenter_agent.guardrails.input import (
@@ -383,14 +380,6 @@ class AgentRuntime:
                 if execution_allowed(turn, context) and not continuation:
                     remaining_time(context)
                     history = add_messages(state["messages"], turn["messages"])
-                    if intent_configured():
-                        # What the customer meant, read beside rule perception rather than
-                        # after it: the classifier is a network call, the rules are not.
-                        context.intent_task = asyncio.create_task(read_intent(
-                            previous_agent_reply({"messages": history[:-1]}),
-                            turn["messages"][0].additional_kwargs["canonical"] or masked))
-                        context.intent_task.add_done_callback(
-                            lambda task: None if task.cancelled() else task.exception())
                     extraction = asyncio.create_task(run_pipeline(
                         history, request.turn_id, request.call_date,
                         channel=request.channel, spoken=request.spoken(), vault=trust.vault,

@@ -13,7 +13,6 @@ from datetime import date, datetime
 from langchain_core.messages import HumanMessage
 
 from ecommerce_callcenter_agent.agent.checkout import tool_events
-from ecommerce_callcenter_agent.agent.turn_kind import _DEFERRAL
 from ecommerce_callcenter_agent.agent.working import is_rejection, normalise
 from ecommerce_callcenter_agent.memory.models import EpisodeOutcome
 
@@ -32,6 +31,14 @@ MAX_PRODUCTS = 2
 _FAMILY = re.compile(r"\bhoi (?:vo|chong|nguoi nha|ong xa|ba xa|gia dinh)\b")
 _QUOTE_TOOLS = {"pricing_get_quote", "pricing_quote_order"}
 _PRICE_KEYS = ("final_price_vnd", "unit_price_vnd", "price_vnd")
+
+#: A customer who puts the decision off in their own words ("để hỏi chồng"): noted in the
+#: session summary as the open blocker. A summary line, not a decision anyone acts on.
+_DEFERRAL = re.compile(
+    r"\b(?:de (?:anh|chi|em|minh|toi|co|chu)?\s*(?:hoi|ban|tinh|suy nghi|can nhac|xem|"
+    r"trao doi|coi)|hoi (?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa)|"
+    r"suy nghi them|can nhac them|tinh sau|xem lai da|goi lai sau|nhan lai sau)\b")
+
 
 
 @dataclass(frozen=True)

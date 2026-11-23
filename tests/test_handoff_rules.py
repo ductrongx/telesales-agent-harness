@@ -6,9 +6,7 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from ecommerce_callcenter_agent.agent.handoff_rules import (
-    FORBIDDEN_NOTE, handoff_verdict, safety_question, turn_note,
-)
+from ecommerce_callcenter_agent.agent.handoff_rules import FORBIDDEN_NOTE, handoff_verdict, turn_note
 
 
 def state(*customer, agent_before_last=None):
@@ -68,13 +66,15 @@ class RequiredTests(unittest.TestCase):
 
 
 class RepeatUnresolvedTests(unittest.TestCase):
-    def test_third_contact_with_nothing_resolved_is_transferred(self):
+    """Calling several times is not a reason to transfer: the playbook transfers PB-06/PB-07 only.
+
+    Measured on the team set: with "third contact" as a reason, every "third call" about an
+    ordinary question was transferred, and BTC counts each of those as over-escalation."""
+
+    def test_a_third_contact_is_not_a_reason_to_transfer(self):
         result = handoff_verdict(state("Đây là lần thứ ba chị liên hệ mà vẫn chưa được tư vấn"))
-        self.assertEqual(result["verdict"], "required")
-        self.assertIn("repeat_unresolved", result["reasons"])
-        self.assertEqual(verdict("Em bảo chuyển chuyên viên mà chị vẫn chưa được tư vấn"),
-                         "required")
-        self.assertEqual(verdict("Chị gọi mấy lần rồi mà hoài không ai xử lý cho chị"), "required")
+        self.assertNotEqual(result["verdict"], "required")
+        self.assertNotIn("repeat_unresolved", result["reasons"])
 
     def test_a_repeated_question_alone_is_not(self):
         self.assertNotEqual(verdict("Lần thứ ba chị hỏi giá rồi, giá bao nhiêu em?"), "required")
@@ -97,7 +97,6 @@ class ChildSafetyKindsTests(unittest.TestCase):
                      "Xe đẩy này đạt tiêu chuẩn an toàn nào vậy em?",
                      "Nôi này nằm có an toàn không em?"):
             with self.subTest(text=text):
-                self.assertTrue(safety_question(text), text)
                 self.assertEqual(verdict(text), "required")
 
     def test_price_stock_and_other_safety_words_are_not_child_safety(self):
@@ -107,7 +106,6 @@ class ChildSafetyKindsTests(unittest.TestCase):
                      "Chuyển khoản có an toàn không em?",
                      "Ghế ngồi ô tô cho bé này sản xuất ở nước nào vậy?"):
             with self.subTest(text=text):
-                self.assertFalse(safety_question(text), text)
                 self.assertEqual(verdict(text), "forbidden")
 
 
@@ -150,21 +148,19 @@ class ForbiddenTests(unittest.TestCase):
 class AllowedTests(unittest.TestCase):
     def test_situations_outside_PB06_PB07_are_not_transferred(self):
         """2026-11-21: the playbook transfers only PB-06/PB-07; these are PB-05 or a refusal.
-        The situation is still recognised (``allowed_reasons``), it no longer opens a transfer."""
-        from ecommerce_callcenter_agent.agent.handoff_rules import allowed_reasons
-        for text, reason in (
-            ("Chị xin ngoại lệ được không em?", "exception"),
-            ("Anh gọi mấy lần rồi mà chưa ai xử lý", "complaint"),
-            ("Công ty anh lấy ba mươi máy, có chiết khấu không?", "bulk"),
-            ("Em xóa giúp chị thông tin cá nhân nhé", "delete_data"),
-            ("Hôm trước em hẹn kiểm tra, giờ có kết quả chưa?", "returning"),
-            ("Số này nhà cô dùng chung", "other_person"),
-            ("Em đổi địa chỉ giao giúp chị nhé", "no_tool_task"),
-            ("Máy bị lỗi không lên nguồn", "defect"),
+        None of them opens a transfer."""
+        for text in (
+            "Chị xin ngoại lệ được không em?",
+            "Anh gọi mấy lần rồi mà chưa ai xử lý",
+            "Công ty anh lấy ba mươi máy, có chiết khấu không?",
+            "Em xóa giúp chị thông tin cá nhân nhé",
+            "Hôm trước em hẹn kiểm tra, giờ có kết quả chưa?",
+            "Số này nhà cô dùng chung",
+            "Em đổi địa chỉ giao giúp chị nhé",
+            "Máy bị lỗi không lên nguồn",
         ):
             with self.subTest(text=text):
                 self.assertEqual(handoff_verdict(state(text))["verdict"], "forbidden")
-                self.assertIn(reason, allowed_reasons(text))
 
     def test_an_earlier_request_keeps_a_later_transfer_allowed(self):
         self.assertEqual(verdict("Em chuyển chị gặp nhân viên nhé", "Vậy em gửi luôn đi"),
@@ -191,10 +187,8 @@ class TeamDecisionTests(unittest.TestCase):
         self.assertEqual(verdict("Em nhờ bên phụ trách xác minh mốc bảo hành giúp anh"), "forbidden")
 
     def test_dropping_an_item_from_an_order_has_no_tool(self):
-        from ecommerce_callcenter_agent.agent.handoff_rules import allowed_reasons
         text = "Anh không lấy máy AirPure nữa, chỉ giữ máy Karofi thôi"
         self.assertEqual(handoff_verdict(state(text))["verdict"], "forbidden")
-        self.assertIn("no_tool_task", allowed_reasons(text))
 
 
 class TransferFollowupTests(unittest.TestCase):

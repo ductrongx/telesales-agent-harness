@@ -51,6 +51,3 @@ class LLMContext:
     #: The request this turn's last model round sent, extended by the next round so its
     #: cached prefix holds (agent.request.continue_request).
     turn_request: dict | None = field(default=None, repr=False)
-    #: This turn's intent reading, started as soon as the turn is built so the classifier
-    #: runs beside rule perception; the working node awaits it (perception.intent).
-    intent_task: object | None = field(default=None, repr=False)

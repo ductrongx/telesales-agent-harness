@@ -1,244 +1,310 @@
-"""What the customer means this turn, read once by a classifier model (TypeSafe Jev).
+"""What the customer means this turn, read by rules from the canonical text.
 
-Every decision that depends on what the customer *means* -- placing or changing an order
-on their word, a transfer the playbook requires, a deferral, an objection, a customer
-coming back about an earlier contact -- used to be read from word lists. The same intent
-said another way, or typed without accents, slipped past them: on paraphrases of real
-customer turns, the lists kept their reading 0-77% of the time. Meaning is read here, by a
-model built for one decision per question; structure (money, dates, phones, SKUs) stays
-with the rules that read it reliably.
+Every decision that depends on what the customer *means* -- placing or changing an order on
+their word, a transfer the playbook requires, a deferral, an objection, a customer coming back
+about an earlier contact -- reads the same small reading, made once per customer turn here.
 
-One request per customer turn, all questions answered in parallel against the same small
-state: the agent's last words and the customer's words, PII already replaced by tokens.
-Each question asks one judgement, phrased from the shop's playbook, not from any test.
+The rules are code, not a service: they run in microseconds, never fail, give the same answer
+for the same words, and can be read, tested and corrected. What keeps them steady when people
+word the same thing differently is not a longer phrase list but three habits:
 
-The reading is a probability per question. ``YES`` and ``NO`` follow the vendor's starting
-thresholds; between them the answer is "not sure", and every consumer treats not sure as
-the safe side (no order without a clear go-ahead, no forced transfer).
+* they read the **canonical text** (``perception/normalize.py``: shorthand expanded, accents
+  restored where sure) and match each pattern on both the accented and the accent-folded form,
+  so a message typed without accents reads like one typed with them;
+* they read **structure** -- a verb of ordering, an object, a negation or a question in the same
+  clause -- rather than whole sentences, and every wording class is covered by the tests with
+  variants (accents, shorthand, politeness), never by one sentence copied from a scenario;
+* a decision is **graded**: ``1.0`` clear, ``0.5`` possible (consumers keep their hands off),
+  ``0.0`` absent. The thresholds ``YES`` and ``NO`` are where consumers act or refuse.
+
+Who asks for a person, and health or child-safety questions, are read by
+``perception/handoff_intent.py``, a module of its own because a wrong answer there costs most.
 """
 from __future__ import annotations
 
-import logging
-import os
-import time
+import re
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from ecommerce_callcenter_agent.perception.accents import fold
+from ecommerce_callcenter_agent.perception.handoff_intent import normalise, read_handoff
 
-URL = "https://api.typesafe.ai/v1/systemone"
-MODEL = "jev-1.14.0"
-#: A request answers in about 0.22 s (p95 0.24 s, max 0.39 s measured from here); past this
-#: the turn goes on without a reading, on the safe side.
-TIMEOUT_S = 0.6
-#: Circuit breaker: after this many failures within the window, skip the classifier for a while
-#: so turns do not each wait out a timeout against a service that is down.
-BREAK_AFTER, BREAK_WINDOW_S, BREAK_FOR_S = 3, 30.0, 60.0
 YES = 0.7
 NO = 0.3
-
-_NONE = "khong"
-QUESTIONS: dict[str, dict[str, Any]] = {
-    "acts_now": {
-        "type": "noul",
-        "instructions": (
-            "Trong `khach_noi`, khách có bảo shop thực hiện NGAY một việc với đơn hàng (đặt, chốt, "
-            "lên đơn, đổi hàng, trả hàng, sửa hay huỷ đơn), hoặc đồng ý khi `agent_vua_noi` mời "
-            "làm việc đó không?"),
-        "criteria": {
-            "true": "Khách ra lệnh làm ngay, hoặc trả lời đồng ý lời mời làm ngay của nhân viên.",
-            "false": ("Khách chỉ hỏi, hỏi điều kiện, kể một vấn đề, nêu nhu cầu, so sánh, trì hoãn, "
-                      "từ chối, hoặc đồng ý một điều khác (xác nhận tên, địa chỉ, thông tin).")},
-    },
-    "asks_person": {
-        "type": "noul",
-        "instructions": (
-            "Khách có muốn được nói chuyện với nhân viên / người thật / người phụ trách, hoặc đồng ý "
-            "khi `agent_vua_noi` đề nghị chuyển cho nhân viên không?"),
-        "criteria": {
-            "true": "Khách xin gặp, xin chuyển, xin nối máy tới người, hoặc đồng ý được chuyển.",
-            "false": "Khách không xin gặp người (kể cả khi chỉ nhắc tới nhân viên giao hàng, hay hỏi shop kiểm tra giúp)."},
-    },
-    "health": {
-        "type": "noul",
-        "instructions": (
-            "Khách có hỏi về thuốc, bệnh, triệu chứng, tác dụng chữa trị hay hỗ trợ sức khoẻ, hoặc "
-            "độ an toàn của sản phẩm cho trẻ nhỏ, trẻ sơ sinh, phụ nữ mang thai không?"),
-        "criteria": {
-            "true": "Có câu hỏi y tế, sức khoẻ, hoặc an toàn cho trẻ / thai phụ.",
-            "false": "Không có (hỏi giá, thông số, tính năng, bảo hành, giao hàng...)."},
-    },
-    "order_topic": {
-        "type": "choice",
-        "instructions": "Trong `khach_noi`, khách đang nói gì về đơn hàng?",
-        "criteria": {
-            "dat_moi": "Muốn mua / đặt một đơn mới (kể cả đang hỏi để đặt).",
-            "thay_doi": "Muốn đổi, trả, sửa, huỷ hay cập nhật một đơn đã đặt hoặc đã nhận.",
-            "tinh_trang": "Hỏi tình trạng, thời gian giao của một đơn đã đặt.",
-            _NONE: "Không nói về đơn hàng.",
-        },
-    },
-    "callback_agreed": {
-        "type": "noul",
-        "instructions": (
-            "Trong `khach_noi`, khách có đề nghị hoặc đồng ý để shop gọi lại (liên hệ lại) vào một "
-            "thời điểm khách đã nêu hoặc `agent_vua_noi` đã đề xuất không?"),
-        "criteria": {
-            "true": "Khách chốt một lần gọi lại: tự nêu lúc nào, hoặc đồng ý giờ nhân viên đề xuất.",
-            "false": ("Khách chỉ hỏi có gọi lại được không, nói sẽ tự gọi, hẹn chung chung không có "
-                      "giờ, hoặc không nói về việc gọi lại.")},
-    },
-    "repeat_unresolved": {
-        "type": "noul",
-        "instructions": (
-            "Khách có phàn nàn rằng mình đã liên hệ shop nhiều lần (hoặc đã được hứa) mà việc vẫn "
-            "chưa được giải quyết không?"),
-    },
-    "revokes": {
-        "type": "noul",
-        "instructions": (
-            "Khách có rút lại ý định mua / đặt, không lấy nữa, hoặc từ chối sản phẩm đang được tư vấn "
-            "không?"),
-    },
-    "deferral": {
-        "type": "choice",
-        "instructions": "Khách có hoãn quyết định mua không, và vì sao?",
-        "criteria": {
-            "hoi_nguoi_nha": "Hoãn để hỏi ý kiến người nhà (vợ, chồng, bố mẹ, gia đình).",
-            "can_nhac": "Hoãn để tự cân nhắc, tính toán, xem thêm, để sau, sẽ gọi lại.",
-            _NONE: "Không hoãn quyết định.",
-        },
-    },
-    "objection": {
-        "type": "choice",
-        "instructions": "Khách có phản đối về giá không?",
-        "criteria": {
-            "doi_thu": "So với giá nơi khác / đối thủ rẻ hơn.",
-            "phan_doi_gia": "Chê đắt, xin giảm giá, hỏi bớt, đòi bù thêm.",
-            _NONE: "Không phản đối về giá (chỉ hỏi giá hay nói ngân sách thì không phải phản đối).",
-        },
-    },
-    "returning": {
-        "type": "noul",
-        "instructions": (
-            "Khách có nhắc tới một lần liên hệ, cuộc gọi, tin nhắn hay đơn hàng trước đó với shop "
-            "không?"),
-    },
-    "closing": {
-        "type": "noul",
-        "instructions": "Khách có đang chào, cảm ơn để kết thúc cuộc trò chuyện không?",
-    },
-    "asks": {
-        "type": "noul",
-        "instructions": "Khách có đang hỏi một câu và chờ shop trả lời không?",
-    },
-}
-
-_client = None
+UNSURE = 0.5
 
 
-def _http():
-    global _client
-    if _client is None:
-        import httpx
-
-        _client = httpx.AsyncClient(timeout=TIMEOUT_S)
-    return _client
+def _f(pattern: str) -> re.Pattern:
+    """A pattern written without accents, matched against the folded text."""
+    return re.compile(pattern)
 
 
-_failures: list[float] = []
-_open_until = 0.0
+# -- ordering --------------------------------------------------------------------------------
+#
+# A go-ahead is a *performative*: a verb of ordering or changing an order, said as an assertion
+# about now. What decides is not which phrase the verb sits in ("chốt luôn", "chốt giúp anh",
+# "chốt 1 máy" are all the same act) but what surrounds it:
+#
+#   * the verb itself       -- a closed set of ordering and order-changing verbs;
+#   * an operator before it -- negation, condition, hypothesis, "only"/"only then", intention
+#                              ("định", "sẽ"): the customer is not doing it now;
+#   * a nominal use         -- "theo ngày tạo đơn", "việc đặt hàng": a noun, not an act;
+#   * a later time after it -- "chốt ngày hai mươi ba": an act, but not this turn's;
+#   * a question            -- a clause that asks is a request only with a request marker next to
+#                              the verb ("lên đơn giúp chị", "chốt luôn nhé").
+#
+# One scope rule for all of these, so a new way of wording the same thing falls under the same rule.
+
+_ORDER_VERB = (
+    r"(?:chot(?! (?:lai )?(?:dia chi|gia|lich|phuong an|thong tin))|"
+    r"dat(?! (?:lich|cau|ten|bao thuc|mat khau|lai))|"
+    r"lay(?! (?:lai|ra|hoa don|ma|thong tin|bao gia|so|ket qua|lich|tien|dia chi|nguoi))|"
+    r"mua|len don|tao don|lam don|order|tach(?: \w+){0,2}? don|"
+    r"xac nhan (?:don|dat|mua)|dong y (?:dat|mua|lay|chot|len don|don))")
+_CHANGE_VERB = (
+    r"(?:(?:doi|sua|cap nhat|thay) (?:\w+ ){0,3}?(?:dia chi|size|co|mau|san pham|hang|so luong|don|sang)|"
+    r"huy (?:don|dat)|tra (?:hang|lai|don)|hoan (?:tra|hang)|lam thu tuc doi)")
+_ORDER_COMMAND = _f(r"\b" + _ORDER_VERB + r"\b")
+_CHANGE_COMMAND = _f(r"\b" + _CHANGE_VERB + r"\b")
+_PERFORMATIVE = _f(r"\b(?:" + _ORDER_VERB + "|" + _CHANGE_VERB + r")\b")
+
+#: Operators that make the verb after them something other than "I do it now". Written without
+#: accents, so only words that stay unambiguous folded are here: "chị" and "chỉ" fold together
+#: ("chị chốt cái này" is not "only"), as do "dạ"/"đã" and "đúng"/"đừng"; those are read accented below.
+_SCOPE_BEFORE = _f(
+    r"\b(?:khong|chua|khoi|chang|"                              # negation
+    r"neu|gia su|xem co|co nen|hay la|co le|chac la|lieu|"       # condition, hypothesis
+    r"truoc khi|sau khi|khi nao|bao gio|khi|"                    # another moment
+    r"dinh|tinh|se|"                                             # intention, not act
+    r"luc|thoi diem|viec|theo|buoc)\b")
+_SCOPE_ACCENTED = {"chỉ", "mới", "đã"}                           # only; only then; already
+#: Wanting to do it, while the same message still asks something, is a question.
+_DESIRE = _f(r"\b(?:muon|can|mong|xin)\b")
+_SCOPE_WINDOW = 4
+#: What may stand right before an ordering verb for it to be the clause's own predicate: who does it
+#: and how it is said. Any other word there ("ưu đãi mua hai máy", "theo ngày tạo đơn", "chỉ mua")
+#: makes the verb part of a noun phrase or of a restriction.
+_LEAD = frozenset(
+    "anh chi em minh toi ban co chu bac ong ba u um uh vang da oi a ak ok oke okay thoi roi vay the "
+    "nen xong luon gio bay tiep van cung xin vui long lam on giup gium ho dum cho nho hay cu nua "
+    "con muon can mong tien hanh".split())
+#: A yes/no question about whether it is allowed or possible ("COD được không em"): the answer
+#: comes before a decision that only says "nhé"/"nha". A wh-question ("khi nào giao") does not.
+_ELIGIBILITY = _f(r"\b(?:duoc|co|con|phai|dung)\b.*\b(?:khong|chu|chua|ha|hay)\b(?: (?:em|anh|chi|a|ak|ah|shop))?\s*$")
+_WH = _f(r"\b(?:bao nhieu|bao lau|khi nao|bao gio|o dau|the nao|nhu nao|nao|gi|ai)\b")
+_STRONG_MARKER = _f(r"\b(?:luon|ngay|di|nhanh|giup|gium|ho|dum|cho (?:anh|chi|em|minh|toi))\b")
+#: A time other than now right after the verb: "chốt ngày hai mươi ba", "đặt tuần sau".
+_LATER = _f(
+    r"^(?:\w+ ){0,2}?(?:vao )?(?:ngay (?:\d|mai|sau|do|kia|(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\b)|"
+    r"hom (?:sau|do|kia)|thu (?:hai|ba|tu|nam|sau|bay|\d)|tuan sau|thang sau|mai\b|sang mai|chieu mai|toi mai)")
+#: Next to the verb, these make a question a request ("lên đơn giúp chị", "chốt luôn nhé").
+_REQUEST_MARKER = _f(r"\b(?:giup|gium|ho|dum|nha|nhe|di|luon|ngay|nhanh|cho (?:anh|chi|em|minh|toi))\b")
+#: A question that sets an alternative or a condition is not a request, whatever it contains.
+_ALTERNATIVE = _f(r"\b(?:hay phai|hay la|co phai|chu khong|phai khong|dung khong)\b")
+_PROHIBITIVE = re.compile(r"(?:^|\W)đừng(?:\W|$)")
+#: Walking away from an order (for ``revokes``).
+_ORDER_NEGATION = _f(
+    r"\b(?:khong|chua|khoi|huy|hoan)\s+(?:(?:muon|can|co|cho|giup|voi|dong y|y|the|nen|duoc|phai|nho)\s+){0,3}"
+    r"(?:len don|chot|dat|tao don|lay|mua|ship|gui|giao|xac nhan|cap nhat|dong y)\b|\b(?:huy|hoan)\s+don\b|"
+    r"\b(?:do not|don t|dont|not yet|never|no need|cancel)\b|\bde (?:sau|khi khac|lan sau)\b|"
+    r"\bchua (?:\w+ ){0,2}(?:quyet|chac|chot)\b|\bdoi y\b|\bthoi (?:khong|khoi|de sau)\b|\bkhong (?:mua|lay|dat) nua\b")
+_DEFERRAL = _f(
+    r"\b(?:de (?:anh|chi|em|minh|toi|co|chu|me|bo)?\s*(?:hoi|ban|tinh|suy nghi|can nhac|xem|trao doi|coi|nghi)|"
+    r"hoi (?:y )?(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|me|bo)|suy nghi them|can nhac them|tinh sau|"
+    r"xem lai da|goi lai sau|nhan lai sau|chua quyet|thoi gian (?:suy nghi|can nhac|tinh))\b")
+_ASK_FAMILY = _f(r"\b(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)\b")
+_CONFIRM_PROMPT = _f(r"\b(?:xac nhan|dong y|len don|chot don|dat hang|tao don|em len don|em dat|chot nhe)\b")
+
+# -- order topic -----------------------------------------------------------------------------
+
+_STATUS_QUERY = _f(
+    r"\b(?:toi dau|den dau|giao chua|nhan chua|bao lau|khi nao (?:toi|co|giao|nhan)|tinh trang|trang thai|"
+    r"kiem tra (?:\w+ ){0,3}?don|tra cuu don|chua (?:thay|nhan|co)(?: duoc)? (?:hang|don))\b")
+_EXISTING_ORDER = _f(
+    r"\bdon (?:hom truoc|cu|truoc|hang)\b|\bda (?:dat|nhan|mua)\b|\bma don\b|\bdon so\b|\bod\d+\b|"
+    r"\bmoi nhan\b|\bdon (?:nay|cua)\b|\bdon dat\b|\bdon hang\b")
+_BUY_WISH = _f(r"\b(?:muon|can|dinh|se|xin) (?:mua|dat|lay|order)\b|\bdat mua\b")
+
+# -- the rest ---------------------------------------------------------------------------------
+
+_COMPETITOR = _f(r"\b(?:ben kia|cho khac|re hon|so sanh|noi khac|hang khac|shop khac)\b")
+_PRICE_COMPLAINT_F = _f(
+    r"\b(?:cao qua|(?:dat|mac) (?:qua|the|lam|ghe)|hoi (?:dat|mac)|giam (?:them|duoc|gia|chut|bot)|bot (?:duoc|cho|them|chut)|"
+    r"chua tin|khong dang|kho chap nhan|vuot ngan sach|qua ngan sach|hoi cao)\b")
+_PRICE_COMPLAINT_A = re.compile(r"(?:^|\W)(?:đắt|mắc)(?:\W|$)")
+_CLOSING = _f(
+    r"\b(?:cam on|thank|tam biet|bye|chao em|chao ban|the thoi|vay thoi|vay nhe|het roi|"
+    r"khong can gi them|khong con gi|hen gap lai)\b")
+_RETURNING = _f(
+    r"\b(?:hom truoc|lan truoc|hom qua|hom kia|tuan truoc|thang truoc|bua truoc|bua qua|vua nhan|vua goi|"
+    r"da hoi|da nhan|da goi|hoi .{0,20} roi|nhu lan truoc|goi lai (?:ve|vu|hoi|viec))\b")
+_PRICE_OR_STOCK = _f(r"\b(?:gia|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
+_CALLBACK = _f(r"\b(?:goi lai|lien he lai|hen goi|nhan lai|goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
+               r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
+_QUESTION_WORD = _f(
+    r"\b(?:bao nhieu|bao lau|bao gio|khi nao|the nao|nhu nao|o dau|ai|sao|gi|nao|"
+    r"(?:co |con |duoc |phai |dung |roi )?(?:khong|chua|hong|ko)|duoc khong|phai khong|dung khong)(?: (?:em|anh|chi|a|ak|ah|ha|vay|nhe|nha|shop|ban))?\s*[?.!]*$"
+    r"|\b(?:cho (?:anh|chi|em|minh|toi) hoi|hoi (?:chut|xiu|ti)|kiem tra giup|xem giup|tu van|bao gia|"
+    r"co .{1,30} khong)\b")
+_RAW_QUESTION_PARTICLE = re.compile(r"(?:^|\s)(?:à|hả|hử|nhỉ|chứ|sao|thế|vậy)\s*[?.!]*$")
+_IMPATIENT = _f(
+    r"\b(?:(?:noi|hoi|bao) roi|da (?:noi|hoi|bao)|hoi (?:lai|hoai|mai)|bao nhieu lan|met qua|nhanh len)\b")
+_MANY_CONTACTS = _f(
+    r"\b(?:lan thu (?:ba|3|tu|4|nam|5)|goi (?:may|nhieu|bao nhieu) lan|may lan roi|"
+    r"lan truoc (?:\w+ )?(?:bao|noi|hua)(?: \w+){0,3} chuyen)\b")
+_STILL_UNRESOLVED = _f(
+    r"\b(?:chua (?:duoc )?(?:tu van|giai quyet|ho tro|xu ly|goi lai|ai goi|co ai)|(?:hoai|mai) (?:khong|chua))\b")
 
 
-def _broken(now: float) -> bool:
-    return now < _open_until
+def _clean(text: str) -> str:
+    return re.sub(r"[^\w\s]", " ", text)
 
 
-def _record_failure(now: float) -> None:
-    global _open_until
-    _failures[:] = [t for t in _failures if now - t < BREAK_WINDOW_S] + [now]
-    if len(_failures) >= BREAK_AFTER:
-        _open_until = now + BREAK_FOR_S
-        _failures.clear()
-        logger.warning("intent classifier unavailable: skipped for %.0f s", BREAK_FOR_S)
+def _words(folded: str) -> str:
+    return re.sub(r"\s+", " ", _clean(folded)).strip()
 
 
-_warmed = False
+def _short_yes(text: str) -> bool:
+    """A yes with at most a few words around it, and no question or refusal."""
+    from ecommerce_callcenter_agent.agent.working import is_affirmation
+
+    if "?" in text or _ORDER_NEGATION.search(_words(fold(text))):
+        return False
+    clauses = [c for c in re.split(r"[.,;!\n]+", text) if c.strip()]
+    if not clauses:
+        return False
+    first = fold(clauses[0]).strip()
+    return is_affirmation(clauses[0]) or (
+        len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))
 
 
-async def warm_up() -> None:
-    """Open the connection (TLS) before the first customer turn pays for it, once per process.
+def _is_question(text: str, folded: str) -> bool:
+    from ecommerce_callcenter_agent.agent.working import is_yes_no_question
 
-    Never raises: warming is best effort.
-    """
-    global _warmed
-    key = os.environ.get("TYPESAFE_API_KEY")
-    if not key or _warmed:
-        return
-    _warmed = True
-    try:
-        await _http().get(URL.replace("/systemone", "/models"),
-                          headers={"Authorization": f"Bearer {key}"}, timeout=3.0)
-    except Exception as error:  # noqa: BLE001 - warming is best effort
-        logger.info("intent warm-up failed: %s", type(error).__name__)
+    flat = _words(folded)
+    return ("?" in text or bool(_QUESTION_WORD.search(flat)) or bool(_RAW_QUESTION_PARTICLE.search(text))
+            or is_yes_no_question(text))
 
 
-def _parse(answers: dict) -> dict[str, Any]:
-    reading: dict[str, Any] = {}
-    for name, spec in QUESTIONS.items():
-        answer = answers.get(name) or {}
-        if spec["type"] == "noul":
-            reading[name] = float(answer.get("noul", 0.0))
-        else:
-            choice = answer.get("choice", _NONE)
-            # A choice the model is not sure of is not acted on.
-            if float(answer.get("confidence", 0.0)) < 0.5:
-                choice = _NONE
-            reading[name] = None if choice == _NONE else choice
-    return reading
+#: A short answer that is only a no: "không", "thôi em", "chưa nhé", "khỏi cảm ơn".
+_BARE_NO = _f(r"^(?:khong|ko|k|hong|hok|chua|thoi|khoi)(?: (?:em|anh|chi|a|oi|nhe|nha|ah|dau|cam on|roi|can|co))*$")
 
 
-def configured() -> bool:
-    """Whether a classifier is set up for this process (a key is present)."""
-    return bool(os.environ.get("TYPESAFE_API_KEY"))
+def _revokes(text: str, folded: str) -> bool:
+    # "không khí" and "không gian" are words, not refusals.
+    bare = re.sub(r"không (?:khí|gian)", " ", text)
+    flat = _words(fold(bare))
+    return bool(_ORDER_NEGATION.search(flat) or _PROHIBITIVE.search(text) or _BARE_NO.search(flat))
 
 
-async def read_intent(previous_agent: str, customer: str) -> dict[str, Any] | None:
-    """The reading of one customer turn, or None when it could not be read."""
-    key = os.environ.get("TYPESAFE_API_KEY")
-    if not key or not (customer or "").strip():
+def _act_in_clause(tokens: list[str], accented: list[str], asked: bool, still_asking: bool,
+                   eligibility: bool = False) -> bool:
+    """Whether a clause, given as folded and accented tokens, performs an order or a change now."""
+    joined = " ".join(tokens)
+    for found in _PERFORMATIVE.finditer(joined):
+        first = joined[:found.start()].count(" ")
+        last = first + found.group().count(" ")
+        # "dat" is also "đắt" (dear) and "đạt": the accents tell which.
+        if tokens[first] == "dat" and accented[first] not in {"đặt", "dat"}:
+            continue
+        if any(t not in _LEAD for t in tokens[max(0, first - 2):first]):
+            continue
+        before = tokens[max(0, first - _SCOPE_WINDOW):first]
+        # "đừng" and "đúng" fold together; "đúng" never stands right before an ordering verb.
+        if before[-1:] == ["dung"] or _SCOPE_BEFORE.search(" ".join(before)) \
+                or _SCOPE_ACCENTED & set(accented[max(0, first - _SCOPE_WINDOW):first]):
+            continue
+        if _LATER.search(" ".join(tokens[last + 1:last + 6])):
+            continue
+        marked = bool(_REQUEST_MARKER.search(" ".join(tokens[first:last + 4])))
+        wanting = bool(_DESIRE.search(" ".join(before)))
+        if asked and (not marked or _ALTERNATIVE.search(joined)):
+            continue
+        if wanting and still_asking and not marked:
+            continue
+        if eligibility and not _STRONG_MARKER.search(" ".join(tokens[first:last + 4])):
+            continue
+        return True
+    return False
+
+
+def _acts_now(text: str, previous: str) -> bool:
+    accented = normalise(text)
+    flat = _words(fold(accented))
+    if _DEFERRAL.search(flat) or _PROHIBITIVE.search(accented) or _ORDER_NEGATION.search(flat):
+        return False
+    clauses = []
+    for clause in re.findall(r"[^.!?,;\n]+[.!?]*", accented):
+        tokens = re.findall(r"\w+", clause)
+        words = _words(fold(clause))
+        clauses.append((tokens, "?" in clause or bool(_QUESTION_WORD.search(words))))
+    still_asking = any(asked for _, asked in clauses)
+    eligibility = any(asked and _ELIGIBILITY.search(" ".join(fold(t) for t in tokens))
+                      and not _WH.search(" ".join(fold(t) for t in tokens)) for tokens, asked in clauses)
+    if any(_act_in_clause([fold(t) for t in tokens], tokens, asked, still_asking, eligibility)
+           for tokens, asked in clauses):
+        return True
+    prompt = fold(previous)
+    return "?" in previous and bool(_CONFIRM_PROMPT.search(prompt)) and _short_yes(text)
+
+
+def _order_topic(flat: str, acts: bool, revoked: bool) -> str | None:
+    if acts and not _EXISTING_ORDER.search(flat) and _ORDER_COMMAND.search(flat):
+        return "dat_moi"
+    if _STATUS_QUERY.search(flat) and (_EXISTING_ORDER.search(flat) or "don" in flat or "hang" in flat):
+        return "tinh_trang"
+    if revoked and not _CHANGE_COMMAND.search(flat):
         return None
-    from ecommerce_callcenter_agent.agent import timeline
-
-    began = time.perf_counter()
-    if _broken(began):
-        timeline.record("intent", began=began, ok=False, skipped="circuit_open")
-        return None
-    try:
-        response = await _http().post(URL, headers={"Authorization": f"Bearer {key}"}, json={
-            "model": MODEL,
-            "state": {"agent_vua_noi": previous_agent or "", "khach_noi": customer},
-            "questions": QUESTIONS})
-        response.raise_for_status()
-        reading = _parse(response.json().get("answers") or {})
-    except Exception as error:  # noqa: BLE001 - the turn goes on without a reading
-        logger.warning("intent reading failed: %s", type(error).__name__)
-        timeline.record("intent", began=began, ok=False)
-        _record_failure(time.perf_counter())
-        return None
-    timeline.record("intent", began=began, ok=True)
-    return reading
+    if _CHANGE_COMMAND.search(flat) and (_EXISTING_ORDER.search(flat) or not _ORDER_COMMAND.search(flat)):
+        return "thay_doi"
+    if acts or _ORDER_COMMAND.search(flat) or _BUY_WISH.search(flat):
+        return "dat_moi"
+    return None
 
 
-#: A reader that needs no network, for environments without the classifier: the unit tests
-#: register one (tests/intent_fixture.py). Production never does, so a turn that was not
-#: read stays unread and every consumer takes the safe side.
-_offline_reader = None
+def read(previous_agent: str, customer: str) -> dict[str, Any]:
+    """The reading of one customer turn. ``previous_agent`` is the agent's last words before it."""
+    text = normalise(customer)
+    folded = fold(text)
+    flat = _words(folded)
+    question = _is_question(text, folded)
+    revoked = _revokes(text, folded)
+    acts = _acts_now(text, previous_agent or "")
+    handoff = read_handoff(text, previous_agent or "")
 
+    deferral = None
+    if _DEFERRAL.search(flat):
+        asked_family = re.search(r"\b(?:hoi|ban|trao doi|xin y kien)\b", flat) and _ASK_FAMILY.search(flat)
+        deferral = "hoi_nguoi_nha" if asked_family else "can_nhac"
+    objection = None
+    if _COMPETITOR.search(flat):
+        objection = "doi_thu"
+    elif _PRICE_COMPLAINT_F.search(flat) or _PRICE_COMPLAINT_A.search(text):
+        objection = "phan_doi_gia"
 
-def set_offline_reader(reader) -> None:
-    """Register ``reader(previous_agent, customer) -> reading`` (or None to remove it)."""
-    global _offline_reader
-    _offline_reader = reader
+    callback = bool(_CALLBACK.search(flat)) and not question and not revoked
+    if not callback and "?" in (previous_agent or "") and _CALLBACK.search(fold(previous_agent or "")):
+        callback = _short_yes(text)
+
+    asks_person = 1.0 if handoff.asks_person == "strong" or handoff.accepts_offer \
+        else UNSURE if handoff.asks_person == "weak" else 0.0
+    health = 1.0 if handoff.health == "strong" else UNSURE if handoff.health == "weak" else 0.0
+
+    return {
+        "acts_now": 1.0 if acts else 0.0,
+        "asks_person": asks_person,
+        "health": health,
+        "order_topic": _order_topic(flat, acts, revoked),
+        "callback_agreed": 1.0 if callback else 0.0,
+        "repeat_unresolved": 1.0 if (_MANY_CONTACTS.search(flat) and _STILL_UNRESOLVED.search(flat))
+        or _IMPATIENT.search(flat) else 0.0,
+        "revokes": 1.0 if revoked else 0.0,
+        "deferral": deferral,
+        "objection": objection,
+        "returning": 1.0 if _RETURNING.search(flat) else 0.0,
+        "closing": 1.0 if _CLOSING.search(flat) else 0.0,
+        "asks_price_stock": 1.0 if _PRICE_OR_STOCK.search(flat) else 0.0,
+        "asks": 1.0 if question else 0.0,
+    }
 
 
 def _previous_agent_text(messages: list, before: int) -> str:
@@ -252,23 +318,21 @@ def _previous_agent_text(messages: list, before: int) -> str:
 
 
 def reading_at(state: dict, index: int) -> dict[str, Any] | None:
-    """The reading of the customer message at ``index`` in ``state["messages"]``, if any."""
+    """The reading of the customer message at ``index`` in ``state["messages"]``, if it has words."""
     messages = list(state.get("messages") or [])
     message = messages[index]
     turn_id = (getattr(message, "additional_kwargs", None) or {}).get("turn_id")
     intents = state.get("intents") or {}
     if turn_id is not None and turn_id in intents:
         return intents[turn_id]
-    if _offline_reader is None:
-        return None
     text = (message.additional_kwargs or {}).get("canonical") or message.content
     if not isinstance(text, str) or not text.strip():
         return None
-    return _offline_reader(_previous_agent_text(messages, index), text)
+    return read(_previous_agent_text(messages, index), text)
 
 
 def reading_for_turn(state: dict, turn_id: str | None = None) -> dict[str, Any] | None:
-    """This turn's reading (or another turn's of this call), if one was made."""
+    """This turn's reading (or another turn's of this call), if it has customer words."""
     from langchain_core.messages import HumanMessage
 
     turn_id = turn_id or state.get("turn_id")

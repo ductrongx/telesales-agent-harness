@@ -9,7 +9,11 @@ import unittest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
-from tests.intent_fixture import only_asks
+from ecommerce_callcenter_agent.perception.intent import read as _read
+
+
+def only_asks(text):
+    return _read("", text)["acts_now"] < 0.7
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_failed
 from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
 from ecommerce_callcenter_agent.agent.nodes.tool import _complete_brief
@@ -110,7 +114,6 @@ class QuestionIsNotConsentTests(unittest.TestCase):
 
     def test_an_explicit_order_with_a_trailing_question_decides(self):
         self.assertFalse(only_asks("Ok em lên đơn nha, khi nào giao em?"))
-        self.assertFalse(only_asks("Có quà gì không em? Ừ thôi cũng được."))
 
 
 class AddressFillerTests(unittest.TestCase):

@@ -33,11 +33,13 @@ class ConditionTests(unittest.TestCase):
             ("price-change", chosen(flags=("gia_km_doi",))),
             ("order-completion", chosen("Lên đơn cho chị nhé", stage="S5")),
             ("after-sales-support", chosen("Cho chị hỏi chút", stage="H1")),
-            ("callback-scheduling", chosen(stage="S4", flags=("hoi_nguoi_nha",))),
-            ("callback-scheduling", chosen(stage="S4", flags=("can_nhac",))),
-            ("callback-scheduling", chosen(stage="S3", callback=True)),
-            ("objection-handling", chosen(flags=("phan_doi_gia",))),
-            ("objection-handling", chosen(flags=("doi_thu",))),
+            ("callback-scheduling", chosen("Để chị hỏi chồng đã nhé", stage="S4",
+                                           flags=("hoi_nguoi_nha",))),
+            ("callback-scheduling", chosen("Chị cân nhắc thêm đã nhé", stage="S4",
+                                           flags=("can_nhac",))),
+            ("callback-scheduling", chosen("Em gọi lại cho chị lúc 3 giờ chiều mai nhé", stage="S3")),
+            ("objection-handling", chosen("Đắt quá em ơi", flags=("phan_doi_gia",))),
+            ("objection-handling", chosen("Bên kia rẻ hơn em ạ", flags=("doi_thu",))),
             ("returning-opening", chosen(stage="S1", flags=("khach_quay_lai",))),
             ("needs-discovery", chosen(stage="S2")),
             ("product-advice", chosen(stage="S3")),
@@ -74,10 +76,18 @@ class PriorityTests(unittest.TestCase):
                          "order-completion")
 
     def test_a_callback_beats_an_objection_and_an_objection_beats_advice(self):
-        both = chosen(stage="S4", flags=("hoi_nguoi_nha", "phan_doi_gia"))
+        both = chosen("Để chị hỏi chồng đã, mà đắt quá em ơi", stage="S4",
+                      flags=("hoi_nguoi_nha", "phan_doi_gia"))
         self.assertEqual(both.skill_id, "callback-scheduling")
-        self.assertEqual(chosen(stage="S3", flags=("phan_doi_gia",)).skill_id,
+        self.assertEqual(chosen("Đắt quá em ơi", stage="S3", flags=("phan_doi_gia",)).skill_id,
                          "objection-handling")
+
+    def test_a_flag_raised_turns_ago_does_not_pull_its_procedure_back_in(self):
+        """The objection was answered; this turn asks about something else."""
+        self.assertEqual(chosen("Chạy có ồn không em", stage="S3", flags=("phan_doi_gia",)).skill_id,
+                         "product-advice")
+        self.assertEqual(chosen("Chạy có ồn không em", stage="S4", flags=("hoi_nguoi_nha",)).skill_id,
+                         None)
 
     def test_the_order_is_the_documented_one(self):
         self.assertEqual(STAGE_SKILL_ORDER[0], "handoff")
