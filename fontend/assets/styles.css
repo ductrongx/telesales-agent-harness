@@ -1624,6 +1624,10 @@ input::placeholder { color: var(--faint); }
 .msg-row{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:14px}
 .msg-row.self{align-items:flex-end}
 .msg-row .bubble-label{margin-bottom:4px}
+/* .customer-body đặt text-align:center cho màn hình chào và kế thừa xuống khung chat,
+   làm chữ trong bong bóng bị căn giữa. Nội dung tin nhắn luôn căn trái; vị trí bong bóng
+   (khách bên phải, trợ lý bên trái) vẫn do align-items của .msg-row quyết định. */
+.chat-messages,.msg-row,.msg-row .bubble-label,.bubble{text-align:left}
 .bubble.system{background:var(--surface-2,#f7f9fc);border:1px dashed var(--edge,#e5e9f1);color:var(--muted,#77839a);font-style:italic;border-radius:10px}
 .chat-messages{display:flex;flex-direction:column}
 .customer-card .chat-messages{min-height:320px}
