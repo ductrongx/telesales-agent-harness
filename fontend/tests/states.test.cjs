@@ -156,5 +156,28 @@ module.exports = async function run() {
   s.assert('có nút mở menu cho màn hình hẹp', mobile.html().includes('data-action="menu"'));
   mobile.restore();
 
+  /* 12 · Chọn hội thoại không dựng lại danh sách, không mất vị trí cuộn */
+  const keep = createApp({ fetchImpl: makeServer() });
+  await sleep(220);
+  const list = keep.cache['#conversation-list'], search = keep.cache['#ws-search'];
+  s.assert('danh sách hội thoại có vùng cuộn riêng', !!list && !!search);
+  list.scrollTop = 420;
+  const shellBefore = keep.cache['#app'].innerHTML, callsBefore = keep.calls.length;
+  keep.click({ conversation: 'c-agent' }); await sleep(260);
+  s.assert('chọn hội thoại giữ nguyên vị trí cuộn', list.scrollTop === 420);
+  s.assert('chọn hội thoại không dựng lại khung ngoài', keep.cache['#app'].innerHTML === shellBefore);
+  s.assert('chọn hội thoại không gọi lại GET /conversations',
+    !keep.calls.slice(callsBefore).some(c => /\/conversations\?/.test(c.url)));
+  s.check('panel bên phải vẫn đổi theo phiên đang chọn', keep, ['Ngữ cảnh khách hàng', 'Gửi trả lời']);
+  keep.click({ conversation: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(260);
+  s.assert('đổi qua lại nhiều phiên vẫn giữ vị trí cuộn', list.scrollTop === 420);
+
+  /* 13 · Tải lại dữ liệu nền không reset cuộn và ô tìm kiếm */
+  list.scrollTop = 310; search.value = 'máy lọc';
+  keep.click({ action: 'refresh' }); await sleep(320);
+  s.assert('tải lại danh sách vẫn giữ vị trí cuộn', list.scrollTop === 310);
+  s.assert('tải lại danh sách vẫn giữ từ khoá tìm kiếm', search.value === 'máy lọc');
+  keep.restore();
+
   return s.report();
 };

@@ -72,8 +72,40 @@ function createApp(options = {}) {
     addEventListener(ev, h) { (handlers.doc[ev] = handlers.doc[ev] || []).push(h); },
     removeEventListener() {}
   };
+  /* Ứng dụng cập nhật riêng từng panel (#conversation-body, #context-body) mà không dựng lại
+     #app, giống trình duyệt. DOM giả phải phản ánh điều đó: gán lại #app thì xoá nội dung panel
+     cũ, còn html() ghép nội dung panel hiện tại vào đúng vị trí trong markup của #app. */
+  const PANES = ['#conversation-card', '#context-card', '#conversation-list'];
+  const REBUILT = ['#conversation-list', '#conversation-body', '#context-body', '#queue-body', '.chat-messages', '#ws-search'];
   cache['#app'] = el('div');
+  let appHtml = '';
+  Object.defineProperty(cache['#app'], 'innerHTML', {
+    get() { return appHtml; },
+    set(v) {
+      appHtml = String(v);
+      /* Trình duyệt dựng lại toàn bộ cây con: nội dung panel, vị trí cuộn và giá trị ô nhập
+         đều mất. Mô phỏng đúng như vậy để kiểm thử bắt được lỗi mất vị trí cuộn. */
+      PANES.forEach(sel => { if (cache[sel]) cache[sel].innerHTML = ''; });
+      REBUILT.forEach(sel => { const node = cache[sel]; if (!node) return; node.scrollTop = 0; node.value = ''; });
+    }
+  });
   cache['#app'].addEventListener = (ev, h) => { (handlers.root[ev] = handlers.root[ev] || []).push(h); };
+
+  /* Thay phần bên trong thẻ mang id đã cho, đếm thẻ div lồng nhau để tìm đúng thẻ đóng. */
+  function replaceRegion(markup, id, inner) {
+    const at = markup.indexOf('id="' + id + '"');
+    if (at < 0) return markup;
+    const open = markup.indexOf('>', at);
+    if (open < 0) return markup;
+    let depth = 1, i = open + 1;
+    while (i < markup.length && depth > 0) {
+      const nextOpen = markup.indexOf('<div', i), nextClose = markup.indexOf('</div>', i);
+      if (nextClose < 0) return markup;
+      if (nextOpen >= 0 && nextOpen < nextClose) { depth++; i = nextOpen + 4; }
+      else { depth--; i = nextClose + 6; }
+    }
+    return markup.slice(0, open + 1) + inner + markup.slice(i - 6);
+  }
   cache['#toast'] = el('div');
 
   let offline = false;
@@ -141,7 +173,14 @@ function createApp(options = {}) {
   const api = {
     calls, errors, cache, sse: sseStreams, globals,
     useRealFormData: () => { global.FormData = RealFormData; },
-    html: () => String(cache['#app'].innerHTML || ''),
+    html: () => {
+      let out = String(cache['#app'].innerHTML || '');
+      for (const sel of PANES) {
+        const pane = cache[sel];
+        if (pane && pane.innerHTML) out = replaceRegion(out, sel.slice(1), pane.innerHTML);
+      }
+      return out;
+    },
     path: () => sandbox.location.pathname,
     click: (attrs) => fire(handlers.root, 'click', { target: node(attrs), preventDefault() {} }),
     nav: (p) => fire(handlers.root, 'click', { target: node({ nav: p }), preventDefault() {} }),
