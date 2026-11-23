@@ -41,7 +41,7 @@ class FallbackEntityTests(unittest.TestCase):
 
     def test_total_cod_preserves_the_explicit_compound_amount(self):
         self.assertEqual(self.recover("Tổng COD là 1 triệu 365.000 đồng"), [
-            ("payment", "COD"), ("price_vnd", 1365000),
+            ("total_vnd", 1365000),
         ])
 
     def test_long_alphanumeric_codes_are_not_monetary_numbers(self):

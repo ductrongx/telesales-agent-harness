@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 
 import yaml
@@ -55,7 +56,8 @@ def main(argv: list[str] | None = None) -> None:
     ):
         raise ValueError(f"model.voices_dir must be a voice directory or ZIP: {voices_dir}")
     output_dir = resolve_path(args.output_dir or dataset["output_dir"])
-    dialogues = load_data(resolve_path(args.input or dataset["input_file"]), args.dialogue_id)
+    input_file = resolve_path(args.input or dataset["input_file"])
+    dialogues = load_data(input_file, args.dialogue_id)
     resume = generation.get("resume", True) and not args.overwrite
     pending = [dialogue for dialogue in dialogues if not (resume and (output_dir / f"{dialogue.id}.wav").is_file())]
     limit = args.max_samples if args.max_samples is not None else generation.get("max_samples", 0)
@@ -75,8 +77,17 @@ def main(argv: list[str] | None = None) -> None:
     voices = config["voices"]
     if not isinstance(voices, dict) or any(not isinstance(value, str) or not value.strip() for value in voices.values()):
         raise ValueError("voices must map role/gender keys to nonblank ZeroTTS voice names")
-    synthesizer = Synthesizer(None, voices, pause_ms=pause, unknown_gender=unknown)
+    synthesizer = Synthesizer(
+        None, voices, pause_ms=pause, unknown_gender=unknown,
+        generation_metadata={
+            "config_sha256": hashlib.sha256(args.config.read_bytes()).hexdigest(),
+            "input_sha256": hashlib.sha256(input_file.read_bytes()).hexdigest(),
+            "model_repo_id": model_config["repo_id"],
+            "model_revision": None,
+            "threads": threads,
+        })
     for dialogue in pending:
+        synthesizer.validate_distinct_voices(dialogue)
         for turn in dialogue.turns:
             synthesizer.voice_for(dialogue, turn.speaker)
     print(f"Selected {len(dialogues)} dialogues; pending {len(pending)}; output: {output_dir}", flush=True)
@@ -101,7 +112,8 @@ def main(argv: list[str] | None = None) -> None:
     synthesizer.voices = {key: synthesizer.model.load_voice(name) for key, name in voices.items()}
     for index, dialogue in enumerate(pending, start=1):
         target = output_dir / f"{dialogue.id}.wav"
-        synthesizer.synthesize(dialogue, target, report=lambda message: print(message, flush=True))
+        synthesizer.synthesize(dialogue, target, report=lambda message: print(message, flush=True),
+                               turn_labels_output=target.with_suffix(".turns.json"))
         print(f"Saved {index}/{len(pending)}: {target}", flush=True)
 
 

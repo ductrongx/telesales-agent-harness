@@ -45,7 +45,9 @@ async def open_services(settings: Settings):
             corrections_path=settings.asr_corrections_path,
             diarization_config=settings.audio_diarization_config(),
             extraction_batch_size=settings.extraction_batch_size,
-        ))
+            rules_profile=settings.asr_rules_profile,
+        ), max_concurrent=settings.audio_max_concurrent_uploads,
+            max_waiting=settings.audio_max_waiting_uploads)
         crm = CommerceMCPClient.from_config(settings.mcp_config_path)
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)

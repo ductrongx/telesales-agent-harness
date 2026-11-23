@@ -54,7 +54,8 @@ async def run(args: argparse.Namespace) -> dict:
             model=args.model or settings.model,
             corrections_path=settings.asr_corrections_path,
             diarization_config=settings.audio_diarization_config(),
-            extraction_batch_size=settings.extraction_batch_size))
+            extraction_batch_size=settings.extraction_batch_size,
+            rules_profile=args.rules_profile or settings.asr_rules_profile))
         with args.file.open("rb") as stream:
             result = await service.process(stream, metadata)
     finally:
@@ -74,6 +75,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True,
                         help="New output directory; must not already exist")
     parser.add_argument("--asr-model", help="Whisper model name or local model directory")
+    parser.add_argument("--rules-profile", choices=("legacy", "v2"),
+                        help="Lexical ASR rules; default API_ASR_RULES_PROFILE or legacy")
     parser.add_argument("--device", help="Whisper device (default: API_ASR_DEVICE or cpu)")
     parser.add_argument("--compute-type", help="Whisper compute type (default: API_ASR_COMPUTE_TYPE or int8)")
     parser.add_argument("--model", help="Extraction model alias (default: API_MODEL or fast)")

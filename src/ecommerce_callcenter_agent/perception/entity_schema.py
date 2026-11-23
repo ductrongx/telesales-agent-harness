@@ -134,6 +134,7 @@ _INT_SLOTS = frozenset({
     "budget_vnd", "bulky_fee_vnd", "competitor_price_vnd", "delivery_days",
     "delivery_fee_vnd", "discount_vnd", "exchange_fee_vnd", "min_free_ship_vnd",
     "payment_fee_vnd", "price_difference_vnd", "price_quoted_vnd", "price_vnd",
+    "cod_confirmation_threshold_vnd",
     "qty", "return_days", "total_vnd", "warranty_months",
 })
 _BOOL_SLOTS = frozenset({"has_children", "in_stock", "speaker_changed"})

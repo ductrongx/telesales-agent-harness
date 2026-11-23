@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from pathlib import Path
+import sys
 import threading
 from uuid import UUID, NAMESPACE_URL, uuid5
 
@@ -50,6 +51,7 @@ class LocalDiarizer:
     def __init__(self, config: DiarizationConfig | None = None):
         self.config = config or DiarizationConfig()
         self._backend = None
+        self._ort_dll_dir = None
         self._lock = threading.RLock()
 
     def _load(self):
@@ -57,6 +59,16 @@ class LocalDiarizer:
             return self._backend
         directory = self.config.resolved_model_dir()
         if self.config.backend == "sherpa-onnx":
+            if sys.platform == "win32" and self._ort_dll_dir is None:
+                # A stale onnxruntime.dll elsewhere in the Windows DLL search path
+                # can shadow the version installed with this environment.
+                import importlib.util
+                import os
+                spec = importlib.util.find_spec("onnxruntime")
+                if spec and spec.origin:
+                    capi = Path(spec.origin).parent / "capi"
+                    if capi.is_dir():
+                        self._ort_dll_dir = os.add_dll_directory(str(capi))
             segmentation = directory / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
             embedding = directory / "nemo_en_titanet_small.onnx"
             if not segmentation.is_file() or not embedding.is_file():

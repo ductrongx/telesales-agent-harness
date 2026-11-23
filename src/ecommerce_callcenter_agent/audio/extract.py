@@ -24,7 +24,10 @@ from ecommerce_callcenter_agent.perception.entity_schema import (
     resolve_product_name_to_sku, return_days_reject,
 )
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
-from ecommerce_callcenter_agent.perception.fallback import fallback_entities
+from ecommerce_callcenter_agent.perception.fallback import (
+    assertion_context, callback_intent, fallback_entities, money_slot_contexts,
+    payment_is_selected,
+)
 from ecommerce_callcenter_agent.perception.numbers import money_values
 
 
@@ -69,6 +72,15 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
                        for term in ("miễn phí", "không mất phí", "tặng không"))
             if entity.value not in supported and not (entity.value == 0 and free):
                 return "giá trị tiền chưa được bằng chứng và đơn vị rõ ràng hỗ trợ"
+            semantic_slots = set().union(*(
+                money_slot_contexts(source, entity.value) for source, _ in matches))
+            classified_slots = {
+                "price_vnd", "budget_vnd", "delivery_fee_vnd", "payment_fee_vnd",
+                "exchange_fee_vnd", "total_vnd", "cod_confirmation_threshold_vnd",
+                "price_difference_vnd", "competitor_price_vnd",
+            }
+            if semantic_slots and entity.name in classified_slots and entity.name not in semantic_slots:
+                return f"ngữ cảnh tiền thuộc {sorted(semantic_slots)}, không phải {entity.name}"
         elif entity.value not in _quantity_values(entity.source_text):
             return "số lượng không được bằng chứng hỗ trợ"
     if entity.name in {"return_days", "warranty_months", "delivery_days"} and (
@@ -86,6 +98,22 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
         return "diện tích phải là số dương"
     if entity.name in {"in_stock", "speaker_changed"} and type(entity.value) is not bool:
         return "cờ trạng thái phải là boolean"
+    if entity.name == "in_stock" and any(
+            assertion_context(text, entity.source_text) != "assertion" for text, _ in matches):
+        return "tồn kho chỉ được ghi từ khẳng định trực tiếp"
+    if entity.name == "in_stock" and not re.search(
+            r"\b(?:hết\s+hàng|không\s+còn\s+hàng|còn\s+hàng|"
+            r"còn\s+(?:\d+|không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|trăm|linh|lẻ)"
+            r"(?:\s+(?:không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|trăm|linh|lẻ))*"
+            r"\s*(?:máy|cái|đôi|chiếc|sản\s+phẩm)|hiện\s+có\s+hàng)\b",
+            entity.source_text, re.I):
+        return "bằng chứng không mô tả tồn kho sản phẩm"
+    if entity.name in {"callback_date", "callback_period", "callback_at"} and not any(
+            callback_intent(text, entity.source_text) for text, _ in matches):
+        return "thời gian không gắn với ý định/lịch gọi lại"
+    if entity.name == "payment" and not any(
+            payment_is_selected(text, entity.source_text) for text, _ in matches):
+        return "phương thức chỉ được offer/discuss, chưa được chọn"
     if entity.name == "speaker_changed" and entity.value is True \
             and not _SPEAKER_HANDOVER.search(entity.source_text.lower()):
         # This flag wipes identity and history. Its evidence must say that another person
@@ -122,6 +150,15 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
             return "SKU không nằm trong catalog/candidate của turn"
         if _ambiguous_brand_only(entity.value, entity.source_text):
             return "thiếu model để phân biệt các variant cùng brand"
+        if _ambiguous_numeric_prefix(entity.value, entity.source_text):
+            return "brand và số model chưa phân biệt duy nhất catalog item"
+        if any(_catalog_evidence_conflicts(entity.value, text) for text, _ in matches):
+            return "evidence đầy đủ của turn trỏ tới catalog item khác"
+        if any(_spoken_model_suffix_conflicts(entity.value, entity.source_text, text)
+               for text, _ in matches):
+            return "source_text bị cắt trước hậu tố model phân biệt"
+        if _unsupported_accessory_sku(entity.value, entity.source_text):
+            return "catalog candidate phụ kiện thiếu brand/model trong evidence"
     if entity.name in {"order_id", "promo_code", "product_code", "code"}:
         if not isinstance(entity.value, str) or not _literal_value(entity.value, entity.source_text):
             return "mã/tên không xuất hiện nguyên văn trong bằng chứng"
@@ -228,6 +265,21 @@ def _resolve_catalog_sku(sku: str, evidence: str) -> str | None:
         f" {_fold_alias(alias)} " in f" {source} " for alias in aliases) else None
 
 
+def _unsupported_accessory_sku(sku: str, evidence: str) -> bool:
+    """A generic accessory phrase cannot confirm one catalog accessory SKU."""
+    from ecommerce_callcenter_agent.catalog.search import default_search
+    target = next((p for p in default_search().products if p["sku"] == sku), None)
+    if target is None:
+        return False
+    name = _fold_alias(target["name"])
+    if not re.search(r"\b(?:mang|loi)\s+loc\b|\bfilter\b", name):
+        return False
+    source = _fold_alias(evidence)
+    brand = _fold_alias(target["brand"])
+    accessory = bool(re.search(r"\b(?:mang|loi)\s+loc\b|\bfilter\b", source))
+    return not (accessory and re.search(r"(?<!\w)" + re.escape(brand) + r"(?!\w)", source))
+
+
 def _ambiguous_brand_only(sku: str, evidence: str) -> bool:
     """Do not infer a variant from a literal bare brand with competing models."""
     from ecommerce_callcenter_agent.catalog.search import default_search
@@ -253,6 +305,51 @@ def _ambiguous_brand_only(sku: str, evidence: str) -> bool:
     following = " ".join(source[match.end():].split()[:3])
     observed = set(following.split()) | {str(n) for n in _quantity_values(following)}
     return bool(distinct) and distinct.isdisjoint(observed)
+
+
+def _ambiguous_numeric_prefix(sku: str, evidence: str) -> bool:
+    """Reject a bare brand+number when more than one catalog item shares it."""
+    from ecommerce_callcenter_agent.catalog.search import default_search
+    products = default_search().products
+    target = next((p for p in products if p["sku"] == sku), None)
+    if target is None:
+        return False
+    brand = _fold_alias(target["brand"])
+    source = _fold_alias(evidence).strip()
+    match = re.fullmatch(re.escape(brand) + r"\s+(\d+)", source)
+    if match is None:
+        return False
+    prefix = match[1]
+    peers = []
+    for product in products:
+        if product["brand"] != target["brand"]:
+            continue
+        name = _fold_alias(product["name"])
+        brand_at = re.search(r"(?<!\w)" + re.escape(brand) + r"(?!\w)", name)
+        if brand_at and re.match(r"\s+" + re.escape(prefix) + r"(?!\d)", name[brand_at.end():]):
+            peers.append(product["sku"])
+    return peers != [sku]
+
+
+def _catalog_evidence_conflicts(sku: str, text: str) -> bool:
+    """Reject a short candidate span when the containing turn names another item."""
+    from ecommerce_callcenter_agent.catalog.search import default_search
+    resolved = {_resolve_catalog_sku(product["sku"], text)
+                for product in default_search().products}
+    resolved.discard(None)
+    return bool(resolved) and sku not in resolved
+
+
+def _spoken_model_suffix_conflicts(sku: str, evidence: str, text: str) -> bool:
+    """Use an adjacent model suffix that a too-short evidence quote omitted."""
+    from ecommerce_callcenter_agent.catalog.search import default_search
+    target = next((p for p in default_search().products if p["sku"] == sku), None)
+    start = text.casefold().find(evidence.casefold())
+    if target is None or start < 0:
+        return False
+    after = _fold_alias(text[start + len(evidence):]).split()[:2]
+    suffix = next((word for word in after if word in {"pro", "lite", "live", "lai"}), None)
+    return suffix is not None and suffix not in set(_fold_alias(target["name"]).split())
 
 
 def _attribute_evidence(quote, indexes: dict[str, EvidenceIndex],
@@ -291,7 +388,8 @@ def _response_format(sources: list[str]) -> dict:
     typed_slots = [
         ({"type": "integer", "minimum": 1},
          "budget_vnd price_vnd price_quoted_vnd competitor_price_vnd price_difference_vnd "
-         "min_free_ship_vnd discount_vnd total_vnd qty return_days warranty_months delivery_days"),
+         "min_free_ship_vnd cod_confirmation_threshold_vnd discount_vnd total_vnd qty "
+         "return_days warranty_months delivery_days"),
         ({"type": "integer", "minimum": 0},
          "exchange_fee_vnd delivery_fee_vnd payment_fee_vnd bulky_fee_vnd"),
         ({"type": "number", "exclusiveMinimum": 0}, "room_area_m2"),
@@ -358,7 +456,8 @@ def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, 
                 draft.append(entity.model_copy(update={"source_text": evidence}))
     if recording_context:
         from ecommerce_callcenter_agent.catalog.search import default_search
-        for product in default_search().products:
+        products = default_search().products
+        for product in products:
             if product["name"].casefold().startswith("combo"):
                 continue
             aliases = {product["name"]}
@@ -371,6 +470,28 @@ def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, 
                     draft.append(Entity(name="sku", value=product["sku"], source_turn_id=turn_id,
                                         source_text=match.group()))
                     break
+        # A spoken numeric variant can uniquely identify a catalog item even
+        # when the optional suffix is omitted (e.g. "RunLite 2" vs "2 Pro").
+        # Only a unique brand+number prefix is accepted; a bare brand and a
+        # quantity such as "RunLite 2 đôi" remain ambiguous/non-variant.
+        numeric_aliases: dict[str, set[str]] = {}
+        for product in products:
+            brand = re.search(re.escape(product["brand"]), product["name"], re.I)
+            if brand is None:
+                continue
+            number = re.match(r"\s+(\d+)(?!\d)", product["name"][brand.end():])
+            if number:
+                alias = f"{product['brand']} {number[1]}"
+                numeric_aliases.setdefault(alias, set()).add(product["sku"])
+        for alias, skus in numeric_aliases.items():
+            if len(skus) != 1 or any(entity.name == "sku" and entity.value in skus
+                                     for entity in draft):
+                continue
+            match = re.search(r"(?<![\w-])" + re.escape(alias) +
+                              r"(?!\w)(?!\s*(?:đôi|cái|chiếc|sản\s+phẩm)\b)", text, re.I)
+            if match:
+                draft.append(Entity(name="sku", value=next(iter(skus)),
+                                    source_turn_id=turn_id, source_text=match.group()))
     sources = {turn_id: [(text, "unknown" if recording_context else "customer")]}
     unique = {}
     for entity in draft:
@@ -534,7 +655,8 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
         if entity.name != "product_name":
             continue
         sku = resolve_product_name_to_sku(str(entity.value))
-        if sku is not None and not _ambiguous_brand_only(sku, entity.source_text) and not any(
+        if sku is not None and _resolve_catalog_sku(sku, entity.source_text) == sku \
+                and not _ambiguous_brand_only(sku, entity.source_text) and not any(
                 old.name == "sku" and old.value == sku for old in kept):
             kept.append(Entity(
                 name="sku", value=sku, source_turn_id=entity.source_turn_id,

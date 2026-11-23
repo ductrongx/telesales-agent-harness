@@ -16,6 +16,7 @@ _NUMERIC_DATE = re.compile(
     r"(?<![\w/-])(?:ngày\s+)?(?P<day>[0-9]{1,2})[/-](?P<month>[0-9]{1,2})"
     r"(?:[/-](?P<year>[0-9]{4}))?(?![\w/-])", re.I)
 _RELATIVE = re.compile(r"(?<!\w)(ngày\s+mai|ngày\s+kia|ngày\s+mốt|hôm\s+nay|mai)(?!\w)", re.I)
+_RELATIVE_DAY = re.compile(r"(?<!\w)hôm\s+nay\s+(?:ngày\s+)?(?P<day>\d{1,2})(?!\w)", re.I)
 _WEEKDAY = r"(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ\s+nhật)"
 _NEXT_WEEK = re.compile(r"(?<!\w)(?:" + _WEEKDAY + r"\s+tuần\s+sau|tuần\s+sau\s+" + _WEEKDAY + r")(?!\w)", re.I)
 _CLOCK = re.compile(
@@ -51,10 +52,20 @@ def normalize_audio_dates(text: str, call_date: str | None) -> str:
     text = _SPOKEN_DATE.sub(calendar, text)
     text = _NUMERIC_DATE.sub(calendar, text)
     if business_date:
+        def relative_day(match):
+            # Consume the repeated day only when it agrees with dialogue metadata.
+            # On disagreement preserve the speaker's exact words rather than forcing
+            # the global/default call date into the transcript.
+            return business_date.isoformat() if int(match["day"]) == business_date.day else match[0]
+
+        text = _RELATIVE_DAY.sub(relative_day, text)
+
         def relative(match):
             phrase = match[0].lower()
             before = match.string[max(0, match.start() - 60):match.start()]
             after = match.string[match.end():match.end() + 30]
+            if phrase == "hôm nay" and re.match(r"\s+(?:ngày\s+)?\d{1,2}(?!\w)", after, re.I):
+                return match[0]
             if phrase == 'mai':
                 # Mai is also a personal name. Bare forms require temporal/callback evidence.
                 if re.search(r"(?:chị|anh|cô|bà|ông|tên|bạn)\s*$", before, re.I):

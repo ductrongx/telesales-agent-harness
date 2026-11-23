@@ -18,6 +18,7 @@ from ecommerce_callcenter_agent.audio.diarization import (
 from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
 from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer, RecognitionError
 from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
+from ecommerce_callcenter_agent.audio.rules_v2 import format_normalized_money_v2
 from ecommerce_callcenter_agent.audio.recording import RecordingTurn, prepare_recording
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from ecommerce_callcenter_agent.perception.audio_text import (
@@ -90,9 +91,13 @@ class AudioPipeline:
     def __init__(self, recognizer: LocalRecognizer, *, client, model: str = "fast",
                  corrections_path: Path = DEFAULT_CORRECTIONS_PATH,
                  diarization_config: DiarizationConfig | None = None,
-                 diarizer: LocalDiarizer | None = None, extraction_batch_size: int = 12):
+                 diarizer: LocalDiarizer | None = None, extraction_batch_size: int = 12,
+                 rules_profile: str = "legacy", enable_diarization: bool = True):
+        if rules_profile not in {"legacy", "v2"}:
+            raise ValueError("Unknown ASR rules profile")
         self.recognizer = recognizer
-        self.diarizer = diarizer or LocalDiarizer(diarization_config)
+        self.rules_profile = rules_profile
+        self.diarizer = (diarizer or LocalDiarizer(diarization_config)) if enable_diarization else None
         self.client = client
         self.model = model
         self.extraction_batch_size = extraction_batch_size
@@ -102,7 +107,8 @@ class AudioPipeline:
         """Run local ASR once; preserve origin word timing before lexical correction."""
         started = time.perf_counter()
         recognition = await _wait_worker(self.recognizer.transcribe, file)
-        text = postprocess_transcript(recognition.text, corrector=self.corrector)
+        text = postprocess_transcript(recognition.text, corrector=self.corrector,
+                                      profile=self.rules_profile)
         return AudioTranscription(recognition, text, time.perf_counter() - started)
 
     async def process(self, file: BinaryIO, metadata: AudioMetadata) -> AudioProcessingResult:
@@ -112,6 +118,8 @@ class AudioPipeline:
     async def perceive(self, transcript: AudioTranscription,
                        metadata: AudioMetadata) -> AudioProcessingResult:
         """Diarize origin timestamps, align words, then extract all turns in batches."""
+        if self.diarizer is None:
+            raise RuntimeError("Diarization is disabled for this ASR-only pipeline")
         recognition = transcript.recognition
         diarization_started = time.perf_counter()
         try:
@@ -145,7 +153,8 @@ class AudioPipeline:
         alignment_seconds = time.perf_counter() - alignment_started
         vault = PIIVault()
         raw_turn_texts = {
-            group["turn_id"]: postprocess_transcript(_join_word_texts(group["words"]), corrector=self.corrector)
+            group["turn_id"]: postprocess_transcript(_join_word_texts(group["words"]),
+                                                     corrector=self.corrector, profile=self.rules_profile)
             for group in groups
         }
         recording_turns = [RecordingTurn(
@@ -176,7 +185,9 @@ class AudioPipeline:
                 turn_id=recording_turn.turn_id, start=group["start"], end=group["end"],
                 speaker_id=recording_turn.speaker_id, role=recording_turn.role,
                 text=protect_audio_text(result.source_text, vault),
-                normalized_text=result.canonical_text, perception=result.perception,
+                normalized_text=(format_normalized_money_v2(result.canonical_text)
+                                 if self.rules_profile == "v2" else result.canonical_text),
+                perception=result.perception,
             ))
             per_turn_entities = project_entities(result.perception.entities, vault)
             projected_turn_entities.append(per_turn_entities)
@@ -193,7 +204,8 @@ class AudioPipeline:
         response = AudioResponse(
             recording_id=metadata.recording_id,
             text=protect_audio_text(recognition.text, vault),
-            normalized_text=prepared.canonical_text,
+            normalized_text=(format_normalized_money_v2(prepared.canonical_text)
+                             if self.rules_profile == "v2" else prepared.canonical_text),
             perception=prepared.perception,
             segments=segments,
             turns=turns,

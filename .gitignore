@@ -22,8 +22,13 @@ dataset/generated/audio_zerotts/
 
 # Diarization weights are installed explicitly, not committed.
 /models/diarization/*
+# Converted PhoWhisper weights stay local.
+/models/asr/*
 /models/zerotts/*
 *.zip
+
+# Generated ASR audio stays local; keep metadata and evaluation scripts tracked.
+/dataset/generated/asr/audio/
 
 # RAG runtime artifacts: rebuild from corpus or restore private Drive backup.
 *.npy

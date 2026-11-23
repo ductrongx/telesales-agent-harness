@@ -132,6 +132,43 @@ class ASREvaluationTests(unittest.TestCase):
 
 
 class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_asr_only_does_not_construct_llm_or_diarizer(self):
+        from ecommerce_callcenter_agent.audio.recognition import (
+            LocalRecognizer, RecognitionResult, RecognitionSegment,
+        )
+
+        class Recognizer(LocalRecognizer):
+            def transcribe(self, file):
+                text = "xin chào"
+                return RecognitionResult(text, (RecognitionSegment(0, 1, text),),
+                                         1, 16000, "fixture", "vi", 0.01, 0.02)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            reference = root / "reference.json"
+            write_json(reference, {"dialogues": [{"id": "D01", "full_text": "xin chào",
+                                                   "entities": {"sku": "SKU-X"}}]})
+            (root / "D01.wav").write_bytes(b"fixture")
+            corrections = root / "patterns.json"
+            write_json(corrections, {"hello": "hello"})
+            args = argparse.Namespace(ground_truth=reference, audio_dir=root, ids=None,
+                                      call_date=None, out=root / "out", asr_model=None,
+                                      device=None, compute_type=None, model=None,
+                                      model_config=None, mode="asr-only")
+            with patch("scripts.run_asr_eval.LocalRecognizer", Recognizer), patch(
+                    "scripts.run_asr_eval.LLMClient", side_effect=AssertionError("LLM constructed")), patch(
+                    "ecommerce_callcenter_agent.audio.pipeline.LocalDiarizer",
+                    side_effect=AssertionError("diarizer constructed")), patch(
+                    "scripts.run_asr_eval.Settings.from_env",
+                    return_value=Settings(asr_corrections_path=corrections)):
+                manifest = await run(args)
+            report = json.loads((args.out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["status"], "completed")
+            self.assertEqual(report["WER"], 0)
+            self.assertIsNone(report["entity_accuracy"])
+            self.assertEqual(report["entity_extended"]["status"], "not_measured")
+            self.assertEqual(report["coverage"]["by_stage"]["diarization"], {"skipped": 1})
+
     async def test_perception_failure_does_not_turn_recognized_speech_into_asr_deletions(self):
         from ecommerce_callcenter_agent.audio.recognition import (
             LocalRecognizer, RecognitionResult, RecognitionSegment,

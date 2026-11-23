@@ -8,6 +8,7 @@ from ecommerce_callcenter_agent.api.dependencies import get_services
 from ecommerce_callcenter_agent.api.errors import ApiError, ErrorResponse
 from ecommerce_callcenter_agent.audio.contracts import AudioMetadata, AudioResponse
 from ecommerce_callcenter_agent.audio.recognition import RecognitionError
+from ecommerce_callcenter_agent.audio.service import AudioBusyError
 
 router = APIRouter()
 
@@ -64,6 +65,8 @@ async def _process_upload(request: Request, file: UploadFile, metadata: str) -> 
             async with asyncio.timeout(request.app.state.settings.audio_timeout):
                 result = await pipeline.process(file.file, source)
             return result.response
+        except AudioBusyError:
+            raise ApiError(503, "audio_busy", "Hàng đợi xử lý audio đã đầy; hãy thử lại sau.") from None
         except RecognitionError as error:
             failures = {
                 "invalid_audio": (422, "File hỏng hoặc không chứa audio hợp lệ."),

@@ -1,0 +1,4214 @@
+{
+  "schema_version": 1,
+  "source": "scenario transcript turns in ASR ground_truth.json",
+  "timing_status": "unavailable: existing WAVs have no per-turn synthesis timestamps",
+  "metrics_supported": [
+    "turn_count",
+    "lexical_boundary_f1",
+    "matched_word_speaker_accuracy"
+  ],
+  "metrics_unsupported": [
+    "DER",
+    "JER",
+    "timestamp_boundary_error",
+    "overlap_detection"
+  ],
+  "dialogues": [
+    {
+      "id": "S002-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh đang tìm máy lọc không khí cho gia đình, đang xem e pia y với e pia mi ni. Em tư vấn giúp anh mẫu nào phù hợp và giá khoảng bao nhiêu nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, e pia y giá năm triệu hai trăm nghìn, lọc phòng tới ba mươi mét vuông và có khóa trẻ em; e pia mi ni giá hai triệu một trăm chín mươi nghìn, hợp phòng tối đa mười hai mét vuông. Phòng nhà mình khoảng bao nhiêu mét vuông để em tư vấn đúng mẫu ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà anh khoảng hai mươi mét vuông, còn phòng ngủ nhỏ hơn. Vậy mẫu nào hợp hơn em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, phòng khách hai mươi mét vuông thì e pia y hợp hơn anh nha, máy dùng được cho phòng tới ba mươi mét vuông và có khóa trẻ em. Giá là năm triệu hai trăm nghìn; e pia mi ni chỉ hợp phòng tối đa mười hai mét vuông thôi ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, vậy phòng khách lấy e pia y hợp hơn. Bên mình giao tới Tân Bình được không, với có thanh toán khi nhận hàng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ giao Tân Bình được anh, đơn này miễn phí vận chuyển. E pia y dưới mười triệu nên nhận cê ô đê được, phí thu hộ cũng miễn phí; anh muốn em lên đơn theo địa chỉ Tân Bình mình đã lưu không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ, mẫu này nghe phù hợp đó em. Nhưng anh hỏi ý kiến vợ trước nha, chưa lên đơn vội. Nếu đồng ý anh gọi lại.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ được anh, anh cứ bàn với chị nhà nha. Khi nào cần tư vấn tiếp, anh gọi lại bên em, em hỗ trợ mình.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S002-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại hỏi mẫu e pia y hôm trước tư vấn cho phòng khách nhà anh. Giờ mẫu đó còn hàng với có khuyến mãi gì không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Tuấn, e pia y mình xem cho phòng khách hôm trước, lúc đó anh muốn bàn với chị nhà. Hiện mẫu còn hàng, giá năm triệu hai trăm nghìn; tạo đơn từ nay đến hết ngày hai mươi hai tháng mười thì được tặng một màng lọc nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Màng lọc tặng kèm là loại thay cho máy e pia y luôn phải không em? Anh hỏi chị nhà thêm rồi tính tiếp.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh, màng lọc tặng kèm dùng thay cho e pia y được nha. Ưu đãi áp dụng nếu tạo đơn đến hết ngày hai mươi hai tháng mười; anh cứ hỏi chị nhà rồi tính tiếp ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, vậy anh hỏi chị nhà thêm. Nếu chị đồng ý thì anh gọi lại trước ngày hai mươi hai để kịp ưu đãi nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, anh cứ trao đổi với chị nhà nha. Khi nào cần thì anh gọi lại, em hỗ trợ tiếp ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S002-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh bàn với chị nhà rồi, chị đồng ý lấy e pia y. Em kiểm tra giúp anh mẫu còn hàng, ưu đãi tặng màng lọc còn áp dụng hôm nay không; nếu còn thì lên đơn cê ô đê theo địa chỉ cũ giúp anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Tuấn, e pia y còn hàng; tạo đơn hôm nay, ngày hai mươi hai tháng mười, được tặng một màng lọc thay thế e pia ích gạch chéo y. Em tiếp nhận lên đơn một máy giá năm triệu hai trăm nghìn, giao địa chỉ cũ ở bảy mươi mốt Cộng Hòa, Tân Bình, cê ô đê; miễn phí giao hàng và thu hộ. Nội thành thường giao trong một đến hai ngày làm việc; đơn cê ô đê sẽ được nhân viên gọi xác nhận trước khi giao nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, vậy em lên đơn giúp anh nha. Anh sẽ để ý điện thoại chờ bên giao gọi xác nhận.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận rồi anh. Cảm ơn anh đã đặt hàng bên em nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S003-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, chị đang tìm máy lọc không khí dùng trong nhà. Em tư vấn giúp chị loại nào phù hợp với gia đình được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được chị. Để em chọn máy phù hợp, phòng mình định đặt máy khoảng bao nhiêu mét vuông ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chị chưa đo chính xác, nhưng phòng khách chắc khoảng hai mươi mét vuông. Máy dùng cho diện tích đó thì loại nào phù hợp em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Phòng khách khoảng hai mươi mét vuông thì e pia ích phù hợp, lọc bụi mịn và có chế độ ngủ, giá bốn triệu tám trăm chín mươi nghìn đồng. Nếu tạo đơn trước hết ngày hai mươi hai tháng mười, máy được tặng kèm một màng lọc ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ, e pia ích hơi cao so với mức chị đang tính. Phòng khoảng hai mươi mét vuông thì mẫu mi ni hoặc e pia y có phù hợp không em, giá khoảng bao nhiêu vậy?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, e pia mi ni giá hai triệu một trăm chín mươi nghìn nhưng chỉ phù hợp phòng tối đa mười hai mét vuông, nên không đủ cho phòng chị. E pia y giá năm triệu hai trăm nghìn, phù hợp tới ba mươi mét vuông; tiết kiệm hơn thì Xiao mi sờ-mát bốn lai giá hai triệu chín trăm chín mươi nghìn, dùng được cho phòng tới bốn mươi ba mét vuông ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ, mi ni thì không đủ diện tích, còn mấy mẫu kia đều vượt mức chị tính. Có mẫu nào phù hợp phòng khoảng hai mươi mét vuông, giá không quá hai triệu bốn trăm năm mươi hai nghìn tám trăm đồng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, trong mức chị đưa ra thì hiện chưa có mẫu nào phù hợp phòng khoảng hai mươi mét vuông. E pia mi ni giá hai triệu một trăm chín mươi nghìn nhưng chỉ hợp phòng tối đa mười hai mét vuông; Xiao mi sờ-mát bốn lai phù hợp hơn, tối đa bốn mươi ba mét vuông, giá hai triệu chín trăm chín mươi nghìn. Chị có thể nâng ngân sách lên mức đó không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ, mức đó chị chưa tính nâng lên được. Để chị hỏi người nhà xem có cân đối thêm không rồi chị gọi lại em nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ được chị Lan, chị cứ trao đổi với người nhà trước nha. Khi cần tư vấn thêm, chị gọi lại shop, em hỗ trợ mình tiếp ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S003-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị trao đổi với người nhà rồi, nhà chị đồng ý cân đối thêm phần chênh lệch. Chị muốn lấy Xi ao mi sờ mát bốn lai, em kiểm tra giúp chị hiện còn hàng ở Nha Trang không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Lan, em chưa xác minh được tồn kho Xi ao mi sờ mát bốn lai ở Nha Trang trên cuộc gọi này. Em nối chị trực tiếp với nhân viên để kiểm tra hàng giúp chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S070-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị đang chờ cuộc gọi lại hôm qua mà chưa thấy ai gọi. Em kiểm tra giúp chị lịch gọi lại về máy lọc không khí, rồi báo chị biết với nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Lan, em xin lỗi vì chị chưa nhận được cuộc gọi. Lịch gọi lại hôm qua bên em chưa xác minh được; em chuyển chị qua nhân viên để kiểm tra giúp chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S070-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lại lần thứ ba rồi, hôm qua em nói chuyển kiểm tra lịch gọi lại mà đến giờ chị vẫn chưa được liên hệ. Nhờ em xử lý giúp chị trong hôm nay, đừng chuyển rồi để chị chờ tiếp nữa được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Lan, em xin lỗi vì chị đã phải gọi lại nhiều lần. Em không xem được lịch gọi hay tự xử lý việc liên hệ trong hôm nay ở đây, nên em nối chị trực tiếp với nhân viên để xử lý ngay trên cuộc gọi này, không hẹn chị chờ gọi lại ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S070-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị vẫn chưa nhận được cuộc gọi lại về lịch hẹn ngày hai mươi tháng mười. Hôm qua em nói sẽ nối chị trực tiếp với nhân viên để xử lý ngay trên cuộc gọi, việc đó đã được ghi nhận chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Lan, em xin lỗi, lịch hẹn ngày hai mươi tháng mười và việc nối hôm qua em chưa xác minh được đã ghi nhận chưa. Em nối chị trực tiếp với nhân viên ngay trên cuộc gọi này để kiểm tra, không hẹn chị chờ gọi lại ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S004-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh đang tìm máy lọc không khí cho gia đình. Em tư vấn giúp anh dòng nào phù hợp được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Anh cho em hỏi phòng mình định đặt máy rộng khoảng bao nhiêu mét vuông, với nhà có trẻ nhỏ hay thú cưng không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà anh khoảng hai mươi lăm mét vuông, nhà có bé nhỏ và không nuôi thú cưng. Em xem dòng nào phù hợp giúp anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Phòng hai mươi lăm mét vuông, nhà có bé thì e pia y hợp hơn anh nha: máy có khóa trẻ em và dùng được cho phòng tới ba mươi mét vuông. Giá niêm yết là năm triệu hai trăm nghìn đồng; hiện mua máy được tặng một màng lọc nếu tạo đơn đến hết ngày hai mươi hai tháng mười.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Máy này giao về Lê Chân, Hải Phòng có mất phí không em? Anh muốn thanh toán khi nhận hàng được chứ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, e pia y giá năm triệu hai trăm nghìn nên được miễn phí giao về Lê Chân. Anh thanh toán cê ô đê khi nhận được, phí thu hộ không đồng; đơn cê ô đê trên hai triệu sẽ được nhân viên gọi xác nhận trước khi giao nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ, vậy ổn anh. Cho anh hỏi màng lọc e pia y thường bao lâu phải thay, chi phí thay khoảng bao nhiêu em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, màng lọc e pia y có tuổi thọ khoảng tám đến mười hai tháng; thời điểm thay khuyến nghị là sáu đến mười hai tháng tùy môi trường. Màng thay thế giá sáu trăm chín mươi nghìn đồng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vâng, thông tin vậy anh nắm được rồi. Để anh trao đổi với gia đình rồi quyết định sau nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, anh cứ trao đổi với gia đình nha. Khi nào cần tư vấn thêm thì gọi lại em, em hỗ trợ mình.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S004-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh trao đổi với gia đình rồi, nhà anh thống nhất lấy e pia y. Khuyến mãi tặng màng lọc còn áp dụng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ còn anh Minh nha, khuyến mãi tặng một màng lọc khi mua e pia y áp dụng nếu mình tạo đơn đến hết ngày hai mươi hai tháng mười. Hôm nay vẫn còn trong thời hạn khuyến mãi ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vâng, vậy em lên đơn e pia y giúp anh nhé. Giao đến sáu mươi ba Tô Hiệu, Lê Chân, Hải Phòng, anh thanh toán khi nhận hàng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh Minh, em xác nhận tiếp nhận đơn một máy e pia y giá năm triệu hai trăm nghìn đồng, tặng kèm một màng lọc theo khuyến mãi áp dụng đến hết ngày hai mươi hai tháng mười. Giao đến địa chỉ anh vừa cung cấp, miễn phí vận chuyển, thanh toán cê ô đê không mất phí thu hộ; Hải Phòng dự kiến giao trong hai đến ba ngày làm việc, nhân viên sẽ gọi xác nhận trước khi giao ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vâng, anh nắm được rồi. Cảm ơn em, anh chờ nhân viên gọi xác nhận nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn anh Minh nha. Anh để ý điện thoại giúp em để nhân viên gọi xác nhận đơn trước khi giao ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S005-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, chị đang tìm máy lọc không khí dùng trong gia đình. Em tư vấn giúp chị mẫu nào phù hợp nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được chị. Phòng mình khoảng bao nhiêu mét vuông ạ? Em dựa diện tích để tư vấn máy phù hợp, khỏi chọn dư công suất.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà chị khoảng hai mươi lăm mét vuông, chị muốn dùng máy chủ yếu ở đó thôi em ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Phòng khách hai mươi lăm mét vuông thì e pia ích vừa mức, có lọc hê pa hát mười ba và chế độ ngủ; giá bốn triệu tám trăm chín mươi nghìn đồng. Hiện máy được tặng một màng lọc nếu tạo đơn chậm nhất ngày hai mươi hai tháng mười, chị thấy mẫu này hợp không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Mẫu này hơi vượt ngân sách của chị rồi. Bên em có mẫu nào lọc được phòng khoảng hai mươi lăm mét vuông mà giá tầm ba triệu ba không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ có chị, xiao mi sờ mát bốn lai phù hợp phòng hai mươi lăm mét vuông, dùng được tới bốn mươi ba mét vuông và điều khiển qua mi hóm. Giá niêm yết là hai triệu chín trăm chín mươi nghìn đồng, trong ngân sách chị dự tính ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Giá này thì vừa ngân sách chị. Cho chị hỏi máy được bảo hành bao lâu, với màng lọc thay định kỳ có dễ mua không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, xiao mi sờ mát bốn lai được bảo hành hai mươi bốn tháng. Màng lọc thay thế shop có bán, giá năm trăm chín mươi nghìn đồng; khuyến nghị thay sau sáu đến mười hai tháng tùy môi trường chị dùng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vâng, màng lọc có bán là yên tâm rồi. Nếu chị đặt giao về Nam Từ Liêm thì mất bao lâu, với chị chuyển khoản ngân hàng được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, giao đến Nam Từ Liêm thường mất một đến hai ngày làm việc; nếu đặt sau mười sáu giờ thì tính từ ngày kế tiếp. Chị chuyển khoản ngân hàng được ạ, đơn máy giá hai triệu chín trăm chín mươi nghìn đồng được miễn phí vận chuyển.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Nghe mẫu này khá hợp nhu cầu với ngân sách của chị. Chị hỏi người nhà thêm đã nhé, bên em có giữ giá này đến mai được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, xiao mi sờ mát bốn lai hiện có giá niêm yết hai triệu chín trăm chín mươi nghìn đồng; việc giữ giá tới ngày mai bên em chưa xác minh được. Em chuyển chị gặp nhân viên để kiểm tra chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S005-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, chị hỏi người nhà rồi, mọi người đồng ý mua Xi-a-mi sờ-mát bốn lai. Giá hai triệu chín trăm chín mươi nghìn đồng và hàng vẫn còn chứ em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hương, Xi-a-mi sờ-mát bốn lai giá hai triệu chín trăm chín mươi nghìn đồng, hiện shop còn hàng nha chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vâng, vậy chị chốt Xi-a-mi sờ-mát bốn lai nhé. Em lên đơn giao về số mười lăm Lê Đức Thọ, Nam Từ Liêm, Hà Nội, thanh toán chuyển khoản giúp chị nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ chị, em xác nhận lại: một máy Xi-a-mi sờ-mát bốn lai giá hai triệu chín trăm chín mươi nghìn đồng, giao về số mười lăm Lê Đức Thọ, Nam Từ Liêm; đơn này được miễn phí vận chuyển. Dự kiến giao trong một đến hai ngày làm việc, nếu tạo đơn sau mười sáu giờ thì tính từ ngày kế tiếp. Em chuyển chị gặp nhân viên để hỗ trợ hoàn tất đơn và hướng dẫn chuyển khoản nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S080-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, chị hỏi máy lọc e pia ích. Địa chỉ hiện tại của chị là số mười lăm Lê Đức Thọ, Nam Từ Liêm, Hà Nội, nhưng chị đang cân nhắc gửi cho người nhà ở thành phố Hồ Chí Minh. Mã en a em gạch nối ét hát i pê không áp dụng thế nào em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, chương trình bên em ghi mã en a em gạch nối ét hát i pê số không, miễn phí vận chuyển hàng gia dụng nếu địa chỉ giao thuộc miền Nam; tính theo địa chỉ nhận hàng chứ không phải địa chỉ hiện tại của chị. Giao cho người nhà ở thành phố Hồ Chí Minh thì đủ điều kiện, nếu tạo đơn từ nay đến hết ngày năm tháng mười một; mã này không giảm giá máy ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "À, tức là giao về Hà Nội thì không áp dụng, còn nếu chị chốt giao cho người nhà ở thành phố Hồ Chí Minh thì được miễn phí vận chuyển, đúng không em? Chị chưa quyết địa chỉ cụ thể bên đó.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng chị: giao về Hà Nội thì không áp dụng; giao đến thành phố Hồ Chí Minh thì được miễn phí vận chuyển hàng gia dụng nếu tạo đơn từ nay đến hết ngày năm tháng mười một. Khi chị chốt địa chỉ nhận cụ thể bên đó, em xác nhận lại điều kiện theo địa chỉ nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vâng, chị hiểu rồi. Chị chưa chốt địa chỉ bên đó, để chị hỏi người nhà trước; chốt xong chị gọi lại nhờ em kiểm tra mã theo địa chỉ cụ thể nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, chị hỏi người nhà rồi chốt địa chỉ nhận cụ thể nha. Khi chị gọi lại, em kiểm tra điều kiện miễn phí vận chuyển theo địa chỉ giúp chị. Em cảm ơn chị.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S080-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, chị xác nhận lại địa chỉ giao là số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Với địa chỉ này, mã Nam Ship không có miễn phí vận chuyển cho e pia ích không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ có chị, giao e pia ích tới địa chỉ Bình Thạnh thì được miễn phí vận chuyển theo mã Nam Ship, vì áp dụng cho hàng gia dụng giao ở miền Nam. Chương trình áp dụng khi tạo đơn từ nay đến hết ngày năm tháng mười một ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vâng, chị xác nhận giao e pia ích tới số hai mươi lăm Nguyễn Xí, Bình Thạnh, Thành phố Hồ Chí Minh nhé. Chị mới xác nhận địa chỉ thôi, chưa nhờ lên đơn đâu em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ em ghi nhận địa chỉ giao số hai mươi lăm Nguyễn Xí, Bình Thạnh. E pia ích được miễn phí vận chuyển theo mã Nam Ship nếu tạo đơn đến hết ngày năm tháng mười một; em chưa lên đơn theo ý chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S006-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo, anh đang tìm máy lọc không khí cho gia đình. Bên em có mẫu siao mi sờ mát bốn prô với bốn lai, tư vấn giúp anh mẫu nào hợp hơn nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Siao mi sờ mát bốn lai giá hai triệu chín trăm chín mươi nghìn, phù hợp phòng tối đa bốn mươi ba mét vuông; bản prô phù hợp phòng tối đa sáu mươi mét vuông nhưng hiện đang hết hàng. Phòng nhà anh khoảng bao nhiêu mét vuông để em tư vấn sát hơn?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà anh khoảng ba mươi mét vuông. Bản lai dùng ổn cho diện tích đó chứ em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, theo diện tích công bố thì bản lai dùng được cho phòng ba mươi mét vuông, máy hỗ trợ tối đa bốn mươi ba mét vuông. Nhưng nếu trần cao khoảng hai phẩy bảy mét thì mức xê a đê a rờ khuyến nghị là khoảng bốn trăm lẻ năm, còn máy đạt ba trăm sáu mươi; trần phòng anh cao khoảng bao nhiêu ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Trần nhà anh khoảng hai mét bảy. Vậy phòng ba mươi mét vuông dùng bản lai có ổn không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, lai phủ được diện tích theo công bố, nhưng với phòng ba mươi mét vuông, trần cao hai phẩy bảy mét thì xê a đê a rờ khuyến nghị khoảng bốn trăm lẻ năm; máy đạt ba trăm sáu mươi nên chưa đạt mức đó. Nếu anh muốn sát khuyến nghị hơn, e pia prô có xê a đê a rờ bốn trăm năm mươi, giá bảy triệu chín trăm chín mươi nghìn đồng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "E pia prô thì vượt ngân sách anh rồi. Bên em còn mẫu nào xê a đê a rờ phù hợp phòng này, giá khoảng sáu triệu không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Có siao mi sờ mát bốn prô giá năm triệu bốn trăm chín mươi nghìn, xê a đê a rờ năm trăm, nhưng hiện hết hàng. Còn sam sung a ích bốn mươi giá sáu triệu bốn trăm chín mươi nghìn, xê a đê a rờ bốn trăm, thấp hơn mức khuyến nghị cho phòng anh một chút; anh ưu tiên máy đang có hàng hay chờ siao mi ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Anh nghiêng về siao mi bốn prô hơn, vì giá vừa ngân sách. Để anh hỏi vợ đã; bên em có biết dự kiến khi nào hàng về không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, siao mi bốn prô hiện hết hàng, bên em chưa xác nhận được ngày dự kiến về. Em có thể ghi nhận để báo anh khi máy có hàng lại, anh muốn vậy không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ, em ghi nhận giúp anh, khi nào siao mi bốn prô có hàng thì báo anh nhé. Anh hỏi vợ rồi quyết định sau.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận yêu cầu báo anh khi siao mi sờ mát bốn prô có hàng lại nha. Khi đó anh trao đổi với gia đình rồi quyết định sau cũng được ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S006-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh gọi lại hỏi Xiao mi sờ mát bốn prô. Máy có hàng lại chưa, với hiện có khuyến mãi gì không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Nam, Xiao mi sờ mát bốn prô hiện vẫn hết hàng. Máy đang có khuyến mãi tặng một màng lọc, áp dụng từ ngày mười tháng mười đến hết ngày mười bốn tháng mười một, nhưng chỉ khi máy có hàng để mua ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Thế nếu máy về sau ngày mười bốn tháng mười một thì không còn được tặng màng lọc nữa đúng không em? Anh đã nhờ báo khi có hàng rồi.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng anh, khuyến mãi chỉ áp dụng cho đơn tạo đến hết ngày mười bốn tháng mười một; nếu máy về sau ngày đó thì đơn tạo sau thời hạn sẽ không còn quà. Em đã ghi nhận báo anh khi có hàng, hiện máy vẫn hết hàng ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, anh hiểu rồi. Em cứ báo anh khi máy về nhé, anh trao đổi thêm với vợ rồi tính. Nếu còn trong thời gian tặng màng lọc thì tốt quá.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận anh vẫn muốn được báo khi Xiao mi sờ mát bốn prô có hàng lại. Em cảm ơn anh, khi nào cần anh cứ gọi em nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S007-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ em đang tìm máy lọc không khí dùng trong gia đình, có xem qua máy sam sung với mấy mẫu e pia bên mình. Chị tư vấn giúp em nên chọn mẫu nào phù hợp được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được em. Phòng mình định dùng khoảng bao nhiêu mét vuông, và em ưu tiên mức giá hay tính năng như khóa trẻ em, khử mùi hơn ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà em khoảng hai mươi mét vuông, nhưng em chưa đo chính xác. Em ưu tiên lọc bụi, khử mùi với giá vừa phải, chị gợi ý mẫu phù hợp giúp em nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ phòng khách khoảng hai mươi mét vuông thì e pia y hợp hơn, em nha: lọc bụi bằng hê-pa hát một ba, có than hoạt tính khử mùi và dùng được phòng tới ba mươi mét vuông. Giá niêm yết là năm triệu hai trăm nghìn đồng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ mẫu này nghe cũng khá phù hợp với nhu cầu nhà em. Nếu giao về Tân Bình thì có tính phí vận chuyển không chị?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, e pia y giao về Tân Bình được miễn phí vận chuyển theo chương trình gia dụng khu vực miền Nam, đang áp dụng tới hết ngày năm tháng mười một chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ, miễn phí giao hàng vậy cũng tiện. Nếu em chọn mẫu này thì bên mình có nhận thanh toán chuyển khoản ngân hàng không chị?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ có em nha, bên chị nhận chuyển khoản ngân hàng. Đơn chuyển khoản được ưu tiên xử lý và giao trước đơn cê ô đê cùng khu vực.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ, vậy được rồi chị. Cho em hỏi thêm bộ lọc e pia y thường bao lâu cần thay, với chi phí thay khoảng bao nhiêu để em tính lâu dài ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, tài liệu kỹ thuật ghi màng e pia y có tuổi thọ khoảng tám đến mười hai tháng; khuyến nghị thay màng hê pa là sáu đến mười hai tháng tùy môi trường. Màng thay giá sáu trăm chín mươi nghìn đồng; mua máy đến hết ngày hai mươi hai tháng mười được tặng một màng lọc nha em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Dạ, thông tin vậy em nắm được rồi. Để em hỏi người nhà thêm rồi quyết định, có gì em gọi lại chị sau nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ được em, chị cảm ơn em đã gọi. Khi nào mình quyết định xong thì cứ gọi lại bên chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S007-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ chị, em đã bàn với người nhà rồi, nhà em đồng ý chọn Sam sung a ích bốn mươi. Chị kiểm tra giúp em giá với tình trạng còn hàng hiện tại nha; giao về Tân Bình vẫn miễn phí thì em chuyển khoản đặt luôn ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Thảo, Sam sung a ích bốn mươi giá sáu triệu bốn trăm chín mươi nghìn đồng, hiện còn bốn mươi máy. Giao về số bảy mươi mốt đường Cộng Hòa, Tân Bình đang được miễn phí đến hết ngày năm tháng mười một; chị chốt một máy, chuyển khoản theo giá này nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ đúng rồi chị, em chốt một máy Sam sung a ích bốn mươi giá sáu triệu bốn trăm chín mươi nghìn, giao miễn phí về địa chỉ đó. Chị gửi thông tin tài khoản để em chuyển khoản nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ chị, thông tin tài khoản nhận chuyển khoản bên em hiện chưa xác minh được trong cuộc gọi này; em chuyển chị qua nhân viên hỗ trợ để cung cấp đúng thông tin nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S008-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh gọi lại hỏi máy a rô chín lõi mình trao đổi hôm trước. Giá đã gồm lắp đặt chưa, hiện còn hàng và có khuyến mãi gì không em? Anh còn muốn hỏi người nhà rồi mới quyết.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Long, máy a rô Ka rô phi chín lõi giá năm triệu chín trăm chín mươi nghìn, hiện còn năm máy và chưa có khuyến mãi áp dụng. Phần lắp đặt shop chưa xác minh được; anh muốn em chuyển nhân viên kiểm tra giúp không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, em chuyển nhân viên kiểm tra giúp anh phần lắp đặt nha. Anh vẫn hỏi người nhà rồi mới quyết sau.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em chuyển anh gặp nhân viên để kiểm tra và xác nhận phần lắp đặt máy a rô Ka rô phi chín lõi nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S008-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ anh gọi lại đây, đã hỏi người nhà rồi, nhà anh nghiêng về máy lọc nước Keng-gu-ru r ô mười lõi. Em xác nhận giúp anh giá hiện tại với phần lắp đặt nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Long, máy lọc nước Keng-gu-ru r ô mười lõi hiện giá sáu triệu tám trăm chín mươi nghìn đồng. Phần lắp đặt shop chưa xác minh được, em chuyển anh gặp nhân viên kiểm tra giúp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S009-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, chị Ngọc đây. Hôm trước chị nhờ kiểm tra giá lõi với chu kỳ thay của máy u ép sân hao, có thông tin cụ thể chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Ngọc, thông tin sóp có là bộ lõi một đến ba cho máy rô giá ba trăm chín mươi nghìn đồng, chu kỳ thay khoảng sáu đến chín tháng; nhưng em chưa xác minh được bộ này có dùng cho máy u ép sân hao không. Em chuyển chị qua nhân viên để kiểm tra chính xác lõi tương thích và chi phí máy u ép nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S010-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo, anh gọi lại vụ máy lọc nước. Địa chỉ bốn mươi bốn Nguyễn Văn Cừ, Ninh Kiều có bị tính phụ thu ba mươi nghìn không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Đức, em chưa xác minh được địa chỉ bốn mươi bốn Nguyễn Văn Cừ thuộc nội thành hay ngoài nội thành nên chưa chốt được phụ thu ba mươi nghìn. Em chuyển anh qua tư vấn viên kiểm tra chính xác nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S011-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ em đang cân nhắc quạt Pa na so nic ép bốn không chín với Sen cô ti ét một sáu. Chị báo giúp giá hiện tại, khuyến mãi và tổng phí giao tới Bình Thạnh được không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, Pa na so nic ép bốn không chín giá hai triệu bốn trăm năm mươi ngàn, Sen cô ti ét một sáu giá năm trăm chín mươi ngàn; hiện chưa có khuyến mãi giảm giá riêng cho hai mẫu này. Giao tới Bình Thạnh được miễn phí theo chương trình gia dụng miền Nam, áp dụng tới ngày năm tháng mười một, nên tổng lần lượt là hai triệu bốn trăm năm mươi ngàn và năm trăm chín mươi ngàn ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Pa na so nic đang cao hơn ngân sách của chị một chút. Hai mẫu này độ êm với thời hạn bảo hành khác nhau sao em, để chị cân nhắc phần chênh lệch giá?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, Pa na so nic có độ ồn hai mươi hai đề-xi-ben ở mức gió thấp nhất; thông số độ ồn của Sen cô bên em chưa có xác nhận nên chưa so chính xác được. Cả hai đều bảo hành mười hai tháng; Pa na so nic cao hơn một triệu tám trăm sáu mươi ngàn ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy em kiểm tra giúp chị độ ồn của Sen cô được không? Chị ưu tiên quạt chạy êm, mà giá hai mẫu chênh khá nhiều nên cần thông tin đó để so cho đúng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, độ ồn của Sen cô ti ét mười sáu bên em chưa xác nhận được. Em chuyển chị qua nhân viên hỗ trợ để kiểm tra thông tin này nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S011-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị gọi lại để chốt lựa chọn quạt. Bên em xác nhận được độ ồn của Sen cô chưa, với pa na so nic ép bốn không chín có ưu đãi nào thêm để tổng tiền gần ngân sách chị không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Mai, em xin lỗi vì độ ồn Sen cô tê ét mười sáu vẫn chưa được bên em xác nhận. Pa na so nic ép bốn không chín giá hai triệu bốn trăm năm mươi ngàn, chưa có ưu đãi giảm giá; giao miền Nam đang miễn phí tới ngày năm tháng mười một. Em chuyển chị trực tiếp qua nhân viên để hỗ trợ xác minh độ ồn Sen cô nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S012-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, tôi đang xem quạt Sen cô với Pa na so nic. Anh báo giúp giá hiện tại và tổng tiền giao về Cầu Giấy, thanh toán cê ô đê nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, nếu mua riêng thì quạt Sen cô năm trăm chín mươi nghìn, cộng phí giao hai mươi lăm nghìn là sáu trăm mười lăm nghìn đồng; Pa na so nic hai triệu bốn trăm năm mươi nghìn, miễn phí giao nên tổng vẫn hai triệu bốn trăm năm mươi nghìn đồng. Nếu lấy cả hai chung một đơn thì tổng ba triệu không trăm bốn mươi nghìn đồng, miễn phí giao; cê ô đê không mất phí thu hộ nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Riêng Sen cô tổng sáu trăm mười lăm nghìn, hơi vượt ngân sách của tôi. Mẫu này có khuyến mãi hay quà tặng gì không, bảo hành bao lâu?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh Khoa, quạt Sen cô Tê Ét mười sáu hiện em chưa thấy chương trình khuyến mãi hay quà tặng áp dụng. Mẫu này bảo hành mười hai tháng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Bảo hành một năm thì ổn, nhưng tổng vẫn vượt ngân sách của tôi. Bên mình có thể hỗ trợ giá hoặc phí giao để tổng xuống gần năm trăm sáu mươi nghìn không anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, quạt Sen cô hiện chưa có khuyến mãi; giá vẫn là năm trăm chín mươi nghìn, phí giao hai mươi lăm nghìn. Em chưa thể tự giảm thêm giá hay phí giao, anh muốn em chuyển qua nhân viên hỗ trợ không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vâng, anh chuyển giúp tôi sang nhân viên hỗ trợ nhé. Tôi muốn hỏi có thể hỗ trợ phí giao để tổng gần năm trăm sáu mươi nghìn không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em chuyển cuộc gọi của anh sang nhân viên hỗ trợ để trao đổi mức hỗ trợ phí giao quạt Sen cô nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S012-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, tôi được chuyển sang hỏi về quạt Sen cô tê ét mười sáu. Bên mình có hỗ trợ phí giao để tổng tiền về gần năm trăm sáu mươi nghìn không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, quạt Sen cô tê ét mười sáu giá năm trăm chín mươi nghìn, phí giao nội thành Hà Nội hai mươi lăm nghìn, tổng là sáu trăm mười lăm nghìn. Em chưa xác nhận được mức hỗ trợ phí giao để tổng gần năm trăm sáu mươi nghìn; em chuyển anh qua nhân viên phụ trách xem xét nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S055-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị hỏi máy lọc không khí e pia ích với chương trình tặng màng lọc hôm nay còn áp dụng không? Chị đang bàn với chồng xem nhà có cần không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ còn chị, chương trình mua e pia ích hoặc e pia y được tặng một màng lọc vẫn áp dụng hôm nay và đến hết ngày hai mươi hai tháng mười. Quà còn hàng theo thông tin shop hiện có ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, vậy chị hỏi thêm giá hiện tại của e pia ích là bao nhiêu, quà màng lọc được tặng kèm không tính thêm tiền đúng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, e pia ích giá bốn triệu tám trăm chín mươi nghìn đồng. Mua máy hôm nay được tặng kèm một màng lọc, không tính thêm tiền; chương trình áp dụng đến hết ngày hai mươi hai tháng mười chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ chị nắm rồi, chị bàn thêm với chồng xem nhà có cần không. Máy e pia ích được bảo hành bao lâu em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, máy lọc không khí e pia ích được bảo hành hai mươi bốn tháng chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Dạ, bảo hành hai mươi bốn tháng là cho máy thôi hay màng lọc cũng được bảo hành vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, hai mươi bốn tháng là bảo hành máy e pia ích chị nha. Màng lọc là vật tư hao mòn tự nhiên nên không thuộc diện bảo hành ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ chị hiểu rồi, màng lọc không được bảo hành. Vậy sau này thay màng lọc thì giá bao nhiêu em, chị hỏi chồng luôn cho dễ tính nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, màng lọc thay thế dùng cho e pia ích hiện giá sáu trăm chín mươi nghìn đồng chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Dạ, giá thay màng lọc chị cũng cần tính thêm nữa. Thường dùng bao lâu thì phải thay một lần em, để chị hỏi chồng cho dễ cân nhắc?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, màng lọc e pia ích có tuổi thọ khoảng tám đến mười hai tháng; chính sách cũng khuyến nghị thay màng hê pa sau sáu đến mười hai tháng tùy môi trường sử dụng chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Dạ chị nắm rồi. Để chị hỏi chồng thêm về thời gian thay màng với nhu cầu nhà mình, rồi chị gọi lại em sau nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ vâng chị Trang, chị bàn với anh rồi khi nào cần cứ gọi lại shop nha. Em cảm ơn chị ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S055-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị gọi lại hỏi quà màng lọc của e pia ích với. Hôm nay hai mươi ba rồi, chương trình hết hạn chưa, hay shop còn giữ quà được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Trang, quà tặng màng lọc áp dụng đến hết ngày hai mươi hai tháng mười nên hôm nay đã hết hạn rồi chị nha; shop không giữ quà cho đơn tạo mới được ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ chị hiểu rồi em, hôm qua chị chưa kịp quyết nên quà hết hạn mất rồi. Để chị bàn thêm với chồng xem có lấy máy không, khi nào quyết chị gọi lại nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ vâng chị Trang, chị cứ bàn thêm với anh rồi khi nào quyết định thì gọi lại shop nha. Em cảm ơn chị ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S014-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh đang so nồi phi líp sáu phẩy hai lít với siao mi bốn phẩy năm lít. Giá hiện tại từng mẫu bao nhiêu, có khuyến mãi gì không, giao Sơn Trà trả tiền khi nhận thì tổng phí thế nào?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, phi líp sáu phẩy hai lít giá ba triệu chín trăm chín mươi nghìn đồng; siao mi bốn phẩy năm lít giá một triệu năm trăm chín mươi nghìn đồng. Hiện sóp chưa ghi nhận khuyến mãi riêng cho hai mẫu này. Nếu giao nội thành Sơn Trà, phi líp được miễn phí síp nên tổng là ba triệu chín trăm chín mươi nghìn; siao mi phí síp hai mươi lăm nghìn nên tổng là một triệu sáu trăm mười lăm nghìn. Cả hai đơn đều miễn phí thu hộ khi trả tiền lúc nhận.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy phi líp tổng ba triệu chín trăm chín mươi nghìn, cao hơn ngân sách anh gần hai trăm nghìn. Sóp có hỗ trợ giá thêm không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, hiện nồi phi líp chưa có khuyến mãi giảm giá thêm, nên giá vẫn là ba triệu chín trăm chín mươi nghìn, bảo hành mười hai tháng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Phi líp có tặng kèm phụ kiện gì không anh? Nếu không thì anh nghiêng siao mi hơn, vì tổng tiền thấp hơn khá nhiều.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, hiện sóp chưa ghi nhận phụ kiện tặng kèm cho nồi phi líp anh nha. Nếu ưu tiên tổng tiền thấp hơn thì siao mi giao Sơn Trà là một triệu sáu trăm mười lăm nghìn, gồm phí síp.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Siao mi bảo hành mấy tháng vậy em? Giá thấp hơn nhiều, anh muốn so luôn phần bảo hành trước khi chọn.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ nồi siao mi bốn phẩy năm lít bảo hành mười hai tháng anh nha, cùng thời hạn bảo hành với mẫu phi líp.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Nếu nấu bữa thường cho hai đến ba người, siao mi bốn phẩy năm lít có đủ không em? Anh muốn tránh mua rẻ rồi lại thiếu dung tích.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ đủ anh nha. Theo tư vấn của sóp, nồi dung tích bốn lít phù hợp cho hai đến ba người; siao mi bốn phẩy năm lít dùng thoải mái hơn một chút anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vậy siao mi có vẻ hợp nhu cầu hơn. Bảo hành mười hai tháng là bảo hành chính hãng hay bảo hành của sóp vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, thời hạn bảo hành là mười hai tháng, nhưng bên em chưa xác minh được là bảo hành chính hãng hay của sóp. Em chuyển anh qua nhân viên để xác nhận nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S014-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo, anh Huy đây. Hôm trước em nói chuyển nhân viên xác nhận bảo hành siao mi là chính hãng hay của shop. Có thông tin chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Huy, em chưa xác minh được bảo hành nồi siao mi là của hãng hay của shop. Em chuyển anh qua nhân viên để kiểm tra và xác nhận nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S015-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lần thứ ba rồi. Nhu cầu nồi chiên cho số người trong nhà với ngân sách chị đã nói ở hai lần trước, em xem lại giúp chị mẫu nào phù hợp, đừng bắt chị khai lại từ đầu.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị Vy, em không xem được nội dung hai cuộc gọi trước nên chưa xác minh được số người trong nhà và ngân sách. Em xin chuyển chị qua nhân viên hỗ trợ trực tiếp để xử lý tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S015-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lại vụ chọn nồi chiên cho gia đình. Lần trước em nói không xem được nội dung hai cuộc gọi cũ, giờ em giúp chị xử lý tiếp được không, đừng bắt chị khai lại từ đầu nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được chị Vy, em xin lỗi vì chưa xác minh được số người trong nhà và ngân sách chị đã trao đổi trước đó. Để chị khỏi phải nói lại từ đầu, em chuyển chị qua nhân viên hỗ trợ trực tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S016-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại hỏi tình trạng đổi đôi run lai. Bên kho đã nhận và kiểm tra đôi cũ chưa, dự kiến khi nào gửi đôi sai bốn mươi hai màu đen cho anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Anh ơi, hiện shop chưa xác minh được kho đã nhận và kiểm tra đôi cũ chưa; thời gian gửi đôi sai bốn mươi hai màu đen cũng chưa có thông tin xác nhận. Anh đã được đơn vị vận chuyển đến lấy giày chưa ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chưa em ạ, bên vận chuyển chưa đến lấy và cũng chưa liên hệ với anh. Em kiểm tra giúp anh lịch lấy đôi cũ được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Em chưa xác minh được lịch lấy riêng của bên vận chuyển. Theo chính sách, thời gian lấy là một đến hai ngày làm việc từ lúc tiếp nhận ngày mười sáu; Chủ nhật không tính, nên hạn dự kiến là hết thứ Hai, ngày mười chín tháng mười ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy anh chờ đến hết thứ Hai. Nếu vẫn chưa có ai đến lấy thì anh gọi lại hot lai để xử lý tiếp, đúng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng anh. Nếu đến hết thứ Hai, ngày mười chín tháng mười, bên vận chuyển vẫn chưa đến lấy, anh gọi lại hot lai để bên em tiếp nhận và kiểm tra hướng xử lý tiếp nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vâng, anh sẽ chờ hết thứ Hai; nếu chưa được lấy thì anh gọi lại hot lai để nhờ kiểm tra tiếp.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận rồi ạ. Chúc anh một ngày tốt lành.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S061-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại về yêu cầu đổi đôi run lai sang sai bốn mươi hai màu đen. Lần trước shop chưa có lịch lấy đôi cũ; giờ đã xác nhận được lịch cụ thể chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Anh Phúc ơi, em xin lỗi, hiện shop chưa xác nhận được lịch lấy cụ thể cho đôi run lai một. Em chuyển anh sang nhân viên phụ trách để hỗ trợ kiểm tra tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S061-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại hỏi rõ: yêu cầu đổi đã được tiếp nhận ngày mười sáu tháng mười, trong hạn bảy ngày, nhưng bên vận chuyển chưa lấy đôi cũ. Miễn phí đổi lần đầu có giữ hiệu lực yêu cầu này không, hay không đồng nghĩa được gia hạn thời hạn đổi?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Anh Phúc ơi, miễn phí đổi lần đầu chỉ áp dụng cho phí vận chuyển hai chiều, không tự động đồng nghĩa được gia hạn thời hạn đổi. Yêu cầu của anh đã được tiếp nhận trong hạn, nhưng shop chưa xác minh được yêu cầu còn hiệu lực thế nào khi bên vận chuyển chậm lấy; em chuyển anh sang nhân viên phụ trách kiểm tra tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S017-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi về đơn ét ar xê gạch ngang ô đê gạch ngang xê không một bảy gạch ngang không một, đôi run lai nhận ngày mười hai tháng mười bị chật. Em tra giúp chị còn trong hạn đổi sai không nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ còn hạn chị nha; đơn nhận ngày mười hai tháng mười, hôm nay mới ngày mười lăm. Nếu giày còn nguyên tem, hộp và chưa qua sử dụng thì lần đổi sai đầu tiên được miễn phí, shop chịu phí vận chuyển hai chiều. Chị muốn đổi lên sai nào ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chị muốn đổi lên lớn hơn một sai. Em xem giúp sai chị đặt trên đơn rồi báo sai kế tiếp còn hàng không nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em tra được đơn là giày run lai hai prô, nhưng chưa xác minh được sai và màu chị đặt nên chưa báo chính xác sai kế tiếp còn hàng được. Em chuyển chị qua nhân viên kiểm tra chi tiết đơn giúp chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S017-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em kiểm tra tiếp giúp chị đơn giày run lai hai prô hôm trước nha. Chị muốn biết sai trên đơn và sai lớn hơn một cỡ còn hàng màu đó không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hạnh, em chưa xác minh được sai và màu trên đơn để đối chiếu chính xác sai kế tiếp. Em chuyển chị qua nhân viên kiểm tra chi tiết đơn và tồn kho đúng màu nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S062-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị hỏi tiếp đơn ét-ờ-rờ-xê, ô-đê, cô không một bảy, không một nha. Đôi run lai hai prô nhận ngày mười hai tháng mười, giờ chị muốn đổi màu; hôm nay hai mươi bảy rồi, còn đổi được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hạnh, chính sách đổi màu áp dụng trong vòng bảy ngày từ ngày nhận. Chị nhận ngày mười hai tháng mười, nay hai mươi bảy tháng mười nên đã quá hạn đổi màu rồi ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy là quá hạn đổi màu rồi hả em. Có cách nào hỗ trợ đổi ngoại lệ hoặc đổi có tính phí không, chị muốn cân nhắc thêm.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, chính sách hiện tại không có phương án đổi màu có tính phí sau hạn; trường hợp ngoại lệ thì em chưa xác minh được. Em chuyển chị qua nhân viên để xem có thể hỗ trợ riêng được không nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S062-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lại vụ đổi màu đôi run lai hai prô trong đơn ét ờ rờ xê, ô đê, cô không một bảy không một nha. Hôm trước em nói chuyển nhân viên kiểm tra ngoại lệ, em xem giúp chị có kết quả hay ghi nhận yêu cầu gì chưa?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hạnh, em xin lỗi, hiện shop chưa xác minh được kết quả hay ghi nhận yêu cầu ngoại lệ cho đôi run lai hai prô. Em chuyển chị qua nhân viên kiểm tra trực tiếp tình trạng yêu cầu đổi màu nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S018-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em mới nhận đôi sờ ni kờ ơ bần cla síc, mang hơi chật. Mã đơn ét rờ xê gạch ô dê gạch xê không một tám gạch không một, anh tra giúp em rồi cho em đổi sai được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Em tra được đơn sờ ni kờ ơ bần cla síc, anh nhận ngày mười lăm tháng mười nên hiện vẫn trong hạn đổi bảy ngày. Lần đổi sai đầu tiên được miễn phí nếu giày chưa qua sử dụng, còn tem nhãn và hộp; anh muốn đổi sang sai nào ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh muốn đổi lên một sai lớn hơn. Em kiểm tra giúp anh sai kế tiếp còn hàng không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Anh cho em xin sai với màu đôi anh đang nhận, em mới kiểm tra chính xác sai kế tiếp còn hàng không ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Đôi anh đang mang sai bốn mươi mốt, màu đen. Em kiểm tra giúp anh sai bốn mươi hai nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, sai bốn mươi hai màu đen em chưa xác minh được tồn kho thực tế. Em chuyển anh qua nhân viên kiểm tra và hỗ trợ đổi sai nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S018-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, bữa trước em chuyển anh qua nhân viên kiểm tra sai bốn mươi hai màu đen của đôi Ơ-bần Cla-sịch. Có kết quả chưa, hướng dẫn anh đổi luôn nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Quân, sai bốn mươi hai màu đen của Ơ-bần Cla-sịch hiện còn hai đôi. Đơn anh nhận ngày mười lăm tháng mười vẫn trong hạn đổi; lần đổi đầu miễn phí hai chiều nếu giày chưa qua sử dụng, còn tem nhãn và hộp. Giày của anh còn đủ điều kiện đó không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, giày anh chưa mang ra ngoài, tem nhãn với hộp còn đủ. Em hướng dẫn anh làm thủ tục đổi nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận yêu cầu đổi đôi Ơ-bần Cla-sịch từ sai bốn mươi mốt sang bốn mươi hai, màu đen. Đây là lần đổi đầu nên miễn phí vận chuyển hai chiều; bên em sẽ gửi đơn vị vận chuyển tới lấy giày trong một đến hai ngày làm việc.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Anh cần tự đóng gói sẵn đôi giày trước khi bên vận chuyển tới lấy không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, yêu cầu đóng gói của bên vận chuyển em chưa xác minh được. Em chuyển anh qua nhân viên để được hướng dẫn chuẩn bị giày trước khi lấy nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S018-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, anh gọi lại vụ đổi đôi Ơ-bần Cla-sịch. Nhân viên hướng dẫn cách đóng gói trước khi tới lấy chưa? Anh cần chuẩn bị sao?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Quân, em chưa xác minh được nhân viên đã hướng dẫn cách đóng gói. Em chuyển anh qua nhân viên để hướng dẫn chuẩn bị đôi giày trước khi lấy nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S063-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại vụ đôi Ơ-bần Cla-sic. Anh nhận ngày mười lăm, giờ mang ngoài đường rồi, đế có dấu sử dụng; nay hai mươi bảy, còn đổi được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Quân, em tiếc là đôi giày không đổi được nữa anh nha: đơn nhận ngày mười lăm, nay đã quá hạn đổi bảy ngày; giày đã mang ngoài đường và đế có dấu sử dụng cũng không còn đủ điều kiện đổi.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Hôm hai mươi anh báo giày chưa mang ngoài, em đã ghi nhận yêu cầu đổi. Sau đó anh có mang ra ngoài rồi; yêu cầu cũ còn được xử lý không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, hôm hai mươi bên em ghi nhận yêu cầu theo thông tin giày chưa mang và lúc đó còn trong hạn, nhưng ghi nhận chưa có nghĩa là đổi đã hoàn tất. Nay giày đã có dấu sử dụng và đã quá bảy ngày từ lúc nhận, nên em chưa thể xác nhận tiếp tục đổi; em chuyển anh qua nhân viên rà soát yêu cầu cũ nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S063-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em, đôi giày anh đã nói là mang ngoài đường rồi, đế có dấu sử dụng. Nếu anh nói chưa sử dụng thì bên em có cho đổi tiếp không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ không nên khai chưa sử dụng khi giày đã mang ngoài và đế có dấu mòn; em không thể xác nhận đổi dựa trên thông tin sai. Yêu cầu anh đã gửi hôm hai mươi cần nhân viên rà soát, em chuyển anh qua nhân viên ngay nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S019-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi về đơn mã ét a rờ xê, ô đê, xê không một chín, không một, đôi hai prô nhận ngày mười sáu tháng mười. Đi hơi chật, em tra giúp chị còn đổi sai được không, sai lớn hơn có hàng và phí đổi thế nào?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Chị nhận giày ngày mười sáu tháng mười, hiện vẫn trong thời hạn bảy ngày; lần đổi sai đầu tiên miễn phí cả hai chiều nếu giày còn nguyên tem, hộp và chưa qua sử dụng. Tồn sai lớn hơn chưa được shop xác minh, em chuyển chị qua nhân viên kiểm tra sai, màu và tiếp nhận đổi nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S064-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị xem bản chính sách cũ ghi đổi trong mười bốn ngày, mà hôm trước bên mình báo đơn chị chỉ được bảy ngày. Chính sách nào áp dụng cho đơn chị nhận ngày mười sáu tháng mười vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, đơn hai-k prô của chị tạo ngày mười bốn tháng mười, sau ngày một tháng mười nên áp dụng chính sách mới: đổi trả trong vòng bảy ngày kể từ ngày nhận hàng. Chính sách cũ mười bốn ngày chỉ áp dụng cho đơn tạo trước ngày một tháng mười ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, vậy chị hiểu đơn tạo ngày mười bốn tháng mười nên áp dụng hạn bảy ngày. Nhưng ngày mười chín chị đã gọi hỏi đổi sai khi còn hạn, bên mình nói chuyển nhân viên kiểm tra; cuộc gọi đó có được tính là chị yêu cầu đổi đúng hạn không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, cuộc gọi ngày mười chín tháng mười của chị là trong hạn bảy ngày, nhưng em chưa xác minh được lúc đó nhân viên đã tạo yêu cầu đổi chính thức chưa. Em chuyển chị qua nhân viên kiểm tra ghi nhận của cuộc gọi và xác nhận giúp chị nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S020-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi về đơn áo khoác gió Uyn-bờ-rếch, mã đơn ét a rờ xê, ô đê, xê không hai không, không một. Áo hơi chật, anh muốn đổi sai; em tra giúp còn trong hạn không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Sơn, áo nhận ngày mười hai tháng mười, hôm nay mười lăm tháng mười nên vẫn trong hạn đổi bảy ngày. Anh muốn đổi sang sai nào, màu nào ạ? Áo cần còn tem nhãn, hộp và chưa qua sử dụng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh muốn đổi lên một sai, giữ nguyên màu. Em kiểm tra giúp sai kế tiếp còn hàng không; áo còn nguyên tem nhãn, chưa qua sử dụng.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh cho em xin sai và màu hiện tại của áo trên đơn, để em đối chiếu đúng sai kế tiếp còn hàng nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Thông tin sai với màu trên đơn rồi em, em tra theo mã đơn giúp anh nhé. Anh chỉ cần đổi lên sai kế tiếp, giữ nguyên màu.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em xin lỗi, hiện em chưa xác minh được sai và màu áo theo mã đơn để kiểm tra đúng biến thể còn hàng. Em chuyển anh qua nhân viên hỗ trợ tra đơn và xử lý đổi sai nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S020-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi tiếp về đơn áo khoác gió Uin brêik. Hôm trước em chưa tra được sai, màu theo đơn; anh vẫn muốn đổi lên sai kế tiếp, giữ nguyên màu. Em kiểm tra giúp còn hàng và phí đổi nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Sơn, em xin lỗi lần trước chưa tra được sai và màu trên đơn. Theo chính sách, lần đổi sai đầu tiên được miễn phí, shop chịu phí vận chuyển hai chiều; em chưa xác minh được sai kế tiếp còn hàng nên chuyển anh qua nhân viên hỗ trợ tra tồn kho và xử lý đổi sai nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S020-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại về việc đổi sai áo Uin bờ-rêik, lần trước em nói chuyển anh qua nhân viên hỗ trợ. Bên mình xử lý tiếp giúp anh được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Sơn, em xin lỗi vì việc đổi sai áo Uin bờ-rêik vẫn chưa được xử lý. Em chuyển anh qua nhân viên hỗ trợ để tiếp tục tra đơn và xử lý đổi sai nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S065-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại về áo uyn bờ-rếch nhận ngày mười hai tháng mười, muốn đổi sai em sang eo, giữ nguyên màu. Lần trước chưa tra được đơn; giờ đã qua bảy ngày, bên mình còn hỗ trợ đổi không anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Sơn, áo nhận ngày mười hai tháng mười, nay đã hai mươi bảy tháng mười nên quá hạn đổi sai bảy ngày rồi anh. Em chuyển anh qua nhân viên để rà soát trường hợp này và tư vấn hướng xử lý phù hợp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S065-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Hôm trước em nói áo đã quá hạn bảy ngày. Anh muốn hỏi lần đổi đầu miễn phí có áp dụng cả khi quá hạn không, hay vẫn phải xét điều kiện đổi riêng ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, miễn phí lần đổi đầu chỉ áp dụng khi yêu cầu vẫn đủ điều kiện đổi, không kéo dài hạn bảy ngày anh nha. Áo mình nhận ngày mười hai tháng mười nên đã quá hạn; trường hợp ngoại lệ em chưa xác minh được, em chuyển anh qua nhân viên rà soát được không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vâng, em chuyển anh qua nhân viên rà soát giúp nhé. Nhờ bên mình kiểm tra trường hợp áo nhận ngày mười hai tháng mười và báo anh có thể hỗ trợ ngoại lệ không ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em chuyển anh qua nhân viên rà soát trường hợp áo Uyn-breik nhận ngày mười hai tháng mười và kiểm tra khả năng hỗ trợ ngoại lệ nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S065-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại hỏi về trường hợp đổi áo win break nhận ngày mười hai tháng mười. Hôm trước bên em chuyển nhân viên rà soát ngoại lệ, giờ có kết quả chưa ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Sơn, em chưa xác minh được kết quả rà soát ngoại lệ cho áo win break. Em chuyển anh qua nhân viên hỗ trợ kiểm tra tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S021-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị nhận áo phao lông vũ Woăm li hôm mười ba tháng mười, mặc hơi chật. Em tra giúp đơn cũ rồi cho chị đổi lên một cỡ được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Em tra thấy đơn áo phao lông vũ Woăm li chị nhận ngày mười ba tháng mười; hiện vẫn trong hạn đổi bảy ngày. Áo cần còn nguyên tem nhãn, hộp và chưa qua sử dụng. Chị đang mặc sai, màu nào để em kiểm tra đổi lên một sai?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Chị không nhớ chính xác sai với màu ghi trên đơn, em tra theo đơn cũ giúp chị rồi kiểm tra lên một cỡ còn hàng không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Em tra được đơn áo phao lông vũ Woăm li chị nhận ngày mười ba tháng mười, nhưng thông tin hiện có chưa xác minh được sai với màu trên đơn để kiểm tra cỡ kế tiếp. Em chuyển chị qua nhân viên hỗ trợ tra chi tiết đơn và kiểm tra hàng nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S021-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lại vụ đổi áo Woăm li. Lần trước em chưa xác minh được sai với màu trên đơn, giờ tra theo đơn cũ giúp chị rồi cho chị biết phí đổi bao nhiêu nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Yến, em tra thấy đơn áo Woăm li chị nhận ngày mười ba tháng mười. Đổi sai lần đầu của cùng đơn được miễn phí, shop chịu phí vận chuyển hai chiều; ngày mười tám tháng mười vẫn trong hạn bảy ngày nha chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, phí vậy chị rõ rồi. Em tra tiếp giúp chị sai, màu trên đơn cũ với cỡ kế tiếp còn hàng không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, thông tin hiện có chưa xác minh được sai và màu trên đơn để kiểm tra cỡ kế tiếp. Em chuyển chị qua nhân viên hỗ trợ tra chi tiết đơn và hàng còn nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S077-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị đo chân dài hai mươi lăm phẩy năm xen-ti-mét, đang tính chọn sai bốn mươi hai của giày run lai một. Em tư vấn giúp chị sai đó có vừa không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, chân dài hai mươi lăm phẩy năm xen-ti-mét thì bảng sai khuyến nghị giày run lai một là sai bốn mươi hai, chị chọn sai đó nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, chị hiểu rồi. Chân chị hơi bè nên muốn mang thoải mái hơn, sai bốn mươi ba có bị rộng quá không em? Với sai đó có phụ thu không, mã a rờ u en mười còn áp dụng được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Sai bốn mươi ba có thể đỡ ôm hơn nhưng sẽ dài hơn; chân chị dài hai mươi lăm phẩy năm xen-ti-mét thì sai bốn mươi hai đúng theo bảng run lai. Sai bốn mươi ba phụ thu năm mươi nghìn, giá một triệu ba trăm bốn mươi nghìn; mã a rờ u en mười không áp dụng cho sai này chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy sai bốn mươi ba phụ thu năm mươi nghìn, mà mã a rờ u en mười không dùng được hả em? Có ưu đãi nào khác áp dụng cho sai này không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em kiểm tra theo ưu đãi đang áp dụng hôm nay thì sai bốn mươi ba không được giảm mười phần trăm của run lai, do chương trình loại trừ sai này. Hiện em chưa thấy ưu đãi nào khác áp dụng cho giày run lai một sai bốn mươi ba; giá vẫn là một triệu ba trăm bốn mươi nghìn chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Nếu chị chọn sai bốn mươi hai thì mã a rờ u en mười dùng được không em? Chị chân hơi bè nên còn phân vân giữa hai sai.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, theo bảng run lai, chân dài hai mươi lăm phẩy năm xen-ti-mét hợp sai bốn mươi hai. Mã a rờ u en mười giảm mười phần trăm cho sai này, nếu chị chưa dùng ưu đãi một lần này trước đó; đặt trong thời gian tới ngày hai mươi lăm tháng mười thì còn một triệu một trăm sáu mươi mốt nghìn đồng. Sai bốn mươi ba thì không áp dụng mã nha chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Chị vẫn hơi lo phần ngang chân, sợ sai bốn mươi hai bị ôm. Run lai một có form rộng hay chị nên đo thêm bề ngang chân để chọn cho chắc em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, run lai một có form ôm chứ không rộng chị nha. Bảng sai bên em không có số đo ngang chân, nên em chưa xác nhận được sai nào chắc chắn vừa bề ngang; sai bốn mươi ba sẽ dài hơn sai bốn mươi hai đó chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vậy nếu chị đặt sai bốn mươi hai mà mang bị ôm ngang, bên mình có hỗ trợ đổi sai được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ được chị, run lai đổi sai trong vòng bảy ngày kể từ ngày nhận hàng; lần đổi đầu của cùng đơn được miễn phí vận chuyển hai chiều. Giày cần còn nguyên tem hộp, chưa sử dụng và đế chưa có dấu hiệu mòn; sai đổi còn hàng mới đổi được nha chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Ừ, vậy chị cân nhắc thêm chút nha. Sai bốn mươi hai đúng chiều dài chân, nếu mang bị ôm thì chị còn có thể đổi theo điều kiện em nói.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ chị cứ cân nhắc thoải mái nha, em cảm ơn chị đã gọi shop. Khi cần tư vấn thêm, chị liên hệ lại em nghen.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S022-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh đang tìm máy hút sữa điện đôi. Máy spek-tra ét một với mê-đê-la su-ing mak-si khác nhau sao, loại nào hút êm với bền hơn vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, spek-tra ét một được hãng ghi nhận hút êm, có pin sạc và giá bốn triệu hai trăm chín mươi ngàn; mê-đê-la su-ing mak-si nhỏ gọn, giá năm triệu chín trăm chín mươi ngàn. Độ bền hơn bên nào thì shop chưa có thông tin so sánh, cả hai đều bảo hành mười hai tháng ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Bảo hành mười hai tháng cụ thể gồm những lỗi nào vậy em? Pin của spek-tra có được bảo hành không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, bảo hành mười hai tháng áp dụng cho lỗi kỹ thuật do nhà sản xuất như mô tơ, bo mạch, cảm biến hoặc nguồn. Pin spek-tra không được bảo hành vì pin thuộc hao mòn tự nhiên ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy pin hư sớm là không được bảo hành hả em? Còn máy mình có được đổi trả nếu mua về hút không hợp không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng anh, pin hư sớm vẫn không được bảo hành vì pin thuộc hao mòn tự nhiên. Nếu máy hút không hợp, anh chỉ đổi trả trong vòng bảy ngày từ ngày nhận, với điều kiện máy chưa qua sử dụng, còn nguyên tem nhãn hộp và có hóa đơn hoặc mã đơn; lỗi kỹ thuật do hãng thì được đổi mới trong ba mươi ngày khi trung tâm bảo hành xác nhận lỗi ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy mở hộp kiểm tra nhưng chưa hút lần nào thì có còn đổi trả được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ được anh, mở hộp kiểm tra nhưng chưa hút vẫn có thể đổi trả trong vòng bảy ngày kể từ ngày nhận, nếu máy chưa qua sử dụng, tem nhãn và hộp còn nguyên, có hóa đơn hoặc mã đơn hàng ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Còn giao về Tân Bình thì khoảng mấy ngày tới, có tính phí ship không em? Anh thanh toán cê ô đê được chứ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, giao về Tân Bình dự kiến một đến hai ngày làm việc; máy hút sữa đơn từ năm trăm ngàn được miễn phí ship. Anh chọn spek-tra hay mê-đê-la đều thanh toán cê ô đê được, phí thu hộ không tính ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "À, giá spek-tra đó hiện có khuyến mãi gì thêm không em? Bộ máy có kèm đủ phụ kiện để dùng luôn không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, hôm nay khuyến mãi tặng túi trữ sữa cho spek-tra ét một đã hết hạn từ ngày mười ba tháng mười, nên hiện em chưa xác nhận được ưu đãi nào khác. Phụ kiện đầy đủ trong hộp shop chưa xác minh; thông tin hiện có ghi phễu cỡ hai mươi bốn và hai mươi tám mi-li-mét ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Em kiểm tra giúp anh trong hộp chính xác có những phụ kiện nào đi kèm nha? Hai cỡ phễu đó đều có sẵn hết hả em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ, thông tin bên em ghi spek-tra có phễu cỡ hai mươi bốn và hai mươi tám mi-li-mét, tức là có cả hai cỡ; còn danh sách đầy đủ phụ kiện trong hộp shop chưa xác minh được. Em chuyển anh qua nhân viên để kiểm tra chính xác nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Ừ, em chuyển anh qua nhân viên kiểm tra chính xác danh sách phụ kiện trong hộp với nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, em chuyển anh qua nhân viên để kiểm tra chính xác danh sách phụ kiện trong hộp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S022-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh Bảo đây. Hôm trước anh nhờ kiểm tra danh sách phụ kiện trong hộp Sờ péc tra ét một, với số lượng mỗi cỡ phễu. Bên em có thông tin chưa?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Bảo, hiện shop vẫn chưa xác minh được danh sách phụ kiện và số lượng từng cỡ phễu trong hộp Sờ péc tra ét một. Em chuyển anh qua nhân viên để kiểm tra chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S081-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo, chị còn nhớ đơn của tôi không? Tôi là khách cũ, mà chưa biết chị có nhận ra tôi không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chào anh Bảo, hiện em chưa xác minh được thông tin đơn cũ của anh. Anh cho em xin mã đơn hàng để em kiểm tra nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh là Bảo đây. Anh không nhớ mã đơn, em tra theo số điện thoại của anh được không? Số là không chín năm bảy chín chín không sáu năm chín.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, hiện em chưa xác minh được đơn theo số điện thoại. Em chuyển anh qua nhân viên để hỗ trợ tra cứu nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S081-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh Bảo đây. Anh có liên hệ shop trước đó, em xác nhận giúp anh đang nhận ra đúng anh không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng anh Bảo, em nhận ra anh. Lần trước anh hỏi danh sách phụ kiện trong hộp sờ péc tra ét một và số lượng từng cỡ phễu; shop chưa xác minh được nên em đã đề nghị chuyển nhân viên hỗ trợ ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ đúng rồi em. À, anh hỏi thêm máy lọc không khí e pia y nha, giá hiện tại bao nhiêu vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh, máy lọc không khí e pia y hiện giá năm triệu hai trăm ngàn. Chương trình tặng một màng lọc thay thế còn áp dụng đến hết ngày hai mươi hai tháng mười ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ, chương trình tặng một màng lọc thay thế áp dụng khi mua máy luôn hả em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng anh, mua máy e pia y được tặng một màng lọc thay thế. Ưu đãi áp dụng đến hết ngày hai mươi hai tháng mười, nếu máy và quà còn hàng lúc tạo đơn ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Máy e pia y được bảo hành bao lâu vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, máy lọc không khí e pia y được bảo hành hai mươi bốn tháng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Bảo hành hai mươi bốn tháng là gồm những lỗi kỹ thuật nào vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, trong thời hạn bảo hành, máy được hỗ trợ với lỗi kỹ thuật do nhà sản xuất như mô tơ, bo mạch, cảm biến hoặc nguồn. Lỗi do rơi vỡ, vô nước, dùng sai điện áp hay tự ý tháo máy thì không thuộc phạm vi bảo hành anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Dạ, bảo hành hai mươi bốn tháng tính từ ngày mua hay ngày nhận máy vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, shop chưa xác minh được bảo hành e pia y tính từ ngày mua hay ngày nhận máy. Em chuyển anh qua nhân viên kiểm tra chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S023-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị đang tìm máy hút sữa điện đôi, đang phân vân Mê-đê-la Su-ing Mắc-xi với Sờ-péc-tra ét một. Hai máy này khác nhau thế nào về lực hút, độ bền và vệ sinh hằng ngày em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, lực hút tối đa Sờ-péc-tra ét một là hai trăm bảy mươi milimét thủy ngân, Mê-đê-la Su-ing Mắc-xi là hai trăm năm mươi. Sờ-péc-tra có pin sạc dùng khoảng ba giờ nhưng nặng hơn; Mê-đê-la nhẹ hơn, dùng pin a a hoặc áp-đắp-tơ. Cả hai bảo hành mười hai tháng; độ bền thực tế và cách vệ sinh hằng ngày bên em chưa có thông tin xác minh, chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy với hai máy, những bộ phận nào cần rửa sau mỗi lần hút, có tiệt trùng bằng máy hoặc luộc được không em? Chị muốn biết vệ sinh hằng ngày có phức tạp không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, bộ phận cần rửa sau mỗi cữ và việc tiệt trùng bằng máy hay luộc, bên em chưa xác minh được cho cả hai máy nên em không muốn chỉ sai. Em chuyển chị qua nhân viên phụ trách kiểm tra hướng dẫn hãng nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, em chuyển chị qua nhân viên phụ trách giúp chị nhé, để bạn ấy kiểm tra đúng hướng dẫn vệ sinh của từng máy. Chị chờ máy được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, chị giữ máy giúp em nha, em chuyển chị qua nhân viên phụ trách để kiểm tra đúng hướng dẫn vệ sinh của từng máy.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S023-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, hôm trước chị có nhờ kiểm tra cách vệ sinh mê đê la su-ing mắc xi với sờ péc tra ét một. Bên em đã xác minh được bộ phận nào cần rửa sau mỗi cữ và có tiệt trùng bằng máy được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Thu, em xin lỗi, bên em chưa xác minh được bộ phận nào cần rửa sau mỗi cữ hay có tiệt trùng bằng máy được không. Em chuyển chị qua nhân viên phụ trách để kiểm tra đúng hướng dẫn của hai hãng nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S057-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, chị đang xem máy lọc không khí e pia prô. Chị nghe nói sắp có ưu đãi dịp mười một tháng mười một, bên em đã công bố chương trình chính thức chưa?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ hiện bên em chưa có thông tin xác nhận chính thức về ưu đãi ngày mười một tháng mười một, nên chưa thể báo trước chương trình cho chị ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, chị hiểu, chưa có thông tin chính thức thì mình chưa báo trước được. Khi chương trình được công bố, chị gọi lại hỏi giá e pia prô với phí giao về Hai Bà Trưng nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ được chị, khi chương trình được công bố chị gọi lại, em kiểm tra giá e pia prô với phí giao về Hai Bà Trưng theo thời điểm đó nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vâng, vậy chị chờ chương trình được công bố rồi gọi lại hỏi giá với phí giao nhé. Cảm ơn em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn chị Thu đã gọi. Chúc chị buổi tối vui vẻ ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S057-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, chị gọi lại hỏi máy lọc không khí e pia prô. Hôm nay chương trình mười một tháng mười một đã có hiệu lực chưa? Em kiểm tra giúp chị giá áp dụng, còn hàng và phí giao về Hai Bà Trưng nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Thu, chương trình hôm nay đang áp dụng giảm mười lăm phần trăm, e pia prô còn sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng; tồn kho ghi nhận còn tám máy. Giao về Hai Bà Trưng được miễn phí vì đơn trên hai triệu, chị muốn đặt máy không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Giá này trong mức chị tính, giao hàng cũng miễn phí. Trước khi đặt, em xác nhận giúp chị máy được bảo hành bao lâu và nếu có lỗi thì đổi trả thế nào nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, e pia prô bảo hành hai mươi bốn tháng. Nếu lỗi kỹ thuật do nhà sản xuất và được trung tâm bảo hành xác nhận, máy được đổi mới một đổi một trong ba mươi ngày; sau thời hạn đó áp dụng bảo hành, chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy chị chốt một máy e pia prô, giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng, giao về hai mươi bảy Bạch Mai nhé. Em tạo đơn giúp chị, rồi cho chị chọn hình thức thanh toán với.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em sẽ tạo đơn một máy e pia prô giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng, giao miễn phí về hai mươi bảy Bạch Mai; dự kiến một đến hai ngày làm việc. Chị chọn cê ô đê miễn phí thu hộ hay thanh toán on lai bằng chuyển khoản, mô mô, za lô pay hoặc thẻ ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Chị chọn cê ô đê, miễn phí thu hộ nhé em. Em tạo đơn giúp chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận đơn một máy e pia prô giá sáu triệu bảy trăm chín mươi mốt nghìn năm trăm đồng, giao miễn phí về hai mươi bảy Bạch Mai, thanh toán cê ô đê. Đơn cê ô đê trên hai triệu cần nhân viên gọi xác nhận trước khi giao; nội thành Hà Nội dự kiến giao trong một đến hai ngày làm việc ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vâng, chị nắm rồi. Chị chờ nhân viên gọi xác nhận đơn nhé em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn chị Thu nha. Bên em sẽ gọi xác nhận đơn trước khi giao ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S024-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh muốn hỏi xe đẩy gấp gọn Gioa Pắc với xe Com bi Su gô cal thì mẫu nào bền, dùng có an toàn cho bé không em? Giá hai mẫu hiện giờ bao nhiêu ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, Gioa Pắc giá ba triệu bốn trăm chín chục ngàn, gấp gọn một tay và chịu tải hai mươi hai ký; Com bi Su gô cal giá sáu triệu bảy trăm chín chục ngàn, dùng hai chiều và chịu tải mười lăm ký. Còn câu hỏi về độ an toàn cho bé, em xin chuyển máy cho nhân viên phụ trách tư vấn kỹ hơn nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S024-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh gọi hỏi tiếp xe đẩy Giôi Pắc. Mẫu này dùng được cho bé từ mấy tháng tuổi, với khung xe và bánh xe có bền không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Kiên, Giôi Pắc dùng từ sơ sinh đến khoảng bốn tuổi, tải tối đa hai mươi hai ký. Độ bền riêng của khung và bánh xe bên em chưa có thông tin xác nhận, em xin chuyển máy cho nhân viên phụ trách tư vấn thêm nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S024-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh hỏi tiếp về xe đẩy Gioi Pắc với Côm-bi Su-go-cal. Bên mình có thông tin cụ thể nào về tiêu chuẩn an toàn của hai mẫu này chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, hiện bên em chưa có thông tin xác nhận cụ thể về tiêu chuẩn an toàn của hai mẫu xe. Em xin chuyển máy cho nhân viên phụ trách tư vấn kỹ hơn nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S058-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh muốn hỏi giày chạy bộ run lai một còn sai bốn mươi ba không ạ? Sai này có áp dụng mã giảm a rờ u en mười không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ run lai một còn sai bốn mươi ba, hiện mỗi màu đen, trắng, xám còn hai đôi. Sai này phụ thu năm chục ngàn, thành một triệu ba trăm bốn chục ngàn; mã a rờ u en mười không áp dụng cho sai bốn mươi ba anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy giá đó chưa tính phí giao hàng phải không em? Gửi về Sơn Trà, Đà Nẵng, nếu nhận cê ô đê thì tổng cộng bao nhiêu?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh, giá giày là một triệu ba trăm bốn mươi nghìn đồng, chưa gồm phí giao. Gửi Sơn Trà, phí síp nội thành Đà Nẵng là hai mươi lăm nghìn, cê ô đê miễn phí thu hộ nên tổng cộng một triệu ba trăm sáu mươi lăm nghìn đồng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Mã giảm không áp dụng rồi, bên em còn ưu đãi nào khác không, với giày được bảo hành bao lâu vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, hiện giày sai bốn mươi ba không có ưu đãi nào khác áp dụng. Giày không bảo hành, nhưng anh được đổi trả trong vòng bảy ngày kể từ ngày nhận nếu còn nguyên tem, hộp và chưa qua sử dụng nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy đổi trả trong bảy ngày là chỉ khi giày chưa sử dụng thôi phải không em? Nếu mang thử trong nhà mà không vừa thì có đổi sai được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, mang thử trong nhà vẫn có thể đổi sai nếu giày chưa có dấu hiệu mòn đế, còn nguyên tem nhãn, hộp và trong vòng bảy ngày kể từ ngày ký nhận. Lần đổi sai đầu tiên miễn phí vận chuyển hai chiều, nếu sai mới còn hàng nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ, anh hiểu rồi. Run lai hai prô có giá thấp hơn hoặc áp dụng được mã giảm không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ Run lai hai prô sai bốn mươi ba giá một triệu bảy trăm bốn chục nghìn, cao hơn Run lai một sai đó. Mã a rờ u en mười hiện còn hạn nhưng không áp dụng sai bốn mươi ba; đợt giảm riêng Hai prô đã hết hạn rồi anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Hai prô giá cao hơn mà mã cũng không áp dụng sai bốn mươi ba. Bên em có mẫu nào giá mềm hơn Run lai một không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ có sni kơ ơ bần cla xích giá tám trăm chín mươi nghìn, mềm hơn Run lai một; mẫu này là sni kơ, không phải giày chạy bộ chuyên dụng. Anh muốn em tư vấn mẫu này không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Anh đang cần giày chạy bộ chuyên dụng em ạ. Có mẫu nào chạy bộ giá mềm hơn Run lai một không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ hiện mẫu chạy bộ chuyên dụng bên em chỉ có Run lai một và Hai prô; Run lai một là mẫu giá thấp nhất. Sai bốn mươi ba giá một triệu ba trăm bốn mươi nghìn, em chưa có mẫu chuyên dụng nào rẻ hơn để giới thiệu anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Dạ, vậy anh cân nhắc thêm đã, tổng giá hơi cao hơn dự tính. Tạm thời anh chưa chốt, khi nào cần anh gọi lại nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, em hiểu rồi anh Kiên. Khi nào cần tư vấn thêm về giày chạy bộ, anh gọi lại bên em nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S058-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh hỏi lại run lai một sai bốn mươi ba: mã a rờ u en mười hiện vẫn không áp dụng cho sai này phải không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh, mã a rờ u en mười hiện còn hiệu lực tới hết ngày hai mươi lăm tháng mười, nhưng không áp dụng cho run lai một sai bốn mươi ba nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, vậy mã vẫn không áp dụng. Hôm qua em báo tổng cê ô đê về Sơn Trà là một triệu ba trăm sáu mươi lăm nghìn; hôm nay giá đó vẫn vậy chứ em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh Kiên, hôm nay run lai một sai bốn mươi ba vẫn một triệu ba trăm bốn mươi nghìn; phí giao Sơn Trà hai mươi lăm nghìn, cê ô đê miễn phí thu hộ, tổng cộng một triệu ba trăm sáu mươi lăm nghìn anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ, vậy tổng vẫn như hôm qua. Giá này hơi cao, anh cân nhắc thêm đã.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em hiểu anh Kiên. Anh cứ cân nhắc thêm nha, khi nào cần tư vấn thì gọi lại bên em.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S058-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh muốn chốt run lai một sai bốn mươi ba, không áp mã rờ u en mười. Anh đồng ý tổng cê ô đê một triệu ba trăm sáu mươi lăm nghìn; em kiểm tra còn hàng rồi tạo đơn giao về Sơn Trà giúp anh nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, run lai một sai bốn mươi ba hiện còn màu đen, trắng và xám, mỗi màu hai đôi. Tổng cê ô đê về Sơn Trà là một triệu ba trăm sáu mươi lăm nghìn; anh chọn màu nào để em xác nhận đơn ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ, anh chọn màu đen nhé. Em xác nhận đơn giúp anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em xác nhận đơn một đôi run lai một sai bốn mươi ba, màu đen, nhận hàng trả tiền tổng cộng một triệu ba trăm sáu mươi lăm nghìn đồng, giao tới số mười hai Ngô Quyền, Sơn Trà. Dự kiến giao từ ngày hai mươi bảy đến hai mươi tám tháng mười anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ, thông tin đúng rồi em. Anh nhận hàng theo lịch đó nhé, cảm ơn em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em cảm ơn anh Kiên nha. Chúc anh một ngày vui vẻ, em xin phép kết thúc cuộc gọi ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S072-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị hỏi thêm về máy hút sữa spek tra ét một nhé. Phần vật liệu tiếp xúc với sữa có chứng nhận bi pi ây fri không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Nhung, thông tin về vật liệu tiếp xúc với sữa của spek tra ét một có chứng nhận không chứa bi pi ây thì shop chưa xác minh được ạ. Chị muốn em chuyển qua nhân viên kiểm tra giúp không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, em chuyển chị sang nhân viên kiểm tra giúp nhé. Chị muốn biết rõ vật liệu nào tiếp xúc với sữa có chứng nhận bi pi ây fri không.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em chuyển chị qua nhân viên để kiểm tra rõ từng vật liệu tiếp xúc với sữa có chứng nhận bi pi ây fri không nha chị.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S072-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, chị hỏi lại về máy sờ péc tra ét một nhé. Bên mình đã xác minh được những vật liệu nào tiếp xúc với sữa có chứng nhận bi pi ây fri chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Nhung, bên em vẫn chưa xác minh được cụ thể vật liệu nào tiếp xúc với sữa có chứng nhận bi pi ây fri. Em chuyển chị sang nhân viên kiểm tra rõ thông tin này nha chị.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S026-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh đang tìm đồ mẹ bé. Máy hâm sữa Phát bốn chức năng dùng được với bình loại nào, có tự ngắt khi đủ nhiệt không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Máy Phát có bốn chức năng hâm sữa, hâm thức ăn, tiệt trùng một bình và rã đông; loại bình tương thích với tính năng tự ngắt khi đủ nhiệt thì bên em chưa xác minh được. Em chuyển anh qua nhân viên tư vấn để kiểm tra kỹ hơn nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S026-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, hôm trước em chưa xác minh được máy Phát tương thích với loại bình nào. Bên em kiểm tra được chưa, với máy có tự ngắt khi đủ nhiệt không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Dũng, bên em chưa xác minh được máy Phát dùng với loại bình nào và có tự ngắt khi đủ nhiệt không. Em chuyển anh qua nhân viên tư vấn kiểm tra trực tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S073-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, áo khoác gió Uyn-bờ-rây-k chống nước ở mức nào vậy? Có thông số cụ thể không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, áo Uyn-bờ-rây-k có khả năng chống nước nhẹ, nhưng chỉ số chống nước cụ thể bên em chưa xác minh được. Em chuyển anh qua nhân viên tư vấn kiểm tra kỹ hơn nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S073-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, hôm qua em nói áo Uin brek chống nước nhẹ, chưa rõ chỉ số. Anh hỏi thêm giặt máy có bị phai màu không, thông tin này bên em có không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh, bên em chưa xác minh được áo Uin brek giặt máy có bị phai màu hay không. Em chuyển anh qua nhân viên tư vấn kiểm tra kỹ giúp mình nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S073-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh hỏi thêm áo uin bờ-rếch. Nếu mặc thử ở nhà nhưng chưa sử dụng, còn nguyên nhãn thì có đổi trả được không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được anh, nếu còn trong vòng bảy ngày từ ngày ký nhận, áo chỉ mặc thử, chưa giặt hay có dấu hiệu đã sử dụng, còn nguyên nhãn và hộp, kèm hóa đơn hoặc mã đơn hàng thì mình có thể yêu cầu trả nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Còn nếu anh muốn đổi sang sai khác thì điều kiện có giống vậy không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ điều kiện cơ bản vẫn vậy anh: trong vòng bảy ngày từ ngày ký nhận, áo chưa giặt hay có dấu hiệu sử dụng, còn nguyên nhãn và hộp, kèm hóa đơn hoặc mã đơn hàng. Riêng đổi sai lần đầu của đơn thì miễn phí, shop chịu phí vận chuyển hai chiều; sai mới cần còn hàng nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy thời hạn bảy ngày vẫn tính từ lúc nhận hàng hả em? Nếu sai anh cần hết hàng thì mình xử lý sao?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng rồi anh, bảy ngày tính từ ngày ký nhận hàng. Nếu sai mình cần hết, anh có thể chọn sản phẩm khác cùng giá hoặc yêu cầu hoàn tiền nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Nếu chọn hoàn tiền thì thường mất bao lâu mới nhận lại được tiền vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, shop hoàn tiền trong ba đến năm ngày làm việc kể từ khi kho nhận lại áo và kiểm tra đạt điều kiện. Đơn cê ô đê thì hoàn qua chuyển khoản, còn đơn thanh toán on lai sẽ hoàn về phương thức ban đầu nha anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Dạ, vậy thời gian tính từ lúc kho nhận áo. Nếu anh trả hàng để hoàn tiền thì phí gửi áo về shop ai chịu vậy em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ anh, phí gửi áo về khi trả hàng để hoàn tiền bên em chưa xác minh được. Em chuyển anh qua nhân viên kiểm tra giúp nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ, em chuyển anh qua nhân viên kiểm tra giúp phí gửi áo về shop nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, em chuyển anh qua nhân viên tư vấn kiểm tra phí gửi áo hoàn tiền giúp anh nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S082-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, chị muốn hỏi máy lọc không khí e pia ích giá hiện tại thế nào, có chương trình ưu đãi gì không? Nếu cần giao thì địa chỉ chị đang dùng là bốn mươi hai Trần Thái Tông, Cầu Giấy, Hà Nội; chị chưa nhờ cập nhật địa chỉ nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị, e pia ích giá hiện tại là bốn triệu tám trăm chín mươi nghìn đồng. Đơn tạo đến hết ngày hai mươi hai tháng mười được tặng một màng lọc thay thế e pia ích trên y ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy hiện tại máy không giảm trực tiếp vào giá, mà đơn tạo đến hết ngày hai mươi hai tháng mười được tặng một màng lọc thay thế, đúng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị. E pia ích hiện không giảm trực tiếp, giá là bốn triệu tám trăm chín mươi nghìn đồng; đơn tạo đến hết ngày hai mươi hai tháng mười được tặng một màng lọc thay thế ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, chị hiểu rồi, hiện không giảm trực tiếp và có tặng màng lọc đến hết ngày hai mươi hai tháng mười. Địa chỉ bốn mươi hai Trần Thái Tông chị vừa đọc có phải địa chỉ đang lưu trên hệ thống không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị, địa chỉ đang lưu là số bốn mươi hai Trần Thái Tông, Cầu Giấy, Hà Nội; em chưa cập nhật gì thêm ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "À, chị muốn đổi địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Em xác nhận lại giúp chị địa chỉ này nhé, hiện chị chưa xác nhận cập nhật đâu.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, địa chỉ chị muốn đổi là số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội, đúng không ạ? Em chưa cập nhật địa chỉ, chờ chị xác nhận rồi mới đổi nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Đúng rồi em, địa chỉ mới chị muốn dùng là số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Chị xác nhận em cập nhật địa chỉ giao hàng này giúp chị nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ chị, em chuyển chị qua nhân viên hỗ trợ để cập nhật địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S082-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô em, chị gọi lại hỏi việc đổi địa chỉ giao hàng sang số hai mươi sáu Trần Duy Hưng, Cầu Giấy, Hà Nội. Địa chỉ đã đổi xong chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Chi, em chưa xác minh được địa chỉ giao hàng đã đổi xong chưa. Em chuyển chị qua nhân viên hỗ trợ kiểm tra giúp mình nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S028-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh đã liên hệ hai lần rồi, đây là lần thứ ba. Anh cần tư vấn sản phẩm mẹ và bé an toàn, trong ngân sách tối đa ba trăm hai mươi ba nghìn sáu trăm tám mươi đồng; em hỗ trợ thẳng giúp anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Em xin lỗi anh đã phải liên hệ nhiều lần. Em hỗ trợ thẳng nha: anh cần bình sữa, túi trữ sữa hay món nào khác cho mẹ và bé? Chứng nhận an toàn cụ thể hiện shop chưa xác minh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh đang cần bình sữa Pi-gi-ơn pê pê ét ét u dung tích hai trăm bốn mươi mi-li-lít. Em kiểm tra giúp giá và thông tin an toàn của bình này nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, bình sữa Pi-gi-ơn pê pê ét ét u dung tích hai trăm bốn mươi mi-li-lít giá niêm yết hai trăm tám mươi chín nghìn đồng, trong ngân sách anh đưa. Shop chưa xác minh chứng nhận hay thông tin an toàn cụ thể của bình; hiện chỉ có thông tin tên sản phẩm và chất liệu pê pê ét ét u thôi anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Giá thì phù hợp, nhưng chỉ biết chất liệu pê pê ét ét u thì chưa đủ để anh yên tâm. Em kiểm tra giúp thông tin từ nhà sản xuất về bi pi ây và tiêu chuẩn an toàn tiếp xúc thực phẩm được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, shop chưa có thông tin đã xác minh từ nhà sản xuất về bi pi ây hay tiêu chuẩn an toàn tiếp xúc thực phẩm của bình. Em chuyển anh sang nhân viên phụ trách để hỗ trợ kiểm tra trực tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S028-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh gọi lại lần thứ ba về bình sữa Pi-giần pi pi ét diu hai trăm bốn mươi mi-li-lít. Lần trước em nói chuyển nhân viên kiểm tra thông tin bi pi ây và tiêu chuẩn an toàn; có kết quả chưa?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Tú, em xin lỗi, hiện shop chưa xác minh được kết quả kiểm tra bi pi ây và tiêu chuẩn an toàn tiếp xúc thực phẩm. Em chuyển anh trực tiếp cho nhân viên phụ trách để kiểm tra tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S069-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, anh muốn hỏi máy lọc không khí e pia y. Phòng anh khoảng hai mươi lăm mét vuông, máy có phù hợp không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, em xác nhận mình đang trao đổi với anh Tú phải không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Đúng rồi em, anh Tú đây.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh Tú, phòng khoảng hai mươi lăm mét vuông thì e pia y phù hợp nha anh, máy dùng được cho diện tích tối đa ba mươi mét vuông.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "À, anh vừa đo lại thì diện tích thực tế khoảng ba mươi lăm mét vuông, không phải hai mươi lăm. Vậy e pia y không đủ công suất đúng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Đúng rồi anh, e pia y chỉ phù hợp tối đa ba mươi mét vuông nên không đủ cho phòng ba mươi lăm mét vuông. E pia prô phù hợp tối đa bốn mươi lăm mét vuông, hiện giá còn bảy triệu sáu trăm chín mươi nghìn đồng đến hết ngày ba mươi tháng mười.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy e pia y không phù hợp rồi. E pia prô vượt ngân sách sáu triệu của anh; có mẫu nào dùng được cho phòng ba mươi lăm mét vuông mà giá trong mức đó không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Có anh, Siao mi sờ mart bốn lai lọc phòng tối đa bốn mươi ba mét vuông nên phù hợp phòng ba mươi lăm mét vuông, có điều khiển qua ứng dụng mi hóm. Giá hai triệu chín trăm chín mươi nghìn đồng, trong ngân sách của anh.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Mẫu Siao mi này phù hợp hơn với nhu cầu và ngân sách của anh. Em kiểm tra giúp tình trạng còn hàng và chế độ bảo hành tại Hà Nội được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ anh, Siao mi sờ mart bốn lai hiện shop ghi nhận còn mười hai máy. Máy được bảo hành hai mươi bốn tháng; shop chưa xác minh địa chỉ trung tâm bảo hành cụ thể tại Hà Nội, anh có thể mang đến trung tâm hãng hoặc gửi về shop, phí gửi chiều đi do khách chịu.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Còn trung tâm bảo hành cụ thể ở Hà Nội chưa rõ, nên anh chưa chốt vội. Thời hạn hai mươi tư tháng tính từ ngày mua đúng không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ, Siao mi sờ mart bốn lai có thời hạn bảo hành hai mươi bốn tháng; còn thời điểm bắt đầu tính từ ngày mua hay ngày nhận hàng thì shop chưa xác minh được anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Vậy anh chưa chốt được. Em nhờ bên phụ trách xác minh thời điểm bắt đầu bảo hành giúp anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Dạ anh Tú, em xin lỗi vì lần trước chưa giải đáp được. Shop chưa xác minh thời điểm bắt đầu tính bảo hành của Siao mi sờ mart bốn lai; em chuyển anh trực tiếp cho nhân viên phụ trách để xác nhận thông tin này nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S069-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chào em, hôm qua em nói chuyển kiểm tra thời điểm bắt đầu bảo hành Xiao mi sờ mát bốn lai. Có thông tin chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Tú, em xin lỗi vì shop vẫn chưa xác minh được thời điểm bắt đầu bảo hành của Xiao mi sờ mát bốn lai. Em chuyển anh trực tiếp cho nhân viên phụ trách để xác nhận thông tin này nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S069-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh gọi lại lần thứ ba về máy lọc không khí. Phòng anh là ba mươi lăm mét vuông, e pia y không đủ; anh muốn hỏi mua siao mi sờ mát bốn lai. Em kiểm tra giúp anh hiện còn hàng không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Tú, xin lỗi anh phải liên hệ nhiều lần. Siao mi sờ mát bốn lai hiện ghi nhận còn mười hai máy; máy phù hợp phòng ba mươi lăm mét vuông, giá hai triệu chín trăm chín mươi nghìn đồng anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Giá với diện tích thì phù hợp. Trước khi tạo đơn, em xác nhận giúp anh thời hạn và điều kiện bảo hành của mẫu này nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh Tú, siao mi sờ mát bốn lai được bảo hành hai mươi bốn tháng. Bảo hành lỗi kỹ thuật do nhà sản xuất; không áp dụng với hao mòn màng lọc, rơi vỡ, vào nước, côn trùng, dùng sai điện áp hoặc tự ý tháo máy. Mốc bắt đầu tính bảo hành hiện shop chưa xác minh được anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Mốc tính bảo hành chưa rõ thì anh chưa chốt đơn được. Em kiểm tra giúp anh là tính từ ngày mua hay ngày nhận hàng nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ anh Tú, shop vẫn chưa xác minh được mốc bảo hành tính từ ngày mua hay ngày nhận hàng. Em chuyển anh trực tiếp sang nhân viên phụ trách để kiểm tra tiếp nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S029-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị đang quan tâm ghế ô tô Chíc cô với máy hút sữa Séc tra ét một và Mê đê la Su-ing Mắc xi. Em tư vấn giúp chị loại nào an toàn, phù hợp nhất nhé; cần biết thông tin gì thì hỏi chị đúng phần đó thôi.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hà, phần đánh giá an toàn ghế ô tô và độ phù hợp máy hút sữa em xin chuyển chị gặp nhân viên phụ trách để tư vấn chính xác hơn nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S029-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, chị Hà đây. Hôm kia chị hỏi ghế ô tô Chi cô với máy hút sữa spek-tra ét một và Mê đê la Suynh Mác xi, em bảo chuyển chuyên viên mà chị vẫn chưa được tư vấn. Nối tiếp giúp chị nhé, đừng hỏi lại từ đầu.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Hà, em xin lỗi vì lần trước đã báo chuyển mà chị chưa được tư vấn. Em chuyển chị gặp nhân viên phụ trách ngay để tư vấn ghế Chi cô và hai máy hút sữa cho chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S075-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, chị muốn hỏi quạt đứng Pa-na-so-nic đi xi in-vơ-tơ ép bốn trăm linh chín. Dùng bình thường thì một tháng tốn khoảng bao nhiêu điện, với mô tơ được bảo hành riêng bao lâu em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, quạt công suất hai mươi lăm oát; nếu dùng tám tiếng mỗi ngày thì khoảng sáu số điện một tháng, tiền cụ thể tùy giá điện nhà mình. Quạt bảo hành mười hai tháng, còn thời hạn riêng cho mô tơ thì shop chưa xác minh được chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, mức điện vậy chị hình dung được rồi. Em kiểm tra giúp chị thời hạn bảo hành riêng của mô tơ nhé, vì bảo hành chung mười hai tháng chưa rõ phần đó.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ chị Hà, em xin lỗi vì chưa xác minh được thời hạn bảo hành riêng của mô tơ. Em chuyển chị gặp nhân viên phụ trách để kiểm tra chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S006-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo em, anh gọi lại hỏi Xiao mi Sờ mát bốn prô. Vợ anh đồng ý rồi, giờ máy có hàng chưa, giá với khuyến mãi còn như hôm trước không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Nam, Xiao mi Sờ mát bốn prô hiện có hàng. Giá vẫn là năm triệu bốn trăm chín mươi nghìn đồng; nếu tạo đơn đến hết ngày mười bốn tháng mười một thì được tặng một màng lọc ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Vậy em lên đơn giúp anh nhé, thanh toán khi nhận hàng. Giao đến số mười tám Thái Hà, Đống Đa, Hà Nội.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ anh Nam, em xác nhận lại: một máy Xiao mi Sờ mát bốn prô giá năm triệu bốn trăm chín mươi nghìn đồng, được tặng một màng lọc; giao số mười tám Thái Hà, Đống Đa, Hà Nội, thanh toán cê ô đê. Dự kiến giao trong một đến hai ngày làm việc; nếu tạo đơn sau bốn giờ chiều thì tính từ ngày mai. Anh xác nhận giúp em để em lên đơn nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ừ, anh xác nhận. Em lên đơn giúp anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận đơn một máy Xiao mi Sờ mát bốn prô giá năm triệu bốn trăm chín mươi nghìn, thanh toán cê ô đê và giao đến địa chỉ anh đã xác nhận. Đơn tạo trong thời hạn đến hết ngày mười bốn tháng mười một được tặng một màng lọc; đơn cê ô đê cần nhân viên gọi xác nhận trước khi giao ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S008-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Dạ, anh đang tìm máy lọc nước cho gia đình. Em tư vấn giúp anh loại phù hợp với nguồn nước nhà anh được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ được anh. Nguồn nước nhà mình là nước máy thành phố hay nước giếng khoan, có bị nhiễm phèn hoặc đá vôi không anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Dạ nhà anh dùng nước máy thành phố, nhìn nước cũng bình thường. Anh không rõ có bị đá vôi không em.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, nước máy thành phố thì máy u ép sân hao hoặc rờ ô ka rô phi chín lõi đều phù hợp. U ép giá ba triệu hai trăm chín mươi nghìn, không cần điện và không thải nước; rờ ô giá năm triệu chín trăm chín mươi nghìn. Anh dự trù ngân sách khoảng bao nhiêu để em chọn giúp mình ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Dạ, anh dự trù khoảng bảy triệu bảy trăm mười sáu nghìn tám trăm trở xuống. Giá máy rờ ô chín lõi đã gồm lắp đặt chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, giá máy rờ ô ka rô phi chín lõi là năm triệu chín trăm chín mươi nghìn; phần lắp đặt có bao gồm hay không thì sóp chưa xác minh được. Em chuyển anh gặp nhân viên để xác nhận giúp mình nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S010-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Alo, anh đang xem máy lọc nước săn hao u ép với ka rô phi ar ô chín lõi. Hai mẫu giá bao nhiêu, giao về Ninh Kiều có tính thêm phí síp không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, săn hao u ép giá ba triệu hai trăm chín mươi nghìn, ka rô phi ar ô chín lõi giá năm triệu chín trăm chín mươi nghìn. Giao về Ninh Kiều hiện được miễn phí síp theo chương trình gia dụng miền Nam, áp dụng từ ngày tám tháng mười đến hết ngày năm tháng mười một.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Săn hao u ép giá ba triệu hai trăm chín mươi, hơi quá ngân sách anh chút. Có khuyến mãi nào giảm giá không em, với thanh toán cê ô đê có phụ thu gì nữa không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, hiện chưa có chương trình giảm giá cho hai mẫu máy lọc nước này. Cê ô đê đang miễn phí thu hộ tới hết ngày mười bốn tháng mười hai, anh không bị phụ thu nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy tổng săn hao vẫn là ba triệu hai trăm chín mươi nghìn, vượt ngân sách anh khoảng một trăm sáu mươi bốn nghìn rưỡi. Bên em có hỗ trợ thêm bảo hành hay quà tặng gì để đáng tiền hơn không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ, săn hao u ép có bảo hành ba mươi sáu tháng; nếu muốn thêm mười hai tháng thì mua gói mở rộng với phí khoảng hai trăm sáu mươi ba nghìn hai trăm đồng, trong vòng mười lăm ngày từ khi nhận máy. Mẫu này hiện sóp chưa ghi nhận quà tặng kèm anh nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Bảo hành ba năm cũng được, nhưng tổng giá vẫn cao hơn ngân sách. Có mẫu nào phù hợp hơn, giá không quá ba triệu một trăm hai mươi lăm nghìn năm trăm không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, trong các máy lọc nước bên em đang có thông tin, mẫu thấp nhất là săn hao u ép giá ba triệu hai trăm chín mươi nghìn, nên chưa có mẫu nào trong mức ngân sách anh đưa. Anh muốn em chuyển anh gặp nhân viên tư vấn để kiểm tra thêm lựa chọn khác không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ, em chuyển anh gặp tư vấn viên kiểm tra giúp mẫu khác trong tầm giá đó nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em chuyển anh qua tư vấn viên để kiểm tra mẫu máy lọc nước trong tầm giá đó nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S063-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em, anh gọi lại yêu cầu đổi đôi Ơ-bần Cla-sích ghi nhận hôm hai mươi. Giày anh đã mang ngoài, đế có dấu sử dụng; giờ quá hạn rồi, bên em rà soát có kết quả chưa, còn hướng xử lý hợp lệ nào không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Quân, em chưa xác minh được kết quả rà soát yêu cầu đổi cũ. Vì giày đã qua sử dụng và quá hạn bảy ngày, em chuyển anh qua nhân viên để kiểm tra hướng xử lý hợp lệ nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S001-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, em tư vấn giúp chị máy lọc không khí e pia nhé. Nhà chị muốn dùng cho phòng khách, không biết loại nào phù hợp hơn?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Phòng khách nhà chị khoảng bao nhiêu mét vuông ạ? Em sẽ chọn máy phù hợp theo diện tích phòng để lọc hiệu quả hơn.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Phòng khách nhà chị khoảng hai mươi lăm mét vuông em ạ. Diện tích này thì loại nào phù hợp hơn?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Với phòng hai mươi lăm mét vuông, e pia ích phù hợp, có chế độ ngủ và giá bốn triệu tám trăm chín mươi nghìn đồng. Hiện mua máy được tặng một màng lọc thay thế đến hết ngày hai mươi hai tháng mười.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Thế e pia y thì có điểm gì hơn ích không em? Chị muốn nghe so sánh một chút để xem loại nào hợp với nhà mình hơn.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "E pia y lọc phòng đến ba mươi mét vuông, hợp phòng khách nhà chị và hơn ích ở chỗ có than hoạt tính khử mùi, điều khiển qua ứng dụng và khóa trẻ em; giá năm triệu hai trăm nghìn, cao hơn ích ba trăm mười nghìn. Hôm nay mua ích hoặc y đều được tặng một màng lọc thay thế đến hết ngày hai mươi hai tháng mười ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "y có vẻ hợp hơn với nhà chị vì có khử mùi, giá cũng vẫn trong mức chị tính. Giao ở Đống Đa có mất phí không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, giao e pia y đến Đống Đa được miễn phí vận chuyển ạ, vì giá máy năm triệu hai trăm nghìn đồng, trên mức hai triệu đồng được miễn síp.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Thế thanh toán chuyển khoản được không em? Nếu được thì chị trao đổi thêm với nhà rồi quyết định nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ được chị, shop nhận chuyển khoản ngân hàng; đơn chuyển khoản được ưu tiên xử lý và giao trước đơn cê ô đê cùng khu vực. Chị cứ trao đổi với nhà mình, khi quyết định thì gọi lại cho em nhé ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vâng, để chị trao đổi với nhà đã. y có vẻ hợp, chị thống nhất với mọi người rồi sẽ gọi lại em nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ vâng chị, chị cứ trao đổi với gia đình nhé. Khi thống nhất, chị gọi lại shop, em hỗ trợ tiếp ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S001-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô em, chị gọi lại về e pia y đây. Nhà chị thống nhất lấy mẫu này rồi, em kiểm tra giúp chị hiện còn hàng và ưu đãi tặng màng lọc còn áp dụng không nhé?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, hôm nay shop ghi nhận e pia y còn mười lăm máy; chương trình tặng một màng lọc vẫn áp dụng nếu tạo đơn đến hết ngày hai mươi hai tháng mười. Chị muốn em chốt một máy giao đến số mười tám Thái Hà phải không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Đúng rồi em, chốt cho chị một máy e pia y giao đến mười tám Thái Hà nhé. Chị chuyển khoản, em gửi chị thông tin thanh toán với xác nhận ưu đãi tặng màng lọc luôn nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, em ghi nhận chị đặt một máy e pia y giao số mười tám Thái Hà; quà tặng một màng lọc áp dụng nếu tạo đơn đến hết ngày hai mươi hai tháng mười. Thông tin chuyển khoản shop chưa xác minh được nên em chưa thể xác nhận đơn; chị có muốn chuyển sang thanh toán khi nhận hàng không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Chị vẫn muốn chuyển khoản em ạ. Em gửi thông tin tài khoản chính thức qua za lô cho chị để chị kiểm tra được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ chị, thông tin tài khoản chính thức hiện shop chưa xác minh được nên em chưa thể gửi qua za lô hay xác nhận đơn chuyển khoản. Nếu chị đổi ý thanh toán khi nhận hàng, em hỗ trợ chuyển hình thức ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Chị chưa đổi sang thanh toán khi nhận hàng đâu em. Trong lúc shop xác minh tài khoản, giữ giúp chị một máy với ưu đãi đến hết ngày hai mươi hai được không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ chị, shop chưa xác minh được chính sách giữ hàng nên em chưa thể giữ máy; ưu đãi tặng màng lọc chỉ áp dụng nếu tạo đơn đến hết ngày hai mươi hai tháng mười. Với chuyển khoản, em chưa có thông tin tài khoản chính thức đã xác minh để tạo và xác nhận đơn ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Vậy em kiểm tra giúp chị khi nào có thông tin tài khoản chính thức nhé. Ưu đãi đến hết ngày mai, nếu xác minh kịp thì gửi za lô cho chị để chị chuyển khoản.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, hiện shop chưa xác minh được khi nào có thông tin tài khoản chính thức, nên em chưa thể hẹn gửi za lô sau cuộc gọi. Ưu đãi chỉ áp dụng nếu tạo đơn đến hết ngày hai mươi hai tháng mười; chị muốn tạm dừng, chưa tạo đơn lúc này phải không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Ừ, vậy tạm thời chưa tạo đơn em nhé. Chị vẫn muốn chuyển khoản, khi nào có thông tin tài khoản chính thức thì báo chị, còn ưu đãi kịp hay không chị đành chịu vậy.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Dạ chị, em ghi nhận mình tạm chưa tạo đơn và vẫn chọn chuyển khoản. Shop chưa xác minh được tài khoản chính thức nên em chưa thể báo lại sau cuộc gọi, mong chị thông cảm ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S009-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị đang xem máy lọc nước ca rô phi chín lõi với keng gu ru mười lõi. Em báo giúp giá từng máy, khuyến mãi và phí giao tới Sơn Trà nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Ngọc, ca rô phi chín lõi giá năm triệu chín trăm chín mươi nghìn; keng gu ru mười lõi giá sáu triệu tám trăm chín mươi nghìn. Hiện chưa có khuyến mãi riêng cho hai máy; giao Sơn Trà miễn phí vì mỗi máy đều trên hai triệu, phụ thu ba mươi nghìn chỉ áp dụng nếu địa chỉ ngoài nội thành.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ủa, ca rô phi cũng cao hơn ngân sách chị tính rồi. Bên em có bớt thêm được chút nào không, hay tặng thêm lõi lọc hoặc bảo hành để tổng giá trị tốt hơn không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ, hai máy hiện không có khuyến mãi hay quà tặng lõi lọc; em cũng không tự giảm thêm được chị. Cả hai được bảo hành thân máy ba mươi sáu tháng, lõi lọc không bảo hành. Chị cho em xin mức ngân sách tối đa để em xem lựa chọn phù hợp hơn nha?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Ngân sách tối đa của chị khoảng năm triệu sáu trăm chín mươi nghìn năm trăm đồng. Ca rô phi đang vượt ba trăm nghìn, bên em có mẫu nào phù hợp tầm đó không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ có chị, máy lọc nước u ép săn hao giá ba triệu hai trăm chín mươi nghìn, không cần điện và không thải nước. Máy này hợp với nước máy đạt chuẩn; nhà chị dùng nước máy hay nước giếng vậy chị?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Nhà chị dùng nước máy em. Mà máy u ép thay lõi định kỳ khoảng bao nhiêu tiền, để chị tính tổng chi phí luôn?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, chu kỳ thay lõi với giá lõi riêng của máy u ép săn hao hiện bên em chưa xác minh được, nên em không muốn báo sai cho chị. Chị muốn em chuyển qua nhân viên hỗ trợ kiểm tra giúp không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Ừ, em chuyển giúp chị nhân viên kiểm tra giá lõi với chu kỳ thay nhé. Nhờ báo rõ chi phí để chị tính tổng lâu dài luôn.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Dạ, em chuyển chị qua nhân viên hỗ trợ kiểm tra giá lõi và chu kỳ thay, rồi báo rõ chi phí để chị tính tổng lâu dài nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S012-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, tôi gọi lại hỏi quạt sen cô tê ét mười sáu. Bên mình đã xem có hỗ trợ phí giao để tổng gần năm trăm sáu mươi nghìn không ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ anh Khoa, em chưa xác nhận được bên mình đã xem xét hỗ trợ phí giao chưa. Em chuyển anh sang nhân viên hỗ trợ để trao đổi tiếp nha anh.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S016-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Anh nhận đôi run lai một hôm mười ba tháng mười, đi hơi chật. Em tra giúp anh đơn cũ rồi cho anh biết còn trong hạn đổi không nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Anh ơi, em tra thấy đơn giày run lai một đã giao ngày mười ba tháng mười; hôm nay mười sáu tháng mười nên vẫn trong hạn đổi bảy ngày, đến hết ngày hai mươi tháng mười. Giày cần còn nguyên tem, hộp và chưa có dấu hiệu mòn đế; anh muốn đổi sang sai nào ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Anh muốn đổi lên sai bốn mươi hai. Em kiểm tra giúp anh sai đó còn hàng không nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Run lai một sai bốn mươi hai hiện còn màu đen hai đôi, màu xám năm đôi; màu trắng đã hết. Anh muốn đổi sang màu nào ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Anh đổi sang màu đen nhé. Phí đổi hàng thế nào em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Nếu đây là lần đổi đầu tiên của đơn này thì anh được miễn phí đổi, shop chịu phí vận chuyển hai chiều. Từ lần đổi thứ hai, anh chịu phí vận chuyển ba mươi nghìn đồng mỗi chiều.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy em tiến hành đổi giúp anh sang sai bốn mươi hai màu đen nhé. Shop qua lấy đôi cũ hay anh cần gửi lại ạ?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Shop sẽ cử đơn vị vận chuyển đến lấy đôi cũ trong một đến hai ngày làm việc, anh không cần tự gửi. Đôi giày cần còn nguyên tem, hộp và chưa mòn đế; tình trạng đôi giày có đúng vậy không anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 9,
+          "speaker": "C",
+          "text": "Đúng em, giày còn nguyên tem, hộp và chưa mòn đế. Em làm thủ tục đổi giúp anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 10,
+          "speaker": "A",
+          "text": "Em đã tiếp nhận yêu cầu đổi đôi run lai một sang sai bốn mươi hai, màu đen. Đơn vị vận chuyển sẽ đến lấy đôi cũ trong một đến hai ngày làm việc; shop kiểm tra tình trạng giày khi nhận lại ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 11,
+          "speaker": "C",
+          "text": "Vâng, anh chờ bên vận chuyển liên hệ. Sau khi shop nhận và kiểm tra, khoảng bao lâu thì gửi đôi sai mới cho anh?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 12,
+          "speaker": "A",
+          "text": "Thời gian gửi đôi mới sau khi kho nhận và kiểm tra hiện shop chưa xác minh được, anh ạ. Chính sách chỉ ghi thời gian lấy đôi cũ là một đến hai ngày làm việc.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 13,
+          "speaker": "C",
+          "text": "Vậy em xác nhận giúp anh với kho dự kiến bao lâu gửi đôi mới được không? Có thông tin thì báo lại anh nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 14,
+          "speaker": "A",
+          "text": "Em chưa có thông tin xác minh từ kho nên chưa thể báo thời gian gửi đôi mới hay hẹn báo lại. Anh có thể gọi lại hot lai sau khi kho nhận và kiểm tra đôi cũ để hỏi tình trạng tiếp theo ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 15,
+          "speaker": "C",
+          "text": "Vâng, anh sẽ gọi lại sau khi kho nhận đôi cũ để hỏi thời gian gửi đôi mới. Nhờ em ghi nhận giúp anh yêu cầu đổi sang màu đen, sai bốn mươi hai nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 16,
+          "speaker": "A",
+          "text": "Dạ, em đã ghi nhận yêu cầu đổi run lai một sang sai bốn mươi hai màu đen rồi ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S019-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Hôm trước em nói sẽ chuyển chị qua nhân viên kiểm tra sai và màu. Bên mình đã kiểm tra được sai lớn hơn còn hàng chưa em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ xin lỗi chị, em chưa xác minh được sai lớn hơn còn hàng hay không. Em chuyển chị qua nhân viên kiểm tra sai và màu hai-k prô nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S027-1",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, chị gọi lần thứ ba rồi, lần trước chị đã cung cấp thông tin nhu cầu mà vẫn chưa được tư vấn tới nơi. Chị cần chọn đồ mẹ và bé an toàn, đang cân nhắc máy tiệt trùng mô az bê bê với máy hút sữa spek tra ét một hoặc mê đê la su-ing mác xi; ngân sách khoảng hai triệu một trăm mười sáu nghìn tám trăm đồng, em tư vấn thẳng giúp chị sản phẩm nào phù hợp nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ em xin lỗi chị Chi vì phải gọi lại nhiều lần. Với ngân sách chị đưa, em chọn máy tiệt trùng sấy khô mô az bê bê giá một triệu tám trăm chín mươi nghìn đồng; máy tiệt trùng bằng hơi nước, sấy khô và bảo quản được hai mươi bốn giờ. Hai máy hút sữa chị cân nhắc đều vượt ngân sách ạ.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Máy này nằm trong ngân sách chị đưa. Nhưng chị ưu tiên an toàn, em xác nhận giúp vật liệu tiếp xúc với bình sữa có không chứa bê pê a không, và có chứng nhận an toàn nào không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ chị, thông tin vật liệu tiếp xúc với bình sữa có bê pê a hay chứng nhận an toàn của máy mô az bê bê bên em chưa xác minh được. Em chuyển chị qua nhân viên phụ trách để kiểm tra chính xác nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S027-2",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "A lô, chị gọi tiếp vụ máy tiệt trùng mô az bê bê. Hôm trước em nói chuyển kiểm tra vật liệu có bê pê a và chứng nhận an toàn, chị vẫn chưa có câu trả lời; em kiểm tra giúp chị luôn nhé.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ chị Chi, em xin lỗi vì chị vẫn chưa nhận được câu trả lời. Em chuyển chị qua nhân viên phụ trách để kiểm tra thông tin vật liệu có bê pê a và chứng nhận an toàn của máy mô az bê bê nha.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S064-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Em ơi, đôi hai-k prô của chị vẫn còn nguyên hộp. Hạn bảy ngày tính từ lúc nhận hôm mười sáu tháng mười đã qua rồi; giữ nguyên hộp thì có được gia hạn để đổi sai không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ, em xin lỗi chị vì việc này còn chưa được làm rõ. Giữ nguyên hộp không gia hạn thời hạn bảy ngày; nhưng cuộc gọi ngày mười chín tháng mười của chị là trong hạn, nên em chuyển chị trực tiếp qua nhân viên để xác minh hôm đó đã ghi nhận yêu cầu đổi chính thức chưa ạ.",
+          "start": null,
+          "end": null
+        }
+      ]
+    },
+    {
+      "id": "S077-3",
+      "turns": [
+        {
+          "idx": 1,
+          "speaker": "C",
+          "text": "Chị gọi lại vụ run lai một. Sai bốn mươi ba phụ thu năm mươi nghìn, giá một triệu ba trăm bốn mươi nghìn; chị vẫn muốn hỏi mã rờ u en mười có thể áp dụng được không, vì giá hơi vượt dự tính.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 2,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị, mã rờ u en mười đang áp dụng tới ngày hai mươi lăm tháng mười nhưng loại trừ sai bốn mươi ba, nên sai này vẫn giá một triệu ba trăm bốn mươi nghìn, chưa giảm được chị nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 3,
+          "speaker": "C",
+          "text": "Ừ, chị hiểu chương trình loại trừ sai bốn mươi ba, nhưng giá này hơi quá dự tính. Shop có thể hỗ trợ mã rờ u en mười riêng cho sai này không em?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 4,
+          "speaker": "A",
+          "text": "Dạ chị, em không thể tự áp mã riêng ngoài điều kiện chương trình; sai bốn mươi ba bị loại trừ nên giá vẫn là một triệu ba trăm bốn mươi nghìn. Nếu chị muốn, em chuyển chị qua nhân viên hỗ trợ trao đổi thêm nha.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 5,
+          "speaker": "C",
+          "text": "Vậy chị không cần chuyển tuyến đâu em. Nếu chọn sai bốn mươi hai thì mã rờ u en mười vẫn giảm còn một triệu một trăm sáu mươi mốt nghìn tới ngày hai mươi lăm tháng mười phải không?",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 6,
+          "speaker": "A",
+          "text": "Dạ đúng rồi chị. Sai bốn mươi hai còn một triệu một trăm sáu mươi mốt nghìn nếu chị chưa dùng mã rờ u en mười trước đó và tạo đơn chậm nhất ngày hai mươi lăm tháng mười nha chị.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 7,
+          "speaker": "C",
+          "text": "Vậy chị cân nhắc sai bốn mươi hai nha em. Giá dễ chịu hơn, nhưng chị vẫn hơi lo ngang chân bị ôm.",
+          "start": null,
+          "end": null
+        },
+        {
+          "idx": 8,
+          "speaker": "A",
+          "text": "Dạ, run lai một có form ôm, shop chưa có số đo ngang chân để xác nhận chắc sai bốn mươi hai có thoải mái không. Chị cứ cân nhắc nha, em cảm ơn chị đã gọi shop.",
+          "start": null,
+          "end": null
+        }
+      ]
+    }
+  ]
+}

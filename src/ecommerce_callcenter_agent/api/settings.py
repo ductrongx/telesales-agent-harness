@@ -30,9 +30,12 @@ class Settings(BaseModel):
     c5_demo_enabled: bool = False
     chat_db: Path | None = None
     agent_timeout: float = 120.0
-    audio_timeout: float = 120.0
+    audio_timeout: float = 1200.0
+    audio_max_concurrent_uploads: int = Field(default=1, gt=0)
+    audio_max_waiting_uploads: int = Field(default=2, ge=0)
     upload_max_bytes: int = 10_485_760
     asr_model: str = "small"
+    asr_rules_profile: Literal["legacy", "v2"] = "legacy"
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
@@ -122,7 +125,10 @@ class Settings(BaseModel):
             ("c5_demo_enabled", "API_C5_DEMO_ENABLED"),
             ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
-            ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
+            ("audio_max_concurrent_uploads", "API_AUDIO_MAX_CONCURRENT_UPLOADS"),
+            ("audio_max_waiting_uploads", "API_AUDIO_MAX_WAITING_UPLOADS"),
+            ("asr_model", "API_ASR_MODEL"), ("asr_rules_profile", "API_ASR_RULES_PROFILE"),
+            ("asr_device", "API_ASR_DEVICE"),
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
@@ -135,6 +141,7 @@ class Settings(BaseModel):
             ("upload_max_bytes", "API_UPLOAD_MAX_BYTES"), ("json_max_bytes", "API_JSON_MAX_BYTES"),
         )
         converters = {"port": int, "agent_timeout": float, "audio_timeout": float,
+                     "audio_max_concurrent_uploads": int, "audio_max_waiting_uploads": int,
                      "audio_max_duration_seconds": float,
                      "upload_max_bytes": int, "json_max_bytes": int,
                      "diarization_num_speakers": int, "diarization_num_threads": int,

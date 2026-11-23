@@ -1,5 +1,9 @@
 """Consumer-visible TTS ordering, voice routing, and failed-output safety."""
 import tempfile
+import json
+import sys
+import types
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -33,7 +37,7 @@ class TTSTests(unittest.TestCase):
 
         model = Model()
         voice = "maichi"
-        synth = Synthesizer(model, {"female": voice}, pause_ms=10)
+        synth = Synthesizer(model, {"customer_female": voice, "agent_female": "baotrang"}, pause_ms=10)
         dialogue = Dialogue("S1", "f", "f", (Turn(1, "C", "first"), Turn(2, "A", "second")))
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "S1.wav"
@@ -47,6 +51,65 @@ class TTSTests(unittest.TestCase):
                 synth.synthesize(dialogue, output, report=lambda *_: None)
             self.assertEqual(output.read_bytes(), original)
             self.assertEqual(list(Path(directory).iterdir()), [output])
+
+    def test_turn_labels_use_exact_sample_boundaries(self):
+        import numpy as np
+
+        class FakeSoundFile:
+            def __init__(self, path, mode, samplerate, channels, subtype, format):
+                self.path = Path(path)
+                self.samplerate = samplerate
+                self.frames = 0
+
+            def __enter__(self):
+                self.path.write_bytes(b"fake WAV")
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def tell(self):
+                return self.frames
+
+            def write(self, samples):
+                self.frames += len(samples)
+
+        class Model:
+            sample_rate = 1000
+
+            def synthesize(self, text, voice):
+                return np.full((1, 100), 0.25, dtype=np.float32)
+
+        synth = Synthesizer(Model(), {"customer_female": "voice", "agent_female": "agent"}, pause_ms=300)
+        dialogue = Dialogue("S1", "f", "f", (Turn(1, "C", "hello"), Turn(2, "A", "yes")))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "S1.wav"
+            labels = Path(directory) / "S1.turns.json"
+            chunking = types.ModuleType("zerotts.chunking")
+            chunking.chunk_text = lambda text, max_chunk_sec: [text]
+            chunking.clean_segment_punctuation = lambda text: text
+            chunking.normalize_punctuation = lambda text: text
+            with patch.dict(sys.modules, {"soundfile": types.SimpleNamespace(SoundFile=FakeSoundFile),
+                                          "zerotts": types.ModuleType("zerotts"),
+                                          "zerotts.chunking": chunking}):
+                synth.synthesize(dialogue, output, report=lambda *_: None, turn_labels_output=labels)
+            sidecar = json.loads(labels.read_text(encoding="utf-8"))
+            rows = sidecar["turns"]
+            self.assertEqual([(r["start"], r["end"]) for r in rows], [(0.0, 0.1), (0.4, 0.5)])
+            self.assertEqual([r["speaker"] for r in rows], ["C", "A"])
+            self.assertEqual([(r["start_frame"], r["end_frame"]) for r in rows],
+                             [(0, 100), (400, 500)])
+            self.assertEqual([r["voice_id"] for r in rows], ["voice", "agent"])
+            self.assertEqual(sidecar["pause_ms"], 300)
+            self.assertEqual(sidecar["total_frames"], 500)
+            self.assertEqual(len(sidecar["audio_sha256"]), 64)
+
+    def test_voice_collision_rejected_before_synthesis(self):
+        synth = Synthesizer(None, {"customer_nam_female": "same-id",
+                                   "agent_nam_female": "same-id"})
+        dialogue = Dialogue("S1", "f", "f", (Turn(1, "C", "hello"), Turn(2, "A", "yes")), "nam")
+        with self.assertRaisesRegex(ValueError, "same TTS voice"):
+            synth.validate_distinct_voices(dialogue)
 
     def test_selection_and_path_traversal(self):
         import json

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "kind": "synthetic_text_regression_only; not audio ASR output",
+  "cases": [
+    {"id": "stock_negation", "reference_text": "Mẫu này còn hàng.", "hypothesis_text": "Mẫu này hết hàng.", "reference_entities": {"in_stock": true}, "hypothesis_entities": {"in_stock": false}},
+    {"id": "yes_no", "reference_text": "Có, tôi đồng ý.", "hypothesis_text": "Không, tôi đồng ý.", "reference_entities": {"consent": true}, "hypothesis_entities": {"consent": false}},
+    {"id": "price_magnitude", "reference_text": "Giá một triệu đồng.", "hypothesis_text": "Giá mười triệu đồng.", "reference_entities": {"price_vnd": 1000000}, "hypothesis_entities": {"price_vnd": 10000000}},
+    {"id": "size_neighbor", "reference_text": "Tôi lấy size 38.", "hypothesis_text": "Tôi lấy size 39.", "reference_entities": {"size": 38}, "hypothesis_entities": {"size": 39}},
+    {"id": "similar_sku", "reference_text": "RunLite 1 còn hàng.", "hypothesis_text": "RunLite 2 còn hàng.", "reference_entities": {"sku": "SKU-SN-RUN1"}, "hypothesis_entities": {"sku": "SKU-SN-RUN2"}},
+    {"id": "promo_condition", "reference_text": "Chỉ giảm khi mua hai sản phẩm.", "hypothesis_text": "Giảm khi mua một sản phẩm.", "reference_entities": {"promo_condition": "min_qty_2"}, "hypothesis_entities": {"promo_condition": "min_qty_1"}},
+    {"id": "promo_expiry", "reference_text": "Khuyến mãi hết ngày 22 tháng 10.", "hypothesis_text": "Khuyến mãi hết ngày 23 tháng 10.", "reference_entities": {"promo_expiry": "2026-10-22"}, "hypothesis_entities": {"promo_expiry": "2026-10-23"}},
+    {"id": "phone_missing_digit", "reference_text": "Số điện thoại 0982123456.", "hypothesis_text": "Số điện thoại 098212345.", "reference_entities": {"phone": "0982123456"}, "hypothesis_entities": {}},
+    {"id": "budget_revision", "reference_text": "Ngân sách ba triệu, sửa lại bốn triệu.", "hypothesis_text": "Ngân sách ba triệu.", "reference_entities": {"budget_vnd": [3000000, 4000000]}, "hypothesis_entities": {"budget_vnd": 3000000}},
+    {"id": "two_products", "reference_text": "Tôi muốn AirPure X và AirPure Y.", "hypothesis_text": "Tôi muốn AirPure X.", "reference_entities": {"sku": ["SKU-AP-X", "SKU-AP-Y"]}, "hypothesis_entities": {"sku": "SKU-AP-X"}}
+  ]
+}

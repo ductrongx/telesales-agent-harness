@@ -6,6 +6,20 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import BinaryIO
+from pathlib import Path
+
+
+PHOWHISPER_SMALL = Path(__file__).resolve().parents[3] / "models" / "asr" / "phowhisper-small-ct2"
+
+
+def resolve_asr_model(model: str) -> str:
+    """Resolve the opt-in PhoWhisper alias to a prepared local CT2 directory."""
+    if model != "phowhisper-small":
+        return model
+    if not all((PHOWHISPER_SMALL / name).is_file() for name in
+               ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json")):
+        raise RecognitionError("asr_unavailable", "Prepare PhoWhisper-small with scripts/audio/prepare_phowhisper.py")
+    return str(PHOWHISPER_SMALL)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,29 +80,47 @@ class LocalRecognizer:
     multiple recognizers can transcribe in parallel across worker threads."""
 
     def __init__(self, model: str = "small", device: str = "cpu", compute_type: str = "int8",
-                 max_duration_seconds: float = 1800, cpu_threads: int = 0) -> None:
-        if not model or not math.isfinite(max_duration_seconds) or max_duration_seconds <= 0:
+                 max_duration_seconds: float = 1800, cpu_threads: int = 0,
+                 temperature: float | None = None, *, vad_filter: bool = True,
+                 vad_min_silence_duration_ms: int | None = None,
+                 condition_on_previous_text: bool = True,
+                 no_speech_threshold: float | None = None,
+                 chunk_length: int | None = None) -> None:
+        if (not model or not math.isfinite(max_duration_seconds) or max_duration_seconds <= 0
+                or (temperature is not None and (not math.isfinite(temperature) or temperature < 0))
+                or (vad_min_silence_duration_ms is not None and vad_min_silence_duration_ms < 0)
+                or (no_speech_threshold is not None and not 0 <= no_speech_threshold <= 1)
+                or (chunk_length is not None and chunk_length <= 0)):
             raise ValueError("model and positive finite duration limit are required")
         self.model = model
         self.device = device
         self.compute_type = compute_type
         self.max_duration_seconds = float(max_duration_seconds)
         self.cpu_threads = int(cpu_threads)
+        self.temperature = temperature
+        self.vad_filter = vad_filter
+        self.vad_min_silence_duration_ms = vad_min_silence_duration_ms
+        self.condition_on_previous_text = condition_on_previous_text
+        self.no_speech_threshold = no_speech_threshold
+        self.chunk_length = chunk_length
         self._lock = threading.RLock()
         self._backend = None
         self._closed = False
+        self.model_load_seconds = 0.0
 
     def _load(self):
         if self._closed:
             raise RecognitionError("asr_unavailable", "Recognizer is closed")
         if self._backend is None:
+            load_started = time.perf_counter()
             try:
                 from faster_whisper import WhisperModel
-                self._backend = WhisperModel(self.model, device=self.device,
+                self._backend = WhisperModel(resolve_asr_model(self.model), device=self.device,
                                              compute_type=self.compute_type,
                                              cpu_threads=self.cpu_threads)
             except Exception:
                 raise RecognitionError("asr_unavailable", "Local speech model is unavailable") from None
+            self.model_load_seconds += time.perf_counter() - load_started
         return self._backend
 
     def transcribe(self, file: BinaryIO) -> RecognitionResult:
@@ -153,8 +185,16 @@ class LocalRecognizer:
             try:
                 backend = self._load()
                 # Speech gating reduces silence/noise hallucinations; it is not diarization.
-                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True,
-                                                         word_timestamps=True)
+                options = {"temperature": self.temperature} if self.temperature is not None else {}
+                options["condition_on_previous_text"] = self.condition_on_previous_text
+                if self.vad_min_silence_duration_ms is not None:
+                    options["vad_parameters"] = {"min_silence_duration_ms": self.vad_min_silence_duration_ms}
+                if self.no_speech_threshold is not None:
+                    options["no_speech_threshold"] = self.no_speech_threshold
+                if self.chunk_length is not None:
+                    options["chunk_length"] = self.chunk_length
+                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=self.vad_filter,
+                                                         word_timestamps=True, **options)
                 segment_list = []
                 words = []
                 for segment in segments_iter:

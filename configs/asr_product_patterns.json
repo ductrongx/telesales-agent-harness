@@ -22,7 +22,7 @@
   "RunLite 2 Pro": "r[uâă]n(?:e)?\\s*l(?:ite|ight|ike|ine|ai[t]?)\\s+(?:2|hai)\\s+pr[oô]",
   "Urban Classic": "(?:urban|[uưừơởổ]r?n?[-\\s]*b[aàăâầậ]n)\\s+[kc]l[aá]{1,2}[-\\s]*s{1,2}[iíị](?:ch|[ck])?",
   "HikePro": "h(?:ike|ai[k]?)\\s*pr[oô]",
-  "Windbreak": "w[iy]nd?\\s*br(?:eak|[eê]i?[ck])",
+  "Windbreak": "w[iy]nd?\\s*br(?:eak|[eê]i?[ck]|i?ck|i?k)",
   "Warmly": "w[aouô]r?m\\s*l[iy]",
   "Spectra S1": "s(?:pe[ck]|p[eé]c|p[eé]t)\\s*tra\\s*(?:s\\s*1|[eéê]?[st][ắéê]t?\\s*m[oộ]t)(?!\\s*\\d)",
   "Spectra": "s(?:pe[ck]|p[eé]c|p[eé]t)\\s*tra",

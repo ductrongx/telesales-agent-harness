@@ -92,6 +92,16 @@ class ConfiguredPhoneticTests(unittest.TestCase):
         self.assertEqual(self.corrector.correct("ở bận việc, đôi giày classic"),
                          "ở bận việc, đôi giày classic")
 
+    def test_windbreak_handles_common_vowel_and_final_consonant_asr_variants(self):
+        for spoken in ("winbrick", "win brik"):
+            with self.subTest(spoken=spoken):
+                self.assertEqual(self.corrector.correct(f"áo {spoken} màu đen"),
+                                 "áo Windbreak màu đen")
+        self.assertEqual(self.corrector.correct("áo windbreak màu đen"),
+                         "áo windbreak màu đen")
+        self.assertEqual(self.corrector.correct("áo windbreaker màu đen"),
+                         "áo windbreaker màu đen")
+
     def test_fatz_requires_bottle_and_temperature_context_in_same_clause(self):
         for brand in ("phát", "fát", "Fatz"):
             text = f"máy {brand} dùng với loại bình nào và có tự ngắt khi đủ nhiệt không?"

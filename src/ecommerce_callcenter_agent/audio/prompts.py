@@ -38,6 +38,14 @@ Không biết thì uncertainties, không tạo entity null. Không diễn giải
 Recording slots include size_old, size_new, return_days, warranty_months,
 delivery_days, exchange_fee_vnd, payment, blocker, order_id, in_stock,
 promo_expiry and competitor_price_vnd when explicitly stated.
+Money slots are semantic: product price=price_vnd, customer limit=budget_vnd,
+shipping fee=delivery_fee_vnd, payment fee=payment_fee_vnd, order total=total_vnd,
+free-shipping threshold=min_free_ship_vnd, COD confirmation threshold=cod_confirmation_threshold_vnd.
+Do not copy one amount into several slots and do not infer a missing magnitude/unit.
+For payment, distinguish offered/discussed from selected/confirmed; emit payment only for a
+customer selection or an explicit confirmed order. A menu of COD/bank/MoMo/ZaloPay is not selection.
+For booleans, emit only a direct current assertion. Questions, conditions, unverified information,
+historical status and expired promotions are not in_stock facts.
 size_old là size hiện đang có/dùng, size_new là size muốn đổi SANG — đổi "sai em sang eo"
 nghĩa là size_old=M, size_new=L; đừng đảo chiều và đừng gán size cũ cho size mới.
 Clothing sizes are canonical S/M/L/XL/XXL; shoe sizes are positive integers (not strings).

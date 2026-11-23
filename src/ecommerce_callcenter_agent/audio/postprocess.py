@@ -1,5 +1,6 @@
 """Shared lexical ASR correction; business ITN belongs only to audio preparation."""
 from ecommerce_callcenter_agent.audio.corrections import ProductNameCorrector, correct_asr_terms
+from ecommerce_callcenter_agent.audio.rules_v2 import repair_lexical_v2
 
 
 POSTPROCESSING_POLICY = (
@@ -10,6 +11,11 @@ POSTPROCESSING_POLICY = (
 )
 
 
-def postprocess_transcript(text: str, *, corrector: ProductNameCorrector | None = None) -> str:
+def postprocess_transcript(text: str, *, corrector: ProductNameCorrector | None = None,
+                           profile: str = "legacy") -> str:
     """Return pattern-corrected text before system ITN or scoring verbalization."""
-    return correct_asr_terms(text, corrector=corrector)
+    if profile == "legacy":
+        return correct_asr_terms(text, corrector=corrector)
+    if profile == "v2":
+        return correct_asr_terms(repair_lexical_v2(text), corrector=corrector)
+    raise ValueError("Unknown ASR rules profile")
