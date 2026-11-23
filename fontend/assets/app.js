@@ -66,6 +66,18 @@ const source={status:'idle',conversations:[],handoffs:[],lastError:null,lastChec
 let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',settingsDirty=false;
 /* Nhóm khách đã xác minh đang thu gọn; mặc định mở để không giấu phiên nào. */
 const collapsedGroups=new Set();
+/* Backend không có trường đã đọc. Ghi lại sequence tin cuối mà nhân viên đã mở, chỉ trong trình
+   duyệt này (tiện ích cá nhân, không phải dữ liệu nghiệp vụ, không gửi lên máy chủ). */
+const SEEN_KEY='sudo.inbox.seen.v1';
+const seenMap=safelyGet(SEEN_KEY,{})||{};
+const lastSeq=c=>(c&&c.last_message&&c.last_message.sequence)||0;
+function isUnread(c){const seq=lastSeq(c);return seq>0&&!(seenMap[c.id]>=seq)}
+function markSeen(id,seq){
+  if(!id||!seq||seenMap[id]>=seq)return false;
+  seenMap[id]=seq;
+  try{localStorage.setItem(SEEN_KEY,JSON.stringify(seenMap))}catch{}
+  return true;
+}
 /* ═══════════════ TẦNG DỮ LIỆU · nối thẳng FastAPI của dự án ═══════════════
    Hợp đồng lấy từ mã nguồn:
      api/chat.py           · /conversations, /staff/*          (13 trường public)
@@ -274,7 +286,10 @@ async function reloadConversation(id,fresh){
   if(m.rows.length)conv.messages=fresh?m.rows:mergeMessages(conv.messages,m.rows);
   else if(fresh&&m.ok)conv.messages=[];
   if(ctx.ok)conv.context=ctx.data;
+  const top=conv.messages.reduce((mx,x)=>Math.max(mx,x.sequence||0),0);
+  const changed=markSeen(id,top);
   renderConversation();
+  if(changed)renderInboxList();
 }
 async function acceptHandoff(handoffId,conversationId){
   if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi nhận phiên.');go('/workspace/settings');return}
@@ -523,18 +538,21 @@ function inboxGroups(rows){
    con chỉ cần kênh, nội dung xem trước, trạng thái và giờ. */
 function convRow(c,nested){
   const id=c.id,msg=(c.last_message&&c.last_message.content)||'',t=c.last_message?c.last_message.created_at:(c.updated_at||c.created_at);
-  const selected=activeConversation===id?'is-selected':'';
+  const reading=activeConversation===id;
+  const unread=!reading&&isUnread(c);
+  const selected=reading?'is-selected':(unread?'is-unread':'is-read');
+  const dot=unread?'<span class="convo-unread-dot" aria-label="Có tin chưa xem"></span>':'';
   const tail=`<span><i>${esc(chLabel(c.channel))}</i>${convBadge(c)}${c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':''}</span>`;
   if(nested)return `<button class="list-row v11-convo-row convo-session ${selected}" data-conversation="${esc(id)}" type="button">
     <span class="convo-session-channel" title="${esc(chLabel(c.channel))}">${ic(chIcon(c.channel),15)}</span>
     <span class="v11-convo-main"><strong>${esc(chLabel(c.channel))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
     <span>${convBadge(c)}${c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':''}</span></span>
-    <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`;
+    <span class="v11-convo-time">${dot}${esc(hhmm(t))}</span></button>`;
   return `<button class="list-row v11-convo-row ${selected}" data-conversation="${esc(id)}" type="button">
     <span class="v11-convo-avatar">${esc((c.customer_ref||'KH').slice(0,2).toUpperCase())}</span>
     <span class="v11-convo-main"><strong>${esc(convTitle(c))}</strong><small>${esc(msg||'Chưa có tin nhắn')}</small>
     ${tail}</span>
-    <span class="v11-convo-time">${esc(hhmm(t))}</span></button>`;
+    <span class="v11-convo-time">${dot}${esc(hhmm(t))}</span></button>`;
 }
 function conversationList(){
  if(source.status==='idle')return empty('link','Chưa kết nối dữ liệu','Nhập địa chỉ API trong Cài đặt, sau đó chọn Tải dữ liệu.');
@@ -547,12 +565,12 @@ function conversationList(){
    if(g.rows.length===1)return convRow(g.rows[0]);
    const open=!collapsedGroups.has(g.key);
    const latest=g.rows.reduce((a,b)=>((b.updated_at||'')>(a.updated_at||'')?b:a));
-   const unread=g.rows.filter(r=>r.status==='active').length;
-   return `<div class="inbox-group ${open?'is-open':''}">
+   const unseen=g.rows.filter(r=>r.id!==activeConversation&&isUnread(r)).length;
+   return `<div class="inbox-group ${open?'is-open':''} ${unseen?'has-unread':''}">
      <button class="inbox-group-head" data-inbox-group="${esc(g.key)}" type="button" aria-expanded="${open}">
        <span class="v11-convo-avatar">${esc(String(g.ref).slice(0,2).toUpperCase())}</span>
        <span class="v11-convo-main"><strong>Khách ${esc(g.ref)}</strong>
-         <small><span class="inbox-group-verified">${ic('check',11)} Đã xác minh</span>${g.rows.length} phiên${unread?' · '+unread+' đang mở':''}</small></span>
+         <small><span class="inbox-group-verified">${ic('check',11)} Đã xác minh</span>${g.rows.length} phiên${unseen?`<span class="inbox-group-unread">${unseen} chưa xem</span>`:''}</small></span>
        <span class="v11-convo-time">${esc(hhmm(latest.updated_at||latest.created_at))}${ic('chevron-down',14)}</span></button>
      ${open?`<div class="inbox-group-sessions">${g.rows.map(r=>convRow(r,true)).join('')}</div>`:''}</div>`;
  }).join('');

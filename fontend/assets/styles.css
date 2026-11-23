@@ -1660,6 +1660,26 @@ input::placeholder { color: var(--faint); }
 .convo-session-channel{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;
   background:rgba(17,19,24,.05);color:#5b6b86;flex-shrink:0}
 .convo-session.is-selected .convo-session-channel{background:#fff}
+/* Ba trạng thái của một phiên: chưa xem · đang xem · đã xem.
+   Trạng thái "đã xem" được suy ra ở trình duyệt từ sequence tin cuối mà nhân viên đã mở
+   (localStorage), vì backend không có trường read/unread. */
+.v11-convo-row.is-unread{background:#f2f6ff}
+.v11-convo-row.is-unread .v11-convo-main strong{color:#002D6D;font-weight:700}
+.v11-convo-row.is-unread .v11-convo-main small{color:#20417a;font-weight:500}
+.v11-convo-row.is-unread .v11-convo-time{color:#002D6D;font-weight:650}
+.v11-convo-row.is-unread .convo-session-channel{background:#dde7ff;color:#002D6D}
+.v11-convo-row .v11-convo-time{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.convo-unread-dot{width:7px;height:7px;border-radius:50%;background:#002D6D;display:inline-block;flex-shrink:0}
+.v11-convo-row.is-read .v11-convo-main strong{color:var(--muted,#6b7280);font-weight:550}
+.v11-convo-row.is-read .v11-convo-main small,
+.v11-convo-row.is-read .v11-convo-time{opacity:.62}
+.v11-convo-row.is-read .v11-convo-avatar,
+.v11-convo-row.is-read .convo-session-channel,
+.v11-convo-row.is-read .tag{opacity:.66}
+.v11-convo-row.is-selected .v11-convo-main strong{color:var(--ink,#111318);font-weight:650}
+.inbox-group-unread{display:inline-flex;align-items:center;gap:4px;color:#002D6D;font-weight:650}
+.inbox-group-unread::before{content:"";width:6px;height:6px;border-radius:50%;background:#002D6D}
+.inbox-group.has-unread .inbox-group-head .v11-convo-main strong{color:#002D6D;font-weight:700}
 @media(max-width:760px){.inbox-group-sessions{padding-left:14px}
   .inbox-group-sessions::before{left:19px}.convo-session{padding-left:14px}}
 .ops-proposal-row.is-selected{background:var(--surface-2,#f7f9fc);box-shadow:inset 3px 0 0 var(--accent,#366ce9)}
