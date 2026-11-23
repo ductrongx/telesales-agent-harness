@@ -123,6 +123,17 @@ module.exports = async function run() {
   live.emitSse('message.created'); await sleep(250);
   s.assert('sự kiện SSE kích hoạt tải lại hội thoại', live.callsMatching('/messages\\?').length > before);
   s.assert('chỉ mở một kết nối SSE cho mỗi phiên', live.sse.filter(x => !x.closed).length <= 1);
+  s.assert('nghe sự kiện message_delta', live.sse.some(x => !x.closed && x.types().includes('message_delta')));
+  /* 9b · Câu trả lời đang stream: hiện từng câu trước khi lượt xong */
+  live.emitSse('message_delta', { message_id: 'm-live', text: 'Dạ em chào chị ạ.' });
+  live.emitSse('message_delta', { message_id: 'm-live', text: 'Máy này chạy êm lắm ạ.' });
+  await sleep(20);
+  s.check('message_delta · hiện câu đang trả lời', live, ['Dạ em chào chị ạ. Máy này chạy êm lắm ạ.', 'đang trả lời']);
+  live.emitSse('message.processed', { message_id: 'm-live', status: 'failed' }); await sleep(250);
+  s.check('message.processed · bỏ bản nháp của lượt', live, [], ['Máy này chạy êm lắm ạ.']);
+  /* SSE phát lại từ đầu: câu của lượt đã có trả lời chính thức (m2 trả lời m1) không hiện lại */
+  live.emitSse('message_delta', { message_id: 'm1', text: 'Câu cũ phát lại' }); await sleep(20);
+  s.check('message_delta cũ · không hiện lại', live, [], ['Câu cũ phát lại']);
   live.restore();
 
   /* 10 · Điều hướng và deep-link */

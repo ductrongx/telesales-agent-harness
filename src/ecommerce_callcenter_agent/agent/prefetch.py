@@ -192,8 +192,8 @@ def _fold(value: str) -> str:
 def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | None:
     """The customer's own order this turn refers to, or None.
 
-    By its id in the customer's words (however it was typed or read out: "OD301177",
-    "SRC-OD-C019-01"), then the id perception extracted, then -- when the turn is about an
+    By its id in the customer's words (however it was typed or read out: "OD123456",
+    "SRC-OD-X001-01"), then the id perception extracted, then -- when the turn is about an
     order and the customer has exactly one -- that one. Matching the ids on record needs
     no phrase list: an order id is what it is.
     """

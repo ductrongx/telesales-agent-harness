@@ -1,0 +1,220 @@
+"""The one moment a customer names for a callback, read by structure, never guessed.
+
+A callback time is a date plus a clock time. Both are structure: "mai", "thứ Bảy",
+"20/10", "10h", "3 giờ chiều" are formats, and the calendar is arithmetic. The model was
+left to do that arithmetic and got it wrong ("10h mai" booked for today, a weekday a week
+off), so the host reads it here and either has exactly one moment, or knows it does not.
+
+The result is one of:
+
+* ``Slot(at)`` -- one date and one clock time, inside callback hours;
+* ``Ambiguous(candidates)`` -- the words admit more than one moment (an hour said without
+  morning/evening that fits both, two different days, a weekday that is also today);
+* ``None`` -- no complete moment (a time without a day, "chiều mai", "để sau").
+
+Hours without a period follow callback hours (08:00-21:00): 1-7 can only be afternoon or
+evening, 10-11 only morning, 12 noon; 8 and 9 fit both 08/20 and 09/21, so they stay
+ambiguous and the customer is asked. The patterns are the ones the hotline transcript
+normaliser uses (``perception.audio_dates``), so a spoken and a typed time read alike.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from ecommerce_callcenter_agent.perception.audio_dates import (
+    _CLOCK, _NUMERIC_DATE, _SPOKEN_DATE,
+)
+from ecommerce_callcenter_agent.perception.numbers import parse_spoken_number
+
+#: Callback hours, inclusive of the start, exclusive of the end hour + 1.
+OPEN_HOUR, CLOSE_HOUR = 8, 21
+
+_WEEKDAYS = {"hai": 0, "ba": 1, "tư": 2, "tu": 2, "năm": 3, "nam": 3, "sáu": 4, "sau": 4,
+             "bảy": 5, "bay": 5, "2": 0, "3": 1, "4": 2, "5": 3, "6": 4, "7": 5}
+_WEEKDAY = re.compile(
+    r"(?<!\w)(?:thứ\s*(?P<name>hai|ba|tư|năm|sáu|bảy|[2-7])|(?P<sunday>chủ\s+nhật))"
+    r"(?P<next>\s+tuần\s+(?:sau|tới))?(?!\w)", re.I)
+_NEXT_WEEK_FIRST = re.compile(
+    r"(?<!\w)tuần\s+(?:sau|tới)\s+(?:thứ\s*(?P<name>hai|ba|tư|năm|sáu|bảy|[2-7])|(?P<sunday>chủ\s+nhật))(?!\w)",
+    re.I)
+_RELATIVE_DAY = re.compile(
+    r"(?<!\w)(?P<phrase>ngày\s+mai|ngày\s+kia|ngày\s+mốt|hôm\s+nay|(?:sáng|trưa|chiều|tối)\s+nay|mai)(?!\w)", re.I)
+_PERIOD = re.compile(r"(?<!\w)(sáng|trưa|chiều|tối)(?!\w)", re.I)
+_ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_HHMM = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
+_COMPACT = re.compile(r"(?<!\w)(\d{1,2})\s*[hg]\s*(\d{2})(?!\w)", re.I)
+#: "tầm 10h", "khoảng 3 giờ" are approximate moments, not durations: only these mark one.
+_DURATION_BEFORE = re.compile(r"(?:trong|mất|chờ)\s*$", re.I)
+_DURATION_AFTER = re.compile(r"\s*(?:nữa|tiếng|làm việc|đồng hồ)\b", re.I)
+_NAME_BEFORE = re.compile(r"(?:chị|anh|cô|bà|ông|tên|bạn|em)\s*$", re.I)
+#: The first end of a time window: "3 tới 5 giờ", "từ 2-4h".
+_RANGE_BEFORE = re.compile(
+    r"(?:\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s*(?:giờ|h)?\s*(?:tới|đến|-|–)\s*$", re.I)
+
+
+@dataclass(frozen=True)
+class Slot:
+    at: str  # YYYY-MM-DDTHH:MM
+
+
+@dataclass(frozen=True)
+class Ambiguous:
+    candidates: tuple[str, ...]
+    reason: str
+
+
+def _chat_forms(text: str) -> str:
+    """Typed shorthands as words: "t7" -> "thứ 7", "cn" -> "chủ nhật", "10g" -> "10h"."""
+    text = re.sub(r"(?<!\w)t\s*([2-7])(?!\w)", r"thứ \1", text, flags=re.I)
+    text = re.sub(r"(?<!\w)cn(?!\w)", "chủ nhật", text, flags=re.I)
+    return re.sub(r"(?<!\w)(\d{1,2})\s*g(?!\w)", r"\1h", text, flags=re.I)
+
+
+def _weekday_of(name: str | None, sunday: str | None) -> int:
+    return 6 if sunday else _WEEKDAYS[name.lower()]
+
+
+def _dates(text: str, today: date) -> tuple[set[date], bool]:
+    """The days the text names, and whether one of them is ambiguous."""
+    found: set[date] = set()
+    ambiguous = False
+
+    def calendar(match) -> None:
+        if not match[0].lower().startswith("ngày") and not match["year"] and re.match(
+                r"\s*(?:ngày|tuần|tháng|năm|giờ|phút)\b", match.string[match.end():], re.I):
+            return  # "1-2 ngày" is a duration, not February 1
+        day = parse_spoken_number(match["day"])
+        month_word = match["month"].lower()
+        month = {"giêng": 1, "chạp": 12}.get(month_word) or parse_spoken_number(month_word)
+        year = parse_spoken_number(match["year"]) if match["year"] else today.year
+        try:
+            value = date(year, month, day)
+        except (TypeError, ValueError):
+            return
+        if not match["year"] and value < today:
+            value = value.replace(year=today.year + 1)
+        found.add(value)
+
+    for pattern in (_SPOKEN_DATE, _NUMERIC_DATE):
+        for match in pattern.finditer(text):
+            calendar(match)
+    for match in _ISO_DATE.finditer(text):
+        try:
+            found.add(date(int(match[1]), int(match[2]), int(match[3])))
+        except ValueError:
+            pass
+    for match in _RELATIVE_DAY.finditer(text):
+        phrase = match["phrase"].lower()
+        if phrase == "mai" and _NAME_BEFORE.search(text[:match.start()]):
+            continue  # "chị Mai" is a name
+        days = 0 if "nay" in phrase else 2 if ("kia" in phrase or "mốt" in phrase) else 1
+        found.add(today + timedelta(days=days))
+    named_next_week = set()
+    for match in _NEXT_WEEK_FIRST.finditer(text):
+        weekday = _weekday_of(match["name"], match["sunday"])
+        found.add(today + timedelta(days=7 - today.weekday() + weekday))
+        named_next_week.add(match.start())
+    for match in _WEEKDAY.finditer(text):
+        weekday = _weekday_of(match["name"], match["sunday"])
+        preceded = text[max(0, match.start() - 12):match.start()].lower()
+        if match["next"] or re.search(r"tuần\s+(?:sau|tới)\s*$", preceded):
+            found.add(today + timedelta(days=7 - today.weekday() + weekday))
+            continue
+        ahead = (weekday - today.weekday()) % 7
+        if ahead == 0:
+            ambiguous = True  # today, or the same day next week
+            found.add(today)
+            found.add(today + timedelta(days=7))
+        else:
+            found.add(today + timedelta(days=ahead))
+    return found, ambiguous
+
+
+def _resolve_hour(hour: int, period: str) -> tuple[int, ...]:
+    """The 24-hour readings of ``hour`` given a period word (or none)."""
+    if period in {"chiều", "tối"}:
+        return (hour + 12,) if hour < 12 else (hour,)
+    if period == "sáng":
+        return (hour,) if hour < 12 else ()
+    if period == "trưa":
+        return (hour,) if hour in (11, 12) else (hour + 12,) if hour in (1, 2) else ()
+    if hour >= 13:
+        return (hour,)
+    if hour == 12:
+        return (12,)
+    readings = tuple(h for h in (hour, hour + 12) if OPEN_HOUR <= h <= CLOSE_HOUR)
+    return readings
+
+
+def _times(text: str) -> set[tuple[int, int]] | None:
+    """The clock times the text names (24 h), or None when one cannot be placed."""
+    periods = [m[1].lower() for m in _PERIOD.finditer(text)]
+    sole_period = periods[0] if len(set(periods)) == 1 else ""
+    found: set[tuple[int, int]] = set()
+    unplaced = False
+    spans = []
+    for match in _CLOCK.finditer(text):
+        before = re.split(r"[.!?;]", text[:match.start()])[-1][-30:]
+        after = text[match.end():match.end() + 20]
+        if not match["period"] and (_DURATION_BEFORE.search(before) or _DURATION_AFTER.match(after)):
+            continue  # "chờ 2 tiếng", "3 giờ nữa"
+        if _RANGE_BEFORE.search(before):
+            unplaced = True  # "3 tới 5 giờ": a window, not one moment -- ask which
+            continue
+        hour = parse_spoken_number(match["hour"])
+        minute = 30 if re.match(r"\s*rưỡi", after, re.I) else (
+            parse_spoken_number(match["minute"]) if match["minute"] else 0)
+        if hour is None or minute is None or not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            continue
+        spans.append((match.start(), match.end()))
+        period = (match["period"] or "").lower() or sole_period
+        readings = _resolve_hour(hour, period)
+        if len(readings) != 1:
+            unplaced = True
+        for reading in readings:
+            found.add((reading, minute))
+    for pattern in (_COMPACT, _HHMM):
+        for match in pattern.finditer(text):
+            if any(start <= match.start() < end for start, end in spans):
+                continue
+            hour, minute = int(match[1]), int(match[2])
+            if not 0 <= hour <= 23:
+                continue
+            period = sole_period
+            readings = _resolve_hour(hour, period) if hour <= 12 else (hour,)
+            if len(readings) != 1:
+                unplaced = True
+            for reading in readings:
+                found.add((reading, minute))
+    if unplaced and not found:
+        return None
+    return found if not unplaced else found | {(-1, -1)}
+
+
+def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
+    """The single callback moment ``text`` names, if it names exactly one."""
+    if not text or not call_date:
+        return None
+    today = date.fromisoformat(call_date)
+    words = _chat_forms(text)
+    days, day_ambiguous = _dates(words, today)
+    times = _times(words)
+    if times is None or not times:
+        return None
+    if not days:
+        # A clock time with no day ("7 giờ tối em gọi lại") is said about today.
+        days = {today}
+    unplaced = (-1, -1) in times
+    clocks = sorted(t for t in times if t != (-1, -1))
+    candidates = tuple(f"{day.isoformat()}T{hour:02d}:{minute:02d}"
+                       for day in sorted(days) for hour, minute in clocks)
+    if not candidates:
+        return None
+    if day_ambiguous or unplaced or len(days) > 1 or len(clocks) > 1:
+        return Ambiguous(candidates, "more_than_one_moment")
+    hour, minute = clocks[0]
+    if not (OPEN_HOUR <= hour <= CLOSE_HOUR):
+        return Ambiguous(candidates, "outside_callback_hours")
+    return Slot(candidates[0])

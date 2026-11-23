@@ -214,6 +214,9 @@ class AgentState(TypedDict):
     # The deterministic kind of this turn and its signals (agent.turn_kind). Recomputed at
     # the start of every turn; it selects the output contract, never routes by itself.
     turn: NotRequired[dict[str, JsonValue]]
+    #: What the customer meant, per turn of this call (perception.intent): turn_id -> reading.
+    #: Kept for the call because a reason given at one turn still stands at a later one.
+    intents: NotRequired[dict[str, dict[str, JsonValue]]]
     # Claims ("kind:value") the verifier accepted earlier in this call. A later turn may
     # repeat a figure the agent already stated from a source that is no longer loaded.
     verified_claims: NotRequired[list[str]]

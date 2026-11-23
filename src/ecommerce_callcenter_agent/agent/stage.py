@@ -429,6 +429,34 @@ def _read_signals(state: dict, continuation: bool) -> StageSignals:
     returning, resume = _resume_from_brief(state)
     previous = previous_agent_reply(state)
 
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if reading is not None:
+        # What the customer meant (perception.intent); structure stays read from state.
+        return StageSignals(
+            first_turn=is_first_turn_of_call(state),
+            continuation=continuation,
+            returning_with_journey=returning,
+            resume_hint=resume,
+            identity_status=str((state.get("identity") or {}).get("status") or "unresolved"),
+            turn_kind=str(kind.get("kind") or "statement"),
+            order_intent=bool(kind.get("order_intent")),
+            order_revoked=reading["revokes"] >= YES,
+            affirms_after_confirm_prompt=bool(kind.get("order_intent")),
+            rejection=reading["revokes"] >= YES,
+            deferral_kind=reading["deferral"],
+            objection_kind=reading["objection"],
+            closing=reading["closing"] >= YES,
+            handoff_verdict=str((kind.get("handoff") or {}).get("verdict") or "forbidden"),
+            post_sale=reading["order_topic"] in {"thay_doi", "tinh_trang"}
+            and reading["revokes"] < YES,
+            need_changed=need_changed,
+            has_min_slots=_has_min_slots(state),
+            product_or_price_asked=asked,
+            impatient=reading["repeat_unresolved"] >= YES,
+        )
+
     return StageSignals(
         first_turn=is_first_turn_of_call(state),
         continuation=continuation,

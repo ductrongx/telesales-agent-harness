@@ -187,18 +187,43 @@ const cx={convId:null,data:null,messages:[],draft:'',pending:null,loading:false,
 let stream=null,poll=null,cxRouteKey=null;
 const SSE_EVENTS=['message.created','message.processed','conversation.closed','conversation.recovery_required',
   'handoff.queued','handoff.accepted','handoff.unknown','handoff.failed','handoff.submitting'];
-function stopStream(){if(stream){try{stream.close()}catch{}stream=null}if(poll){clearInterval(poll);poll=null}}
-function startStream(id,onChange){
+/* Câu trả lời đang được stream (chat/service.py phát `message_delta` {message_id: tin của khách,
+   text: một câu đã qua guard}). Chỉ là bản xem trước: nội dung chính thức vẫn là tin agent trong
+   /messages, nên bản nháp tự ẩn khi tin có `in_reply_to` trùng đã về. */
+const liveDraft={convId:null,replyTo:null,text:''};
+function draftClear(){liveDraft.convId=null;liveDraft.replyTo=null;liveDraft.text=''}
+function draftAnswered(messages){return !!liveDraft.replyTo&&messages.some(m=>m.in_reply_to===liveDraft.replyTo)}
+function draftAdd(convId,messages,data){
+  if(!data||typeof data.text!=='string'||!data.text.trim()||!data.message_id)return false;
+  /* SSE phát lại từ đầu khi mở phiên: câu của lượt đã có trả lời thì bỏ qua. */
+  if(messages.some(m=>m.in_reply_to===data.message_id))return false;
+  if(liveDraft.convId!==convId||liveDraft.replyTo!==data.message_id){liveDraft.convId=convId;liveDraft.replyTo=data.message_id;liveDraft.text=''}
+  liveDraft.text=liveDraft.text?liveDraft.text+' '+data.text.trim():data.text.trim();
+  return true;
+}
+function draftRow(convId,messages,space){
+  if(liveDraft.convId!==convId||!liveDraft.text||draftAnswered(messages))return '';
+  return msgRow({sender_type:'agent',content:liveDraft.text,created_at:new Date().toISOString(),streaming:true},space);
+}
+function stopStream(){if(stream){try{stream.close()}catch{}stream=null}if(poll){clearInterval(poll);poll=null}draftClear()}
+function startStream(id,onChange,messages){
   stopStream();
   if(demoMode)return;
   const base=apiBaseUrl();
   if(window.EventSource&&/^https?:\/\//i.test(base)){
     try{
       stream=new EventSource(base+'/conversations/'+encodeURIComponent(id)+'/events');
-      const h=()=>onChange();
+      const parse=e=>{try{return JSON.parse(e&&e.data||'null')}catch{return null}};
+      const h=e=>{
+        const data=parse(e);
+        /* Lượt kết thúc (kể cả lỗi, không có tin agent): bỏ bản nháp của lượt đó. */
+        if(e&&e.type==='message.processed'&&data&&data.message_id===liveDraft.replyTo)draftClear();
+        onChange();
+      };
       /* Tên sự kiện lấy từ chat/store.py:_event_add — không đoán theo quy ước. */
       SSE_EVENTS.forEach(t=>stream.addEventListener(t,h));
-      stream.onmessage=h;
+      stream.addEventListener('message_delta',e=>{if(messages&&draftAdd(id,messages(),parse(e)))render()});
+      stream.onmessage=()=>onChange();
       stream.onerror=()=>{if(stream){try{stream.close()}catch{}stream=null}if(!poll)poll=setInterval(onChange,4000)};
       return;
     }catch{}
@@ -229,7 +254,7 @@ async function openConversation(id){
   conv.id=id;conv.data=null;conv.messages=[];conv.context=null;conv.error=null;conv.draft='';conv.closeConfirm=false;conv.loading=true;
   render();
   await reloadConversation(id,true);
-  startStream(id,()=>reloadConversation(id,false));
+  startStream(id,()=>reloadConversation(id,false),()=>conv.messages);
 }
 async function reloadConversation(id,fresh){
   if(conv.id!==id)return;
@@ -321,7 +346,7 @@ async function cxLoadRoute(){
   cx.data=(c.data&&c.data.conversation)||c.data;
   cx.messages=m.rows||[];
   render();
-  startStream(id,()=>cxRefresh(id));
+  startStream(id,()=>cxRefresh(id),()=>cx.messages);
 }
 async function cxRefresh(id){
   if(cx.convId!==id)return;
@@ -475,7 +500,7 @@ function conversationBody(){
  if(conv.loading&&!conv.data)return empty('reset','Đang tải hội thoại','Đọc chi tiết phiên và lịch sử tin nhắn.');
  if(conv.error&&!conv.data)return empty('alert','Không tải được phiên',conv.error);
  if(!conv.messages.length)return empty('message','Phiên chưa có tin nhắn','Khi khách gửi tin, nội dung sẽ xuất hiện tại đây.');
- return `<div class="chat-messages">${conv.messages.map(m=>msgRow(m,'staff')).join('')}</div>`;
+ return `<div class="chat-messages">${conv.messages.map(m=>msgRow(m,'staff')).join('')}${draftRow(conv.id,conv.messages,'staff')}</div>`;
 }
 function contextBody(){
   if(!activeConversation)return empty(ctxTab==='history'?'clock':ctxTab==='profile'?'user':'folder',
@@ -909,7 +934,7 @@ function renderCustomer(){
       <div class="hstack">${c.status==='active'?`<button class="btn btn-sm" data-app-action="cx-close">${ic('check',14)} Kết thúc</button>`:''}
       <button class="btn btn-sm" data-app-action="cx-new">${ic('plus',14)} Cuộc mới</button></div></header>
     <main class="customer-body" style="display:block;padding:0">
-      <div class="chat-messages">${cx.messages.length?cx.messages.map(m=>msgRow(m,'customer')).join('')
+      <div class="chat-messages">${cx.messages.length?cx.messages.map(m=>msgRow(m,'customer')).join('')+draftRow(c.id,cx.messages,'customer')
         :`<div class="chat-welcome"><div class="chat-welcome-inner"><div class="orb">${ic('message',26)}</div><h2>Cuộc trò chuyện bắt đầu từ bạn</h2><p>Nhập câu hỏi đầu tiên để được tư vấn.</p></div></div>`}</div></main>
     <footer class="customer-bottom" style="display:block">
       ${note}
@@ -1229,12 +1254,13 @@ function msgRow(m,space){
   const self=space==='customer'?m.sender_type==='customer':(m.sender_type==='agent'||m.sender_type==='staff');
   const who=m.sender_type==='agent'?'Trợ lý AI':m.sender_type==='staff'?'Nhân viên':m.sender_type==='system'?'Hệ thống':'Khách hàng';
   return `<div class="msg-row ${self?'self':''}">
-    <div class="bubble-label">${esc(who)} · ${esc(hhmm(m.created_at))}${m.pending?' · đang gửi':''}</div>
+    <div class="bubble-label">${esc(who)} · ${esc(hhmm(m.created_at))}${m.pending?' · đang gửi':''}${m.streaming?' · đang trả lời':''}</div>
     <div class="bubble ${self?'user':''} ${m.sender_type==='system'?'system':''}">${esc(m.content)}</div></div>`;
 }
 function factLabel(key){
   const map={room_area_m2:'Diện tích phòng',budget_vnd:'Ngân sách',has_children:'Có trẻ nhỏ',has_pet:'Có thú cưng',
     preferred_channel:'Kênh ưa dùng',address:'Địa chỉ',need_scope:'Nhu cầu',product_advised:'Sản phẩm đã tư vấn',
+    product_interest:'Sản phẩm khách quan tâm',honorific:'Cách xưng hô',
     price_quoted_vnd:'Giá đã báo',promo_applied:'Ưu đãi đã áp',order_intent:'Ý định mua',delivery_area:'Khu vực giao hàng'};
   return map[key]||String(key).replace(/_/g,' ');
 }

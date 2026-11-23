@@ -303,6 +303,112 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     return wrong
 
 
+# -- binding a price to its product ---------------------------------------------------
+
+#: A written money amount: "4.890.000đ", "4.890.000 đồng", "4890000 VNĐ". Only this form is
+#: bound; amounts in other shapes ("4 triệu 890") are left to the checks above.
+_MONEY_TOKEN = re.compile(
+    r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:đồng|đ|vnđ|vnd)?(?!\w)", re.IGNORECASE)
+#: An amount after these is not the product's price: a discount, a fee, a total, a deposit.
+_NOT_A_PRICE_BEFORE = re.compile(
+    r"(?:giảm|bớt|tiết kiệm|chênh|phí|ship|vận chuyển|cọc|tổng|thêm|phụ thu|hoàn|trả lại)"
+    r"[^.?!\d]{0,15}$", re.IGNORECASE)
+#: The sentence is about an earlier price, which is not today's.
+_EARLIER_PRICE = re.compile(r"hôm trước|lần trước|trước đây|trước kia|giá cũ|đã báo|từng báo",
+                            re.IGNORECASE)
+_PRICE_CUE_BEFORE = re.compile(r"(?:giá|còn|chỉ còn|chỉ|là|có giá)[^.?!\d]{0,12}$", re.IGNORECASE)
+
+
+def _current_finals(state: dict) -> dict[str, set[int]]:
+    """Today's final unit prices the pricing tools gave in this call, by parent SKU."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    resolver = default_resolver()
+    finals: dict[str, set[int]] = {}
+    for event in tool_events(state):
+        data = event.get("data") if event.get("ok") else None
+        if not isinstance(data, dict):
+            continue
+        units = [data] if event["name"] == "pricing_get_quote" else (
+            data.get("units") or [] if event["name"] == "pricing_quote_order" else [])
+        for unit in units:
+            parent = resolver.parent_of(unit.get("sku")) if isinstance(unit, dict) else None
+            value = unit.get("final_price_vnd") if isinstance(unit, dict) else None
+            if parent and isinstance(value, int) and not isinstance(value, bool):
+                finals.setdefault(parent, set()).add(value)
+    return finals
+
+
+def _format_vnd(value: int) -> str:
+    return f"{value:,}".replace(",", ".") + "đ"
+
+
+def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
+    """Put the right product's price into a sentence that stated another one.
+
+    A sentence that names exactly one product priced in this call (or any sentence, when
+    only one product was priced) and states for it an amount that is another product's
+    price, or an amount with no source right after a price word, gets that product's
+    current final price instead -- but only when the call has exactly one such price for
+    it. Discounts, fees, totals, list-vs-final pairs of the same product, budgets and
+    earlier prices are never touched; anything less certain is left to the checks that
+    hold or rewrite the reply. Returns the text and the (old, new) amounts replaced.
+    """
+    finals = _current_finals(state)
+    if not finals:
+        return text, []
+    prices = _prices_by_product(state)
+    for parent, values in finals.items():
+        prices.setdefault(parent, set()).update(values)
+    distinctive = _distinctive_tokens(list(prices)) if len(prices) > 1 else {}
+    money_sources = source_values(state).get("money", set())
+    fixes: list[tuple[int, int]] = []
+    out = []
+    for sentence in sentences(text):
+        new = sentence
+        if not (_BUDGET.search(sentence) or _EARLIER_PRICE.search(sentence)):
+            if len(prices) == 1:
+                named = list(prices)
+            else:
+                words = set(re.findall(r"[a-z0-9]+", normalise(sentence)))
+                named = [p for p, tokens in distinctive.items() if tokens and tokens & words]
+            target = finals.get(named[0]) if len(named) == 1 else None
+            if target and len(target) == 1:
+                price = next(iter(target))
+                own = prices[named[0]]
+                others = set().union(*(v for p, v in prices.items() if p != named[0]))
+                for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
+                    amount = int(re.sub(r"[.,]", "", match[1]))
+                    before = sentence[:match.start()]
+                    if amount < 10 * MIN_MONEY or amount in own \
+                            or _NOT_A_PRICE_BEFORE.search(before) \
+                            or not _asserted(sentence, match.start(), match.end()):
+                        continue
+                    wrong = amount in others or (
+                        amount not in money_sources and _PRICE_CUE_BEFORE.search(before))
+                    if wrong:
+                        new = new[:match.start()] + _format_vnd(price) + new[match.end():]
+                        fixes.append((amount, price))
+        out.append(new)
+    if not fixes:
+        return text, []
+    return " ".join(out), fixes
+
+
+def bound_reply(text: str, state: dict) -> str:
+    """``bind_prices`` for a reply path, with each fix written to the turn's timeline."""
+    import time
+
+    from ecommerce_callcenter_agent.agent import timeline
+
+    began = time.perf_counter()
+    bound, fixes = bind_prices(text, state)
+    for old, new in fixes:
+        timeline.record("price_bound", began=began, old=old, new=new)
+    return bound
+
+
 _WARRANTY_SAID = re.compile(r"bảo hành\D{0,25}?(\d{1,2})\s*tháng", re.IGNORECASE)
 
 

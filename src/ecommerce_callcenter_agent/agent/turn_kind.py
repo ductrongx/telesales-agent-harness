@@ -175,12 +175,55 @@ def is_returning(state: dict, text: str) -> bool:
     return bool(brief.get("is_returning")) or bool(_RETURNING_CUE.search(normalise(text)))
 
 
+def _from_reading(state: dict, text: str, reading: dict) -> dict[str, Any]:
+    """The turn kind from the classifier's reading of what the customer meant.
+
+    Only an acknowledgement is still recognised by its words: a closed vocabulary of a few
+    short tokens ("ok", "dạ vâng", "được rồi") is structure, not meaning.
+    """
+    from ecommerce_callcenter_agent.perception.intent import YES
+
+    flat = normalise(text)
+    ack_words = re.sub(r"[^\w\s]", " ", flat).split()
+    acknowledged = (bool(ack_words) and len(ack_words) <= 8
+                    and all(word in _ACK_VOCAB for word in ack_words)
+                    and any(word in _ACK_CORE for word in ack_words))
+    order_intent = reading["acts_now"] >= YES
+    returning = bool((state.get("call_brief") or {}).get("is_returning")) \
+        or reading["returning"] >= YES
+    kind: TurnKind
+    if is_first_turn_of_call(state) and returning:
+        kind = "opening_returning"
+    elif order_intent:
+        kind = "decision"
+    elif reading["deferral"]:
+        kind = "deferral"
+    elif reading["objection"]:
+        kind = "objection"
+    elif reading["asks"] >= 0.5:
+        kind = "question"
+    elif acknowledged:
+        kind = "acknowledgement"
+    elif reading["closing"] >= YES:
+        kind = "closing"
+    else:
+        kind = "statement"
+    return {"kind": kind, "order_intent": order_intent, "returning": returning,
+            "callback_intent": reading["deferral"] is not None,
+            "handoff": handoff_verdict(state)}
+
+
 def classify_turn(state: dict, *, continuation: bool = False) -> dict[str, Any]:
-    """Deterministic turn kind plus the signals it was computed from."""
+    """Turn kind plus the signals it was computed from."""
     if continuation:
         return {"kind": "continuation", "order_intent": False, "returning": False,
                 "handoff": handoff_verdict(state, continuation=True)}
     text = current_customer_message(state)
+    from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+    reading = reading_for_turn(state)
+    if reading is not None:
+        return _from_reading(state, text, reading)
     flat = normalise(text)
     words = re.sub(r"[^\w\s?]", " ", flat).split()
     previous = previous_agent_reply(state)

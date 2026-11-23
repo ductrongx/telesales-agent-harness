@@ -116,6 +116,8 @@ mọi độ sâu route; bản mở bằng `file://` vẫn dùng đường dẫn 
 | 10 | Nhãn hồ sơ thiếu (`product_advised` hiện dạng khoá thô) | xem UI với memory thật | Bổ sung nhãn tiếng Việt, áp cả cho `must_not_ask` |
 | 11 | UI không hiển thị **số người nói** — dữ liệu `segments[].speaker_id` của diarization bị bỏ qua, chỉ hiện số lượt | chạy diarization thật | Đếm `speaker_id` khác `unknown` từ `segments` + `turns`, hiện “N người · M lượt” |
 | 12 | Thực thể khách **đã từ chối** (`polarity: retract`) hiển thị y như giá trị khách chọn, không có trích dẫn bằng chứng | đối chiếu `Entity` trong `agent/contracts.py` | Hiện nhãn “khách đã bỏ / đang hỏi” và trích dẫn `source_text` |
+| 13 | Khoá memory mới `product_interest` (sản phẩm khách chỉ hỏi tới, tách khỏi `product_advised` từ 2026-11-23) và `honorific` hiện dạng khoá thô | đối chiếu `memory/keys.py` sau thay đổi lõi agent | Bổ sung nhãn "Sản phẩm khách quan tâm", "Cách xưng hô" |
+| 14 | Backend giờ luôn stream và phát `message_delta` từng câu, UI không nghe nên vẫn chờ cả câu trả lời | đối chiếu `chat/service.py` sau thay đổi lõi agent | Nghe `message_delta`, hiện bản nháp "đang trả lời" ở trang khách và màn nhân viên; bản nháp ẩn khi tin agent (`in_reply_to`) về hoặc có `message.processed`; câu của lượt đã có trả lời khi SSE phát lại không hiện lại |
 
 ## 5. Giới hạn còn lại
 
@@ -161,8 +163,8 @@ Hai chỗ chặn đã gặp và cách xử lý:
 # Không cần backend
 node fontend/tests/run.cjs
   ui.test.cjs        45/45      contract.test.cjs  20/20
-  states.test.cjs    23/23      demo.test.cjs      10/10
-  ═══ 98/98 ═══
+  states.test.cjs    30/30      demo.test.cjs      10/10
+  ═══ 105/105 ═══
 
 # Có FastAPI thật + dữ liệu kiểm thử (handoff đang chờ, đề xuất pending, tệp audio)
 SUDO_API_BASE=http://127.0.0.1:8095 SUDO_TEST_HANDOFF=... SUDO_TEST_HANDOFF_CONV=... \

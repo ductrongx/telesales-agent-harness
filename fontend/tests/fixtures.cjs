@@ -52,7 +52,8 @@ const CONTEXT = {
         data: {
           room_area_m2: { value: 25, status: 'usable', confirmation: 'confirmed', source: 'call-1' },
           budget_vnd: { value: 5000000, status: 'stale', confirmation: 'stale', source: 'call-1' },
-          has_children: { value: true, status: 'disputed', confirmation: 'disputed', source: 'call-2' }
+          has_children: { value: true, status: 'disputed', confirmation: 'disputed', source: 'call-2' },
+          product_interest: { value: 'SKU-AP-Y', status: 'usable', confirmation: 'confirmed', source: 'call-2' }
         },
         customer_ref: 'cus-77', version: 3, must_not_ask: ['room_area_m2'],
         stale_warnings: ['Ngân sách cần xác nhận lại'], open_questions: []

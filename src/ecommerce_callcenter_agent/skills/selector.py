@@ -135,6 +135,26 @@ def select(state: dict, *, skill_version: str | None = None) -> Selection:
     if not flat:
         return decide(None, "no_customer_utterance")
 
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if reading is not None:
+        # What the customer meant, as read once for the turn (perception.intent).
+        topic = reading["order_topic"]
+        if reading["revokes"] >= YES:
+            signals.append("withdrawal")
+            return decide(None, "customer_withdrew_intent")
+        if topic == "tinh_trang":
+            signals.append("status_query")
+            return decide(None, "order_status_question")
+        if topic == "thay_doi":
+            signals.append("change_request")
+            return decide(MODIFY, "order_change_request")
+        if topic == "dat_moi" and reading["acts_now"] >= YES:
+            signals.append("order_request")
+            return decide(CREATE, "explicit_order_request")
+        return decide(None, "no_order_intent")
+
     # Ordered, and the order is the contract. "Doi size don hom truoc" matches both a
     # change word and an existing-order reference; "chi doi y, khong mua nua" matches a
     # change word too, and only the sequence below tells them apart.

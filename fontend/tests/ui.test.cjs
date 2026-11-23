@@ -18,7 +18,8 @@ module.exports = async function run() {
 
   /* 6–8 · Ba tab ngữ cảnh */
   app.click({ contextTab: 'profile' }); await sleep(40);
-  s.check('ngữ cảnh · hồ sơ', app, ['Diện tích phòng', '25 m²', '5.000.000 ₫', 'Khách đã phủ nhận', 'Ngân sách cần xác nhận lại']);
+  s.check('ngữ cảnh · hồ sơ', app, ['Diện tích phòng', '25 m²', '5.000.000 ₫', 'Khách đã phủ nhận', 'Ngân sách cần xác nhận lại',
+    'Sản phẩm khách quan tâm'], ['product interest']);
   app.click({ contextTab: 'history' }); await sleep(40);
   s.check('ngữ cảnh · lịch sử', app, ['Giá đã báo', 'không phải giá hiện hành', 'ORD-1']);
   app.click({ contextTab: 'handoff' }); await sleep(40);

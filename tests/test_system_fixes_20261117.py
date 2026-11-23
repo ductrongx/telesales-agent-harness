@@ -8,7 +8,8 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from ecommerce_callcenter_agent.agent.checkout import only_asks, stated_delivery_address
+from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
+from tests.intent_fixture import only_asks
 from ecommerce_callcenter_agent.agent.handoff_rules import handoff_failed
 from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
 from ecommerce_callcenter_agent.agent.nodes.tool import _complete_brief

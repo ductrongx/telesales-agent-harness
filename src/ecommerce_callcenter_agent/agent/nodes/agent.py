@@ -26,7 +26,7 @@ from ecommerce_callcenter_agent.agent.request import (
 )
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
-from ecommerce_callcenter_agent.agent.verifier import retry_feedback, unsupported_claims
+from ecommerce_callcenter_agent.agent.verifier import bound_reply, retry_feedback, unsupported_claims
 from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
 from ecommerce_callcenter_agent.agent.checkout import tool_events
@@ -313,6 +313,10 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             message = again.choices[0].message
     # The part still to check: what the stream held back, or the whole unstreamed draft.
     draft = delivered.held if delivered is not None and delivered.held else message.content
+    if isinstance(draft, str) and draft.strip():
+        # A price stated for the wrong product is corrected first, so the rewrite decision
+        # below sees what the customer would hear.
+        draft = bound_reply(draft, state)
     rest = draft
     if not message.tool_calls and isinstance(draft, str) and draft.strip():
         # The final guards would replace an ungrounded live claim with a bare refusal, or

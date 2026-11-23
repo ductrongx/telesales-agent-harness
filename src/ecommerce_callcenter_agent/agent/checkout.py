@@ -29,7 +29,6 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent.catalog_resolver import ProductResolver, default_resolver
-from ecommerce_callcenter_agent.agent.turn_kind import consents_to_order, previous_agent_reply, revokes_order
 from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT, says_amount
 
 QUOTE_TOOLS = {"pricing_get_quote", "pricing_quote_order"}
@@ -249,17 +248,25 @@ def _previous_call_price(state: dict, parent: str, resolver: ProductResolver) ->
 
 
 def _consent(state: dict) -> dict | None:
-    """The latest customer order request in this call that was not taken back."""
+    """The latest customer go-ahead in this call that was not taken back.
+
+    Read from what each customer turn meant (``perception.intent``): told the shop to act
+    now, or agreed to the agent's offer to. A turn with no reading gives no consent.
+    """
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+
     messages = list(state.get("messages") or [])
     consent = None
     for index, message in enumerate(messages):
         if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
             continue
-        previous = previous_agent_reply(state, index)
-        if consents_to_order(message.content, previous):
+        reading = reading_at(state, index)
+        if reading is None:
+            continue
+        if reading["acts_now"] >= YES:
             consent = {"index": index, "turn_id": message.additional_kwargs.get("turn_id"),
                        "text": message.content}
-        elif consent is not None and revokes_order(message.content):
+        elif consent is not None and reading["revokes"] >= YES:
             consent = None
     return consent
 
@@ -501,6 +508,19 @@ def _consent_after_price(view: dict) -> bool:
     return disclosed is not None and disclosed < consent["index"]
 
 
+def order_args_from_view(view: dict) -> dict | None:
+    """The single-line ``order_create`` arguments a ready checkout describes, or None."""
+    quote = view.get("quote") or {}
+    if view.get("status") != "ready" or view.get("qty") != 1 or not view.get("target_sku") \
+            or not isinstance(quote.get("final_price_vnd"), int):
+        return None
+    args = {"sku": view["target_sku"], "qty": 1, "price_vnd": quote["final_price_vnd"],
+            "payment": view.get("payment") or "COD"}
+    if view.get("address"):
+        args["address"] = view["address"]
+    return args
+
+
 def assemble_order_create(state: dict, args: dict) -> dict:
     """Repair a model-issued single-line order; never change the product.
 
@@ -611,29 +631,6 @@ def assemble_order_update(state: dict, args: dict) -> dict:
     return {**args, "new_variant_sku": variant} if variant else args
 
 
-def _words(text: str) -> list[str]:
-    from ecommerce_callcenter_agent.agent.working import normalise
-
-    return re.sub(r"[^\w\s]", " ", normalise(text or "")).split()
-
-
-def latest_customer_words(state: dict) -> str:
-    """What the customer said last: the words an order or a change is decided on.
-
-    The model decides *that* the customer agreed by calling the tool; the host reads the
-    agreement from the transcript itself, so no model has to copy the customer's words.
-    """
-    for message in reversed(state.get("messages") or []):
-        if isinstance(message, HumanMessage) and isinstance(message.content, str):
-            return message.content
-    return ""
-
-
-def _sentences(text: str) -> list[str]:
-    return [part for part in re.split(r"(?<=[.!?])\s+", (text or "").strip().lower())
-            if _words(part)]
-
-
 #: A sentence that asks the customer to decide, as the agent words it ("chị xác nhận giúp em
 #: nhé", "chị có muốn em đổi sang size 42 không"): a decision verb plus the shape of a request.
 _ASKS_DECISION = re.compile(
@@ -663,68 +660,22 @@ def asked_after_customer(state: dict) -> bool:
                for sentence in re.split(r"(?<=[.!?])\s+", reply.lower()))
 
 
-#: A question asked to be sure of something ("... phải không em?"): it is not a request.
-_CONFIRM_QUESTION = re.compile(r"phải không|đúng không|đúng chứ|hay không|(?:à|hả|nhỉ)\s*\?")
-#: Words that make a question a request: "đổi giúp chị được không?", "chốt đơn cho chị nhé?".
-_DIRECTIVE = re.compile(
-    r"(?<!\w)(?:giúp|hộ|dùm|giùm|đồng ý|tiến hành|lên đơn|chốt|đặt hàng|đặt đơn|tạo đơn|luôn|ok|ừ|vâng)(?!\w)")
-
-
-#: A question that conditions the order: "nếu tạo đơn trước 5/11 chứ em?", "được không?".
-_CONDITION_QUESTION = re.compile(
-    r"\bnếu\b|\bchứ\s*(?:em|ạ|anh|chị)?\s*\?|được không|phải không|đúng không|hay không")
-#: The customer says to place it, whatever else they ask.
-_EXPLICIT_ORDER = re.compile(
-    r"\b(?:lên đơn|chốt đơn|chốt luôn|đặt luôn|đặt hàng|đặt đơn|tạo đơn luôn|lấy luôn|mua luôn)"
-    r"(?!\s*(?:trước|thì|được|không|chưa))")
-
-
-def only_asks(text: str) -> bool:
-    """The customer's message ends by asking rather than deciding.
-
-    The decision is read where a customer puts it, at the end: "Đôi giày còn nguyên hộp.
-    Giữ nguyên hộp thì có được gia hạn để đổi không em?" states a fact and then asks
-    whether it is possible, so it asks. "Có quà gì không em? Ừ thôi cũng được." ends by
-    deciding. A question phrased as a request ("đổi giúp chị được không em?") decides, and
-    so does an explicit "lên đơn / chốt đơn" anywhere ("Ok em lên đơn nha, khi nào giao em?").
-    """
-    parts = [part.rstrip() for part in _sentences(text)]
-    if not parts:
-        return True
-
-    def checks(sentence: str) -> bool:  # "... để chốt đơn phải không em?" checks, not orders
-        return sentence.endswith("?") and bool(_CONFIRM_QUESTION.search(sentence))
-
-    last = parts[-1]
-    asking = last.endswith("?") and (checks(last) or not _DIRECTIVE.search(last))
-    ordered = any(_EXPLICIT_ORDER.search(part) and not checks(part) for part in parts)
-    return asking and not ordered
-
-
-def waits_on_answer(text: str) -> bool:
-    """A yes that still asks a condition of the order: the decision waits on the answer.
-
-    "Ừ, giao về chỗ làm của anh nhé. Mua hôm nay thì có được tặng quà không em?" answers the
-    address and asks a condition. "Ok em lên đơn nha, khi nào giao em?" still orders: an
-    explicit "lên đơn / chốt đơn / đặt luôn" decides whatever else is asked.
-    """
-    lowered = (text or "").lower()
-    questions = [part for part in _sentences(lowered) if "?" in part]
-    return any(_CONDITION_QUESTION.search(part) for part in questions) \
-        and not _EXPLICIT_ORDER.search(lowered)
-
-
 def consent_refusal(state: dict) -> str | None:
     """Why the customer's latest words are not yet a decision to act, or None.
 
-    Whether the customer agreed is the model's reading (it calls the tool); the host only
-    refuses when those latest words cannot be a decision: they only ask, or they wait on a
-    condition of the order.
+    The decision is read once per turn (``perception.intent``): the customer told the shop
+    to act now, or agreed to the agent's offer to. Uncertain is not yes, and neither is a
+    turn that could not be read: the host refuses and the model asks the customer.
     """
-    words = latest_customer_words(state)
-    if only_asks(words) or waits_on_answer(words):
-        return "customer_confirmation_required"
-    return None
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+
+    messages = list(state.get("messages") or [])
+    # The customer's latest words decide: a go-ahead followed by a new question is not one.
+    latest = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=None)
+    reading = reading_at(state, latest) if latest is not None else None
+    if reading is not None and reading["acts_now"] >= YES:
+        return None
+    return "customer_confirmation_required"
 
 
 def unstated_attributes(state: dict, sku: object) -> list[str]:

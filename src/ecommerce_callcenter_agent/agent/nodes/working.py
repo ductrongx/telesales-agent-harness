@@ -3,7 +3,11 @@ from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.context import LLMContext
 from ecommerce_callcenter_agent.agent.state import AgentState
-from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
+from ecommerce_callcenter_agent.agent.turn_kind import (
+    classify_turn, current_customer_message, previous_agent_reply,
+)
+from ecommerce_callcenter_agent.perception.intent import configured as intent_configured
+from ecommerce_callcenter_agent.perception.intent import read_intent
 from ecommerce_callcenter_agent.agent.working import (
     capture_quote, cart_from_slots, catalog_items, observe_slots, product_rows,
     resolution_index,
@@ -13,6 +17,21 @@ from ecommerce_callcenter_agent.agent.working import (
 async def working_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     patch = observe_slots(state)
     continuation = bool(runtime.context and runtime.context.final_continuation)
+    turn_id = state.get("turn_id")
+    if not continuation and intent_configured() and turn_id not in (state.get("intents") or {}):
+        # Read once per customer turn, before anything that depends on what they meant.
+        # A failed read is recorded too (None), so the next pass of this turn does not retry.
+        # The runtime starts the read with the turn; awaited here, not started here.
+        task = getattr(runtime.context, "intent_task", None) if runtime.context else None
+        if task is not None:
+            try:
+                reading = await task
+            except Exception:  # noqa: BLE001 - an unread turn takes the safe side
+                reading = None
+        else:
+            reading = await read_intent(previous_agent_reply(state),
+                                        current_customer_message(state))
+        patch["intents"] = {**(state.get("intents") or {}), turn_id: reading}
     patch["turn"] = classify_turn({**state, **patch}, continuation=continuation)
     return patch
 

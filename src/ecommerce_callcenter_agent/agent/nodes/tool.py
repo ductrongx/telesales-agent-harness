@@ -21,7 +21,7 @@ from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload,
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
     assemble_order_create, assemble_order_update, asked_after_customer, consent_refusal,
-    order_refusal, stated_delivery_address,
+    order_refusal, stated_delivery_address, tool_events,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
 from ecommerce_callcenter_agent.agent import timeline
@@ -44,7 +44,8 @@ _GUARD_FEEDBACK = {
     "trusted_identity_required": "This needs the customer's record. Ask the customer, in shop language, for the phone number they order with; never mention systems, identity checks or internal limits.",
     "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
-    "customer_confirmation_required": "The customer's latest words only ask, or wait on a condition; they have not decided yet. Answer what they asked; act only after they decide.",
+    "customer_confirmation_required": "The customer's latest words ask, wait on a condition, or only describe a need or a problem; they have not told the shop to act yet. Answer what they said and ask whether they want it done; act only after they decide.",
+    "callback_already_scheduled": "This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
     "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
@@ -736,6 +737,18 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             outcomes.append({"id": call["id"], "name": name, "payload": {
                 "ok": False, "error": {"kind": "validation", "code": "callback_in_past",
                 "message": _guard_feedback("callback_in_past", state, context)}}})
+            continue
+        if name == "schedule_callback" and any(
+                event.get("name") == "schedule_callback" and event.get("ok")
+                and str((event.get("args") or {}).get("callback_at") or "")[:16]
+                == str(args.get("callback_at") or "")[:16]
+                for event in tool_events(state)):
+            # Already booked this call (by the host or an earlier round): a second booking
+            # of the same moment would only duplicate the customer's callback.
+            refuse(specs[name].business_name, args, "callback_time", "callback_already_scheduled")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "callback_already_scheduled",
+                "message": _guard_feedback("callback_already_scheduled", state, context)}}})
             continue
         if name in {"order_update", "order_create"} and context.final_continuation \
             and asked_after_customer(state):

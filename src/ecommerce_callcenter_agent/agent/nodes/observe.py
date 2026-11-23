@@ -14,12 +14,12 @@ async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     orchestration = dict(state["orchestration"])
     outcomes = orchestration["tool_outcomes"]
     # The calls being settled are the last assistant message's. A round the host issued
-    # itself (prefetch, a required transfer) is not one of the model's, so it does not use up
+    # itself (prefetch, a required transfer, a host write) is not one of the model's, so it does not use up
     # a round.
     issued = next((m for m in reversed(state["messages"])
                    if getattr(m, "type", None) == "ai" and getattr(m, "tool_calls", None)), None)
     host_round = bool(issued and issued.additional_kwargs.get("origin") in (
-        "prefetch", "harness_handoff"))
+        "prefetch", "harness_handoff", "host_write"))
     visibility = "private" if state["identity"]["status"] == "resolved" else "conversation"
     messages = [ToolMessage(content=json.dumps(outcome["payload"], ensure_ascii=False),
                 tool_call_id=outcome["id"], name=outcome["name"],

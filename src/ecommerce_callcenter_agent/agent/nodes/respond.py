@@ -29,7 +29,7 @@ from ecommerce_callcenter_agent.agent.persona import (
     apply_persona, checking_line, closing_line, scrub_internal, strip_internal_notes,
     strip_unsent_transfer_claim)
 from ecommerce_callcenter_agent.agent.state import AgentState
-from ecommerce_callcenter_agent.agent.verifier import drop_unsupported, verified_keys
+from ecommerce_callcenter_agent.agent.verifier import bound_reply, drop_unsupported, verified_keys
 from ecommerce_callcenter_agent.guardrails.output import validate_output
 
 
@@ -61,7 +61,7 @@ def finalize_reply(text: str, state: AgentState, *, continuation: bool = False) 
     if not text.strip():
         # The model's whole answer was a host note: say the neutral line, never the note.
         return closing_line(state) if continuation else checking_line(state)
-    reply = validate_output(normalize_style(text), state)
+    reply = validate_output(bound_reply(normalize_style(text), state), state)
     checked, missing = drop_unsupported(reply, state)
     if missing:
         if not checked.strip():

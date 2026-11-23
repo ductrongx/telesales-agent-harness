@@ -278,6 +278,10 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
         # asked at turn 1 and the transfer is sent as the call closes.
         earlier = [*earlier, current] if current else earlier
         current = ""
+    from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+    if continuation or reading_for_turn(state) is not None:
+        return _verdict_from_readings(state, continuation)
     required = []
     if asks_for_person(current):
         required.append("customer_asked")
@@ -299,6 +303,55 @@ def handoff_verdict(state: dict, *, continuation: bool = False) -> dict:
     for text in (current, *earlier):
         for reason in [*(["customer_asked"] if asks_for_person(text) else []),
                        *(["safety_PB06"] if safety_question_in_context(state, text) else [])]:
+            if reason not in reasons:
+                reasons.append(reason)
+    if reasons:
+        return {"verdict": "allowed", "reasons": reasons}
+    return {"verdict": "forbidden", "reasons": ["no_customer_words"] if continuation else []}
+
+
+def _reasons_in(reading: dict, state: dict, text: str, threshold: float) -> list[str]:
+    reasons = []
+    if reading["asks_person"] >= threshold:
+        reasons.append("customer_asked")
+    # "An toàn" about a mother-and-baby product under discussion is PB-06 by the catalog
+    # category, whatever the reading says: that part is structure.
+    if reading["health"] >= threshold or (
+            bool(_SAFE_WORD.search(_lower(text))) and child_goods_in_discussion(state)):
+        reasons.append("safety_PB06")
+    if reading["repeat_unresolved"] >= threshold:
+        reasons.append("repeat_unresolved")
+    return reasons
+
+
+def _verdict_from_readings(state: dict, continuation: bool) -> dict:
+    """The verdict from what the customer meant (perception.intent), turn by turn.
+
+    ``required`` needs a clear reading of this turn; an unsure one, or a reason given at an
+    earlier turn of the call, makes a transfer ``allowed`` (the model judges). A turn read
+    by no classifier falls back to the word rules for that turn only.
+    """
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
+
+    turn_id = state.get("turn_id")
+    turns = [(m.additional_kwargs.get("turn_id"), m.content) for m in state.get("messages") or []
+             if isinstance(m, HumanMessage) and isinstance(m.content, str)]
+    current = next((text for tid, text in reversed(turns) if tid == turn_id), "")
+    if not continuation and current:
+        reading = reading_for_turn(state)
+        required = _reasons_in(reading, state, current, YES)
+        if required:
+            return {"verdict": "required", "reasons": required}
+    reasons: list[str] = []
+    for tid, text in reversed(turns):
+        if tid == turn_id and not continuation:
+            found = _reasons_in(reading_for_turn(state), state, text, NO)
+        else:
+            reading = reading_for_turn(state, tid)
+            found = (_reasons_in(reading, state, text, YES) if reading is not None else
+                     [*(["customer_asked"] if asks_for_person(text) else []),
+                      *(["safety_PB06"] if safety_question_in_context(state, text) else [])])
+        for reason in found:
             if reason not in reasons:
                 reasons.append(reason)
     if reasons:

@@ -225,6 +225,8 @@ async def stream_completion(state: dict, context, messages: list[dict], kwargs: 
     reason: str | None = None
     announced = False
 
+    from ecommerce_callcenter_agent.agent.verifier import bound_reply
+
     def handle(sentence: str) -> None:
         nonlocal mode, reason
         if mode == "held":
@@ -232,6 +234,8 @@ async def stream_completion(state: dict, context, messages: list[dict], kwargs: 
             return
         if mode != "stream":
             return
+        # A price stated for the wrong product is corrected before any check sees it.
+        sentence = bound_reply(sentence, state)
         kind = check_sentence(sentence, state)
         if kind is None:
             line = render_sentence(sentence, state)

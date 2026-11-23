@@ -170,10 +170,30 @@ def application_data(state: AgentState, plan) -> dict:
     resume = resume_plan(state)
     if resume:
         data["resume_plan"] = resume
+    moment = customer_time(state)
+    if moment:
+        data["customer_time"] = moment
     # No host conclusion about what fits the customer: the model reads the customer's own
     # words and the catalog results in the history and compares them itself. The host's
     # reading of those words (recommendation, advice_check) serves the guards and memory.
     return data
+
+
+def customer_time(state: AgentState) -> dict | None:
+    """The moment the customer just named, read by the host, or the readings it could have.
+
+    The calendar arithmetic is the host's (perception.datetimes): ``at`` is the moment to
+    use as is; ``candidates`` means the words fit more than one, and the customer is asked.
+    """
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot, callback_slot
+
+    reading = callback_slot(current_customer_message(state), state.get("call_date") or "")
+    if isinstance(reading, Slot):
+        return {"at": reading.at}
+    if isinstance(reading, Ambiguous):
+        return {"candidates": list(reading.candidates)}
+    return None
 
 
 def resume_plan(state: AgentState) -> dict | None:
@@ -262,6 +282,19 @@ SKILL_BLOCK_HEADER = (
     "QUY TRÌNH ĐANG ÁP DỤNG (hướng dẫn nội bộ cho bạn, không đọc cho khách):" + chr(10))
 
 
+#: Read last, right before the model writes: a small model keeps the style rules of a long
+#: system prompt far less than what sits next to its answer. Static, so it costs a few
+#: dozen uncached tokens and does not move the cached prefix.
+STYLE_REMINDER = (
+    "Khách vừa bảo shop làm ngay (tạo, chốt, đổi, trả đơn) thì gọi order_create / order_update "
+    "trong lượt này, không hỏi lại trước khi tạo. Khách chỉ hỏi, kể một vấn đề hay nêu nhu cầu thì "
+    "trả lời và hỏi khách có muốn làm không, chưa gọi. "
+    "Cách trả lời: mở bằng \"Dạ\" và kết luận cho điều khách vừa hỏi; tối đa 3 câu (trừ khi báo "
+    "đơn vừa tạo); chỉ một hai điểm khớp nhu cầu khách, không liệt kê thông số; nếu hỏi thì câu "
+    "cuối là một câu hỏi cụ thể cho bước tiếp theo, không hỏi \"cần thêm thông tin gì không\"; "
+    "chỉ mời đặt hàng khi khách đã có tín hiệu mua.")
+
+
 def build_request(state: AgentState, context: LLMContext,
                   skill_context: str | None = None) -> list[dict]:
     """The provider-shaped message list for one orchestrator step.
@@ -289,6 +322,7 @@ def build_request(state: AgentState, context: LLMContext,
         # budgets meaningless. (The final-continuation note is already one of the
         # situational notes above, so it is not appended a second time here.)
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
+    history.append(SystemMessage(content=STYLE_REMINDER))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))
 
 
@@ -349,6 +383,8 @@ def continue_request(state: AgentState, context: LLMContext) -> list[dict] | Non
     if changed:
         messages.append({"role": "system", "content": DATA_UPDATE_HEADER + json.dumps(
             dict(sorted(changed.items())), ensure_ascii=False)})
+    # The answer is written after the tool results: the reminder goes last again.
+    messages.append({"role": "system", "content": STYLE_REMINDER})
     return messages
 
 

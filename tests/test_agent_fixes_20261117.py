@@ -5,7 +5,8 @@ from unittest.mock import patch
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent import checkout
-from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address, waits_on_answer
+from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
+from tests.intent_fixture import waits_on_answer
 from ecommerce_callcenter_agent.agent.verifier import drop_unsupported
 
 

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from langchain_core.messages import AIMessage
 from litellm import ModelResponse
 
+from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from tests.test_identity import CRMFixture
 from tests.test_harness import ScriptedClient, BlockingClient, request
@@ -199,7 +200,10 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item["customer_ref"] for item in state["identity"]["matches"]],
                          ["customer-a", "customer-b"])
         self.assertEqual(state["identity"]["reason"], "multiple_candidates")
-        model_data = json.loads(client.histories[-1][-1]["content"].split("\n", 1)[1])
+        # The data block, wherever it sits: notes may follow it at the end of the request.
+        block = next(m["content"] for m in reversed(client.histories[-1])
+                     if str(m.get("content") or "").startswith(DATA_BLOCK_HEADER))
+        model_data = json.loads(block[len(DATA_BLOCK_HEADER):])
         self.assertEqual(model_data["identity"]["matches"], state["identity"]["matches"])
         for raw in (phone, "CRM_PERSON_ALPHA", "CRM_PERSON_BETA"):
             self.assertNotIn(raw, repr(state))

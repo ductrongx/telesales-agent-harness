@@ -150,7 +150,8 @@ function createApp(options = {}) {
     key: (ev) => fire(handlers.win, 'keydown', ev),
     setField: (selector, value) => { cache[selector] = Object.assign(el('textarea'), { value, id: selector.slice(1) }); },
     setOffline: (v) => { offline = v; },
-    emitSse: (type) => { sseStreams.forEach(s => (s.listeners[type] || []).forEach(fn => fn({ type }))); },
+    emitSse: (type, data) => { const ev = { type, data: data === undefined ? undefined : JSON.stringify(data) };
+      sseStreams.filter(s => !s.closed).forEach(s => (s.listeners[type] || []).forEach(fn => fn(ev))); },
     lastCalls: (n) => calls.slice(-n).map(c => c.method + ' ' + c.url.replace(/^https?:\/\/[^/]+/, '')),
     called: (method, pattern) => calls.some(c => c.method === method && new RegExp(pattern).test(c.url)),
     callsMatching: (pattern) => calls.filter(c => new RegExp(pattern).test(c.url)),

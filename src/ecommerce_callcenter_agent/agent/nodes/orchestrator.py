@@ -2,7 +2,8 @@
 
 Every pass of the turn comes back here (after identity, retrieval, a tool round). The
 controller looks at state and picks the next node: identity, retrieval, the host's own reads
-(prefetch), a transfer the playbook requires, or ``agent``, the node that holds the model
+(prefetch), a transfer the playbook requires, a write already decided (callback, order),
+or ``agent``, the node that holds the model
 call. Nothing in this module builds a prompt or talks to a provider.
 """
 import asyncio
@@ -19,6 +20,8 @@ from ecommerce_callcenter_agent.agent.handoff_rules import handoff_sent
 from ecommerce_callcenter_agent.agent.prefetch import prefetch_plan
 from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
+#: Origin of a write the host makes itself, because what to write is already decided.
+HOST_WRITE = "host_write"
 
 def _required_transfer(state: AgentState, context: LLMContext) -> dict | None:
     """The ``handoff_transfer`` call the host makes this turn, or None.
@@ -36,6 +39,116 @@ def _required_transfer(state: AgentState, context: LLMContext) -> dict | None:
         return None
     return {"id": f"call_{uuid4().hex}", "name": "handoff_transfer",
             "args": {"brief": build_required_brief(state, verdict)}}
+
+
+def _callback_moment(state: AgentState) -> str | None:
+    """The one moment this turn agrees to: named by the customer, or by the agent and accepted."""
+    from ecommerce_callcenter_agent.agent.turn_kind import (
+        current_customer_message, previous_agent_reply,
+    )
+    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+
+    said = callback_slot(current_customer_message(state), state["call_date"])
+    if isinstance(said, Slot):
+        return said.at
+    if said is None:
+        # "Ok em" to "em gọi lại chị lúc 10h mai nhé?": the moment is the agent's proposal.
+        proposed = callback_slot(previous_agent_reply(state), state["call_date"])
+        if isinstance(proposed, Slot):
+            return proposed.at
+    return None
+
+
+def _callback_note(state: AgentState) -> str:
+    """What the callback is about, for the person who makes it: a template, not model text."""
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view
+    from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+    reading = reading_for_turn(state) or {}
+    reason = {"hoi_nguoi_nha": "khách hỏi ý kiến người nhà",
+              "can_nhac": "khách cân nhắc thêm"}.get(reading.get("deferral"), "khách hẹn gọi lại")
+    try:
+        name = ((checkout_view(state).get("focus") or {}).get("name"))
+    except Exception:  # noqa: BLE001 - a note is still useful without the product
+        name = None
+    return f"Gọi lại theo hẹn: {reason}" + (f", đang quan tâm {name}" if name else "") + "."
+
+
+def _host_callback(state: AgentState, context: LLMContext) -> dict | None:
+    """The ``schedule_callback`` call the host makes this turn, or None.
+
+    The customer agreed to a callback (read by the classifier) and their words, or the
+    agent's proposal they accepted, name exactly one moment (read by structure): booking it
+    is bookkeeping, so the host does it instead of asking the model to do calendar
+    arithmetic. Anything less certain -- no reading, an unsure one, an ambiguous or missing
+    moment, an earlier booking in this call, a required transfer -- is left to the model.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
+
+    if context.final_continuation or context.crm_client is None:
+        return None
+    if state["identity"]["status"] != "resolved":
+        return None
+    reading = reading_for_turn(state)
+    if reading is None or reading.get("callback_agreed", 0.0) < YES \
+            or reading["revokes"] >= NO or reading["asks"] >= YES:
+        return None
+    if any(event.get("name") == "schedule_callback" and event.get("ok")
+           for event in tool_events(state)):
+        return None
+    if any(isinstance(m, AIMessage) and m.additional_kwargs.get("origin") == HOST_WRITE
+           and m.additional_kwargs.get("turn_id") == state["turn_id"] for m in state["messages"]):
+        return None
+    if classify_turn(state)["handoff"]["verdict"] == "required":
+        return None
+    moment = _callback_moment(state)
+    if moment is None:
+        return None
+    return {"id": f"call_{uuid4().hex}", "name": "schedule_callback",
+            "args": {"callback_at": moment, "note": _callback_note(state)}}
+
+
+def _host_order(state: AgentState, context: LLMContext) -> dict | None:
+    """The ``order_create`` call the host makes this turn, or None.
+
+    The customer told the shop to place a new order (read by the classifier) and the checkout
+    is complete in code: one product, its variant chosen, today's price quoted and heard,
+    identity known, no change of price since. Creating it is then bookkeeping, done in this
+    turn -- which matters when the go-ahead is the customer's last words -- and the model's
+    reply reads the created order back (PB-09). Anything incomplete (size/colour to choose,
+    several items, no quote, a change to an existing order, no or an unsure reading) is the
+    model's to handle, and every guard of the tool node still runs on this call.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import (
+        assemble_order_create, checkout_view, order_args_from_view, order_refusal, tool_events,
+    )
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
+
+    if context.final_continuation or context.crm_client is None:
+        return None
+    reading = reading_for_turn(state)
+    if reading is None or reading["acts_now"] < YES or reading.get("order_topic") != "dat_moi" \
+            or reading["revokes"] >= NO:
+        return None
+    if any(isinstance(m, AIMessage) and m.additional_kwargs.get("origin") == HOST_WRITE
+           and m.additional_kwargs.get("turn_id") == state["turn_id"] for m in state["messages"]):
+        return None
+    if classify_turn(state)["handoff"]["verdict"] == "required":
+        return None
+    view = checkout_view(state)
+    if view.get("price_changed_since_heard"):
+        return None
+    args = order_args_from_view(view)
+    if args is None:
+        return None
+    if any(event.get("name") == "order_create" and event.get("ok")
+           for event in tool_events(state)):
+        return None  # one order per call from the host; a second is the model's call
+    args = assemble_order_create(state, args)
+    if order_refusal(state, args) is not None:
+        return None
+    return {"id": f"call_{uuid4().hex}", "name": "order_create", "args": args}
 
 
 def _identity_needed(state: AgentState) -> bool:
@@ -68,9 +181,11 @@ def _route(state: AgentState, target: str) -> dict:
 async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     """Pick the next node for this turn. Pure routing: no prompt, no model call.
 
-    Order of the gates is fixed: identity, retrieval, prefetch, required transfer, then the
-    agent. The model decides what to say and which tool to call; the host never acts for it,
-    except for the two calls it owns (prefetched reads, a required transfer).
+    Order of the gates is fixed: identity, retrieval, prefetch, required transfer, a write
+    already decided (a callback, an order), then the agent. The model decides what to say and
+    which tool to call; the host acts only where the decision is already made: prefetched
+    reads, a required transfer, a callback whose moment and agreement were both read, and an
+    order the customer told the shop to place with a complete checkout (``host_write``).
     """
     context = runtime.context
     now = asyncio.get_running_loop().time()
@@ -116,4 +231,14 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                     "turn_id": state["turn_id"], "origin": "harness_handoff",
                     "visibility": "private" if identity["status"] == "resolved"
                     else "conversation"})]}
+    write = _host_callback(state, context) or _host_order(state, context)
+    if write:
+        # A write whose content is already decided (a callback at the one moment the customer
+        # agreed to; an order the customer told the shop to place, complete in code): the
+        # host makes it, and the model's reply is about the result.
+        return {"orchestration": {**orchestration, "next_action": "tools", "task": None,
+                                  "step_count": orchestration["step_count"] + 1},
+                "messages": [AIMessage(content="", tool_calls=[write], additional_kwargs={
+                    "turn_id": state["turn_id"], "origin": HOST_WRITE,
+                    "visibility": "private"})]}
     return _route(state, "agent")
