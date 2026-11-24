@@ -254,7 +254,11 @@ class ScenarioRunner:
         try:
             for call in plan.calls:
                 entries = call.spec.get("seed_history")
-                if entries:
+                # Earlier sessions are the system's memory: the run without memory does not get
+                # them (an order that exists in the shop is the CRM's, and every run sees it).
+                to_crm = entries if services is not None else [
+                    entry for entry in entries or [] if "session_id" not in entry]
+                if to_crm:
                     customer = {
                         key: value for key, value in {
                             "phone": plan.customer_phone,
@@ -262,13 +266,28 @@ class ScenarioRunner:
                             "honorific": plan.honorific,
                         }.items() if value is not None
                     }
-                    await crm.seed_history(
+                    seeded = await crm.seed_history(
                         scenario_id=plan.scenario_id, call_ref=call.call,
-                        call_date=call.call_date.isoformat(), customer=customer, entries=entries)
+                        call_date=call.call_date.isoformat(), customer=customer, entries=to_crm)
+                    await self._seed_memory(runtime, services, seeded.get("customer_id"), entries)
                 await self._run_call(plan, call, runtime, services, writer, report)
         finally:
             if services is not None:
                 services.store.close()
+
+    async def _seed_memory(self, runtime, services: MemoryServices | None,
+                           customer_id: str | None, entries: list[dict]) -> None:
+        """Load a scenario's seed_history into memory as sessions that already happened."""
+        if services is None or not customer_id:
+            return
+        from ecommerce_callcenter_agent.agent.seed_history import (
+            model_summary_reader, seed_memory_from_history)
+        report = await seed_memory_from_history(
+            services, customer_id, entries, summary_reader=model_summary_reader(runtime))
+        if report.skipped:
+            logging.getLogger(__name__).warning("seed_history not fully loaded: %s", report.skipped)
+        # The customer is known before the first call, so what was seeded counts as carried over.
+        self._customer_ref = customer_id
 
     def _services(self, plan: ScenarioPlan) -> MemoryServices | None:
         """A fresh store per scenario, or none at all for the baseline."""
