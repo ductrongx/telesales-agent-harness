@@ -236,7 +236,7 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     smart = await asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
     await asyncio.gather(stt.load(), tts.load())
     speech = CachedSpeech(tts)
-    warming = asyncio.ensure_future(speech.warm(_stock_lines()))     # in the background: calls do not wait for it
+    warming = asyncio.ensure_future(speech.warm([*_stock_lines(), *config.backchannel.words]))     # in the background: calls do not wait for it
     LOGGER.info("voice engine ready: STT on %s", stt.device)
     return AudioEngine(stt=stt, tts=speech, smart_turn=smart, vad_factory=SileroActivity,
                        denoiser_factory=Denoiser, closer=warming.cancel)
@@ -246,10 +246,11 @@ def _stock_lines() -> list[str]:
     """The lines the bot says to a customer, as spoken text, for the ways it addresses one before it knows a name
     ("anh chị" until the greeting says otherwise, then "anh" or "chị"), the most likely address first."""
     from .bridge import DEFAULT_ADDRESS
-    from .filler import FAILURE_FRAMES, FRAMES, LONG_WAIT_FRAMES, REPEAT_FRAMES
+    from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, LONG_WAIT_FRAMES, REPEAT_FRAMES
     from .tts_text import to_spoken
 
-    frames = [f for group in FRAMES.values() for f in group] + list(LONG_WAIT_FRAMES) + list(FAILURE_FRAMES)
+    frames = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+    frames += list(FAILURE_FRAMES)
     frames += [f for level in REPEAT_FRAMES for f in level]
     frames = [f for f in frames if "{product}" not in f]
     return [to_spoken(f.format(who=who)) for who in (DEFAULT_ADDRESS, "anh", "chị") for f in frames]
@@ -292,7 +293,8 @@ class CallPipeline:
     def _default_connection(self):
         from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 
-        return SmallWebRTCConnection(ice_servers=self.config.calls.ice_servers or None)
+        return SmallWebRTCConnection(ice_servers=self.config.calls.ice_servers or None,
+                                    connection_timeout_secs=self.config.calls.connect_timeout_s)
 
     async def accept(self, sdp: str, type: str) -> dict:  # noqa: A002 - the wire name
         """Answer the browser's SDP offer; returns ``{"sdp", "type", "pc_id"}``."""

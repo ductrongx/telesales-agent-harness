@@ -14,5 +14,9 @@ Người khác cài và chạy được voice từ README; số liệu tái lậ
    lại snapshot + toàn bộ unit test sau merge.
 7. Dọn worktree: hai junction `models/asr`, `models/zerotts` trỏ về `main` — gỡ trước khi xóa worktree.
 
+## Đã làm (tài liệu)
+`README.md` (mục "Gọi hotline bằng giọng"), `docs/SETUP.md` (extra `voice`, lỗi thường gặp), `docs/ARCHITECTURE.md` (mục 8b),
+`BENCHMARK.md` (mục B), `VOICE_REALTIME_DESIGN.md` (phụ lục D). Chưa: merge về `main`, gỡ hai junction.
+
 ## Xong khi
 Cài mới theo README chạy được demo; toàn bộ test qua trên `main` sau merge.

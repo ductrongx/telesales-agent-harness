@@ -37,6 +37,10 @@ async def _audio_stack():
         None, importlib.import_module, "ecommerce_callcenter_agent.voice.pipeline")
 
 
+#: The longest an offer waits for the stock voice lines (they take 2-3 minutes on the demo machine).
+WARMUP_WAIT_S = 240
+
+
 class VoiceError(Exception):
     def __init__(self, code: str):
         super().__init__(code)
@@ -164,15 +168,23 @@ class VoiceService:
     async def audio_engine(self) -> AudioEngine:
         if not self.audio_ready:
             raise VoiceError("voice_unavailable")
-        if self._engine is not None:
-            return self._engine
-        self.warm_up()
-        try:
-            return await asyncio.shield(self._engine_task)
-        except Exception:  # noqa: BLE001 - reported as unavailable; the cause is logged
-            LOGGER.exception("loading the voice models failed")
-            self._engine_task = None
-            raise VoiceError("voice_unavailable") from None
+        if self._engine is None:
+            self.warm_up()
+            try:
+                await asyncio.shield(self._engine_task)
+            except Exception:  # noqa: BLE001 - reported as unavailable; the cause is logged
+                LOGGER.exception("loading the voice models failed")
+                self._engine_task = None
+                raise VoiceError("voice_unavailable") from None
+        # While the stock lines are still being made (the first minutes after the models load) the CPU is busy
+        # enough to starve a WebRTC handshake (1 call in 40 never connected, none once it was done): wait for it.
+        warmed = getattr(self._engine.tts, "warmed", None)
+        if warmed is not None and not warmed.is_set():
+            try:
+                await asyncio.wait_for(warmed.wait(), WARMUP_WAIT_S)
+            except TimeoutError:
+                LOGGER.warning("stock voice lines still being made after %s s; taking the call anyway", WARMUP_WAIT_S)
+        return self._engine
 
     async def accept_offer(self, call_id: str, sdp: str, type: str) -> dict:  # noqa: A002 - the wire name
         """The browser's SDP offer: connect its audio to the call and return the answer."""

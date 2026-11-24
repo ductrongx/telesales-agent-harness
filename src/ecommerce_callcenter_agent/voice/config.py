@@ -85,6 +85,8 @@ class CallsConfig:
     #: A call made while the audio models are installed waits this long for the browser's WebRTC offer
     #: before the agent greets anyway (text-only callers).
     audio_wait_ms: int = 8000
+    #: A WebRTC connection that has not come up in this long is given up (it holds one of ``max_concurrent`` slots).
+    connect_timeout_s: int = 15
     #: STUN/TURN URLs. Empty: host candidates only, which is enough on localhost and one LAN.
     ice_servers: list = field(default_factory=list)
 

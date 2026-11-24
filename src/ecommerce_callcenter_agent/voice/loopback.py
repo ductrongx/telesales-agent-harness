@@ -25,9 +25,11 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import numpy as np
-from aiortc import RTCPeerConnection, RTCSessionDescription
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 from av import AudioFrame
+
+from .tts_text import to_spoken
 
 LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +68,8 @@ class TurnRow:
     brief_ms: int | None = None
     #: silences of at least ``GAP_MS`` inside the bot's reply as the customer heard them (dead air)
     gaps_ms: list = field(default_factory=list)
+    #: how many turns the turn-taking made of this one clip: 1 is right, 2 or more is a false cut inside it
+    segments: int = 1
     concurrent: int = 1
     error: str | None = None
 
@@ -160,7 +164,8 @@ class LoopbackCustomer:
     """An aiortc peer that speaks clips and timestamps the bot's audio."""
 
     def __init__(self) -> None:
-        self.pc = RTCPeerConnection()
+        # No ICE servers: aiortc's default is a public STUN server, and gathering waits ~5 s for it when offline.
+        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self.mic = _Mic()
         self.loud_at: list[float] = []            # monotonic time of every loud frame received
         self._reader: asyncio.Task | None = None
@@ -184,6 +189,16 @@ class LoopbackCustomer:
         await self.pc.setLocalDescription(await self.pc.createOffer())
         answer = await offer(self.pc.localDescription.sdp)
         await self.pc.setRemoteDescription(RTCSessionDescription(sdp=answer["sdp"], type=answer["type"]))
+
+    async def connected(self, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.pc.connectionState == "connected":
+                return True
+            if self.pc.connectionState in ("failed", "closed"):
+                return False
+            await asyncio.sleep(0.05)
+        return False
 
     def first_loud_after(self, moment: float) -> float | None:
         return next((t for t in self.loud_at if t > moment), None)
@@ -220,6 +235,10 @@ async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarra
 
     try:
         await customer.connect(offer)
+        if not await customer.connected(15.0):               # a call that never got its media is a failed call, not a slow one
+            return [TurnRow(script.scenario, script.call, call.call_id, 0, script.region, "clean", "", 0,
+                            concurrent=concurrent,
+                            error=f"no_media:{customer.pc.connectionState}/{customer.pc.iceConnectionState}")]
         await customer.quiet_for(0.6)                     # the greeting (waits for it to start, then to end)
         for _ in range(800):                              # the greeting can run to two sentences, ~10 s
             if call.state == "listening":
@@ -230,11 +249,14 @@ async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarra
             row = TurnRow(scenario=script.scenario, call=script.call, call_id=call.call_id, turn=number,
                           region=script.region, condition=condition, customer_text=script.turns[number - 1],
                           clip_ms=round(len(samples) * 1000 / RATE), concurrent=concurrent)
+            mark = call.bus.history()[-1]["id"] if call.bus.history() else 0
             customer.mic.play(samples)
             while customer.mic.sent_end is None and call.active:
                 await asyncio.sleep(0.01)
             t0 = customer.mic.sent_end or time.monotonic()
-            event = await _turn_latency(call, f"-t{number}", reply_timeout)
+            event = await _turn_latency(call, mark, reply_timeout)
+            row.segments = max(1, sum(1 for e in call.bus.history()
+                                      if e["id"] > mark and e["type"] == "transcript.final"))
             first = customer.first_loud_after(t0)
             if first is not None:
                 row.client_ttfa_ms = round((first - t0) * 1000)
@@ -266,12 +288,14 @@ def reply_gaps(loud_at: list[float], first: float) -> list[int]:
     return [round((b - a) * 1000) for a, b in zip(times, times[1:]) if (b - a) * 1000 >= GAP_MS]
 
 
-async def _turn_latency(call, suffix: str, timeout: float) -> dict | None:
+async def _turn_latency(call, after_id: int, timeout: float) -> dict | None:
+    """The latency of the reply to what was just said: the last ``latency.turn`` after ``after_id``, once the call
+    is listening again (a clip the turn-taking cut in two gives an interrupted first turn with none)."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        for event in call.bus.history():
-            if event["type"] == "latency.turn" and event["turn_id"].endswith(suffix):
-                return event
+        found = [e for e in call.bus.history() if e["id"] > after_id and e["type"] == "latency.turn"]
+        if found and call.state in ("listening", "handoff_pending", "staff_active", "ended"):
+            return found[-1]
         await asyncio.sleep(0.05)
     return None
 
@@ -300,7 +324,8 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
             script = CallScript(**{**asdict(script), "turns": texts})
             clips = []
             for text in texts:
-                clip = await synthesize(tts, text, voices.get(script.region, "bot"))
+                # A scenario line is written text ("5tr", "0901234567", "ODEXT301"); a customer says it in words.
+                clip = await synthesize(tts, to_spoken(text), voices.get(script.region, "bot"))
                 noisy = rng.random() < noise_ratio
                 clips.append((add_noise(clip, nrng, babble) if noisy else clip, "noisy" if noisy else "clean"))
             try:
@@ -319,15 +344,23 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
     return rows
 
 
-def scripts_from_scenarios(directory: str | Path, *, regions: tuple[str, ...] = ("bac", "trung", "nam")
-                           ) -> list[CallScript]:
-    """The customer's lines of every call of every scenario in ``directory`` (``evaluation.scenarios``)."""
+def scripts_from_scenarios(directory: str | Path, *, regions: tuple[str, ...] = ("bac", "trung", "nam"),
+                           channel: str | None = "hotline", max_turns: int | None = None) -> list[CallScript]:
+    """The customer's lines of every call of every scenario in ``directory`` (``evaluation.scenarios``).
+
+    Only calls on ``channel`` (the hotline: typed chat lines are not something a person says), and, with
+    ``max_turns``, calls are taken in order until that many customer turns are reached.
+    """
     from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 
     scripts = []
+    taken = 0
     for index, plan in enumerate(load_scenarios(directory)):
         for call in plan.calls:
-            if call.turns:
+            if max_turns is not None and taken >= max_turns:
+                return scripts
+            if call.turns and (channel is None or call.channel == channel):
+                taken += len(call.turns)
                 scripts.append(CallScript(
                     scenario=plan.scenario_id, call=call.call, call_date=call.call_date.isoformat(),
                     phone=plan.customer_phone, turns=list(call.turns), region=regions[index % len(regions)]))
@@ -354,7 +387,10 @@ async def _main(args: argparse.Namespace) -> None:
         if voice is None or not voice.audio_ready:
             raise SystemExit("voice is not available: run scripts/voice/setup_models.py")
         engine = await voice.audio_engine()
-        scripts = [s for s in scripts_from_scenarios(args.scenarios_dir)
+        warmed = getattr(engine.tts, "warmed", None)
+        if warmed is not None:                         # the stock lines are made after the models load
+            await asyncio.wait_for(warmed.wait(), 300)
+        scripts = [s for s in scripts_from_scenarios(args.scenarios_dir, max_turns=args.total_turns)
                    if not args.scenario or any(part in s.scenario for part in args.scenario)][:args.max_calls]
         rows = await run_suite(voice, engine.tts, scripts, out,
                                concurrency=args.concurrency, noise_ratio=args.noise_ratio, seed=args.seed,
@@ -370,6 +406,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--max-turns", type=int, default=None, help="turns per call (smoke runs)")
     parser.add_argument("--scenario", action="append", help="only scenarios whose id contains this (repeatable)")
+    parser.add_argument("--total-turns", type=int, default=None, help="stop adding calls after this many turns")
     parser.add_argument("--max-calls", type=int, default=None, help="calls to make (smoke runs)")
     parser.add_argument("--env-file", default=None, help="a .env with the model API keys (not read from the repo's own)")
     parser.add_argument("--out", required=True)

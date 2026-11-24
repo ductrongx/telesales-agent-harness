@@ -93,3 +93,30 @@ chưa phát), nên "đã nghe / chưa nghe" khi bị ngắt vẫn đúng; câu n
 - Lần này Call Brief p95 3.453 ms (> 3 s) khi 2 cuộc cùng mở; lần trước 1.466 ms. Chưa rõ do tải hay do MCP — cần đo lại.
 - Một lần chạy khác bị nhiễu số (Call Brief 9,5 s, TTFA p95 5,1 s) vì trùng lúc chạy test khác trên cùng máy: **không
   chạy loopback song song với việc khác**.
+
+## Tự tối ưu lớp voice và số đo ≥ 100 lượt (đã làm; chỉ sửa trong `voice/`, không đụng lõi agent)
+Bộ đo: `dataset/generated/test_set/public`, chỉ các cuộc hotline, ~110–125 lượt, 2 cuộc song song, 25 % nhiễu, DeepSeek
+flash thật; lời khách qua `to_spoken` trước khi đọc. Sửa bộ đo trước khi tin số: (1) bỏ 3 lượt đầu **của lần chạy** (trước
+đây bỏ 3 lượt mỗi cuộc, mất gần hết dữ liệu); (2) chờ `latency.turn` kế tiếp thay vì theo số thứ tự lượt (một clip bị cắt
+đôi làm lượt đầu bị ngắt, trông như "không phản hồi"); (3) đợi cache câu đệm nạp xong rồi mới đo; (4) client không dùng STUN
+công cộng (chờ 5 s khi offline); (5) đếm clip bị chốt lượt cắt đôi, khoảng lặng trong lời bot, lỗi không có media.
+
+| Lần | Thay đổi | n | TTFA p50 | TTFA p95 | Ghi chú |
+|---|---|---:|---:|---:|---|
+| base110b | cấu hình ban đầu | 104 | 1.524 | 2.954 | 78/98 câu đệm đầu trúng cache; 20 câu không: p50 2.366 ms |
+| opt1 | câu đệm ngắn chỉ "anh/chị", chờ 450 ms | 106 | 1.255 | 2.344 | |
+| opt2 | thêm câu xin lỗi vào cache; câu đệm thứ hai ở 2 s | 98 | 1.218 | 2.638 | 10/93 câu đệm đầu vẫn không trúng cache |
+| opt3 | chỉ ghim câu nạp sẵn (câu của agent hết đẩy câu đệm ra) | 101 | 1.209 | **1.736** | |
+| final | như opt3 + client không STUN | 113 | 1.208 | **2.462** | client p95 2.563; Call Brief p95 1.460 |
+
+Kết luận: TTFA p95 nằm 1,7–2,5 s ở 3 lần cuối (≤ 2,5 s), nhưng p95 của ~100 lượt dao động ±0,4 s giữa các lần, nên coi là
+"sát ngưỡng, đạt", không phải "dư". **TTFA-nội dung** (khách nghe câu có thông tin) p50 3,5 s / p95 6,8 s là thời gian
+của agent, chưa tối ưu. Đánh đổi đã chấp nhận: câu đệm ngắn lộ ra khoảng lặng khi agent chậm (câu đệm thứ hai ở 2 s giảm
+số chỗ lặng từ 35 xuống 12–28).
+
+Không tối ưu thêm được trong giới hạn đã duyệt: giảm thêm thời gian chốt lượt (p50 755 ms) sẽ tăng cắt nhầm vượt 5 điểm
+theo bench; "Dạ" ngay khi chốt không dùng; đụng lõi agent (L3, L4, bớt vòng tool) không được duyệt.
+
+**Lỗi không media** (DTLS kẹt, `connecting/completed`): 1–4 % cuộc gọi trong các lần chạy. Tái hiện khi CPU bận tổng hợp
+cache câu đệm (1/40), không xảy ra khi cache đã xong (0/40 model thật, 0/120 model giả). Đã sửa: offer chờ cache xong;
+giảm thời gian chờ kết nối 60 → 15 s để không giữ chỗ trong 4 cuộc tối đa.

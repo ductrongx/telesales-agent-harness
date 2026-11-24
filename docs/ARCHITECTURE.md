@@ -411,6 +411,32 @@ Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 
 ---
 
+## 8b. Voice realtime (hotline, M2)
+
+Kênh hotline có đường âm thanh thật; chat Zalo/Fanpage vẫn là chữ. Phần voice nằm riêng trong
+`src/ecommerce_callcenter_agent/voice/`, tách khỏi `audio/` (xử lý file ghi âm offline) và gọi agent qua `ChatService`
+như chat (`open_voice_call`, `voice_turn`), nên cuộc gọi cũng được lưu như một hội thoại hotline.
+
+```
+micro 48 kHz ─► WebRTC (SmallWebRTC/aiortc) ─► 16 kHz ─► TurnManager (Silero VAD + Smart Turn v3 + STT từng phần)
+                   RNNoise chỉ cho đường VAD ┘                         │ chốt lượt
+                                                         PhoWhisper base (GPU) ─► HarnessBridge ─► ChatService ─► AgentRuntime
+loa ◄─ WebRTC ◄─ BotVoiceTrack ◄─ ZeroTTS (+ cache câu đệm) ◄─ chuẩn hóa tiếng Việt (tiền, SĐT, ngày) ◄─ câu trả lời từng câu
+```
+
+- **Ranh giới với agent:** agent không biết âm thanh. Thay đổi lõi, đều chỉ bật ở voice, chat giữ nguyên từng byte
+  (kiểm bằng `tests/test_chat_prompt_snapshot.py`): `output_mode="speech"` (ghi chú văn nói ngắn), sự kiện `tool_planned`
+  (để chọn câu đệm), `open_call` (bot mở đầu cuộc gọi, tiếp nối nếu khách quay lại). Chưa làm L3 (chạy trước chỉ-đọc) và
+  L4 (hủy lượt an toàn).
+- **Chốt lượt:** VAD, Smart Turn và quy tắc từ treo cuối câu quyết định chờ bao lâu (500–1000 ms); khách chen lời khi bot
+  nói thì phân loại vọng/"dạ"/ngắt thật rồi dừng bot và ghi phần đã nghe / chưa nghe.
+- **Câu đệm:** nếu agent chưa có câu nào sau 450 ms thì phát một câu đệm không claim gì ("Dạ chị chờ em kiểm tra giá một
+  chút nhé"), chọn theo tool agent định gọi; các câu đệm tổng hợp sẵn lúc khởi động nên phát ngay.
+- **Nhân viên:** nhận cuộc gọi qua `accept_handoff` (một người), gõ (copilot kiểm giá trước khi đọc) hoặc nói bằng micro
+  (lời được ghi và kiểm sau); bot im vì owner = staff.
+- **Sự kiện** đẩy cho softphone và màn nhân viên qua SSE `/voice/calls/{id}/events`; số liệu độ trễ từng chặng ở sự kiện
+  `latency.turn`.
+
 ## 9. Quyết định thiết kế và lý do
 
 | Quyết định | Lý do | Phương án đã cân nhắc |

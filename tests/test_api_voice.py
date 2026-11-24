@@ -191,7 +191,7 @@ class RealRuntimeCallTests(unittest.IsolatedAsyncioTestCase):
         store = ChatStore(Path(tmp.name) / "chat.sqlite3")
         store.migrate()
         self.addCleanup(store.close)
-        runtime = AgentRuntime(ScriptedClient("Dạ em chào chị ạ.", "Dạ máy chạy êm lắm ạ."), turn_timeout=30)
+        runtime = AgentRuntime(ScriptedClient("Dạ em chào chị ạ.", "Dạ máy chạy êm lắm ạ.", "Dạ máy chạy êm lắm ạ."), turn_timeout=30)
         voice = VoiceService(ChatService(store, runtime), load_voice_config(), audio_ready=False)
         call = await voice.start_call(call_date="2026-10-20")
         await voice.idle(call.call_id)

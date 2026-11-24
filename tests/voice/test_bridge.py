@@ -177,7 +177,8 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(clock.ttfa_ms, clock.ttfa_content_ms)
         filler = [e["text"] for e in self.published("agent.sentence")
                   if e["kind"] == "filler"][0]
-        self.assertIn("chị Hoa", filler)       # learned from the greeting
+        self.assertIn("chị", filler)           # the title learned from the greeting …
+        self.assertNotIn("Hoa", filler)        # … but not the name, so the line is one that is already synthesized
 
     async def test_a_fast_reply_without_a_tool_gets_no_filler(self):
         await self.opened([say("Dạ máy chạy êm lắm ạ.")])

@@ -31,10 +31,13 @@ Bước 10 (có số TTFA đầu tiên).
 | D4 | **Chưa làm L4** (hủy lượt an toàn + `record_heard`) | Sửa lõi agent. Hiện chen lời: phần bot chưa nói vẫn có thể vào lịch sử vì agent chạy nốt; chưa đo mức ảnh hưởng. Cần duyệt trước |
 | D5 | Chưa chạy eval chat/BTC với LLM thật | Tốn phí API; không bắt buộc vì chưa sửa lõi (L3/L4). Snapshot prompt chat và toàn bộ unit test là cổng thay thế |
 
-## Còn lại để có số chính thức
-Chạy `python -m ecommerce_callcenter_agent.voice.loopback ...` với LLM thật, ≥ 100 lượt, 2 cuộc song song, nhiễu 25 %
-(tốn phí API; cần xác nhận), rồi `scripts/voice/latency_report.py`.
+## Cập nhật sau khi có LLM thật (bước 10)
+- D1 (đã chốt): giữ ZeroTTS CPU; thêm vào cache chỉ các câu **nạp sẵn** (câu đệm ngắn gọi "anh/chị" không kèm tên); chunk ≤ 320 ms,
+  `lead_ms` 300; câu kế được tổng hợp khi câu trước đang phát. Chờ câu đệm 450 ms (từ 700) trong giới hạn được duyệt.
+- D3/D4: **không làm** L3, L4 (không được duyệt đụng lõi). TTFA-nội dung p50 3,5 s / p95 6,8 s là số để cân nhắc về sau.
+- D5: không chạy eval chat/BTC (không sửa lõi); cổng thay thế là snapshot prompt chat + toàn bộ unit test.
 
 ## Xong khi
-Mọi quyết định D1–D5 có câu trả lời ghi trong thiết kế (đã ghi ở trên); TTFA p95 ≤ 2,5 s trên loopback có nhiễu với 2
-cuộc gọi — **mới chứng minh được cho phần voice (agent giả, 10 lượt)**, chưa với LLM thật.
+Mọi quyết định D1–D5 có câu trả lời ghi ở trên. TTFA p95 ≤ 2,5 s trên loopback có nhiễu, 2 cuộc song song, LLM thật, 113 lượt:
+**2.462 ms** (p50 1.208 ms), các lần chạy trước 1,7–2,9 s. Sát ngưỡng, dao động ±0,4 s giữa các lần; TTFA-nội dung
+(câu có thông tin) p95 6,8 s do agent. Chi tiết ở `VOICE_PLAN/10-*.md` và `BENCHMARK.md` mục B.

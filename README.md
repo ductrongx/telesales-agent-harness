@@ -189,6 +189,37 @@ Kịch bản demo (mục C.6 của đề):
 Không cần giao diện: `uv run python scripts/chat_memory.py --db runs/demo/memory.sqlite3`
 (thêm `--baseline` để chạy không bộ nhớ).
 
+### Gọi hotline bằng giọng (voice realtime, M2)
+
+Cài thêm phần voice và tải model một lần (server không tự tải):
+
+```powershell
+uv sync --extra tts --extra voice
+.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # PhoWhisper base (CTranslate2) + ZeroTTS + giọng; --check chỉ kiểm tra
+```
+
+Chạy như trên (`python -m ecommerce_callcenter_agent.main`). Model STT/TTS nạp ngầm lúc khởi động, rồi vài phút
+tổng hợp sẵn các câu đệm; cuộc gọi đầu tiên chờ đến lúc đó. Mở **http://127.0.0.1:8000/chat**, chọn kênh Hotline,
+bấm **Gọi hotline**:
+
+- **Micro** nói trực tiếp, hoặc **File kịch bản** phát một file audio vào cuộc gọi; hoặc "Nói bằng chữ".
+- Giọng bot phát lại qua WebRTC; chen lời được; bot tự nói "dạ" khi bạn nói dài.
+- Nhân viên mở **/workspace/calls/<mã cuộc gọi>** (một tab khác): Call Brief, transcript, độ trễ từng lượt; khi bot
+  chuyển máy thì **Nhận cuộc gọi**, gõ hoặc nói bằng micro; copilot cảnh báo giá sai kèm giá đúng.
+
+Một máy: hai tab trình duyệt trên localhost (tai nghe để khỏi vọng). Hai máy trong cùng mạng: máy thứ hai phải truy cập
+qua HTTPS hoặc `localhost` để trình duyệt cho dùng micro. Khác mạng: đặt `calls.ice_servers` trong `configs/voice.yaml`
+(STUN/TURN). Không có model giọng nói, các endpoint âm thanh trả 503 `voice_unavailable`; cuộc gọi bằng chữ vẫn chạy.
+
+Đo độ trễ (TTFA) bằng khách ảo qua WebRTC thật, ghi `runs/voice/<tên>/turns.jsonl`, rồi báo cáo:
+
+```powershell
+.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.voice.loopback --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --env-file .env --out runs/voice/ten-lan-chay
+.\.venv\Scripts\python.exe scripts/voice/latency_report.py runs/voice/ten-lan-chay
+```
+
+Chi tiết thiết kế và số đo: [VOICE_REALTIME_DESIGN.md](VOICE_REALTIME_DESIGN.md), các bước ở [VOICE_PLAN/](VOICE_PLAN/00-INDEX.md).
+
 ## 5. Cải tiến theo thời gian (C.5) — Exemplar Bank
 
 Tính năng tùy chọn, **mặc định tắt**. Cuộc gọi chốt đơn thành công (có `order_id` thật) và đạt bộ

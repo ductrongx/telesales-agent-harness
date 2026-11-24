@@ -23,8 +23,8 @@ KINDS = ("callback", "order_change", "order_status", "stock", "price", "policy",
 # is only used when there is one.
 FRAMES: dict[str, tuple[str, ...]] = {
     "price": (
-        "Dạ {who} chờ em một chút, em kiểm tra giá mới nhất cho {who} nhé.",
-        "Dạ để em xem lại giá và khuyến mãi hiện tại cho {who} ạ.",
+        "Dạ {who} chờ em kiểm tra giá một chút nhé.",
+        "Dạ để em xem giá và khuyến mãi cho {who} ạ.",
         "Dạ vâng, em xem bảng giá rồi báo {who} ngay ạ.",
         "Dạ để em kiểm tra giá của {product} cho {who} nhé.",
         "Dạ em xem giá {product} hiện tại cho {who} ngay ạ.",
@@ -36,22 +36,22 @@ FRAMES: dict[str, tuple[str, ...]] = {
         "Dạ để em kiểm tra {product} trong kho cho {who} ạ.",
     ),
     "order_status": (
-        "Dạ {who} chờ em chút, em tra đơn hàng cho {who} nhé.",
+        "Dạ {who} chờ em tra đơn một chút nhé.",
         "Dạ để em kiểm tra tình trạng đơn của {who} ạ.",
         "Dạ em xem đơn giúp {who} ngay ạ.",
     ),
     "order_change": (
-        "Dạ để em kiểm tra đơn và chính sách đổi trả cho {who} nhé.",
-        "Dạ {who} chờ em một chút, em xem đơn hàng rồi hỗ trợ {who} ngay ạ.",
-        "Dạ để em xem lại đơn của {who} rồi em hỗ trợ ngay ạ.",
+        "Dạ để em xem đơn và chính sách đổi trả nhé.",
+        "Dạ {who} chờ em xem đơn rồi hỗ trợ ngay ạ.",
+        "Dạ để em xem lại đơn của {who} ngay ạ.",
     ),
     "callback": (
         "Dạ để em đặt lịch gọi lại cho {who} nhé.",
         "Dạ em ghi lại lịch hẹn cho {who} ngay ạ.",
     ),
     "policy": (
-        "Dạ để em xem lại chính sách để trả lời chính xác cho {who} nhé.",
-        "Dạ {who} chờ em chút, em kiểm tra thông tin này cho {who} ạ.",
+        "Dạ để em xem lại chính sách cho {who} nhé.",
+        "Dạ {who} chờ em kiểm tra thông tin này nhé.",
     ),
     "generic": (
         "Dạ {who} chờ em một chút nhé.",
@@ -62,14 +62,14 @@ FRAMES: dict[str, tuple[str, ...]] = {
 
 #: Said first when the customer is complaining, in place of a neutral frame.
 APOLOGY_FRAMES = (
-    "Dạ em xin lỗi {who} về sự bất tiện này, em kiểm tra ngay cho {who} ạ.",
-    "Dạ em rất tiếc, {who} chờ em một chút để em xem ngay nhé.",
+    "Dạ em xin lỗi {who}, em kiểm tra ngay ạ.",
+    "Dạ em rất tiếc, {who} chờ em xem ngay nhé.",
 )
 
 #: A second filler, for a wait that is still going on; always a different sentence.
 LONG_WAIT_FRAMES = (
-    "Dạ em xin lỗi để {who} đợi, em sắp có thông tin rồi ạ.",
-    "Dạ {who} vui lòng chờ em thêm chút nữa nhé, em đang kiểm tra ạ.",
+    "Dạ em xin lỗi để {who} đợi, sắp xong rồi ạ.",
+    "Dạ {who} chờ em thêm chút nữa, em đang kiểm tra ạ.",
     "Dạ em cảm ơn {who} đã chờ, em xong ngay đây ạ.",
 )
 
@@ -118,6 +118,17 @@ def topic_of(transcript: str) -> str:
         if cue.search(text):
             return kind
     return "generic"
+
+
+def address_title(who: str) -> str:
+    """"chị Hoa" → "chị", "anh Nam" → "anh": a filler says the title only, never the name.
+
+    A line made of fixed words is synthesized once and kept (``CachedSpeech``), so it plays the moment its
+    timer fires; a line with the customer's name in it is new every time and costs a synthesis (~0.7 s) of
+    TTFA. The agent's own sentences still use the name.
+    """
+    words = who.split()
+    return words[0] if words and words[0] in ("anh", "chị") else who.strip() or "chị"
 
 
 def is_complaint(transcript: str) -> bool:

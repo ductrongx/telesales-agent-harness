@@ -12,7 +12,6 @@ import contextlib
 import logging
 import threading
 from pathlib import Path
-from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Iterable
 
@@ -174,17 +173,19 @@ class ZeroTTSProvider:
 
 
 class CachedSpeech:
-    """Lines the bot says again and again (fillers, "xin nói lại", "dạ") are synthesized once.
+    """The lines the bot says again and again (fillers, "xin nói lại") are synthesized once, ahead of time.
 
-    A cached line plays from its first chunk with no synthesis, which is what makes a filler start the moment
-    its timer fires (design §7.5, bench_lead). Only a line that finished synthesis is kept, so a barge-in never
-    stores half a sentence. Anything else is passed through untouched.
+    A pinned line plays from its first chunk with no synthesis, which is what makes a filler start the moment
+    its timer fires (design §7.5, bench_lead). Only ``warm`` pins a line; whatever else is spoken is passed
+    through untouched and not kept. (An earlier version kept the most recent lines instead: the agent's own
+    sentences, each said once, pushed the fillers out and 11% of first fillers had to be synthesized.)
     """
 
-    def __init__(self, inner, *, max_entries: int = 128, max_clip_ms: int = 6000) -> None:
+    def __init__(self, inner) -> None:
         self.inner = inner
-        self.max_entries, self.max_clip_ms = max_entries, max_clip_ms
-        self._clips: OrderedDict[tuple[str, str], list[AudioChunk]] = OrderedDict()
+        self._clips: dict[tuple[str, str], list[AudioChunk]] = {}
+        #: Set once ``warm`` has made every line it was given (a measurement waits for it).
+        self.warmed = asyncio.Event()
 
     def __getattr__(self, name):                      # sample_rate, add_role, load ...
         return getattr(self.inner, name)
@@ -194,34 +195,29 @@ class CachedSpeech:
 
     async def speak(self, text: str, *, role: str = "bot",
                     cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
-        key = (role, text)
-        clip = self._clips.get(key)
-        if clip is not None:
-            self._clips.move_to_end(key)
-            for chunk in clip:
-                if cancel is not None and cancel.is_set():
-                    return
+        clip = self._clips.get((role, text))
+        if clip is None:
+            async for chunk in self.inner.speak(text, role=role, cancel=cancel):
                 yield chunk
             return
-        chunks: list[AudioChunk] = []
-        async for chunk in self.inner.speak(text, role=role, cancel=cancel):
-            chunks.append(chunk)
+        for chunk in clip:
+            if cancel is not None and cancel.is_set():
+                return
             yield chunk
-        if chunks and not (cancel is not None and cancel.is_set()) \
-                and sum(c.duration_ms for c in chunks) <= self.max_clip_ms:
-            self._clips[key] = chunks
-            while len(self._clips) > self.max_entries:
-                self._clips.popitem(last=False)
 
     async def warm(self, texts, *, role: str = "bot") -> int:
-        """Synthesize ``texts`` now (one after another) so the first call finds them ready."""
+        """Synthesize ``texts`` now (one after another) and keep them for good, so the first call finds them ready."""
         done = 0
-        for text in texts:
-            if (role, text) in self._clips:
-                continue
-            async for _ in self.speak(text, role=role):
-                pass
-            done += 1
+        try:
+            for text in texts:
+                if (role, text) in self._clips:
+                    continue
+                chunks = [chunk async for chunk in self.inner.speak(text, role=role)]
+                if chunks:
+                    self._clips[(role, text)] = chunks
+                    done += 1
+        finally:
+            self.warmed.set()
         return done
 
 

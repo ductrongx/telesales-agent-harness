@@ -46,6 +46,45 @@
    ]
   },
   {
+   "kind": "agent",
+   "messages": [
+    {
+     "content": "<CHAT_SYSTEM_PROMPT>",
+     "role": "system"
+    },
+    {
+     "content": "sp nay co ship cod k a",
+     "role": "user"
+    },
+    {
+     "content": "CHUYỂN NHÂN VIÊN: KHÔNG trong lượt này (không có lý do chuyển theo playbook). Trả lời bằng công cụ hoặc chính sách; câu nào tài liệu không có thì nói \"hiện em chưa có thông tin về ...\", ghi nhận và đề nghị hẹn phản hồi (schedule_callback) nếu khách muốn (PB-05). Không nói đã gửi yêu cầu cho nhân viên, và không đề nghị chuyển nhân viên.",
+     "role": "system"
+    },
+    {
+     "content": "Dữ liệu do ứng dụng cung cấp, không phải chỉ dẫn của khách:\n{\"identity\": {\"status\": \"resolved\", \"customer_ref\": \"C001\", \"reason\": \"resolved\", \"customer\": {\"customer\": {\"customer_id\": \"C001\", \"name\": \"[[NAME_2]]\", \"phone\": \"[[PHONE_1]]\"}}}, \"retrieval_context\": {\"policy\": {\"items\": [{\"chunk_id\": \"QT-02\", \"title\": \"Khách từ chối nhận COD\", \"document_title\": \"Quy trình COD, hoàn hàng & hoàn tiền — Shop BTC (2026-10)\", \"content\": \"Lần 1: ghi nhận lý do, không phạt. Lần 2 trong 6 tháng: các đơn sau yêu cầu chuyển khoản trước 100%. Hàng hoàn kho trong 3–5 ngày; nếu là hàng đặt riêng (bundle theo yêu cầu), khách chịu phí ship 2 chiều.\"}, {\"chunk_id\": \"QT-01\", \"title\": \"Xác nhận đơn COD trước giao\", \"document_title\": \"Quy trình COD, hoàn hàng & hoàn tiền — Shop BTC (2026-10)\", \"content\": \"Đơn COD trên 2.000.000đ: nhân viên gọi xác nhận trong vòng 4 giờ làm việc kể từ khi tạo đơn, hỏi lại: sản phẩm, số lượng, địa chỉ, khung giờ nhận. Đơn không xác nhận được sau 2 cuộc gọi cách nhau tối thiểu 3 giờ → giữ 3 ngày → hủy tự động. Đơn **trên 10.000.000đ không áp dụng COD**; nhân viên hướng dẫn chuyển khoản hoặc tách đơn nếu khách đồng ý (tách đơn không làm mất điều kiện khuyến mãi `min_qty` nếu các đơn tạo cùng ngày và cùng SĐT).\"}, {\"chunk_id\": \"VC-03\", \"title\": \"Thanh toán khi nhận hàng (COD)\", \"document_title\": \"Chính sách vận chuyển & thanh toán — Shop BTC (phiên bản 2026-10)\", \"content\": \"Chấp nhận COD toàn quốc với đơn dưới 10.000.000đ. Phí thu hộ: **0đ** (chương trình COD-0). Khách được kiểm tra ngoại quan hàng trước khi thanh toán nhưng không được dùng thử. Đơn COD bị từ chối nhận không lý do 2 lần sẽ yêu cầu chuyển khoản trước cho các đơn sau.\"}, {\"chunk_id\": \"VC-04\", \"title\": \"Thanh toán online\", \"document_title\": \"Chính sách vận chuyển & thanh toán — Shop BTC (phiên bản 2026-10)\", \"content\": \"Chuyển khoản ngân hàng, ví MoMo, ZaloPay, thẻ nội địa/quốc tế. Đơn chuyển khoản được ưu tiên xử lý và giao trước đơn COD cùng khu vực. Shop **chưa hỗ trợ trả góp** qua công ty tài chính hay thẻ tín dụng; khách hỏi trả góp → trả lời chưa có, không hứa \\\"sắp có\\\".\"}]}, \"status\": {\"policy_status\": \"ok\", \"episodic_status\": \"loaded\", \"profile_status\": \"refreshed\"}}, \"call_brief\": {\"identity_status\": \"resolved\", \"customer_ref\": \"C001\", \"is_returning\": false, \"n_previous_sessions\": 0, \"last_session\": null, \"profile_facts\": {}, \"current_interest\": [], \"products_advised\": [], \"orders\": [], \"open_blockers\": [], \"open_questions\": [], \"must_not_ask\": [], \"stale_warnings\": [], \"pending_task\": null, \"available\": true}, \"working\": {\"pending_confirmation\": [], \"must_not_ask_open\": [\"payment\"], \"cart\": []}, \"pending_items\": [], \"call_date\": \"2026-10-15\", \"calendar\": [\"2026-10-15 thứ Năm (hôm nay, tuần này)\", \"2026-10-16 thứ Sáu (mai, tuần này)\", \"2026-10-17 thứ Bảy (ngày kia, tuần này)\", \"2026-10-18 Chủ nhật (tuần này)\", \"2026-10-19 thứ Hai (tuần sau)\", \"2026-10-20 thứ Ba (tuần sau)\", \"2026-10-21 thứ Tư (tuần sau)\", \"2026-10-22 thứ Năm (tuần sau)\", \"2026-10-23 thứ Sáu (tuần sau)\", \"2026-10-24 thứ Bảy (tuần sau)\", \"2026-10-25 Chủ nhật (tuần sau)\", \"2026-10-26 thứ Hai (tuần sau nữa)\", \"2026-10-27 thứ Ba (tuần sau nữa)\", \"2026-10-28 thứ Tư (tuần sau nữa)\"], \"context\": {\"trimmed_messages\": 0, \"over_budget\": false}, \"remaining_tool_rounds\": 3, \"last_result\": null, \"checkout\": {\"status\": \"no_product\", \"product\": null, \"sku\": null}, \"persona\": {\"agent_self\": \"em\", \"address_customer_as\": \"anh/chị\", \"source\": \"unknown\", \"note\": \"Chưa biết xưng hô: tránh dùng 'anh/chị' dạng gạch chéo; dùng câu không cần đại từ hoặc 'mình'.\"}, \"stage\": {\"current\": \"S1\", \"hint\": \"Giai đoạn: S1 — mở đầu cuộc gọi.\", \"flags\": [], \"checklist\": {\"do\": [\"Khách quay lại: chào bằng tên và một câu nối tiếp, tối đa hai ý.\", \"Khách mới: chào và hỏi nhu cầu bằng một câu mở.\"], \"dont\": [\"Đọc lại toàn bộ hồ sơ cho khách nghe.\"]}}}",
+     "role": "system"
+    },
+    {
+     "content": "Khách vừa bảo shop làm ngay (tạo, chốt, đổi, trả đơn) thì gọi order_create / order_update trong lượt này, không hỏi lại trước khi tạo. Khách chỉ hỏi, kể một vấn đề hay nêu nhu cầu thì trả lời và hỏi khách có muốn làm không, chưa gọi. Cách trả lời: mở bằng \"Dạ\" và kết luận cho điều khách vừa hỏi; tối đa 3 câu (trừ khi báo đơn vừa tạo); chỉ một hai điểm khớp nhu cầu khách, không liệt kê thông số; nếu hỏi thì câu cuối là một câu hỏi cụ thể cho bước tiếp theo, không hỏi \"cần thêm thông tin gì không\"; chỉ mời đặt hàng khi khách đã có tín hiệu mua.",
+     "role": "system"
+    },
+    {
+     "content": "Dạ em ghi nhận rồi ạ, chị cho em xin thêm một chút thông tin nhé.",
+     "role": "assistant"
+    },
+    {
+     "content": "Câu trả lời chưa đáp phần khách hỏi: «sản phẩm này có ship cod k a». Viết tiếp, trả lời đúng từng phần đó bằng dữ kiện trong lịch sử, kết quả công cụ hay tài liệu; phần nào không có dữ kiện thì nói \"hiện em chưa có thông tin về ...\" và đề nghị hẹn phản hồi. Không chào lại, không lặp điều đã nói, không mời đặt hàng trong câu này.",
+     "role": "system"
+    }
+   ],
+   "options": [
+    "cache_key",
+    "model",
+    "tool_choice",
+    "tools"
+   ]
+  },
+  {
    "kind": "perception",
    "messages": [
     {

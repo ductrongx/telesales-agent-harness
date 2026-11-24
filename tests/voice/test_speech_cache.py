@@ -1,4 +1,4 @@
-"""Stock lines are synthesized once; nothing half-made is ever kept."""
+"""Stock lines are synthesized once, ahead of time, and kept; everything else passes through."""
 import asyncio
 import unittest
 
@@ -26,44 +26,45 @@ async def collect(stream):
 
 
 class CachedSpeechTests(unittest.IsolatedAsyncioTestCase):
-    async def test_the_second_time_plays_from_the_cache(self):
+    async def test_a_warmed_line_plays_without_synthesis(self):
         inner = Inner()
         speech = CachedSpeech(inner)
+        self.assertEqual(await speech.warm(["Dạ chờ em chút nhé."]), 1)
+        calls_after_warm = len(inner.calls)
         first = await collect(speech.speak("Dạ chờ em chút nhé."))
         second = await collect(speech.speak("Dạ chờ em chút nhé."))
         self.assertEqual(first, second)
-        self.assertEqual(len(inner.calls), 1)
+        self.assertEqual(len(first), 3)
+        self.assertEqual(len(inner.calls), calls_after_warm)
+
+    async def test_a_line_that_was_not_warmed_is_synthesized_every_time_and_never_kept(self):
+        """The agent's own sentences are said once; keeping them pushed the fillers out of the cache."""
+        inner = Inner()
+        speech = CachedSpeech(inner)
+        await collect(speech.speak("Dạ máy này giá bốn triệu ạ."))
+        await collect(speech.speak("Dạ máy này giá bốn triệu ạ."))
+        self.assertEqual(len(inner.calls), 2)
+        self.assertNotIn(("bot", "Dạ máy này giá bốn triệu ạ."), speech)
+
+    async def test_hundreds_of_other_lines_do_not_push_a_warmed_one_out(self):
+        speech = CachedSpeech(Inner(chunks=1))
+        await speech.warm(["Dạ chị chờ em một chút nhé."])
+        for number in range(300):
+            await collect(speech.speak(f"câu số {number}"))
+        self.assertIn(("bot", "Dạ chị chờ em một chút nhé."), speech)
 
     async def test_voice_is_part_of_the_key(self):
         inner = Inner()
         speech = CachedSpeech(inner)
+        await speech.warm(["Dạ."], role="bot")
+        inner.calls.clear()
         await collect(speech.speak("Dạ.", role="bot"))
         await collect(speech.speak("Dạ.", role="staff"))
-        self.assertEqual(len(inner.calls), 2)
-
-    async def test_a_line_cut_short_is_not_kept(self):
-        inner = Inner()
-        speech = CachedSpeech(inner)
-        stop = asyncio.Event()
-        got = []
-        async for chunk in speech.speak("Dạ chờ em chút nhé.", cancel=stop):
-            got.append(chunk)
-            stop.set()
-        self.assertEqual(len(got), 1)
-        self.assertNotIn(("bot", "Dạ chờ em chút nhé."), speech)
-        again = await collect(speech.speak("Dạ chờ em chút nhé."))
-        self.assertEqual(len(again), 3, "the next play is a whole line, not the cut one")
-
-    async def test_a_consumer_that_stops_early_does_not_store_a_partial_line(self):
-        speech = CachedSpeech(Inner())
-        stream = speech.speak("Dạ vâng.")
-        await stream.__anext__()
-        await stream.aclose()
-        self.assertNotIn(("bot", "Dạ vâng."), speech)
+        self.assertEqual(inner.calls, [("staff", "Dạ.")])
 
     async def test_cancelling_a_cached_line_stops_it(self):
         speech = CachedSpeech(Inner())
-        await collect(speech.speak("Dạ."))
+        await speech.warm(["Dạ."])
         stop = asyncio.Event()
         got = []
         async for chunk in speech.speak("Dạ.", cancel=stop):
@@ -71,31 +72,36 @@ class CachedSpeechTests(unittest.IsolatedAsyncioTestCase):
             stop.set()
         self.assertEqual(len(got), 1)
 
-    async def test_the_oldest_line_goes_first_and_long_clips_are_not_kept(self):
-        speech = CachedSpeech(Inner(), max_entries=2)
-        for text in ("một", "hai", "ba"):
-            await collect(speech.speak(text))
-        self.assertNotIn(("bot", "một"), speech)
-        self.assertIn(("bot", "ba"), speech)
-        long = CachedSpeech(Inner(chunks=100), max_clip_ms=1000)
-        await collect(long.speak("rất dài"))
-        self.assertNotIn(("bot", "rất dài"), long)
-
-    async def test_warm_makes_lines_ready_and_skips_what_is_there(self):
+    async def test_warm_skips_what_is_there_and_reports_when_it_is_done(self):
         inner = Inner()
         speech = CachedSpeech(inner)
+        self.assertFalse(speech.warmed.is_set())
         self.assertEqual(await speech.warm(["một", "hai"]), 2)
         self.assertEqual(await speech.warm(["hai", "ba"]), 1)
         self.assertEqual(len(inner.calls), 3)
+        self.assertTrue(speech.warmed.is_set())
         self.assertEqual(speech.sample_rate, 48000)             # attributes of the voice pass through
 
-    def test_stock_lines_are_the_fillers_for_an_unnamed_customer(self):
+    def test_stock_lines_are_the_fillers_for_a_customer_called_by_title(self):
         lines = _stock_lines()
         self.assertGreater(len(lines), 15)
         self.assertTrue(all("{" not in line for line in lines))
         self.assertTrue(any("anh chị" in line for line in lines))
         self.assertTrue(any(line.startswith("Dạ chị chờ em") for line in lines), "also for a customer addressed as chị")
         self.assertTrue(any(line.startswith("Dạ anh chờ em") for line in lines), "and as anh")
+        self.assertTrue(any("xin lỗi anh" in line for line in lines), "the apology to a complaining customer too")
+
+    def test_every_first_filler_the_bridge_can_pick_is_in_the_stock(self):
+        """A filler is said with the title only (address_title), so each frame, for each title, must be warmed."""
+        from ecommerce_callcenter_agent.voice.filler import APOLOGY_FRAMES, FRAMES, LONG_WAIT_FRAMES
+        from ecommerce_callcenter_agent.voice.tts_text import to_spoken
+
+        stock = set(_stock_lines())
+        frames = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+        for title in ("anh", "chị"):
+            for frame in frames:
+                if "{product}" not in frame:
+                    self.assertIn(to_spoken(frame.format(who=title)), stock, frame)
 
 
 if __name__ == "__main__":

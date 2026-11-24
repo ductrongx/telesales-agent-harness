@@ -658,3 +658,40 @@ PYTHONUTF8=1 uv run python run_eval.py --scenarios <dir> --config baseline_no_me
 PYTHONUTF8=1 uv run python evals/reference_eval.py --scenarios <dir> --trace runs/bench/<bộ>/full.jsonl --baseline runs/bench/<bộ>/base.jsonl --out runs/bench/<bộ>/report.json
 PYTHONUTF8=1 uv run python scripts/eval/latency_report.py runs/bench/<bộ>/full.jsonl runs/bench/<bộ>/base.jsonl --json
 ```
+
+
+## B. Voice realtime (M2): TTFA và các chỉ số kèm theo
+
+**Điều kiện đo:** Windows 11, i7 Alder Lake 16 luồng, 15,6 GB RAM, RTX 3050 Laptop 4 GB; PhoWhisper base (CTranslate2
+float16, GPU), ZeroTTS CPU 2 luồng, Silero VAD + Smart Turn v3; agent `deepseek/deepseek-flash` (tắt thinking). Khách ảo
+đọc các lượt hotline của `dataset/generated/test_set/public` bằng ZeroTTS (giọng Bắc/Trung/Nam, lời khách chuẩn hóa thành
+văn nói), 25 % lượt có nhiễu đường phố + tiếng người nền (SNR 10 và 15 dB), 2 cuộc song song qua WebRTC thật, đo ở ranh
+giới server theo `dataset/btc/eval/huong-dan-do-latency.md` (bỏ 3 lượt đầu). Lệnh chạy ở README, mục 4.
+
+| Chỉ số (lần chạy cuối, 113 lượt) | p50 | p95 | Mục tiêu BTC |
+|---|---:|---:|---:|
+| TTFA (VAD hết tiếng → byte audio đầu rời server) | 1.208 ms | **2.462 ms** | p95 ≤ 2.500 ms |
+| TTFA phía client (nhận được âm thanh) | 1.282 ms | 2.563 ms | — |
+| TTFA nội dung (bỏ câu đệm: khi khách nghe được câu có thông tin) | 3.453 ms | 6.821 ms | — |
+| Call Brief | — | 1.460 ms | ≤ 3.000 ms |
+| Phiên đồng thời | 2 | | ≥ 2 |
+
+Từng chặng (p50 / p95): chốt lượt 755 / 1.239 ms; STT cuối +0; câu đầu (thường là câu đệm) 1.200 / 1.802 ms; byte audio đầu
+1.208 / 2.462 ms. Clip bị chốt lượt cắt đôi: 8/116. Lỗi: 2/118 cuộc không có media (xem ghi chú). Khoảng lặng ≥ 600 ms trong
+lời bot: 20 chỗ ở 18 lượt (trung vị 781 ms) — phần lớn là chờ agent.
+
+**Các lần chạy trước (cùng bộ, 4 lần có ≥ 100 lượt):** p95 2,95 s (cấu hình ban đầu) → 2,34 s → 2,64 s → 1,74 s → 2,46 s.
+p95 của ~100 lượt dao động ±0,4 s giữa các lần chạy; đừng đọc một con số riêng lẻ.
+
+**Thay đổi làm TTFA giảm** (cấu hình ban đầu p50 1,52 s, p95 2,95 s): câu đệm rút ngắn và chỉ gọi "anh/chị" (không kèm tên) để
+luôn trúng cache; chờ câu đệm 700 → 450 ms; cache chỉ ghim các câu nạp sẵn (câu của agent từng đẩy câu đệm ra khỏi cache,
+11 % câu đệm đầu phải tổng hợp lại); chunk ZeroTTS tối đa 320 ms để phát không đứt; tổng hợp câu kế khi câu trước đang phát.
+
+**Điều cần biết khi đọc số:**
+- Đo bằng giọng tổng hợp và nhiễu tổng hợp, không phải người thật; BTC không phát bộ audio cho việc đo realtime.
+- TTFA đạt nhờ câu đệm (107/113 lượt mở bằng câu đệm). Khách nghe câu có thông tin sau p50 3,5 s, p95 6,8 s: phần này là
+  thời gian của agent (nhiều vòng LLM + tool), chưa tối ưu vì không đụng lõi agent.
+- Câu đệm ngắn nên có khoảng im lặng giữa câu đệm và câu trả lời khi agent chậm.
+- 2/118 cuộc gọi không dựng được media (DTLS kẹt). Tái hiện được khi CPU đang bận tổng hợp cache câu đệm sau khi nạp
+  model (1/40 với model thật); sau khi cache xong 0/40 với model thật và 0/120 với model giả. Offer vì vậy chờ cache xong (tối đa 240 s).
+- Chưa đo: Entity Accuracy riêng cho SĐT và tiền, so tiếng "dạ" bật/tắt, người thật qua micro.

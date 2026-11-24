@@ -37,7 +37,9 @@ def load_rows(directory: str | Path) -> list[dict]:
 
 
 def usable(rows: list[dict], skip: int = 3) -> list[dict]:
-    return [r for r in rows if not r.get("error") and r.get("turn", 0) > skip]
+    """Turns with a result, leaving out the first ``skip`` turns of the run (warm-up, BTC rule 2): the earliest
+    ones in the file, which is the order calls finished in."""
+    return [r for r in rows[skip:] if not r.get("error")]
 
 
 def build(rows: list[dict], *, skip: int = 3) -> dict:
@@ -59,7 +61,11 @@ def build(rows: list[dict], *, skip: int = 3) -> dict:
     for r in kept:
         first_kinds[(r.get("voice") or {}).get("first_sentence_kind") or "none"] += 1
     gaps = [g for r in kept for g in (r.get("gaps_ms") or [])]
+    clips = [r for r in rows if r.get("turn", 0) > 0 and r.get("clip_ms")]
     report = {
+        "false_cuts": {"clips": len(clips), "cut": sum(1 for r in clips if r.get("segments", 1) > 1)},
+        "errors": dict(sorted({e: sum(1 for r in rows if r.get("error") == e)
+                               for e in {r["error"] for r in rows if r.get("error")}}.items())),
         "dead_air": {"turns_with_gap": sum(1 for r in kept if r.get("gaps_ms")), "gaps": len(gaps),
                      "median_ms": percentile(gaps, 50), "max_ms": max(gaps) if gaps else None},
         "turns_total": len(rows), "turns_used": len(kept), "skipped_first": skip,
@@ -89,7 +95,7 @@ def markdown(report: dict) -> str:
     lines = ["# Báo cáo TTFA loopback", ""]
     if not verdict["enough_turns"]:
         lines += [f"> ⚠ Chỉ có {report['turns_used']} lượt dùng được (< {MIN_TURNS}): p95 chưa đáng tin.", ""]
-    lines += [f"- Lượt: {report['turns_used']} dùng / {report['turns_total']} (bỏ {report['skipped_first']} lượt đầu mỗi cuộc, "
+    lines += [f"- Lượt: {report['turns_used']} dùng / {report['turns_total']} (bỏ {report['skipped_first']} lượt đầu của lần chạy, "
               f"{report['failed']} lỗi)",
               f"- **TTFA p95 (server): {_ms(verdict['ttfa_p95_ms'])}** — mục tiêu ≤ {TARGET_P95_MS} ms: "
               f"{'ĐẠT' if verdict['ttfa_ok'] else 'CHƯA ĐẠT'}",
@@ -104,6 +110,10 @@ def markdown(report: dict) -> str:
     for key, label in WATERFALL:
         s = report["waterfall"][key]
         lines.append(f"| {label} | {_ms(s['p50'])} | {_ms(s['p95'])} |")
+    cuts = report["false_cuts"]
+    lines += ["", f"Clip bị chốt lượt cắt giữa chừng thành ≥ 2 lượt: {cuts['cut']}/{cuts['clips']}"]
+    if report["errors"]:
+        lines += [f"Lỗi: {report['errors']}"]
     air = report["dead_air"]
     lines += ["", f"Câu đầu tiên: {report['first_sentence']}", "",
               f"Khoảng lặng ≥ 600 ms giữa lời bot: {air['gaps']} chỗ trong {air['turns_with_gap']} lượt "

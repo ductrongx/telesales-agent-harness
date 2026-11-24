@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-from aiortc import RTCPeerConnection, RTCSessionDescription
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 from av import AudioFrame
 
@@ -68,7 +68,7 @@ class Browser:
     """An RTCPeerConnection that sends ``mic`` and measures the audio it receives."""
 
     def __init__(self):
-        self.pc = RTCPeerConnection()
+        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))     # the default STUN server costs ~5 s offline
         self.mic = Mic()
         self.loud_ms = 0
         self._reader: asyncio.Task | None = None
@@ -266,6 +266,23 @@ class PipelineTests(RealtimeTestCase):
         await until(lambda: call.state == "listening")
         await browser.close()
         self.assertTrue(await until(lambda: not call.active, timeout=15.0), call.state)
+
+    async def test_an_offer_waits_while_the_stock_voice_lines_are_still_being_made(self):
+        """The CPU is too busy then for a WebRTC handshake to be sure to complete (seen: 1 call in 40)."""
+        class Warming(FakeTts):
+            warmed = asyncio.Event()
+
+        warming = Warming()
+        self.voice._engine = AudioEngine(stt=self.stt, tts=warming, smart_turn=None, vad_factory=FakeVad)
+        call = await self.voice.start_call(call_date="2026-10-20")
+        browser = Browser()
+        self.browsers.append(browser)
+        connecting = asyncio.ensure_future(browser.call(self.voice, call.call_id))
+        await asyncio.sleep(0.6)
+        self.assertFalse(connecting.done(), "the offer was answered while the voice lines were still being made")
+        warming.warmed.set()
+        await asyncio.wait_for(connecting, 15)
+        self.assertTrue(await until(lambda: "agent.audio" in kinds(call)))
 
     async def test_a_second_offer_is_refused(self):
         call, _browser = await self.dial()

@@ -43,7 +43,8 @@ class StaffPipeline:
     def _default_connection(self):
         from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 
-        return SmallWebRTCConnection(ice_servers=self.config.calls.ice_servers or None)
+        return SmallWebRTCConnection(ice_servers=self.config.calls.ice_servers or None,
+                                    connection_timeout_secs=self.config.calls.connect_timeout_s)
 
     async def accept(self, sdp: str, type: str) -> dict:  # noqa: A002 - the wire name
         vad = await asyncio.get_running_loop().run_in_executor(None, self.engine.vad_factory)

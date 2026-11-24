@@ -29,7 +29,7 @@ from ecommerce_callcenter_agent.agent.streaming import SentenceSplitter
 from .barge_in import split_heard
 from .call import VoiceCall
 from .config import VoiceConfig
-from .filler import FAILURE_FRAMES, REPEAT_FRAMES, TOOL_KINDS, FillerContext
+from .filler import FAILURE_FRAMES, REPEAT_FRAMES, TOOL_KINDS, FillerContext, address_title
 from .metrics import TurnClock
 from .tts import AudioChunk, PlayoutBuffer
 from .tts_text import to_spoken
@@ -328,8 +328,7 @@ class HarnessBridge:
                         and TOOL_KINDS[event["name"]] is None:
                     return                  # a transfer: the agent announces it itself
                 if fillers and not turn.queued_any:
-                    product = self.product_name(event["sku"]) if self.product_name and event.get("sku") else None
-                    self._filler(call, audio, turn, kind=TOOL_KINDS.get(event["name"]), product=product)
+                    self._filler(call, audio, turn, kind=TOOL_KINDS.get(event["name"]))
             elif event["type"] == "sentence":
                 self._enqueue(turn, event["text"], "content")
             elif event["type"] == "final":
@@ -378,9 +377,10 @@ class HarnessBridge:
         turn.queue.put_nowait((turn.seq, text, kind))
 
     def _filler(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, *, kind: str | None = None,
-                product: str | None = None, long_wait: bool = False) -> None:
-        line = call.filler.compose(FillerContext(transcript=turn.transcript, who=audio.who,
-                                                 product=product, kind=kind), long_wait=long_wait)
+                long_wait: bool = False) -> None:
+        # Title only, no name and no product: the line is then one of a fixed set, already synthesized.
+        line = call.filler.compose(FillerContext(transcript=turn.transcript, who=address_title(audio.who),
+                                                 kind=kind), long_wait=long_wait)
         if line:
             self._enqueue(turn, line, "filler")
 
@@ -451,6 +451,10 @@ class HarnessBridge:
             if learned:
                 audio.who = learned
         spoken = to_spoken(text, product_name=self.product_name)
+        speech = audio.tts or self.tts
+        if "first_sentence_cached" not in turn.clock.extra:     # does the first line of the turn skip synthesis?
+            turn.clock.extra["first_sentence_cached"] = bool(
+                hasattr(speech, "__contains__") and ("bot", spoken) in speech)
         turn.clock.sentence(kind)
         call.bus.publish("agent.sentence", turn_id=turn.turn_id, seq=seq, speaker="bot", kind=kind, text=text)
         entry = [spoken, audio.sent_ms, 0.0]

@@ -100,10 +100,19 @@ Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
 | Extra | Dùng cho |
 |---|---|
 | `audio-pyannote` | Backend tách người nói pyannote |
-| `tts` | Sinh audio dataset bằng ZeroTTS |
+| `tts` | Sinh audio dataset bằng ZeroTTS; cũng là giọng của voice realtime |
+| `voice` | Voice realtime: Pipecat + SmallWebRTC (aiortc), Silero VAD, Smart Turn v3, RNNoise, thư viện CUDA 12 / cuDNN 9 cho PhoWhisper trên GPU |
 
 Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra sẽ **gỡ** các extra đã cài
 trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audio-pyannote --extra tts`.
+
+### Voice realtime
+
+`uv sync --extra tts --extra voice`, rồi `python scripts/voice/setup_models.py` (chuyển `vinai/PhoWhisper-base` sang
+CTranslate2 vào `models/asr/`, kiểm ZeroTTS và giọng; `--check` chỉ kiểm). Cấu hình ở `configs/voice.yaml`.
+GPU NVIDIA có driver CUDA 12 cho STT (RTX 3050 4 GB đã đo); không có GPU thì STT chạy CPU int8 (chậm hơn, ~0,7 s một
+câu). TTS chạy CPU (2 luồng; GPU chậm hơn trên máy đã đo). Trên Windows cần chạy Python ở chế độ UTF-8
+(`PYTHONUTF8=1`) khi chạy bộ test đầy đủ.
 
 ## 7. Xử lý lỗi thường gặp
 
@@ -116,3 +125,6 @@ trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audi
 | Lượt đầu tiên của agent rất chậm | Jina nạp vào RAM lần đầu | Bình thường; chạy `setup.py` trước để mã hóa sẵn |
 | `run_eval.py`: `Output already contains run.json` | Trùng tên output | Đổi tên file `--out` |
 | `run_asr_eval.py` báo thư mục `--out` đã tồn tại | Runner không ghi đè | Dùng thư mục mới |
+| `/voice/calls/.../offer` trả 503 `voice_unavailable` | Chưa có model STT/TTS hoặc nạp lỗi | `scripts/voice/setup_models.py`; xem log lúc khởi động |
+| Cuộc gọi voice không có tiếng, rồi tự đóng sau ~15 s | WebRTC không kết nối được (mạng, chặn UDP) | Cùng máy/LAN thì được; khác mạng đặt `calls.ice_servers` |
+| Micro không bật trên máy thứ hai | Trình duyệt chỉ cho micro ở HTTPS hoặc localhost | Truy cập qua HTTPS hoặc đường hầm tới localhost |

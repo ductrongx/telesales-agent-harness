@@ -45,8 +45,8 @@ turn:
   cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
 
 filler:
-  first_after_ms: 700         # no sentence from the agent this long after commit → filler
-  second_after_ms: 2500
+  first_after_ms: 450         # no sentence from the agent this long after commit → filler (was 700: -250 ms of TTFA)
+  second_after_ms: 2000       # still nothing: a second line, so the short first one is not followed by dead air
 
 barge_in:
   min_speech_ms: 300
@@ -65,4 +65,5 @@ calls:
   max_concurrent: 4           # BTC asks for >= 2; one GPU (STT) is shared by all calls
   replay_events: 200          # events kept per call for a listener that joins late
   audio_wait_ms: 8000         # wait for the browser's WebRTC offer before greeting a text-only caller
+  connect_timeout_s: 15       # a call whose media never connects is closed, freeing its slot (default was 60)
   ice_servers: []             # e.g. ["stun:stun.l.google.com:19302"] for two machines on different networks

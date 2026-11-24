@@ -4,7 +4,7 @@ import unittest
 
 from ecommerce_callcenter_agent.voice.events import EventError, make_event
 from ecommerce_callcenter_agent.voice.filler import (
-    FRAMES, FillerComposer, FillerContext, all_frames, is_complaint, topic_of,
+    APOLOGY_FRAMES, FRAMES, LONG_WAIT_FRAMES, FillerComposer, FillerContext, address_title, all_frames, is_complaint, topic_of,
 )
 from ecommerce_callcenter_agent.voice.metrics import TurnClock
 
@@ -31,6 +31,21 @@ class FrameLibraryTests(unittest.TestCase):
             with self.subTest(frame=frame):
                 out = frame.format(who="chị Hoa", product="máy lọc X")
                 self.assertNotIn("{", out)
+
+
+    def test_no_filler_holds_up_the_answer(self):
+        """The answer is spoken after the filler, so a long filler is a long wait (measured: 3-5 s)."""
+        fillers = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+        for frame in fillers:
+            if "{product}" not in frame:
+                with self.subTest(frame=frame):
+                    self.assertLessEqual(len(frame.split()), 13)
+
+    def test_a_filler_says_the_title_not_the_name(self):
+        self.assertEqual(address_title("chị Hoa"), "chị")
+        self.assertEqual(address_title("anh"), "anh")
+        self.assertEqual(address_title("anh chị"), "anh")
+        self.assertEqual(address_title("  "), "chị")
 
 
 class TopicTests(unittest.TestCase):

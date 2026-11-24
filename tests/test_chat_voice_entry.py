@@ -152,7 +152,7 @@ class VoiceEntryRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(" ".join(sentences), receipt["agent_message"]["content"])
 
     async def test_the_opening_runs_and_then_the_customer_speaks(self):
-        runtime = AgentRuntime(ScriptedClient("Dạ em chào chị ạ.", "Dạ máy này êm lắm ạ."), turn_timeout=30)
+        runtime = AgentRuntime(ScriptedClient("Dạ em chào chị ạ.", "Dạ máy này êm lắm ạ.", "Dạ máy này êm lắm ạ."), turn_timeout=30)
         chat = ChatService(self.store, runtime)
         cid = await self._conversation(chat)
         opening = await chat.open_voice_call(cid, client_message_id="open-1")
