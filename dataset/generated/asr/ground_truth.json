@@ -2,6 +2,7 @@
   "description": "Synthetic hotline conversation ASR ground truth.",
   "normalization_rule": "Before WER/CER: lowercase, NFC, remove punctuation, and collapse whitespace. Ground truth writes numbers as spoken Vietnamese words; normalize ASR text to the same form before WER. Compare entities by exact match after ITN; multi-valued fields retain distinct values in first-mention order and are listed in entities_multi.",
   "hypotheses_format": "asr/hypotheses.json = {\"D01\":{\"text\":\"...\",\"entities\":{},\"turns\":[{\"idx\":1,\"speaker\":\"A|C\",\"start\":0.0,\"end\":3.2,\"text\":\"...\",\"entities\":{}}]}}",
+  "entities_rule": "Conversation-level entities are the UNION of every entity mentioned. A field mentioned more than once with DIFFERENT values is one LIST in order of mention, and its name is listed (sorted) in entities_multi. Entity Accuracy: matching any value in the list is correct; a hypothesis with turns[] is also scored strictly per turn (turns[].entities). Do not infer which product the customer chose from entities.",
   "dialogues": [
     {
       "id": "S002-1",
@@ -118,9 +119,9 @@
         "blocker": "can hoi vo"
       },
       "entities_multi": [
-        "sku",
         "price_vnd",
-        "room_area_m2"
+        "room_area_m2",
+        "sku"
       ],
       "n_turns": 8
     },
@@ -421,10 +422,10 @@
         ]
       },
       "entities_multi": [
-        "room_area_m2",
-        "sku",
+        "blocker",
         "price_vnd",
-        "blocker"
+        "room_area_m2",
+        "sku"
       ],
       "n_turns": 10
     },
@@ -662,9 +663,9 @@
         "blocker": "can hoi nguoi nha"
       },
       "entities_multi": [
+        "price_vnd",
         "room_area_m2",
-        "sku",
-        "price_vnd"
+        "sku"
       ],
       "n_turns": 10
     },
@@ -892,10 +893,10 @@
         "delivery_days": 2
       },
       "entities_multi": [
-        "room_area_m2",
-        "sku",
+        "blocker",
         "price_vnd",
-        "blocker"
+        "room_area_m2",
+        "sku"
       ],
       "n_turns": 12
     },
@@ -1247,10 +1248,10 @@
         "budget_vnd": 6000000
       },
       "entities_multi": [
-        "sku",
+        "blocker",
         "price_vnd",
         "room_area_m2",
-        "blocker"
+        "sku"
       ],
       "n_turns": 12
     },
@@ -1462,10 +1463,10 @@
         "blocker": "can hoi nguoi nha"
       },
       "entities_multi": [
-        "room_area_m2",
-        "sku",
         "price_vnd",
-        "promo_expiry"
+        "promo_expiry",
+        "room_area_m2",
+        "sku"
       ],
       "n_turns": 12
     },
@@ -1795,9 +1796,9 @@
         "warranty_months": 12
       },
       "entities_multi": [
-        "sku",
+        "blocker",
         "price_vnd",
-        "blocker"
+        "sku"
       ],
       "n_turns": 6
     },
@@ -1964,8 +1965,8 @@
         "warranty_months": 12
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 8
     },
@@ -2166,8 +2167,8 @@
         "warranty_months": 24
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 14
     },
@@ -2370,8 +2371,8 @@
         "warranty_months": 12
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 12
     },
@@ -3845,9 +3846,9 @@
         "promo_expiry": "2026-10-13"
       },
       "entities_multi": [
-        "sku",
         "price_vnd",
-        "return_days"
+        "return_days",
+        "sku"
       ],
       "n_turns": 16
     },
@@ -4415,8 +4416,8 @@
         ]
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 2
     },
@@ -4693,9 +4694,9 @@
         "blocker": "so sanh gia"
       },
       "entities_multi": [
-        "sku",
         "color",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 16
     },
@@ -5627,9 +5628,9 @@
         "warranty_months": 24
       },
       "entities_multi": [
-        "sku",
+        "price_vnd",
         "room_area_m2",
-        "price_vnd"
+        "sku"
       ],
       "n_turns": 14
     },
@@ -6049,8 +6050,8 @@
         "budget_vnd": 7716800
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 6
     },
@@ -6184,9 +6185,9 @@
         "budget_vnd": 3125500
       },
       "entities_multi": [
-        "sku",
         "price_vnd",
-        "promo_expiry"
+        "promo_expiry",
+        "sku"
       ],
       "n_turns": 10
     },
@@ -6357,9 +6358,9 @@
         "blocker": "can hoi nguoi nha"
       },
       "entities_multi": [
+        "price_vnd",
         "room_area_m2",
-        "sku",
-        "price_vnd"
+        "sku"
       ],
       "n_turns": 12
     },
@@ -6618,8 +6619,8 @@
         "budget_vnd": 5690500
       },
       "entities_multi": [
-        "sku",
-        "price_vnd"
+        "price_vnd",
+        "sku"
       ],
       "n_turns": 10
     },
@@ -7113,8 +7114,8 @@
         "promo_expiry": "2026-10-25"
       },
       "entities_multi": [
-        "price_vnd",
-        "blocker"
+        "blocker",
+        "price_vnd"
       ],
       "n_turns": 8
     }

@@ -170,7 +170,7 @@ class GroundTruthDialogue(StrictModel):
         if [turn.idx for turn in self.turns] != list(range(1, len(self.turns) + 1)):
             raise ValueError("Turn indices must be consecutive")
         aggregate, multi = aggregate_entities(self.turns)
-        if aggregate != self.entities or multi != self.entities_multi:
+        if aggregate != self.entities or multi != sorted(self.entities_multi):
             raise ValueError("Dialogue entities/entities_multi must match turn annotations")
         return self
 
@@ -179,6 +179,8 @@ class GroundTruthDocument(StrictModel):
     description: str = ""
     normalization_rule: str = ""
     hypotheses_format: str | None = None
+    entities_rule: str | None = None
+    scenario_ref_rule: str | None = None
     reference_date: str | None = None
     dialogues: list[GroundTruthDialogue]
 
