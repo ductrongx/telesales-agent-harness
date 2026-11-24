@@ -91,7 +91,7 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         extraction = json.dumps(self.model.extractions[-1], ensure_ascii=False)
         self.assertIn("sản phẩm", extraction, "chat spelling rules apply to a typed call")
 
-    async def test_backend_protects_chat_display_without_rewriting_storage_or_agent_reply(self):
+    async def test_backend_protects_chat_display_and_stores_no_id_or_account_number(self):
         cid = self.conversation["id"]
         raw = "phone 0912345678; STK 1234567890; CCCD 123456789012"
         rendered_agent = "Địa chỉ: 12 Đường Thử Nghiệm; SĐT ******5678."
@@ -118,7 +118,9 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
             for identifier in ("0912345678", "1234567890", "123456789012"):
                 self.assertNotIn(identifier, displayed)
         stored = self.chat.store.list_messages(cid)
-        self.assertEqual([row["content"] for row in stored], [raw, rendered_agent, raw])
+        # A phone and an address may be kept as said; an ID or account number only masked.
+        kept = "phone 0912345678; STK ******7890; CCCD ********9012"
+        self.assertEqual([row["content"] for row in stored], [kept, rendered_agent, kept])
         self.assertEqual(self.chat.store.get_handoff(handoff["id"])["brief_snapshot"]["conversation_summary"], raw)
 
     async def test_staff_assignment_exchange_without_llm_and_close(self):

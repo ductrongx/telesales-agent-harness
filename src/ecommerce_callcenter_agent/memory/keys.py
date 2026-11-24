@@ -91,6 +91,13 @@ _SPECS: tuple[KeySpec, ...] = (
             _SPEECH_OR_CRM, True, frozenset({"delivery_area"}),
             "Province and district only; the exact address stays in CRM.",
             allowed_fields=frozenset({"province", "district"})),
+    # The organisers let the profile keep the delivery address the customer gave (the order
+    # needs it) and read it back as `address`. Stored as said; the admission gate still
+    # refuses a raw ID or account number inside it.
+    KeySpec("logistics.address", "address", "string", "must_not_ask", 2,
+            TtlClass.LOGISTICS_6M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
+            _SPEECH_OR_CRM, True, frozenset(),
+            "The delivery address as the customer gave it, for the next call."),
     KeySpec("need.budget_vnd", "budget_vnd", "integer", "must_not_ask", 3,
             TtlClass.NEED_3M, PrivacyClass.STORABLE, RetentionPolicy.TTL,
             _SPEECH, True, frozenset({"budget_vnd"})),

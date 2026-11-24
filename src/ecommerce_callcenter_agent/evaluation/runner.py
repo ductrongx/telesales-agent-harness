@@ -386,7 +386,10 @@ class ScenarioRunner:
                 "status": response.status,
                 "error": response.error.code if response.error else None})
         agent_text = response.reply or ""
-        tool_calls = runtime.redact_value_for_trace(call.session_id, response.tool_calls)
+        # The submitted trace records what the tools really ran with (phone, address); the
+        # annotator model and the operational sidecars get the masked view of the same calls.
+        tool_calls = runtime.system_value_for_trace(call.session_id, response.tool_calls)
+        audit_tool_calls = runtime.redact_value_for_trace(call.session_id, response.tool_calls)
         row = TraceRow(
             run_id=self.run_id, config=self.config.name, scenario_id=plan.scenario_id,
             call=call.call, turn=index,
@@ -405,19 +408,23 @@ class ScenarioRunner:
             {"key": fact.btc_export_key, "value": fact.value, "source": fact.source_ref}
             for fact in eligible if fact.is_usable
         ]
+        audit_memory_writes: list = []
         if services is not None:
-            row.memory_writes = runtime.redact_value_for_trace(
-                call.session_id, self._writes_for(call, index, services))
+            writes = self._writes_for(call, index, services)
+            row.memory_writes = runtime.system_value_for_trace(call.session_id, writes)
+            audit_memory_writes = runtime.redact_value_for_trace(call.session_id, writes)
         await self._write_rejections(plan, call, index, runtime)
         await self._write_brief(plan, call, index, runtime)
+        raw_row = {**row.to_json(), "tool_calls": audit_tool_calls,
+                   "memory_writes": audit_memory_writes}
         self._raw.write(json.dumps({
-            "row": row.to_json(), "status": response.status,
+            "row": raw_row, "status": response.status,
             "prior_facts": candidates, "history": list(history),
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._raw.flush()
         annotation = await self.config.annotator.annotate(
             agent_text=row.agent_text, customer_text=row.customer_text,
-            history=list(history), prior_facts=candidates, tool_calls=tool_calls)
+            history=list(history), prior_facts=candidates, tool_calls=audit_tool_calls)
         row.questions = [item.model_dump(mode="json") for item in annotation.questions]
         row.claims = [item.model_dump(mode="json", exclude_none=True) for item in annotation.claims]
         row.facts_used = list(annotation.facts_used)
@@ -434,7 +441,7 @@ class ScenarioRunner:
             "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
             "prior_facts": candidates, "history": history,
             "customer_text": row.customer_text, "agent_text": row.agent_text,
-            "tool_calls": tool_calls, "annotation": annotation.model_dump(mode="json"),
+            "tool_calls": audit_tool_calls, "annotation": annotation.model_dump(mode="json"),
             # Time to the model's first token: internal only, never part of the BTC trace row.
             "ttft_gen_ms": first_token_ms,
             # Every model and tool call of the turn, timed, with the prompt tokens the

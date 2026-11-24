@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault, mask_sensitive_identifiers
 
 
 def _redact_display_data(value, vault, *, money=False):
@@ -36,7 +36,10 @@ def render_chat_payload(value):
         if key in value:
             result[key] = _redact_display_data(value[key], vault)
     if value.get("sender_type") in {"customer", "staff"} and "content" in value:
-        result["content"] = vault.redact(str(value["content"]))
+        # Readable, as the agent's own replies are: a phone keeps its last four digits, an ID or
+        # account number likewise. Tokens such as [[PHONE_1]] meant nothing to the person
+        # reading them, and a fresh vault here could not turn them back into anything.
+        result["content"] = mask_sensitive_identifiers(str(value["content"]))
     return result
 
 

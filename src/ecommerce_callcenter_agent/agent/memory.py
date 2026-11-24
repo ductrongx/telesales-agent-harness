@@ -203,6 +203,8 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     proposals.extend(advised_candidates(state, source))
     if not any(candidate.canonical_key == "logistics.delivery_area" for candidate in proposals):
         proposals.extend(delivery_area_candidates(state, source))
+    if not any(candidate.canonical_key == "logistics.address" for candidate in proposals):
+        proposals.extend(address_candidates(state, source))
     for index, trace in enumerate(state.get("tool_calls") or []):
         candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
         if candidate is None:
@@ -459,6 +461,34 @@ def delivery_area_candidates(state: dict, source: TurnSource) -> list[MemoryCand
     return [MemoryCandidate(
         candidate_id=f"profile-{state['turn_id']}-logistics.delivery_area",
         target="profile_fact", canonical_key="logistics.delivery_area", value=area,
+        proposed_confirmation=ConfirmationStatus.STATED, provenance=source.speech(text[:200]),
+        times=source.times(), actor_kind="customer")]
+
+
+def address_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """The delivery address the customer gave this turn, kept as said.
+
+    The words reach the graph with a labelled address already a vault token, so the host
+    restores it here (``_restore_private``, supplied for this call only and never stored)
+    before reading the address out of the sentence. Nothing is written when there is no
+    such restorer or the address cannot be read: a token is never a value to remember.
+    """
+    from langchain_core.messages import HumanMessage
+
+    from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+
+    restore = state.get("_restore_private")
+    text = current_customer_message(state)
+    if not text or not callable(restore):
+        return []
+    address = stated_delivery_address({"messages": [HumanMessage(content=restore(text))]})
+    if not address or TOKEN.search(address):
+        return []
+    return [MemoryCandidate(
+        candidate_id=f"profile-{state['turn_id']}-logistics.address",
+        target="profile_fact", canonical_key="logistics.address", value=address,
         proposed_confirmation=ConfirmationStatus.STATED, provenance=source.speech(text[:200]),
         times=source.times(), actor_kind="customer")]
 

@@ -386,6 +386,21 @@ def _normalize_private_patch(value: dict, scope: dict, source: str) -> dict:
     return patch
 
 
+def _address_as_token(profile: dict, runtime_context) -> dict:
+    """A remembered address reaches the model as a vault token, never as the address.
+
+    Memory keeps the delivery address as the customer said it; what is read back into the
+    prompt is the same masked form a labelled address has when it is said, and it turns back
+    into the address only in the customer's own reply.
+    """
+    trust = getattr(runtime_context, "trust", None)
+    entry = ((profile or {}).get("data") or {}).get("address")
+    if trust is None or not isinstance(entry, dict) or not isinstance(entry.get("value"), str):
+        return profile
+    data = {**profile["data"], "address": {**entry, "value": trust.vault.token(entry["value"], "ADDR")}}
+    return {**profile, "data": data}
+
+
 async def retrieval_node(state: AgentState) -> dict:
     """Run policy search and independent memory branches; never call an LLM here."""
     runtime = get_runtime()
@@ -507,7 +522,8 @@ async def retrieval_node(state: AgentState) -> dict:
                         {"profile": patch.get("profile", patch),
                          **({"commerce": patch["commerce"]} if "commerce" in patch else {})},
                         scope, source or "memory")
-                    retrieval["profile"] = normalized["profile"]
+                    retrieval["profile"] = _address_as_token(
+                        normalized["profile"], runtime_context)
                     if "commerce" in normalized:
                         retrieval["commerce"] = normalized["commerce"]
                     branch_results["profile"] = {
