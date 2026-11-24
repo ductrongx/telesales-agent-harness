@@ -1719,3 +1719,21 @@ input::placeholder { color: var(--faint); }
 /* Dữ liệu demo chỉ chạy trong bộ nhớ trình duyệt. */
 .demo-banner{padding:7px 18px;text-align:center;background:#fff3da;color:#815817;border-bottom:1px solid #eddbba;font-size:11px;font-weight:700;flex-shrink:0}
 body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · Hội thoại mô phỏng trên trình duyệt";display:block;background:#fff3da;color:#815817;text-align:center;padding:8px;font-size:11px;font-weight:700}
+/* Cuộc gọi hotline realtime: phụ đề, câu đệm, vạch chen lời, bảng độ trễ. */
+.bubble.vc-partial{color:#8a95a8;font-style:italic;background:#f6f7fa}
+.bubble.vc-filler{background:#f7f5ee;color:#6b6347}
+.vc-filler-tag{font-size:9px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#9c741e;background:#fff7e7;border:1px solid #f4dfb3;border-radius:4px;padding:1px 5px}
+.vc-cut{display:flex;gap:8px;align-items:flex-start;margin:8px 0 14px;padding:8px 10px;border-left:3px solid #e0a43a;background:#fffaf0;color:#7d6230;font-size:11px;line-height:1.55;border-radius:0 7px 7px 0}
+.vc-cut svg{flex-shrink:0;margin-top:2px}.vc-cut s{color:#b3a37f}
+.vc-status{display:inline-flex}
+.vc-staff{padding:10px 14px;border-top:1px solid var(--edge);display:grid;gap:8px}.vc-staff:empty{display:none}.vc-held{margin:0}
+.vc-source{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.vc-detail{grid-template-columns:minmax(230px,.8fr) minmax(360px,1.6fr) minmax(240px,.9fr)}
+.vc-detail .chat-messages{flex:1;min-height:0}
+.vc-list-layout{grid-template-columns:minmax(260px,1fr) minmax(300px,1fr)}
+.vc-latency-panel{margin-top:12px}
+.vc-latency{width:100%;border-collapse:collapse;font-size:11px}
+.vc-latency th{text-align:left;font-size:10px;font-weight:760;color:#63748e;padding:9px 14px;border-bottom:1px solid var(--edge)}
+.vc-latency td{padding:8px 14px;border-bottom:1px solid #eff1f5}
+.vc-empty-note{padding:14px 17px;margin:0;color:var(--muted);font-size:11px}
+@media(max-width:880px){.vc-detail,.vc-list-layout{grid-template-columns:1fr}.vc-latency{display:block;overflow-x:auto}}

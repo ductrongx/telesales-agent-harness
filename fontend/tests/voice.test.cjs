@@ -1,0 +1,222 @@
+/* Cuộc gọi hotline realtime: softphone trên /chat và màn theo dõi /workspace/calls/:id,
+   dựng từ sự kiện SSE của /voice/calls/{id}/events (đúng tên và trường của voice/events.py). */
+const { createApp, suite, sleep } = require('./harness.cjs');
+const { makeServer } = require('./fixtures.cjs');
+
+let nextId = 0;
+const ev = (type, fields) => Object.assign({ id: ++nextId, type, ts: 1764000000000 + nextId }, fields);
+
+module.exports = async function run() {
+  const s = suite('Cuộc gọi hotline');
+
+  /* ── Khách gọi từ /chat ── */
+  const app = createApp({ fetchImpl: makeServer(), pathname: '/chat' });
+  await sleep(150);
+  s.check('/chat có nút Gọi hotline', app, ['Gọi hotline']);
+  app.input({ appInput: 'cx-ident', __value: '0901234567' });
+  app.click({ appAction: 'vc-call' }); await sleep(200);
+  const callId = app.path().replace('/chat/call/', '');
+  s.assert('gọi xong chuyển sang /chat/call/:id', /^call-[0-9a-f]{12}$/.test(callId), app.path());
+  const stream = app.sse.find(x => x.url.includes('/voice/calls/' + callId + '/events'));
+  s.assert('mở SSE của cuộc gọi', !!stream);
+  const types = stream ? stream.types() : [];
+  const needed = ['call.state', 'brief.ready', 'transcript.partial', 'transcript.final', 'turn.commit', 'agent.sentence',
+    'tool.call', 'barge_in', 'guard.alert', 'latency.turn', 'handoff'];
+  s.assert('đăng ký đủ loại sự kiện voice', needed.every(t => types.includes(t)),
+    'thiếu: ' + needed.filter(t => !types.includes(t)).join(', '));
+  s.check('softphone hiện khi đang kết nối', app, ['Cúp máy', 'Nói bằng chữ', 'Micro', 'File kịch bản']);
+
+  const shell = app.cache['#app'].innerHTML;
+  const open = callId + '-open', t1 = callId + '-t1';
+  app.emitSse('call.state', ev('call.state', { state: 'greeting' }));
+  app.emitSse('agent.sentence', ev('agent.sentence', { turn_id: open, seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị Hoa ạ.' }));
+  app.emitSse('call.state', ev('call.state', { state: 'listening' }));
+  s.assert('sự kiện chỉ vẽ lại vùng phụ đề, không dựng lại cả trang', app.cache['#app'].innerHTML === shell);
+  s.assert('phụ đề có lời chào của tổng đài', app.region('vc-transcript').includes('Dạ em chào chị Hoa ạ.'));
+  s.assert('trạng thái cập nhật: Đang nghe', app.region('vc-status').includes('Đang nghe'));
+
+  app.setField('#vc-input', 'máy lọc này giá bao nhiêu');
+  app.click({ appAction: 'vc-say' }); await sleep(150);
+  s.assert('gửi lời nói dạng chữ', app.callsMatching('/voice/calls/' + callId + '/utterance$').length === 1);
+  app.emitSse('transcript.partial', ev('transcript.partial', { turn_id: t1, speaker: 'customer', text: 'máy lọc này' }));
+  s.assert('partial hiện màu xám (đang nghe)', app.region('vc-transcript').includes('vc-partial'));
+  app.emitSse('transcript.final', ev('transcript.final', { turn_id: t1, speaker: 'customer', text: 'máy lọc này giá bao nhiêu' }));
+  s.assert('final thay partial', !app.region('vc-transcript').includes('vc-partial') && app.region('vc-transcript').includes('máy lọc này giá bao nhiêu'));
+  app.emitSse('agent.sentence', ev('agent.sentence', { turn_id: t1, seq: 1, speaker: 'bot', kind: 'filler', text: 'Dạ chị chờ em một chút nhé.' }));
+  app.emitSse('agent.sentence', ev('agent.sentence', { turn_id: t1, seq: 2, speaker: 'bot', kind: 'content', text: 'Dạ máy này có ba chế độ.' }));
+  s.assert('câu đệm có nhãn', app.region('vc-transcript').includes('Câu đệm'));
+  app.emitSse('barge_in', ev('barge_in', { turn_id: t1, heard: 'Dạ máy này', unheard: 'có ba chế độ.', class: 'interrupt' }));
+  s.assert('vạch chen lời ghi phần đã nghe / chưa nghe', app.region('vc-transcript').includes('Khách chen lời')
+    && app.region('vc-transcript').includes('<s>có ba chế độ.</s>'));
+  app.emitSse('barge_in', ev('barge_in', { turn_id: t1, heard: '', unheard: '', class: 'echo' }));
+  s.assert('tiếng vọng không vẽ vạch chen lời', (app.region('vc-transcript').match(/Khách chen lời/g) || []).length === 1);
+
+  /* Sự kiện lặp lại khi nối lại SSE không bị vẽ hai lần */
+  app.emitSse('agent.sentence', { id: 2, type: 'agent.sentence', turn_id: open, seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị Hoa ạ.' });
+  s.assert('bỏ sự kiện đã nhận (id cũ)', (app.region('vc-transcript').match(/Dạ em chào chị Hoa/g) || []).length === 1);
+
+  app.click({ appAction: 'vc-hangup' }); await sleep(150);
+  s.assert('cúp máy gọi hangup', app.callsMatching('/voice/calls/' + callId + '/hangup$').length === 1);
+  app.emitSse('call.state', ev('call.state', { state: 'ended' }));
+  s.assert('kết thúc thì đóng SSE', stream && stream.closed);
+  s.assert('trạng thái: Đã kết thúc', app.region('vc-status').includes('Đã kết thúc'));
+  s.collectErrors(app);
+  app.restore();
+
+  /* ── Nhân viên theo dõi /workspace/calls ── */
+  const server = makeServer();
+  await server('http://127.0.0.1:8000/voice/calls', {}, { method: 'POST', body: { call_date: '2026-11-24', phone: '0901234567' } });
+  const staff = createApp({ fetchImpl: server, pathname: '/workspace/calls' });
+  await sleep(200);
+  s.check('danh sách cuộc gọi đang diễn ra', staff, ['Đang diễn ra', 'call-aaaaaaaaaaa1', '*******567'], ['0901234567']);
+  staff.nav('/workspace/calls/call-aaaaaaaaaaa1'); await sleep(150);
+  s.check('màn chi tiết cuộc gọi', staff, ['Transcript', 'Call Brief', 'Độ trễ từng lượt', 'Gửi lời khách']);
+  s.assert('menu Cuộc gọi vẫn sáng ở trang chi tiết', staff.html().includes('aria-current="page"><svg') && /navlink active[^>]*data-nav="\/workspace\/calls"/.test(staff.html()));
+  const sid = 'call-aaaaaaaaaaa1';
+  staff.emitSse('brief.ready', ev('brief.ready', { latency_ms: 820, brief: { identity: { status: 'resolved', customer_ref: 'KH-07' },
+    memory: { status: 'available', data: { profile: { data: { room_area_m2: { value: 25 } } }, episodic: { items: [{ summary: 'Hỏi máy lọc AirPure X' }] } } }, handoff: null } }));
+  s.assert('Call Brief kèm thời gian sẵn sàng', staff.region('vc-brief').includes('820 ms') && staff.region('vc-brief').includes('KH-07')
+    && staff.region('vc-brief').includes('25 m²') && staff.region('vc-brief').includes('Hỏi máy lọc AirPure X'));
+  staff.emitSse('agent.sentence', ev('agent.sentence', { turn_id: sid + '-open', seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị, hôm qua chị hỏi máy lọc AirPure X ạ.' }));
+  s.assert('câu mở đầu tiếp nối hiện trên màn nhân viên', staff.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
+  staff.emitSse('tool.call', ev('tool.call', { turn_id: sid + '-t1', name: 'pricing.get_quote', status: 'planned' }));
+  staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-t1', speaker: 'staff', rule: 'Giá sai', expected: '4.890.000 ₫' }));
+  s.assert('tool và cảnh báo copilot hiện bên phải', staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
+  const lat = [[1, 310, 740, 1620], [2, 290, 1180, 1180], [3, 330, 2600, 2600]];
+  for (const [n, endpoint, ttfa, content] of lat) {
+    staff.emitSse('turn.commit', ev('turn.commit', { turn_id: sid + '-t' + n, endpoint_ms: endpoint }));
+    staff.emitSse('latency.turn', ev('latency.turn', { turn_id: sid + '-t' + n, ttfa_ms: ttfa, ttfa_content_ms: content,
+      voice: { harness_first_sentence_ms: 330, first_sentence_kind: n === 1 ? 'filler' : 'content', tts_first_chunk_ms: 520, first_audio_sent_ms: ttfa } }));
+  }
+  const table = staff.region('vc-latency');
+  s.assert('waterfall có từng lượt', ['#1', '#2', '#3', '310 ms', '1.620 ms', '(đệm)'].every(x => table.includes(x)), table.slice(0, 300));
+  s.assert('p50 / p95 của TTFA', table.includes('p50 1.180 ms') && table.includes('p95 2.600 ms'));
+  s.assert('p95 vượt 2,5 s được tô cảnh báo', /ops-tag amber[^<]*>p95 2\.600 ms/.test(table));
+  staff.setField('#vc-input', 'giá bao nhiêu');
+  staff.click({ appAction: 'vc-say' }); await sleep(120);
+  s.assert('nhân viên gửi lời khách để thử kịch bản', staff.callsMatching('/voice/calls/' + sid + '/utterance$').length === 1);
+  staff.nav('/workspace'); await sleep(80);
+  s.assert('rời màn cuộc gọi thì đóng SSE', staff.sse.filter(x => x.url.includes('/voice/')).every(x => x.closed));
+  s.collectErrors(staff);
+  staff.restore();
+
+  /* ── Gọi bằng âm thanh: micro + WebRTC, đổi sang file kịch bản ── */
+  const audioServer = makeServer({ audioReady: true });
+  const talk = createApp({ fetchImpl: audioServer, pathname: '/chat' });
+  await sleep(120);
+  talk.click({ appAction: 'vc-call' }); await sleep(300);
+  const aid = talk.path().replace('/chat/call/', '');
+  const peer = talk.media.peers[0];
+  s.assert('xin micro với khử vọng, khử ồn, tự chỉnh âm lượng', talk.media.getUserMedia.length === 1
+    && talk.media.getUserMedia[0].audio.echoCancellation === true && talk.media.getUserMedia[0].audio.noiseSuppression === true
+    && talk.media.getUserMedia[0].audio.autoGainControl === true);
+  s.assert('một RTCPeerConnection, gửi một track + kênh dữ liệu', !!peer && peer.tracks.length === 1 && peer.channels.length === 1);
+  const offerCalls = talk.callsMatching('/voice/calls/' + aid + '/offer$');
+  s.assert('gửi SDP offer lên /offer', offerCalls.length === 1 && offerCalls[0].body.type === 'offer');
+  s.assert('nhận answer và đặt remote description', peer.remoteDescription && peer.remoteDescription.type === 'answer');
+  const source = talk.region('vc-source');
+  s.assert('nút Micro và File kịch bản bật, trạng thái đang nghe micro', !/disabled/.test(source.replace(/<input[^>]*>/, ''))
+    && source.includes('Đang nghe micro'), source);
+  const ctx = talk.media.contexts[0];
+  s.assert('micro nối vào track gửi đi', ctx.sources.some(n => n.stream && n.connected.length === 1));
+  talk.click({ appAction: 'vc-file' });
+  talk.input({ __id: 'vc-file', __files: [{ name: 'cuoc1.wav', arrayBuffer: async () => new ArrayBuffer(16) }], __value: 'x' }); await sleep(100);
+  const filePlayer = ctx.sources.find(n => 'buffer' in n);
+  s.assert('file kịch bản được giải mã và phát vào track gửi đi', filePlayer && filePlayer.started && filePlayer.connected.length === 1);
+  s.assert('micro ngắt khi đang phát file', ctx.sources.find(n => n.stream).connected.length === 0
+    && talk.region('vc-source').includes('Đang phát: cuoc1.wav'));
+  filePlayer.onended(); await sleep(50);
+  s.assert('phát xong file thì quay lại micro', talk.region('vc-source').includes('Đang nghe micro'));
+  talk.click({ appAction: 'vc-hangup' }); await sleep(120);
+  s.assert('cúp máy đóng kết nối âm thanh và nhả micro', peer.connectionState === 'closed' && ctx.state === 'closed');
+  s.collectErrors(talk);
+  talk.restore();
+
+  const noMic = createApp({ fetchImpl: makeServer({ audioReady: true }), pathname: '/chat' });
+  await sleep(120);
+  noMic.globals.navigator.mediaDevices.getUserMedia = async () => { throw new Error('NotAllowedError'); };
+  noMic.click({ appAction: 'vc-call' }); await sleep(300);
+  s.assert('không có micro vẫn nối âm thanh để nghe tổng đài', noMic.media.peers.length === 1
+    && noMic.region('vc-source').includes('Không có micro'));
+  s.collectErrors(noMic);
+  noMic.restore();
+
+  const refused = createApp({ fetchImpl: async (url, init) => {
+    if (/\/voice\/calls$/.test(url) && (init && init.method) === 'POST') {
+      return { ok: true, status: 201, json: async () => ({ call: { call_id: 'call-000000000001', state: 'connecting', phone: null, turns: 0 }, audio_ready: true }) };
+    }
+    return { ok: false, status: 503, json: async () => ({ error: { code: 'offer_failed', message: 'x' } }) };
+  }, pathname: '/chat' });
+  await sleep(120);
+  refused.click({ appAction: 'vc-call' }); await sleep(300);
+  s.assert('offer bị từ chối: báo lỗi âm thanh, không vỡ trang', refused.region('vc-source').includes('Không thiết lập được kết nối âm thanh'));
+  s.collectErrors(refused);
+  refused.restore();
+
+  /* ── Nhân viên nhận cuộc gọi, gõ, copilot cảnh báo, nói bằng micro ── */
+  const staffServer = makeServer({ audioReady: true });
+  await staffServer('http://127.0.0.1:8000/voice/calls', {}, { method: 'POST', body: { call_date: '2026-11-24', phone: '0901234567' } });
+  const desk = createApp({ fetchImpl: staffServer, pathname: '/workspace/calls/call-aaaaaaaaaaa1' });
+  await sleep(200);
+  const did = 'call-aaaaaaaaaaa1';
+  s.assert('bot đang trả lời: chưa có nút Nhận cuộc gọi', !desk.region('vc-staff').includes('Nhận cuộc gọi'));
+  desk.emitSse('call.state', ev('call.state', { state: 'handoff_pending' }));
+  s.assert('bot chuyển máy: hiện nút Nhận cuộc gọi', desk.region('vc-staff').includes('Nhận cuộc gọi'));
+  desk.click({ appAction: 'vc-takeover' }); await sleep(120);
+  const takeover = desk.callsMatching('/voice/calls/' + did + '/takeover$');
+  s.assert('nhận cuộc gọi gửi staff_id', takeover.length === 1 && takeover[0].body.staff_id === 'sale-01');
+  desk.emitSse('call.state', ev('call.state', { state: 'staff_active', staff_id: 'sale-01' }));
+  s.assert('nhận xong: có ô gõ và nút nói bằng micro', desk.region('vc-staff').includes('vc-staff-input')
+    && desk.region('vc-staff').includes('Nói bằng micro'));
+  desk.setField('#vc-staff-input', 'Dạ máy AirPure X giá 3.500.000đ ạ');
+  desk.input({ __id: 'vc-staff-input', __value: 'Dạ máy AirPure X giá 3.500.000đ ạ' });
+  desk.click({ appAction: 'vc-staff-say' }); await sleep(120);
+  s.assert('giá sai: giữ lại, nêu giá đúng, có Vẫn gửi / Sửa', desk.region('vc-staff').includes('4.890.000') && desk.region('vc-staff').includes('Vẫn gửi')
+    && desk.region('vc-staff').includes('Sửa'));
+  desk.click({ appAction: 'vc-staff-force' }); await sleep(120);
+  const says = desk.callsMatching('/voice/calls/' + did + '/staff/say$');
+  s.assert('Vẫn gửi: gửi lại cùng chữ với force', says.length === 2 && says[1].body.force === true && says[1].body.text.includes('3.500.000'));
+  s.assert('gửi xong: hết khung cảnh báo', !desk.region('vc-staff').includes('Vẫn gửi'));
+  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s1', speaker: 'staff', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫', sku: 'SKU-AP-X', said: 3500000 }));
+  s.assert('cảnh báo copilot nằm ở cột phải', desk.region('vc-side').includes('4.890.000 ₫'));
+  desk.emitSse('transcript.final', ev('transcript.final', { turn_id: did + '-s2', speaker: 'staff', text: 'Dạ em nghe ạ' }));
+  s.assert('lời nhân viên hiện trong transcript', desk.region('vc-transcript').includes('Nhân viên') && desk.region('vc-transcript').includes('Dạ em nghe ạ'));
+  desk.click({ appAction: 'vc-staff-mic' }); await sleep(200);
+  s.assert('nói bằng micro: xin micro, gửi offer của nhân viên', desk.media.getUserMedia.length === 1
+    && desk.callsMatching('/voice/calls/' + did + '/staff/offer$').length === 1 && desk.region('vc-staff').includes('Tắt micro'));
+  desk.click({ appAction: 'vc-staff-mic' }); await sleep(80);
+  s.assert('tắt micro: đóng kết nối', desk.media.peers[0].connectionState === 'closed' && desk.region('vc-staff').includes('Nói bằng micro'));
+  s.collectErrors(desk);
+  desk.restore();
+
+  const other = createApp({ fetchImpl: makeServer(), pathname: '/workspace/calls/call-aaaaaaaaaaa1' });
+  await sleep(150);
+  other.emitSse('call.state', ev('call.state', { state: 'staff_active', staff_id: 'sale-77' }));
+  s.assert('người khác đang giữ: không có ô gõ, nêu tên người giữ', !other.region('vc-staff').includes('vc-staff-input')
+    && other.region('vc-staff').includes('sale-77'));
+  s.collectErrors(other);
+  other.restore();
+
+  /* ── Lỗi khi gọi ── */
+  const busy = createApp({ pathname: '/chat', fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({ error: { code: 'voice_busy', message: 'x' } }) }) });
+  await sleep(120);
+  busy.click({ appAction: 'vc-call' }); await sleep(150);
+  s.assert('tổng đài bận: ở lại /chat và báo lỗi', busy.path() === '/chat' && busy.html().includes('quá nhiều cuộc gọi'));
+  s.collectErrors(busy);
+  busy.restore();
+
+  /* ── Demo: chạy trọn không cần backend ── */
+  const demo = createApp({ search: '?demo=1', pathname: '/chat', loadDemo: true });
+  await sleep(100);
+  demo.input({ appInput: 'cx-ident', __value: '0901234567' });
+  demo.click({ appAction: 'vc-call' }); await sleep(1100);
+  s.assert('demo: lời chào tiếp nối', demo.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
+  demo.setField('#vc-input', 'máy này giá bao nhiêu');
+  demo.click({ appAction: 'vc-say' }); await sleep(1800);
+  s.assert('demo: câu đệm rồi câu trả lời', demo.region('vc-transcript').includes('Câu đệm') && demo.region('vc-transcript').includes('bốn triệu tám trăm'));
+  s.assert('demo không gọi mạng', demo.calls.length === 0);
+  s.collectErrors(demo);
+  demo.restore();
+
+  return s.report();
+};

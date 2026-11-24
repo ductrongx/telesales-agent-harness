@@ -1,0 +1,68 @@
+# Realtime hotline voice (VOICE_REALTIME_DESIGN.md). Paths are relative to the repo root.
+# Models are installed explicitly by scripts/voice/setup_models.py; the server never downloads them.
+
+stt:
+  # PhoWhisper base converted to CTranslate2 (design §7.3, Appendix A): WER ≈ PhoWhisper small,
+  # ~2.6x faster; final decode p95 261 ms on RTX 3050, 728 ms on CPU int8.
+  source_repo: vinai/PhoWhisper-base
+  model_dir: models/asr/phowhisper-base-ct2
+  device: cuda              # falls back to cpu when no usable CUDA device (voice/gpu.py)
+  compute_type: float16
+  cpu_compute_type: int8
+  beam_size: 1
+  partial_interval_ms: 450  # re-decode of the current utterance for partial transcripts
+  max_utterance_s: 10
+
+tts:
+  provider: zerotts
+  repo_id: zeroweight-ai/ZeroTTS
+  model_dir: models/zerotts
+  voices_dir: models/zerotts/custom_voices
+  # 2 threads measured best on the hybrid P/E-core CPU (design Appendix B); more is slower.
+  num_threads: 2
+  # Audio held at the start of a sentence before playing. ZeroTTS makes audio at about real time (RTF ≈ 1.05-1.1),
+  # so playback must start with a small head start. scripts/voice/bench_lead.py (20 sentences, CPU 2 threads):
+  #   max_chunk_frames 16 (library default): lead 300 stalls 16/20 sentences (~600 ms each), lead 600 none, first audio 1.2 s
+  #   max_chunk_frames 4  (chosen):          lead 300 → first audio 675 ms, 18/20 stall-free, worst stall p95 70 ms
+  #   max_chunk_frames 2:                    lead 300 → 516 ms but 4/20 sentences stall ~190 ms
+  # Stock lines (fillers, "nói lại") are cached (CachedSpeech) and do not pay it. Paid out of the TTFA budget.
+  lead_ms: 300
+  first_chunk_frames: 1       # 80 ms
+  max_chunk_frames: 4         # chunks grow 80, 160, 320 ms and stay at 320 ms
+  voices:
+    bot: A1qIjbHfvxQW59Ob0CvG     # Southern female, same pack as the dataset agent voice
+    staff: scrLAi6oWfqId99l7yt6   # Northern male, used when staff types a reply
+
+turn:
+  # Measured with scripts/voice/bench_turn.py (design §7.2): the false-cut rate falls steadily as
+  # commit_confident_ms rises and every 100 ms of it is 100 ms of TTFA, so it is set from the TTFA budget.
+  vad_min_silence_ms: 200     # Silero: silence that opens the end-of-turn check
+  commit_confident_ms: 500    # silence before commit when Smart Turn says "complete"
+  commit_max_ms: 1000         # longest wait: filler (700 ms) + TTS (~550 ms) must still fit in 2.5 s
+  smart_turn_threshold: 0.95  # TTS speech saturates Smart Turn at 0.92-0.98; true ends score >= 0.95
+  cue_min_speech_ms: 6000     # speech so far before the bot may say "dạ"
+  cue_max_pause_ms: 400       # only in a short pause: a longer one is probably the end of the turn
+  cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
+
+filler:
+  first_after_ms: 700         # no sentence from the agent this long after commit → filler
+  second_after_ms: 2500
+
+barge_in:
+  min_speech_ms: 300
+
+backchannel:                  # "dạ" while the customer talks at length (own mixing channel, not in history)
+  min_gap_ms: 5000
+  gain: 0.5
+  words: ["Dạ", "Vâng"]
+
+audio:
+  input_rate: 16000
+  output_rate: 48000          # ZeroTTS native rate
+  playout_delay_ms: 120       # network + jitter buffer after the last sample leaves the server
+
+calls:
+  max_concurrent: 4           # BTC asks for >= 2; one GPU (STT) is shared by all calls
+  replay_events: 200          # events kept per call for a listener that joins late
+  audio_wait_ms: 8000         # wait for the browser's WebRTC offer before greeting a text-only caller
+  ice_servers: []             # e.g. ["stun:stun.l.google.com:19302"] for two machines on different networks

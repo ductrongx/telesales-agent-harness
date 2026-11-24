@@ -11,7 +11,9 @@ const ENDPOINTS = [
   'POST /audio/recordings', 'GET /improvement/status', 'GET /improvement/proposals',
   'GET /improvement/proposals/{id}', 'POST /improvement/proposals/{id}/review',
   'GET /policy/documents', 'GET /policy/documents/{doc_id}',
-  'GET /policy/documents/{doc_id}/chunks', 'GET /policy/chunks/{chunk_id}'
+  'GET /policy/documents/{doc_id}/chunks', 'GET /policy/chunks/{chunk_id}',
+  'POST /voice/calls', 'GET /voice/calls', 'GET /voice/calls/{id}/events', 'POST /voice/calls/{id}/utterance',
+  'POST /voice/calls/{id}/hangup'
 ];
 
 module.exports = async function run() {
@@ -105,11 +107,31 @@ module.exports = async function run() {
     /^\/staff\/conversations\/[^/]+\/messages$/, /^\/staff\/handoffs(\?|$)/, /^\/staff\/handoffs\/[^/]+$/,
     /^\/staff\/handoffs\/[^/]+\/accept$/, /^\/audio\/recordings$/, /^\/improvement\/(status|proposals)/,
     /^\/policy\/documents(\?|$)/, /^\/policy\/documents\/[^/]+$/,
-    /^\/policy\/documents\/[^/]+\/chunks/, /^\/policy\/chunks\/[^/]+$/
+    /^\/policy\/documents\/[^/]+\/chunks/, /^\/policy\/chunks\/[^/]+$/,
+    /^\/voice\/calls$/, /^\/voice\/calls\/call-[0-9a-f]{12}\/(utterance|hangup)$/
   ];
   const unknown = app.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));
   s.assert('không gọi endpoint lạ' + (unknown.length ? ' (' + unknown.slice(0, 3).join(', ') + ')' : ''), unknown.length === 0);
-  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 21);
+  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 26);
+
+  /* /voice: body đúng schema của voice/app.py (CallInput, UtteranceInput: extra=forbid) */
+  const voice = createApp({ fetchImpl: makeServer(), pathname: '/chat' });
+  await sleep(150);
+  voice.input({ appInput: 'cx-ident', __value: '0901234567' });
+  voice.click({ appAction: 'vc-call' }); await sleep(200);
+  const vcreate = voice.callsMatching('/voice/calls$').find(c => c.method === 'POST');
+  s.assert('POST /voice/calls body = {call_date, phone}', vcreate && /^\d{4}-\d{2}-\d{2}$/.test(vcreate.body.call_date)
+    && vcreate.body.phone === '0901234567' && Object.keys(vcreate.body).length === 2);
+  const callId = voice.path().split('/').pop();
+  s.assert('SSE mở đúng /voice/calls/{id}/events', voice.sse.some(x => x.url.endsWith('/voice/calls/' + callId + '/events')));
+  voice.setField('#vc-input', 'cho chị hỏi giá');
+  voice.click({ appAction: 'vc-say' }); await sleep(150);
+  const said = voice.callsMatching('/utterance$').find(c => c.method === 'POST');
+  s.assert('POST utterance body = {text}', said && said.body.text === 'cho chị hỏi giá' && Object.keys(said.body).length === 1);
+  const vunknown = voice.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));
+  s.assert('màn gọi không gọi endpoint lạ' + (vunknown.length ? ' (' + vunknown.join(', ') + ')' : ''), vunknown.length === 0);
+  s.collectErrors(voice);
+  voice.restore();
 
   s.collectErrors(app);
   app.restore();

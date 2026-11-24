@@ -614,6 +614,18 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     attempted_orders = set()
     refused: list[dict] = []
     handoff_notice: dict | None = None
+    # Tell a listener (a voice call filling the wait) what is about to run. Only the tool's
+    # name and the product it concerns: never the arguments, which may carry customer data.
+    from ecommerce_callcenter_agent.agent.streaming import _writer
+
+    announce = _writer()
+    for planned in message.tool_calls:
+        planned_args = planned["args"] if isinstance(planned["args"], dict) else {}
+        sku = planned_args.get("sku")
+        announce({"type": "tool_planned",
+                  "name": specs[planned["name"]].business_name if planned["name"] in specs
+                  else planned["name"],
+                  "sku": sku if isinstance(sku, str) else None})
 
     def refuse(business_name: str, args: dict, guard: str, code: str | None) -> None:
         # Counted across the whole turn, not this visit: the orchestrator loops, and two

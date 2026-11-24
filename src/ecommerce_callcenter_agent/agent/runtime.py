@@ -13,7 +13,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Overwrite
 
 from ecommerce_callcenter_agent.agent.contracts import (
-    AgentRequest, AgentResponse, Error, PerceptionResult, TrustedContinuationRequest,
+    AgentRequest, AgentResponse, CallOpeningRequest, Error, PerceptionResult,
+    TrustedContinuationRequest,
 )
 from ecommerce_callcenter_agent.agent.harness import build_graph
 from ecommerce_callcenter_agent.agent.context import LLMContext, SessionTrust
@@ -183,8 +184,48 @@ class AgentRuntime:
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest,
-                        fingerprint: str, *, continuation: bool = False,
+    async def open_call_stream(self, request: CallOpeningRequest):
+        """The opening of a call, before the customer has said anything; yields like ``run_stream``.
+
+        Identity, retrieval and the Call Brief run as in any turn, so the agent greets a returning
+        customer with what they were told before. The turn adds no customer message to the history
+        and perceives nothing. Kept apart from ``run_stream`` so a chat turn takes none of this path.
+        """
+        from hashlib import sha256
+        import json
+
+        request = CallOpeningRequest.model_validate(request).model_copy(deep=True)
+        fingerprint = sha256(json.dumps(
+            {"kind": "call_opening", **request.model_dump(mode="json")},
+            sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def work() -> None:
+            try:
+                lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
+                async with lock:
+                    response = await self._run_turn(request, fingerprint, opening=True,
+                                                    emit=queue.put)
+                await queue.put({"type": "final", "response": response})
+            except BaseException as exc:   # handed to the consumer, which re-raises it
+                await queue.put({"type": "error", "error": exc})
+
+        task = asyncio.create_task(work())
+        try:
+            while True:
+                event = await queue.get()
+                if event["type"] == "error":
+                    raise event["error"]
+                yield event
+                if event["type"] == "final":
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
+                        fingerprint: str, *, continuation: bool = False, opening: bool = False,
                         emit=None) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
@@ -195,14 +236,17 @@ class AgentRuntime:
         watcher = asyncio.create_task(timeline.watch_loop())
         try:
             return await self._run_turn_body(request, fingerprint, continuation=continuation,
-                                             emit=emit)
+                                             opening=opening, emit=emit)
         finally:
             watcher.cancel()
 
-    async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest,
-                             fingerprint: str, *, continuation: bool = False,
+    async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
+                             fingerprint: str, *, continuation: bool = False, opening: bool = False,
                              emit=None) -> AgentResponse:
         from ecommerce_callcenter_agent.agent import timeline
+
+        # A continuation and a call opening both have no customer words this turn.
+        no_input = continuation or opening
 
         # The previous turn's memory write must land before this turn reads the checkpoint.
         # With a person on the line it finished while they were speaking.
@@ -241,7 +285,7 @@ class AgentRuntime:
         speaker_changed = bool(re.search(
             r"(?i)(?:tôi|mình|em|anh|chị)\s+(?:là người khác|không phải người (?:vừa|lúc nãy))"
             r"|(?:đổi|chuyển)\s+người\s+(?:nói|liên hệ)|người khác\s+(?:đang|dùng|nói)",
-            "" if continuation else request.message))
+            "" if no_input else request.message))
         old_identifiers = trust.identifiers
         identifiers_changed = bool(old_identifiers and any(
             key not in old_identifiers or old_identifiers[key] != value
@@ -307,7 +351,7 @@ class AgentRuntime:
             await self.graph.aupdate_state(config, {
                 "turn_id": request.turn_id, "channel": request.channel, "call_date": request.call_date,
                 "final_response": None,
-                "messages": [] if continuation else [HumanMessage(
+                "messages": [] if no_input else [HumanMessage(
                     content=mask_input(trust.vault, request.message,
                                        spoken=request.spoken()),
                     id=f"human:{request.turn_id}", additional_kwargs={
@@ -327,14 +371,14 @@ class AgentRuntime:
                     "reply": render_output(trust.vault, response.reply),
                 })
             return response
-        masked = None if continuation else mask_input(trust.vault, request.message,
+        masked = None if no_input else mask_input(trust.vault, request.message,
                                                       spoken=request.spoken())
         turn = {
             **state,
             "turn_id": request.turn_id,
             "channel": request.channel,
             "call_date": request.call_date,
-            "messages": [] if continuation else [HumanMessage(
+            "messages": [] if no_input else [HumanMessage(
                 content=masked,
                 id=f"human:{request.turn_id}", additional_kwargs={
                     "turn_id": request.turn_id,
@@ -351,7 +395,11 @@ class AgentRuntime:
             "orchestration": initial_orchestration(),
             "version": state["version"] + 1,
         }
-        if not continuation and os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
+        if opening:
+            # Nothing was said, so nothing is perceived; the nodes that read the turn's perception
+            # (identity, the brief's ranking) get an empty one rather than a missing key.
+            turn["perception"] = {"intent": "opening", "entities": [], "uncertainties": []}
+        if not no_input and os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
             tokens = re.findall(r"\[\[[A-Z]+_[0-9]+\]\]", turn["messages"][0].content)
             logger.info("Input Guard: message_admitted=true, pii_tokens=%s", tokens)
         context = LLMContext(client=self.context.client, model=self.context.model,
@@ -366,6 +414,8 @@ class AgentRuntime:
                              owner_guard=lambda: self._owner_updates.get(
                                  request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
                              final_continuation=continuation,
+                             output_mode=getattr(request, "output_mode", "text"),
+                             opening_call=opening,
                              approved_quote_snapshot=(
                                  state.get("quote_snapshot") if continuation else None))
         # Bound before the try: the failure path below reaches the same update, and a
@@ -377,7 +427,7 @@ class AgentRuntime:
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
-                if execution_allowed(turn, context) and not continuation:
+                if execution_allowed(turn, context) and not no_input:
                     remaining_time(context)
                     history = add_messages(state["messages"], turn["messages"])
                     extraction = asyncio.create_task(run_pipeline(

@@ -237,6 +237,48 @@ function makeServer(state = {}) {
       if (c) { c.owner_type = 'staff'; c.assigned_staff_id = parsed.body.staff_id; c.handoff_status = 'accepted'; }
       return json(db.handoff);
     }
+    /* /voice/*: đúng hình dạng voice/app.py trả về (call.summary(), số điện thoại đã che). */
+    if (p === '/voice/calls' && m === 'POST') {
+      db.voiceCalls = db.voiceCalls || [];
+      const call = { call_id: 'call-' + String(db.voiceCalls.length + 1).padStart(12, 'a'), conversation_id: 'c-call-' + db.voiceCalls.length,
+        phone: parsed.body.phone ? '*******' + String(parsed.body.phone).slice(-3) : null, call_date: parsed.body.call_date,
+        state: 'connecting', created_at: 1764000000, ended_at: null, turns: 0 };
+      db.voiceCalls.push(call);
+      return json({ call, audio_ready: !!db.audioReady }, 201);
+    }
+    if (p === '/voice/calls' && m === 'GET') return json({ calls: (db.voiceCalls || []).filter(c => c.state !== 'ended') });
+    if (parts[0] === 'voice' && parts[1] === 'calls' && parts[2]) {
+      const call = (db.voiceCalls || []).find(c => c.call_id === parts[2]);
+      if (!call) return err('call_not_found', 404);
+      if (m === 'POST' && parts[3] === 'utterance') {
+        if (call.state === 'ended') return err('call_ended', 409);
+        if (!parsed.body || typeof parsed.body.text !== 'string' || !parsed.body.text.trim()) return err('validation_error', 422);
+        call.turns += 1;
+        return json({ call_id: call.call_id, state: call.state }, 202);
+      }
+      if (m === 'POST' && parts[3] === 'offer') {
+        if (!db.audioReady) return err('voice_unavailable', 503);
+        if (!parsed.body || parsed.body.type !== 'offer' || !parsed.body.sdp) return err('validation_error', 422);
+        db.offers = (db.offers || 0) + 1;
+        return json({ sdp: 'v=0 fake-answer', type: 'answer', pc_id: 'SmallWebRTCConnection#0-fake' });
+      }
+      if (m === 'POST' && parts[3] === 'takeover') {
+        if (call.staff_id && call.staff_id !== parsed.body.staff_id) return err('already_assigned', 409);
+        call.staff_id = parsed.body.staff_id; call.state = 'staff_active';
+        return json({ call });
+      }
+      if (m === 'POST' && parts[3] === 'staff' && parts[4] === 'say') {
+        const text = parsed.body.text, wrong = /3\.500\.000/.test(text) && !parsed.body.force;
+        db.staffSays = (db.staffSays || []).concat([parsed.body]);
+        return json(wrong ? { sent: false, alerts: [{ rule: 'Con số 3.500.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫ (giá niêm yết 5.290.000 ₫)', sku: 'SKU-AP-X', said: 3500000 }] }
+          : { sent: true, alerts: [] });
+      }
+      if (m === 'POST' && parts[3] === 'staff' && parts[4] === 'offer') {
+        db.staffOffers = (db.staffOffers || 0) + 1;
+        return json({ sdp: 'v=0 staff-answer', type: 'answer', pc_id: 'staff-pc' });
+      }
+      if (m === 'POST' && parts[3] === 'hangup') { call.state = 'ended'; call.ended_at = 1764000100; return json({ call }); }
+    }
     if (p === '/audio/recordings' && m === 'POST') return json(AUDIO);
     if (p === '/perception/audio' && m === 'POST') return json(AUDIO);
     if (p === '/skills' && m === 'GET') return json(SKILLS_META);

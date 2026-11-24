@@ -53,7 +53,7 @@ module.exports = async function run() {
 
   /* 18–20 · Cuộc gọi, kênh, liên hệ */
   app.nav('/workspace/calls'); await sleep(120);
-  s.check('/workspace/calls', app, ['Cuộc gọi hotline', 'không có tổng đài']);
+  s.check('/workspace/calls', app, ['Cuộc gọi hotline', 'Đang diễn ra', 'Phiên hotline gần đây'], ['không có tổng đài']);
   app.nav('/workspace/channels'); await sleep(120);
   s.check('/workspace/channels', app, ['Kênh tương tác', 'Zalo OA']);
   app.nav('/workspace/contacts'); await sleep(120);

@@ -18,7 +18,11 @@ def validate_turn_timeout(turn_timeout: float) -> None:
 def prepare_request(request: AgentRequest) -> tuple[AgentRequest, str]:
     """Validate and snapshot a request, returning its stable replay fingerprint."""
     request = AgentRequest.model_validate(request).model_copy(deep=True)
-    payload = json.dumps(request.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    # A default output mode is left out so every text request hashes exactly as it did before
+    # the field existed; only a spoken reply makes a request different from its text twin.
+    dumped = request.model_dump(mode="json", exclude=None if request.output_mode != "text"
+                                else {"output_mode"})
+    payload = json.dumps(dumped, sort_keys=True, separators=(",", ":"))
     return request, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

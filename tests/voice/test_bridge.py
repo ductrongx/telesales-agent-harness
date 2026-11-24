@@ -1,0 +1,291 @@
+"""The turn coordinator with a fake runtime, a fake TTS (with synthesis delay) and a fake sink."""
+import asyncio
+import dataclasses
+import re
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from ecommerce_callcenter_agent.chat.service import ChatService
+from ecommerce_callcenter_agent.chat.store import ChatStore
+from ecommerce_callcenter_agent.voice.bridge import HarnessBridge, learn_address
+from ecommerce_callcenter_agent.voice.call import CallRegistry
+from ecommerce_callcenter_agent.voice.config import load_voice_config
+from ecommerce_callcenter_agent.voice.filler import REPEAT_FRAMES
+from ecommerce_callcenter_agent.voice.metrics import TurnClock
+from ecommerce_callcenter_agent.voice.tts import AudioChunk
+
+RATE = 16000
+CHUNK_MS = 100
+
+
+class ScriptRuntime:
+    """Each call to run_stream / open_call_stream plays the next script: (delay_s, event)."""
+
+    def __init__(self, *scripts):
+        self.scripts = list(scripts)
+        self.requests = []
+
+    async def session_state(self, _session_id):
+        return None
+
+    async def _play(self, request):
+        self.requests.append(request)
+        script = self.scripts.pop(0)
+        sentences = []
+        for delay, event in script:
+            await asyncio.sleep(delay)
+            if event["type"] == "sentence":
+                sentences.append(event["text"])
+            yield event
+        yield {"type": "final", "response": SimpleNamespace(
+            status="completed", reply=" ".join(sentences), error=None)}
+
+    def run_stream(self, request):
+        return self._play(request)
+
+    def open_call_stream(self, request):
+        return self._play(request)
+
+
+def say(text, delay=0.0):
+    return (delay, {"type": "sentence", "text": text})
+
+
+def tool(name, sku=None, delay=0.0):
+    return (delay, {"type": "tool_planned", "name": name, "sku": sku})
+
+
+class FakeTTS:
+    """One 100 ms chunk per two words, ``delay`` seconds of synthesis per chunk."""
+
+    def __init__(self, delay=0.005):
+        self.delay = delay
+        self.starts = []
+        self.texts = []
+        self.chunks_made = 0
+
+    async def speak(self, text, *, role="bot", cancel=None):
+        self.texts.append(text)
+        self.starts.append(time.monotonic())
+        for i in range(max(1, len(text.split()) // 2)):
+            await asyncio.sleep(self.delay)
+            if cancel is not None and cancel.is_set():
+                return
+            self.chunks_made += 1
+            yield AudioChunk(pcm=b"\0\0" * (RATE * CHUNK_MS // 1000), sample_rate=RATE,
+                             offset_ms=i * CHUNK_MS)
+
+
+class FakeSink:
+    """Plays instantly: the position is everything sent and not flushed."""
+
+    def __init__(self):
+        self.chunks = []
+        self.played = 0.0
+        self.flushes = 0
+
+    async def send(self, chunk):
+        self.chunks.append(chunk)
+        self.played += chunk.duration_ms
+
+    async def flush(self):
+        self.flushes += 1
+
+    def position_ms(self):
+        return round(self.played)
+
+    async def drained(self):
+        return None
+
+
+class PacedSink(FakeSink):
+    """Plays what it is sent at ``speed`` times real time, like a transport: audio can be sent well ahead."""
+
+    def __init__(self, speed=5.0):
+        super().__init__()
+        self.speed, self.started, self.sent = speed, None, 0.0
+
+    async def send(self, chunk):
+        self.started = self.started or time.monotonic()
+        self.sent += chunk.duration_ms
+        self.chunks.append(chunk)
+
+    def position_ms(self):
+        if self.started is None:
+            return 0
+        return round(min(self.sent, (time.monotonic() - self.started) * 1000 * self.speed))
+
+    async def drained(self):
+        while self.position_ms() < self.sent:
+            await asyncio.sleep(0.005)
+
+
+class BridgeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.store = ChatStore(Path(self._tmp.name) / "chat.sqlite3")
+        self.store.migrate()
+        self.addCleanup(self.store.close)
+        base = load_voice_config()
+        self.config = dataclasses.replace(
+            base, filler=dataclasses.replace(base.filler, first_after_ms=60, second_after_ms=180),
+            tts=dataclasses.replace(base.tts, lead_ms=200))
+
+    async def make(self, *scripts, tts=None, product_name=None):
+        self.runtime = ScriptRuntime(*scripts)
+        self.chat = ChatService(self.store, self.runtime)
+        conversation = (await self.chat.create_conversation(
+            channel="hotline", call_date="2026-10-20", identifiers={"phone": "0901234567"}))["conversation"]
+        self.tts = tts or FakeTTS()
+        self.sink = FakeSink()
+        self.bridge = HarnessBridge(self.chat, self.tts, self.config, product_name=product_name)
+        self.call = CallRegistry().create(conversation_id=conversation["id"], call_date="2026-10-20")
+        self.events = self.call.bus.subscribe()
+        self.bridge.attach(self.call, self.sink)
+
+    def published(self, type_=None):
+        out = []
+        while not self.events.empty():
+            event = self.events.get_nowait()
+            if event is not None:
+                out.append(event)
+        self._seen = getattr(self, "_seen", []) + out
+        return [e for e in self._seen if type_ is None or e["type"] == type_]
+
+    async def turn(self, text, **kwargs):
+        clock = TurnClock()
+        clock.mark("speech_end")
+        await self.bridge.customer_turn(self.call, text, clock, **kwargs)
+        return clock
+
+    async def opened(self, *scripts, **kwargs):
+        await self.make([say("Dạ em chào chị Hoa ạ.")], *scripts, **kwargs)
+        await self.bridge.open(self.call)
+
+    async def test_a_tool_turn_speaks_a_filler_before_the_content(self):
+        await self.opened([tool("pricing.get_quote", "SKU-AP-01"),
+                           say("Dạ máy lọc này giá 4.890.000đ ạ.", delay=0.25)],
+                          product_name=lambda sku: "máy lọc không khí" if sku == "SKU-AP-01" else None)
+        clock = await self.turn("máy lọc này giá bao nhiêu")
+        kinds = [e["kind"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1")]
+        self.assertEqual(kinds[0], "filler")
+        self.assertIn("content", kinds)
+        self.assertLessEqual(clock.ttfa_ms, clock.ttfa_content_ms)
+        filler = [e["text"] for e in self.published("agent.sentence")
+                  if e["kind"] == "filler"][0]
+        self.assertIn("chị Hoa", filler)       # learned from the greeting
+
+    async def test_a_fast_reply_without_a_tool_gets_no_filler(self):
+        await self.opened([say("Dạ máy chạy êm lắm ạ.")])
+        await self.turn("máy có ồn không")
+        self.assertNotIn("filler", [e["kind"] for e in self.published("agent.sentence")])
+
+    async def test_numbers_reach_tts_as_words(self):
+        await self.opened([say("Dạ giá 4.890.000đ, giao 2 ngày, gọi 0901234567 ạ.")])
+        await self.turn("giá sao em")
+        for text in self.tts.texts:
+            self.assertIsNone(re.search(r"\d", text), text)
+
+    async def test_an_interruption_stops_speech_and_splits_heard(self):
+        long = ["Dạ máy này có ba chế độ lọc khác nhau ạ.",
+                "Chế độ đầu tiên dành cho phòng ngủ rất êm ạ.",
+                "Chế độ thứ ba dành cho phòng khách rộng ạ."]
+        await self.opened([say(s) for s in long], tts=FakeTTS(delay=0.01))
+        self.sink = PacedSink()
+        self.bridge.attach(self.call, self.sink)
+        task = asyncio.create_task(self.turn("máy có mấy chế độ"))
+        while self.sink.position_ms() < 650:                 # the first sentence is heard and the second under way
+            await asyncio.sleep(0.005)
+        made = self.tts.chunks_made
+        result = await self.bridge.interrupt(self.call)
+        await task
+        self.assertLessEqual(self.tts.chunks_made, made + 1)
+        self.assertIn("ba chế độ lọc", result["heard"])
+        self.assertIn("phòng khách", result["unheard"])
+        self.assertNotIn("phòng khách", result["heard"])
+        sentences = [e["seq"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1")]
+        self.assertNotIn(3, sentences)
+        self.assertEqual(self.sink.flushes, 1)
+        self.assertEqual(self.call.state, "listening")
+        barge = self.published("barge_in")[0]
+        self.assertEqual(barge["class"], "interrupt")
+
+    async def test_the_next_sentence_is_synthesized_while_the_current_one_plays(self):
+        """Synthesis runs about as fast as playback, so starting a sentence only when the one before has been made
+        leaves a silence at every boundary (measured ~1.1 s on a real call)."""
+        long = ["Dạ máy này có ba chế độ lọc khác nhau ạ.", "Chế độ đầu tiên dành cho phòng ngủ rất êm ạ."]
+        await self.opened([say(s) for s in long], tts=FakeTTS(delay=0.05))
+        self.sink = PacedSink(speed=1.0)
+        self.bridge.attach(self.call, self.sink)
+        self.tts.starts.clear()
+        await self.turn("máy có mấy chế độ")
+        self.assertEqual(len(self.tts.starts), 2)
+        self.assertLess(self.tts.starts[1] - self.tts.starts[0], 0.15,
+                        "the second sentence waited for the first to be synthesized")
+        spoken = [e for e in self.published("agent.audio") if e["turn_id"].endswith("-t1") and e["state"] == "start"]
+        self.assertEqual([e["seq"] for e in spoken], [1, 2])
+
+    async def test_two_fillers_in_a_call_differ(self):
+        await self.opened([say("Dạ còn ạ.", delay=0.3)], [say("Dạ có ạ.", delay=0.3)])
+        await self.turn("còn hàng không em")
+        await self.turn("còn màu đỏ không")
+        fillers = [e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"]
+        self.assertGreaterEqual(len(fillers), 3)
+        self.assertEqual(len(fillers), len(set(fillers)))
+
+    async def test_garbage_never_reaches_the_agent(self):
+        await self.opened()
+        for _ in range(3):
+            await self.turn("", garbage=True)
+        self.assertEqual(len(self.runtime.requests), 1)        # the opening only
+        lines = [e["text"] for e in self.published("agent.sentence") if not e["turn_id"].endswith("open")]
+        self.assertEqual(len(lines), 3)
+        self.assertIn(lines[-1], [f.format(who="chị Hoa") for f in REPEAT_FRAMES[-1]])
+        self.assertNotIn("transcript.final", [e["type"] for e in self.published()])
+
+    async def test_a_three_turn_call_reports_latency_for_every_turn(self):
+        await self.opened([say("Dạ chào chị ạ.")],
+                          [tool("inventory.check"), say("Dạ còn hàng ạ.", delay=0.1)],
+                          [say("Dạ em cảm ơn chị ạ.")])
+        for text in ("alo", "còn hàng không", "cảm ơn em"):
+            await self.turn(text)
+        latency = [e for e in self.published("latency.turn") if not e["turn_id"].endswith("open")]
+        self.assertEqual(len(latency), 3)
+        for event in latency:
+            self.assertIsNotNone(event["ttfa_ms"])
+            self.assertIsNotNone(event["voice"]["tts_first_chunk_ms"])
+            self.assertIsNotNone(event["voice"]["first_audio_sent_ms"])
+        self.assertEqual(len(self.call.turns), 3)
+        self.assertEqual(self.call.state, "listening")
+        states = [e["state"] for e in self.published("call.state")]
+        self.assertEqual(states[:2], ["greeting", "listening"])
+        self.assertIn("speaking", states)
+
+    async def test_a_non_streaming_reply_is_still_spoken(self):
+        class Whole(ScriptRuntime):
+            async def _play(self, request):
+                self.requests.append(request)
+                yield {"type": "final", "response": SimpleNamespace(
+                    status="completed", reply="Dạ em chào chị. Chị cần gì ạ?", error=None)}
+
+        await self.make()
+        self.runtime.__class__ = Whole
+        await self.bridge.open(self.call)
+        contents = [e["text"] for e in self.published("agent.sentence")]
+        self.assertEqual(contents, ["Dạ em chào chị.", "Chị cần gì ạ?"])
+
+
+class AddressTests(unittest.TestCase):
+    def test_learns_the_title_and_name(self):
+        self.assertEqual(learn_address("Dạ em chào chị Hoa ạ."), "chị Hoa")
+        self.assertEqual(learn_address("Dạ anh chờ em chút nhé."), "anh")
+        self.assertEqual(learn_address("Cảm ơn chị đã gọi."), "chị")
+        self.assertIsNone(learn_address("Máy này giá tốt ạ."))
+
+
+if __name__ == "__main__":
+    unittest.main()

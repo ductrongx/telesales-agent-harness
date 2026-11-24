@@ -1,0 +1,136 @@
+"""Load configs/voice.yaml into typed settings; relative paths resolve against the repo root."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "voice.yaml"
+
+
+@dataclass(frozen=True)
+class SttConfig:
+    source_repo: str
+    model_dir: Path
+    device: str = "cuda"
+    compute_type: str = "float16"
+    cpu_compute_type: str = "int8"
+    beam_size: int = 1
+    partial_interval_ms: int = 450
+    max_utterance_s: float = 10.0
+
+
+@dataclass(frozen=True)
+class TtsConfig:
+    provider: str
+    repo_id: str
+    model_dir: Path
+    voices_dir: Path
+    voices: dict[str, str]
+    num_threads: int = 2
+    lead_ms: int = 300
+    #: ZeroTTS chunk schedule in 80 ms frames: the first chunk, then doubling up to the cap. A small cap
+    #: delivers audio steadily (little lead needed); a large one saves codec overhead (design Appendix B).
+    first_chunk_frames: int = 1
+    max_chunk_frames: int = 16
+
+
+@dataclass(frozen=True)
+class TurnConfig:
+    vad_min_silence_ms: int = 200
+    commit_confident_ms: int = 200
+    commit_max_ms: int = 1300
+    smart_turn_threshold: float = 0.5
+    #: A "dạ" is offered in a pause of at most ``cue_max_pause_ms`` after ``cue_min_speech_ms`` of speech
+    #: when Smart Turn says the customer is not done (below ``cue_max_smart_turn``).
+    cue_min_speech_ms: int = 6000
+    cue_max_pause_ms: int = 400
+    cue_max_smart_turn: float = 0.5
+
+
+@dataclass(frozen=True)
+class FillerConfig:
+    first_after_ms: int = 700
+    second_after_ms: int = 2500
+
+
+@dataclass(frozen=True)
+class BargeInConfig:
+    min_speech_ms: int = 300
+
+
+@dataclass(frozen=True)
+class BackchannelConfig:
+    min_gap_ms: int = 5000
+    gain: float = 0.5                   # of speech level
+    words: list = field(default_factory=lambda: ["Dạ", "Vâng"])
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    input_rate: int = 16000
+    output_rate: int = 48000
+    #: Network + jitter buffer between the server's last sample and the customer's ear: a turn counts as
+    #: finished this long after its last sample left.
+    playout_delay_ms: int = 120
+
+
+@dataclass(frozen=True)
+class CallsConfig:
+    max_concurrent: int = 4
+    replay_events: int = 200
+    #: A call made while the audio models are installed waits this long for the browser's WebRTC offer
+    #: before the agent greets anyway (text-only callers).
+    audio_wait_ms: int = 8000
+    #: STUN/TURN URLs. Empty: host candidates only, which is enough on localhost and one LAN.
+    ice_servers: list = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class VoiceConfig:
+    stt: SttConfig
+    tts: TtsConfig
+    turn: TurnConfig = field(default_factory=TurnConfig)
+    filler: FillerConfig = field(default_factory=FillerConfig)
+    barge_in: BargeInConfig = field(default_factory=BargeInConfig)
+    backchannel: BackchannelConfig = field(default_factory=BackchannelConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
+    calls: CallsConfig = field(default_factory=CallsConfig)
+
+
+def _build(cls, raw: dict[str, Any] | None, section: str):
+    raw = dict(raw or {})
+    known = {f.name for f in fields(cls)}
+    unknown = set(raw) - known
+    if unknown:
+        raise ValueError(f"Unknown key(s) in voice config [{section}]: {', '.join(sorted(unknown))}")
+    for f in fields(cls):
+        if f.name in raw and f.type in ("Path", Path):
+            raw[f.name] = _resolve(raw[f.name])
+    return cls(**raw)
+
+
+def _resolve(value: str | Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else REPO_ROOT / path
+
+
+def load_voice_config(path: str | Path = DEFAULT_CONFIG_PATH) -> VoiceConfig:
+    with Path(path).open(encoding="utf-8") as stream:
+        raw = yaml.safe_load(stream) or {}
+    sections = {"stt": SttConfig, "tts": TtsConfig, "turn": TurnConfig, "filler": FillerConfig,
+                "barge_in": BargeInConfig, "backchannel": BackchannelConfig, "audio": AudioConfig, "calls": CallsConfig}
+    unknown = set(raw) - set(sections)
+    if unknown:
+        raise ValueError(f"Unknown voice config section(s): {', '.join(sorted(unknown))}")
+    missing = {"stt", "tts"} - set(raw)
+    if missing:
+        raise ValueError(f"Voice config needs section(s): {', '.join(sorted(missing))}")
+    config = VoiceConfig(**{name: _build(cls, raw.get(name), name)
+                            for name, cls in sections.items() if name in raw})
+    if config.stt.device not in ("cuda", "cpu"):
+        raise ValueError("stt.device must be 'cuda' or 'cpu'")
+    return config

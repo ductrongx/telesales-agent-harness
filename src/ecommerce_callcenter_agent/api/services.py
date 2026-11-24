@@ -14,6 +14,9 @@ from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+from ecommerce_callcenter_agent.voice.config import load_voice_config
+from ecommerce_callcenter_agent.voice.copilot import Copilot, mcp_quote_source
+from ecommerce_callcenter_agent.voice.service import VoiceService
 
 
 @dataclass
@@ -21,6 +24,8 @@ class Services:
     runtime: AgentRuntime
     chat: ChatService | None = None
     audio: AudioService | None = None
+    #: Realtime hotline calls; needs ``chat`` (a call is persisted as a hotline conversation).
+    voice: VoiceService | None = None
 
 
 @asynccontextmanager
@@ -73,7 +78,17 @@ async def open_services(settings: Settings):
             chat_store.migrate()
             chat_store.recover_interrupted()
             chat = ChatService(chat_store, runtime, memory=memory)
-        yield Services(runtime=runtime, chat=chat, audio=audio)
+        voice = None
+        if chat is not None:
+            # Text calls work without any voice model; audio endpoints check audio_ready.
+            # The copilot reads current prices through its own tool session, so the agent's is never contended.
+            copilot_crm = CommerceMCPClient.from_config(settings.mcp_config_path)
+            resources.push_async_callback(copilot_crm.aclose)
+            await copilot_crm.__aenter__()
+            voice = VoiceService(chat, load_voice_config(), copilot=Copilot(mcp_quote_source(copilot_crm)))
+            resources.push_async_callback(voice.aclose)
+            voice.warm_up()
+        yield Services(runtime=runtime, chat=chat, audio=audio, voice=voice)
 
 
 def _improvement_service(resources, settings):

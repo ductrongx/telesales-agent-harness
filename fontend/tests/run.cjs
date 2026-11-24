@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Chạy toàn bộ kiểm thử frontend:  node fontend/tests/run.cjs
    Thêm kiểm thử với backend thật:  SUDO_API_BASE=http://127.0.0.1:8000 node fontend/tests/run.cjs */
-const files = ['./ui.test.cjs', './contract.test.cjs', './states.test.cjs', './demo.test.cjs'];
+const files = ['./ui.test.cjs', './contract.test.cjs', './states.test.cjs', './demo.test.cjs', './voice.test.cjs'];
 if (process.env.SUDO_API_BASE) files.push('./live.test.cjs');
 
 (async () => {
