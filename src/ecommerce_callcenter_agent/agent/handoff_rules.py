@@ -35,21 +35,11 @@ product, by the catalog's category.
 """
 from __future__ import annotations
 
-import re
 from typing import Literal
 
 from langchain_core.messages import AIMessage, HumanMessage
 
 Verdict = Literal["required", "allowed", "forbidden"]
-
-
-# -- required -----------------------------------------------------------------------
-
-
-#: "An toàn" alone is a word for many things (a safe payment, a safe address); it is a
-#: child-safety question only when the same message is about goods a child uses. The
-#: nouns are kinds of goods, not brands or models.
-_SAFE_WORD = re.compile(r"(?<!\w)an toàn(?!\w)")
 
 
 # -- allowed ------------------------------------------------------------------------
@@ -99,18 +89,21 @@ def child_goods_in_discussion(state: dict) -> bool:
     return False
 
 
-def _lower(text: str) -> str:
-    return re.sub(r"\s+", " ", (text or "").lower())
+def _about_child_goods(text: str, state: dict) -> bool:
+    from ecommerce_callcenter_agent.perception.handoff_intent import read_handoff
+
+    return (read_handoff(text, child_goods_in_context=True).health == "strong"
+            and child_goods_in_discussion(state))
 
 
 def _reasons_in(reading: dict, state: dict, text: str, threshold: float) -> list[str]:
     reasons = []
     if reading["asks_person"] >= threshold:
         reasons.append("customer_asked")
-    # "An toàn" about a mother-and-baby product under discussion is PB-06 by the catalog
-    # category, whatever the reading says: that part is structure.
-    if reading["health"] >= threshold or (
-            bool(_SAFE_WORD.search(_lower(text))) and child_goods_in_discussion(state)):
+    # A safety or substance question ("an toàn không", "có BPA không") about a mother-and-baby
+    # product under discussion is PB-06 by the catalog category, whatever the reading says:
+    # the child is in the product, not in the words.
+    if reading["health"] >= threshold or _about_child_goods(text, state):
         reasons.append("safety_PB06")
     return reasons
 

@@ -137,7 +137,7 @@ class Model:
                 "draft_rejections": []})}}])
         self.answers += 1
         return ModelResponse(choices=[{"message": {"role": "assistant",
-                                                   "content": "Dạ em đã kiểm tra rồi ạ."}}])
+                                                   "content": "Dạ AirPure X còn hàng, giá 4.890.000đ ạ."}}])
 
 
 class Commerce:

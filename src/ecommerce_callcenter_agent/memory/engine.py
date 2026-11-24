@@ -9,8 +9,8 @@ from ecommerce_callcenter_agent.memory.admission import AdmissionGuard, SessionS
 from ecommerce_callcenter_agent.memory.clock import BusinessClock
 from ecommerce_callcenter_agent.memory.episode import AppendResult, EpisodeService
 from ecommerce_callcenter_agent.memory.models import (
-    AdmissionDecision, AdmissionResult, CommitStatus, Episode, EventKind, MemoryCandidate,
-    QuoteHistory, WriteOp, WriteReceipt,
+    AdmissionDecision, AdmissionResult, CommerceReference, CommitStatus, Episode, EventKind,
+    MemoryCandidate, QuoteHistory, ToolOutcome, WriteOp, WriteReceipt,
 )
 from ecommerce_callcenter_agent.memory.profile import ProfileDecision, ProfileService
 from ecommerce_callcenter_agent.memory.sources import TurnSource
@@ -175,6 +175,9 @@ class WriteEngine:
             elif candidate.target == "quote":
                 outcomes.append(self._write_quote(candidate, admitted, episode, source,
                                                   operation_id))
+            elif candidate.target == "commerce_ref":
+                outcomes.append(self._write_commerce_ref(candidate, admitted, episode, source,
+                                                         operation_id))
             else:
                 outcomes.append(CandidateOutcome(
                     candidate.candidate_id,
@@ -259,6 +262,41 @@ class WriteEngine:
         receipt = self._store.apply(WriteCommand(
             operation_id=operation_id, op=WriteOp.CREATE,
             customer_ref=admitted.customer_ref, quote=quote,
+            evidence=self._evidence_for(candidate, source),
+            btc_call_ref=source.btc_call_ref))
+        return CandidateOutcome(candidate.candidate_id, admitted, None, receipt)
+
+    def _write_commerce_ref(self, candidate: MemoryCandidate, admitted: AdmissionResult,
+                            episode: Episode | None, source: TurnSource,
+                            operation_id: str) -> CandidateOutcome:
+        """Remember that an order was placed or a callback booked: a pointer, not a copy.
+
+        The next call's brief lists the customer's orders from these pointers. Without them an
+        order placed by the agent was forgotten when the call ended, and a customer calling back
+        about it had nothing on record to be looked up or to be told about.
+        """
+        if episode is None:
+            return CandidateOutcome(candidate.candidate_id, admitted.model_copy(
+                update={"reason_code": "no_open_episode"}))
+        payload = candidate.payload
+        try:
+            ref = CommerceReference(
+                ref_id=f"ref-{payload['ref_kind']}-{payload['external_id']}",
+                customer_ref=admitted.customer_ref,
+                ref_kind=payload["ref_kind"],
+                external_id=payload["external_id"],
+                result_state=ToolOutcome.COMMITTED,
+                lifecycle_state=payload.get("status"),
+                variant_sku=payload.get("variant_sku"),
+                source_episode_id=episode.episode_id,
+                provenance=candidate.provenance,
+                observed_at=source.call_date)
+        except (KeyError, ValueError) as error:
+            return CandidateOutcome(candidate.candidate_id, admitted.model_copy(
+                update={"reason_code": f"commerce_ref_rejected:{type(error).__name__}"}))
+        receipt = self._store.apply(WriteCommand(
+            operation_id=operation_id, op=WriteOp.CREATE,
+            customer_ref=admitted.customer_ref, commerce_ref=ref,
             evidence=self._evidence_for(candidate, source),
             btc_call_ref=source.btc_call_ref))
         return CandidateOutcome(candidate.candidate_id, admitted, None, receipt)

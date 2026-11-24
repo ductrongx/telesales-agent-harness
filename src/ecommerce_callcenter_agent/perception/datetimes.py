@@ -41,6 +41,13 @@ _NEXT_WEEK_FIRST = re.compile(
     re.I)
 _RELATIVE_DAY = re.compile(
     r"(?<!\w)(?P<phrase>ngày\s+mai|ngày\s+kia|ngày\s+mốt|hôm\s+nay|(?:sáng|trưa|chiều|tối)\s+nay|mai)(?!\w)", re.I)
+_COUNT = r"(?:\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|mười)"
+#: A day counted from today: "sau hai ngày", "3 hôm nữa", "một tuần nữa". A range ("1-2 ngày
+#: nữa") or a span ("trong 2 ngày") names no single day.
+_DAYS_FROM_NOW = re.compile(
+    r"(?<!\w)(?:(?P<after>sau)\s+(?P<n1>" + _COUNT + r")\s+(?P<u1>ngày|hôm|tuần)"
+    r"|(?P<n2>" + _COUNT + r")\s+(?P<u2>ngày|hôm|tuần)\s+(?:nữa|tới))(?!\w)", re.I)
+_SPAN_BEFORE = re.compile(r"(?:trong|mất|chờ|tới|đến|-|–)\s*$", re.I)
 _PERIOD = re.compile(r"(?<!\w)(sáng|trưa|chiều|tối)(?!\w)", re.I)
 _ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 _HHMM = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
@@ -111,6 +118,15 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
             continue  # "chị Mai" is a name
         days = 0 if "nay" in phrase else 2 if ("kia" in phrase or "mốt" in phrase) else 1
         found.add(today + timedelta(days=days))
+    for match in _DAYS_FROM_NOW.finditer(text):
+        if not match["after"] and _SPAN_BEFORE.search(text[:match.start()]):
+            ambiguous = True  # "1-2 ngày nữa": a window of days, not one day
+            continue
+        count = parse_spoken_number(match["n1"] or match["n2"])
+        if not count:
+            continue
+        unit = (match["u1"] or match["u2"]).lower()
+        found.add(today + timedelta(days=count * (7 if unit == "tuần" else 1)))
     named_next_week = set()
     for match in _NEXT_WEEK_FIRST.finditer(text):
         weekday = _weekday_of(match["name"], match["sunday"])
@@ -218,3 +234,10 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
     if not (OPEN_HOUR <= hour <= CLOSE_HOUR):
         return Ambiguous(candidates, "outside_callback_hours")
     return Slot(candidates[0])
+
+
+def names_a_moment(text: str) -> bool:
+    """Does the text name a day or a time of day ("chiều mai", "sau hai ngày", "lúc 3 giờ")?"""
+    words = _chat_forms(text or "")
+    days, _ = _dates(words, date(2026, 1, 1))
+    return bool(days) or bool(_times(words)) or bool(_PERIOD.search(words))

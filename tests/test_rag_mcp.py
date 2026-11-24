@@ -114,7 +114,7 @@ class PolicyMCPTests(unittest.IsolatedAsyncioTestCase):
 
         rag = RagClient()
         model = Model(call("policy_search", {"query": "Điều kiện đổi trả"}),
-                      "Tôi chưa tìm thấy điều kiện phù hợp.")
+                      "Dạ hiện em chưa có thông tin về điều kiện đổi trả ạ.")
         runtime = AgentRuntime(model, rag_client=rag,
                                policy_search=lambda *a, **k: SearchResult("no_result"),
                                turn_timeout=30)

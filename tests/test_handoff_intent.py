@@ -32,6 +32,11 @@ ASKS_FOR_A_PERSON = [
     "Anh muốn trao đổi trực tiếp với người có thẩm quyền",
     "Để nhân viên gọi lại cho chị nhé",
     "Bạn là người hay máy vậy, cho mình gặp người thật",
+    # A request under a condition is still a request: the negation belongs to the condition.
+    "Nếu chưa có kết quả thì chuyển chị cho người phụ trách giúp chị",
+    "Nếu em không trả lời được thì cho anh gặp quản lý",
+    "Em chuyển anh qua bộ phận phụ trách kiểm tra giúp nha",
+    "Cho chị gặp bộ phận chuyên môn",
 ]
 
 DOES_NOT_ASK = [
@@ -46,6 +51,7 @@ DOES_NOT_ASK = [
     # Asking a person to check a figure is a question for the shop (PB-05), not a request to be put through.
     "Nhờ nhân viên kiểm tra giúp anh tổng giá đã gồm VAT chưa",
     "Em nhờ bên kỹ thuật xem giúp chị thông số này nhé",
+    "Bộ phận phụ trách đã gọi cho chị rồi",
 ]
 
 HEALTH = [
@@ -92,6 +98,16 @@ class HealthTests(unittest.TestCase):
             for typed in variants(text):
                 with self.subTest(typed=typed):
                     self.assertIsNone(reading(typed).health)
+
+    def test_a_substance_is_a_child_safety_question_only_with_a_child(self):
+        # What a filter removes or a pan contains is a specification (PB-05): possible, not clear.
+        for text in ("Máy lọc này có loại bỏ được vi nhựa không em",
+                     "Đã có giấy chứng nhận lọc kim loại nặng của máy chưa em",
+                     "Chảo này có chất độc hại gì không"):
+            with self.subTest(text=text):
+                self.assertEqual(reading(text).health, "weak")
+        self.assertEqual(reading("Cốc này có BPA không, cho bé 2 tuổi uống").health, "strong")
+        self.assertEqual(read_handoff("Cái này có BPA không em", child_goods_in_context=True).health, "strong")
 
     def test_a_safety_word_needs_a_child_or_a_child_product(self):
         self.assertIsNone(reading("Hệ thống an toàn điện của máy thế nào").health)

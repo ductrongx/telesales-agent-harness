@@ -217,6 +217,19 @@ class WordingTests(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertGreaterEqual(say(form, offer)["acts_now"], intent.YES)
 
+    def test_confirming_who_is_speaking_is_not_a_go_ahead(self):
+        offer = "Dạ em xác nhận lại đơn: 1 áo size L, giao về quận 3. Anh đồng ý để em tạo đơn nhé?"
+        for text in ("Đúng rồi em, anh Tú đây.", "Vâng, chị Hoa đây em", "Dạ đúng, tôi là Minh"):
+            for form in typed(text):
+                with self.subTest(form=form):
+                    self.assertLess(say(form, offer)["acts_now"], intent.YES)
+
+    def test_a_callback_asked_for_with_a_check_is_agreed(self):
+        for text in ("Em gọi lại cho chị chiều mai được không?",
+                     "Sau hai ngày em gọi lại báo anh kết quả được không em?"):
+            with self.subTest(text=text):
+                self.assertGreaterEqual(say(text)["callback_agreed"], intent.YES)
+
     def test_deferral_names_who_is_asked(self):
         self.check(DEFERS_TO_FAMILY, lambda r: self.assertEqual(r["deferral"], "hoi_nguoi_nha"))
         self.check(DEFERS_TO_THINK, lambda r: self.assertEqual(r["deferral"], "can_nhac"))

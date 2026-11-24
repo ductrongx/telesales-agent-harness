@@ -63,7 +63,7 @@ class StreamingModel:
         return ModelResponse(choices=[{"message": {"role": "assistant", "content": text}}])
 
 
-def request(turn="t1", message="Máy lọc không khí này giá bao nhiêu em?"):
+def request(turn="t1", message="Máy lọc không khí này chạy có êm không em?"):
     return AgentRequest(session_id="stream", turn_id=turn, message=message,
                         channel="hotline", call_date="2026-10-15", identifiers={})
 

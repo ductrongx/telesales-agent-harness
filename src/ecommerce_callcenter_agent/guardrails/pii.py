@@ -24,6 +24,12 @@ LABEL = re.compile(
     r"số định danh cá nhân|cccd|căn cước|"
     r"tôi tên(?: là)?|tên tôi(?: là)?)\s*[:：]?\s*(?P<value>[^\n;!?]+)"
 )
+#: Where a labelled value ends: its sentence ("... Hồ Chí Minh nhé. Với địa chỉ này, ..."), not
+#: an abbreviation inside it ("Q. 3", "TP. HCM", "P.5"); a name also ends at a comma.
+_SENTENCE_END = re.compile(r"(?<![\s.,][^\W\d_])(?<![\s.,][^\W\d_]{2})\.(?=\s|$)")
+_NAME_END = re.compile(r"[,.]")
+#: Speech closing the sentence, not part of the address or name: "... Hồ Chí Minh nhé".
+_CLOSING_PARTICLE = re.compile(r"\s+(?:nhé|nhá|nha|nhe|ạ|em ơi|em nhé|em nha|giúp (?:anh|chị|em|mình))\s*$", re.I)
 SENSITIVE_LABEL = re.compile(
     r"(?i)(?:số tài khoản|stk|tài khoản|số định danh cá nhân|cccd|căn cước)"
 )
@@ -116,6 +122,18 @@ class PIIVault:
                     kind = "NAME"
                 else:
                     kind = "PRIVATE"
+                # The value is what the label names, not the rest of the message: it ends with
+                # its sentence (a name already at a comma), and the closing particle is speech.
+                end = (_NAME_END if kind == "NAME" else _SENTENCE_END).search(value)
+                tail = value[end.start():] if end else ""
+                value = value[:end.start()] if end else value
+                particle = _CLOSING_PARTICLE.search(value)
+                if particle and particle.start() > 0:
+                    tail, value = value[particle.start():] + tail, value[:particle.start()]
+                kept = value.rstrip(" ,")
+                tail, value = value[len(kept):] + tail, kept
+                if not value:
+                    return match.group()
                 if TOKEN.search(value):
                     pieces, start = [], 0
                     for nested in TOKEN.finditer(value):
@@ -125,8 +143,8 @@ class PIIVault:
                         start = nested.end()
                     if start < len(value):
                         pieces.append(self.token(value[start:], kind))
-                    return label + ": " + "".join(pieces)
-                return label + ": " + self.token(value, kind)
+                    return label + ": " + "".join(pieces) + tail
+                return label + ": " + self.token(value, kind) + tail
             return LABEL.sub(labeled, segment)
 
         parts, start = [], 0

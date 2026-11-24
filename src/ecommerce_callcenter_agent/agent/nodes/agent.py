@@ -28,6 +28,7 @@ from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
 from ecommerce_callcenter_agent.agent.verifier import bound_reply, retry_feedback, unsupported_claims
 from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
+from ecommerce_callcenter_agent.agent.questions import asked_parts, completion_feedback, unanswered
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
 from ecommerce_callcenter_agent.agent.checkout import tool_events
 from ecommerce_callcenter_agent.agent.streaming import (
@@ -72,6 +73,37 @@ def _heard_update(state: AgentState, context: LLMContext, heard: str, rest: str 
     update = final_update(state, context, _join(heard, checked), reason)
     update["messages"][0].additional_kwargs.update(streamed=True)
     return update
+
+def _unanswered_parts(state: AgentState, context: LLMContext, reply: str) -> list[dict]:
+    """What the customer asked this turn that the reply leaves untouched (agent.questions)."""
+    if context.final_continuation:
+        return []
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    return unanswered(asked_parts(current_customer_message(state)), reply)
+
+
+async def _complete_reply(context: LLMContext, messages: list[dict], kwargs: dict, heard: str,
+                          missing: list[dict]) -> str | None:
+    """One more pass that answers only what was left out, after what the customer already heard."""
+    from ecommerce_callcenter_agent.agent.streaming import HEARD_NOTE
+
+    plain = {key: value for key, value in kwargs.items() if key not in {"tools", "tool_choice"}}
+    try:
+        response = await context.client.acompletion(
+            model=context.model,
+            messages=[*messages, {"role": "assistant", "content": heard},
+                      {"role": "system", "content": completion_feedback(missing) + " "
+                       + HEARD_NOTE.format(heard=heard)}],
+            **plain)
+    except Exception:  # noqa: BLE001 - the reply already sent stands on its own
+        LOGGER.warning("completing an unanswered part failed", exc_info=True)
+        return None
+    if not isinstance(response, ModelResponse):
+        return None
+    content = response.choices[0].message.content
+    return content if isinstance(content, str) and content.strip() else None
+
 
 MARKUP_RETRY_PROMPT = (
     "Bản nháp viết lời gọi công cụ thành chữ (thẻ <...>). Nếu cần tra thêm thì gọi công cụ "
@@ -300,7 +332,13 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     sent_now = delivered.text if delivered is not None else ""
     heard = _join(earlier, sent_now)
     if delivered is not None and delivered.held is None and not message.tool_calls:
-        # Every sentence was checked before it was sent, so there is nothing left to rewrite.
+        # Every sentence was checked before it was sent, so there is nothing left to rewrite --
+        # unless a part of what the customer asked went unanswered: then the reply goes on.
+        missing = _unanswered_parts(state, context, heard)
+        if missing:
+            rest = await _complete_reply(context, messages, kwargs, heard, missing)
+            if rest:
+                return _heard_update(state, context, heard, rest, reason)
         update = final_update(state, context, heard, reason)
         update["messages"][0].additional_kwargs.update(streamed=True)
         return update
@@ -334,6 +372,9 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         redundant = redundant_questions(draft, state)
         if redundant:
             notes.append(ask_retry_feedback(redundant))
+        missing = _unanswered_parts(state, context, _join(heard, draft))
+        if missing:
+            notes.append(completion_feedback(missing))
         from ecommerce_callcenter_agent.agent.persona import _INTERNAL, TOOL_MARKUP
 
         if TOOL_MARKUP.search(draft):

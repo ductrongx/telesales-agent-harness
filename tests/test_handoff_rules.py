@@ -6,6 +6,7 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT
 from ecommerce_callcenter_agent.agent.handoff_rules import FORBIDDEN_NOTE, handoff_verdict, turn_note
 
 
@@ -57,12 +58,23 @@ class RequiredTests(unittest.TestCase):
     def test_medical_and_child_safety_questions_PB06(self):
         for text in ("Bé nhà chị bị dị ứng thì dùng loại nào?",
                      "Ghế này đã qua crash test chưa em?",
-                     "Bình này có thôi nhiễm chất gì khi tiệt trùng không?",
                      "Mang giày này đi bộ có giảm đau gối không em?",
                      "Dùng máy hút thì bị đau, để mức nào cho an toàn?",
                      "Mẹ bầu dùng máy lọc này có ảnh hưởng gì không, mang thai thì sao?"):
             with self.subTest(text=text):
                 self.assertEqual(verdict(text), "required")
+
+
+    def test_a_substance_question_is_PB06_about_a_child_product(self):
+        # The child is in the product under discussion, not in the words.
+        text = "Bình này có thôi nhiễm chất gì khi tiệt trùng không?"
+        held = state(text)
+        held["working_slots"] = {PRODUCT_SLOT: {"value": "SKU-MB-BOT"}}
+        self.assertEqual(handoff_verdict(held)["verdict"], "required")
+        # About a water filter it asks for a specification (PB-05): possible, never required.
+        filter_question = state("Máy có chứng nhận loại bỏ vi nhựa không em?")
+        filter_question["working_slots"] = {PRODUCT_SLOT: {"value": "SKU-WF-RO9"}}
+        self.assertEqual(handoff_verdict(filter_question)["verdict"], "allowed")
 
 
 class RepeatUnresolvedTests(unittest.TestCase):
