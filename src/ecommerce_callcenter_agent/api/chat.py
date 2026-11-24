@@ -169,15 +169,25 @@ async def accept_handoff(handoff_id: OpaqueId, body: StaffInput, request: Reques
     return await _invoke(_service(request).accept_handoff, handoff_id, staff_id=body.staff_id)
 
 
+def event_cursor(after_id: int | None, last_event_id: str | None) -> int:
+    """Where an event feed resumes: after the later of ``after_id`` and ``Last-Event-ID``.
+
+    A browser that reconnects by itself repeats the URL it first opened (with its old
+    ``after_id``) and adds the id of the last event it received, so the later one is right.
+    """
+    seen = int(last_event_id or "0")
+    if seen < 0:
+        raise ValueError("negative event id")
+    return max(after_id or 0, seen)
+
+
 @router.get("/conversations/{conversation_id}/events")
 async def events(conversation_id: OpaqueId, request: Request,
                  last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
                  after_id: int | None = Query(default=None, ge=0)):
     service = _service(request)
     try:
-        cursor = after_id if after_id is not None else int(last_event_id or "0")
-        if cursor < 0:
-            raise ValueError
+        cursor = event_cursor(after_id, last_event_id)
         await service.list_events(conversation_id, after_id=cursor, limit=100)
     except ValueError:
         raise ApiError(422, "validation_error", "Yêu cầu không hợp lệ.") from None

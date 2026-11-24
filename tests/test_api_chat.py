@@ -17,6 +17,22 @@ from ecommerce_callcenter_agent.chat.store import ChatStore
 from tests.test_harness import BlockingClient, ScriptedClient
 
 
+class EventCursorTests(unittest.TestCase):
+    def test_the_feed_resumes_after_the_later_of_the_two_markers(self):
+        from ecommerce_callcenter_agent.api.chat import event_cursor
+
+        self.assertEqual(event_cursor(None, None), 0)
+        self.assertEqual(event_cursor(12, None), 12)
+        self.assertEqual(event_cursor(None, "30"), 30)
+        # The browser repeats the URL it first opened and adds what it last received.
+        self.assertEqual(event_cursor(12, "30"), 30)
+        self.assertEqual(event_cursor(40, "30"), 40)
+        with self.assertRaises(ValueError):
+            event_cursor(None, "abc")
+        with self.assertRaises(ValueError):
+            event_cursor(None, "-1")
+
+
 class ApiChatTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()

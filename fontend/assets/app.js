@@ -205,6 +205,8 @@ const audio={file:null,running:false,error:null,result:null,tab:'transcript',cha
 const cx={convId:null,data:null,messages:[],draft:'',pending:null,loading:false,error:null,starting:false,
   channel:'hotline',identifier:'',callDate:todayISO()};
 let stream=null,poll=null,cxRouteKey=null;
+let streamGen=0,streamCursor=0,streamDropped=false,reconnectTimer=null,refresh=null;
+const STREAM_BACKOFF=[1000,2000,4000,8000,15000,30000];
 const SSE_EVENTS=['message.created','message.processed','conversation.closed','conversation.recovery_required',
   'handoff.queued','handoff.accepted','handoff.unknown','handoff.failed','handoff.submitting'];
 /* Câu trả lời đang được stream (chat/service.py phát `message_delta` {message_id: tin của khách,
@@ -225,30 +227,79 @@ function draftRow(convId,messages,space){
   if(liveDraft.convId!==convId||!liveDraft.text||draftAnswered(messages))return '';
   return msgRow({sender_type:'agent',content:liveDraft.text,created_at:new Date().toISOString(),streaming:true},space);
 }
-function stopStream(){if(stream){try{stream.close()}catch{}stream=null}if(poll){clearInterval(poll);poll=null}draftClear()}
+/* Gộp các lần tải lại: nhiều sự kiện đến sát nhau (SSE phát lại cả lịch sử khi mở phiên, hoặc một
+   lượt phát 3 sự kiện) chỉ tải một lần; sự kiện đến khi đang tải thì tải thêm đúng một lần nữa. */
+function coalesce(fn,gap){
+  let running=false,again=false,timer=null;
+  const run=async()=>{
+    if(running){again=true;return}
+    running=true;
+    try{await fn()}catch{}
+    running=false;
+    if(again){again=false;run()}
+  };
+  const poke=()=>{if(timer)return;timer=setTimeout(()=>{timer=null;run()},gap)};
+  poke.cancel=()=>{if(timer){clearTimeout(timer);timer=null}again=false};
+  return poke;
+}
+function stopStream(){
+  streamGen++;streamCursor=0;streamDropped=false;
+  if(stream){try{stream.close()}catch{}stream=null}
+  if(poll){clearInterval(poll);poll=null}
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
+  if(refresh){refresh.cancel();refresh=null}
+  draftClear();
+}
 function startStream(id,onChange,messages){
   stopStream();
   if(demoMode)return;
   const base=apiBaseUrl();
-  if(window.EventSource&&/^https?:\/\//i.test(base)){
-    try{
-      stream=new EventSource(base+'/conversations/'+encodeURIComponent(id)+'/events');
-      const parse=e=>{try{return JSON.parse(e&&e.data||'null')}catch{return null}};
-      const h=e=>{
-        const data=parse(e);
-        /* Lượt kết thúc (kể cả lỗi, không có tin agent): bỏ bản nháp của lượt đó. */
-        if(e&&e.type==='message.processed'&&data&&data.message_id===liveDraft.replyTo)draftClear();
-        onChange();
-      };
-      /* Tên sự kiện lấy từ chat/store.py:_event_add — không đoán theo quy ước. */
-      SSE_EVENTS.forEach(t=>stream.addEventListener(t,h));
-      stream.addEventListener('message_delta',e=>{if(messages&&draftAdd(id,messages(),parse(e)))render()});
-      stream.onmessage=()=>onChange();
-      stream.onerror=()=>{if(stream){try{stream.close()}catch{}stream=null}if(!poll)poll=setInterval(onChange,4000)};
-      return;
-    }catch{}
-  }
-  poll=setInterval(onChange,4000);
+  const gen=streamGen;
+  refresh=coalesce(onChange,80);
+  if(window.EventSource&&/^https?:\/\//i.test(base)){connectStream(id,base,messages,gen,0);return}
+  poll=setInterval(refresh,4000);
+}
+function connectStream(id,base,messages,gen,attempt){
+  if(gen!==streamGen)return;
+  try{
+    /* Lần đầu mở từ đầu (để thấy lượt đang trả lời dở); nối lại thì từ sự kiện đã nhận, không phát lại lịch sử. */
+    const es=new EventSource(base+'/conversations/'+encodeURIComponent(id)+'/events'+(streamCursor?'?after_id='+streamCursor:''));
+    stream=es;
+    const parse=e=>{try{return JSON.parse(e&&e.data||'null')}catch{return null}};
+    const seen=e=>{const n=parseInt(e&&e.lastEventId,10);if(n>streamCursor)streamCursor=n};
+    const h=e=>{
+      seen(e);
+      const data=parse(e);
+      /* Lượt kết thúc (kể cả lỗi, không có tin agent): bỏ bản nháp của lượt đó. */
+      if(e&&e.type==='message.processed'&&data&&data.message_id===liveDraft.replyTo)draftClear();
+      refresh&&refresh();
+    };
+    /* Tên sự kiện lấy từ chat/store.py:_event_add — không đoán theo quy ước. */
+    SSE_EVENTS.forEach(t=>es.addEventListener(t,h));
+    es.addEventListener('message_delta',e=>{seen(e);if(messages&&draftAdd(id,messages(),parse(e)))render()});
+    es.onmessage=()=>refresh&&refresh();
+    es.onopen=()=>{
+      attempt=0;
+      if(poll){clearInterval(poll);poll=null}
+      /* Vừa nối lại sau khi rớt: lấy phần đã lỡ trong lúc mất kết nối. */
+      if(streamDropped){streamDropped=false;refresh&&refresh()}
+    };
+    es.onerror=()=>{
+      streamDropped=true;
+      /* Trong lúc mất kết nối, hỏi định kỳ để không lỡ tin; onopen sẽ tắt vòng này. */
+      if(!poll&&refresh)poll=setInterval(refresh,4000);
+      /* Trình duyệt tự nối lại khi đang CONNECTING; chỉ khi nó bỏ cuộc (CLOSED, vd. lỗi HTTP) mới tự mở lại với độ trễ tăng dần. */
+      if(es.readyState===2){
+        try{es.close()}catch{}
+        if(stream===es)stream=null;
+        const wait=STREAM_BACKOFF[Math.min(attempt,STREAM_BACKOFF.length-1)];
+        if(reconnectTimer)clearTimeout(reconnectTimer);
+        reconnectTimer=setTimeout(()=>{reconnectTimer=null;connectStream(id,base,messages,gen,attempt+1)},wait);
+      }
+    };
+    return;
+  }catch{}
+  if(!poll&&refresh)poll=setInterval(refresh,4000);
 }
 async function fetchMessages(id,after){
   /* Lặp theo cursor như apps/contact_center/state.py: lỗi giữa chừng vẫn giữ phần đã tải. */
