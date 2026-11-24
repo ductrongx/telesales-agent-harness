@@ -84,7 +84,7 @@ class ResolvedCRM:
 class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
     async def test_policy_results_replace_old_turn_and_no_result_is_success(self):
         search = SearchFixture(SearchResult("ok", [hit()]), SearchResult("no_result"))
-        runtime = AgentRuntime(Model("Lượt một.", "Lượt hai."), policy_search=search)
+        runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ em gửi chị chính sách bảo hành ạ."), policy_search=search)
         await runtime.run(request("Điều kiện đổi trả là gì?", "one"))
         await runtime.run(request("Chính sách bảo hành thế nào?", "two"))
         state = await runtime.session_state("rag-node")
@@ -97,7 +97,7 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_policy_error_clears_stale_items_and_does_not_auto_loop(self):
         search = SearchFixture(SearchResult("ok", [hit()]), RuntimeError("index read failed"))
-        runtime = AgentRuntime(Model("Lượt một.", "Chưa xác minh được."), policy_search=search)
+        runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ hiện em chưa có thông tin về bảo hành ạ."), policy_search=search)
         await runtime.run(request("Điều kiện đổi trả?", "one"))
         await runtime.run(request("Điều kiện bảo hành?", "two"))
         state = await runtime.session_state("rag-node")
@@ -111,7 +111,7 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_follow_up_uses_only_two_prior_user_turns(self):
         search = SearchFixture(SearchResult("no_result"), SearchResult("no_result"))
-        runtime = AgentRuntime(Model("Lượt một.", "Lượt hai."), policy_search=search)
+        runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ em gửi chị chính sách bảo hành ạ."), policy_search=search)
         await runtime.run(request("Đơn đặt ngày 01/08/2026, tôi muốn hỏi đổi trả.", "one"))
         await runtime.run(request("Vậy đổi được không?", "two"))
         self.assertIn("Đơn đặt ngày 01/08/2026", search.calls[1]["query"])
@@ -123,7 +123,7 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
     async def test_memory_fixture_is_scoped_and_profile_refreshes_per_turn(self):
         search = SearchFixture(SearchResult("no_result"), SearchResult("no_result"))
         memory = FixtureMemory()
-        runtime = AgentRuntime(Model("Lượt một.", "Lượt hai."), crm_client=ResolvedCRM(),
+        runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ em gửi chị chính sách bảo hành ạ."), crm_client=ResolvedCRM(),
                                memory=memory, policy_search=search)
         first = request("Tôi muốn hỏi chính sách đổi trả.", "one").model_copy(
             update={"identifiers": {"phone": "0901234567"}})
@@ -143,7 +143,7 @@ class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
     async def test_customer_change_reloads_only_new_scope(self):
         search = SearchFixture(SearchResult("no_result"), SearchResult("no_result"))
         memory = FixtureMemory()
-        runtime = AgentRuntime(Model("Lượt một.", "Lượt hai."), crm_client=ResolvedCRM(),
+        runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ em gửi chị chính sách bảo hành ạ."), crm_client=ResolvedCRM(),
                                memory=memory, policy_search=search)
         first = request("Thông tin sản phẩm tôi đã xem?", "one").model_copy(
             update={"identifiers": {"phone": "0901234567"}})

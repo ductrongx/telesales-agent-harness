@@ -163,6 +163,33 @@ def _words(folded: str) -> str:
     return re.sub(r"\s+", " ", _clean(folded)).strip()
 
 
+#: "Đúng rồi, anh Tú đây": the yes confirms who is speaking, not an offer made before it.
+_SELF_ID = _f(r"\b(?:anh|chi|em|toi|minh|co|chu|bac|ba|ong) \w+ (?:day|nay)\b|\b(?:toi|minh|em|anh|chi) (?:la|ten la)\b")
+#: Next to a callback, these make a question a request ("chị xin hẹn ... được không em?").
+_CALLBACK_REQUEST = _f(r"\b(?:xin|nho|giup|nhe|nha|muon|can|hen)\b")
+
+
+def _asks_for_callback(text: str) -> bool:
+    """A callback asked for or agreed in some clause: stated, or asked with a request word in it.
+
+    "Chị xin hẹn ngày 26 lúc 10 giờ. Bên em gọi được khung đó không?" asks for the callback and checks
+    the slot; the check does not take the request back.
+    """
+    from ecommerce_callcenter_agent.perception.datetimes import names_a_moment
+
+    for said in re.findall(r"[^.!?;\n]+[.!?]*", text or ""):
+        clause = fold(said)
+        words = _words(clause)
+        if not _CALLBACK.search(words):
+            continue
+        asked = "?" in clause or bool(_QUESTION_WORD.search(words))
+        # A question that names when ("em gọi lại cho chị chiều mai được không?") asks for that
+        # call; one that names no moment ("gọi lại được không em?") asks whether the shop does.
+        if not asked or _CALLBACK_REQUEST.search(words) or names_a_moment(said):
+            return True
+    return False
+
+
 _OWN_REQUEST = _f(
     r"\b(?:kiem tra|xem|cho (?:\w+ )?(?:biet|xem)|bao (?:gia|lai)|hoi|tinh|gui|goi|tra cuu|ghi chu|cap nhat)\b")
 
@@ -180,7 +207,7 @@ def _short_yes(text: str) -> bool:
     # "Đúng rồi, em kiểm tra giúp anh tồn kho nhé": the yes answers one thing and the rest asks for
     # another, so it is that request that the customer made, not a go-ahead to the offer.
     rest = _words(fold(" ".join(clauses[1:])))
-    if _OWN_REQUEST.search(rest):
+    if _OWN_REQUEST.search(rest) or _SELF_ID.search(rest):
         return False
     return is_affirmation(clauses[0]) or (
         len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))
@@ -290,7 +317,7 @@ def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[s
     elif _PRICE_COMPLAINT_F.search(flat) or _PRICE_COMPLAINT_A.search(text):
         objection = "phan_doi_gia"
 
-    callback = bool(_CALLBACK.search(flat)) and not question and not revoked
+    callback = _asks_for_callback(text) and not revoked
     if not callback and "?" in (previous_agent or "") and _CALLBACK.search(fold(previous_agent or "")):
         callback = _short_yes(text)
 

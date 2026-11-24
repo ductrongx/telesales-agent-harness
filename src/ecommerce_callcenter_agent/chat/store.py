@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from ecommerce_callcenter_agent.guardrails.pii import mask_verbatim_identifiers
 from .errors import ChatError
 
 SUPPORTED_SCHEMA_VERSION = 2
@@ -267,6 +268,9 @@ class ChatStore:
         }
 
     def begin_message(self, conversation_id, *, client_message_id, content, sender_type, sender_id):
+        # What is kept is never an ID or account number word for word; the agent still gets the
+        # customer's own text (the caller holds it), and a retry compares like with like.
+        content = mask_verbatim_identifiers(content)
         with self._tx():
             conversation = self._conn.execute(
                 "SELECT * FROM conversations WHERE id=?", (conversation_id,)

@@ -22,12 +22,27 @@ LABEL = re.compile(
     r"phường|quận|huyện|tổ|khu|chung cư|tòa|lô)\b)|"
     r"(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|số tài khoản|stk|tài khoản|"
     r"số định danh cá nhân|cccd|căn cước|"
-    r"tôi tên(?: là)?|tên tôi(?: là)?)\s*[:：]?\s*(?P<value>[^\n;!?]+)"
+    # A customer naming themselves: a pronoun before "tên" ("mình tên là Hoa"), "tên" then a
+    # pronoun that is followed by "là" or a colon ("tên của em là Hoa": without it the agent's
+    # "xin tên chị ạ" would match), or a full-name label ("họ và tên"). Never a question
+    # ("chị tên gì ạ?"), where the agent asks for the name and none follows.
+    r"(?<!\w)(?:(?:tôi|mình|em|anh|chị|cô|chú|bác) tên(?: là)?(?!\s*(?:là\s+)?(?:gì|gi|nào|sao)\b)"
+    r"|tên (?:của )?(?:tôi|mình|em|anh|chị|cô|chú|bác)"
+    r"(?: là\b(?!\s*(?:gì|gi|nào|sao)\b)|(?=\s*[:：]))"
+    r"|họ (?:và )?tên(?: là)?))\s*[:：]?\s*(?P<value>[^\n;!?]+)"
 )
+#: Where a labelled value ends: its sentence ("... Hồ Chí Minh nhé. Với địa chỉ này, ..."), not
+#: an abbreviation inside it ("Q. 3", "TP. HCM", "P.5"); a name also ends at a comma.
+_SENTENCE_END = re.compile(r"(?<![\s.,][^\W\d_])(?<![\s.,][^\W\d_]{2})\.(?=\s|$)")
+_NAME_END = re.compile(r"[,.]")
+#: Speech closing the sentence, not part of the address or name: "... Hồ Chí Minh nhé".
+_CLOSING_PARTICLE = re.compile(r"\s+(?:nhé|nhá|nha|nhe|ạ|em ơi|em nhé|em nha|giúp (?:anh|chị|em|mình))\s*$", re.I)
 SENSITIVE_LABEL = re.compile(
     r"(?i)(?:số tài khoản|stk|tài khoản|số định danh cá nhân|cccd|căn cước)"
 )
 STARRED_IDENTIFIER = re.compile(r"[*＊•●]+\d{0,4}")
+#: Token kinds the system acts on with their real value (tool calls, memory); ID and BANK never.
+_SYSTEM_KINDS = frozenset({"PHONE", "ADDR", "ADDRESS", "NAME", "PRIVATE", "EMAIL", "ZALO", "FB"})
 
 
 def _masked_identifier(value: str) -> str:
@@ -37,10 +52,8 @@ def _masked_identifier(value: str) -> str:
     return "*" * (len(digits) - 4) + digits[-4:]
 
 
-def mask_sensitive_identifiers(text: str) -> str:
-    """Mask obvious identifiers in customer-visible text without masking commerce values."""
-    text = PHONE.sub(lambda m: _masked_identifier(m.group()), text)
-    text = NATIONAL_ID.sub(lambda m: _masked_identifier(m.group()), text)
+def _mask_labelled_identifiers(text: str) -> str:
+    """"số tài khoản 1234 5678", "CCCD: 0791...": the number after its label, last 4 kept."""
     def sensitive(match: re.Match) -> str:
         value = match["value"]
         masked = value if STARRED_IDENTIFIER.fullmatch(value) else _masked_identifier(value)
@@ -51,6 +64,31 @@ def mask_sensitive_identifiers(text: str) -> str:
         r"(?P<value>[*＊•●]*\d(?:[\d .-]*\d)?)",
         sensitive, text,
     )
+
+
+def mask_sensitive_identifiers(text: str) -> str:
+    """Mask obvious identifiers in customer-visible text without masking commerce values."""
+    text = PHONE.sub(lambda m: _masked_identifier(m.group()), text)
+    text = NATIONAL_ID.sub(lambda m: _masked_identifier(m.group()), text)
+    return _mask_labelled_identifiers(text)
+
+
+#: A phone, or a run of 10-19 digits that is not one: an account (up to 19 digits) or ID
+#: number said bare.
+_PHONE_OR_LONG_NUMBER = re.compile(
+    r"(?P<phone>" + PHONE.pattern + r")|(?P<number>(?<![\d*＊•●])\d{10,19}(?!\d))")
+
+
+def mask_verbatim_identifiers(text: str) -> str:
+    """Mask only what must never be stored word for word: ID and bank account numbers.
+
+    The organisers allow a phone number and an address to be kept (the order needs them), so
+    these stay; an ID or account number keeps its last four digits ("********1234"), which is
+    enough to recognise it and is not the number the customer read out.
+    """
+    text = _mask_labelled_identifiers(text)
+    return _PHONE_OR_LONG_NUMBER.sub(
+        lambda m: m.group() if m["phone"] else _masked_identifier(m.group()), text)
 
 
 
@@ -116,6 +154,18 @@ class PIIVault:
                     kind = "NAME"
                 else:
                     kind = "PRIVATE"
+                # The value is what the label names, not the rest of the message: it ends with
+                # its sentence (a name already at a comma), and the closing particle is speech.
+                end = (_NAME_END if kind == "NAME" else _SENTENCE_END).search(value)
+                tail = value[end.start():] if end else ""
+                value = value[:end.start()] if end else value
+                particle = _CLOSING_PARTICLE.search(value)
+                if particle and particle.start() > 0:
+                    tail, value = value[particle.start():] + tail, value[:particle.start()]
+                kept = value.rstrip(" ,")
+                tail, value = value[len(kept):] + tail, kept
+                if not value:
+                    return match.group()
                 if TOKEN.search(value):
                     pieces, start = [], 0
                     for nested in TOKEN.finditer(value):
@@ -125,8 +175,8 @@ class PIIVault:
                         start = nested.end()
                     if start < len(value):
                         pieces.append(self.token(value[start:], kind))
-                    return label + ": " + "".join(pieces)
-                return label + ": " + self.token(value, kind)
+                    return label + ": " + "".join(pieces) + tail
+                return label + ": " + self.token(value, kind) + tail
             return LABEL.sub(labeled, segment)
 
         parts, start = [], 0
@@ -149,6 +199,20 @@ class PIIVault:
                 return _masked_identifier(value)
             return mask_sensitive_identifiers(TOKEN.sub("[thông tin đã ẩn]", value))
         return TOKEN.sub(render_token, redacted)
+
+    def restore(self, text: str, kinds: frozenset[str] = frozenset({"ADDR", "ADDRESS"})) -> str:
+        """``text`` with the tokens of the given kinds turned back into their values.
+
+        For trusted host code that needs a value (an address to keep in the customer's
+        profile); anything the vault did not issue stays a token.
+        """
+        def restore_token(match: re.Match) -> str:
+            token = match.group()
+            kind = token[2:].split("_", 1)[0]
+            value = self.resolve(token, kind) if kind in kinds else None
+            return token if value is None else value
+
+        return TOKEN.sub(restore_token, text)
 
     def render_audit(self, text: str) -> str:
         """Render a safe public/audit view without restoring personal data.
@@ -178,6 +242,39 @@ class PIIVault:
         if isinstance(value, list):
             return [self.render_audit_data(item) for item in value]
         return self.render_audit(value) if isinstance(value, str) else value
+
+    def render_system(self, text: str) -> str:
+        """The values the system really acted on, for the tool-call and memory channel.
+
+        A tool ran with the customer's real phone and address, so the exported record of that
+        call says so; the organisers read them there and do not score them as a leak. An ID or
+        bank account number is the exception everywhere: it keeps its last four digits only.
+        """
+        return self._restore_system(self.redact(text), 0)
+
+    def _restore_system(self, text: str, depth: int) -> str:
+        def render_token(match: re.Match) -> str:
+            token = match.group()
+            kind = token[2:].split("_", 1)[0]
+            value = self.resolve(token, kind)
+            if value is None:
+                return "[thông tin đã ẩn]"
+            if kind in {"ID", "BANK"}:
+                return _masked_identifier(value)
+            if kind in _SYSTEM_KINDS:
+                # A value built from other tokens (an address around a phone) restores too.
+                return self._restore_system(value, depth + 1) if depth < 3 else "[thông tin đã ẩn]"
+            return "****"
+
+        return TOKEN.sub(render_token, text)
+
+    def render_system_data(self, value):
+        """Apply :meth:`render_system` recursively to an exported JSON value."""
+        if isinstance(value, dict):
+            return {key: self.render_system_data(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.render_system_data(item) for item in value]
+        return self.render_system(value) if isinstance(value, str) else value
 
     def retain(self, tokens: set[str]) -> None:
         """Retain only current-input tokens, dropping aliases to all other values."""

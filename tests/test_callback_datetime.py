@@ -93,6 +93,22 @@ class SlotTests(unittest.TestCase):
         # "Mai" is the caller's name here, not tomorrow: the time stays on today.
         self.assertEqual(self.slot("chị Mai gọi lúc 3h chiều"), Slot(f"{day(0)}T15:00"))
 
+    def test_a_day_counted_from_today(self):
+        cases = {
+            "sau hai ngày anh gọi lại lúc 3 giờ chiều": f"{day(2)}T15:00",
+            "4 hôm nữa tầm 10 giờ sáng em gọi chị": f"{day(4)}T10:00",
+            "một tuần nữa 9h sáng gọi giúp anh": f"{day(7)}T09:00",
+            "3 ngày tới khoảng 4 giờ chiều": f"{day(3)}T16:00",
+        }
+        for text, at in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.slot(text), Slot(at))
+
+    def test_a_window_of_days_is_not_one_day(self):
+        for text in ("1-2 ngày nữa 3 giờ chiều gọi anh", "tầm 2 tới 3 ngày nữa lúc 4 giờ chiều"):
+            with self.subTest(text=text):
+                self.assertIsInstance(self.slot(text), Ambiguous)
+
     def test_outside_callback_hours(self):
         self.assertIsInstance(self.slot("mai 10h tối gọi anh"), Ambiguous)
 

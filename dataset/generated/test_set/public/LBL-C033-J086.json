@@ -27,7 +27,25 @@
           "session_id": "SEED-S033-1",
           "date": "2026-10-21",
           "channel": "zalo_oa",
-          "summary": "Phiên 1/3: Duy trì identity và context giữa chat và hotline"
+          "summary": "Khách tìm hiểu giá, phí giao và thời hạn ưu đãi của combo AirPure Y kèm 2 màng lọc, đồng thời hỏi khả năng tra cứu nội dung chat qua hotline. Khách lưu thông tin để đối chiếu sau, chưa chốt đơn.",
+          "outcome": "khac",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-BDL-AIR",
+              "as_of": "2026-10-21"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 6390000,
+              "as_of": "2026-10-21"
+            },
+            {
+              "field": "address",
+              "value": "35 Lê Hồng Phong, Nha Trang",
+              "as_of": "2026-10-21"
+            }
+          ]
         }
       ],
       "customer_goal": "Hỏi giá và phí giao AirPure X tại Nha Trang, xác minh quà tặng màng lọc nếu đặt ngày 23/10 và tìm ưu đãi thay thế; chưa muốn đặt hàng hoặc mua màng lọc riêng.",

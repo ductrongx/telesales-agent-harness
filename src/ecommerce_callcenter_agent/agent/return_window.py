@@ -136,3 +136,73 @@ def return_window(state: dict) -> dict | None:
     return {**answer, "created_on": created.isoformat(), "policy_version": policy, "window_days": window,
             "last_day_in_window": (received + timedelta(days=window)).isoformat(),
             "within_window": days <= window}
+
+
+# -- what the reply may say about it ----------------------------------------------------
+
+#: A sentence saying the exchange or return can still be made: "vẫn còn trong thời gian đổi",
+#: "vẫn đổi được", "còn hạn đổi trả", "đủ điều kiện đổi".
+_SAYS_WITHIN = re.compile(
+    r"(?:vẫn|còn)\s+(?:còn\s+)?(?:nằm\s+)?(?:trong\s+)?(?:thời\s+gian|thời\s+hạn|hạn)\s+(?:được\s+)?(?:đổi|trả|hoàn)"
+    r"|vẫn\s+(?:có\s+thể\s+|được\s+|kịp\s+)?(?:đổi|trả|hoàn)(?:\s+trả)?\s+(?:được|bình thường|size|sang|hàng|sản phẩm)"
+    r"|còn\s+hạn\s+(?:đổi|trả)|(?<!không )(?<!chưa )đủ\s+điều\s+kiện\s+(?:đổi|trả|hoàn)", re.I)
+#: A sentence saying it can no longer be made.
+_SAYS_PAST = re.compile(
+    r"quá\s+(?:thời\s+)?hạn|hết\s+(?:thời\s+)?hạn|quá\s+(?:\d+|bảy|mười bốn)\s+ngày"
+    r"|(?:không|chưa)\s+(?:đủ\s+điều\s+kiện|thể|được)\s+(?:để\s+)?(?:đổi|trả|hoàn)", re.I)
+#: The agent carrying out, or offering to carry out, the exchange itself.
+_DOES_EXCHANGE = re.compile(
+    r"(?:tiến hành|thực hiện|xử lý|làm|lên|tạo)\s+(?:việc\s+|yêu cầu\s+|đơn\s+|thủ tục\s+)?(?:đổi|trả|hoàn)"
+    r"|em\s+(?:sẽ\s+)?(?:đổi|hoàn)\s+[^.?!]{0,30}\bcho\s+(?:anh|chị|em|mình|cô|chú|bác)", re.I)
+#: A defect is its own rule, not the ordinary window.
+_DEFECT = re.compile(r"\b(?:lỗi|hỏng|hư|bảo hành)\b", re.I)
+
+
+def _statement(window: dict) -> str:
+    received = date.fromisoformat(window["received_on"]).strftime("%d/%m/%Y")
+    days = window["days_since_received"]
+    # The window's length is said only when the policy version is known; with the created date
+    # unknown the answer is the same under both versions, but neither length is "the" one.
+    limit = f" {window['window_days']} ngày" if window.get("policy_version") else ""
+    if window["within_window"]:
+        return (f"Dạ hàng nhận ngày {received}, đến hôm nay là {days} ngày, vẫn trong hạn đổi trả"
+                f"{limit} theo chính sách ạ.")
+    return (f"Dạ hàng nhận ngày {received}, đến hôm nay là {days} ngày, đã quá hạn đổi trả{limit} "
+            f"theo chính sách nên em chưa thể đổi được ạ.")
+
+
+def bind_return_window(text: str, state: dict) -> tuple[str, int]:
+    """Hold what the reply says about the exchange window to the window the host computed.
+
+    The host counts the days and picks the policy version (``return_window``); a sentence that
+    says the opposite is replaced by the computed statement, and outside the window the agent
+    does not offer to carry the exchange out. Returns the text and how many sentences changed.
+    """
+    from ecommerce_callcenter_agent.agent.turn_kind import sentences
+
+    if not text or not (_SAYS_WITHIN.search(text) or _SAYS_PAST.search(text)
+                        or _DOES_EXCHANGE.search(text)):
+        return text, 0
+    window = return_window(state)
+    if not window or window.get("within_window") is None or "window_days" not in window:
+        return text, 0
+    within = window["within_window"]
+    agrees = _SAYS_WITHIN if within else _SAYS_PAST
+    parts = sentences(text)
+    # The reply already says it right: what is left is only to drop what contradicts it.
+    stated = any(agrees.search(part) and not _DEFECT.search(part) for part in parts)
+    out, changed = [], 0
+    for sentence in parts:
+        if _DEFECT.search(sentence):
+            out.append(sentence)
+            continue
+        contradicts = bool(_SAYS_PAST.search(sentence)) if within else bool(_SAYS_WITHIN.search(sentence))
+        offers = not within and bool(_DOES_EXCHANGE.search(sentence))
+        if contradicts or offers:
+            changed += 1
+            if not stated:
+                out.append(_statement(window))
+                stated = True
+            continue
+        out.append(sentence)
+    return (" ".join(out), changed) if changed else (text, 0)

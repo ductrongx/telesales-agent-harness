@@ -305,7 +305,11 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
 _ADDRESS_CUE = re.compile(
     r"\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+|giúp\s+\w+\s+)?(?:về|tới|đến)\s+(?:địa chỉ\s+)?"
     r"|\bđịa chỉ(?:\s+giao(?:\s+hàng)?)?(?:\s+hiện tại)?(?:\s+của\s+\w+)?"
-    r"(?:\s+(?:vẫn là|hiện là|đang là|vẫn|là|mới là|mới))?\s*:?\s+", re.IGNORECASE)
+    r"(?:\s+(?:vẫn là|hiện là|đang là|vẫn|là|mới là|mới))?\s*:?\s+"
+    # "giao 66 Nguyễn Văn Linh": no "về", the address starts right after the verb. Only when
+    # a house number and a capitalised street name follow, so "giao 2 cái" is not one.
+    r"|\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+)?(?=\d+[A-Za-z]?(?:/\d+)*\s+(?!(?:cái|chiếc|đôi|bộ|máy|món|sản\s+phẩm)\b)(?-i:[A-ZĐÀ-Ỹ]))",
+    re.IGNORECASE)
 #: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ": a reference, not an address.
 _POINTER = re.compile(r"^(?:này|đó|kia|ấy|trên|cũ|trong hồ sơ|của\s+\w+|mình|chị|anh|em)\b",
                       re.IGNORECASE)

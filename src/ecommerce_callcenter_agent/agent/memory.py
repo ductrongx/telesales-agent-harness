@@ -198,10 +198,13 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             proposals.append(candidate)
             seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
     proposals.extend(quote_candidates(state, source))
+    proposals.extend(commerce_ref_candidates(state, source))
     proposals.extend(catalog_advice_candidates(state, source))
     proposals.extend(advised_candidates(state, source))
     if not any(candidate.canonical_key == "logistics.delivery_area" for candidate in proposals):
         proposals.extend(delivery_area_candidates(state, source))
+    if not any(candidate.canonical_key == "logistics.address" for candidate in proposals):
+        proposals.extend(address_candidates(state, source))
     for index, trace in enumerate(state.get("tool_calls") or []):
         candidate = _candidate_for_trace(trace, index, source, state["turn_id"])
         if candidate is None:
@@ -283,6 +286,48 @@ def _slug(scope: str) -> str:
 
 #: Promotion types the backend applies to every eligible order (pricing ``applied_promos``).
 _BLANKET_PERKS = frozenset({"freecod", "freeship"})
+
+
+def commerce_ref_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """A pointer for each order placed and callback booked this turn, so later calls know of them."""
+    found: dict[tuple[str, str], MemoryCandidate] = {}
+    rows = []
+    for outcome in (state.get("orchestration") or {}).get("tool_outcomes") or []:
+        payload = outcome.get("payload") or {}
+        trace = outcome.get("trace") or {}
+        rows.append((trace.get("name") or outcome.get("name"), trace.get("args") or {},
+                     payload.get("data") if payload.get("ok") else None, outcome.get("id")))
+    for index, trace in enumerate(state.get("tool_calls") or []):
+        rows.append((trace.get("name"), trace.get("args") or {}, trace.get("result"),
+                     f"{state['turn_id']}#{index}"))
+    for name, args, data, call_ref in rows:
+        if not isinstance(data, dict) or data.get("error"):
+            continue
+        name = str(name or "").replace(".", "_")
+        if name == "order_create" and data.get("order_id"):
+            lines = args.get("lines") if isinstance(args.get("lines"), list) else [args]
+            first = lines[0] if lines and isinstance(lines[0], dict) else {}
+            key = ("order", str(data["order_id"]))
+            payload = {"ref_kind": "order", "external_id": key[1],
+                       "status": str(data.get("status") or "created"),
+                       "variant_sku": first.get("sku") or None}
+        elif name == "schedule_callback" and data.get("callback_at"):
+            key = ("callback", f"callback-{data['callback_at']}")
+            payload = {"ref_kind": "callback", "external_id": key[1], "status": "scheduled"}
+        else:
+            continue
+        if key in found:
+            continue
+        found[key] = MemoryCandidate(
+            candidate_id=f"ref-{state['turn_id']}-{key[0]}-{key[1]}",
+            target="commerce_ref",
+            proposed_confirmation=ConfirmationStatus.STATED,
+            provenance=source.tool_result(tool_call_ref=str(call_ref or state["turn_id"]),
+                                          outcome=ToolOutcome.COMMITTED),
+            times=source.times(),
+            actor_kind="tool",
+            payload=payload)
+    return list(found.values())
 
 
 def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
@@ -416,6 +461,34 @@ def delivery_area_candidates(state: dict, source: TurnSource) -> list[MemoryCand
     return [MemoryCandidate(
         candidate_id=f"profile-{state['turn_id']}-logistics.delivery_area",
         target="profile_fact", canonical_key="logistics.delivery_area", value=area,
+        proposed_confirmation=ConfirmationStatus.STATED, provenance=source.speech(text[:200]),
+        times=source.times(), actor_kind="customer")]
+
+
+def address_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
+    """The delivery address the customer gave this turn, kept as said.
+
+    The words reach the graph with a labelled address already a vault token, so the host
+    restores it here (``_restore_private``, supplied for this call only and never stored)
+    before reading the address out of the sentence. Nothing is written when there is no
+    such restorer or the address cannot be read: a token is never a value to remember.
+    """
+    from langchain_core.messages import HumanMessage
+
+    from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+
+    restore = state.get("_restore_private")
+    text = current_customer_message(state)
+    if not text or not callable(restore):
+        return []
+    address = stated_delivery_address({"messages": [HumanMessage(content=restore(text))]})
+    if not address or TOKEN.search(address):
+        return []
+    return [MemoryCandidate(
+        candidate_id=f"profile-{state['turn_id']}-logistics.address",
+        target="profile_fact", canonical_key="logistics.address", value=address,
         proposed_confirmation=ConfirmationStatus.STATED, provenance=source.speech(text[:200]),
         times=source.times(), actor_kind="customer")]
 

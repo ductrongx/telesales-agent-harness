@@ -96,7 +96,8 @@ _PERSON = (
     r"(?:nhân viên(?: (?:tư vấn|hỗ trợ|thật|phụ trách|trực|cskh|chăm sóc khách hàng|bán hàng|kỹ thuật))?"
     r"|người (?:thật|phụ trách|trực tiếp|có thẩm quyền|có chuyên môn|hỗ trợ|tư vấn)"
     r"|quản lý|cấp trên|giám đốc|trưởng (?:ca|nhóm|bộ phận|phòng)|chủ shop|admin"
-    r"|bộ phận (?:chăm sóc khách hàng|kỹ thuật|bảo hành|khiếu nại|tư vấn|hỗ trợ|y tế|dược)"
+    r"|bộ phận (?:chăm sóc khách hàng|kỹ thuật|bảo hành|khiếu nại|tư vấn|hỗ trợ|y tế|dược|phụ trách|"
+    r"chuyên môn|chuyên trách|liên quan|cskh)"
     r"|(?:kỹ thuật|tư vấn|tổng đài|chuyên|giám sát) viên|chuyên gia|dược sĩ|bác sĩ|con người)")
 #: "người" by itself as the object of a request: "cho tôi nói chuyện với người".
 _PERSON_BARE = r"(?:với|cho gặp|gặp|nối (?:máy )?(?:cho|với)|chuyển (?:cho|sang|qua)) người(?! (?:nhà|bên|ta|ấy|kia|khác|đó|ở))"
@@ -115,9 +116,13 @@ _NOT_THAT_STAFF = re.compile(r"^\s*(?:giao hàng|vận chuyển|giao nhận|ship
 #: Questions about staff, not for staff: hours, names, pay.
 _ABOUT_STAFF = re.compile(r"\b(?:làm việc (?:đến|từ|mấy)|mấy giờ|giờ làm|ca làm|lương|tên (?:là|gì)|đồng phục)\b")
 
+#: A decline phrase a few words before the request, or a bare negation right before its verb. A
+#: negation inside a condition ("nếu chưa thì chuyển chị cho người phụ trách") is the condition's,
+#: not a refusal of the person.
 _DECLINE = re.compile(
-    r"(?:không (?:cần|muốn|phải|nhất thiết|có nhu cầu)|khỏi|đừng|chưa cần|thôi (?:không|khỏi)|"
-    r"chả cần|chẳng cần|không phải (?:là )?cần|(?:không|chẳng|chả|chưa|đừng))(?: \w+){0,3}$")
+    r"(?:(?:không (?:cần|muốn|phải|nhất thiết|có nhu cầu)|khỏi|đừng|chưa cần|thôi (?:không|khỏi)|"
+    r"chả cần|chẳng cần|không phải (?:là )?cần)(?: \w+){0,3}|(?:không|chẳng|chả|chưa|đừng)(?: \w+)?)$")
+_CONDITION_BEFORE = re.compile(r"\b(?:nếu|neu)\b(?:(?!\bthì\b|\bthi\b).)*\b(?:thì|thi)\b", re.IGNORECASE)
 
 _REACH_P = _Pattern(r"\b" + _REACH + r"(?: \w+){0,4}? " + _PERSON + r"\b")
 _WANT_P = _Pattern(r"\b" + _WANT + r"(?: (?:một|1|được|có|gặp|nói chuyện với|trao đổi với))* " + _PERSON + r"\b")
@@ -212,7 +217,9 @@ def _asks_person(text: str) -> tuple[str | None, str]:
             if not match:
                 continue
             before = (clause[:match.start()] if match.string is clause else folded[:match.start()])
-            if _DECLINE.search(before.rstrip()):
+            # Only the words after a condition's "thì" can decline the request that follows it.
+            tail = _CONDITION_BEFORE.split(before)[-1] if _CONDITION_BEFORE.search(before) else before
+            if _DECLINE.search(tail.rstrip()) and tail.strip():
                 continue
             if _NOT_THAT_STAFF.match(clause[match.end():]) or _NOT_THAT_STAFF.match(folded[match.end():]):
                 continue
@@ -226,17 +233,21 @@ def _asks_person(text: str) -> tuple[str | None, str]:
 def _health(text: str, *, child_goods_in_context: bool = False) -> tuple[str | None, str]:
     clean = normalise(text)
     folded = fold(clean)
-    for pattern in (_HEALTH, _PAIN, _SUBSTANCE):
+    for pattern in (_HEALTH, _PAIN, _MEDICINE):
         match = pattern.search(clean, folded)
         if match:
             return "strong", match.group(0)
-    match = _MEDICINE.search(clean, folded)
-    if match:
-        return "strong", match.group(0)
+    child = bool(_CHILD.search(clean, folded)) or child_goods_in_context
+    # A substance ("vi nhựa", "BPA") is a child-safety question when a child or a child's
+    # product is in it (PB-06). Otherwise it asks what a product removes or contains: a
+    # specification the documents may or may not hold (PB-05) -- possible, not clear.
+    substance = _SUBSTANCE.search(clean, folded)
+    if substance:
+        return ("strong" if child else "weak"), substance.group(0)
     if _NOT_CHILD_SAFETY.search(clean) or _NOT_CHILD_SAFETY.search(folded):
         return None, ""
     safety = _SAFETY_WORD.search(clean, folded)
-    if safety and (_CHILD.search(clean, folded) or child_goods_in_context):
+    if safety and child:
         return "strong", safety.group(0)
     return None, ""
 

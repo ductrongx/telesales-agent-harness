@@ -24,6 +24,10 @@ PRONUNCIATION_VOCABULARY = ROOT / "configs/asr_product_patterns.json"
 REVIEW_LOG = "judge_reviews.jsonl"
 REVIEW_SUMMARY = "judge_summary.json"
 REFERENCE_FORMAT = 'asr/hypotheses.json = {"D01":{"text":"...","entities":{},"turns":[{"idx":1,"speaker":"A|C","start":0.0,"end":3.2,"text":"...","entities":{}}]}}'
+ENTITIES_RULE = ("Conversation-level entities are the UNION of every entity mentioned. A field mentioned more than once "
+                  "with DIFFERENT values is one LIST in order of mention, and its name is listed (sorted) in entities_multi. "
+                  "Entity Accuracy: matching any value in the list is correct; a hypothesis with turns[] is also scored strictly "
+                  "per turn (turns[].entities). Do not infer which product the customer chose from entities.")
 NORMALIZATION = ("Before WER/CER: lowercase, NFC, remove punctuation, and collapse whitespace. Ground truth writes numbers as spoken Vietnamese words; normalize ASR text to the same form before WER. Compare entities by exact match after ITN; multi-valued fields retain distinct values in first-mention order and are listed in entities_multi.")
 
 
@@ -120,7 +124,7 @@ def _document(dialogues, sessions) -> GroundTruthDocument:
     dates = {sessions[sid].call_date for sid in dialogues if sid in sessions}
     return GroundTruthDocument(
         description="Synthetic hotline conversation ASR ground truth.",
-        normalization_rule=NORMALIZATION, hypotheses_format=REFERENCE_FORMAT,
+        normalization_rule=NORMALIZATION, hypotheses_format=REFERENCE_FORMAT, entities_rule=ENTITIES_RULE,
         reference_date=next(iter(dates)) if len(dates) == 1 and set(dialogues) <= sessions.keys() else None,
         dialogues=list(dialogues.values()))
 

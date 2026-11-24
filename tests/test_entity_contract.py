@@ -10,7 +10,7 @@ import unittest
 GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "genaration"
 sys.path.insert(0, str(GEN_DIR))
 from entity_contract import ENTITY_TYPES, aggregate_entities, validate_entities
-from schemas import GroundTruthDialogue, Turn
+from schemas import GroundTruthDialogue, GroundTruthDocument, Turn
 
 
 class EntityContractTests(unittest.TestCase):
@@ -24,6 +24,7 @@ class EntityContractTests(unittest.TestCase):
                 btc_keys.update(turn.get("entities", {}))
                 validate_entities(turn.get("entities", {}))
             GroundTruthDialogue.model_validate(dialogue)
+        GroundTruthDocument.model_validate(document)
         self.assertEqual(set(ENTITY_TYPES), btc_keys)
 
     def test_speculative_entity_names_are_rejected(self):
@@ -83,7 +84,9 @@ class EntityContractTests(unittest.TestCase):
             "sku": ["SKU-AP-Y", "SKU-AP-X"], "price_vnd": [5200000, 4890000],
             "in_stock": [False, True], "blocker": "can hoi chong",
         })
-        self.assertEqual(multi, ["sku", "price_vnd", "in_stock"])
+        # Values keep their order of mention; the names of the multi-valued fields are sorted,
+        # as the organisers list them.
+        self.assertEqual(multi, ["in_stock", "price_vnd", "sku"])
 
     def test_aggregate_cannot_add_unspoken_values_or_reorder_mentions(self):
         document = json.loads((GEN_DIR.parent / "btc/asr/ground_truth.json").read_text(encoding="utf-8"))

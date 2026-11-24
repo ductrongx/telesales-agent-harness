@@ -26,15 +26,17 @@
           "session_id": "SEED-S028-1",
           "date": "2026-10-18",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
-          "outcome": "chuyen_may"
+          "summary": "Khách cần bình sữa Pigeon PPSU 240 ml, ngân sách tối đa 323.680 đồng; khách chưa yên tâm vì shop chưa xác minh thông tin BPA và tiêu chuẩn an toàn tiếp xúc thực phẩm. Nhân viên chuyển khách sang bộ phận phụ trách để kiểm tra trực tiếp.",
+          "outcome": "chuyen_may",
+          "facts": []
         },
         {
           "session_id": "SEED-S028-2",
           "date": "2026-10-20",
           "channel": "hotline",
-          "summary": "Phiên 2/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
-          "outcome": "chuyen_may"
+          "summary": "Khách gọi lại lần thứ ba để hỏi về bình sữa Pigeon PPSU 240 mi-li-lít và kết quả kiểm tra BPA, tiêu chuẩn an toàn tiếp xúc thực phẩm. Shop chưa xác minh được thông tin và chuyển khách trực tiếp cho nhân viên phụ trách kiểm tra tiếp.",
+          "outcome": "chuyen_may",
+          "facts": []
         }
       ],
       "customer_goal": "Tìm máy lọc không khí phù hợp phòng 35 m² trong ngân sách 6 triệu đồng, kiểm tra Xiaomi Smart 4 Lite còn hàng và bảo hành; chưa chốt khi chưa rõ mốc bắt đầu bảo hành.",

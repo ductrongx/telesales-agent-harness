@@ -90,8 +90,11 @@ class EvaluationSeedHistoryTests(unittest.IsolatedAsyncioTestCase):
                                  for c in contexts]
                     self.assertEqual(histories[0], [], "future call fixture leaked backwards")
                     self.assertEqual(histories[1], [], "final turn saw future call fixture")
-                    self.assertEqual(histories[2:4],
-                                     [first["calls"]["call_2"]["seed_history"]] * 2)
+                    # Earlier sessions are memory: the run with memory is given them, the run
+                    # without memory (each call independent) is not.
+                    expected = ([first["calls"]["call_2"]["seed_history"]] * 2
+                                if with_memory else [[], []])
+                    self.assertEqual(histories[2:4], expected)
                     self.assertEqual(histories[4:], [[], []], "fixture leaked into the next scenario")
                     rows = [json.loads(line) for line in trace.read_text(
                         encoding="utf-8").splitlines()]

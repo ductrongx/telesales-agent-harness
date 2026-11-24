@@ -25,22 +25,47 @@
           "session_id": "SEED-S084-1",
           "date": "2026-10-16",
           "channel": "hotline",
-          "summary": "Phiên 1/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi giá máy lọc không khí Xiaomi Smart bốn Pro nhưng hiện chưa thể mua do shop hết hàng. Nhân viên chuyển khách qua nhân viên khác để kiểm tra và ghi nhận yêu cầu báo khi hàng về.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-XM-4P",
+              "as_of": "2026-10-16"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 5490000,
+              "as_of": "2026-10-16"
+            }
+          ]
         },
         {
           "session_id": "SEED-S084-2",
           "date": "2026-10-18",
           "channel": "zalo_oa",
-          "summary": "Phiên 2/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tình trạng hàng Xiaomi Smart 4 Pro và cung cấp địa chỉ giao; nhân viên cho biết sản phẩm hết hàng, chưa hẹn giao và chuyển khách qua nhân viên khác để kiểm tra yêu cầu.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-XM-4P",
+              "as_of": "2026-10-18"
+            },
+            {
+              "field": "address",
+              "value": "44 Nguyễn Văn Cừ, Ninh Kiều, Cần Thơ",
+              "as_of": "2026-10-18"
+            }
+          ]
         },
         {
           "session_id": "SEED-S084-3",
           "date": "2026-10-20",
           "channel": "hotline",
-          "summary": "Phiên 3/3: xác minh Dung và không lẫn hồ sơ dùng chung số.",
-          "outcome": "hen_goi_lai"
+          "summary": "Khách hỏi Xiaomi Smart 4 Pro đã có hàng lại chưa và ghi nhận giá 5.490.000 đồng; khách muốn bàn thêm với người nhà nên hiện chưa chốt đặt máy.",
+          "outcome": "hen_goi_lai",
+          "facts": []
         }
       ],
       "customer_goal": "Tìm màng lọc Xiaomi Smart 4 tương thích với máy Xiaomi Smart 4 Pro, hỏi giá, tình trạng hàng, giao hàng và thanh toán để bàn với người nhà trước khi quyết định.",

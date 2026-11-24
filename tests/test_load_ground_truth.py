@@ -92,7 +92,7 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(dialogue.entities, {
                 "phone": "0901234567", "sku": ["SKU-A", "SKU-B"], "price_vnd": [5200000, 4800000],
             })
-            self.assertEqual(dialogue.entities_multi, ["sku", "price_vnd"])
+            self.assertEqual(dialogue.entities_multi, ["price_vnd", "sku"])
             self.assertEqual(dialogue.full_text, " ".join(turn["text"] for turn in SPOKEN))
             self.assertEqual(dialogue.turns[0].entities["phone"], "0901234567")
             self.assertEqual(doc.reference_date, "2026-01-01")

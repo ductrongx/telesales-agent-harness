@@ -20,15 +20,37 @@
           "session_id": "SEED-S003-1",
           "date": "2026-10-18",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
+          "summary": "Khách tìm máy lọc không khí cho phòng khách khoảng 20 m², quan tâm AirPure X, Mini, Y và Xiaomi Smart 4 Lite nhưng ngân sách tối đa 2.452.800 đồng không đủ cho mẫu phù hợp diện tích. Khách chưa thể nâng ngân sách, cần hỏi người nhà cân đối thêm rồi sẽ gọi lại.",
           "outcome": "hen_goi_lai"
         },
         {
           "session_id": "SEED-S003-2",
           "date": "2026-10-20",
           "channel": "zalo_oa",
-          "summary": "Phiên 2/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi máy lọc không khí phù hợp phòng khách và hỏi tình trạng hàng tại Nha Trang. Khách cần hỏi người nhà về phần chênh lệch, sau đó được chuyển máy để kiểm tra tồn kho.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "budget_vnd",
+              "value": 2452800,
+              "as_of": "2026-10-20"
+            },
+            {
+              "field": "room_area_m2",
+              "value": 20,
+              "as_of": "2026-10-20"
+            },
+            {
+              "field": "blocker",
+              "value": "can hoi nguoi nha",
+              "as_of": "2026-10-20"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 2190000,
+              "as_of": "2026-10-20"
+            }
+          ]
         }
       ],
       "customer_goal": "Kiểm tra lịch gọi lại hôm qua về máy lọc không khí và báo kết quả; nếu chưa thể xác minh, kết nối nhân viên hỗ trợ.",

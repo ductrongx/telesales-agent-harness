@@ -77,5 +77,14 @@ class BindPricesTests(unittest.TestCase):
         self.assertEqual(len(fixes), 1)
 
 
+    def test_a_code_with_digits_in_it_is_not_an_amount(self):
+        # "OD600001" is an order code; its digits once read as 600.001 and were rewritten.
+        for sentence in ("Dạ máy AirPure X giá 4.890.000đ, mã đơn là OD600001 ạ.",
+                         "Dạ mã đơn OD600001 cho máy AirPure X ạ.",
+                         "Dạ SKU-AP-X mã vận đơn VN1234567890 giá 4.890.000đ ạ."):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(bind_prices(sentence, self.two), (sentence, []))
+
+
 if __name__ == "__main__":
     unittest.main()

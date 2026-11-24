@@ -21,8 +21,30 @@
           "session_id": "SEED-S044-1",
           "date": "2026-10-24",
           "channel": "hotline",
-          "summary": "Phiên 1/1: Mua sản phẩm phù hợp trong một phiên",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tư vấn nồi chiên không dầu Xiaomi và hỏi phí giao tới Sơn Trà; khách đồng ý chuyển máy để nhân viên kiểm tra chính xác phí giao.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-AF-XM",
+              "as_of": "2026-10-24"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 1590000,
+              "as_of": "2026-10-24"
+            },
+            {
+              "field": "payment",
+              "value": "COD",
+              "as_of": "2026-10-24"
+            },
+            {
+              "field": "address",
+              "value": "Sơn Trà, Đà Nẵng",
+              "as_of": "2026-10-24"
+            }
+          ]
         }
       ],
       "customer_goal": "Hỏi về máy lọc không khí AirPure Y và xác nhận lịch gọi lại lúc 10 giờ; nếu ngày 26/10 không gọi được thì cần được báo lịch phù hợp đã điều chỉnh.",

@@ -28,5 +28,32 @@ class AuditRenderingTests(unittest.TestCase):
         self.assertEqual(rendered, {"args": {"customer_phone": "******5678"}})
 
 
+class LabelledValueTests(unittest.TestCase):
+    """A labelled value is what the label names; the rest of the message stays readable."""
+
+    def test_an_address_ends_with_its_sentence(self):
+        cases = {
+            "Dạ với địa chỉ số 25 Nguyễn Xí, Bình Thạnh nhé. Đơn này được miễn phí vận chuyển ạ.":
+                ("số 25 Nguyễn Xí, Bình Thạnh", "Đơn này được miễn phí vận chuyển ạ."),
+            "địa chỉ: 12 Lê Lợi, P. Bến Nghé, Q. 1, TP. HCM. Máy này giá bao nhiêu?":
+                ("12 Lê Lợi, P. Bến Nghé, Q. 1, TP. HCM", "Máy này giá bao nhiêu?"),
+            "địa chỉ số 5 đường Hoa Sữa, quận 3. Giao mấy ngày em?":
+                ("số 5 đường Hoa Sữa, quận 3", "Giao mấy ngày em?"),
+        }
+        for text, (address, rest) in cases.items():
+            with self.subTest(text=text):
+                vault = PIIVault()
+                audit = vault.render_audit(text)
+                self.assertIn(address, vault._values.values())
+                self.assertTrue(audit.endswith(rest), audit)
+                self.assertNotIn(address, audit)
+
+    def test_a_name_ends_at_its_comma(self):
+        vault = PIIVault()
+        audit = vault.render_audit("tôi tên là Minh, cho hỏi máy này còn hàng không?")
+        self.assertEqual(list(vault._values.values()), ["Minh"])
+        self.assertTrue(audit.endswith(", cho hỏi máy này còn hàng không?"), audit)
+
+
 if __name__ == "__main__":
     unittest.main()

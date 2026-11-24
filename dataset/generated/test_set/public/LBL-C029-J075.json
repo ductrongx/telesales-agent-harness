@@ -21,14 +21,21 @@
           "session_id": "SEED-S029-1",
           "date": "2026-10-19",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tư vấn về độ an toàn và mức độ phù hợp của một số sản phẩm mẹ và bé. Nhân viên chuyển khách gặp nhân viên phụ trách để được tư vấn chính xác hơn.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-MB-CAR",
+              "as_of": "2026-10-19"
+            }
+          ]
         },
         {
           "session_id": "SEED-S029-2",
           "date": "2026-10-21",
           "channel": "hotline",
-          "summary": "Phiên 2/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
+          "summary": "Khách hỏi về ghế ô tô Chicco, máy hút sữa Spectra S1 và Medela Swing Maxi; khách cho biết vẫn chưa được tư vấn sau lần trước và đề nghị nối tiếp, không hỏi lại từ đầu.",
           "outcome": "chuyen_may"
         }
       ],

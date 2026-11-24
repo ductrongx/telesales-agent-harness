@@ -20,21 +20,34 @@
           "session_id": "SEED-S016-1",
           "date": "2026-10-16",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
-          "outcome": "chuyen_may"
+          "summary": "Khách yêu cầu đổi đôi RunLite vì đi hơi chật, chọn size 42 màu đen và xác nhận giày còn nguyên tem, hộp, chưa mòn đế; shop đã ghi nhận yêu cầu đổi. Khách sẽ gọi lại sau khi kho nhận đôi cũ để hỏi thời gian gửi đôi mới.",
+          "outcome": "chuyen_may",
+          "facts": []
         },
         {
           "session_id": "SEED-S016-2",
           "date": "2026-10-18",
           "channel": "hotline",
-          "summary": "Phiên 2/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tình trạng đổi giày và lịch vận chuyển đến lấy đôi cũ. Khách chờ đến hết thứ Hai; nếu chưa được lấy sẽ gọi lại hotline để nhờ kiểm tra tiếp.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "size",
+              "value": 42,
+              "as_of": "2026-10-18"
+            },
+            {
+              "field": "color",
+              "value": "den",
+              "as_of": "2026-10-18"
+            }
+          ]
         },
         {
           "session_id": "SEED-S016-3",
           "date": "2026-10-21",
           "channel": "chat_fanpage",
-          "summary": "Phiên 3/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
+          "summary": "Khách nhắn lại về yêu cầu đổi đôi RunLite sang size 42 màu đen; bên vận chuyển vẫn chưa đến lấy hoặc liên hệ, nên khách nhờ kiểm tra hướng xử lý tiếp theo.",
           "outcome": "chuyen_may"
         },
         {

@@ -4,7 +4,7 @@ import unittest
 
 from langchain_core.messages import HumanMessage
 
-from ecommerce_callcenter_agent.agent.return_window import return_window
+from ecommerce_callcenter_agent.agent.return_window import bind_return_window, return_window
 
 
 def state(*said, call_date="2026-10-27", orders=None):
@@ -59,6 +59,44 @@ class ReturnWindowTests(unittest.TestCase):
         window = return_window(state("Chị nhận hàng ngày 20/09"))
         self.assertEqual((window["policy_version"], window["window_days"], window["within_window"]),
                          ("2026-06", 14, False))
+
+
+class BindReturnWindowTests(unittest.TestCase):
+    """What the reply says about the window is held to the window the host counted."""
+
+    LATE = "Đơn đặt ngày 10/10, áo anh nhận ngày 12/10, giờ muốn đổi sang size lớn hơn"  # 15 days of 7
+    EARLY = "Đơn tạo ngày 22/10, em nhận ngày 24/10 nên muốn đổi size"     # 3 days
+
+    def test_saying_the_exchange_is_still_possible_after_the_window_is_corrected(self):
+        for reply in ("Dạ anh vẫn còn trong thời gian đổi size ạ.",
+                      "Dạ sản phẩm vẫn đổi được bình thường anh nhé.",
+                      "Dạ đơn này còn hạn đổi trả ạ."):
+            with self.subTest(reply=reply):
+                text, changed = bind_return_window(reply, state(self.LATE))
+                self.assertEqual(changed, 1)
+                self.assertIn("quá hạn đổi trả 7 ngày", text)
+                self.assertIn("15 ngày", text)
+
+    def test_no_offer_to_carry_out_an_exchange_outside_the_window(self):
+        reply = "Dạ đã quá hạn đổi rồi anh ạ. Em sẽ tiến hành đổi size cho anh luôn nhé."
+        text, changed = bind_return_window(reply, state(self.LATE))
+        self.assertEqual((text, changed), ("Dạ đã quá hạn đổi rồi anh ạ.", 1))
+
+    def test_saying_the_window_has_passed_inside_it_is_corrected(self):
+        text, changed = bind_return_window("Dạ đơn này đã quá hạn đổi trả rồi ạ.", state(self.EARLY))
+        self.assertEqual(changed, 1)
+        self.assertIn("vẫn trong hạn đổi trả 7 ngày", text)
+
+    def test_a_reply_that_agrees_or_a_defect_rule_is_left_alone(self):
+        for reply, said in (("Dạ chị vẫn còn trong thời hạn đổi ạ.", self.EARLY),
+                            ("Dạ đã quá hạn đổi size rồi anh ạ.", self.LATE),
+                            ("Nếu sản phẩm bị lỗi thì em vẫn đổi được cho anh theo bảo hành ạ.", self.LATE)):
+            with self.subTest(reply=reply):
+                self.assertEqual(bind_return_window(reply, state(said)), (reply, 0))
+
+    def test_without_a_known_received_date_nothing_is_bound(self):
+        reply = "Dạ anh vẫn còn trong thời gian đổi size ạ."
+        self.assertEqual(bind_return_window(reply, state("Anh muốn đổi size áo")), (reply, 0))
 
 
 if __name__ == "__main__":

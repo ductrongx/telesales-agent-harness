@@ -278,6 +278,23 @@ def _distinctive_tokens(parents: list[str]) -> dict[str, set[str]]:
     return out
 
 
+#: A written amount in normalised text, where "đ" is "d".
+_FLAT_MONEY = re.compile(r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:dong|d|vnd)?(?![a-z0-9])")
+
+
+def _name_heads(parents: list[str]) -> dict[str, str]:
+    """The kind of goods a name opens with ("máy lọc không", "màng lọc thay"), when it is the
+    product's own among those priced. A name such as "Máy lọc không khí AirPure X" has no word
+    of its own next to "Màng lọc thay thế AirPure X/Y"; its opening still tells them apart."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    heads = {p: " ".join(re.findall(r"[a-z0-9]+", normalise((resolver.product(p) or {}).get("name", "")))[:3])
+             for p in parents}
+    return {p: head for p, head in heads.items()
+            if len(head.split()) == 3 and list(heads.values()).count(head) == 1}
+
+
 def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     """A price stated for one product that belongs to another product in this call.
 
@@ -289,15 +306,29 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     if len(prices) < 2:
         return []
     distinctive = _distinctive_tokens(list(prices))
+    heads = _name_heads(list(prices))
     wrong = []
     for sentence in sentences(reply):
-        words = set(re.findall(r"[a-z0-9]+", normalise(sentence)))
-        named = [p for p, tokens in distinctive.items() if tokens and tokens & words]
-        if len(named) != 1:
+        flat = normalise(sentence)
+        # Where in the sentence each product is named: an amount belongs to the product named
+        # last before it ("AirPure X là 690.000đ, đã gồm quà màng lọc" prices the machine).
+        marks = sorted({(m.start(), p) for p, tokens in distinctive.items()
+                        for m in re.finditer(r"[a-z0-9]+", flat) if m.group() in tokens}
+                       | {(m.start(), p) for p, head in heads.items()
+                          for m in re.finditer(r"(?<!\w)" + re.escape(head) + r"(?!\w)", flat)})
+        if not marks:
             continue
-        own = prices[named[0]]
-        others = set().union(*(v for p, v in prices.items() if p != named[0]))
-        for amount in money_values(sentence):
+        for match in _FLAT_MONEY.finditer(flat):
+            amount = int(re.sub(r"[.,]", "", match[1]))
+            before = [p for at, p in marks if at < match.start()]
+            if before:
+                owner = before[-1]
+            elif len({p for _, p in marks}) == 1:
+                owner = marks[0][1]
+            else:
+                continue  # several products named, all after the amount: a comparison
+            own = prices[owner]
+            others = set().union(*(v for p, v in prices.items() if p != owner))
             if amount in others and amount not in own and amount >= 10 * MIN_MONEY:
                 wrong.append(Claim("money", amount, sentence))
     return wrong
@@ -308,7 +339,7 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
 #: A written money amount: "4.890.000đ", "4.890.000 đồng", "4890000 VNĐ". Only this form is
 #: bound; amounts in other shapes ("4 triệu 890") are left to the checks above.
 _MONEY_TOKEN = re.compile(
-    r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:đồng|đ|vnđ|vnd)?(?!\w)", re.IGNORECASE)
+    r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:đồng|đ|vnđ|vnd)?(?!\w)", re.IGNORECASE)
 #: An amount after these is not the product's price: a discount, a fee, a total, a deposit.
 _NOT_A_PRICE_BEFORE = re.compile(
     r"(?:giảm|bớt|tiết kiệm|chênh|phí|ship|vận chuyển|cọc|tổng|thêm|phụ thu|hoàn|trả lại)"
@@ -455,6 +486,56 @@ def bind_warranty(text: str, state: dict) -> tuple[str, list[tuple[str, str]]]:
     return (" ".join(out), fixes) if fixes else (text, [])
 
 
+#: Parts and consumables whose warranty, if any, is their own and not the product's.
+_PART = re.compile(r"(?<!\w)(?:motor|mô tơ|động cơ|máy nén|bo mạch|cảm biến|màng lọc|lõi lọc|pin|"
+                   r"đế giày|bánh xe|khung)(?!\w)", re.IGNORECASE)
+_PART_DURATION = re.compile(r"\d{1,3}\s*(?:ngày|tháng|năm)", re.IGNORECASE)
+
+
+def _source_texts(state: dict) -> list[str]:
+    """The text of what the tools returned and the policy retrieved this call."""
+    texts = [json.dumps(payload, ensure_ascii=False) for payload in _tool_payloads(state) if payload]
+    texts += [str(item.get("content") or "") for item in
+              ((state.get("retrieval_context") or {}).get("policy") or {}).get("items") or []]
+    return texts
+
+
+def bind_part_warranty(text: str, state: dict) -> tuple[str, list[str]]:
+    """A warranty length stated for a part must be that part's, in a source that says so.
+
+    "Motor bảo hành 12 tháng" when 12 months is the whole product's warranty gives the part a
+    term nobody stated. Without a source sentence naming the part with a term, the reply says
+    the information is not available (PB-05) instead.
+    """
+    out, parts = [], []
+    sources = None
+    for sentence in sentences(text):
+        # The term belongs to the part only in a clause that names the part before it:
+        # "máy bảo hành 12 tháng, không bảo hành màng lọc" gives the term to the machine.
+        part = None
+        for clause in re.split(r"[,;]|\bnhưng\b|\bcòn\b", sentence):
+            found, term = _PART.search(clause), _WARRANTY_DURATION.search(clause)
+            if found and term and found.start() < term.start() and not re.search(
+                    r"không (?:được )?bảo hành", clause, re.IGNORECASE):
+                part = found
+                break
+        if part is None:
+            out.append(sentence)
+            continue
+        if sources is None:
+            sources = [piece for source in _source_texts(state)
+                       for piece in re.split(r"(?<=[.;])\s+|\n|\\n", source)]
+        name = part.group(0).lower()
+        if any(name in piece.lower() and _PART_DURATION.search(piece) for piece in sources):
+            out.append(sentence)
+            continue
+        parts.append(name)
+        note = f"Dạ hiện em chưa có thông tin về thời hạn bảo hành riêng của {name} ạ."
+        if note not in out:
+            out.append(note)
+    return (" ".join(out), parts) if parts else (text, [])
+
+
 def _quoted_before(state: dict) -> set[int]:
     """The prices the customer's record says were quoted in earlier calls."""
     brief = state.get("call_brief") or {}
@@ -517,9 +598,23 @@ def bound_reply(text: str, state: dict) -> str:
     bound, warranty_fixes = bind_warranty(bound, state)
     for old, new in warranty_fixes:
         timeline.record("warranty_bound", began=began, old=old, new=new)
+    bound, parts = bind_part_warranty(bound, state)
+    for part in parts:
+        timeline.record("part_warranty_unsourced", began=began, part=part)
     bound, quote_fixes = bind_earlier_quote(bound, state)
     for old, new in quote_fixes:
         timeline.record("earlier_quote_bound", began=began, old=old, new=new)
+    from ecommerce_callcenter_agent.agent.return_window import bind_return_window
+
+    # What the reply says about the exchange window is the window the host counted.
+    bound, window_fixes = bind_return_window(bound, state)
+    if window_fixes:
+        timeline.record("return_window_bound", began=began, sentences=window_fixes)
+    from ecommerce_callcenter_agent.agent.offers import drop_repeated_offer
+
+    bound, dropped = drop_repeated_offer(bound, state)
+    if dropped:
+        timeline.record("repeated_offer_dropped", began=began, sentences=dropped)
     # What the reply says the shop already did must be something the call shows it did.
     bound, unsupported = ground_actions(bound, state)
     for kind in unsupported:

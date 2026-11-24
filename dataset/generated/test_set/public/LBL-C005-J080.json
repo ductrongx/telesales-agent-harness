@@ -22,8 +22,35 @@
           "session_id": "SEED-S005-1",
           "date": "2026-10-15",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Tìm lựa chọn phù hợp rồi quyết định sau khi trao đổi với người nhà",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tư vấn máy lọc không khí cho phòng khách, quan tâm mẫu trong ngân sách và hỏi về bảo hành, màng lọc, giao hàng, thanh toán. Khách muốn hỏi người nhà thêm; nhân viên chuyển máy để kiểm tra việc giữ giá.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "room_area_m2",
+              "value": 25,
+              "as_of": "2026-10-15"
+            },
+            {
+              "field": "budget_vnd",
+              "value": 3300000,
+              "as_of": "2026-10-15"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 4890000,
+              "as_of": "2026-10-15"
+            },
+            {
+              "field": "payment",
+              "value": "bank",
+              "as_of": "2026-10-15"
+            },
+            {
+              "field": "blocker",
+              "value": "can hoi nguoi nha",
+              "as_of": "2026-10-15"
+            }
+          ]
         }
       ],
       "customer_goal": "Hỏi điều kiện áp dụng mã miễn phí vận chuyển cho AirPure X khi cân nhắc giao về Hà Nội hoặc TP.HCM; sẽ hỏi người nhà và gọi lại sau khi chốt địa chỉ.",

@@ -55,7 +55,11 @@ function createApp(options = {}) {
     this.url = url; this.listeners = {};
     this.addEventListener = (type, fn) => { (this.listeners[type] = this.listeners[type] || []).push(fn); };
     this.types = () => Object.keys(this.listeners);
-    this.close = () => { this.closed = true; };
+    this.close = () => { this.closed = true; this.readyState = 2; };
+    this.readyState = 0;
+    /* Như trình duyệt: open() = kết nối thành công; drop(true) = bỏ cuộc hẳn (CLOSED), drop(false) = đang tự nối lại. */
+    this.open = () => { this.readyState = 1; this.onopen && this.onopen({}); };
+    this.drop = (giveUp) => { this.readyState = giveUp ? 2 : 0; this.onerror && this.onerror({}); };
     sseStreams.push(this);
   }
 
@@ -264,7 +268,8 @@ function createApp(options = {}) {
     key: (ev) => fire(handlers.win, 'keydown', ev),
     setField: (selector, value) => { cache[selector] = Object.assign(el('textarea'), { value, id: selector.slice(1) }); },
     setOffline: (v) => { offline = v; },
-    emitSse: (type, data) => { const ev = { type, data: data === undefined ? undefined : JSON.stringify(data) };
+    emitSse: (type, data, id) => { const ev = { type, data: data === undefined ? undefined : JSON.stringify(data),
+        lastEventId: id === undefined ? '' : String(id) };
       sseStreams.filter(s => !s.closed).forEach(s => (s.listeners[type] || []).forEach(fn => fn(ev))); },
     lastCalls: (n) => calls.slice(-n).map(c => c.method + ' ' + c.url.replace(/^https?:\/\/[^/]+/, '')),
     called: (method, pattern) => calls.some(c => c.method === method && new RegExp(pattern).test(c.url)),

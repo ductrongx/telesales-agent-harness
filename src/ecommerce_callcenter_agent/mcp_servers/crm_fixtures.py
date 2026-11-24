@@ -190,4 +190,5 @@ class FixtureManager:
             raise ToolError(
                 "invalid_argument: invalid or conflicting CRM history fixture"
             ) from None
-        return {"scenario_id": scenario_id, "call_ref": call_ref, "seeded": len(seen)}
+        return {"scenario_id": scenario_id, "call_ref": call_ref, "seeded": len(seen),
+                "customer_id": record.get("customer_id")}

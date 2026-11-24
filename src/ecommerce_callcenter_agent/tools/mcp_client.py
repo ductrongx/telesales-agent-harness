@@ -248,10 +248,10 @@ class CommerceMCPClient:
         call_date: str,
         customer: dict[str, Any],
         entries: list[dict[str, Any]],
-    ) -> None:
-        """Seed historical CRM calls for one evaluation call."""
+    ) -> dict[str, Any]:
+        """Seed historical CRM calls for one evaluation call; the customer they belong to."""
         self._require_evaluation_mode()
-        await self._fixture_call(
+        return await self._fixture_call(
             "evaluation.seed_history",
             {
                 "scenario_id": scenario_id,
@@ -266,13 +266,14 @@ class CommerceMCPClient:
         if not self._evaluation_mode:
             raise RuntimeError("evaluation fixture APIs require evaluation_mode=True")
 
-    async def _fixture_call(self, name: str, arguments: dict[str, Any]) -> None:
+    async def _fixture_call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         result = await self.call_tool(
             name, arguments, trusted_context=TrustedContext("evaluation fixture setup")
         )
         if not result.ok:
             code = result.error.code if result.error else "unknown_error"
             raise RuntimeError(f"evaluation fixture tool {name!r} failed ({code})")
+        return result.data if isinstance(result.data, dict) else {}
 
     async def __aexit__(
         self,

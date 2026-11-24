@@ -40,6 +40,9 @@ from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
 #: handed one. Each is a graded ``must_not_ask`` or ``must_carry_over`` slot. Shrinking this
 #: list without a measurement is how the reverted experiment would come back.
 UNREACHABLE_FROM_SPEECH = (
+    # The delivery address is read by the host from the customer's words (agent.memory), like
+    # delivery_area; the perception prompt does not name it.
+    "address",
     "competitor_price_vnd",
     "delivery_area",
     "has_children",

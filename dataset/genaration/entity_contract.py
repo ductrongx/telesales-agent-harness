@@ -179,7 +179,9 @@ def aggregate_entities(turns: list[Any]) -> tuple[dict[str, Any], list[str]]:
                 if not any(type(old) is type(item) and old == item for old in bucket):
                     bucket.append(item)
     aggregate = {key: values[0] if len(values) == 1 else values for key, values in gathered.items()}
-    return aggregate, [key for key, values in gathered.items() if len(values) > 1]
+    # The organisers list the multi-valued fields sorted ("price_vnd", "sku"), not in the order
+    # they were first mentioned; it is a set of names, so one fixed order is the whole rule.
+    return aggregate, sorted(key for key, values in gathered.items() if len(values) > 1)
 
 
 __all__ = ["ENTITY_RULES", "aggregate_entities", "validate_entities",

@@ -136,6 +136,45 @@ module.exports = async function run() {
   s.check('message_delta cũ · không hiện lại', live, [], ['Câu cũ phát lại']);
   live.restore();
 
+  /* 9c · Gộp tải lại: một loạt sự kiện sát nhau (SSE phát lại lịch sử khi mở phiên) chỉ tải một lần */
+  const burst = createApp({ fetchImpl: makeServer() });
+  await sleep(150);
+  burst.click({ conversation: CONV.id }); await sleep(250);
+  const pageLoads = () => burst.callsMatching('/messages\?').length;
+  const beforeBurst = pageLoads();
+  for (let i = 1; i <= 12; i++) burst.emitSse(i % 3 ? 'message.created' : 'message.processed', { message_id: 'm' + i }, i);
+  await sleep(400);
+  s.assert('12 sự kiện sát nhau chỉ tải tin nhắn một lần (không phải 12)', pageLoads() - beforeBurst === 1);
+  burst.emitSse('message.created', {}, 13); await sleep(40);
+  burst.emitSse('message.created', {}, 14); await sleep(400);
+  s.assert('sự kiện đến sau đó vẫn được tải', pageLoads() - beforeBurst >= 2);
+  burst.restore();
+
+  /* 9d · Mất kết nối: giữ vòng hỏi dự phòng, nối lại SSE từ sự kiện đã nhận, rồi bỏ vòng dự phòng */
+  const reconn = createApp({ fetchImpl: makeServer() });
+  await sleep(150);
+  reconn.click({ conversation: CONV.id }); await sleep(250);
+  const firstEs = reconn.sse.filter(x => !x.closed)[0];
+  s.assert('mở kết nối đầu tiên không kèm mốc sự kiện (xem từ đầu)', firstEs && !/after_id/.test(firstEs.url));
+  firstEs.open();
+  reconn.emitSse('message.created', {}, 41); reconn.emitSse('message.processed', { message_id: 'mx' }, 42);
+  await sleep(250);
+  firstEs.drop(true);   // trình duyệt bỏ cuộc, ví dụ máy chủ khởi động lại trả lỗi HTTP
+  s.assert('kết nối đã đóng khi bỏ cuộc', firstEs.closed === true);
+  await sleep(1300);  // độ trễ nối lại đầu tiên là 1 giây
+  const secondEs = reconn.sse.filter(x => !x.closed)[0];
+  s.assert('tự mở lại SSE thay vì chỉ hỏi định kỳ mãi', secondEs && secondEs !== firstEs);
+  s.assert('nối lại từ sự kiện cuối đã nhận (không phát lại lịch sử)', secondEs && /after_id=42$/.test(secondEs.url));
+  const beforeOpen = reconn.callsMatching('/messages\?').length;
+  secondEs.open(); await sleep(300);
+  s.assert('nối lại xong thì tải phần đã lỡ trong lúc mất kết nối', reconn.callsMatching('/messages\?').length > beforeOpen);
+  /* Đang chờ nối lại mà mở phiên khác: lần nối lại của phiên cũ phải bị huỷ, không đè lên phiên mới. */
+  secondEs.drop(true);
+  reconn.click({ conversation: 'c-agent' }); await sleep(1500);
+  const openNow = reconn.sse.filter(x => !x.closed);
+  s.assert('mở phiên khác thì chỉ còn một SSE, của phiên mới', openNow.length === 1 && openNow[0].url.includes('/c-agent/'));
+  reconn.restore();
+
   /* 10 · Điều hướng và deep-link */
   const routed = createApp({ fetchImpl: makeServer(), pathname: '/workspace/playground' });
   await sleep(150);

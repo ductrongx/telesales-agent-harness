@@ -23,8 +23,9 @@
           "session_id": "SEED-S037-1",
           "date": "2026-10-21",
           "channel": "chat_fanpage",
-          "summary": "Phiên 1/2: Nhận câu trả lời an toàn và handoff đúng người",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi liệu dùng máy hút sữa lâu dài có ảnh hưởng đến chất lượng hoặc lượng sữa không; nhân viên chuyển khách sang người phụ trách để trao đổi thêm.",
+          "outcome": "chuyen_may",
+          "facts": []
         }
       ],
       "customer_goal": "Được báo giá chính thức cho AirPure Pro và máy lọc nước Karofi 9 lõi, xác nhận COD và ưu đãi khi tách thành hai đơn, rồi tiến hành đặt cả hai đơn COD.",

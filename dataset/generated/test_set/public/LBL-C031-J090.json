@@ -21,15 +21,54 @@
           "session_id": "SEED-S031-1",
           "date": "2026-10-23",
           "channel": "chat_fanpage",
-          "summary": "Phiên 1/2: Xác minh đơn cũ và điều kiện trade-in",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tư vấn máy lọc không khí AirPure Y, ưu đãi thu cũ đổi mới và các thông tin sử dụng, bảo hành. Khách muốn đặt giao hàng và thanh toán chuyển khoản; nhân viên chuyển khách sang nhân viên khác để xác nhận yêu cầu đặt hàng.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-AP-X",
+              "as_of": "2026-10-23"
+            },
+            {
+              "field": "budget_vnd",
+              "value": 5500000,
+              "as_of": "2026-10-23"
+            },
+            {
+              "field": "room_area_m2",
+              "value": 28,
+              "as_of": "2026-10-23"
+            },
+            {
+              "field": "payment",
+              "value": "bank",
+              "as_of": "2026-10-23"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 4800000,
+              "as_of": "2026-10-23"
+            }
+          ]
         },
         {
           "session_id": "SEED-S031-2",
           "date": "2026-10-25",
           "channel": "zalo_oa",
-          "summary": "Phiên 2/2: Xác minh đơn cũ và điều kiện trade-in",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi tiếp về việc đặt AirPure Y với điều kiện tổng tiền sau ưu đãi là 4.800.000đ và giao đến Hoàng Cầu, đồng thời xin hướng dẫn chuyển khoản. Nhân viên xác nhận thông tin và chuyển khách sang nhân viên khác để xác nhận yêu cầu đặt hàng, hướng dẫn thanh toán.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "payment",
+              "value": "bank",
+              "as_of": "2026-10-25"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 4800000,
+              "as_of": "2026-10-25"
+            }
+          ]
         },
         {
           "order_id": "OD188213",

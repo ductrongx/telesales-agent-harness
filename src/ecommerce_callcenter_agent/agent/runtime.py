@@ -588,6 +588,15 @@ class AgentRuntime:
         """Project a JSON-shaped diagnostic value without exposing vault tokens or PII."""
         return self._trust[session_id].vault.render_audit_data(value)
 
+    def system_value_for_trace(self, session_id: str, value):
+        """A JSON-shaped record of what the system did: real phone and address, ID and bank masked.
+
+        For the exported tool calls and memory writes. The organisers want the values the tool
+        actually ran with there (they are not scored as a leak); the customer-facing text and
+        the operational logs keep :meth:`redact_value_for_trace`.
+        """
+        return self._trust[session_id].vault.render_system_data(value)
+
     def _extract_model(self, context: LLMContext) -> str:
         """The model alias for the parallel extractor: cheaper than the answer's if configured."""
         return os.environ.get("SUDO_EXTRACT_MODEL", "").strip() or context.model
@@ -679,6 +688,11 @@ class AgentRuntime:
             return {}
         from ecommerce_callcenter_agent.agent.memory import remember_turn
 
+        # The address the customer gave is a vault token in the graph; memory keeps it as
+        # said, so it is handed the vault's restorer for this call only, never in state.
+        trust = self._trust.get(result.get("session_id"))
+        if trust is not None:
+            result = {**result, "_restore_private": trust.vault.restore}
         return remember_turn(result, self.context.memory)
 
     def close_session(self, state: dict, **kwargs) -> None:
