@@ -20,8 +20,35 @@
           "session_id": "SEED-S058-1",
           "date": "2026-10-22",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Khách chọn size 43; cần nêu rõ ngoại lệ size và phụ thu.",
-          "outcome": "hen_goi_lai"
+          "summary": "Khách hỏi về giày chạy bộ, giá, khuyến mãi và chính sách đổi trả; chưa chốt vì giá cao hơn dự tính và sẽ gọi lại khi cần.",
+          "outcome": "hen_goi_lai",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-SN-RUN1",
+              "as_of": "2026-10-22"
+            },
+            {
+              "field": "payment",
+              "value": "COD",
+              "as_of": "2026-10-22"
+            },
+            {
+              "field": "address",
+              "value": "Sơn Trà, Đà Nẵng",
+              "as_of": "2026-10-22"
+            },
+            {
+              "field": "blocker",
+              "value": "vuot ngan sach",
+              "as_of": "2026-10-22"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 1340000,
+              "as_of": "2026-10-22"
+            }
+          ]
         }
       ],
       "customer_goal": "So sánh độ bền, mức độ an toàn cho bé và giá hiện tại của Joie Pact với Combi Sugocal; chưa yêu cầu mua hàng.",

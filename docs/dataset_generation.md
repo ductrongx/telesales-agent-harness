@@ -950,3 +950,16 @@ không tự chuyển/xóa hoặc nhập vào bộ test đang có. Muốn tiếp 
 với pilot, truyền `--output-dir dataset/generated/labeled_test_set`.
 12 test labeling và dry-run thực tế đã xác nhận đường dẫn mặc định mới, đồng
 thời kiểm tra giữ nguyên file Excel có sẵn trong cùng split.
+
+## Chuyển `seed_history` sang định dạng BTC
+
+Bộ test của team ghi các phiên cũ (`SEED-...`) theo định dạng lịch sử trong `crm_seed.json`. BTC yêu cầu thêm trường `facts` (mỗi fact kèm `as_of`), có thể rỗng hoặc vắng, và bộ ẩn có cả hai dạng. Script sau viết lại các phiên seed từ transcript đã sinh:
+
+```powershell
+uv run python scripts/dataset/add_seed_facts.py --scenarios dataset/generated/test_set/public --scenarios dataset/generated/test_set/private --write
+```
+
+- `summary`: một đến hai câu như ghi chú CRM, không có tên hoặc SĐT. Phiên không có `facts` thì `summary` tự nêu các dữ kiện.
+- `facts`: chỉ giữ dữ kiện có câu trích nguyên văn trong hội thoại (câu của khách; riêng giá và mã khuyến mãi là câu của nhân viên) và qua các bộ chuẩn hóa của perception. `interest_sku` lấy từ sản phẩm thiết kế của phiên khi khách nhắc tên. `as_of` là ngày của phiên.
+- Khoảng một nửa số phiên giữ `facts`; phần còn lại có `facts: []` hoặc không có khoá (chia theo hash của `session_id`, chạy lại không đổi).
+- Câu trả lời của model được lưu ở `.tmp/seed_facts_cache.json` để chạy lại không gọi model. Không có `--write` thì chỉ in ra.

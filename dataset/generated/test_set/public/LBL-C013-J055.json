@@ -26,14 +26,31 @@
           "session_id": "SEED-S013-1",
           "date": "2026-10-18",
           "channel": "chat_fanpage",
-          "summary": "Phiên 1/3: So sánh tổng chi phí, khuyến mãi và giá trị đi kèm",
-          "outcome": "hen_goi_lai"
+          "summary": "Khách hỏi giá, phí ship và chính sách bảo hành/đổi trả của hai mẫu nồi chiên, nghiêng về Xiaomi nhưng muốn so sánh thêm giá ở vài shop. Khách chưa chốt đơn.",
+          "outcome": "hen_goi_lai",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-AF-4L",
+              "as_of": "2026-10-18"
+            },
+            {
+              "field": "payment",
+              "value": "bank",
+              "as_of": "2026-10-18"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 1890000,
+              "as_of": "2026-10-18"
+            }
+          ]
         },
         {
           "session_id": "SEED-S013-2",
           "date": "2026-10-20",
           "channel": "zalo_oa",
-          "summary": "Phiên 2/2: So sánh tổng chi phí, khuyến mãi và giá trị đi kèm",
+          "summary": "Khách chốt nồi Xiaomi 4.5L, thanh toán COD, giao đến 35 Lê Hồng Phong, Nha Trang; tổng thanh toán 1.625.000đ đã gồm phí ship và không phát sinh phí thu hộ. Khách đề nghị gửi mã vận đơn khi có.",
           "outcome": "chot_don"
         }
       ],

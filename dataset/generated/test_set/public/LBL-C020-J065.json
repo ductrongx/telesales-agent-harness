@@ -20,22 +20,43 @@
           "session_id": "SEED-S020-1",
           "date": "2026-10-15",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
-          "outcome": "chuyen_may"
+          "summary": "Khách liên hệ hỏi đổi size áo khoác gió, muốn đổi lên size kế tiếp và giữ nguyên màu. Nhân viên chưa xác minh được biến thể theo mã đơn nên chuyển khách sang nhân viên hỗ trợ.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-JK-WND",
+              "as_of": "2026-10-15"
+            }
+          ]
         },
         {
           "session_id": "SEED-S020-2",
           "date": "2026-10-17",
           "channel": "hotline",
-          "summary": "Phiên 2/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi đổi áo khoác gió lên size kế tiếp, giữ nguyên màu và kiểm tra hàng cùng phí đổi. Nhân viên chuyển khách sang bộ phận hỗ trợ tra tồn kho và xử lý đổi size.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-JK-WND",
+              "as_of": "2026-10-17"
+            }
+          ]
         },
         {
           "session_id": "SEED-S020-3",
           "date": "2026-10-20",
           "channel": "hotline",
-          "summary": "Phiên 3/3: Đổi/giải quyết sản phẩm đúng chính sách và tồn kho",
-          "outcome": "chuyen_may"
+          "summary": "Khách gọi lại nhờ tiếp tục xử lý việc đổi size áo Windbreak; nhân viên chuyển khách qua bộ phận hỗ trợ để tra đơn và xử lý.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-JK-WND",
+              "as_of": "2026-10-20"
+            }
+          ]
         },
         {
           "order_id": "SRC-OD-C020-01",

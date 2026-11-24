@@ -21,15 +21,34 @@
           "session_id": "SEED-S025-1",
           "date": "2026-10-15",
           "channel": "chat_fanpage",
-          "summary": "Phiên 1/3: Thu thập thông tin sản phẩm, giá, đổi trả, giao hàng",
-          "outcome": "chuyen_may"
+          "summary": "Khách tìm hiểu giá, thông tin xe đẩy Combi Sugocal và máy hút sữa Spectra S1, đồng thời hỏi giao hàng và chính sách liên quan. Khách yêu cầu chuyển sang nhân viên để kiểm tra video gấp xe và phụ kiện phễu, van có bán rời không.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-MB-STR2",
+              "as_of": "2026-10-15"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 6790000,
+              "as_of": "2026-10-15"
+            }
+          ]
         },
         {
           "session_id": "SEED-S025-2",
           "date": "2026-10-17",
           "channel": "zalo_oa",
-          "summary": "Phiên 2/2: Thu thập thông tin sản phẩm, giá, đổi trả, giao hàng",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi thông tin video gấp xe Combi và phễu, van Spectra S1 có bán rời không. Nhân viên chưa xác minh được và chuyển khách sang nhân viên khác kiểm tra.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-MB-STR2",
+              "as_of": "2026-10-17"
+            }
+          ]
         }
       ],
       "customer_goal": "Hỏi liệu vật liệu tiếp xúc với sữa của máy Spectra S1 có chứng nhận BPA-free và yêu cầu chuyển nhân viên để xác minh cụ thể từng vật liệu.",

@@ -23,21 +23,34 @@
           "session_id": "SEED-S083-1",
           "date": "2026-10-16",
           "channel": "hotline",
-          "summary": "Phiên 1/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi máy lọc không khí AirPure X cho phòng khách khoảng 20 m², chưa chốt vì chưa rõ độ ồn riêng của chế độ ngủ và đề nghị kiểm tra với kỹ thuật; nhân viên chuyển máy để hỗ trợ xác nhận.",
+          "outcome": "chuyen_may",
+          "facts": []
         },
         {
           "session_id": "SEED-S083-2",
           "date": "2026-10-18",
           "channel": "chat_fanpage",
-          "summary": "Phiên 2/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
-          "outcome": "chuyen_may"
+          "summary": "Khách hỏi lại giá AirPure X và độ ồn của chế độ ngủ; nhân viên báo giá, chưa xác minh được thông tin độ ồn và chuyển khách sang nhân viên kỹ thuật hỗ trợ.",
+          "outcome": "chuyen_may",
+          "facts": [
+            {
+              "field": "interest_sku",
+              "value": "SKU-AP-X",
+              "as_of": "2026-10-18"
+            },
+            {
+              "field": "price_quoted_vnd",
+              "value": 4890000,
+              "as_of": "2026-10-18"
+            }
+          ]
         },
         {
           "session_id": "SEED-S083-3",
           "date": "2026-10-20",
           "channel": "hotline",
-          "summary": "Phiên 3/3: xác minh Loan và không lẫn hồ sơ dùng chung số.",
+          "summary": "Khách hỏi về lịch sử mua hàng dùng chung số điện thoại và tình hình kiểm tra độ ồn chế độ ngủ của sản phẩm; nhân viên chuyển máy sang bộ phận kỹ thuật.",
           "outcome": "chuyen_may"
         }
       ],

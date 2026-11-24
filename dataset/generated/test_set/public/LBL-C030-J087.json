@@ -22,14 +22,14 @@
           "session_id": "SEED-S030-1",
           "date": "2026-10-15",
           "channel": "hotline",
-          "summary": "Phiên 1/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
+          "summary": "Khách gọi lần thứ ba, đang tìm máy hút sữa và hỏi combo Spectra S1 với máy hâm sữa, túi trữ có an toàn, phù hợp cho mẹ sau sinh không; nhân viên chuyển máy để tư vấn. Khách chưa nêu ngân sách, địa chỉ giao hay lý do chưa chốt.",
           "outcome": "chuyen_may"
         },
         {
           "session_id": "SEED-S030-2",
           "date": "2026-10-17",
           "channel": "hotline",
-          "summary": "Phiên 2/3: Giải quyết đúng vấn đề mà không bắt khách lặp lại thông tin",
+          "summary": "Khách hỏi thông tin về độ an toàn và phù hợp sau sinh của combo Spectra S; nhân viên chưa xác minh được và chuyển khách sang nhân viên phụ trách mẹ và bé để tư vấn trực tiếp.",
           "outcome": "chuyen_may"
         }
       ],
