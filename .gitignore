@@ -68,3 +68,6 @@ runs/
 /*.jsonl
 /*.run/
 /report.json
+
+# Team private holdout set (not shared)
+dataset/generated/test_set/private_v2/
