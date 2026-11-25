@@ -1,16 +1,19 @@
-"""Explicit setup-time install and check of the realtime voice models.
+"""Explicit setup-time install and check of the realtime voice models: one command, everything the hotline needs.
 
-    python scripts/voice/setup_models.py            # convert PhoWhisper if missing, then check
-    python scripts/voice/setup_models.py --check    # only check: GPU, STT decode, TTS voices
+    python scripts/voice/setup_models.py            # download what is missing (STT ~100 MB, TTS + voices ~1 GB), then check
+    python scripts/voice/setup_models.py --check    # only check: STT decode, TTS model and voices
+    python scripts/voice/setup_models.py --config path/to/voice.yaml   # another config (other model folders)
 
-PhoWhisper is published as a Transformers checkpoint; it is converted once to CTranslate2 for
-faster-whisper. The server never downloads or converts models (same rule as diarization).
+* STT: hynt/Zipformer-30M-RNNT-6000h (ONNX). Only the four files that are used; never the TorchScript checkpoint.
+* TTS: zeroweight-ai/ZeroTTS, with the built-in voices the config names (``kimoanh``, ``quangminh``).
+* Silero VAD, Smart Turn v3 and RNNoise come with the Python packages (``uv sync --extra tts --extra voice``).
+
+Everything runs on the CPU; no GPU or CUDA is needed. The server never downloads models (same rule as diarization):
+without them the audio endpoints answer 503 and calls by typing still work.
 """
 from __future__ import annotations
 
 import argparse
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -18,70 +21,88 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ecommerce_callcenter_agent.voice.config import load_voice_config  # noqa: E402
-from ecommerce_callcenter_agent.voice.gpu import prepare_cuda  # noqa: E402
-
-CT2_FILES = ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json")
+from ecommerce_callcenter_agent.voice.config import DEFAULT_CONFIG_PATH, load_voice_config  # noqa: E402
+from ecommerce_callcenter_agent.voice.stt import MODEL_FILES  # noqa: E402
+from ecommerce_callcenter_agent.voice.tts import zerotts_installed  # noqa: E402
 
 
 def stt_installed(model_dir: Path) -> bool:
-    return all((model_dir / name).is_file() for name in CT2_FILES)
+    return all((model_dir / name).is_file() for name in MODEL_FILES)
 
 
-def convert_stt(source_repo: str, model_dir: Path) -> None:
-    converter = shutil.which("ct2-transformers-converter",
-                             path=str(Path(sys.executable).parent))
-    if converter is None:
-        raise RuntimeError("ct2-transformers-converter not found; install the project with `uv sync`")
-    model_dir.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Converting {source_repo} → {model_dir} (downloads the checkpoint once)")
-    subprocess.run([converter, "--model", source_repo, "--output_dir", str(model_dir),
-                    "--copy_files", "tokenizer.json", "preprocessor_config.json",
-                    "--quantization", "float16", "--force"], check=True)
+def download_stt(source_repo: str, model_dir: Path) -> None:
+    from huggingface_hub import snapshot_download
+
+    model_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading STT {source_repo} -> {model_dir} (about 100 MB, once)")
+    snapshot_download(repo_id=source_repo, local_dir=str(model_dir), allow_patterns=list(MODEL_FILES))
     if not stt_installed(model_dir):
-        raise RuntimeError(f"Conversion finished but {model_dir} is incomplete")
+        raise RuntimeError(f"Download finished but {model_dir} is incomplete")
+
+
+def _copy_instead_of_symlink() -> None:
+    """Windows without Developer Mode cannot create symlinks, and huggingface_hub sometimes tries anyway and stops with
+    WinError 1314 instead of copying. Say "no symlinks" up front: the files are then plain copies, the same layout."""
+    if sys.platform != "win32":
+        return
+    from huggingface_hub import file_download
+
+    file_download.are_symlinks_supported = lambda *_args, **_kwargs: False
+
+
+def download_tts(repo_id: str, model_dir: Path) -> None:
+    """The ZeroTTS model and its built-in voices, into a Hugging Face cache folder: the call (and the layout) zerotts
+    itself uses when it loads the model."""
+    from zerotts import hub
+
+    _copy_instead_of_symlink()
+    model_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading TTS {repo_id} -> {model_dir} (about 1 GB, once)")
+    hub.resolve_model_dir(repo_id, cache_dir=str(model_dir))
+    if not zerotts_installed(model_dir):
+        raise RuntimeError(f"Download finished but {model_dir} has no ZeroTTS model")
 
 
 def check_stt(config) -> bool:
     import numpy as np
-    from faster_whisper import WhisperModel
+
+    from ecommerce_callcenter_agent.voice.stt import _load_zipformer
 
     if not stt_installed(config.stt.model_dir):
         print(f"[FAIL] STT model missing at {config.stt.model_dir}; run without --check")
         return False
-    ok = True
-    devices = [("cpu", config.stt.cpu_compute_type)]
-    if config.stt.device == "cuda":
-        if prepare_cuda():
-            devices.insert(0, ("cuda", config.stt.compute_type))
-        else:
-            print("[WARN] No usable CUDA device: STT will run on CPU (slower, see design Appendix A)")
-    audio = np.zeros(16000, dtype=np.float32)
-    for device, compute in devices:
-        try:
-            model = WhisperModel(str(config.stt.model_dir), device=device, compute_type=compute)
-            started = time.perf_counter()
-            list(model.transcribe(audio, language="vi", beam_size=1, without_timestamps=True)[0])
-            print(f"[OK]   STT {device}/{compute}: 1 s decode in {(time.perf_counter() - started) * 1000:.0f} ms")
-        except Exception as exc:
-            print(f"[FAIL] STT {device}/{compute}: {exc}")
-            ok = False
-    return ok
+    try:
+        recognizer = _load_zipformer(config.stt)
+        stream = recognizer.create_stream()
+        stream.accept_waveform(16000, np.zeros(16000, dtype=np.float32))
+        started = time.perf_counter()
+        recognizer.decode_stream(stream)
+        print(f"[OK]   STT cpu: 1 s decode in {(time.perf_counter() - started) * 1000:.0f} ms")
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[FAIL] STT: {exc}")
+        return False
 
 
 def check_tts(config) -> bool:
-    voices_dir = config.tts.voices_dir
-    if not config.tts.model_dir.is_dir():
-        print(f"[FAIL] ZeroTTS model dir missing: {config.tts.model_dir}")
+    """Load the voice model and every voice the config names (built-in ones come with the model)."""
+    from ecommerce_callcenter_agent.voice.tts import ZeroTTSProvider
+
+    if not zerotts_installed(config.tts.model_dir):
+        print(f"[FAIL] ZeroTTS model missing at {config.tts.model_dir}; run without --check")
+        return False
+    try:
+        model = ZeroTTSProvider(config.tts)._load_model()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[FAIL] ZeroTTS model: {exc}")
         return False
     ok = True
     for role, voice in config.tts.voices.items():
-        pack = voices_dir / voice
-        if (pack / "voice.npz").is_file():
+        try:
+            model.load_voice(voice)
             print(f"[OK]   TTS voice {role}: {voice}")
-        else:
-            print(f"[FAIL] TTS voice {role}: {pack / 'voice.npz'} not found "
-                  "(install the pack zip, see dataset/genaration/tts/config.yml)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[FAIL] TTS voice {role}: {voice} ({exc})")
             ok = False
     return ok
 
@@ -89,10 +110,14 @@ def check_tts(config) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="only verify, do not install")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="voice config (default configs/voice.yaml)")
     args = parser.parse_args()
-    config = load_voice_config()
-    if not args.check and not stt_installed(config.stt.model_dir):
-        convert_stt(config.stt.source_repo, config.stt.model_dir)
+    config = load_voice_config(args.config)
+    if not args.check:
+        if not stt_installed(config.stt.model_dir):
+            download_stt(config.stt.source_repo, config.stt.model_dir)
+        if not zerotts_installed(config.tts.model_dir):
+            download_tts(config.tts.repo_id, config.tts.model_dir)
     ok = check_stt(config) & check_tts(config)
     print("Voice models ready." if ok else "Voice models NOT ready.")
     return 0 if ok else 1

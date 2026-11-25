@@ -272,3 +272,43 @@ Lượt mở bằng câu đệm: 107/113. Clip bị chốt lượt cắt đôi: 
 Mỗi lần chạy loopback ghi `turns.jsonl` (mỗi lượt: TTFA server/client, từng chặng, clip bị cắt, khoảng lặng, lỗi),
 `events/` (toàn bộ sự kiện từng cuộc, để xem lượt nào chậm vì sao) và `report.md/json`. Cơ sở dữ liệu chat và bộ nhớ của
 mỗi lần chạy nằm trong thư mục kết quả, không đụng dữ liệu đang dùng.
+
+
+## Đổi STT sang Zipformer-30M RNN-T (2026-11-25)
+
+So sánh trên cùng 314 câu (12 hội thoại ZeroTTS, tách bằng VAD, 3 điều kiện), giải mã từng câu độc lập, `greedy_search`:
+
+| Model | WER sạch / ồn / điện thoại (%) | p50 / p95 giải mã | Chạy trên |
+|---|---|---|---|
+| Zipformer fp32, 2 luồng (chọn) | 8,3 / 9,0 / 8,5 | ~105-134 / ~194-383 ms | CPU |
+| Zipformer int8, 2 luồng | 8,3 / 8,9 / 8,6 | ~181-270 / ~378-384 ms | CPU |
+| PhoWhisper base fp16 (trước đây) | 11,3 / 13,6 / 13,3 | ~140-173 / ~226-246 ms | GPU |
+| PhoWhisper base int8 | 11,4 / 13,5 / 12,9 | ~825-1909 / ~1399-2337 ms | CPU |
+| PhoWhisper small fp16 | 11,0 / 14,1 / 12,1 | ~281-331 / ~457-590 ms | GPU |
+
+Trên 8 đoạn ghi âm giọng thật của người dùng (mic bị bóp tiếng), PhoWhisper base nghe sai gần hết, Zipformer đúng phần lớn
+(chỉ so định tính, chưa có WER trên giọng thật). Thời gian giải mã đo khi máy còn chạy server và tiến trình khác nên dao động.
+Hệ quả: hotline dùng Zipformer trên CPU, GPU được giải phóng; mất `avg_logprob`/`no_speech_prob` (chỉ còn "rỗng" là rác)
+và hotwords; bộ sửa tên sản phẩm vẫn chạy sau STT. Giấy phép CC-BY-NC-ND 4.0: chỉ dùng đánh giá/phi thương mại.
+Windows: `sherpa-onnx` nạp nhầm `System32\onnxruntime.dll` (1.17.1), nên `stt.py` nạp trước DLL của venv.
+
+
+## Chuẩn hóa số sau STT (`voice/itn.py`, 2026-11-25)
+
+STT viết số theo cách đọc ("không tám sáu sáu hai hai…", "sáu triệu ba trăm chín mươi nghìn", "ngày hai lăm tháng mười"). Lớp voice đổi sang chữ số trước khi chữ vào UI và vào agent, theo ngữ pháp số tiếng Việt chứ không theo câu mẫu: số nguyên (hàng chục, trăm, nghìn/triệu/tỷ, đuôi nói tắt "năm triệu hai", "rưỡi"), dãy chữ số (số điện thoại), thập phân và phần trăm, ngày, giờ, số nhà/quận/phường, số lượng đi với loại từ, mã đánh vần sau "mã/sku/model/size" (ghép với mã trong catalog).
+
+Nguyên tắc: chỗ nào có thể nghĩa khác thì giữ nguyên chữ ("một chút", "hai ba ngày", "năm sáu triệu", "ba không?", "mười năm"). Bản gốc của STT vẫn được giữ (`SttResult.raw`, file ghi âm debug) để biết STT nghe ra gì.
+
+Đo trên dữ liệu không dùng khi viết (`scripts/voice/itn_check.py`: tin khách viết bằng số → đọc thành chữ bằng bộ đọc số của `evaluation/asr_normalize.py` → chuẩn hóa lại): khôi phục 86,6 % số; phần thiếu chủ yếu là số trong tên sản phẩm (do bộ sửa tên sản phẩm xử lý) và số lẻ không có loại từ đi kèm. Đọc tay 175 kiểu thay đổi trên 1064 câu nói bằng chữ: hai lỗi thật (nuốt chữ "không" cuối câu hỏi sau số tiền, đọc nhầm "ba triệu hai trăm chín mươi" thành 3.000.290) đã sửa.
+
+Từ đầu ra thật của STT (12 hội thoại, 3 điều kiện), số trong lời khách được khôi phục đúng:
+
+| STT | sạch | ồn | điện thoại |
+|---|---|---|---|
+| Zipformer fp32 + chuẩn hóa | 95,5 % | 94,6 % | 96,4 % |
+| PhoWhisper base fp16 + chuẩn hóa | 93,7 % | 86,5 % | 88,3 % |
+
+
+## Đổi giọng bot và nhân viên sang giọng có sẵn trong model (2026-11-25)
+
+Giọng bot `A1qIjbHfvxQW59Ob0CvG` và nhân viên `scrLAi6oWfqId99l7yt6` là gói riêng của nhóm, không tải được bằng script, nên máy khác không chạy được. Đổi sang giọng đi kèm model: bot **Kim Oanh** (`kimoanh`: nữ, trung niên, ấm áp), nhân viên **Quang Minh** (`quangminh`: nam, trẻ, rõ ràng). Tốc độ tạo giọng khi máy ổn định (hệ số thời gian tạo / thời lượng tiếng, cùng tiến trình): giọng cũ 0,99, Kim Oanh 0,96, Quang Minh 0,98; hai vòng đầu của tiến trình mới đều chậm (1,7-1,9) với cả giọng cũ, nên không phải do giọng. Số liệu ở các mục trên được đo với giọng cũ.

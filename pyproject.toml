@@ -67,13 +67,12 @@ tts = [
 # Realtime hotline voice (VOICE_REALTIME_DESIGN.md). Install with `uv sync --extra tts --extra voice`.
 # - pipecat-ai[webrtc]: pipeline, Silero VAD, Smart Turn v3 (ONNX, in core), SmallWebRTC (aiortc).
 #   Not `local-smart-turn`: that extra is Smart Turn v2 on torch and needs transformers>=5.
-# - nvidia-cublas/cudnn: CUDA 12 + cuDNN 9 for PhoWhisper on CTranslate2 (GPU); voice/gpu.py loads them.
 # - pyrnnoise: RNNoise, the denoiser of the voice-activity path (design §7.1). DeepFilterNet (pip) is not
 #   listed: it requires numpy<2.
+# STT (sherpa-onnx, already a default dependency) and TTS run on the CPU, so no CUDA libraries are needed.
+# The models themselves are fetched by scripts/voice/setup_models.py.
 voice = [
     "pipecat-ai[webrtc]==1.17.0",
-    "nvidia-cublas-cu12==12.9.2.10",  # 12.9.3.x has no Windows wheel
-    "nvidia-cudnn-cu12==9.28.1.4",
     "pyrnnoise==0.4.6",
 ]
 

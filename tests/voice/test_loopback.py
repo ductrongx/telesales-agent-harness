@@ -8,7 +8,7 @@ import numpy as np
 
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
-from ecommerce_callcenter_agent.voice.config import load_voice_config
+from tests.voice.quiet import quiet_config
 from ecommerce_callcenter_agent.voice.loopback import CallScript, add_noise, run_suite
 from ecommerce_callcenter_agent.voice.pipeline import AudioEngine
 from ecommerce_callcenter_agent.voice.report import build, load_rows, markdown, percentile
@@ -59,7 +59,7 @@ class LoopbackRunTests(RealtimeTestCase):
             store = ChatStore(Path(temp) / "chat.sqlite3")
             store.migrate()
             engine = AudioEngine(stt=FakeStt(), tts=FakeTts(), smart_turn=None, vad_factory=FakeVad)
-            voice = VoiceService(ChatService(store, Runtime()), load_voice_config(), engine=engine)
+            voice = VoiceService(ChatService(store, Runtime()), quiet_config(), engine=engine)
             scripts = [CallScript("S1", "call-1", "2026-10-20", "0901234567", ["một", "hai", "ba"], "bac"),
                        CallScript("S2", "call-1", "2026-10-20", "0907654321", ["bốn", "năm", "sáu"], "nam")]
             try:

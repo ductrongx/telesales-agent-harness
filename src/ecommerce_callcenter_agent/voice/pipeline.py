@@ -20,6 +20,7 @@ import logging
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import numpy as np
@@ -32,7 +33,7 @@ from .bridge import HarnessBridge
 from .call import VoiceCall
 from .config import VoiceConfig
 from .metrics import TurnClock
-from .stt import PhoWhisperSTT, SttHints
+from .stt import ZipformerSTT
 from .turn import Commit, Cue, Dropped, Partial, SmartTurnFn, SpeechStart, TurnManager, VoiceActivity
 from .tts import AudioChunk
 
@@ -59,10 +60,15 @@ class BotVoiceTrack(AudioStreamTrack):
         self._played = 0                         # samples of speech (not silence) sent so far
         self._empty = asyncio.Event()
         self._empty.set()
+        self._dry_at: float | None = None        # when the speech ran out (monotonic), until more is pushed
+        #: How long the track had nothing to play just before the last ``push`` (0: it had audio queued).
+        self.last_gap_ms = 0
 
     # -- the sink's side ---------------------------------------------------------------------
 
     def push(self, pcm: bytes) -> None:
+        self.last_gap_ms = round((time.monotonic() - self._dry_at) * 1000) if self._dry_at is not None else 0
+        self._dry_at = None
         self._buffer += pcm
         self._empty.clear()
 
@@ -95,6 +101,8 @@ class BotVoiceTrack(AudioStreamTrack):
                 await asyncio.sleep(wait)
         take = bytes(self._buffer[:_OUT_FRAME * 2])
         del self._buffer[:_OUT_FRAME * 2]
+        if not take and self._played and self._dry_at is None:
+            self._dry_at = time.monotonic()
         if not self._buffer:
             self._empty.set()
         self._played += len(take) // 2
@@ -139,6 +147,11 @@ class WebRtcSink:
 
     def position_ms(self) -> int:
         return self.track.played_ms
+
+    @property
+    def last_gap_ms(self) -> int:
+        """How long nothing was playing just before the chunk that was sent last."""
+        return self.track.last_gap_ms
 
     async def drained(self) -> None:
         await self.track.wait_empty()
@@ -210,7 +223,7 @@ class _Aligned:
 class AudioEngine:
     """The heavy, shared parts: one STT model and one TTS model for every call (design §4.2)."""
 
-    stt: PhoWhisperSTT
+    stt: ZipformerSTT
     tts: Any                                        # SpeechSynth
     smart_turn: SmartTurnFn | None
     vad_factory: Callable[[], VoiceActivity]
@@ -224,36 +237,42 @@ class AudioEngine:
 
 
 async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
-    """Load PhoWhisper (GPU when there is one), ZeroTTS and Smart Turn. Models are never downloaded here."""
+    """Load the Zipformer STT (CPU), ZeroTTS and Smart Turn. Models are never downloaded here."""
     from .denoise import Denoiser
-    from .gpu import prepare_cuda
+    from .itn import Itn, catalog_codes
     from .tts import CachedSpeech, ZeroTTSProvider
     from .turn import SileroActivity, SmartTurnV3
 
-    prepare_cuda()
-    stt = PhoWhisperSTT(config.stt)
+    from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
+
+    # The product-name fixes the offline audio pipeline already uses (configs/asr_product_patterns.json).
+    stt = ZipformerSTT(config.stt, corrector=ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH),
+                       normalizer=Itn(codes=catalog_codes()))
     tts = ZeroTTSProvider(config.tts)
     smart = await asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
     await asyncio.gather(stt.load(), tts.load())
     speech = CachedSpeech(tts)
-    warming = asyncio.ensure_future(speech.warm([*_stock_lines(), *config.backchannel.words]))     # in the background: calls do not wait for it
-    LOGGER.info("voice engine ready: STT on %s", stt.device)
+    # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
+    # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.
+    urgent = _stock_lines(urgent_only=True)
+    warming = asyncio.ensure_future(speech.warm([*urgent, *config.backchannel.words, *_stock_lines()],
+                                                ready_after=len(urgent) + len(config.backchannel.words)))
+    LOGGER.info("voice engine ready")
     return AudioEngine(stt=stt, tts=speech, smart_turn=smart, vad_factory=SileroActivity,
                        denoiser_factory=Denoiser, closer=warming.cancel)
 
 
-def _stock_lines() -> list[str]:
-    """The lines the bot says to a customer, as spoken text, for the ways it addresses one before it knows a name
-    ("anh chị" until the greeting says otherwise, then "anh" or "chị"), the most likely address first."""
-    from .bridge import DEFAULT_ADDRESS
+def _stock_lines(*, urgent_only: bool = False) -> list[str]:
+    """The lines the bot says to a customer, as spoken text, for each title it can use (``address_title``: "anh" or
+    "chị"; "anh chị" before the greeting names one is also "anh"). ``urgent_only``: just the fillers, which a turn
+    can begin with; the rest are the "nói lại" and failure lines."""
     from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, LONG_WAIT_FRAMES, REPEAT_FRAMES
     from .tts_text import to_spoken
 
-    frames = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
-    frames += list(FAILURE_FRAMES)
-    frames += [f for level in REPEAT_FRAMES for f in level]
+    fillers = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+    frames = fillers if urgent_only else [*fillers, *FAILURE_FRAMES, *[f for level in REPEAT_FRAMES for f in level]]
     frames = [f for f in frames if "{product}" not in f]
-    return [to_spoken(f.format(who=who)) for who in (DEFAULT_ADDRESS, "anh", "chị") for f in frames]
+    return [to_spoken(f.format(who=who)) for who in ("anh", "chị") for f in frames]
 
 
 # -- one call ---------------------------------------------------------------------------------
@@ -285,6 +304,7 @@ class CallPipeline:
         bc = config.backchannel
         self._policy = BackchannelPolicy(min_gap_ms=bc.min_gap_ms, words=tuple(bc.words))
         self._clips: dict[str, bytes] = {}
+        self._captured = 0
         #: Called with every 48 kHz mono frame of the customer's voice (staff on the microphone listen here).
         self.tap: Callable[[np.ndarray], None] | None = None
 
@@ -444,6 +464,32 @@ class CallPipeline:
             self.track.push_overlay(self._clips[word], self.config.backchannel.gain)
             self.call.bus.publish("backchannel", by="bot", text=word)
 
+    def _capture(self, commit: Commit, text: str, result) -> None:
+        """Save what was heard (``calls.capture_dir``), exactly as STT got it, next to what it made of it."""
+        folder = self.config.calls.capture_dir
+        if not folder:
+            return
+        import json
+
+        import soundfile
+
+        from .config import REPO_ROOT
+
+        try:
+            path = Path(folder) if Path(folder).is_absolute() else REPO_ROOT / folder
+            path.mkdir(parents=True, exist_ok=True)
+            self._captured += 1
+            name = f"{self.call.call_id}-{self._captured:03d}"
+            soundfile.write(str(path / f"{name}.wav"), commit.audio, 16000, subtype="PCM_16")
+            samples = commit.audio
+            (path / f"{name}.json").write_text(json.dumps({
+                "text": text, "raw": result.raw, "partial_text": commit.text, "garbage": result.is_garbage,
+                "duration_s": round(len(samples) / 16000, 2), "peak": round(float(abs(samples).max()), 3),
+                "rms": round(float((samples ** 2).mean() ** 0.5), 4), "endpoint_ms": commit.endpoint_ms,
+                "smart_turn": commit.smart_turn}, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception:  # noqa: BLE001 - a debugging aid must never break a call
+            LOGGER.exception("saving the heard utterance failed")
+
     def _on_commit(self, commit: Commit) -> None:
         over_bot = self._over_bot and not self._cut
         self._over_bot = self._cut = False
@@ -454,9 +500,10 @@ class CallPipeline:
 
     async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool) -> None:
         result = await self.engine.stt.transcribe(commit.audio, call_id=self.call.call_id,
-                                                  hints=SttHints(), final=True)
+                                                  final=True)
         clock.mark("stt_final")
         text = result.text.strip()
+        self._capture(commit, text, result)
         if over_bot and (result.is_garbage or is_echo(text, self.bridge.recently_played(self.call))
                          or is_backchannel(text)):
             # Spoken over the bot but not a turn: its own voice coming back, or "dạ"/"vâng".

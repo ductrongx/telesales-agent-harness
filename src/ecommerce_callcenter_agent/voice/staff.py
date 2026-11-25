@@ -18,7 +18,6 @@ from .call import VoiceCall
 from .config import VoiceConfig
 from .metrics import TurnClock  # noqa: F401 - kept for symmetry with the customer pipeline
 from .pipeline import (OUT_RATE, AudioEngine, BotVoiceTrack, Downsampler, _to_mono_resampler)
-from .stt import SttHints
 from .turn import Commit, TurnManager
 
 LOGGER = logging.getLogger(__name__)
@@ -127,7 +126,7 @@ class StaffPipeline:
 
     async def _recognize(self, commit: Commit) -> None:
         result = await self.engine.stt.transcribe(commit.audio, call_id=f"{self.call.call_id}-staff",
-                                                  hints=SttHints(), final=True)
+                                                  final=True)
         text = result.text.strip()
         if text and not result.is_garbage and self.call.active:
             await self._on_text(text)

@@ -420,7 +420,7 @@ như chat (`open_voice_call`, `voice_turn`), nên cuộc gọi cũng được l�
 ```
 micro 48 kHz ─► WebRTC (SmallWebRTC/aiortc) ─► 16 kHz ─► TurnManager (Silero VAD + Smart Turn v3 + STT từng phần)
                    RNNoise chỉ cho đường VAD ┘                         │ chốt lượt
-                                                         PhoWhisper base (GPU) ─► HarnessBridge ─► ChatService ─► AgentRuntime
+                                                         Zipformer-30M RNN-T (CPU) ─► HarnessBridge ─► ChatService ─► AgentRuntime
 loa ◄─ WebRTC ◄─ BotVoiceTrack ◄─ ZeroTTS (+ cache câu đệm) ◄─ chuẩn hóa tiếng Việt (tiền, SĐT, ngày) ◄─ câu trả lời từng câu
 ```
 
@@ -430,8 +430,8 @@ loa ◄─ WebRTC ◄─ BotVoiceTrack ◄─ ZeroTTS (+ cache câu đệm) ◄�
   L4 (hủy lượt an toàn).
 - **Chốt lượt:** VAD, Smart Turn và quy tắc từ treo cuối câu quyết định chờ bao lâu (500–1000 ms); khách chen lời khi bot
   nói thì phân loại vọng/"dạ"/ngắt thật rồi dừng bot và ghi phần đã nghe / chưa nghe.
-- **Câu đệm:** nếu agent chưa có câu nào sau 450 ms thì phát một câu đệm không claim gì ("Dạ chị chờ em kiểm tra giá một
-  chút nhé"), chọn theo tool agent định gọi; các câu đệm tổng hợp sẵn lúc khởi động nên phát ngay.
+- **Số sau STT:** `voice/itn.py` đổi cách đọc sang chữ số (số điện thoại, tiền, ngày giờ, số nhà, mã) sau bước sửa tên sản phẩm; chỗ nào mơ hồ thì giữ chữ. Một bản chữ duy nhất vào UI và agent; bản gốc của STT nằm ở `SttResult.raw`.
+- **Câu đệm:** lượt không gọi tool thì không có câu đệm (agent tự trả lời trong ~1,5-2 s). Khi agent báo sắp gọi tool, phát ngay một câu đệm đúng việc, không claim gì ("Dạ để em kiểm tra giá cho chị nhé"). Quá 2 s mà chưa có gì và chưa có tool thì một câu trung tính; còn chờ thì cứ 4 s một câu "chờ thêm" (không xin lỗi). Hết mẫu thì dùng lại, không lặp liền nhau. Các câu tổng hợp sẵn lúc khởi động nên phát ngay.
 - **Nhân viên:** nhận cuộc gọi qua `accept_handoff` (một người), gõ (copilot kiểm giá trước khi đọc) hoặc nói bằng micro
   (lời được ghi và kiểm sau); bot im vì owner = staff.
 - **Sự kiện** đẩy cho softphone và màn nhân viên qua SSE `/voice/calls/{id}/events`; số liệu độ trễ từng chặng ở sự kiện

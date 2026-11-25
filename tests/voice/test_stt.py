@@ -1,4 +1,4 @@
-"""PhoWhisper wrapper: priority, stale partials, hints, garbage detection (with a fake model)."""
+"""Zipformer wrapper: priority, stale partials, garbage detection (with a fake recognizer)."""
 import asyncio
 import threading
 import unittest
@@ -9,15 +9,15 @@ import numpy as np
 
 from ecommerce_callcenter_agent.voice.config import SttConfig
 from ecommerce_callcenter_agent.voice.stt import (
-    PhoWhisperSTT, SttCancelled, SttHints, SttResult, stable_prefix_words,
+    SttCancelled, SttResult, ZipformerSTT, stable_prefix_words,
 )
 
-CONFIG = SttConfig(source_repo="x", model_dir=Path("m"), device="cpu")
+CONFIG = SttConfig(source_repo="x", model_dir=Path("m"))
 AUDIO = np.zeros(16000, dtype=np.float32)
 
 
 class FakeModel:
-    """Records what it was asked and can block the worker so a queue builds up."""
+    """Stands in for the sherpa-onnx recognizer: records what it decoded, and can block the worker so a queue builds up."""
 
     def __init__(self):
         self.calls = []
@@ -25,16 +25,28 @@ class FakeModel:
         self.gate.set()
         self.texts = {}
 
-    def transcribe(self, audio, **kwargs):
+    def create_stream(self):
+        return SimpleNamespace(audio=None, result=SimpleNamespace(text=""), rate=None)
+
+    def decode_stream(self, stream):
         self.gate.wait(5)
-        self.calls.append(kwargs)
-        text = self.texts.get(len(audio), "dạ em chào chị")
-        seg = SimpleNamespace(text=text, avg_logprob=-0.2, no_speech_prob=0.01)
-        return iter([seg]), SimpleNamespace()
+        self.calls.append((stream.rate, len(stream.audio)))
+        stream.result.text = self.texts.get(len(stream.audio), "DẠ EM CHÀO CHỊ")
+
+
+def _accept(stream, rate, audio):
+    stream.rate, stream.audio = rate, audio
+
+
+class _Stream(SimpleNamespace):
+    def accept_waveform(self, rate, audio):
+        _accept(self, rate, audio)
 
 
 def make(model):
-    return PhoWhisperSTT(CONFIG, model_factory=lambda config, device: model)
+    original = model.create_stream
+    model.create_stream = lambda: _Stream(**vars(original()))
+    return ZipformerSTT(CONFIG, model_factory=lambda config: model)
 
 
 class StablePrefixTests(unittest.TestCase):
@@ -47,21 +59,12 @@ class StablePrefixTests(unittest.TestCase):
 
 class GarbageTests(unittest.TestCase):
     def test_garbage(self):
-        self.assertTrue(SttResult("", -0.1, 0.0, 1).is_garbage)
-        self.assertTrue(SttResult("...", None, None, 1).is_garbage)
-        self.assertTrue(SttResult("ừ", -1.6, 0.9, 1).is_garbage)
+        self.assertTrue(SttResult("", 1).is_garbage)
+        self.assertTrue(SttResult("...", 1).is_garbage)
 
-    def test_a_confident_transcript_is_not(self):
-        self.assertFalse(SttResult("cho chị hỏi giá", -0.3, 0.02, 1).is_garbage)
-
-    def test_a_short_but_confident_transcript_is_not(self):
-        self.assertFalse(SttResult("dạ", -0.2, 0.1, 1).is_garbage)
-
-
-class HintsTests(unittest.TestCase):
-    def test_terms_become_hotwords_without_duplicates(self):
-        self.assertEqual(SttHints(("máy lọc X", " chị Hoa ", "máy lọc X", "")).hotwords(), "máy lọc X chị Hoa")
-        self.assertIsNone(SttHints().hotwords())
+    def test_a_transcript_is_not(self):
+        self.assertFalse(SttResult("cho chị hỏi giá", 1).is_garbage)
+        self.assertFalse(SttResult("dạ", 1).is_garbage)
 
 
 class DecodeTests(unittest.IsolatedAsyncioTestCase):
@@ -71,20 +74,41 @@ class DecodeTests(unittest.IsolatedAsyncioTestCase):
         await self.stt.load()
         self.addCleanup(self.stt.close)
 
-    async def test_a_transcript_comes_back_with_its_confidence(self):
+    async def test_a_transcript_comes_back_in_lower_case(self):
         result = await self.stt.transcribe(AUDIO, call_id="c1", final=True)
         self.assertEqual(result.text, "dạ em chào chị")
-        self.assertAlmostEqual(result.avg_logprob, -0.2)
         self.assertFalse(result.is_garbage)
 
-    async def test_the_model_is_told_the_settings_and_the_hints(self):
-        await self.stt.transcribe(AUDIO, call_id="c1", final=True, hints=SttHints(("máy lọc X",)))
-        call = self.model.calls[-1]
-        self.assertEqual(call["language"], "vi")
-        self.assertEqual(call["beam_size"], 1)
-        self.assertFalse(call["condition_on_previous_text"])
-        self.assertTrue(call["without_timestamps"])
-        self.assertEqual(call["hotwords"], "máy lọc X")
+    async def test_the_model_gets_the_audio_at_16_khz(self):
+        await self.stt.transcribe(AUDIO, call_id="c1", final=True)
+        self.assertEqual(self.model.calls[-1], (16000, len(AUDIO)))
+
+    async def test_product_names_are_corrected_in_what_comes_back(self):
+        from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
+
+        model = FakeModel()
+        model.create_stream = lambda: _Stream(audio=None, result=SimpleNamespace(text=""), rate=None)
+        model.texts[len(AUDIO)] = "EM ƠI ĐÔI Ơ BẦN CLASIC MÀ SAI BA MƯƠI CHÍN CHẬT"
+        stt = ZipformerSTT(CONFIG, model_factory=lambda config: model,
+                            corrector=ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH))
+        await stt.load()
+        self.addCleanup(stt.close)
+        result = await stt.transcribe(AUDIO, call_id="c1", final=True)
+        self.assertIn("Urban Classic", result.text)
+        self.assertNotIn("bần clasic", result.text)
+
+    async def test_numbers_are_written_as_digits_after_the_product_names_are_fixed(self):
+        from ecommerce_callcenter_agent.voice.itn import Itn
+
+        model = FakeModel()
+        model.create_stream = lambda: _Stream(audio=None, result=SimpleNamespace(text=""), rate=None)
+        model.texts[len(AUDIO)] = "SỐ ĐIỆN THOẠI KHÔNG TÁM SÁU SÁU HAI HAI NĂM NĂM BA BỐN PHÒNG HAI LĂM MÉT VUÔNG"
+        stt = ZipformerSTT(CONFIG, model_factory=lambda config: model, normalizer=Itn())
+        await stt.load()
+        self.addCleanup(stt.close)
+        result = await stt.transcribe(AUDIO, call_id="c1", final=True)
+        self.assertEqual(result.text, "số điện thoại 0866225534 phòng 25 mét vuông")
+        self.assertIn("không tám sáu sáu", result.raw)          # what the model wrote is kept for debugging
 
     async def test_a_final_goes_before_partials_that_were_waiting(self):
         self.model.gate.clear()
@@ -127,13 +151,13 @@ class DecodeTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(blocker, a, b)
 
     async def test_a_decode_error_reaches_the_caller_and_the_worker_survives(self):
-        original = self.model.transcribe
+        original = self.model.decode_stream
 
-        def boom(audio, **kwargs):
-            self.model.transcribe = original
-            raise RuntimeError("cuda out of memory")
+        def boom(stream):
+            self.model.decode_stream = original
+            raise RuntimeError("out of memory")
 
-        self.model.transcribe = boom
+        self.model.decode_stream = boom
         with self.assertRaises(RuntimeError):
             await self.stt.transcribe(AUDIO, call_id="c", final=True)
         self.assertEqual((await self.stt.transcribe(AUDIO, call_id="c", final=True)).text, "dạ em chào chị")

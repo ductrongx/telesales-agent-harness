@@ -82,14 +82,63 @@ class CachedSpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(speech.warmed.is_set())
         self.assertEqual(speech.sample_rate, 48000)             # attributes of the voice pass through
 
+    async def test_warming_waits_while_a_call_is_being_spoken_to(self):
+        """Warming and a live sentence share the CPU threads that make the voice; the live one must win."""
+        gate = asyncio.Event()
+
+        class Gated(Inner):
+            async def speak(self, text, *, role="bot", cancel=None):
+                if text == "đang nói":
+                    await gate.wait()
+                async for chunk in super().speak(text, role=role, cancel=cancel):
+                    yield chunk
+
+        inner = Gated()
+        speech = CachedSpeech(inner)
+        live = asyncio.ensure_future(collect(speech.speak("đang nói")))
+        await asyncio.sleep(0.05)
+        warming = asyncio.ensure_future(speech.warm(["một", "hai"]))
+        await asyncio.sleep(0.5)
+        self.assertEqual([c for c in inner.calls if c[1] in ("một", "hai")], [],
+                         "a line was made for the cache while a call was being spoken to")
+        gate.set()
+        await live
+        self.assertEqual(await warming, 2)
+        self.assertTrue(speech.complete.is_set())
+
     def test_stock_lines_are_the_fillers_for_a_customer_called_by_title(self):
         lines = _stock_lines()
         self.assertGreater(len(lines), 15)
         self.assertTrue(all("{" not in line for line in lines))
-        self.assertTrue(any("anh chị" in line for line in lines))
         self.assertTrue(any(line.startswith("Dạ chị chờ em") for line in lines), "also for a customer addressed as chị")
         self.assertTrue(any(line.startswith("Dạ anh chờ em") for line in lines), "and as anh")
         self.assertTrue(any("xin lỗi anh" in line for line in lines), "the apology to a complaining customer too")
+
+    def test_the_urgent_lines_are_the_fillers_only(self):
+        urgent, everything = _stock_lines(urgent_only=True), _stock_lines()
+        self.assertTrue(set(urgent) <= set(everything))
+        self.assertLess(len(urgent), len(everything))
+        self.assertTrue(any("chờ em" in line for line in urgent))
+        self.assertFalse(any("nói lại" in line or "nghe chưa rõ" in line for line in urgent))
+
+    async def test_warmed_is_set_after_the_urgent_lines_while_the_rest_goes_on(self):
+        speech = CachedSpeech(Inner())
+        release = asyncio.Event()
+
+        class Slow(Inner):
+            async def speak(self, text, *, role="bot", cancel=None):
+                if text == "ba":
+                    await release.wait()
+                async for chunk in super().speak(text, role=role, cancel=cancel):
+                    yield chunk
+
+        speech = CachedSpeech(Slow())
+        task = asyncio.ensure_future(speech.warm(["một", "hai", "ba"], ready_after=2))
+        await asyncio.wait_for(speech.warmed.wait(), 2)
+        self.assertFalse(task.done(), "the third line is still being made")
+        self.assertIn(("bot", "hai"), speech)
+        release.set()
+        self.assertEqual(await task, 3)
 
     def test_every_first_filler_the_bridge_can_pick_is_in_the_stock(self):
         """A filler is said with the title only (address_title), so each frame, for each title, must be warmed."""

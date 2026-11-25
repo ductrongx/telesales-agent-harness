@@ -236,14 +236,14 @@ def summarize(rows: list[dict]) -> dict:
 
 
 async def main_async(args) -> None:
-    from ecommerce_callcenter_agent.voice.stt import PhoWhisperSTT
+    from ecommerce_callcenter_agent.voice.stt import ZipformerSTT
     from ecommerce_callcenter_agent.voice.turn import SileroActivity, SmartTurnV3
 
     cfg = load_voice_config()
     prepare_cuda()
     samples = build_samples(args)
     print(f"{len(samples)} samples", flush=True)
-    stt_model = PhoWhisperSTT(cfg.stt)
+    stt_model = ZipformerSTT(cfg.stt)
     await stt_model.load()
     stt, smart = Memo(stt_model.transcribe), Memo(SmartTurnV3())
     vad = SileroActivity()

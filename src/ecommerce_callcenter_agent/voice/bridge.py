@@ -4,9 +4,9 @@ For each turn the bridge runs the agent through :class:`ChatService` (so a call 
 chat), and turns what it says into audio:
 
 * the agent announces a tool (``tool_planned``) before it has anything to say → a filler naming
-  that job is spoken at once;
-* nothing to say after ``filler.first_after_ms`` → a filler from the customer's words; still no
-  content at ``second_after_ms`` → a second, "thanks for waiting" filler;
+  that job is spoken at once; a turn without a tool gets none (it answers in ~1.5-2 s);
+* nothing to say after ``filler.first_after_ms`` and no tool announced → one neutral filler; while there is
+  still no content, a "still working" line every ``filler.repeat_every_ms``;
 * each agent sentence → Vietnamese text normalization → TTS behind a lead buffer → the sink;
   sentences play in order, the next one is synthesized while the previous one plays;
 * a barge-in stops TTS, flushes what the customer has not heard and reports heard/unheard. The
@@ -73,12 +73,24 @@ class _Synth:
 
     def __init__(self, stream: AsyncIterator) -> None:
         self._chunks: asyncio.Queue = asyncio.Queue()
+        #: How fast it was made: when the first and the last chunk came out, and how much audio that is.
+        self.first_at: float | None = None
+        self.last_at: float | None = None
+        self.first_ms = 0.0
+        self.audio_ms = 0.0
+        self.complete = False
+        self.created_at = time.perf_counter()
         self._task = asyncio.ensure_future(self._run(stream))
 
     async def _run(self, stream: AsyncIterator) -> None:
         try:
             async for chunk in stream:
+                self.last_at = time.perf_counter()
+                if self.first_at is None:
+                    self.first_at, self.first_ms = self.last_at, chunk.duration_ms
+                self.audio_ms += chunk.duration_ms
                 self._chunks.put_nowait(chunk)
+            self.complete = True
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - raised to whoever plays the sentence
@@ -122,6 +134,9 @@ class _Turn:
     #: ``interrupt`` reports them as unheard
     upcoming: list = field(default_factory=list)
     response: Any = None
+    #: Gaps (ms) in the voice after the turn's first sound: the track had run dry when the next audio came.
+    gaps: list[int] = field(default_factory=list)
+    heard_any: bool = False
 
 
 @dataclass
@@ -158,6 +173,10 @@ class HarnessBridge:
         self.product_name = product_name
         self.clock = clock
         self._calls: dict[str, _CallAudio] = {}
+        #: How fast the voice is made (seconds of work per second of audio) and how fast it talks, learned from the
+        #: sentences made so far. They decide how much audio is held back before a sentence starts to play.
+        self._rtf = 1.15
+        self._chars_per_ms = 0.014
 
     # -- call lifecycle --------------------------------------------------------------------
 
@@ -262,12 +281,37 @@ class HarnessBridge:
         call.turns.append(clock)
         return receipt
 
+    def _lead_for(self, spoken: str, speech) -> int:
+        """Audio (ms) to have made before a sentence starts playing, so that it does not run dry half-way.
+
+        The voice is made a little slower than it plays (RTF ~1.1), so a sentence falls behind by (RTF - 1) of its
+        length: a 9 s sentence is ~1 s short, which a fixed 300 ms head start cannot cover. A line that is already
+        made (a filler) needs none.
+        """
+        tts = self.config.tts
+        if hasattr(speech, "__contains__") and ("bot", spoken) in speech:
+            return tts.lead_ms
+        duration = len(spoken) / self._chars_per_ms
+        need = tts.max_chunk_frames * 80 + duration * max(0.0, self._rtf - 1.0) + 150
+        return int(min(max(need, tts.lead_ms), tts.max_lead_ms))
+
+    def _learn_speed(self, synth: "_Synth", spoken: str) -> None:
+        """Update the RTF and speaking rate from a sentence that was made in full."""
+        if not synth.complete or synth.first_at is None or synth.last_at is None:
+            return
+        rest = synth.audio_ms - synth.first_ms
+        if rest < 1500:                                   # too short to say anything about the rate
+            return
+        rtf = (synth.last_at - synth.first_at) * 1000 / rest
+        self._rtf = 0.7 * self._rtf + 0.3 * min(max(rtf, 0.8), 4.0)
+        self._chars_per_ms = 0.7 * self._chars_per_ms + 0.3 * (len(spoken) / synth.audio_ms)
+
     async def say_as_staff(self, call: VoiceCall, text: str) -> None:
         """Staff's typed reply, read to the customer in the staff voice. It is not an agent turn: nothing
         is generated, filler or ordered; the words are spoken as written (text normalization aside)."""
         audio = self._audio(call)
         spoken = to_spoken(text, product_name=self.product_name)
-        buffer = PlayoutBuffer(self.config.tts.lead_ms)
+        buffer = PlayoutBuffer(self._lead_for(spoken, audio.tts or self.tts))
         started = False
         async for raw in (audio.tts or self.tts).speak(spoken, role="staff"):
             for chunk in buffer.feed(raw):
@@ -385,14 +429,13 @@ class HarnessBridge:
             self._enqueue(turn, line, "filler")
 
     async def _filler_timer(self, call: VoiceCall, audio: _CallAudio, turn: _Turn) -> None:
-        first = self.config.filler.first_after_ms / 1000
-        second = self.config.filler.second_after_ms / 1000
-        await asyncio.sleep(first)
+        await asyncio.sleep(self.config.filler.first_after_ms / 1000)
         if not turn.queued_any and not turn.interrupted:
-            self._filler(call, audio, turn)
-        await asyncio.sleep(max(0.0, second - first))
-        if not turn.content_any and not turn.interrupted:
-            self._filler(call, audio, turn, long_wait=True)
+            self._filler(call, audio, turn, kind="generic")      # no tool announced: it must not claim a job
+        while not turn.content_any and not turn.interrupted:
+            await asyncio.sleep(self.config.filler.repeat_every_ms / 1000)
+            if not turn.content_any and not turn.interrupted:
+                self._filler(call, audio, turn, long_wait=True)
 
     def _repeat_line(self, audio: _CallAudio) -> str:
         step = min(audio.repeats, len(REPEAT_FRAMES) - 1)
@@ -456,39 +499,53 @@ class HarnessBridge:
             turn.clock.extra["first_sentence_cached"] = bool(
                 hasattr(speech, "__contains__") and ("bot", spoken) in speech)
         turn.clock.sentence(kind)
-        call.bus.publish("agent.sentence", turn_id=turn.turn_id, seq=seq, speaker="bot", kind=kind, text=text)
         entry = [spoken, audio.sent_ms, 0.0]
         turn.played.append(entry)
         audio.recent.append(spoken)
         started = False
         # Audio of the previous sentence still waiting to play covers the start of this one: no head start needed.
         queued = audio.sent_ms - audio.sink.position_ms()
-        buffer = PlayoutBuffer(0 if queued >= self.config.tts.lead_ms / 2 else self.config.tts.lead_ms)
+        lead = self._lead_for(spoken, speech)
+        buffer = PlayoutBuffer(0 if queued >= lead / 2 else lead)
         try:
             async for raw in synth.chunks():
                 turn.clock.mark("tts_first_chunk")
                 for chunk in buffer.feed(raw):
-                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started)
+                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text)
                 if turn.cancel.is_set():
                     break
             if not turn.cancel.is_set():
                 for chunk in buffer.finish():
-                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started)
+                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text)
         except Exception:  # noqa: BLE001 - one sentence failing must not kill the call
             LOGGER.exception("TTS failed for sentence %s of %s", seq, turn.turn_id)
         finally:
             synth.cancel()
+        self._learn_speed(synth, spoken)
+        if synth.complete and synth.last_at is not None and synth.audio_ms:
+            made_ms = (synth.last_at - synth.created_at) * 1000
+            LOGGER.info("sentence %s of %s: %d chars, %d ms of audio, made in %d ms (x%.2f), first chunk after %d ms, lead %d ms",
+                        seq, turn.turn_id, len(spoken), synth.audio_ms, made_ms, made_ms / synth.audio_ms,
+                        (synth.first_at - synth.created_at) * 1000, lead)
         if started:
             call.bus.publish("agent.audio", turn_id=turn.turn_id, seq=seq,
                              state="cut" if turn.cancel.is_set() else "end")
 
-    async def _send(self, call, audio, turn, entry, chunk, seq, kind, started) -> bool:
+    async def _send(self, call, audio, turn, entry, chunk, seq, kind, started, text) -> bool:
         if turn.cancel.is_set():
             return started
         await audio.sink.send(chunk)
+        gap = getattr(audio.sink, "last_gap_ms", 0)
+        if turn.heard_any and gap >= 40:
+            turn.gaps.append(gap)
+            LOGGER.warning("voice gap of %d ms in %s (sentence %s: %r)", gap, turn.turn_id, seq, text[:60])
+        turn.heard_any = True
         audio.sent_ms += chunk.duration_ms
         entry[2] += chunk.duration_ms
         if not started:
+            # The words appear on screen when their sound starts, not while the voice is still being made (that was
+            # 1-2 s of text without sound), and a sentence cut before any sound never appears.
+            call.bus.publish("agent.sentence", turn_id=turn.turn_id, seq=seq, speaker="bot", kind=kind, text=text)
             turn.clock.audio_started(kind)
             call.bus.publish("agent.audio", turn_id=turn.turn_id, seq=seq, state="start")
             if call.state == "thinking":
@@ -505,6 +562,7 @@ class HarnessBridge:
             task.cancel()
         if turn.interrupted:
             return
+        turn.clock.extra["voice_gaps_ms"] = list(turn.gaps)
         trace = turn.clock.to_trace()
         call.bus.publish("latency.turn", turn_id=turn.turn_id, ttfa_ms=trace["ttfa_ms"],
                          ttfa_content_ms=trace["ttfa_content_ms"], voice=trace["voice"])

@@ -6,7 +6,7 @@ from aiortc import RTCSessionDescription
 
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
-from ecommerce_callcenter_agent.voice.config import load_voice_config
+from tests.voice.quiet import quiet_config
 from ecommerce_callcenter_agent.voice.copilot import Copilot
 from ecommerce_callcenter_agent.voice.pipeline import AudioEngine
 from ecommerce_callcenter_agent.voice.service import VoiceService
@@ -29,7 +29,7 @@ class StaffAudioTests(RealtimeTestCase):
             chat = ChatService(store, Runtime())
             stt = FakeStt()
             engine = AudioEngine(stt=stt, tts=FakeTts(), smart_turn=None, vad_factory=FakeVad)
-            voice = VoiceService(chat, load_voice_config(), engine=engine, copilot=Copilot(quote))
+            voice = VoiceService(chat, quiet_config(), engine=engine, copilot=Copilot(quote))
             customer, staff = Browser(), StaffBrowser()
             try:
                 call = await voice.start_call(call_date="2026-10-20")

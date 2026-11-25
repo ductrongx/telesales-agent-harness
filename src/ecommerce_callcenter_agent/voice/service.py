@@ -22,7 +22,8 @@ from .call import CallLimitError, CallRegistry, VoiceCall
 from .config import VoiceConfig
 from .copilot import Alert, Copilot
 from .metrics import TurnClock
-from .tts import AudioChunk
+from .stt import MODEL_FILES
+from .tts import AudioChunk, zerotts_installed
 
 if TYPE_CHECKING:  # the audio stack (aiortc, models) is imported only when a call has audio
     from .pipeline import AudioEngine, CallPipeline
@@ -37,8 +38,10 @@ async def _audio_stack():
         None, importlib.import_module, "ecommerce_callcenter_agent.voice.pipeline")
 
 
-#: The longest an offer waits for the stock voice lines (they take 2-3 minutes on the demo machine).
-WARMUP_WAIT_S = 240
+#: The longest an offer waits for the filler lines. The browser gives up on a request after 130 s and the
+#: softphone then shows an audio error, so this is kept short: a call that starts before they are all made is
+#: only a little slower to answer (a filler is synthesized on the spot).
+WARMUP_WAIT_S = 20
 
 
 class VoiceError(Exception):
@@ -63,7 +66,7 @@ def catalog_product_name(sku: str, *, path: Path = DEFAULT_CATALOG) -> str | Non
 
 def audio_models_present(config: VoiceConfig) -> bool:
     """Whether the STT and TTS models are installed (scripts/voice/setup_models.py)."""
-    return (config.stt.model_dir / "model.bin").is_file() and config.tts.model_dir.is_dir()
+    return all((config.stt.model_dir / name).is_file() for name in MODEL_FILES) and zerotts_installed(config.tts.model_dir)
 
 
 class SilentTTS:

@@ -132,7 +132,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.store.close)
         base = load_voice_config()
         self.config = dataclasses.replace(
-            base, filler=dataclasses.replace(base.filler, first_after_ms=60, second_after_ms=180),
+            base, filler=dataclasses.replace(base.filler, first_after_ms=60, repeat_every_ms=180),
             tts=dataclasses.replace(base.tts, lead_ms=200))
 
     async def make(self, *scripts, tts=None, product_name=None):
@@ -180,10 +180,49 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("chị", filler)           # the title learned from the greeting …
         self.assertNotIn("Hoa", filler)        # … but not the name, so the line is one that is already synthesized
 
+    async def test_a_gap_in_the_voice_is_reported_with_the_turn(self):
+        await self.opened([say("Dạ máy này chạy rất êm và tiết kiệm điện ạ.")])
+        self.sink.last_gap_ms = 120                 # the track says it had run dry before every chunk
+        await self.turn("máy có êm không")
+        trace = [e for e in self.published("latency.turn") if e["turn_id"].endswith("-t1")][0]
+        gaps = trace["voice"]["voice_gaps_ms"]
+        self.assertTrue(gaps and set(gaps) == {120})
+
+    async def test_a_voice_without_gaps_reports_none(self):
+        await self.opened([say("Dạ máy này chạy rất êm và tiết kiệm điện ạ.")])
+        await self.turn("máy có êm không")
+        trace = [e for e in self.published("latency.turn") if e["turn_id"].endswith("-t1")][0]
+        self.assertEqual(trace["voice"]["voice_gaps_ms"], [])
+
     async def test_a_fast_reply_without_a_tool_gets_no_filler(self):
         await self.opened([say("Dạ máy chạy êm lắm ạ.")])
         await self.turn("máy có ồn không")
         self.assertNotIn("filler", [e["kind"] for e in self.published("agent.sentence")])
+
+    async def test_a_slow_reply_without_a_tool_gets_one_neutral_line_that_names_no_job(self):
+        await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=0.4)])
+        await self.turn("máy này giá bao nhiêu")
+        fillers = [e["text"] for e in self.published("agent.sentence")
+                   if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
+        self.assertTrue(fillers)
+        self.assertNotRegex(fillers[0], r"giá|kiểm tra giá|tồn kho|tra đơn",
+                            "no tool was announced, so the line must not say what is being done")
+
+    async def test_a_long_wait_gets_a_still_working_line_again_and_again_without_repeating_in_a_row(self):
+        await self.opened([say("Dạ em đã xong rồi ạ.", delay=1.0)])
+        await self.turn("lên đơn giúp em")
+        fillers = [e["text"] for e in self.published("agent.sentence")
+                   if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
+        self.assertGreaterEqual(len(fillers), 3)
+        for before, after in zip(fillers, fillers[1:]):
+            self.assertNotEqual(before, after)
+        self.assertNotRegex(" ".join(fillers), r"xin lỗi|sắp xong")
+
+    async def test_an_order_tool_is_named_by_its_own_line(self):
+        await self.opened([tool("order.create"), say("Dạ em đã ghi đơn ạ.", delay=0.2)])
+        await self.turn("lên đơn cho mình đi")
+        filler = [e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"][0]
+        self.assertRegex(filler, r"ghi đơn|lên đơn")
 
     async def test_numbers_reach_tts_as_words(self):
         await self.opened([say("Dạ giá 4.890.000đ, giao 2 ngày, gọi 0901234567 ạ.")])

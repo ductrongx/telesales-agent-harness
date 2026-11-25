@@ -195,7 +195,7 @@ Cài thêm phần voice và tải model một lần (server không tự tải):
 
 ```powershell
 uv sync --extra tts --extra voice
-.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # PhoWhisper base (CTranslate2) + ZeroTTS + giọng; --check chỉ kiểm tra
+.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # tải STT Zipformer (~100 MB) và giọng nói ZeroTTS (~1 GB) một lần rồi kiểm cả hai; --check chỉ kiểm
 ```
 
 Chạy như trên (`python -m ecommerce_callcenter_agent.main`). Model STT/TTS nạp ngầm lúc khởi động, rồi vài phút

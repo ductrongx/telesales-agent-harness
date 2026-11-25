@@ -15,10 +15,8 @@ DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "voice.yaml"
 class SttConfig:
     source_repo: str
     model_dir: Path
-    device: str = "cuda"
-    compute_type: str = "float16"
-    cpu_compute_type: str = "int8"
-    beam_size: int = 1
+    #: CPU threads of the recognizer (it runs on the CPU; the GPU stays free).
+    num_threads: int = 2
     partial_interval_ms: int = 450
     max_utterance_s: float = 10.0
 
@@ -32,6 +30,8 @@ class TtsConfig:
     voices: dict[str, str]
     num_threads: int = 2
     lead_ms: int = 300
+    #: Upper bound of the adaptive head start (``lead_ms`` is its floor): what a long sentence may be held back.
+    max_lead_ms: int = 3000
     #: ZeroTTS chunk schedule in 80 ms frames: the first chunk, then doubling up to the cap. A small cap
     #: delivers audio steadily (little lead needed); a large one saves codec overhead (design Appendix B).
     first_chunk_frames: int = 1
@@ -53,8 +53,10 @@ class TurnConfig:
 
 @dataclass(frozen=True)
 class FillerConfig:
-    first_after_ms: int = 700
-    second_after_ms: int = 2500
+    #: No sentence from the agent this long after the turn was committed (and no tool announced): one neutral line.
+    first_after_ms: int = 2000
+    #: Then, while there is still nothing to say, a "still working" line every this many ms.
+    repeat_every_ms: int = 4000
 
 
 @dataclass(frozen=True)
@@ -84,9 +86,12 @@ class CallsConfig:
     replay_events: int = 200
     #: A call made while the audio models are installed waits this long for the browser's WebRTC offer
     #: before the agent greets anyway (text-only callers).
-    audio_wait_ms: int = 8000
+    audio_wait_ms: int = 30000
     #: A WebRTC connection that has not come up in this long is given up (it holds one of ``max_concurrent`` slots).
     connect_timeout_s: int = 15
+    #: A folder (relative to the repo root) where every utterance the server heard is saved as a WAV with what STT made
+    #: of it, to find out why speech is misheard. Empty: nothing is saved.
+    capture_dir: str = ""
     #: STUN/TURN URLs. Empty: host candidates only, which is enough on localhost and one LAN.
     ice_servers: list = field(default_factory=list)
 
@@ -133,6 +138,4 @@ def load_voice_config(path: str | Path = DEFAULT_CONFIG_PATH) -> VoiceConfig:
         raise ValueError(f"Voice config needs section(s): {', '.join(sorted(missing))}")
     config = VoiceConfig(**{name: _build(cls, raw.get(name), name)
                             for name, cls in sections.items() if name in raw})
-    if config.stt.device not in ("cuda", "cpu"):
-        raise ValueError("stt.device must be 'cuda' or 'cpu'")
     return config

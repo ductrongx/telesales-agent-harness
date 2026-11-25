@@ -23,6 +23,11 @@ LOGGER = logging.getLogger(__name__)
 _DONE = object()
 
 
+def zerotts_installed(model_dir: Path) -> bool:
+    """Whether the ZeroTTS model was downloaded into ``model_dir`` (a Hugging Face cache folder, see setup_models.py)."""
+    return any(Path(model_dir).glob("models--*/snapshots/*/onnx/text_encoder.onnx"))
+
+
 @dataclass(frozen=True)
 class AudioChunk:
     pcm: bytes              # 16-bit little-endian mono
@@ -114,8 +119,9 @@ class ZeroTTSProvider:
         model = ZeroTTS.from_pretrained(
             self.config.repo_id, cache_dir=str(self.config.model_dir), providers=self._providers,
             intra_op_num_threads=self.config.num_threads)
-        with _utf8_text_files():
-            model.add_voices(self.config.voices_dir)
+        if Path(self.config.voices_dir).is_dir():                 # supplied voice packs, if the machine has them
+            with _utf8_text_files():
+                model.add_voices(self.config.voices_dir)
         # Warm-up: the first synthesis pays for graph setup; the first customer must not.
         list(model.synthesize_stream("Dạ.", voice=model.load_voice(self.config.voices["bot"])))
         return model
@@ -184,8 +190,12 @@ class CachedSpeech:
     def __init__(self, inner) -> None:
         self.inner = inner
         self._clips: dict[tuple[str, str], list[AudioChunk]] = {}
-        #: Set once ``warm`` has made every line it was given (a measurement waits for it).
+        #: Set once the lines a call needs at once are made (see ``warm``), and once every line is.
         self.warmed = asyncio.Event()
+        self.complete = asyncio.Event()
+        #: Speeches being synthesized for a call right now. ``warm`` waits while there are any: it competes with
+        #: them for the same CPU threads, and a voice that is made slower than it plays breaks up.
+        self._live = 0
 
     def __getattr__(self, name):                      # sample_rate, add_role, load ...
         return getattr(self.inner, name)
@@ -197,27 +207,40 @@ class CachedSpeech:
                     cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
         clip = self._clips.get((role, text))
         if clip is None:
-            async for chunk in self.inner.speak(text, role=role, cancel=cancel):
-                yield chunk
+            self._live += 1
+            try:
+                async for chunk in self.inner.speak(text, role=role, cancel=cancel):
+                    yield chunk
+            finally:
+                self._live -= 1
             return
         for chunk in clip:
             if cancel is not None and cancel.is_set():
                 return
             yield chunk
 
-    async def warm(self, texts, *, role: str = "bot") -> int:
-        """Synthesize ``texts`` now (one after another) and keep them for good, so the first call finds them ready."""
-        done = 0
+    async def warm(self, texts, *, role: str = "bot", ready_after: int | None = None) -> int:
+        """Synthesize ``texts`` now (one after another) and keep them for good, so the first call finds them ready.
+
+        ``warmed`` is set once the first ``ready_after`` lines are there (all of them by default); the rest go on
+        being made after that.
+        """
+        done = seen = 0
         try:
             for text in texts:
-                if (role, text) in self._clips:
-                    continue
-                chunks = [chunk async for chunk in self.inner.speak(text, role=role)]
-                if chunks:
-                    self._clips[(role, text)] = chunks
-                    done += 1
+                if (role, text) not in self._clips:
+                    while self._live:                  # a call is being spoken to: its voice first
+                        await asyncio.sleep(0.2)
+                    chunks = [chunk async for chunk in self.inner.speak(text, role=role)]
+                    if chunks:
+                        self._clips[(role, text)] = chunks
+                        done += 1
+                seen += 1
+                if ready_after is not None and seen >= ready_after:
+                    self.warmed.set()
         finally:
             self.warmed.set()
+            self.complete.set()
         return done
 
 

@@ -3,7 +3,7 @@
 A filler is a sentence the voice layer speaks while the agent works: it names what is being
 done ("em kiểm tra giá mới nhất cho chị nhé") so the line does not go silent. It is built from
 the turn's own context — the kind of job the customer asked for, the product they named, how to
-address them, whether they are upset — and never repeats within a call.
+address them, whether they are upset — and does not repeat a line until every suitable one was used.
 
 Hard rules, enforced by tests over every frame in the library:
 * it carries no claim: no digit, no price, no stock or policy statement, no promise of a result;
@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-KINDS = ("callback", "order_change", "order_status", "stock", "price", "policy", "generic")
+KINDS = ("callback", "order_change", "order_create", "order_status", "search", "stock", "price", "policy", "generic")
 
 # Frames: {who} is how the agent addresses the customer ("chị Hoa", "anh"); {product} is the
 # product the customer named, when the voice layer resolved one. A frame that needs {product}
@@ -45,6 +45,14 @@ FRAMES: dict[str, tuple[str, ...]] = {
         "Dạ {who} chờ em xem đơn rồi hỗ trợ ngay ạ.",
         "Dạ để em xem lại đơn của {who} ngay ạ.",
     ),
+    "order_create": (
+        "Dạ để em ghi đơn cho {who} nhé.",
+        "Dạ {who} chờ em lên đơn một chút ạ.",
+    ),
+    "search": (
+        "Dạ để em tìm mẫu phù hợp cho {who} nhé.",
+        "Dạ {who} chờ em tìm giúp một chút ạ.",
+    ),
     "callback": (
         "Dạ để em đặt lịch gọi lại cho {who} nhé.",
         "Dạ em ghi lại lịch hẹn cho {who} ngay ạ.",
@@ -66,17 +74,19 @@ APOLOGY_FRAMES = (
     "Dạ em rất tiếc, {who} chờ em xem ngay nhé.",
 )
 
-#: A second filler, for a wait that is still going on; always a different sentence.
+#: A second filler, for a wait that is still going on. No apology (a wait is not a fault, and an apology on every turn
+#: grates) and no "almost done" (the wait may be long): it only says the work goes on.
 LONG_WAIT_FRAMES = (
-    "Dạ em xin lỗi để {who} đợi, sắp xong rồi ạ.",
-    "Dạ {who} chờ em thêm chút nữa, em đang kiểm tra ạ.",
-    "Dạ em cảm ơn {who} đã chờ, em xong ngay đây ạ.",
+    "Dạ {who} chờ em thêm chút nữa nhé.",
+    "Dạ em đang kiểm tra, {who} đợi em chút ạ.",
+    "Dạ vâng, em đang xem cho {who} đây ạ.",
 )
 
 #: Business tool name (the ``tool_planned`` event) → the job a filler names. A tool not listed
 #: leaves the kind to the customer's words; a transfer gets no filler (the agent announces it).
 TOOL_KINDS: dict[str, str | None] = {
-    "pricing.get_quote": "price", "pricing.quote_order": "price",
+    "pricing.get_quote": "price", "pricing.quote_order": "price", "catalog.search": "search", "order.create": "order_create",
+    "crm.get_customer": "generic", "crm.register_customer": "generic",
     "inventory.check": "stock", "order.status": "order_status", "order.update": "order_change",
     "policy.search": "policy", "schedule.callback": "callback", "handoff.transfer": None,
 }
@@ -107,7 +117,7 @@ _CUES: tuple[tuple[str, re.Pattern], ...] = (
     ("policy", re.compile(r"bảo\s+hành|chính\s+sách|đổi\s+trả|quy\s+định|điều\s+kiện|freeship|phí\s+(?:ship|giao)")),
     ("price", re.compile(r"\bgiá\b|bao\s+nhiêu|khuyến\s+mãi|ưu\s+đãi|giảm\s+giá|\bsale\b|rẻ\s+hơn|mắc|đắt")),
 )
-_COMPLAINT = re.compile(r"phàn\s+nàn|khiếu\s+nại|bực|tức|chậm\s+quá|mãi\s+(?:chưa|không)|sao\s+(?:chưa|lâu)|"
+_COMPLAINT = re.compile(r"phàn\s+nàn|khiếu\s+nại|\bbực|\btức\s+(?:giận|quá|lắm)|chậm\s+quá|mãi\s+(?:chưa|không)|sao\s+(?:chưa|lâu)|"
                         r"\blỗi\b|hỏng|sai\s+(?:hàng|đơn|size|màu)|thất\s+vọng|không\s+hài\s+lòng")
 
 
@@ -151,13 +161,15 @@ class FillerContext:
 
 @dataclass
 class FillerComposer:
-    """One per call: remembers what it already said so a line is never used twice."""
+    """One per call: remembers what it said, so a line comes again only after every suitable one was used, and never
+    twice in a row. (A turn can wait 10 s; saying nothing then is worse than a line the customer heard before.)"""
 
     used: set[str] = field(default_factory=set)
     spoken: int = 0
+    last: str | None = None
 
     def compose(self, ctx: FillerContext, *, long_wait: bool = False) -> str | None:
-        """A filler for this turn, or ``None`` when every suitable sentence was already used."""
+        """A filler for this turn, or ``None`` when there is no suitable sentence at all."""
         who = ctx.who.strip() or "chị"
         kind = ctx.kind if ctx.kind in FRAMES else topic_of(ctx.transcript)
         if long_wait:
@@ -172,10 +184,15 @@ class FillerComposer:
         usable = [f for f in candidates if "{product}" not in f or ctx.product]
         if ctx.patience < 0.4 and not long_wait:
             usable = sorted(usable, key=len)
-        usable = [f for f in usable if f not in self.used]
         if not usable:
             return None
+        fresh = [f for f in usable if f not in self.used]
+        if not fresh:                                    # all said: start over, but not with the line just said
+            self.used.difference_update(usable)
+            fresh = [f for f in usable if f != self.last] or usable
+        usable = fresh
         frame = usable[self.spoken % len(usable)] if ctx.patience >= 0.4 else usable[0]
         self.used.add(frame)
+        self.last = frame
         self.spoken += 1
         return frame.format(who=who, product=ctx.product or "")

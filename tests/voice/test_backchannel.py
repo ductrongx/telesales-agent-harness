@@ -9,7 +9,7 @@ import numpy as np
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.voice.backchannel import BackchannelPolicy
-from ecommerce_callcenter_agent.voice.config import load_voice_config
+from tests.voice.quiet import quiet_config
 from ecommerce_callcenter_agent.voice.pipeline import AudioEngine, BotVoiceTrack
 from ecommerce_callcenter_agent.voice.service import VoiceService
 from ecommerce_callcenter_agent.voice.turn import Cue, Commit
@@ -102,7 +102,7 @@ class PipelineBackchannelTests(RealtimeTestCase):
             runtime = Runtime()
             chat = ChatService(store, runtime)
             engine = AudioEngine(stt=FakeStt(), tts=FakeTts(), smart_turn=SmartTurnLow(), vad_factory=FakeVad)
-            voice = VoiceService(chat, load_voice_config(), engine=engine)
+            voice = VoiceService(chat, quiet_config(), engine=engine)
             browser = Browser()
             try:
                 call = await voice.start_call(call_date="2026-10-20")

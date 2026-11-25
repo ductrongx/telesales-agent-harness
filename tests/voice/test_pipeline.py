@@ -16,7 +16,7 @@ from av import AudioFrame
 
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
-from ecommerce_callcenter_agent.voice.config import load_voice_config
+from tests.voice.quiet import quiet_config
 from ecommerce_callcenter_agent.voice.pipeline import AudioEngine
 from ecommerce_callcenter_agent.voice.service import VoiceService
 from ecommerce_callcenter_agent.voice.stt import SttResult
@@ -115,10 +115,10 @@ class FakeStt:
         self.text = "cho chị hỏi giá"
         self.calls = []
 
-    async def transcribe(self, audio, *, call_id, hints=None, final=False, generation=0):
+    async def transcribe(self, audio, *, call_id, final=False, generation=0):
         self.calls.append((call_id, final, len(audio)))
         await asyncio.sleep(0.01)
-        return SttResult(text=self.text, avg_logprob=-0.2, no_speech_prob=0.01, decode_ms=10)
+        return SttResult(text=self.text, decode_ms=10)
 
     def close(self):
         pass
@@ -185,7 +185,7 @@ class PipelineTests(RealtimeTestCase):
         self.chat = ChatService(self.store, self.runtime)
         self.stt = FakeStt()
         engine = AudioEngine(stt=self.stt, tts=FakeTts(), smart_turn=None, vad_factory=FakeVad)
-        self.voice = VoiceService(self.chat, load_voice_config(), engine=engine)
+        self.voice = VoiceService(self.chat, quiet_config(), engine=engine)
         self.browsers = []
 
     async def asyncTearDown(self):
@@ -261,6 +261,30 @@ class PipelineTests(RealtimeTestCase):
         self.assertTrue(await until(lambda: "backchannel" in kinds(call)), kinds(call))
         self.assertNotIn("barge_in", kinds(call))
 
+    async def test_what_the_server_heard_can_be_saved_for_debugging(self):
+        import dataclasses
+        import json
+
+        folder = Path(self.temp.name) / "capture"
+        config = self.voice.config
+        self.voice.config = dataclasses.replace(config, calls=dataclasses.replace(config.calls, capture_dir=str(folder)))
+        call, browser = await self.dial()
+        await until(lambda: call.state == "listening")
+        browser.mic.say(1200)
+        self.assertTrue(await until(lambda: any(folder.glob("*.wav")) if folder.exists() else False))
+        wav = next(folder.glob("*.wav"))
+        info = json.loads(wav.with_suffix(".json").read_text(encoding="utf-8"))
+        self.assertEqual(info["text"], "cho chị hỏi giá")
+        self.assertGreater(info["duration_s"], 1.0)
+        self.assertGreater(info["peak"], 0.1)
+
+    async def test_nothing_is_saved_unless_a_folder_is_set(self):
+        call, browser = await self.dial()
+        await until(lambda: call.state == "listening")
+        browser.mic.say(900)
+        self.assertTrue(await until(lambda: any(e["type"] == "transcript.final" for e in call.bus.history())))
+        self.assertEqual(self.voice.config.calls.capture_dir, "")
+
     async def test_closing_the_browser_ends_the_call(self):
         call, browser = await self.dial()
         await until(lambda: call.state == "listening")
@@ -304,7 +328,7 @@ class ChatNotSlowedTests(RealtimeTestCase):
             chat = ChatService(store, Runtime())
             engine = AudioEngine(stt=FakeStt(), tts=FakeTts(), smart_turn=None,
                                  vad_factory=SileroActivity, denoiser_factory=Denoiser)
-            voice = VoiceService(chat, load_voice_config(), engine=engine)
+            voice = VoiceService(chat, quiet_config(), engine=engine)
             conversation = (await chat.create_conversation(
                 channel="web", call_date="2026-10-20", identifiers={}))["conversation"]
 

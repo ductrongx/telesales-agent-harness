@@ -2,14 +2,12 @@
 # Models are installed explicitly by scripts/voice/setup_models.py; the server never downloads them.
 
 stt:
-  # PhoWhisper base converted to CTranslate2 (design §7.3, Appendix A): WER ≈ PhoWhisper small,
-  # ~2.6x faster; final decode p95 261 ms on RTX 3050, 728 ms on CPU int8.
-  source_repo: vinai/PhoWhisper-base
-  model_dir: models/asr/phowhisper-base-ct2
-  device: cuda              # falls back to cpu when no usable CUDA device (voice/gpu.py)
-  compute_type: float16
-  cpu_compute_type: int8
-  beam_size: 1
+  # Zipformer-30M RNN-T (6000 h Vietnamese) through sherpa-onnx, on the CPU: the GPU stays free. Measured against
+  # PhoWhisper base on the same 314 utterances (BENCHMARK_VOICE.md): WER 8.3-9.0 % vs 11.3-13.6 %, decode p95 ~200-380 ms.
+  # License CC-BY-NC-ND 4.0 (evaluation / non-commercial use).
+  source_repo: hynt/Zipformer-30M-RNNT-6000h
+  model_dir: models/asr/zipformer-30m-rnnt-6000h
+  num_threads: 2
   partial_interval_ms: 450  # re-decode of the current utterance for partial transcripts
   max_utterance_s: 10
 
@@ -26,12 +24,15 @@ tts:
   #   max_chunk_frames 4  (chosen):          lead 300 → first audio 675 ms, 18/20 stall-free, worst stall p95 70 ms
   #   max_chunk_frames 2:                    lead 300 → 516 ms but 4/20 sentences stall ~190 ms
   # Stock lines (fillers, "nói lại") are cached (CachedSpeech) and do not pay it. Paid out of the TTFA budget.
-  lead_ms: 300
+  lead_ms: 300                # floor of the head start; longer sentences get more (see max_lead_ms)
+  max_lead_ms: 3000           # a sentence of ~9 s at RTF 1.1 needs ~1.2 s: with a fixed 300 ms the voice broke up (measured: 11 gaps of 200-500 ms in 2 sentences on an idle machine)
   first_chunk_frames: 1       # 80 ms
   max_chunk_frames: 4         # chunks grow 80, 160, 320 ms and stay at 320 ms
   voices:
-    bot: A1qIjbHfvxQW59Ob0CvG     # Southern female, same pack as the dataset agent voice
-    staff: scrLAi6oWfqId99l7yt6   # Northern male, used when staff types a reply
+    # Voices that come with the ZeroTTS model (downloaded with it, nothing else to install). The supplied packs in
+    # voices_dir (custom_voices) are optional: only the loopback's regional customers use them.
+    bot: kimoanh                  # Kim Oanh: female, middle-aged, warm
+    staff: quangminh              # Quang Minh: male, young, clear, decisive
 
 turn:
   # Measured with scripts/voice/bench_turn.py (design §7.2): the false-cut rate falls steadily as
@@ -45,8 +46,10 @@ turn:
   cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
 
 filler:
-  first_after_ms: 450         # no sentence from the agent this long after commit → filler (was 700: -250 ms of TTFA)
-  second_after_ms: 2000       # still nothing: a second line, so the short first one is not followed by dead air
+  # A turn without a tool answers by itself in ~1.5-2 s, so it gets no filler. When the agent announces a tool, a line naming
+  # that job is spoken at once (bridge.py). These two only catch a slow turn that announced nothing:
+  first_after_ms: 2000        # still no sentence and no tool this long after commit → one neutral line ("chờ em một chút")
+  repeat_every_ms: 4000       # then, while there is still nothing to say, a "still working" line every 4 s
 
 barge_in:
   min_speech_ms: 300
@@ -64,6 +67,7 @@ audio:
 calls:
   max_concurrent: 4           # BTC asks for >= 2; one GPU (STT) is shared by all calls
   replay_events: 200          # events kept per call for a listener that joins late
-  audio_wait_ms: 8000         # wait for the browser's WebRTC offer before greeting a text-only caller
+  audio_wait_ms: 30000        # wait for the browser's WebRTC offer (it may wait for the filler lines) before greeting
+  capture_dir: runs/voice/capture   # saves each heard utterance (WAV + STT text) to debug recognition; empty to turn off
   connect_timeout_s: 15       # a call whose media never connects is closed, freeing its slot (default was 60)
   ice_servers: []             # e.g. ["stun:stun.l.google.com:19302"] for two machines on different networks

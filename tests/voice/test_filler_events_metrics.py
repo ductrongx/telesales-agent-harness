@@ -104,11 +104,26 @@ class ComposerTests(unittest.TestCase):
         self.assertEqual(len(said), len(set(said)))
         self.assertGreaterEqual(len(said), 5)
 
-    def test_it_runs_out_instead_of_repeating(self):
+    def test_when_every_line_was_used_they_come_again_never_twice_in_a_row(self):
         composer = FillerComposer()
-        lines = [composer.compose(self.ctx("alo")) for _ in range(len(FRAMES["generic"]) + 2)]
-        self.assertIn(None, lines)
-        self.assertEqual(len([l for l in lines if l]), len(set(l for l in lines if l)))
+        lines = [composer.compose(self.ctx("alo")) for _ in range(len(FRAMES["generic"]) * 4)]
+        self.assertNotIn(None, lines, "a long call must not run out of fillers and go silent")
+        for before, after in zip(lines, lines[1:]):
+            self.assertNotEqual(before, after)
+        first_round = lines[:len(FRAMES["generic"])]
+        self.assertEqual(len(first_round), len(set(first_round)), "no line comes again before all were used")
+
+    def test_the_long_wait_lines_never_apologise_or_promise_an_end(self):
+        for frame in LONG_WAIT_FRAMES:
+            with self.subTest(frame=frame):
+                self.assertNotRegex(frame, r"xin lỗi|rất tiếc|sắp xong|xong ngay|xong rồi")
+
+    def test_a_plain_question_never_gets_an_apology(self):
+        composer = FillerComposer()
+        for text in ("giá bao nhiêu", "còn hàng không", "lên đơn cho mình", "alo", "ừ"):
+            for long_wait in (False, True):
+                line = composer.compose(self.ctx(text), long_wait=long_wait)
+                self.assertNotRegex(line, r"xin lỗi|rất tiếc")
 
     def test_a_complaint_is_met_with_an_apology_first(self):
         out = FillerComposer().compose(self.ctx("sao đơn của chị chưa tới, chậm quá"))
