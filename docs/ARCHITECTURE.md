@@ -411,6 +411,32 @@ Chi tiết: [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md).
 
 ---
 
+## 8b. Voice realtime (hotline, M2)
+
+Kênh hotline có đường âm thanh thật; chat Zalo/Fanpage vẫn là chữ. Phần voice nằm riêng trong
+`src/ecommerce_callcenter_agent/voice/`, tách khỏi `audio/` (xử lý file ghi âm offline) và gọi agent qua `ChatService`
+như chat (`open_voice_call`, `voice_turn`), nên cuộc gọi cũng được lưu như một hội thoại hotline.
+
+```
+micro 48 kHz ─► WebRTC (SmallWebRTC/aiortc) ─► 16 kHz ─► TurnManager (Silero VAD + Smart Turn v3 + STT từng phần)
+                   RNNoise chỉ cho đường VAD ┘                         │ chốt lượt
+                                                         Zipformer-30M RNN-T (CPU) ─► HarnessBridge ─► ChatService ─► AgentRuntime
+loa ◄─ WebRTC ◄─ BotVoiceTrack ◄─ ZeroTTS (+ cache câu đệm) ◄─ chuẩn hóa tiếng Việt (tiền, SĐT, ngày) ◄─ câu trả lời từng câu
+```
+
+- **Ranh giới với agent:** agent không biết âm thanh. Thay đổi lõi, đều chỉ bật ở voice, chat giữ nguyên từng byte
+  (kiểm bằng `tests/test_chat_prompt_snapshot.py`): `output_mode="speech"` (ghi chú văn nói ngắn), sự kiện `tool_planned`
+  (để chọn câu đệm), `open_call` (bot mở đầu cuộc gọi, tiếp nối nếu khách quay lại). Chưa làm L3 (chạy trước chỉ-đọc) và
+  L4 (hủy lượt an toàn).
+- **Chốt lượt:** VAD, Smart Turn và quy tắc từ treo cuối câu quyết định chờ bao lâu (500–1000 ms); khách chen lời khi bot
+  nói thì phân loại vọng/"dạ"/ngắt thật rồi dừng bot và ghi phần đã nghe / chưa nghe.
+- **Số sau STT:** `voice/itn.py` đổi cách đọc sang chữ số (số điện thoại, tiền, ngày giờ, số nhà, mã) sau bước sửa tên sản phẩm; chỗ nào mơ hồ thì giữ chữ. Một bản chữ duy nhất vào UI và agent; bản gốc của STT nằm ở `SttResult.raw`.
+- **Câu đệm:** lượt không gọi tool thì không có câu đệm (agent tự trả lời trong ~1,5-2 s). Khi agent báo sắp gọi tool, phát ngay một câu đệm đúng việc, không claim gì ("Dạ để em kiểm tra giá cho chị nhé"). Quá 2 s mà chưa có gì và chưa có tool thì một câu trung tính; còn chờ thì cứ 4 s một câu "chờ thêm" (không xin lỗi). Hết mẫu thì dùng lại, không lặp liền nhau. Các câu tổng hợp sẵn lúc khởi động nên phát ngay.
+- **Nhân viên:** nhận cuộc gọi qua `accept_handoff` (một người), gõ (copilot kiểm giá trước khi đọc) hoặc nói bằng micro
+  (lời được ghi và kiểm sau); bot im vì owner = staff.
+- **Sự kiện** đẩy cho softphone và màn nhân viên qua SSE `/voice/calls/{id}/events`; số liệu độ trễ từng chặng ở sự kiện
+  `latency.turn`.
+
 ## 9. Quyết định thiết kế và lý do
 
 | Quyết định | Lý do | Phương án đã cân nhắc |

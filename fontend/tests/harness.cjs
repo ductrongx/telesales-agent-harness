@@ -63,8 +63,46 @@ function createApp(options = {}) {
     sseStreams.push(this);
   }
 
+  /* Âm thanh trình duyệt giả cho softphone (WebRTC ở bước sau): micro, kết nối peer, AudioContext.
+     Ghi lại mọi lần dùng để kiểm thử thấy được. */
+  const media = { getUserMedia: [], peers: [], contexts: [] };
+  const fakeTrack = () => ({ kind: 'audio', enabled: true, stopped: false, stop() { this.stopped = true; } });
+  const mediaDevices = {
+    async getUserMedia(constraints) { media.getUserMedia.push(constraints); const track = fakeTrack();
+      return { getTracks: () => [track], getAudioTracks: () => [track] }; }
+  };
+  function FakeRTCPeerConnection(config) {
+    this.config = config; this.tracks = []; this.channels = []; this.localDescription = null; this.remoteDescription = null;
+    this.connectionState = 'new'; this.listeners = {};
+    this.addEventListener = (type, fn) => { (this.listeners[type] = this.listeners[type] || []).push(fn); };
+    this.addTrack = (track) => { this.tracks.push(track); };
+    this.addTransceiver = (kind, init) => { this.tracks.push({ kind, init }); return {}; };
+    this.createDataChannel = (label) => { const ch = { label, sent: [], send(x) { this.sent.push(x); }, close() {} }; this.channels.push(ch); return ch; };
+    this.createOffer = async () => ({ type: 'offer', sdp: 'v=0 fake-offer' });
+    this.setLocalDescription = async (d) => { this.localDescription = d; };
+    this.setRemoteDescription = async (d) => { this.remoteDescription = d; this.connectionState = 'connected'; };
+    this.close = () => { this.connectionState = 'closed'; };
+    media.peers.push(this);
+  }
+  function FakeAudioContext() {
+    this.state = 'running'; this.sampleRate = 48000; this.sources = [];
+    this.createMediaStreamDestination = () => ({ stream: { getTracks: () => [fakeTrack()], getAudioTracks: () => [fakeTrack()] } });
+    this.resume = async () => { this.state = 'running'; };
+    this.decodeAudioData = async (bytes) => ({ duration: 2, byteLength: bytes.byteLength });
+    this.createBufferSource = () => { const node = { buffer: null, started: false, stopped: false, connected: [],
+      connect(to) { this.connected.push(to); }, disconnect() { this.connected = []; }, start() { this.started = true; },
+      stop() { this.stopped = true; } }; this.sources.push(node); return node; };
+    this.createMediaStreamSource = (stream) => { const node = { stream, connected: [], connect(to) { this.connected.push(to); },
+      disconnect() { this.connected = []; } }; this.sources.push(node); return node; };
+    this.createMediaElementSource = () => ({ connect() {} });
+    this.createAnalyser = () => ({ fftSize: 256, frequencyBinCount: 128, getByteTimeDomainData() {}, connect() {} });
+    this.close = async () => { this.state = 'closed'; };
+    media.contexts.push(this);
+  }
+
   sandbox.window = {
     innerWidth: opts.innerWidth || 1500, innerHeight: 900,
+    RTCPeerConnection: FakeRTCPeerConnection, AudioContext: FakeAudioContext,
     confirm: () => opts.confirmResult !== false,
     addEventListener(ev, h) { (handlers.win[ev] = handlers.win[ev] || []).push(h); },
     location: sandbox.location, history: sandbox.history, EventSource: FakeEventSource, fullscreenElement: null
@@ -80,7 +118,8 @@ function createApp(options = {}) {
   /* Ứng dụng cập nhật riêng từng panel (#conversation-body, #context-body) mà không dựng lại
      #app, giống trình duyệt. DOM giả phải phản ánh điều đó: gán lại #app thì xoá nội dung panel
      cũ, còn html() ghép nội dung panel hiện tại vào đúng vị trí trong markup của #app. */
-  const PANES = ['#conversation-card', '#context-card', '#conversation-list'];
+  const PANES = ['#conversation-card', '#context-card', '#conversation-list',
+    '#vc-status', '#vc-transcript', '#vc-side', '#vc-brief', '#vc-latency', '#vc-staff'];
   const REBUILT = ['#conversation-list', '#conversation-body', '#context-body', '#queue-body', '.chat-messages', '#ws-search'];
   cache['#app'] = el('div');
   let appHtml = '';
@@ -135,7 +174,8 @@ function createApp(options = {}) {
     localStorage: sandbox.localStorage, sessionStorage: sandbox.sessionStorage, fetch: sandbox.fetch,
     EventSource: FakeEventSource, innerWidth: sandbox.window.innerWidth,
     requestAnimationFrame: (f) => f(),
-    navigator: { clipboard: { writeText: () => Promise.resolve() } },
+    navigator: { clipboard: { writeText: () => Promise.resolve() }, mediaDevices },
+    RTCPeerConnection: FakeRTCPeerConnection, AudioContext: FakeAudioContext,
     FormData: function () { this.parts = []; this.append = (k) => this.parts.push(k); },
     /* XMLHttpRequest tối giản: app.js dùng nó để đo tiến độ upload thật. Bản giả phát vài sự kiện
        progress rồi gửi request qua chính fetch của harness, nên vẫn chạy được với backend thật. */
@@ -169,7 +209,9 @@ function createApp(options = {}) {
     FileReader: function () { this.readAsText = () => { this.result = '{}'; if (this.onload) this.onload(); }; }
   };
   const saved = {};
-  for (const key of Object.keys(globals)) { saved[key] = global[key]; global[key] = globals[key]; }
+  /* Node mới có global.navigator chỉ-đọc: gán thẳng bị bỏ qua, nên đặt bằng defineProperty. */
+  const setGlobal = (key, value) => Object.defineProperty(global, key, { value, configurable: true, writable: true, enumerable: true });
+  for (const key of Object.keys(globals)) { saved[key] = global[key]; setGlobal(key, globals[key]); }
   const savedCreate = global.URL.createObjectURL, savedRevoke = global.URL.revokeObjectURL;
   global.URL.createObjectURL = () => 'blob:test';
   global.URL.revokeObjectURL = () => {};
@@ -182,7 +224,7 @@ function createApp(options = {}) {
   }
 
   function restore() {
-    for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete global[key]; else global[key] = saved[key]; }
+    for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete global[key]; else setGlobal(key, saved[key]); }
     global.URL.createObjectURL = savedCreate; global.URL.revokeObjectURL = savedRevoke;
   }
 
@@ -206,7 +248,9 @@ function createApp(options = {}) {
 
   const RealFormData = saved.FormData || global.FormData;
   const api = {
-    calls, errors, cache, sse: sseStreams, globals, xhrs,
+    calls, errors, cache, sse: sseStreams, globals, xhrs, media,
+    /* Nội dung một vùng cập nhật riêng (#vc-*), như trình duyệt đang hiển thị. */
+    region: (id) => String((cache['#' + id] && cache['#' + id].innerHTML) || ''),
     useRealFormData: () => { global.FormData = RealFormData; },
     html: () => {
       let out = String(cache['#app'].innerHTML || '');

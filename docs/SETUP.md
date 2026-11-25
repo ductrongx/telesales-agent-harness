@@ -17,10 +17,10 @@ Không cần GPU. Toàn bộ model local chạy trên CPU.
 ## 2. Các bước
 
 ```powershell
-uv sync                                   # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx
+uv sync --extra tts --extra voice         # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx và voice; bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env               # Linux/macOS: cp .env.example .env
 # mở .env, điền OPENAI_API_KEY
-uv run python scripts/setup.py            # kiểm tra key, dựng index, tải model
+uv run --no-sync python scripts/setup.py  # kiểm tra key, dựng index, tải model (cả voice nếu đã cài extra)
 ```
 
 `scripts/setup.py` in `[ok]` / `[FAIL]` cho từng bước và nói cách sửa khi lỗi:
@@ -31,6 +31,7 @@ uv run python scripts/setup.py            # kiểm tra key, dựng index, tải 
 | `index` | Dựng index chính sách `outputs/rag/index.json` từ `dataset/btc/policy/` |
 | `rag` | Tải Jina v3 (revision cố định) vào `data/rag/models/`, mã hóa sẵn các đoạn chính sách |
 | `asr` | Tải faster-whisper `small` vào cache Hugging Face |
+| `voice` | Chỉ khi đã cài extra `voice`: tải STT Zipformer và giọng nói ZeroTTS (~1,1 GB), nạp thử từng model và hai giọng. Chưa cài extra thì tự bỏ qua |
 | `diarization` | Chỉ khi `--all`: model tách người nói vào `models/diarization/` |
 
 Tùy chọn: `--all` (thêm model tách người nói), `--check` (chỉ kiểm tra, không tải), `--skip-models`.
@@ -100,10 +101,42 @@ Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
 | Extra | Dùng cho |
 |---|---|
 | `audio-pyannote` | Backend tách người nói pyannote |
-| `tts` | Sinh audio dataset bằng ZeroTTS |
+| `tts` | Sinh audio dataset bằng ZeroTTS; cũng là giọng của voice realtime |
+| `voice` | Voice realtime: Pipecat + SmallWebRTC (aiortc), Silero VAD, Smart Turn v3, RNNoise (STT và TTS chạy trên CPU, không cần CUDA) |
 
-Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra sẽ **gỡ** các extra đã cài
-trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audio-pyannote --extra tts`.
+Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra (và `uv run` không kèm `--no-sync`) sẽ **gỡ** các extra đã cài
+trước đó; cần giữ thì liệt kê lại (ví dụ `uv sync --extra audio-pyannote --extra tts`) hoặc dùng `uv run --no-sync` / `.\.venv\Scripts\python.exe`.
+
+### Voice realtime
+
+Cần mạng ở lần đầu (tải tổng ~1,2 GB, không nằm trong git). Cài thư viện với `uv sync --extra tts --extra voice`, rồi chạy
+`uv run --no-sync python scripts/setup.py` như ở trên: bước `voice` của nó gọi `scripts/voice/setup_models.py`. Chỉ cần riêng phần voice thì chạy thẳng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/voice/setup_models.py     # tải model còn thiếu rồi kiểm: STT, model giọng, hai giọng bot/nhân viên
+```
+
+`setup_models.py` làm đủ mọi việc của voice: tải STT và giọng nói nếu chưa có, rồi nạp thử từng model và đọc 1 giây âm thanh để chắc chắn chạy được
+(`--check` chỉ kiểm, không tải). Chạy lại bao nhiêu lần cũng được; thứ gì có rồi thì bỏ qua.
+
+| Thành phần | Nguồn | Chỗ đặt | Cách có |
+|---|---|---|---|
+| STT: Zipformer-30M RNN-T 6000 h (`hynt/Zipformer-30M-RNNT-6000h`, ONNX float32; giấy phép CC-BY-NC-ND 4.0, chỉ dùng phi thương mại) | Hugging Face | `models/asr/zipformer-30m-rnnt-6000h` (~100 MB) | `setup_models.py` |
+| TTS: ZeroTTS (`zeroweight-ai/ZeroTTS`) kèm các giọng có sẵn của model; dự án dùng bot Kim Oanh (`kimoanh`) và nhân viên Quang Minh (`quangminh`) | Hugging Face | `models/zerotts/` (~1 GB) | `setup_models.py` |
+| Silero VAD, Smart Turn v3 (ONNX), RNNoise | đi kèm gói `pipecat-ai`, `pyrnnoise` | trong `.venv` | có sẵn sau `uv sync`, không tải riêng |
+
+Các gói giọng riêng của nhóm (5 file zip, `models/zerotts/custom_voices`) là **tùy chọn**: chỉ phần đo loopback (khách giả các vùng miền) dùng,
+thiếu thì loopback bỏ qua. Cách nhập gói: [dataset_generation.md](dataset_generation.md).
+
+Server không tự tải model (cùng quy tắc với diarization): chưa có model thì các endpoint âm thanh trả 503 `voice_unavailable`, còn cuộc gọi bằng
+chữ vẫn chạy. Cần thêm như khi chạy agent: khóa LLM trong `.env` (model chính `deepseek/deepseek-flash`: `DEEPSEEK_API_KEY`), `API_CHAT_DB`
+(cuộc gọi được lưu như hội thoại hotline), `API_MEMORY_DB`, và encoder Jina cho `policy.search` (hoặc `SUDO_RAG_MCP_MODEL=linked`).
+Không cần cho voice: faster-whisper `small` và sherpa-onnx diarization (chỉ dùng khi xử lý file ghi âm).
+
+Phần cứng: **không cần GPU**, mọi model voice chạy trên CPU (STT 2 luồng, giọng nói 2 luồng; cả server khoảng 2 GB RAM). Máy yếu hoặc đang bận
+(đang chép model, mở nhiều ứng dụng) thì giọng bot dễ chậm hoặc đứt. Lần bật server đầu tiên mất vài phút để tạo sẵn các câu đệm bằng giọng nói;
+gọi sớm hơn thì vài lượt đầu có thể chậm. Trên Windows chạy Python ở chế độ UTF-8 (`PYTHONUTF8=1`) khi chạy bộ test đầy đủ. Trình duyệt chỉ cho dùng
+micro qua HTTPS hoặc `localhost`. Cấu hình ở `configs/voice.yaml`.
 
 ## 7. Xử lý lỗi thường gặp
 
@@ -116,3 +149,6 @@ trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audi
 | Lượt đầu tiên của agent rất chậm | Jina nạp vào RAM lần đầu | Bình thường; chạy `setup.py` trước để mã hóa sẵn |
 | `run_eval.py`: `Output already contains run.json` | Trùng tên output | Đổi tên file `--out` |
 | `run_asr_eval.py` báo thư mục `--out` đã tồn tại | Runner không ghi đè | Dùng thư mục mới |
+| `/voice/calls/.../offer` trả 503 `voice_unavailable` | Chưa có model STT/TTS hoặc nạp lỗi | `scripts/voice/setup_models.py`; xem log lúc khởi động |
+| Cuộc gọi voice không có tiếng, rồi tự đóng sau ~15 s | WebRTC không kết nối được (mạng, chặn UDP) | Cùng máy/LAN thì được; khác mạng đặt `calls.ice_servers` |
+| Micro không bật trên máy thứ hai | Trình duyệt chỉ cho micro ở HTTPS hoặc localhost | Truy cập qua HTTPS hoặc đường hầm tới localhost |

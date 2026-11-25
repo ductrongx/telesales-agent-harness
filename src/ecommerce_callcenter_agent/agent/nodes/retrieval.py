@@ -147,7 +147,15 @@ def _skip_automatic_policy(state: AgentState) -> bool:
 
     No control route overrides this: the escape hatch is the ``policy_search`` tool, which
     takes a query and so asks a better question than a blanket refresh would.
+
+    The turn that opens a call has no customer words to search with, so it skips as well.
     """
+    try:
+        context = get_runtime().context
+    except RuntimeError:
+        context = None
+    if context is not None and getattr(context, "opening_call", False):
+        return True
     return bool(_ORDER_CONFIRMATION.fullmatch(_fold(_current_user_message(state).content.strip())))
 
 

@@ -234,6 +234,31 @@ def resume_plan(state: AgentState) -> dict | None:
     return {key: value for key, value in plan.items() if value not in (None, [], "")}
 
 
+#: The turn that opens a call: the customer has connected and said nothing yet. A returning
+#: customer is greeted by what they were told before (the Call Brief), not asked again; a new one
+#: gets a greeting. The shop is an AI assistant and says so. Nothing here states a price or a
+#: promotion: those come from the brief only while it says they are still valid.
+OPENING_NOTE = (
+    "Cuộc gọi vừa nối máy, khách chưa nói gì: bạn mở đầu cuộc gọi. Chào khách và nói ngay mình là "
+    "trợ lý ảo của shop. Nếu Call Brief cho biết khách đã liên hệ trước đây, xác nhận tiếp nối bằng "
+    "điều đã trao đổi (sản phẩm đã tư vấn, điều còn vướng, giá hoặc khuyến mãi chỉ khi brief ghi và "
+    "còn hiệu lực), rồi hỏi một câu xác nhận hoặc hỏi khách đã quyết định chưa; không hỏi lại điều "
+    "brief đã có. Nếu là khách mới thì hỏi mình có thể giúp gì. Chỉ một đến hai câu ngắn.")
+#: Standing in for the customer's missing words, so a provider that needs a user turn has one.
+#: It is only in the request; it never enters the conversation history.
+OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu theo ghi chú ở trên.)"
+
+#: Said when the reply will be read aloud on a phone call. How to word it, not what to claim:
+#: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
+SPEECH_NOTE = (
+    "Câu trả lời lượt này sẽ được đọc thành tiếng cho khách qua điện thoại, khách không đọc được "
+    "chữ. Nói tự nhiên như đang trò chuyện: câu đầu ngắn (khoảng mười hai từ) và trả lời thẳng "
+    "điều khách vừa hỏi; tối đa hai câu, cả lượt khoảng hai mươi lăm từ (đọc thành tiếng mất chừng mười "
+    "giây, khách không chờ được lâu hơn); không liệt kê, không gạch đầu dòng, không ký hiệu; nêu "
+    "tối đa hai lựa chọn rồi hỏi khách có muốn nghe thêm không. Số tiền, số điện thoại, ngày giờ "
+    "vẫn viết bằng chữ số như thường lệ.")
+
+
 def turn_contract(state: AgentState, context: LLMContext) -> str:
     """The few situational notes the model cannot see for itself, or "".
 
@@ -245,6 +270,8 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
     """
     turn = classify_turn(state, continuation=context.final_continuation)
     parts = []
+    if getattr(context, "opening_call", False):
+        parts.append(OPENING_NOTE)
     if context.final_continuation:
         parts.append(CONTINUATION_NOTE)
     elif turn["kind"] == "opening_returning" and not resume_plan(state):
@@ -263,6 +290,8 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         note = turn_note(turn["handoff"])
         if note:
             parts.append(note)
+    if getattr(context, "output_mode", "text") == "speech":
+        parts.append(SPEECH_NOTE)
     return " ".join(parts)
 
 
@@ -331,6 +360,8 @@ def build_request(state: AgentState, context: LLMContext,
         # budgets meaningless. (The final-continuation note is already one of the
         # situational notes above, so it is not appended a second time here.)
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
+    if getattr(context, "opening_call", False):
+        history.append(HumanMessage(content=OPENING_TRIGGER))
     history.append(SystemMessage(content=STYLE_REMINDER))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))
 

@@ -18,6 +18,7 @@ from ecommerce_callcenter_agent.api.policy import router as policy_router
 from ecommerce_callcenter_agent.api.skills import router as skills_router
 from ecommerce_callcenter_agent.api.services import open_services
 from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.voice.app import router as voice_router
 
 
 #: Static operator UI shipped in the repository; served from the same origin as the API so the
@@ -91,6 +92,7 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
     app.include_router(improvement_router)
     app.include_router(policy_router)
     app.include_router(skills_router)
+    app.include_router(voice_router)
     app.state.ui_mounted = mount_ui(app)
     app.add_middleware(SafetyMiddleware, settings=settings)
     if settings.cors_origins:

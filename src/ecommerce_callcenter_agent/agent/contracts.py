@@ -25,6 +25,8 @@ Stage = Literal["S1", "S2", "S3", "S4", "S5", "S6", "H1"]
 #: How the customer's words reached us, independent of the channel: typed text, or speech
 #: already turned into text by ASR (an uploaded recording, a voice stream).
 InputMode = Literal["text", "speech"]
+#: How the reply will reach the customer: read on a screen, or spoken aloud (a voice call).
+OutputMode = Literal["text", "speech"]
 
 
 def _validate_date(value: str) -> str:
@@ -63,12 +65,34 @@ class AgentRequest(ContractModel):
     # None keeps the channel's default: a hotline turn is a spoken transcript, a chat is
     # typed. The BTC scenarios rely on that default for their hotline calls.
     input_mode: InputMode | None = None
+    #: ``speech`` when the reply is read aloud to the customer (voice call): the turn then gets
+    #: a note on how to word it. Chat leaves the default and its requests do not change.
+    output_mode: OutputMode = "text"
 
     def spoken(self) -> bool:
         """Whether the message is ASR output, which takes spoken-number ITN, not chat rules."""
         if self.input_mode is not None:
             return self.input_mode == "speech"
         return self.channel == "hotline"
+
+
+class CallOpeningRequest(ContractModel):
+    """A call has just connected and the customer has not spoken: the agent opens it.
+
+    Like ``AgentRequest`` without ``message``. Identity, retrieval and the Call Brief run as in
+    any turn (so a returning customer is greeted with a confirmation of what they were told);
+    nothing is perceived and no customer message enters the history.
+    """
+
+    session_id: NonBlankString
+    turn_id: NonBlankString
+    channel: Channel
+    call_date: BusinessDate
+    identifiers: Identifiers
+    output_mode: OutputMode = "speech"
+
+    def spoken(self) -> bool:
+        return True
 
 
 class TrustedContinuationRequest(ContractModel):

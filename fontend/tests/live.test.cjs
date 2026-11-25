@@ -23,6 +23,7 @@ module.exports = async function run() {
 
   /* Tạo phiên thật ở trang khách rồi mở lại trong workspace */
   app.nav('/chat'); await sleep(400);
+  app.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(60);
   app.click({ appAction: 'cx-open' }); await sleep(1500);
   s.check('tạo phiên thật từ /chat', app, ['Trợ lý AI']);
   const created = app.path().startsWith('/chat/') ? app.path().slice(6) : null;

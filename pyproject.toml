@@ -64,6 +64,17 @@ tts = [
     "numpy>=1.23",
     "soundfile>=0.12.1",
 ]
+# Realtime hotline voice (VOICE_REALTIME_DESIGN.md). Install with `uv sync --extra tts --extra voice`.
+# - pipecat-ai[webrtc]: pipeline, Silero VAD, Smart Turn v3 (ONNX, in core), SmallWebRTC (aiortc).
+#   Not `local-smart-turn`: that extra is Smart Turn v2 on torch and needs transformers>=5.
+# - pyrnnoise: RNNoise, the denoiser of the voice-activity path (design §7.1). DeepFilterNet (pip) is not
+#   listed: it requires numpy<2.
+# STT (sherpa-onnx, already a default dependency) and TTS run on the CPU, so no CUDA libraries are needed.
+# The models themselves are fetched by scripts/voice/setup_models.py.
+voice = [
+    "pipecat-ai[webrtc]==1.17.0",
+    "pyrnnoise==0.4.6",
+]
 
 [tool.uv.sources]
 # CPU wheels: the RAG encoder is forced onto CPU, so CUDA builds (~2.5 GB) bought nothing.

@@ -24,14 +24,16 @@ Cần: [uv](https://docs.astral.sh/uv/) và một OpenAI API key. Không cần G
 ```powershell
 git clone <repo-url>
 cd ecommerce-callcenter-agent
-uv sync
+uv sync --extra tts --extra voice    # bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env          # Linux/macOS: cp .env.example .env
 # Mở .env, điền OPENAI_API_KEY
-uv run python scripts/setup.py
+uv run --no-sync python scripts/setup.py
 ```
 
-`setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB),
-in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
+`setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB; thêm khoảng 1,1 GB
+cho giọng nói nếu đã cài extra `voice`), in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
+Chưa cài extra `voice` thì bước `voice` tự bỏ qua và nói cách bật. Dùng `--no-sync` (hoặc gọi thẳng
+`.\.venv\Scripts\python.exe`) để `uv run` không tự gỡ các extra vừa cài.
 
 Không tải được model, cài offline hoặc lỗi khác: [docs/SETUP.md](docs/SETUP.md).
 
@@ -154,7 +156,7 @@ API_CHAT_DB=data/chat.sqlite3
 Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
 
 ```powershell
-uv run python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
+uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
 ```
 
 | Địa chỉ | Dùng cho |
@@ -188,6 +190,37 @@ Kịch bản demo (mục C.6 của đề):
 
 Không cần giao diện: `uv run python scripts/chat_memory.py --db runs/demo/memory.sqlite3`
 (thêm `--baseline` để chạy không bộ nhớ).
+
+### Gọi hotline bằng giọng (voice realtime, M2)
+
+Cài thư viện voice (`uv sync --extra tts --extra voice`) rồi chạy `uv run --no-sync python scripts/setup.py` như mục 1: bước `voice` tải STT
+Zipformer (~100 MB) và giọng nói ZeroTTS (~1 GB) một lần rồi nạp thử cả hai (server không tự tải model). Chỉ muốn làm riêng phần voice:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # tải và kiểm; --check chỉ kiểm
+```
+
+Chạy như trên (`python -m ecommerce_callcenter_agent.main`). Model STT/TTS nạp ngầm lúc khởi động, rồi vài phút
+tổng hợp sẵn các câu đệm; cuộc gọi đầu tiên chờ đến lúc đó. Mở **http://127.0.0.1:8000/chat**, chọn kênh Hotline,
+bấm **Gọi hotline**:
+
+- **Micro** nói trực tiếp, hoặc **File kịch bản** phát một file audio vào cuộc gọi; hoặc "Nói bằng chữ".
+- Giọng bot phát lại qua WebRTC; chen lời được; bot tự nói "dạ" khi bạn nói dài.
+- Nhân viên mở **/workspace/calls/<mã cuộc gọi>** (một tab khác): Call Brief, transcript, độ trễ từng lượt; khi bot
+  chuyển máy thì **Nhận cuộc gọi**, gõ hoặc nói bằng micro; copilot cảnh báo giá sai kèm giá đúng.
+
+Một máy: hai tab trình duyệt trên localhost (tai nghe để khỏi vọng). Hai máy trong cùng mạng: máy thứ hai phải truy cập
+qua HTTPS hoặc `localhost` để trình duyệt cho dùng micro. Khác mạng: đặt `calls.ice_servers` trong `configs/voice.yaml`
+(STUN/TURN). Không có model giọng nói, các endpoint âm thanh trả 503 `voice_unavailable`; cuộc gọi bằng chữ vẫn chạy.
+
+Đo độ trễ (TTFA) bằng khách ảo qua WebRTC thật, ghi `runs/voice/<tên>/turns.jsonl`, rồi báo cáo:
+
+```powershell
+.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.voice.loopback --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --env-file .env --out runs/voice/ten-lan-chay
+.\.venv\Scripts\python.exe scripts/voice/latency_report.py runs/voice/ten-lan-chay
+```
+
+Chi tiết thiết kế và số đo: [VOICE_REALTIME_DESIGN.md](VOICE_REALTIME_DESIGN.md), các bước ở [VOICE_PLAN/](VOICE_PLAN/00-INDEX.md).
 
 ## 5. Cải tiến theo thời gian (C.5) — Exemplar Bank
 

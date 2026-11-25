@@ -13,6 +13,10 @@ from .errors import ChatError
 
 SUPPORTED_SCHEMA_VERSION = 2
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+#: Sender of the marker row a voice call writes when it connects: the agent's opening line
+#: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
+CALL_OPENING_SENDER = "call_opening"
+CALL_OPENING_CONTENT = "Cuộc gọi bắt đầu"
 
 
 def _now():
@@ -287,6 +291,8 @@ class ChatStore:
                 if sender_id != conversation_id:
                     raise ChatError("invalid_sender")
                 status = {"agent": "processing", "queue": "queued", "staff": "staff_owned"}[conversation["owner_type"]]
+            elif sender_type == "system" and sender_id == CALL_OPENING_SENDER:
+                status = {"agent": "processing", "queue": "queued", "staff": "staff_owned"}[conversation["owner_type"]]
             elif sender_type == "staff":
                 if not (conversation["owner_type"] == "staff" and conversation["assigned_staff_id"] == sender_id):
                     raise ChatError("staff_not_assigned")
@@ -317,6 +323,12 @@ class ChatStore:
             if status != "processing":
                 self._event_add(conversation_id, "message.processed", {"message_id": message_id, "status": status})
             return {"is_new": True, "message": self._public_message(row), "receipt": receipt}
+
+    def begin_call_opening(self, conversation_id, *, client_message_id):
+        """Record that a voice call connected; the agent's opening line replies to this row."""
+        return self.begin_message(
+            conversation_id, client_message_id=client_message_id, content=CALL_OPENING_CONTENT,
+            sender_type="system", sender_id=CALL_OPENING_SENDER)
 
     def finish_message(self, conversation_id, message_id, *, agent_text=None, error_code=None):
         with self._tx():

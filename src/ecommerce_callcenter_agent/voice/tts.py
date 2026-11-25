@@ -1,0 +1,255 @@
+"""Text to speech for a live call: ZeroTTS streamed in chunks (design §7.7).
+
+ZeroTTS yields audio in growing chunks (80 ms first). On the CPU of the demo machine it makes
+audio *slower* than it plays (real-time factor above 1, Appendix B), so a sentence played from its
+first chunk would stutter. :class:`PlayoutBuffer` holds the start of a sentence until a lead of
+audio has built up, then lets everything through; the lead is paid for out of the TTFA budget.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import threading
+from pathlib import Path
+from dataclasses import dataclass
+from typing import Any, AsyncIterator, Iterable
+
+import numpy as np
+
+from ecommerce_callcenter_agent.voice.config import TtsConfig
+
+LOGGER = logging.getLogger(__name__)
+_DONE = object()
+
+
+def zerotts_installed(model_dir: Path) -> bool:
+    """Whether the ZeroTTS model was downloaded into ``model_dir`` (a Hugging Face cache folder, see setup_models.py)."""
+    return any(Path(model_dir).glob("models--*/snapshots/*/onnx/text_encoder.onnx"))
+
+
+@dataclass(frozen=True)
+class AudioChunk:
+    pcm: bytes              # 16-bit little-endian mono
+    sample_rate: int
+    offset_ms: int          # where this chunk starts inside its sentence
+
+    @property
+    def duration_ms(self) -> float:
+        return len(self.pcm) / 2 / self.sample_rate * 1000
+
+
+def to_pcm16(samples: np.ndarray) -> bytes:
+    """float32 in [-1, 1] → 16-bit PCM, clipped."""
+    return (np.clip(np.asarray(samples, dtype=np.float32).reshape(-1), -1.0, 1.0) * 32767).astype("<i2").tobytes()
+
+
+class PlayoutBuffer:
+    """Holds the first ``lead_ms`` of a sentence's audio, then releases chunks as they arrive.
+
+    ``feed`` returns the chunks to send now; ``finish`` returns whatever is still held when the
+    sentence ended before the lead was reached (a short sentence plays at once).
+    """
+
+    def __init__(self, lead_ms: int) -> None:
+        self.lead_ms = lead_ms
+        self._held: list[AudioChunk] = []
+        self._held_ms = 0.0
+        self.started = lead_ms <= 0
+
+    def feed(self, chunk: AudioChunk) -> list[AudioChunk]:
+        if self.started:
+            return [chunk]
+        self._held.append(chunk)
+        self._held_ms += chunk.duration_ms
+        if self._held_ms < self.lead_ms:
+            return []
+        return self._release()
+
+    def finish(self) -> list[AudioChunk]:
+        return self._release()
+
+    def _release(self) -> list[AudioChunk]:
+        self.started = True
+        out, self._held, self._held_ms = self._held, [], 0.0
+        return out
+
+
+@contextlib.contextmanager
+def _utf8_text_files():
+    """ZeroTTS reads each voice's ``meta.json`` with ``Path.read_text()``, i.e. in the locale's encoding, which on
+    Windows (cp1252) cannot decode the Vietnamese names inside. Read as UTF-8 for the duration of the load."""
+    original = Path.read_text
+
+    def read_text(self, encoding=None, errors=None):
+        return original(self, encoding=encoding or "utf-8", errors=errors)
+
+    Path.read_text = read_text
+    try:
+        yield
+    finally:
+        Path.read_text = original
+
+
+class ZeroTTSProvider:
+    """One model for every call; each sentence is synthesized on its own worker thread."""
+
+    def __init__(self, config: TtsConfig, *, model: Any = None, providers: Iterable[str] | None = None):
+        self.config = config
+        self._model = model
+        self._providers = list(providers) if providers else ["CPUExecutionProvider"]
+        self._voices: dict[str, Any] = {}
+        self.sample_rate = 48000
+
+    async def load(self) -> None:
+        if self._model is None:
+            self._model = await asyncio.get_running_loop().run_in_executor(None, self._load_model)
+        self.sample_rate = int(getattr(self._model, "sample_rate", self.sample_rate))
+        for role, voice_id in self.config.voices.items():
+            self.add_role(role, voice_id)
+
+    def add_role(self, role: str, voice_id: str) -> None:
+        """Make ``voice_id`` speak as ``role`` (the loopback's customers use roles of their own)."""
+        with _utf8_text_files():
+            self._voices[role] = self._model.load_voice(voice_id)
+
+    def _load_model(self):
+        from zerotts import ZeroTTS
+
+        model = ZeroTTS.from_pretrained(
+            self.config.repo_id, cache_dir=str(self.config.model_dir), providers=self._providers,
+            intra_op_num_threads=self.config.num_threads)
+        if Path(self.config.voices_dir).is_dir():                 # supplied voice packs, if the machine has them
+            with _utf8_text_files():
+                model.add_voices(self.config.voices_dir)
+        # Warm-up: the first synthesis pays for graph setup; the first customer must not.
+        list(model.synthesize_stream("Dạ.", voice=model.load_voice(self.config.voices["bot"])))
+        return model
+
+    async def speak(self, text: str, *, role: str = "bot",
+                    cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
+        """Audio chunks for ``text`` as they are made. Setting ``cancel`` stops the synthesis."""
+        voice = self._voices.get(role)
+        if voice is None:
+            raise KeyError(f"no TTS voice configured for role {role!r}")
+        loop = asyncio.get_running_loop()
+        out: asyncio.Queue = asyncio.Queue()
+        stop = threading.Event()
+
+        def work() -> None:
+            try:
+                sent = 0
+                for samples in self._model.synthesize_stream(
+                        text, voice=voice, first_chunk_frames=self.config.first_chunk_frames,
+                        max_chunk_frames=self.config.max_chunk_frames):
+                    if stop.is_set():
+                        break
+                    pcm = to_pcm16(samples)
+                    chunk = AudioChunk(pcm=pcm, sample_rate=self.sample_rate,
+                                       offset_ms=round(sent / self.sample_rate * 1000))
+                    sent += len(pcm) // 2
+                    loop.call_soon_threadsafe(out.put_nowait, chunk)
+            except Exception as exc:  # noqa: BLE001 - raised to the consumer below
+                loop.call_soon_threadsafe(out.put_nowait, exc)
+            finally:
+                loop.call_soon_threadsafe(out.put_nowait, _DONE)
+
+        thread = threading.Thread(target=work, name="tts-worker", daemon=True)
+        thread.start()
+        try:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    break                    # a barge-in wins over audio already queued
+                getter = asyncio.ensure_future(out.get())
+                waiters = [getter] + ([asyncio.ensure_future(cancel.wait())] if cancel else [])
+                done, pending = await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                if getter not in done or (cancel is not None and cancel.is_set()):
+                    getter.cancel()          # cancelled by the caller (barge-in)
+                    break
+                item = getter.result()
+                if item is _DONE:
+                    break
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+        finally:
+            stop.set()
+
+
+class CachedSpeech:
+    """The lines the bot says again and again (fillers, "xin nói lại") are synthesized once, ahead of time.
+
+    A pinned line plays from its first chunk with no synthesis, which is what makes a filler start the moment
+    its timer fires (design §7.5, bench_lead). Only ``warm`` pins a line; whatever else is spoken is passed
+    through untouched and not kept. (An earlier version kept the most recent lines instead: the agent's own
+    sentences, each said once, pushed the fillers out and 11% of first fillers had to be synthesized.)
+    """
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self._clips: dict[tuple[str, str], list[AudioChunk]] = {}
+        #: Set once the lines a call needs at once are made (see ``warm``), and once every line is.
+        self.warmed = asyncio.Event()
+        self.complete = asyncio.Event()
+        #: Speeches being synthesized for a call right now. ``warm`` waits while there are any: it competes with
+        #: them for the same CPU threads, and a voice that is made slower than it plays breaks up.
+        self._live = 0
+
+    def __getattr__(self, name):                      # sample_rate, add_role, load ...
+        return getattr(self.inner, name)
+
+    def __contains__(self, key: tuple[str, str]) -> bool:
+        return key in self._clips
+
+    async def speak(self, text: str, *, role: str = "bot",
+                    cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
+        clip = self._clips.get((role, text))
+        if clip is None:
+            self._live += 1
+            try:
+                async for chunk in self.inner.speak(text, role=role, cancel=cancel):
+                    yield chunk
+            finally:
+                self._live -= 1
+            return
+        for chunk in clip:
+            if cancel is not None and cancel.is_set():
+                return
+            yield chunk
+
+    async def warm(self, texts, *, role: str = "bot", ready_after: int | None = None) -> int:
+        """Synthesize ``texts`` now (one after another) and keep them for good, so the first call finds them ready.
+
+        ``warmed`` is set once the first ``ready_after`` lines are there (all of them by default); the rest go on
+        being made after that.
+        """
+        done = seen = 0
+        try:
+            for text in texts:
+                if (role, text) not in self._clips:
+                    while self._live:                  # a call is being spoken to: its voice first
+                        await asyncio.sleep(0.2)
+                    chunks = [chunk async for chunk in self.inner.speak(text, role=role)]
+                    if chunks:
+                        self._clips[(role, text)] = chunks
+                        done += 1
+                seen += 1
+                if ready_after is not None and seen >= ready_after:
+                    self.warmed.set()
+        finally:
+            self.warmed.set()
+            self.complete.set()
+        return done
+
+
+async def speak_with_lead(provider: ZeroTTSProvider, text: str, *, role: str = "bot",
+                          lead_ms: int, cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
+    """``provider.speak`` behind a :class:`PlayoutBuffer`: what the pipeline plays."""
+    buffer = PlayoutBuffer(lead_ms)
+    async for chunk in provider.speak(text, role=role, cancel=cancel):
+        for ready in buffer.feed(chunk):
+            yield ready
+    for ready in buffer.finish():
+        yield ready

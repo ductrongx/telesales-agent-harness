@@ -60,6 +60,7 @@ module.exports = async function run() {
   const dedupe = createApp({ fetchImpl: makeServer() });
   await sleep(150);
   dedupe.nav('/chat'); await sleep(150);
+  dedupe.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(60);
   dedupe.click({ appAction: 'cx-open' }); await sleep(250);
   dedupe.setField('#cx-input', 'Tin nhắn thử');
   dedupe.click({ appAction: 'cx-send' }); await sleep(250);
@@ -80,6 +81,7 @@ module.exports = async function run() {
   } });
   await sleep(120);
   pending.nav('/chat'); await sleep(150);
+  pending.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(60);
   pending.click({ appAction: 'cx-open' }); await sleep(250);
   pending.setField('#cx-input', 'Chờ phản hồi');
   pending.click({ appAction: 'cx-send' }); await sleep(250);

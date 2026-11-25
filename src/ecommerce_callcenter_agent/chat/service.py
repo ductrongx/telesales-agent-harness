@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
+from collections.abc import Callable
 
-from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+from ecommerce_callcenter_agent.agent.contracts import AgentRequest, CallOpeningRequest
 from ecommerce_callcenter_agent.agent.memory import recall_patch
 from .coordinator import ConversationCoordinator
 from .errors import ChatError
@@ -149,6 +151,97 @@ class ChatService:
             # Preserve the incoming text and a stable receipt, never blindly repeat a tool.
             return self.store.finish_message(conversation_id, message["id"], error_code="backend_error")
 
+
+    async def open_voice_call(self, conversation_id: str, *, client_message_id: str,
+                              on_event: Callable[[dict], object] | None = None) -> dict:
+        """The call has connected and the customer has not spoken: the agent says the first line.
+
+        Writes a ``system`` marker row (the opening replies to it, like a customer turn), so a
+        retried connect with the same ``client_message_id`` is idempotent.
+        """
+        incoming = self.store.begin_call_opening(conversation_id, client_message_id=client_message_id)
+
+        def stream(current):
+            return self.runtime.open_call_stream(CallOpeningRequest(
+                session_id=conversation_id, turn_id=client_message_id,
+                channel=current["channel"], call_date=current["call_date"],
+                identifiers=current["identifiers"], output_mode="speech"))
+
+        return await self._voice_drive(conversation_id, incoming, stream, on_event)
+
+    async def voice_turn(self, conversation_id: str, *, client_message_id: str, content: str,
+                         on_event: Callable[[dict], object] | None = None) -> dict:
+        """One spoken customer turn: an STT transcript in, a reply worded to be read aloud out.
+
+        Persisted exactly like a chat message (same receipt, lock and ownership checks); every
+        runtime event is also handed to ``on_event`` as it happens, for the voice pipeline.
+        """
+        incoming = self.store.begin_message(
+            conversation_id, client_message_id=client_message_id, content=content,
+            sender_type="customer", sender_id=conversation_id)
+
+        def stream(current):
+            return self.runtime.run_stream(AgentRequest(
+                session_id=conversation_id, turn_id=client_message_id, message=content,
+                channel=current["channel"], call_date=current["call_date"],
+                identifiers=current["identifiers"],
+                input_mode="speech", output_mode="speech"))
+
+        return await self._voice_drive(conversation_id, incoming, stream, on_event)
+
+    async def _voice_drive(self, conversation_id, incoming, stream, on_event) -> dict:
+        receipt = incoming["receipt"]
+        if not incoming["is_new"]:
+            conversation = self.store.get_conversation(conversation_id)
+            if conversation["owner_type"] == "staff" or conversation["status"] == "closed":
+                return {**receipt, "agent_message": None, "error": None,
+                        "status": "closed" if conversation["status"] == "closed" else "staff_owned"}
+            return receipt
+        if receipt["status"] != "processing":
+            return receipt
+        message = incoming["message"]
+        try:
+            async with self._locks.setdefault(conversation_id, asyncio.Lock()):
+                current = await self.coordinator.refresh(conversation_id)
+                if current["status"] != "active" or current["owner_type"] != "agent":
+                    return self.store.finish_message(conversation_id, message["id"])
+                if conversation_id not in self._started:
+                    history = self.store.list_messages(
+                        conversation_id, before_sequence=message["sequence"], limit=1)
+                    if history and not await self.runtime.session_state(conversation_id):
+                        return self.store.finish_message(
+                            conversation_id, message["id"], error_code="runtime_session_unavailable")
+                    self._started.add(conversation_id)
+                response = None
+                async for event in stream(current):
+                    if event["type"] == "sentence":
+                        self.store.add_event(conversation_id, "message_delta", {
+                            "message_id": message["id"], "text": event["text"]})
+                    elif event["type"] == "final":
+                        response = event["response"]
+                    if on_event is not None:
+                        result = on_event(event)
+                        if inspect.isawaitable(result):
+                            await result
+                await self.coordinator.refresh(conversation_id)
+                if response is None:
+                    return self.store.finish_message(
+                        conversation_id, message["id"], error_code="execution_error")
+                if response.status == "completed":
+                    return self.store.finish_message(
+                        conversation_id, message["id"], agent_text=response.reply)
+                if response.status == "staff_owned":
+                    return self.store.finish_message(conversation_id, message["id"])
+                return self.store.finish_message(
+                    conversation_id, message["id"],
+                    error_code=response.error.code if response.error else "execution_error")
+        except asyncio.CancelledError:
+            self.store.finish_message(conversation_id, message["id"], error_code="turn_interrupted")
+            raise
+        except ChatError as error:
+            return self.store.finish_message(conversation_id, message["id"], error_code=error.code)
+        except Exception:
+            return self.store.finish_message(conversation_id, message["id"], error_code="backend_error")
 
     async def send_staff_message(self, conversation_id: str, *, staff_id: str,
                                  client_message_id: str, content: str) -> dict:

@@ -20,9 +20,49 @@ function reviewContext(c){
  const handoff=reviewHandoffs.find(h=>h.conversation_id===c.id)||null;
  return {conversation:c,handoff,identity:{status:'resolved',customer_ref:c.customer_ref},memory:{status:'available',data:{profile:{data:{room_area_m2:{value:25,status:'usable',source:'Hội thoại mẫu'},budget_vnd:{value:5000000,status:'usable',source:'Hội thoại mẫu'}}},episodic:{items:[{date:'Hôm qua',channel:c.channel,summary:'Khách hỏi tư vấn sản phẩm cho gia đình.'}]},commerce:{quotes_history:[],orders:[]}}}};
 }
+/* Cuộc gọi mẫu: phát chuỗi sự kiện giống GET /voice/calls/{id}/events, theo nhịp thời gian thật. */
+const demoCalls={};
+function demoEmit(call,type,fields,delay){setTimeout(()=>{if(call.state==='ended'&&type!=='call.state')return;
+ const e={id:++call.seq,type,ts:Date.now(),...fields};if(type==='call.state')call.state=fields.state;
+ call.events.push(e);call.listeners.forEach(fn=>fn(e))},delay||0)}
+function demoReply(call,text){
+ const t=call.call_id+'-t'+(++call.turns);
+ demoEmit(call,'transcript.final',{turn_id:t,speaker:'customer',text},0);
+ demoEmit(call,'turn.commit',{turn_id:t,endpoint_ms:310},10);
+ demoEmit(call,'call.state',{state:'thinking'},20);
+ const price=/giá|bao nhiêu/i.test(text);
+ if(price){demoEmit(call,'tool.call',{turn_id:t,name:'pricing.get_quote',status:'planned'},300);
+  demoEmit(call,'agent.sentence',{turn_id:t,seq:1,speaker:'bot',kind:'filler',text:'Dạ chị chờ em một chút, em kiểm tra giá mới nhất cho chị nhé.'},320)}
+ demoEmit(call,'call.state',{state:'speaking'},900);
+ demoEmit(call,'agent.sentence',{turn_id:t,seq:price?2:1,speaker:'bot',kind:'content',text:price?'Dạ máy lọc AirPure X hôm nay giá bốn triệu tám trăm chín mươi nghìn đồng ạ.':'Dạ em ghi nhận rồi ạ. Chị cần em hỗ trợ thêm gì không ạ?'},1300);
+ demoEmit(call,'latency.turn',{turn_id:t,ttfa_ms:price?740:1180,ttfa_content_ms:price?1620:1180,voice:{harness_first_sentence_ms:price?330:930,first_sentence_kind:price?'filler':'content',tts_first_chunk_ms:price?520:1110,first_audio_sent_ms:price?740:1180}},1500);
+ demoEmit(call,'call.state',{state:'listening'},1600);
+}
+window.SudoDemoVoice={subscribe(callId,after,fn){const call=demoCalls[callId];if(!call)return ()=>{};
+ call.events.filter(e=>e.id>after).forEach(e=>setTimeout(()=>fn(e),0));call.listeners.push(fn);
+ return ()=>{call.listeners=call.listeners.filter(x=>x!==fn)}}};
+function demoVoice(method,parts,body){
+ const ok=(data,status=200)=>({ok:true,status,data});
+ if(method==='GET'&&parts.length===2)return ok({calls:Object.values(demoCalls).filter(c=>c.state!=='ended').map(c=>c.summary())});
+ if(method==='POST'&&parts.length===2){
+  const call={call_id:'call-'+Math.random().toString(16).slice(2,14).padEnd(12,'0'),state:'connecting',seq:0,turns:0,events:[],listeners:[],phone:body.phone?'*******'+String(body.phone).slice(-3):null};
+  call.summary=()=>({call_id:call.call_id,conversation_id:'demo-'+call.call_id,phone:call.phone,call_date:body.call_date,state:call.state,turns:call.turns});
+  demoCalls[call.call_id]=call;
+  demoEmit(call,'call.state',{state:'greeting'},50);
+  demoEmit(call,'brief.ready',{latency_ms:820,brief:{identity:{status:body.phone?'resolved':'unresolved',customer_ref:body.phone?'Minh Anh':null},memory:body.phone?{status:'available',data:{profile:{data:{room_area_m2:{value:25},budget_vnd:{value:5000000}}},episodic:{items:[{summary:'Hôm qua hỏi máy lọc AirPure X cho phòng 25 m², hẹn gọi lại báo giá.'}]}}}:{status:'identity_unresolved',data:null},handoff:null}},400);
+  demoEmit(call,'agent.sentence',{turn_id:call.call_id+'-open',seq:1,speaker:'bot',kind:'content',text:body.phone?'Dạ em chào chị Minh Anh, hôm qua chị hỏi máy lọc AirPure X cho phòng 25 mét vuông, em báo giá tiếp cho chị nhé.':'Dạ em chào anh chị, em là trợ lý ảo của cửa hàng. Anh chị cần em hỗ trợ gì ạ?'},700);
+  demoEmit(call,'call.state',{state:'listening'},900);
+  return ok({call:call.summary(),audio_ready:false},201);
+ }
+ const call=demoCalls[parts[2]];if(!call)return {ok:false,status:404,message:'Không tìm thấy cuộc gọi mẫu.'};
+ if(method==='POST'&&parts[3]==='utterance'){if(call.state==='ended')return {ok:false,status:409,message:'Cuộc gọi đã kết thúc.'};demoReply(call,body.text||'');return ok({call_id:call.call_id,state:call.state},202)}
+ if(method==='POST'&&parts[3]==='hangup'){demoEmit(call,'call.state',{state:'ended'},0);call.state='ended';return ok({call:call.summary()})}
+ return {ok:false,status:501,message:'Chức năng này chưa có trong bản demo.'};
+}
 async function demoApi(path,opts={}){
  const method=opts.method||'GET',body=opts.body||{},url=new URL(path,'http://review.invalid'),parts=url.pathname.split('/').filter(Boolean);
  const ok=data=>({ok:true,status:200,data}),fail=message=>({ok:false,status:400,message}),find=id=>reviewConversations.find(c=>c.id===id);
+ if(parts[0]==='voice'&&parts[1]==='calls')return demoVoice(method,parts,body);
  if(method==='GET'&&url.pathname==='/conversations')return ok({conversations:reviewConversations.filter(c=>(!url.searchParams.get('owner_type')||c.owner_type===url.searchParams.get('owner_type'))&&(!url.searchParams.get('status')||c.status===url.searchParams.get('status'))&&(!url.searchParams.get('staff_id')||c.assigned_staff_id===url.searchParams.get('staff_id')))});
  if(method==='POST'&&url.pathname==='/conversations'){const c={id:'demo-new-'+Date.now(),channel:body.channel||'hotline',customer_ref:'Khách mẫu',status:'active',owner_type:'agent',created_at:new Date().toISOString()};reviewConversations.unshift(c);reviewMessages[c.id]=[];return ok(c)}
  if(method==='GET'&&url.pathname==='/staff/handoffs')return ok({handoffs:reviewHandoffs.filter(h=>!url.searchParams.get('status')||url.searchParams.get('status')==='all'||h.status===url.searchParams.get('status'))});
