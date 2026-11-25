@@ -89,7 +89,13 @@ def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict
     """
     priced = _priced_sku(state, sku) if state is not None else sku
     stocked = priced if priced and _fully_chosen(state, sku, priced) else sku
-    return [_call("pricing_get_quote", {"sku": priced, "on": call_date}),
+    quote_args: dict[str, Any] = {"sku": priced, "on": call_date}
+    if state is not None:
+        from ecommerce_callcenter_agent.agent.checkout import quote_address
+        addr = quote_address(state)
+        if addr:
+            quote_args["address"] = addr
+    return [_call("pricing_get_quote", quote_args),
             _call("inventory_check", {"sku": stocked, "on": call_date})]
 
 
@@ -278,6 +284,10 @@ def prefetch_plan(state: dict) -> list[dict]:
         # read out they become a sales pitch in the middle of an after-sales answer.
         if order_id:
             plan += _exchange_stock(state, order_id, call_date)
+        return [call for call in plan if not _already_read(state, call)]
+    if checkout_view(state).get("order") is not None:
+        # An order for the current product is already created in this call: do not re-quote it
+        # as a brand-new order (which would trigger once-per-customer promo exhaustion).
         return [call for call in plan if not _already_read(state, call)]
     cart = [line for line in state.get("cart") or [] if line.get("sku")]
     if state.get("stage") == "S5" and cart and quote_status(state)[0] != "valid":

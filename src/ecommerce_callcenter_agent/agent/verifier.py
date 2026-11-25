@@ -295,6 +295,58 @@ def _name_heads(parents: list[str]) -> dict[str, str]:
             if len(head.split()) == 3 and list(heads.values()).count(head) == 1}
 
 
+#: A product named inside a comparative, compatibility, or unpriced-gift modifier phrase
+#: ("AirPure Y hơn AirPure X...", "màng lọc hợp với Xiaomi Smart 4 Pro...", "tặng kèm màng lọc"),
+#: not as the grammatical subject whose price the clause states. Bare "kèm" is intentionally
+#: excluded because "máy A 2.990.000đ kèm màng lọc 590.000đ" prices two separate items.
+_MODIFIER_CLAUSE = re.compile(
+    r"(?:^|[\s,(])(?:"
+    r"so voi|hon|"
+    r"(?:phu )?hop voi|tuong thich(?: voi)?|dung cho|danh cho|thay(?: the)? cho|lap cho|gan cho|"
+    r"tang kem|kem qua|gom qua"
+    r")\b([^,.;:!?\n]{0,45})$"
+)
+_POSSESSIVE_MODIFIER = re.compile(r"(?:^|[\s,(])cua\b([^,.;:!?\n]{0,45})$")
+_MODIFIER_BREAK = re.compile(r"\b(?:gia|con|chi con|la|thi|nhung|va|co gia|dang|hien)\b")
+
+
+def _product_marks(
+    flat: str, distinctive: dict[str, set[str]], heads: dict[str, str],
+) -> list[tuple[int, str]]:
+    """Positions of grammatical-subject product mentions in a normalised sentence.
+
+    Excludes products mentioned strictly as comparative/compatibility/bundle modifiers
+    (e.g. "hơn AirPure X", "hợp với Xiaomi Smart 4 Pro", "màng lọc của Xiaomi Smart 4 Pro")
+    so a price later in the same clause stays bound to the true grammatical subject.
+    """
+    raw = sorted(
+        {(m.start(), p) for p, tokens in distinctive.items()
+         for m in re.finditer(r"[a-z0-9]+", flat) if m.group() in tokens}
+        | {(m.start(), p) for p, head in heads.items()
+           for m in re.finditer(r"(?<!\w)" + re.escape(head) + r"(?!\w)", flat)}
+    )
+    kept: list[tuple[int, str]] = []
+    for pos, parent in raw:
+        prefix = flat[:pos]
+        mod = _MODIFIER_CLAUSE.search(prefix)
+        if mod and not _MODIFIER_BREAK.search(mod.group(1)):
+            continue
+        poss = _POSSESSIVE_MODIFIER.search(prefix)
+        if poss and not _MODIFIER_BREAK.search(poss.group(1)):
+            # "giá của AirPure X" has no earlier product in the clause (keep AirPure X);
+            # "màng lọc của Xiaomi Smart 4 Pro" has an earlier subject product (drop Xiaomi).
+            cua_pos = poss.start()
+            earlier_subject = any(
+                prev_p != parent and prev_pos < cua_pos
+                and not re.search(r"[,.;:!?\n]", flat[prev_pos:cua_pos])
+                for prev_pos, prev_p in kept
+            )
+            if earlier_subject:
+                continue
+        kept.append((pos, parent))
+    return kept
+
+
 def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     """A price stated for one product that belongs to another product in this call.
 
@@ -310,12 +362,10 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
     wrong = []
     for sentence in sentences(reply):
         flat = normalise(sentence)
-        # Where in the sentence each product is named: an amount belongs to the product named
-        # last before it ("AirPure X là 690.000đ, đã gồm quà màng lọc" prices the machine).
-        marks = sorted({(m.start(), p) for p, tokens in distinctive.items()
-                        for m in re.finditer(r"[a-z0-9]+", flat) if m.group() in tokens}
-                       | {(m.start(), p) for p, head in heads.items()
-                          for m in re.finditer(r"(?<!\w)" + re.escape(head) + r"(?!\w)", flat)})
+        # Where in the sentence each subject product is named: an amount belongs to the
+        # subject product named last before it ("AirPure Y hơn AirPure X..., giá 4.890.000đ"
+        # prices AirPure Y, not AirPure X).
+        marks = _product_marks(flat, distinctive, heads)
         if not marks:
             continue
         for match in _FLAT_MONEY.finditer(flat):
@@ -393,6 +443,7 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     for parent, values in finals.items():
         prices.setdefault(parent, set()).update(values)
     distinctive = _distinctive_tokens(list(prices)) if len(prices) > 1 else {}
+    heads = _name_heads(list(prices)) if len(prices) > 1 else {}
     money_sources = source_values(state).get("money", set())
     fixes: list[tuple[int, int]] = []
     out = []
@@ -400,35 +451,55 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
         new = sentence
         if not (_BUDGET.search(sentence) or _EARLIER_PRICE.search(sentence)):
             if len(prices) == 1:
-                named = list(prices)
+                sole = next(iter(prices))
+                marks: list[tuple[int, str]] = []
             else:
-                words = set(re.findall(r"[a-z0-9]+", normalise(sentence)))
-                named = [p for p, tokens in distinctive.items() if tokens and tokens & words]
-            target = finals.get(named[0]) if len(named) == 1 else None
-            if target and len(target) == 1:
-                price = next(iter(target))
-                own = prices[named[0]]
-                others = set().union(*(v for p, v in prices.items() if p != named[0]))
-                for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
-                    amount = int(re.sub(r"[.,]", "", match[1]))
-                    before = sentence[:match.start()]
-                    if amount < 10 * MIN_MONEY or amount in own \
-                            or _NOT_A_PRICE_BEFORE.search(before) \
-                            or not _asserted(sentence, match.start(), match.end()):
+                sole = None
+                flat = normalise(sentence)
+                marks = _product_marks(flat, distinctive, heads)
+            for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
+                amount = int(re.sub(r"[.,]", "", match[1]))
+                before = sentence[:match.start()]
+                if sole is not None:
+                    owner = sole
+                else:
+                    flat_pos = len(normalise(before))
+                    before_marks = [p for at, p in marks if at < flat_pos]
+                    if before_marks:
+                        owner = before_marks[-1]
+                    elif len({p for _, p in marks}) == 1:
+                        owner = marks[0][1]
+                    else:
                         continue
-                    wrong = amount in others or (
-                        amount not in money_sources and _PRICE_CUE_BEFORE.search(before))
-                    if wrong:
-                        new = new[:match.start()] + _format_vnd(price) + new[match.end():]
-                        fixes.append((amount, price))
+                target = finals.get(owner)
+                if not target or len(target) != 1:
+                    continue
+                price = next(iter(target))
+                own = prices[owner]
+                others = set().union(*(v for p, v in prices.items() if p != owner))
+                if amount < 10 * MIN_MONEY or amount in own \
+                        or _NOT_A_PRICE_BEFORE.search(before) \
+                        or not _asserted(sentence, match.start(), match.end()):
+                    continue
+                wrong = amount in others or (
+                    amount not in money_sources and _PRICE_CUE_BEFORE.search(before))
+                if wrong:
+                    new = new[:match.start()] + _format_vnd(price) + new[match.end():]
+                    fixes.append((amount, price))
         out.append(new)
     if not fixes:
         return text, []
     return " ".join(out), fixes
 
 
-#: "bảo hành 24 tháng", "bảo hành là 30 ngày", "bảo hành 2 năm": a duration said for the warranty.
-_WARRANTY_DURATION = re.compile(r"(bảo hành\D{0,25}?)(\d{1,3})\s*(ngày|tháng|năm)\b", re.IGNORECASE)
+#: "bảo hành 24 tháng", "bảo hành máy lọc không khí Xiaomi là 12 tháng", "bảo hành 2 năm":
+#: a duration said for the warranty anywhere within the same clause.
+_WARRANTY_DURATION = re.compile(
+    r"(bảo hành[^,.;!?\n]{0,80}?)(?<!\d)(\d{1,3})\s*(ngày|tháng|năm)\b", re.IGNORECASE)
+#: A duration belonging to delivery/callback/hold windows rather than warranty.
+_NOT_WARRANTY_NUMBER_BEFORE = re.compile(
+    r"(?:giao|ship|vận chuyển|nhận hàng|nhận được|giữ đơn|xác nhận|gọi lại)\s*(?:\w+\s*){0,3}$",
+    re.IGNORECASE)
 #: The warranty of a part, or another kind of guarantee, is not the product's warranty.
 _NOT_PRODUCT_WARRANTY = re.compile(
     r"motor|mô tơ|động cơ|máy nén|màng lọc|lõi lọc|pin|đổi mới|1 đổi 1|một đổi một|đổi trả|hoàn tiền",
@@ -472,6 +543,8 @@ def bind_warranty(text: str, state: dict) -> tuple[str, list[tuple[str, str]]]:
         new = sentence
         if not _NOT_PRODUCT_WARRANTY.search(sentence):
             for match in reversed(list(_WARRANTY_DURATION.finditer(sentence))):
+                if _NOT_WARRANTY_NUMBER_BEFORE.search(match.group(1)):
+                    continue
                 months = _catalog_warranty(state, sentence)
                 if months is None:
                     break
@@ -775,9 +848,56 @@ def unsupported_order_sizes(reply: str, state: dict) -> list[Claim]:
     return missing
 
 
+_FREESHIP_ASSERT = re.compile(
+    r"\b(?:freeship|free ship|mien phi (?:giao|van chuyen|ship|phi giao)|"
+    r"giao(?: hang)?[^,;]{0,25}mien phi|"
+    r"khong (?:mat|tinh) phi (?:giao|ship|van chuyen)|duoc mien phi(?: ship| giao)?)\b"
+)
+_FREESHIP_NEGATED_OR_COND = re.compile(
+    r"\b(?:khong|chua) (?:duoc |ap dung )?(?:freeship|free ship|mien phi)|"
+    r"\b(?:neu|khi|tu \d|tren \d|dat muc|du dieu kien|vuot muc)\b|"
+    r"\b(?:doi size|doi hang|doi tra|hai chieu|phi thu ho|cod)\b"
+)
+
+
+def freeship_conflicts(reply: str, state: dict) -> list[Claim]:
+    """A positive freeship claim contradicted by every pricing quote in this call.
+
+    Only flags when pricing tools explicitly returned ``freeship=False`` and no active
+    quote (single-unit or multi-unit order quote) returned ``freeship=True``.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    latest_by_key: dict[str, bool] = {}
+    for event in tool_events(state):
+        if not event.get("ok") or event.get("name") not in {"pricing_get_quote", "pricing_quote_order"}:
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("freeship"), bool):
+            continue
+        key = (
+            f"order:{len(data.get('units') or [])}"
+            if event["name"] == "pricing_quote_order"
+            else f"sku:{data.get('sku') or event.get('args', {}).get('sku')}"
+        )
+        latest_by_key[key] = data["freeship"]
+    if not latest_by_key or any(latest_by_key.values()):
+        return []
+    wrong = []
+    for sentence in sentences(reply):
+        flat = normalise(sentence)
+        if not _FREESHIP_ASSERT.search(flat):
+            continue
+        if _FREESHIP_NEGATED_OR_COND.search(flat):
+            continue
+        wrong.append(Claim("pricing:freeship", 0, sentence))
+    return wrong
+
+
 def unsupported_claims(reply: str, state: dict) -> list[Claim]:
     missing = _unsupported_numbers(reply, state)
-    return missing + unsupported_order_sizes(reply, state) + catalog_conflicts(reply, state)
+    return (missing + unsupported_order_sizes(reply, state)
+            + catalog_conflicts(reply, state) + freeship_conflicts(reply, state))
 
 
 def _unsupported_numbers(reply: str, state: dict) -> list[Claim]:
@@ -816,6 +936,11 @@ def retry_feedback(missing: list[Claim]) -> str:
         return ("Bản nháp khẳng định size trên đơn của khách nhưng kết quả order_status không ghi "
                 "size đó và khách cũng không nói. Không suy ra size từ catalog hay tồn kho: hỏi "
                 "khách đang đi size nào, hoặc bỏ câu đó. Viết lại câu trả lời.")
+    if missing and all(claim.kind == "pricing:freeship" for claim in missing):
+        return ("Bản nháp khẳng định miễn phí vận chuyển/freeship nhưng công cụ báo giá trả "
+                "freeship=false (đơn chưa đạt ngưỡng miễn phí ship hoặc không thuộc diện freeship). "
+                "Không khẳng định miễn phí vận chuyển: nêu đúng phí giao theo chính sách hoặc báo "
+                "đơn chưa đạt mức miễn phí ship. Viết lại câu trả lời.")
     if missing and all(claim.kind.startswith("catalog:") for claim in missing):
         values = ", ".join(sorted({str(c.value) for c in missing}))
         return ("Bản nháp nêu thời hạn bảo hành (" + values + " tháng) khác với catalog_search của "

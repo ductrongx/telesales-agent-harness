@@ -1,4 +1,6 @@
 """Working nodes — what this turn said, and what commerce actually answered."""
+import re
+
 from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
 
@@ -61,8 +63,22 @@ async def quote_node(state: AgentState) -> dict:
     #
     # Only an empty cart is filled. A basket the customer actually built is theirs, and
     # a tool result is not permission to rewrite it.
-    if not (state.get("cart") or []):
-        settled = cart_from_slots(state.get("working_slots") or {}, items, index)
+    current_cart = state.get("cart") or []
+    settled = cart_from_slots(state.get("working_slots") or {}, items, index)
+    if not current_cart:
         if settled:
+            patch["cart"] = settled
+    elif len(current_cart) == 1 and len(settled) == 1:
+        # When the customer explicitly switched to a different product in this turn and its
+        # SKU only became resolvable after this turn's catalog/pricing tools ran, replace
+        # the stale single-item cart (unless the turn asked to add an item).
+        from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT, normalise
+
+        product_slot = (state.get("working_slots") or {}).get(PRODUCT_SLOT) or {}
+        if (product_slot.get("status") == "confirmed"
+                and product_slot.get("source_turn_id") == state.get("turn_id")
+                and settled[0].get("sku") != current_cart[0].get("sku")
+                and not re.search(r"\b(?:them|mua them|lay them|bo sung|va ca)\b",
+                                  normalise(current_customer_message(state)))):
             patch["cart"] = settled
     return patch

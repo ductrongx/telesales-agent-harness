@@ -215,15 +215,36 @@ def name_digits(text: str) -> str:
 
 def product_mentions(text: str) -> list[tuple[int, str]]:
     """``(token index, sku)`` for every catalog product the text names unambiguously."""
-    words = re.findall(r"[a-z0-9]+", normalize(name_digits(text)))
+    normalized = normalize(name_digits(text))
+    words = re.findall(r"[a-z0-9]+", normalized)
     found = []
+    # Also recognize explicit catalog SKU codes (e.g. "SKU-SN-RUN1") at their token position.
+    sku_lookup = {row[0].lower(): row[0] for row in _catalog()}
+    for m in re.finditer(r"(?<![a-z0-9-])sku-[a-z0-9]+(?:-[a-z0-9]+)*(?![a-z0-9-])", normalized):
+        code = m.group()
+        matched_sku = sku_lookup.get(code)
+        if matched_sku is None:
+            # Variant SKU (e.g. sku-sn-run1-43-den) -> longest matching parent catalog SKU.
+            parents = [sku for key, sku in sku_lookup.items() if code.startswith(key + "-")]
+            if parents:
+                matched_sku = max(parents, key=len)
+        if matched_sku is not None:
+            tok_index = len(re.findall(r"[a-z0-9]+", normalized[:m.start()]))
+            found.append((tok_index, matched_sku))
     for index, word in enumerate(words):
         candidates = [row for row in _catalog() if word in row[1]]
         if not candidates:
             continue
         # The model name follows its brand. Words before it only say whether an accessory
         # is meant ("màng lọc AirPure"); they may belong to another, earlier mention.
-        window = set(words[index:index + 6])
+        # Stop the forward window at bundle/gift/clause boundaries ("AirPure X kèm màng lọc")
+        # so an attached gift never turns the main machine into an accessory SKU.
+        raw_window = words[index:index + 6]
+        for cut in range(1, len(raw_window)):
+            if raw_window[cut] in {"kem", "tang", "qua", "gom", "va", "hoac", "hay", "gia", "thi"}:
+                raw_window = raw_window[:cut]
+                break
+        window = set(raw_window)
         lead = set(words[max(0, index - 5):index])   # "màng lọc thay thế cho <brand>"
         scored = []
         for sku, brand, key, category in candidates:
@@ -247,17 +268,28 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
         decisive = runner_up is None or best[0] > runner_up[0] or best[1] > runner_up[1]
         if best[0] >= 2 or (decisive and best[0] + best[1] >= 2) or len(scored) == 1:
             found.append((index, best[3]))
-    return found
+    return sorted(found)
+
+
+_BUNDLE_GIFT_BEFORE = re.compile(
+    r"(?:^|[\s,(])(?:tang kem|kem theo|di kem|kem qua|gom qua|kem)\b[^,.;:!?\n]{0,35}$"
+)
 
 
 def _subject(head: str, clause: str, before: str) -> str | None:
     """The product a figure is about: named before it in the clause, else earlier in reply.
 
     ``head`` is the verbatim reply text before this clause; ``before`` is the canonical
-    clause text up to the figure. The nearest earlier mention wins.
+    clause text up to the figure. The nearest earlier non-gift mention wins.
     """
     in_clause = product_mentions(before)
     if in_clause:
+        # "AirPure X kèm màng lọc thay thế, giá 4.890.000đ": the bundled accessory after
+        # "kèm" / "tặng kèm" is a gift modifier, not the product being priced.
+        if len(in_clause) >= 2 and _is_accessory(in_clause[-1][1]):
+            non_acc = [(pos, sku) for pos, sku in in_clause if not _is_accessory(sku)]
+            if non_acc and _BUNDLE_GIFT_BEFORE.search(normalize(before)):
+                return non_acc[-1][1]
         return in_clause[-1][1]
     earlier = product_mentions(head)
     if earlier:
@@ -403,6 +435,12 @@ def _money_field(left: str, clause_folded: str, raw_left: str = "") -> str | Non
     gap = left[best_end:]
     if len(gap) > 60:
         return None
+    if best in {"delivery_fee_vnd", "surcharge_vnd", "fee_vnd", "bulky_fee_vnd", "cod_fee_vnd"} \
+            and raw_left and re.search(r"\b(?:cộng|tổng)\b", raw_left) \
+            and re.search(r"\b(?:thành|là|bằng)\s*$", raw_left):
+        # "cộng phí giao 25.000đ thành 1.546.000đ": adding a fee yields the order total.
+        # Uses accented "thành" so place names ("nội thành", "Bình Thạnh") never match.
+        return "total_vnd"
     if best not in {"price_vnd", "total_vnd", "list_price_vnd"} and re.search(
             r"\b(?:nen (?:la|con)|chi con|con lai|thanh|xuong con|con)\s*$", left):
         # "...không áp dụng giảm giá nên là X", "giảm 300.000 còn X": X is the price.
@@ -502,7 +540,7 @@ _ENDS_LATER = re.compile(
     # hết hạn từ 13/10", which dates an end already past (see _ENDED_ALREADY).
     r"(?:tao|dat|chot|mua)\b[^,;]{0,15}\btu (?:ngay )?\d{1,2}/\d{1,2}(?: tro di)?)\b[^,;]{0,30}"
     r"\b(?:khong con|het|ket thuc)\b|"
-    r"\bhet han (?:vao )?(?:hom nay|cuoi ngay|ngay mai)\b")
+    r"\bhet han (?:vao |dung |ngay )?(?:hom nay|cuoi ngay|ngay mai)\b")
 #: An end already past ("đã hết hạn", "đã kết thúc"): whatever date follows, it is off now.
 _ENDED_ALREADY = re.compile(r"\bda (?:het|ket thuc)\b|\bket thuc roi\b")
 _PROMO_ON = re.compile(r"\b(?:dang (?:co|ap dung|giam|tang)|hien (?:co|dang)|duoc (?:tang|giam|tru|ap dung)|"
@@ -577,6 +615,10 @@ def extract_claims(text: str) -> list[dict]:
                     r"\b(?:hom nay|hien tai|bay gio)(?: (?:van|con|chi con|la|cung))*\s*$", left):
                 # "hôm nay vẫn 5.490.000đ": today's figure for the product just named.
                 field = "price_vnd"
+            elif field is None and re.search(
+                    r"\b(?:moi|mot|1)\s+(?:cai|chiec|doi|bo|may|mon|hop|tui|goi)(?: (?:la|gia))?\s*$", left):
+                # "mỗi cái 590.000đ": explicit per-unit price following a multi-unit total.
+                field = "price_vnd"
             if field is None and (product_mentions(" ".join(c[:match.start()].split()[-6:]))
                                   or re.search(r"\b(?:combo|set|goi|bo san pham)(?: [a-z0-9]+){0,3}\s*$", left)):
                 # "Combo AirPure Y 6.390.000đ": an amount straight after a product name is its price.
@@ -602,27 +644,47 @@ def extract_claims(text: str) -> list[dict]:
                 elif field == "fee_vnd" and re.search(r"\b(?:giao|ship|van chuyen)\b", f):
                     field = "delivery_fee_vnd"
             if field in {"price_vnd", None, "unbound_amount_vnd"} and re.search(
-                    r"\b(?:noi thanh|ngoai thanh|lien tinh|noi tinh|tinh khac)\s*(?:la\s*)?$", left):
-                # "phí ship nội thành 25.000đ và liên tỉnh 35.000đ": a delivery fee by zone.
+                    r"\b(?:noi thanh|ngoai thanh|lien tinh|noi tinh|tinh khac)(?:\s+[^\s,;]{1,20}){0,3}\s*(?:la\s*)?$", left):
+                # "phí ship nội thành 25.000đ", "phí giao nội thành Bình Thạnh 25.000đ": a delivery fee by zone.
                 field = "delivery_fee_vnd"
+            elif field == "price_vnd" and re.search(
+                    r"\bbo\b[^,;]{0,65}\b(?:thi )?con\s*$", left):
+                # "bỏ xe đẩy 6.790.000đ thì còn 8.370.000đ": remaining basket subtotal, not unit price.
+                field = "total_vnd"
+            elif field == "price_vnd" and re.search(
+                    r"(?<!\()\b(?:[2-9]|[1-9]\d|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\s+"
+                    r"(?:cai|chiec|doi|bo|may|quat|noi|ao|quan|mon|san pham|hop|tui|goi)\b"
+                    r"(?!\s*(?:gom|bao gom|gom co|nhu|:))",
+                    left) and not re.search(
+                    r"\b(?:gom|bao gom|gom co)\b", left) and not re.search(
+                    r"\b(?:moi|mot|1)\s*(?:cai|chiec|doi|bo|may|mon|hop|tui|goi)\b|/\s*(?:cai|chiec|doi|bo|may)|don gia",
+                    left + " " + right[:24]):
+                # "3 quạt đứng Senko TS16, giá 1.770.000đ": multi-unit subtotal unless marked
+                # per-unit or enumerating individual items ("Ba món gồm A 5.990.000đ, B 1.890.000đ").
+                field = "total_vnd"
             elif field == "price_vnd" and re.search(
                     r"\b(?:may|san pham|chiec|cai|doi|bo) thu (?:hai|ba|tu|nam|\d)\b[^,;]{0,40}$", left):
                 # "máy thứ ba được giảm 50% còn 1.000.000đ": one unit's price in a multi-buy.
                 field = "nth_item_price_vnd"
             elif field == "price_vnd" and re.search(
                     r"\b(?:mang loc|loi loc|tui tru|phu kien|bo loc|moi lan thay)\b[^,;]{0,45}$", left) \
+                    and not _BUNDLE_GIFT_BEFORE.search(left) \
                     and not product_mentions(" ".join(c[:match.start()].split()[-8:])):
                 # "Màng lọc thay thế giá 690.000đ" names an accessory, not the product's price.
+                # "AirPure X kèm màng lọc thay thế hôm nay giá 4.890.000đ" prices AirPure X.
                 field = "accessory_price_vnd"
             elif field == "price_vnd" and re.match(
                     r"\W*(?:da |vang |da vang )?(?:mang loc|loi loc|bo loc|phu kien|tui tru)\b",
-                    normalize(sentence)) and not product_mentions(sentence) \
-                    and not re.search(r"\bSKU-[A-Z0-9]", sentence):
-                # "Màng lọc HEPA … thay mỗi năm, giá 690.000đ một cái": a sentence about an
-                # accessory in general, however far its price comes from the word. One that
-                # names the accessory product (its SKU) prices a product like any other, and
-                # the call binding decides whether it is the call's main one.
-                field = "accessory_price_vnd"
+                    normalize(sentence)) and not re.search(r"\bSKU-[A-Z0-9]", sentence):
+                # "Màng lọc HEPA … thay mỗi năm, giá 690.000đ" or
+                # "Màng lọc thay thế của AirPure Y dùng chung với AirPure X, hôm nay giá 690.000đ":
+                # sentence opens with an accessory subject; any host machine mentioned only as a
+                # compatibility modifier ("của/với/cho <machine>") does not turn it into the machine's price.
+                mentions_in_s = product_mentions(sentence)
+                if not mentions_in_s or all(_is_accessory(sku) for _, sku in mentions_in_s) or re.search(
+                        r"\b(?:cua|dung cho|danh cho|thay cho|hop voi|dung chung[^,;]{0,20}voi|tuong thich)\b",
+                        normalize(sentence)):
+                    field = "accessory_price_vnd"
             if field in {"price_vnd", None, "unbound_amount_vnd"} and (
                     re.match(r"[^.;]{0,50}\b(?:la|chi la|do la) ngan sach\b",
                              f[match.end():match.end() + 80])
@@ -889,7 +951,8 @@ def main_product(rows: list[dict]) -> str | None:
     is where the conversation ended up.
     """
     ordered = None
-    stated: list[tuple[int, int, int, str]] = []   # (turn, count, -position, sku)
+    stated: list[tuple[int, int, int, int, str]] = []   # (quoted_priority, turn, count, -position, sku)
+    quoted_ever: set[str] = set()
     for turn, row in enumerate(rows):
         for call in row.get("tool_calls") or []:
             args, result = call.get("args") or {}, call.get("result")
@@ -899,15 +962,45 @@ def main_product(rows: list[dict]) -> str | None:
                 skus = [line["sku"] for line in lines if line.get("sku")]
                 if skus:
                     ordered = next((s for s in skus if not _is_accessory(s)), skus[0])
+            if call.get("name") in {"pricing.get_quote", "pricing.quote_order"} \
+                    and isinstance(result, dict) and not result.get("error"):
+                if result.get("sku"):
+                    quoted_ever.add(result["sku"])
+                for unit in result.get("units") or []:
+                    if isinstance(unit, dict) and unit.get("sku"):
+                        quoted_ever.add(unit["sku"])
         counts: dict[str, list[int]] = {}
+        quoted_in_turn = {
+            (call.get("result") or {}).get("sku") or (call.get("args") or {}).get("sku")
+            for call in row.get("tool_calls") or []
+            if call.get("name") in {"pricing.get_quote", "catalog.search"}
+            and isinstance(call.get("result"), dict) and not call["result"].get("error")
+        }
+        customer_named = {sku for _, sku in product_mentions(row.get("customer_text") or "")}
         for position, claim in enumerate(row.get("claims") or []):
             sku = claim.get("sku")
-            if claim["field"] == "price_vnd" and sku and not _is_accessory(sku):
+            if not sku or _is_accessory(sku):
+                continue
+            is_quoted = any(_same_product(sku, q) for q in quoted_ever)
+            # Count direct unit prices, plus multi-unit totals for SKUs actually priced by
+            # a pricing tool (e.g. "4 cái quạt Senko TS16 là 2.360.000đ" alongside a catalog list).
+            if claim["field"] == "price_vnd" or (claim["field"] == "total_vnd" and is_quoted):
+                clause_f = normalize(claim.get("text") or "")
+                unsolicited_alt = (
+                    bool(stated)
+                    and re.match(r"^\s*neu\b", clause_f)
+                    and not any(_same_product(sku, s) for s in (customer_named | {s for s in quoted_in_turn if s}))
+                )
+                if unsolicited_alt:
+                    continue
                 counts.setdefault(sku, [0, position])[0] += 1
-        stated.extend((turn, count, -first, sku) for sku, (count, first) in counts.items())
+        for sku, (count, first) in counts.items():
+            # Prefer products actually priced via pricing tools over catalog-search listings.
+            prio = 1 if any(_same_product(sku, q) for q in quoted_ever) else 0
+            stated.append((prio, turn, count, -first, sku))
     if ordered:
         return ordered
-    return max(stated)[3] if stated else None
+    return max(stated)[4] if stated else None
 
 
 def bind_call_claims(rows: list[dict]) -> list[dict]:
@@ -936,7 +1029,14 @@ def bind_call_claims(rows: list[dict]) -> list[dict]:
         for claim in row.get("claims") or []:
             claim = dict(claim)
             field, sku = claim["field"], claim.get("sku")
-            if field in PRODUCT_FIELDS and main and sku and not _same_product(sku, main):
+            if field in PRODUCT_FIELDS and sku and _is_accessory(sku) \
+                    and not (main and _same_product(sku, main)):
+                # An accessory (category */phu-kien) is never the host machine's price_vnd
+                # unless the customer actually ordered that accessory.
+                claim["field"] = "accessory_price_vnd" if field == "price_vnd" else f"alt_{field}"
+                if main:
+                    claim["main_sku"] = main
+            elif field in PRODUCT_FIELDS and main and sku and not _same_product(sku, main):
                 claim["field"], claim["main_sku"] = f"alt_{field}", main
             elif field.rsplit(":", 1)[-1] == "promo_gift_active" and len(gifts) == 1:
                 claim["field"] = f"{field[:-len('promo_gift_active')]}promo_{next(iter(gifts))}_active"

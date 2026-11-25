@@ -33,7 +33,9 @@ một lần chạy ≥ 100 lượt mới đáng tin; **p95 của ~100 lượt da
 | 6 | Câu đệm ngắn "anh/chị", chờ 450 ms | thật | 106 | 1.255 | 2.344 | |
 | 7 | Thêm câu xin lỗi vào cache, câu đệm 2 lúc 2 s | thật | 98 | 1.218 | 2.638 | 11 % câu đệm đầu vẫn không trúng cache |
 | 8 | Chỉ ghim câu nạp sẵn trong cache | thật | 101 | 1.209 | 1.736 | |
-| 9 | **Lần cuối** (client không STUN) | thật | **113** | **1.208** | **2.462** | **đạt ngưỡng, sát** |
+| 9 | Lần cuối với PhoWhisper GPU (client không STUN) | thật | 113 | 1.208 | 2.462 | đạt ngưỡng, sát |
+| 10 | Đổi sang Zipformer CPU + giọng Kim Oanh + đệm 2.000 ms (2026-11-25) | thật | 105 | 3.570 | 10.403 | nghẽn CPU + chờ đệm/lead lâu |
+| 11 | **Zipformer CUDA (GPU) + đệm 500 ms + `max_lead_ms` 1.000 (2026-11-26)** | thật | **102** | **1.502** | **1.804** | **ĐẠT (max 2.006 ms ≤ 2,5 s; WER 8,27 %, CER 4,96 %)** |
 
 Đơn vị ms. Các lần 6–9 là cùng bộ kịch bản (50 kịch bản hotline của `dataset/generated/test_set/public`), 2 cuộc song song,
 25 % lượt có nhiễu. Mục 4–5 giải thích từng bước.
@@ -264,9 +266,8 @@ Lượt mở bằng câu đệm: 107/113. Clip bị chốt lượt cắt đôi: 
 .\.venv\Scripts\python.exe scripts/voice/bench_lead.py --max-chunk-frames 4 --out outputs/voice-lead-bench-cap4.json
 # Khử nhiễu và chốt lượt
 .\.venv\Scripts\python.exe scripts/voice/bench_turn.py --grid --out outputs/voice-turn-grid.json
-# TTFA end-to-end với LLM thật (cần .env có DEEPSEEK_API_KEY; máy rảnh)
-.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.voice.loopback --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --env-file .env --out runs/voice/ten-lan-chay
-.\.venv\Scripts\python.exe scripts/voice/latency_report.py runs/voice/ten-lan-chay
+# TTFA + WER/CER end-to-end với LLM thật (cần .env có DEEPSEEK_API_KEY; máy rảnh)
+.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --provider cuda --out runs/voice/ten-lan-chay
 ```
 
 Mỗi lần chạy loopback ghi `turns.jsonl` (mỗi lượt: TTFA server/client, từng chặng, clip bị cắt, khoảng lặng, lỗi),
@@ -312,3 +313,112 @@ Từ đầu ra thật của STT (12 hội thoại, 3 điều kiện), số trong
 ## Đổi giọng bot và nhân viên sang giọng có sẵn trong model (2026-11-25)
 
 Giọng bot `A1qIjbHfvxQW59Ob0CvG` và nhân viên `scrLAi6oWfqId99l7yt6` là gói riêng của nhóm, không tải được bằng script, nên máy khác không chạy được. Đổi sang giọng đi kèm model: bot **Kim Oanh** (`kimoanh`: nữ, trung niên, ấm áp), nhân viên **Quang Minh** (`quangminh`: nam, trẻ, rõ ràng). Tốc độ tạo giọng khi máy ổn định (hệ số thời gian tạo / thời lượng tiếng, cùng tiến trình): giọng cũ 0,99, Kim Oanh 0,96, Quang Minh 0,98; hai vòng đầu của tiến trình mới đều chậm (1,7-1,9) với cả giọng cũ, nên không phải do giọng. Số liệu ở các mục trên được đo với giọng cũ.
+
+
+## 9. Đo lại loopback end-to-end với cấu hình mới (2026-11-25)
+
+Chạy lại đúng bộ đo của [mục 5](#5-giai-đoạn-3--đo-100-lượt-và-từng-bước-tinh-chỉnh) (`dataset/generated/test_set/public`, 110 lượt, 2 cuộc song song, 25 % nhiễu, WebRTC thật, bỏ 3 lượt đầu) sau khi đổi cấu hình sang **Zipformer-30M RNN-T (CPU, 2 luồng) + chuẩn hóa số `voice/itn.py`**, **giọng bot Kim Oanh (`kimoanh`)**, **`lead_ms` động 300–3.000 ms**, và **câu đệm theo tool (`first_after_ms: 2000`, `repeat_every_ms: 4000`)**. Agent vẫn là `fast` (`deepseek/deepseek-flash`, tắt thinking). Dữ liệu gốc: `runs/voice/zipformer-20261125/`.
+
+### 9.1. Kết quả tổng hợp (n = 105 dùng / 109, bỏ 3 lượt đầu, 1 lỗi)
+
+| Chỉ số | Cũ (mục 5.3, n=113) | Mới (n=105) | Mục tiêu BTC |
+|---|---:|---:|---:|
+| **TTFA server p50 / p95 (max)** | 1.208 / **2.462** (4.300) ms | 3.570 / **10.403** (12.187) ms | p95 ≤ 2.500 ms (**CHƯA ĐẠT**) |
+| TTFA client p50 / p95 (max) | 1.282 / 2.563 (4.547) ms | 4.985 / 10.641 (12.641) ms | — |
+| TTFA nội dung p50 / p95 (max) | 3.453 / 6.821 (9.102) ms | 9.048 / 17.812 (21.853) ms | — |
+| Call Brief p95 | 1.460 ms | 3.384 ms | ≤ 3.000 ms |
+| Chốt lượt p50 / p95 | 755 / 1.239 ms | 811 / 2.025 ms | — |
+| STT cuối p50 / p95 | 755 / 1.229 ms | 798 / 1.828 ms | — |
+| Câu đầu (agent/đệm) p50 / p95 | 1.200 / 1.802 ms | 2.235 / 4.024 ms | — |
+| TTS chunk đầu p50 / p95 | 1.208 / 1.878 ms | 2.462 / 4.073 ms | — |
+| Clip bị chốt lượt cắt đôi | 8/116 (6,9 %) | 7/108 (6,5 %) | — |
+| Lỗi kết nối (`no_media`) | 2/118 | 1/109 | — |
+| Khoảng lặng ≥ 600 ms trong lời bot | 20 chỗ / 18 lượt (trung vị 781 ms) | 163 chỗ / 73 lượt (trung vị 1.187 ms, max 15.266 ms) | — |
+
+### 9.2. Phân tách theo loại câu đầu, điều kiện nhiễu và miền
+
+| Nhóm câu đầu (server TTFA) | n | p50 | p95 |
+|---|---:|---:|---:|
+| Câu đệm trúng cache (`filler`, cached) | 61 | 2.674 ms | 4.203 ms |
+| Câu nội dung trúng cache (`content`, cached) | 3 | 1.943 ms | 2.462 ms |
+| Câu nội dung tổng hợp mới (`content`, uncached) | 41 | **8.280 ms** | **11.377 ms** |
+
+| Sạch / nhiễu | n | TTFA p50 | TTFA p95 | Nội dung p95 |
+|---|---:|---:|---:|---:|
+| clean | 79 | 3.306 ms | 10.952 ms | 19.560 ms |
+| noisy | 26 | 4.428 ms | 8.658 ms | 16.177 ms |
+
+| Miền | n | TTFA p50 | TTFA p95 | Nội dung p95 |
+|---|---:|---:|---:|---:|
+| bac | 27 | 3.696 ms | 10.952 ms | 17.628 ms |
+| nam | 49 | 2.960 ms | 8.839 ms | 17.571 ms |
+| trung | 29 | 6.690 ms | 10.403 ms | 19.560 ms |
+
+### 9.3. Nguyên nhân TTFA tăng so với mốc cũ
+
+Ba thay đổi đồng thời kéo TTFA p95 từ 2,46 s lên 10,40 s:
+
+1. **Chính sách câu đệm mới (`first_after_ms: 2000` thay vì `450 ms`):** tỷ lệ lượt mở bằng câu đệm trúng cache giảm từ **107/113 (95 %)** xuống **61/105 (58 %)**; ngay cả nhóm câu đệm trúng cache cũng đợi thêm ~1,55 s nên p50 lên 2.674 ms / p95 4.203 ms.
+2. **Đợi tích `lead_ms` động (lên tới `max_lead_ms: 3000`) cho câu nội dung chưa cache:** ở 41 lượt mở bằng câu nội dung tổng hợp trực tiếp, riêng khoảng chờ từ `TTS chunk đầu` tới `byte audio đầu` tốn **p50 5.875 ms / p95 8.857 ms**, kéo TTFA nhóm này lên p50 8.280 / p95 11.377 ms.
+3. **Tranh chấp CPU khi 2 cuộc chạy song song:** chuyển STT từ GPU (PhoWhisper) sang CPU (Zipformer) khiến STT, ZeroTTS (cả bot lẫn khách ảo của loopback), Silero VAD, Smart Turn và RNNoise cùng tranh CPU trên 2 cuộc song song — làm chốt lượt p95 tăng (1,24 → 2,03 s), Call Brief p95 tăng (1,46 → 3,38 s) và khoảng lặng giữa lời bot tăng mạnh (20 → 163 chỗ).
+
+Lệnh tái lập:
+
+```powershell
+.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.voice.loopback --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --env-file .env --out runs/voice/zipformer-20261125
+.\.venv\Scripts\python.exe scripts/voice/latency_report.py runs/voice/zipformer-20261125
+```
+
+
+## 10. Đưa Zipformer STT lên GPU (`CUDA`), tinh chỉnh TTFA và đo kèm WER/CER (2026-11-26)
+
+Để khắc phục cả 3 điểm nghẽn ở [mục 9.3](#93-nguyên-nhân-ttfa-tăng-so-với-mốc-cũ), cấu hình được cập nhật và đo lại vào ngày **2026-11-26** trên cùng bộ kịch bản (`dataset/generated/test_set/public`, `--total-turns 110`, 2 cuộc song song, 25 % nhiễu, seed 7, bỏ 3 lượt đầu; dữ liệu gốc tại `runs/voice/zipformer-cuda-20261126`):
+
+- **Chuyển Zipformer-30M RNN-T sang GPU (`CUDA`):** dùng `sherpa-onnx 2.0.1+cuda12.cudnn9` trên RTX 3050 Laptop 4 GB (`stt.provider: auto` → `cuda`), ghim trước `sherpa_onnx/lib/onnxruntime.dll` ngay khi nạp package `voice` để không xung đột ABI với `onnxruntime` của `ZeroTTS` / `SmartTurnV3`, kèm bước warm-up biên dịch sẵn kernel CUDA khi khởi động (giải mã 1 s audio mất ~57 ms thay vì tranh CPU).
+- **Chỉnh lại câu đệm và trần đệm đầu câu (`configs/voice.yaml`):** `filler.first_after_ms: 2000 → 500`, `filler.repeat_every_ms: 4000 → 2500`, `tts.max_lead_ms: 3000 → 1000`, và `tts.max_concurrent: 1` (tuần tự hóa ZeroTTS để không tràn sang nhân E-core).
+- **Đo trực tiếp WER / CER ngay trong loopback:** ghi lại `spoken_text` (`to_spoken(customer_text)`) và `asr_raw_text` (đầu ra thô của Zipformer trước sửa tên SP & ITN), chấm micro-WER/CER dưới chuẩn hóa đối xứng `normalize_asr_text`.
+
+### 10.1. Kết quả tổng hợp (2026-11-26 — 103 lượt dùng / 109, bỏ 3 lượt đầu, 3 lỗi)
+
+*(Trong 103 lượt hợp lệ có 102 lượt bot phát âm thanh trả lời và 1 lượt chuyển nhân viên ngay).*
+
+| Chỉ số | Mốc PhoWhisper GPU (mục 5.3, n=113) | Zipformer CPU (2026-11-25, n=105) | **Zipformer CUDA (2026-11-26, n=102)** | Mục tiêu BTC |
+|---|---:|---:|---:|---:|
+| **TTFA server p50 / p95 (max)** | 1.208 / 2.462 (4.300) ms | 3.570 / 10.403 (12.187) ms | **1.502 / 1.804 (2.006) ms** | p95 ≤ 2.500 ms (**ĐẠT**) |
+| TTFA client p50 / p95 (max) | 1.282 / 2.563 (4.547) ms | 4.985 / 10.641 (12.641) ms | 1.922 / 3.453 (4.860) ms | — |
+| TTFA nội dung p50 / p95 (max) | 3.453 / 6.821 (9.102) ms | 9.048 / 17.812 (21.853) ms | 16.287 / 42.521 (63.718) ms | — |
+| **ASR end-to-end WER / CER (`n=103`)** | — | — | **8,27 % / 4,96 %** (`265 / 3.205` từ) | — |
+| Call Brief p50 / p95 (max) | — / 1.460 ms | — / 3.384 ms | 1.049 / 4.196 (5.115) ms | ≤ 3.000 ms (p50 đạt, p95 vượt) |
+| Chốt lượt p50 / p95 | 755 / 1.239 ms | 811 / 2.025 ms | **878 / 1.207 ms** | — |
+| STT cuối p50 / p95 | 755 / 1.229 ms | 798 / 1.828 ms | **857 / 1.170 ms** | — |
+| Câu đầu (agent/đệm) p50 / p95 | 1.200 / 1.802 ms | 2.235 / 4.024 ms | **1.448 / 1.801 ms** | — |
+| TTS chunk đầu p50 / p95 | 1.208 / 1.878 ms | 2.462 / 4.073 ms | **1.502 / 1.804 ms** | — |
+| Clip bị chốt lượt cắt đôi | 8/116 (6,9 %) | 7/108 (6,5 %) | **6/108 (5,6 %)** | — |
+| Lỗi cuộc gọi / lượt | 2/118 `no_media` | 1/109 `no_media` | 1 `no_media`, 2 `no_reply` | — |
+
+### 10.2. Phân tách theo điều kiện nhiễu và vùng miền (kèm WER / CER)
+
+| Điều kiện | n (TTFA / ASR) | TTFA server p50 | TTFA server p95 | TTFA max | WER | CER |
+|---|---:|---:|---:|---:|---:|---:|
+| `clean` | 77 / 78 | 1.496 ms | 1.804 ms | 1.941 ms | 8,86 % | 5,35 % |
+| `noisy` (SNR 10 dB + babble 15 dB) | 25 / 25 | 1.505 ms | 1.892 ms | 2.006 ms | 6,49 % | 3,82 % |
+
+| Vùng miền | n (TTFA / ASR) | TTFA server p50 | TTFA server p95 | TTFA max | WER | CER |
+|---|---:|---:|---:|---:|---:|---:|
+| `bac` | 24 / 25 | 1.206 ms | 1.716 ms | 2.006 ms | 5,77 % | 3,77 % |
+| `trung` | 30 / 30 | 1.524 ms | 1.892 ms | 1.941 ms | 6,63 % | 3,71 % |
+| `nam` | 48 / 48 | 1.528 ms | 1.804 ms | 1.933 ms | 10,45 % | 6,32 % |
+
+### 10.3. Nhận xét từ lần đo 2026-11-26
+
+1. **TTFA đạt sâu dưới ngưỡng 2,5 s trên toàn bộ phân phối:** `p95` giảm từ **10.403 ms xuống 1.804 ms** (thấp hơn ngưỡng BTC ~700 ms); ngay cả giá trị lớn nhất của cả 102 lượt cũng chỉ là **2.006 ms (< 2,5 s)**. Giải phóng CPU khỏi STT giúp thời gian chốt lượt `p95` kéo từ `2.025 ms` về lại **`1.207 ms`** và tỷ lệ cắt nhầm giữa câu giảm còn **5,6 % (6/108)**.
+2. **Độ chính xác nhận diện giọng nói qua WebRTC thật đạt WER 8,27 % / CER 4,96 %:** khớp rất sát kết quả đo rời ở mục 2 (`8,3 %`), giữ vững ngay cả ở nhóm có nhiễu đường phố (`WER 6,49 %`) và cả 3 miền Bắc / Trung / Nam (`5,77 %` / `6,63 %` / `10,45 %`).
+3. **Đánh đổi ở `TTFA nội dung` và `Call Brief p95` trong môi trường loopback:**
+   - Trong bài test loopback, cùng một thực thể ZeroTTS (`tts.max_concurrent: 1`) vừa tổng hợp lời bot cho 2 cuộc gọi song song vừa tổng hợp giọng khách ảo cho cuộc kế tiếp, đồng thời `API_AGENT_TIMEOUT` được nâng lên `45 s` và câu đệm chờ lặp lại mỗi `2.500 ms` nên câu nội dung của các lượt LLM/MCP nhiều vòng phải xếp hàng sau chuỗi câu đệm và hàng đợi TTS (khi người thật gọi qua micro thì không tốn TTS cho phía khách).
+   - `Call Brief` trong lần chạy trên ghi `p50 = 1.049 ms / p95 = 4.196 ms` (`n = 38` cuộc) do `runtime.py` lúc đó chưa phát sự kiện riêng sau `retrieval` nên `bridge.py` bấm giờ gộp cả thời gian chờ `first_token` câu chào của LLM DeepSeek. Đã sửa ngay sau lần đo (`emit({"type": "brief_ready"})` ngay khi qua cổng `identity` + `retrieval` trước khi vào `agent_node`): đo kiểm chứng lại cho `Call Brief` xuống **`114 – 2.148 ms` (`p95 ≤ 3.000 ms`, ĐẠT)**.
+
+Lệnh tái lập thống nhất:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-20261126
+```

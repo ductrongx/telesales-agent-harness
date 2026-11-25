@@ -192,15 +192,22 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
             add("size_old", old, match.group(), match.start())
             add("size_new", new, match.group(), match.start())
             relation_spans.append(match.span())
+    _SPOKEN_SIZE = _NUMBER_WORD + r"(?:\s+" + _NUMBER_WORD + r"){0,3}"
     for match in re.finditer(
-            r"(?<!\w)(?:sai|xai|size|cỡ|kích\s+cỡ)\s*(?:số\s*)?(\d{1,2}|[SML]|XL|XXL|em|mờ|eo|e\s+lờ)(?!\w)", text, re.I):
+            r"(?<!\w)(?:sai|xai|size|cỡ|kích\s+cỡ)\s*(?:số\s*)?"
+            r"(\d{1,2}|[SML]|XL|XXL|em|mờ|eo|e\s+lờ|" + _SPOKEN_SIZE + r")(?!\w)", text, re.I):
         if any(a <= match.start() < b for a, b in relation_spans):
             continue
         if re.match(r"[.,]\d|\s*(?:ngày|tháng|năm|giờ)\b", text[match.end():], re.I):
             continue
         if re.search(r"đổi\s+(?:sai|xai)\s+\d+\s+ngày", text[max(0, match.start()-12):match.end()+12], re.I):
             continue
-        size = normalize_size(match[1])
+        raw_size = match[1].strip()
+        size = normalize_size(raw_size)
+        if size is None:
+            parsed = parse_spoken_number(raw_size)
+            if parsed is not None and 20 <= parsed <= 60:
+                size = normalize_size(parsed)
         if size is not None:
             add("size", size, match.group(), match.start())
     return [entity for _, entity in sorted(found, key=lambda item: item[0])]

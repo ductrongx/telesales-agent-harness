@@ -2,13 +2,14 @@
 # Models are installed explicitly by scripts/voice/setup_models.py; the server never downloads them.
 
 stt:
-  # Zipformer-30M RNN-T (6000 h Vietnamese) through sherpa-onnx, on the CPU: the GPU stays free. Measured against
-  # PhoWhisper base on the same 314 utterances (BENCHMARK_VOICE.md): WER 8.3-9.0 % vs 11.3-13.6 %, decode p95 ~200-380 ms.
+  # Zipformer-30M RNN-T (6000 h Vietnamese) through sherpa-onnx.
+  # provider: auto uses CUDA when the sherpa-onnx CUDA wheel + NVIDIA GPU are present, otherwise falls back to CPU.
   # License CC-BY-NC-ND 4.0 (evaluation / non-commercial use).
   source_repo: hynt/Zipformer-30M-RNNT-6000h
   model_dir: models/asr/zipformer-30m-rnnt-6000h
+  provider: auto
   num_threads: 2
-  partial_interval_ms: 450  # re-decode of the current utterance for partial transcripts
+  partial_interval_ms: 800  # re-decode interval for partial transcripts (800 ms cuts CPU load in half vs 450 ms)
   max_utterance_s: 10
 
 tts:
@@ -18,6 +19,8 @@ tts:
   voices_dir: models/zerotts/custom_voices
   # 2 threads measured best on the hybrid P/E-core CPU (design Appendix B); more is slower.
   num_threads: 2
+  # Serialize ZeroTTS synthesis to 1 active job at a time so 2 concurrent calls + prefetch do not spill onto E-cores.
+  max_concurrent: 1
   # Audio held at the start of a sentence before playing. ZeroTTS makes audio at about real time (RTF ≈ 1.05-1.1),
   # so playback must start with a small head start. scripts/voice/bench_lead.py (20 sentences, CPU 2 threads):
   #   max_chunk_frames 16 (library default): lead 300 stalls 16/20 sentences (~600 ms each), lead 600 none, first audio 1.2 s
@@ -25,7 +28,7 @@ tts:
   #   max_chunk_frames 2:                    lead 300 → 516 ms but 4/20 sentences stall ~190 ms
   # Stock lines (fillers, "nói lại") are cached (CachedSpeech) and do not pay it. Paid out of the TTFA budget.
   lead_ms: 300                # floor of the head start; longer sentences get more (see max_lead_ms)
-  max_lead_ms: 3000           # a sentence of ~9 s at RTF 1.1 needs ~1.2 s: with a fixed 300 ms the voice broke up (measured: 11 gaps of 200-500 ms in 2 sentences on an idle machine)
+  max_lead_ms: 1000           # cap adaptive head start at 1 s so uncached first sentences do not stall TTFA > 2.5 s
   first_chunk_frames: 1       # 80 ms
   max_chunk_frames: 4         # chunks grow 80, 160, 320 ms and stay at 320 ms
   voices:
@@ -46,10 +49,9 @@ turn:
   cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
 
 filler:
-  # A turn without a tool answers by itself in ~1.5-2 s, so it gets no filler. When the agent announces a tool, a line naming
-  # that job is spoken at once (bridge.py). These two only catch a slow turn that announced nothing:
-  first_after_ms: 2000        # still no sentence and no tool this long after commit → one neutral line ("chờ em một chút")
-  repeat_every_ms: 4000       # then, while there is still nothing to say, a "still working" line every 4 s
+  # Cached filler fires at 500 ms if no sentence or tool announcement has arrived yet, keeping TTFA p95 <= 2.5 s.
+  first_after_ms: 500         # still no sentence and no tool this long after commit → one cached neutral line
+  repeat_every_ms: 2500       # then, while there is still nothing to say, a "still working" line every 2.5 s
 
 barge_in:
   min_speech_ms: 300

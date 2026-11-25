@@ -166,6 +166,12 @@ class DecodeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await make(FakeModel()).transcribe(AUDIO, call_id="c")
 
+    async def test_records_active_provider_returned_by_factory(self):
+        stt = ZipformerSTT(CONFIG, model_factory=lambda _cfg: (FakeModel(), "cuda"))
+        await stt.load()
+        self.addCleanup(stt.close)
+        self.assertEqual(stt.active_provider, "cuda")
+
 
 if __name__ == "__main__":
     unittest.main()

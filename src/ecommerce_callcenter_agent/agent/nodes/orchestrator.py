@@ -125,8 +125,11 @@ def _host_order(state: AgentState, context: LLMContext) -> dict | None:
     model's to handle, and every guard of the tool node still runs on this call.
     """
     from ecommerce_callcenter_agent.agent.checkout import (
-        assemble_order_create, checkout_view, order_args_from_view, order_refusal, tool_events,
+        assemble_order_create, checkout_view, order_args_from_view, order_refusal,
+        retracted_skus, stated_multi_qty, tool_events,
     )
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
     from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
 
     if context.final_continuation or context.crm_client is None:
@@ -134,6 +137,19 @@ def _host_order(state: AgentState, context: LLMContext) -> dict | None:
     reading = reading_for_turn(state)
     if reading is None or reading["acts_now"] < YES or reading.get("order_topic") != "dat_moi" \
             or reading["revokes"] >= NO:
+        return None
+    # High-risk irreversible write: only use the single-unit host shortcut when the basket
+    # is unambiguously a single product with no retractions or multi-item references.
+    if len(state.get("cart") or []) > 1 or retracted_skus(state):
+        return None
+    customer_msg = current_customer_message(state)
+    if stated_multi_qty(customer_msg) is not None:
+        return None
+    named_now = {sku for _, sku in product_mentions(customer_msg)}
+    if len(named_now) > 1:
+        return None
+    advised_brief = (state.get("call_brief") or {}).get("products_advised") or []
+    if len(advised_brief) > 1 and not named_now:
         return None
     if any(isinstance(m, AIMessage) and m.additional_kwargs.get("origin") == HOST_WRITE
            and m.additional_kwargs.get("turn_id") == state["turn_id"] for m in state["messages"]):

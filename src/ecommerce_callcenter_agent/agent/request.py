@@ -353,6 +353,114 @@ STYLE_REMINDER = (
     "cuối là một câu hỏi cụ thể cho bước tiếp theo, không hỏi \"cần thêm thông tin gì không\"; "
     "chỉ mời đặt hàng khi khách đã có tín hiệu mua.")
 
+_CONCERN_LABELS = {
+    "can hoi chong": "hỏi ý chồng",
+    "can hoi vo": "hỏi ý vợ",
+    "can hoi nguoi nha": "hỏi ý người nhà",
+    "can can nhac them": "cân nhắc thêm",
+    "so sanh gia": "so sánh giá nơi khác",
+    "vuot ngan sach": "vượt ngân sách",
+    "khong muon lap lai": "không muốn nhắc lại thông tin cũ",
+    "cho kiem tra ton kho": "chờ kiểm tra lại thông tin/tồn kho",
+    "dat_qua": "băn khoăn giá cao",
+    "so_sanh_gia": "so sánh giá bên khác",
+    "cho_xac_minh": "chờ xác minh thông tin",
+    "doi_qua_han": "đổi trả quá hạn",
+    "chua_ro_bao_hanh": "băn khoăn bảo hành",
+    "chua_nhan_callback": "chưa nhận cuộc gọi hẹn trước",
+    "muon_chuyen_khoan": "ưu tiên chuyển khoản",
+}
+
+
+def _is_first_reply_of_call(state: AgentState) -> bool:
+    """True until the agent has delivered its first spoken/text reply in this call."""
+    return not any(
+        isinstance(m, AIMessage) and not m.tool_calls
+        and isinstance(m.content, str) and m.content.strip()
+        for m in (state.get("messages") or [])
+    )
+
+
+def _multi_quote_summary(state: AgentState) -> str | None:
+    """Flat verified price ledger when >= 2 distinct products or a multi-unit basket were quoted.
+
+    Reduces cross-SKU price swaps (e.g. quoting a main machine's price for an accessory
+    or swapping two compared models) and ensures multi-item basket totals are stated
+    explicitly before proposing item removals.
+    """
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    resolver = default_resolver()
+    quoted: dict[str, tuple[str, int]] = {}
+    latest_basket: tuple[int, int, bool | None] | None = None
+    for event in tool_events(state):
+        if not event.get("ok"):
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict):
+            continue
+        if event.get("name") == "pricing_quote_order":
+            units = data.get("units") or []
+            total = data.get("final_total_vnd") or data.get("total_vnd")
+            if isinstance(units, list) and len(units) >= 2 and isinstance(total, int) and not isinstance(total, bool):
+                fs = data.get("freeship") if isinstance(data.get("freeship"), bool) else None
+                latest_basket = (len(units), total, fs)
+        else:
+            units = [data] if event.get("name") == "pricing_get_quote" else []
+        for unit in units:
+            if not isinstance(unit, dict):
+                continue
+            sku = unit.get("sku")
+            price = unit.get("final_price_vnd")
+            parent = resolver.parent_of(sku) if sku else None
+            if parent and isinstance(price, int) and not isinstance(price, bool):
+                name = (resolver.product(parent) or {}).get("name") or parent
+                quoted[parent] = (name, price)
+    if len(quoted) < 2 and latest_basket is None:
+        return None
+    parts = []
+    if len(quoted) >= 2:
+        rows = [f"{name} ({sku}): {price:,}đ".replace(",", ".") for sku, (name, price) in quoted.items()]
+        parts.append(
+            "BẢNG GIÁ ĐÃ XÁC MINH TRONG CUỘC GỌI NÀY (đối chiếu đúng tên sản phẩm với đúng giá, "
+            "tuyệt đối không gán nhầm giá giữa các mẫu/phụ kiện): " + " | ".join(rows) + "."
+        )
+    if latest_basket is not None:
+        n_units, total_vnd, fs = latest_basket
+        fs_note = (", miễn phí ship" if fs is True else ", chưa miễn phí ship" if fs is False else "")
+        total_str = f"{total_vnd:,}đ".replace(",", ".")
+        parts.append(
+            f"TỔNG GIỎ ĐÃ BÁO GIÁ ({n_units} sản phẩm): {total_str}{fs_note}. "
+            "Nếu gợi ý bỏ bớt món để vừa ngân sách/COD, luôn nêu rõ tổng tiền gốc của cả giỏ trước."
+        )
+    return " ".join(parts)
+
+
+def _style_reminder(state: AgentState) -> str:
+    """Final recency reminder: static style rules plus conditional high-salience hints.
+
+    Dynamic additions fire only when applicable (Turn 1 returning call with an open
+    concern, or >= 2 products quoted in this call) so non-returning single-SKU requests
+    stay byte-identical.
+    """
+    parts = [STYLE_REMINDER]
+    brief = state.get("call_brief") or {}
+    anchor = brief.get("continuity_anchor") if isinstance(brief, dict) else None
+    concerns = anchor.get("concern") if isinstance(anchor, dict) else None
+    if brief.get("is_returning") and _is_first_reply_of_call(state) and isinstance(concerns, list) and concerns:
+        labels = [_CONCERN_LABELS.get(c.strip(), c.strip()) for c in concerns
+                  if isinstance(c, str) and c.strip()]
+        if labels:
+            parts.append(
+                f"NỐI TIẾP LẦN TRƯỚC (lượt đầu khách quay lại): nhắc khéo trong 1 mệnh đề ngắn "
+                f"rằng em nhớ vướng mắc/băn khoăn cũ ({', '.join(labels)}) cùng với câu trả lời "
+                f"hiện tại; không hỏi lại điều Call Brief đã có."
+            )
+    ledger = _multi_quote_summary(state)
+    if ledger:
+        parts.append(ledger)
+    return " ".join(parts)
+
 
 def build_request(state: AgentState, context: LLMContext,
                   skill_context: str | None = None) -> list[dict]:
@@ -383,7 +491,7 @@ def build_request(state: AgentState, context: LLMContext,
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
     if getattr(context, "opening_call", False):
         history.append(HumanMessage(content=OPENING_TRIGGER))
-    history.append(SystemMessage(content=STYLE_REMINDER))
+    history.append(SystemMessage(content=_style_reminder(state)))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))
 
 
@@ -445,7 +553,7 @@ def continue_request(state: AgentState, context: LLMContext) -> list[dict] | Non
         messages.append({"role": "system", "content": DATA_UPDATE_HEADER + json.dumps(
             dict(sorted(changed.items())), ensure_ascii=False)})
     # The answer is written after the tool results: the reminder goes last again.
-    messages.append({"role": "system", "content": STYLE_REMINDER})
+    messages.append({"role": "system", "content": _style_reminder(state)})
     return messages
 
 

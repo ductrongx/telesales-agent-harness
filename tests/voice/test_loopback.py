@@ -52,6 +52,19 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(np.array_equal(first, clip))
         self.assertEqual(first.dtype, np.int16)
 
+    def test_asr_wer_and_cer_are_scored_symmetrically_in_report(self):
+        rows = self.rows(
+            [1100, 1200],
+            customer_text="SĐT 0901234567 giá 5tr",
+            spoken_text="số điện thoại không chín không một, hai ba bốn, năm sáu bảy giá năm triệu",
+            asr_raw_text="số điện thoại không chín không một hai ba bốn năm sáu bảy giá năm triệu",
+        )
+        report = build(rows, skip=0)
+        self.assertEqual(report["asr"]["wer"], 0.0)
+        self.assertEqual(report["asr"]["cer"], 0.0)
+        self.assertIn("WER", markdown(report))
+        self.assertIn("CER", markdown(report))
+
 
 class LoopbackRunTests(RealtimeTestCase):
     async def test_two_calls_at_once_produce_rows_a_report_can_read(self):
@@ -76,6 +89,11 @@ class LoopbackRunTests(RealtimeTestCase):
                 self.assertLess(row.server_ttfa_ms, 2500)
                 self.assertEqual(row.concurrent, 2)
                 self.assertIsNotNone(row.brief_ms)
+                self.assertTrue(row.spoken_text)
+                self.assertEqual(row.asr_raw_text, "cho chị hỏi giá")
+                self.assertNotIn("asr_norm_text", json.loads(row.json()))
+                self.assertIsNotNone(row.wer)
+                self.assertIsNotNone(row.cer)
             self.assertEqual({r.condition for r in rows} <= {"clean", "noisy"}, True)
             saved = load_rows(Path(temp) / "out")
             self.assertEqual(len(saved), 6)
@@ -83,6 +101,17 @@ class LoopbackRunTests(RealtimeTestCase):
             report = build(saved, skip=0)
             self.assertEqual(report["turns_used"], 6)
             self.assertIn("TTFA", markdown(report))
+
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                "run_voice_eval", Path(__file__).resolve().parents[2] / "scripts" / "run_voice_eval.py"
+            )
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            rc = mod.main(["--report-only", "--out", str(Path(temp) / "out"), "--skip", "0"])
+            self.assertEqual(rc, 0)
+            self.assertTrue((Path(temp) / "out" / "report.json").is_file())
+            self.assertTrue((Path(temp) / "out" / "report.md").is_file())
 
 
 if __name__ == "__main__":
