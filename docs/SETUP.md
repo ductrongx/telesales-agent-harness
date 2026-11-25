@@ -17,10 +17,10 @@ Không cần GPU. Toàn bộ model local chạy trên CPU.
 ## 2. Các bước
 
 ```powershell
-uv sync                                   # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx
+uv sync --extra tts --extra voice         # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx và voice; bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env               # Linux/macOS: cp .env.example .env
 # mở .env, điền OPENAI_API_KEY
-uv run python scripts/setup.py            # kiểm tra key, dựng index, tải model
+uv run --no-sync python scripts/setup.py  # kiểm tra key, dựng index, tải model (cả voice nếu đã cài extra)
 ```
 
 `scripts/setup.py` in `[ok]` / `[FAIL]` cho từng bước và nói cách sửa khi lỗi:
@@ -31,6 +31,7 @@ uv run python scripts/setup.py            # kiểm tra key, dựng index, tải 
 | `index` | Dựng index chính sách `outputs/rag/index.json` từ `dataset/btc/policy/` |
 | `rag` | Tải Jina v3 (revision cố định) vào `data/rag/models/`, mã hóa sẵn các đoạn chính sách |
 | `asr` | Tải faster-whisper `small` vào cache Hugging Face |
+| `voice` | Chỉ khi đã cài extra `voice`: tải STT Zipformer và giọng nói ZeroTTS (~1,1 GB), nạp thử từng model và hai giọng. Chưa cài extra thì tự bỏ qua |
 | `diarization` | Chỉ khi `--all`: model tách người nói vào `models/diarization/` |
 
 Tùy chọn: `--all` (thêm model tách người nói), `--check` (chỉ kiểm tra, không tải), `--skip-models`.
@@ -103,15 +104,15 @@ Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
 | `tts` | Sinh audio dataset bằng ZeroTTS; cũng là giọng của voice realtime |
 | `voice` | Voice realtime: Pipecat + SmallWebRTC (aiortc), Silero VAD, Smart Turn v3, RNNoise (STT và TTS chạy trên CPU, không cần CUDA) |
 
-Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra sẽ **gỡ** các extra đã cài
-trước đó; cần giữ thì liệt kê lại, ví dụ `uv sync --extra audio-pyannote --extra tts`.
+Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra (và `uv run` không kèm `--no-sync`) sẽ **gỡ** các extra đã cài
+trước đó; cần giữ thì liệt kê lại (ví dụ `uv sync --extra audio-pyannote --extra tts`) hoặc dùng `uv run --no-sync` / `.\.venv\Scripts\python.exe`.
 
 ### Voice realtime
 
-Hai lệnh, cần mạng ở lần đầu (tải tổng ~1,2 GB, không nằm trong git):
+Cần mạng ở lần đầu (tải tổng ~1,2 GB, không nằm trong git). Cài thư viện với `uv sync --extra tts --extra voice`, rồi chạy
+`uv run --no-sync python scripts/setup.py` như ở trên: bước `voice` của nó gọi `scripts/voice/setup_models.py`. Chỉ cần riêng phần voice thì chạy thẳng:
 
 ```powershell
-uv sync --extra tts --extra voice
 .\.venv\Scripts\python.exe scripts/voice/setup_models.py     # tải model còn thiếu rồi kiểm: STT, model giọng, hai giọng bot/nhân viên
 ```
 

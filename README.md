@@ -24,14 +24,16 @@ Cần: [uv](https://docs.astral.sh/uv/) và một OpenAI API key. Không cần G
 ```powershell
 git clone <repo-url>
 cd ecommerce-callcenter-agent
-uv sync
+uv sync --extra tts --extra voice    # bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env          # Linux/macOS: cp .env.example .env
 # Mở .env, điền OPENAI_API_KEY
-uv run python scripts/setup.py
+uv run --no-sync python scripts/setup.py
 ```
 
-`setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB),
-in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
+`setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB; thêm khoảng 1,1 GB
+cho giọng nói nếu đã cài extra `voice`), in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
+Chưa cài extra `voice` thì bước `voice` tự bỏ qua và nói cách bật. Dùng `--no-sync` (hoặc gọi thẳng
+`.\.venv\Scripts\python.exe`) để `uv run` không tự gỡ các extra vừa cài.
 
 Không tải được model, cài offline hoặc lỗi khác: [docs/SETUP.md](docs/SETUP.md).
 
@@ -154,7 +156,7 @@ API_CHAT_DB=data/chat.sqlite3
 Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
 
 ```powershell
-uv run python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
+uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
 ```
 
 | Địa chỉ | Dùng cho |
@@ -191,11 +193,11 @@ Không cần giao diện: `uv run python scripts/chat_memory.py --db runs/demo/m
 
 ### Gọi hotline bằng giọng (voice realtime, M2)
 
-Cài thêm phần voice và tải model một lần (server không tự tải):
+Cài thư viện voice (`uv sync --extra tts --extra voice`) rồi chạy `uv run --no-sync python scripts/setup.py` như mục 1: bước `voice` tải STT
+Zipformer (~100 MB) và giọng nói ZeroTTS (~1 GB) một lần rồi nạp thử cả hai (server không tự tải model). Chỉ muốn làm riêng phần voice:
 
 ```powershell
-uv sync --extra tts --extra voice
-.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # tải STT Zipformer (~100 MB) và giọng nói ZeroTTS (~1 GB) một lần rồi kiểm cả hai; --check chỉ kiểm
+.\.venv\Scripts\python.exe scripts/voice/setup_models.py        # tải và kiểm; --check chỉ kiểm
 ```
 
 Chạy như trên (`python -m ecommerce_callcenter_agent.main`). Model STT/TTS nạp ngầm lúc khởi động, rồi vài phút

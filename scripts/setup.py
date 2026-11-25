@@ -1,14 +1,16 @@
-"""One command to get a fresh clone ready: config, policy index and models.
+"""One command to get a fresh clone ready: config, policy index and models (the hotline voice too, when installed).
 
-    uv run python scripts/setup.py            # everything evaluation and the demo need
-    uv run python scripts/setup.py --all      # also the speaker-diarization models
-    uv run python scripts/setup.py --check    # report only; change and download nothing
+    uv run --no-sync python scripts/setup.py            # everything evaluation and the demo need
+    uv run --no-sync python scripts/setup.py --all      # also the speaker-diarization models
+    uv run --no-sync python scripts/setup.py --check    # report only; change and download nothing
 
 Steps, each reported as ok / fail with what to do next:
 
 1. ``.env`` exists (copied from ``.env.example`` when missing) and the runtime model has a key.
 2. The policy index is built (``outputs/rag/index.json``).
 3. Local models are downloaded: Jina v3 for policy search, Whisper for ASR.
+4. The hotline voice models (speech recognition and the bot's voice, about 1.1 GB) are downloaded and tried out, but only
+   when the voice libraries are installed (``uv sync --extra tts --extra voice``); otherwise the step says it was skipped.
 
 Exits non-zero while anything evaluation needs is missing.
 """
@@ -61,6 +63,30 @@ def _index(check: bool) -> tuple[bool, str]:
     return True, f"policy index ready at {DEFAULT_INDEX.relative_to(ROOT)}"
 
 
+def _voice(check: bool) -> tuple[bool, str]:
+    """Hotline voice: download what is missing and load every model once (scripts/voice/setup_models.py does the work)."""
+    try:
+        import pipecat  # noqa: F401 - installed by the `voice` extra
+    except ImportError:
+        return True, "skipped: voice libraries not installed (uv sync --extra tts --extra voice, then rerun, to enable the hotline voice)"
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("voice_setup_models", ROOT / "scripts" / "voice" / "setup_models.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    from ecommerce_callcenter_agent.voice.config import load_voice_config
+
+    config = load_voice_config()
+    if not check:
+        if not module.stt_installed(config.stt.model_dir):
+            module.download_stt(config.stt.source_repo, config.stt.model_dir)
+        if not module.zerotts_installed(config.tts.model_dir):
+            module.download_tts(config.tts.repo_id, config.tts.model_dir)
+    if module.check_stt(config) & module.check_tts(config):
+        return True, "speech recognition and the bot's voices load and run"
+    return False, "see the [FAIL] lines above (python scripts/voice/setup_models.py shows the same check)"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -73,6 +99,7 @@ def main(argv=None) -> int:
 
     steps = [("config", lambda: _env(args.check)), ("index", lambda: _index(args.check))]
     if not args.skip_models:
+        steps_voice = ("voice", lambda: _voice(args.check))
         groups = download_models.GROUPS if args.all else download_models.DEFAULT_GROUPS
         jobs = {"rag": lambda: download_models._rag(args.check),
                 "asr": lambda: download_models._asr(args.check, "small"),
@@ -82,6 +109,7 @@ def main(argv=None) -> int:
                 line = job()
                 return not line.endswith("MISSING"), line
             steps.append((group, run))
+        steps.append(steps_voice)
 
     failed = 0
     for name, step in steps:
