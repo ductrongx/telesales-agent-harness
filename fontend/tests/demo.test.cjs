@@ -24,6 +24,7 @@ module.exports = async function run() {
   app.nav('/workspace/playground'); await sleep(150);
   s.check('playground · khoá chế độ chạy thật', app, ['Chạy thật không khả dụng']);
   app.nav('/chat'); await sleep(200);
+  app.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(80);
   s.check('trang khách ở chế độ mẫu', app, ['Bắt đầu hội thoại']);
 
   s.assert('toàn phiên demo không gọi mạng lần nào', app.calls.length === 0);

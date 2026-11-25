@@ -57,11 +57,23 @@ module.exports = async function run() {
 
   app.click({ appAction: 'vc-hangup' }); await sleep(150);
   s.assert('cúp máy gọi hangup', app.callsMatching('/voice/calls/' + callId + '/hangup$').length === 1);
-  app.emitSse('call.state', ev('call.state', { state: 'ended' }));
-  s.assert('kết thúc thì đóng SSE', stream && stream.closed);
-  s.assert('trạng thái: Đã kết thúc', app.region('vc-status').includes('Đã kết thúc'));
+  s.assert('cúp máy thì đóng SSE', stream && stream.closed);
+  s.assert('cúp máy quay về /chat', app.path() === '/chat', app.path());
+  s.check('cúp máy: khung ban đầu, không còn khung cuộc gọi', app, ['Gọi hotline', 'Trung tâm hỗ trợ'], ['Cúp máy', 'Nói bằng chữ', 'Mã cuộc gọi']);
   s.collectErrors(app);
   app.restore();
+
+  /* Tổng đài kết thúc cuộc gọi: màn cuộc gọi ở lại để xem phụ đề, có nút về trang chat */
+  const remote = createApp({ fetchImpl: makeServer(), pathname: '/chat' });
+  await sleep(120);
+  remote.click({ appAction: 'vc-call' }); await sleep(200);
+  remote.emitSse('call.state', ev('call.state', { state: 'ended' }));
+  s.assert('tổng đài kết thúc: trạng thái Đã kết thúc', remote.html().includes('Đã kết thúc'));
+  s.check('tổng đài kết thúc: có nút Về trang chat', remote, ['Về trang chat'], ['Cúp máy']);
+  remote.click({ appAction: 'vc-back' }); await sleep(100);
+  s.assert('Về trang chat → khung ban đầu', remote.path() === '/chat');
+  s.collectErrors(remote);
+  remote.restore();
 
   /* ── Nhân viên theo dõi /workspace/calls ── */
   const server = makeServer();
@@ -107,9 +119,9 @@ module.exports = async function run() {
   talk.click({ appAction: 'vc-call' }); await sleep(300);
   const aid = talk.path().replace('/chat/call/', '');
   const peer = talk.media.peers[0];
-  s.assert('xin micro với khử vọng, khử ồn, tự chỉnh âm lượng', talk.media.getUserMedia.length === 1
-    && talk.media.getUserMedia[0].audio.echoCancellation === true && talk.media.getUserMedia[0].audio.noiseSuppression === true
-    && talk.media.getUserMedia[0].audio.autoGainControl === true);
+  s.assert('xin micro chỉ khử vọng (khử ồn và tự chỉnh âm lượng của trình duyệt làm STT nghe sai)', talk.media.getUserMedia.length === 1
+    && talk.media.getUserMedia[0].audio.echoCancellation === true && talk.media.getUserMedia[0].audio.noiseSuppression === false
+    && talk.media.getUserMedia[0].audio.autoGainControl === false);
   s.assert('một RTCPeerConnection, gửi một track + kênh dữ liệu', !!peer && peer.tracks.length === 1 && peer.channels.length === 1);
   const offerCalls = talk.callsMatching('/voice/calls/' + aid + '/offer$');
   s.assert('gửi SDP offer lên /offer', offerCalls.length === 1 && offerCalls[0].body.type === 'offer');
@@ -127,8 +139,26 @@ module.exports = async function run() {
     && talk.region('vc-source').includes('Đang phát: cuoc1.wav'));
   filePlayer.onended(); await sleep(50);
   s.assert('phát xong file thì quay lại micro', talk.region('vc-source').includes('Đang nghe micro'));
+  const outTrack = peer.tracks[0];
+  s.assert('có nút Tắt mic khi đang kết nối, mic đang bật', talk.region('vc-source').includes('Tắt mic') && outTrack.enabled === true);
+  talk.click({ appAction: 'vc-mute' }); await sleep(50);
+  s.assert('Tắt mic: track gửi đi ngừng phát, nút thành Bật mic', outTrack.enabled === false
+    && talk.region('vc-source').includes('Bật mic') && talk.region('vc-source').includes('Mic đang tắt'), talk.region('vc-source'));
+  s.assert('tắt mic vẫn giữ kết nối', peer.connectionState !== 'closed' && ctx.state !== 'closed');
+  talk.click({ appAction: 'vc-mic' }); await sleep(50);
+  s.assert('đổi nguồn âm khi đang tắt mic thì vẫn tắt', outTrack.enabled === false);
+  talk.click({ appAction: 'vc-mute' }); await sleep(50);
+  s.assert('Bật mic: track gửi đi phát lại', outTrack.enabled === true && talk.region('vc-source').includes('Tắt mic')
+    && talk.region('vc-source').includes('Đang nghe micro'));
+  talk.click({ appAction: 'vc-mute' }); await sleep(50);
   talk.click({ appAction: 'vc-hangup' }); await sleep(120);
   s.assert('cúp máy đóng kết nối âm thanh và nhả micro', peer.connectionState === 'closed' && ctx.state === 'closed');
+  s.assert('cúp máy khi đang tắt mic: về khung ban đầu, lần gọi sau mic bật lại',
+    talk.path() === '/chat');
+  talk.click({ appAction: 'vc-call' }); await sleep(300);
+  s.assert('cuộc gọi mới bắt đầu với mic bật', talk.media.peers.length === 2 && talk.media.peers[1].tracks[0].enabled === true
+    && talk.region('vc-source').includes('Tắt mic'));
+  talk.click({ appAction: 'vc-hangup' }); await sleep(120);
   s.collectErrors(talk);
   talk.restore();
 

@@ -291,7 +291,11 @@ module.exports = async function run() {
   /* 33–35 · Không gian khách */
   app.nav('/chat'); await sleep(200);
   s.assert('customer channel selector excludes web chat', !app.html().includes('web_chat'));
-  s.check('/chat · chưa có phiên', app, ['Bắt đầu hội thoại', 'Trung tâm hỗ trợ'], ['Hàng đợi', 'Playground', 'Handoff Brief']);
+  s.check('/chat · chưa có phiên (Hotline: chỉ có gọi)', app, ['Gọi hotline', 'Trung tâm hỗ trợ'], ['Bắt đầu hội thoại', 'Hàng đợi', 'Playground', 'Handoff Brief']);
+  app.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(80);
+  s.check('/chat · Facebook: chỉ có chat', app, ['Bắt đầu hội thoại'], ['Gọi hotline']);
+  app.change({ appChange: 'cx-channel', __value: 'zalo_oa' }); await sleep(80);
+  s.check('/chat · Zalo: chỉ có chat', app, ['Bắt đầu hội thoại'], ['Gọi hotline']);
   app.click({ appAction: 'cx-open' }); await sleep(300);
   s.assert('POST tạo hội thoại', app.called('POST', '/conversations$'));
   s.check('/chat · phiên mới', app, ['Trợ lý AI', 'Nhập câu hỏi'], ['Bàn giao', 'Hồ sơ khách']);

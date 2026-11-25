@@ -1737,3 +1737,184 @@ body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · H�
 .vc-latency td{padding:8px 14px;border-bottom:1px solid #eff1f5}
 .vc-empty-note{padding:14px 17px;margin:0;color:var(--muted);font-size:11px}
 @media(max-width:880px){.vc-detail,.vc-list-layout{grid-template-columns:1fr}.vc-latency{display:block;overflow-x:auto}}
+
+/* ==========================================================================
+   Màn nhân viên · đọc được trong một cái nhìn
+   Mục tiêu: nhân viên đang có khách chờ phải thấy ngay (1) ai, (2) cần làm gì tiếp, (3) vì sao, (4) đã nói gì.
+   Chữ không nhỏ hơn 12px, nhãn nằm trên giá trị, câu dài xuống dòng thay vì bị cắt hoặc dồn sang phải.
+   Chỉ dùng token màu của giao diện nên chạy cả ở chế độ tối.
+   ========================================================================== */
+
+/* ── Danh sách hội thoại ── */
+.ws-search .input,.v11-inbox-channel{font-size:13px}
+.ws-filters{flex-wrap:wrap;overflow:visible;gap:6px 6px;padding:6px 16px 14px}
+.ws-filters button{height:30px;font-size:12.5px;padding:0 12px}
+.v11-convo-row{align-items:flex-start;gap:12px;padding:14px 14px}
+.v11-convo-row .v11-convo-main{display:flex;flex-direction:column;gap:0;min-width:0}
+.v11-convo-row .convo-line,.convo-session .convo-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.v11-convo-row .v11-convo-main strong{font-size:14px;font-weight:600;line-height:1.3;color:var(--text)}
+.v11-convo-row.is-unread .v11-convo-main strong{font-weight:700}
+.v11-convo-row .v11-convo-time,.convo-session .v11-convo-time{font-size:12px;color:var(--muted);flex:0 0 auto;font-variant-numeric:tabular-nums}
+.v11-convo-row.is-unread .v11-convo-time{color:var(--primary-text,var(--accent));font-weight:600}
+.convo-preview{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal!important;
+  overflow:hidden;font-size:13px!important;line-height:1.45;color:var(--text-2,var(--muted))!important;margin:3px 0 9px!important}
+.v11-convo-row .convo-chips,.convo-session .convo-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.convo-channel{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:9999px;background:var(--bg);
+  color:var(--text-2,var(--muted));font-size:12px;font-style:normal;font-weight:500;white-space:nowrap}
+.convo-channel svg{width:12px;height:12px;opacity:.75}
+.v11-convo-row.is-selected .convo-channel{background:rgba(255,255,255,.75);color:#2d3142}
+.convo-session .v11-convo-main strong{font-size:13px;font-weight:600}
+.convo-session .convo-preview{font-size:12.5px!important;margin:2px 0 7px!important}
+.inbox-group-head .v11-convo-main strong{font-size:14px}
+.inbox-group-verified,.inbox-group-collapsed{font-size:12px}
+
+/* ── Tiêu đề cuộc hội thoại: tên không bị bẻ thành ba dòng ── */
+.conv-head{flex-wrap:wrap;align-items:flex-start;gap:10px 12px}
+.conv-head-main{flex:1 1 200px;min-width:0}
+.conv-title{font-size:16px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:5px;font-size:12px;color:var(--muted)}
+.conv-actions{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;gap:8px}
+.conv-actions .iconbtn{margin-left:auto}
+
+/* ── Cột ngữ cảnh: Bàn giao · Hồ sơ · Lịch sử ── */
+#context-body .panel-body{padding:18px 20px 22px}
+.ctx-stack{display:flex;flex-direction:column;gap:20px}
+.ctx-hero{display:flex;align-items:center;gap:12px;padding:0 0 16px;border-bottom:1px solid var(--divider)}
+.ctx-hero .v11-convo-avatar{width:38px;height:38px;flex:0 0 38px;font-size:12px}
+.ctx-hero-text{flex:1;min-width:0}
+.ctx-hero-text strong{display:block;font-size:15px;font-weight:650;line-height:1.3;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx-hero-text small{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.ctx-hero .tag{flex:0 0 auto}
+.ctx-hero-text small{margin-top:4px;font-size:12px;color:var(--muted)}
+.ctx-eyebrow{margin:-6px 0 -8px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint,var(--muted))}
+.ctx-section{display:flex;flex-direction:column;gap:2px}
+.ctx-label{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+.ctx-text{margin:0;font-size:14px;line-height:1.6;color:var(--text-2,var(--ink));overflow-wrap:anywhere}
+.ctx-text.is-soft{margin-top:8px;font-size:13px;color:var(--muted)}
+.ctx-code{display:inline-block;align-self:flex-start;padding:3px 9px;border-radius:8px;background:var(--bg);color:var(--text-2,var(--ink));
+  font:500 12.5px/1.5 var(--font-mono,ui-monospace,monospace);overflow-wrap:anywhere}
+.ctx-callout{padding:14px 16px 15px;border-radius:var(--r-md,14px);background:var(--primary-soft,var(--accent-soft));box-shadow:inset 3px 0 0 var(--accent)}
+.ctx-callout .ctx-label{color:var(--primary-text,var(--accent))}
+.ctx-callout .ctx-text{font-size:15px;font-weight:600;line-height:1.5;color:var(--text)}
+.ctx-callout .ctx-list li{font-size:14.5px;font-weight:600}
+.ctx-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.ctx-list li{position:relative;padding-left:18px;font-size:14px;line-height:1.55;color:var(--text-2,var(--ink));overflow-wrap:anywhere}
+.ctx-list li::before{content:"";position:absolute;left:3px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.ctx-list.is-open li{padding-left:28px}
+.ctx-list.is-open li::before{content:"?";left:0;top:.18em;width:18px;height:18px;display:grid;place-items:center;
+  background:var(--warning-soft);color:var(--warning-text);font-size:11px;font-weight:700}
+.ctx-advised{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;padding:14px;border-radius:var(--r-md,14px);background:var(--surface-2)}
+.ctx-advised .ctx-label{margin-bottom:3px}
+.ctx-price{font-size:19px;font-weight:700;line-height:1.3;color:var(--text);font-variant-numeric:tabular-nums}
+.ctx-meta{margin:0;padding-top:14px;border-top:1px solid var(--divider);display:flex;flex-direction:column;gap:8px}
+.ctx-meta div{display:flex;justify-content:space-between;gap:14px;font-size:12.5px}
+.ctx-meta dt{color:var(--muted);flex:0 0 auto}
+.ctx-meta dd{margin:0;color:var(--text-2,var(--ink));text-align:right;overflow-wrap:anywhere}
+.ctx-more summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+.ctx-more-row{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--divider);font-size:13px}
+.ctx-more-row span{color:var(--muted);font-size:12px}
+.ctx-more-row b{font-weight:500;color:var(--text-2,var(--ink));overflow-wrap:anywhere}
+.ctx-accept{position:sticky;bottom:0;width:100%;height:44px;font-size:14px;box-shadow:0 -10px 14px -6px var(--surface)}
+
+/* Hồ sơ: mỗi thông tin là một ô, nhãn trên giá trị */
+.ctx-facts{display:flex;flex-direction:column}
+.ctx-fact{display:flex;flex-direction:column;gap:2px;padding:11px 0;border-bottom:1px solid var(--divider);min-width:0}
+.ctx-fact:last-child{border-bottom:0}
+.ctx-fact-label{font-size:12px;color:var(--muted)}
+.ctx-fact-value{font-size:14.5px;font-weight:600;line-height:1.4;color:var(--text);overflow-wrap:anywhere}
+.ctx-fact-source{font-size:11.5px;color:var(--faint,var(--muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx-footnote{margin:0;padding-top:14px;border-top:1px solid var(--divider);font-size:12.5px;line-height:1.55;color:var(--muted)}
+.ctx-footnote b{font-weight:600;color:var(--text-2,var(--ink))}
+.ctx-fact.is-disputed{opacity:.62}
+.ctx-fact.is-disputed .ctx-fact-value{text-decoration:line-through}
+.ctx-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ctx-chip{padding:4px 11px;border-radius:9999px;background:var(--bg);font-size:12.5px;color:var(--text-2,var(--ink))}
+
+/* Lịch sử: dòng thời gian, bảng giá, đơn */
+.ctx-timeline{list-style:none;margin:2px 0 0;padding:0 0 0 16px;border-left:2px solid var(--divider);display:flex;flex-direction:column;gap:18px}
+.ctx-timeline li{position:relative}
+.ctx-timeline li::before{content:"";position:absolute;left:-23px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--surface)}
+.ctx-time-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.ctx-time-head b{font-size:13px;font-weight:600;color:var(--text)}
+.ctx-table{display:flex;flex-direction:column}
+.ctx-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--divider)}
+.ctx-row:last-child{border-bottom:0}
+.ctx-row span b{display:block;font-size:13.5px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.ctx-row small{display:block;font-size:12px;color:var(--muted)}
+.ctx-num{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text)}
+
+/* ── Trang Liên hệ: một khách một dòng, đọc được tên, kênh, lần gần nhất ── */
+.v11-contact-cell{gap:12px}
+.v11-contact-name b{display:block;font-size:14px;font-weight:600;color:var(--text)}
+.v11-contact-name small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.v11-table td .ctx-chips{gap:5px}
+.v11-table td.ctx-num{font-size:14px}
+
+/* ── Trang Hàng đợi bàn giao: mỗi yêu cầu là một thẻ, thấy ngay khách nào, vì sao, làm gì tiếp ── */
+.queue-card{padding:18px 22px;border-bottom:1px solid var(--divider)}
+.queue-card:last-child{border-bottom:0}
+.queue-card-head{display:flex;align-items:flex-start;gap:14px}
+.queue-card-main{flex:1;min-width:0}
+.queue-card-main strong{display:block;font-size:15px;font-weight:650;line-height:1.3;color:var(--text)}
+.queue-reason{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--text-2,var(--ink));overflow-wrap:anywhere}
+.queue-next{margin:8px 0 0;padding:8px 12px;border-radius:var(--r-sm,10px);background:var(--primary-soft,var(--accent-soft));
+  font-size:13.5px;font-weight:600;line-height:1.45;color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.queue-next span{display:block;margin-bottom:1px;font-size:11.5px;font-weight:600;color:var(--primary-text,var(--accent))}
+.queue-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--muted)}
+.queue-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0 54px}
+.queue-detail{margin:16px 0 0 54px;padding:16px 18px;border-radius:var(--r-md,14px);background:var(--surface-2)}
+@media(max-width:700px){.queue-actions,.queue-detail{margin-left:0}}
+
+/* ==========================================================================
+   Lịch hẹn gọi lại: bên trái là việc cần làm theo giờ, bên phải là cuộc đang chọn và nút xử lý
+   ========================================================================== */
+.cb-next{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 12px;padding:10px 16px;border-radius:var(--r-md,14px);
+  background:var(--primary-soft,var(--accent-soft))}
+.cb-next-text b{font-size:14.5px;font-weight:650;color:var(--text)}
+.cb-next-text small{display:block;margin-top:2px;font-size:13px;color:var(--text-2,var(--ink))}
+.cb-late{color:var(--danger-text);font-weight:650}
+.cb-layout{display:grid;grid-template-columns:minmax(340px,430px) minmax(340px,1fr);gap:16px;align-items:stretch;
+  height:calc(100vh - 290px);min-height:480px}
+.cb-layout>.ws-card{min-height:0;display:flex;flex-direction:column}
+.cb-list-card .ws-head{gap:10px}
+.cb-type{width:128px;flex:0 0 128px;font-size:12.5px}
+.cb-tabs button span{margin-left:6px;font-size:11.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.cb-group{padding-bottom:6px}
+.cb-group-title{display:flex;align-items:center;gap:8px;margin:0;padding:14px 20px 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.cb-group-title span{padding:1px 8px;border-radius:9999px;background:var(--bg);font-size:11.5px;font-weight:600}
+.cb-group-title.is-overdue{color:var(--danger-text)}
+.cb-row{display:flex;align-items:flex-start;gap:14px;width:calc(100% - 20px);margin:2px 10px;padding:12px 12px;border:0;border-radius:14px;
+  background:transparent;text-align:left;color:var(--text)}
+.cb-row:hover{background:var(--surface-2)}
+.cb-row.is-selected{background:var(--grad-signature)}
+.cb-time{flex:0 0 52px;display:flex;flex-direction:column;align-items:flex-start}
+.cb-time b{font-size:16px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}
+.cb-time small{font-size:11.5px;color:var(--muted)}
+.cb-row.is-overdue .cb-time b{color:var(--danger-text)}
+.cb-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cb-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cb-name strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cb-reason{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.45;color:var(--text-2,var(--muted))}
+.cb-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.cb-chip{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:9999px;background:var(--bg);font-size:12px;font-style:normal;color:var(--text-2,var(--muted))}
+.cb-chip.is-cod{background:var(--warning-soft);color:var(--warning-text)}
+.cb-chip.is-moved{background:var(--primary-soft,var(--accent-soft));color:var(--primary-text,var(--accent))}
+.cb-detail-card .ws-body{flex:1;min-height:0}
+.cb-detail-empty{margin:auto}
+.cb-when{display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:var(--r-md,14px);background:var(--surface-2)}
+.cb-when-time{font-size:30px;font-weight:700;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--text)}
+.cb-when b{display:block;font-size:14px;font-weight:600;color:var(--text)}
+.cb-when small{display:block;margin-top:2px;font-size:13px;color:var(--muted)}
+.cb-when.is-overdue{background:var(--danger-soft)}
+.cb-when.is-overdue .cb-when-time,.cb-when.is-overdue small{color:var(--danger-text)}
+.cb-moved{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:var(--r-sm,10px);background:var(--warning-soft);color:var(--warning-text);font-size:13px;line-height:1.5}
+.cb-moved svg{flex:0 0 auto;margin-top:2px}
+.cb-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 20px;border-top:1px solid var(--divider);background:var(--surface)}
+.cb-actions .btn{justify-content:center;white-space:nowrap}
+.cb-actions .cb-call{grid-column:1/-1;height:42px}
+.cb-cancel-link{align-self:flex-start;padding:4px 0;border:0;background:none;color:var(--danger-text);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.cb-hours{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border-radius:var(--r-md,14px);background:var(--surface-2)}
+.cb-hours small{flex:1 1 320px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.cb-form .field{display:flex;flex-direction:column;gap:6px;margin:0}
+.cb-form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.cb-layout{grid-template-columns:1fr;height:auto}.cb-layout>.ws-card{min-height:380px}}

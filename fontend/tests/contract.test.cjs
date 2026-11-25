@@ -50,9 +50,10 @@ module.exports = async function run() {
 
   /* Body đúng schema */
   app.nav('/chat'); await sleep(200);
+  app.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(80);
   app.click({ appAction: 'cx-open' }); await sleep(250);
   const created = app.callsMatching('/conversations$').find(c => c.method === 'POST');
-  s.assert('default channel is Hotline', created && created.body.channel === 'hotline');
+  s.assert('chat gửi kênh đã chọn (Facebook)', created && created.body.channel === 'chat_fanpage');
   s.assert('POST /conversations body = {channel, call_date, identifiers}',
     created && typeof created.body.channel === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(created.body.call_date) && typeof created.body.identifiers === 'object');
   s.assert('channel là enum backend chấp nhận',
