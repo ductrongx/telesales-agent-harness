@@ -3,6 +3,7 @@
 !.env.example
 !.env.sample
 .venv/
+.venv-asr/
 .venv-rag-cpu/
 __pycache__/
 *-cache/
