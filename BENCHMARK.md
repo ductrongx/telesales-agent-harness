@@ -768,16 +768,16 @@ Sau khi đổi STT từ PhoWhisper (GPU) sang **Zipformer-30M RNN-T (CPU, 2 lu�
 
 Nguyên nhân tăng so với mốc cũ (2.462 ms): câu đệm chờ 2.000 ms thay vì 450 ms (61/105 lượt dùng câu đệm, p50 2.674 / p95 4.203 ms), 41 lượt mở bằng câu nội dung phải đợi tích `lead_ms` động tới 3.000 ms (riêng chờ lead p50 5.875 / p95 8.857 ms), và Zipformer + ZeroTTS cùng chạy CPU trên 2 cuộc song song. Chi tiết từng chặng ở [BENCHMARK_VOICE.md §9](BENCHMARK_VOICE.md#9-đo-lại-loopback-end-to-end-với-cấu-hình-mới-2026-11-25).
 
-### B.2. Đưa Zipformer STT lên GPU (`CUDA`) & tinh chỉnh TTFA + đo kèm WER/CER (2026-11-26)
+### B.2. Đưa Zipformer STT lên GPU (`CUDA`), sửa mốc Call Brief & đo kèm WER/CER (2026-11-26)
 
-Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+cuda12.cudnn9`), giảm chờ câu đệm về `500 ms` (`repeat_every_ms: 2500`), hạ `max_lead_ms: 1000` và tuần tự hóa `tts.max_concurrent: 1`, lượt chạy lại bằng `scripts/run_voice_eval.py` trên cùng bộ public (`runs/voice/zipformer-cuda-20261126`, **103 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) đạt kết quả:
+Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+cuda12.cudnn9`), giảm chờ câu đệm về `500 ms` (`repeat_every_ms: 2500`), hạ `max_lead_ms: 1000`, tuần tự hóa `tts.max_concurrent: 1` và phát sự kiện `brief_ready` ngay sau bước `identity` + `retrieval`, lượt chạy lại bằng `scripts/run_voice_eval.py` trên cùng bộ public (`runs/voice/zipformer-cuda-v2-20261126`, **103 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) đạt kết quả:
 
 | Chỉ số (Zipformer CUDA, 2026-11-26) | p50 | p95 | max | Mục tiêu BTC |
 |---|---:|---:|---:|---:|
-| **TTFA server (VAD hết tiếng → byte audio đầu)** | **1.502 ms** | **1.804 ms** | **2.006 ms** | p95 ≤ 2.500 ms (**ĐẠT**) |
-| TTFA phía client | 1.922 ms | 3.453 ms | 4.860 ms | — |
-| TTFA nội dung (bỏ câu đệm) | 16.287 ms | 42.521 ms | 63.718 ms | — |
-| Call Brief (`n=38` cuộc; sau sửa mốc `brief_ready`: `114–2.148 ms`) | 1.049 ms | 4.196 ms | 5.115 ms | ≤ 3.000 ms (sau sửa mốc: **ĐẠT**) |
-| **ASR end-to-end WER / CER (`n=103`)** | **WER 8,27 %** | **CER 4,96 %** | — | — |
+| **TTFA server (VAD hết tiếng → byte audio đầu)** | **1.203 ms** | **1.843 ms** | **2.244 ms** | p95 ≤ 2.500 ms (**ĐẠT**) |
+| TTFA phía client | 1.312 ms | 3.235 ms | 5.484 ms | — |
+| TTFA nội dung (bỏ câu đệm) | 10.750 ms | 35.972 ms | 49.875 ms | — |
+| **Call Brief (`n=39` cuộc)** | **44 ms** | **2.009 ms** | **2.101 ms** | ≤ 3.000 ms (**ĐẠT**) |
+| **ASR end-to-end WER / CER (`n=103`)** | **WER 8,03 %** | **CER 4,83 %** | — | — |
 
-*(Chi tiết từng chặng waterfall, phân tách sạch/nhiễu, Bắc/Trung/Nam và phân tích đánh đổi xem tại [BENCHMARK_VOICE.md §10](BENCHMARK_VOICE.md#10-đưa-zipformer-stt-lên-gpu-cuda-tinh-chỉnh-ttfa-và-đo-kèm-wercer-2026-11-26)).*
+*(Chi tiết từng chặng waterfall, phân tách sạch/nhiễu, Bắc/Trung/Nam và phân tích đánh đổi xem tại [BENCHMARK_VOICE.md §10](BENCHMARK_VOICE.md#10-đưa-zipformer-stt-lên-gpu-cuda-tinh-chỉnh-ttfa-sửa-mốc-call-brief-và-đo-kèm-wercer-2026-11-26)).*
