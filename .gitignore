@@ -20,6 +20,12 @@ dataset/generated/audio_zerotts/
 /models/zerotts/*
 !/models/zerotts/.gitkeep
 
+# VieNeu model cache and generated audio are large local runtime assets.
+/models/vieneu/
+/dataset/generated/audio_vieneu/
+# Pilot WAVs are local review artifacts; keep their text reports and manifests.
+/reports/tts_vieneu/pilot/**/*.wav
+
 # Diarization weights are installed explicitly, not committed.
 /models/diarization/*
 /models/zerotts/*

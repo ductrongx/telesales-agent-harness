@@ -1,0 +1,14 @@
+{
+  "sdk": "vieneu==3.8.5",
+  "model": "pnnbao-ump/VieNeu-TTS-v3-Turbo",
+  "backend": "onnx",
+  "device": "cpu",
+  "voices": {
+    "customer_trung_male": "Quang Sơn",
+    "customer_trung_female": "Ngọc Trân",
+    "agent_nam_female": "Thục Đoan",
+    "agent_nam_female_alternate": "Thùy Dung",
+    "agent_nam_female_candidate": "Thùy Dung"
+  },
+  "production_agent_selection": "Thục Đoan (first requested production candidate; user requested generation without waiting)"
+}
