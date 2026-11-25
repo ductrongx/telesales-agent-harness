@@ -38,6 +38,10 @@ def _rag(check: bool) -> str:
         "models--" + spec["id"].replace("/", "--")))
     if check:
         where = offline or (DEFAULT_DATA / "models" if cached else None)
+        passages_ready = any((DEFAULT_DATA / "embeddings").glob("*.npz")) or any(
+            (DEFAULT_DATA / "embeddings").rglob("*.npy"))
+        if where and not passages_ready:
+            return f"{SELECTED_MODEL}: weights at {where}, passage cache MISSING"
         return f"{SELECTED_MODEL}: " + (f"present at {where}" if where else "MISSING")
     try:
         import torch  # noqa: F401

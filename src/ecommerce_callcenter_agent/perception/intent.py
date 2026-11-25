@@ -138,8 +138,15 @@ _RETURNING = _f(
     r"\b(?:hom truoc|lan truoc|hom qua|hom kia|tuan truoc|thang truoc|bua truoc|bua qua|vua nhan|vua goi|"
     r"da hoi|da nhan|da goi|hoi .{0,20} roi|nhu lan truoc|goi lai (?:ve|vu|hoi|viec))\b")
 _PRICE_OR_STOCK = _f(r"\b(?:gia|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
-_CALLBACK = _f(r"\b(?:goi lai|lien he lai|hen goi|nhan lai|goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
-               r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
+_CALLBACK = _f(
+    r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
+    r"goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
+    r"(?:goi|alo|dien) (?:giup )?(?:cho )?(?:anh|chi|em|minh|toi)\b|"
+    r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
+_EXPLICIT_CALLBACK_VERB = _f(
+    r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
+    r"goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
+    r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
 _QUESTION_WORD = _f(
     r"\b(?:bao nhieu|bao lau|bao gio|khi nao|the nao|nhu nao|o dau|ai|sao|gi|nao|"
     r"(?:co |con |duoc |phai |dung |roi )?(?:khong|chua|hong|ko)|duoc khong|phai khong|dung khong)(?: (?:em|anh|chi|a|ak|ah|ha|vay|nhe|nha|shop|ban))?\s*[?.!]*$"
@@ -182,10 +189,13 @@ def _asks_for_callback(text: str) -> bool:
         words = _words(clause)
         if not _CALLBACK.search(words):
             continue
+        has_moment = names_a_moment(said)
+        if not _EXPLICIT_CALLBACK_VERB.search(words) and not has_moment:
+            continue
         asked = "?" in clause or bool(_QUESTION_WORD.search(words))
         # A question that names when ("em gọi lại cho chị chiều mai được không?") asks for that
         # call; one that names no moment ("gọi lại được không em?") asks whether the shop does.
-        if not asked or _CALLBACK_REQUEST.search(words) or names_a_moment(said):
+        if not asked or _CALLBACK_REQUEST.search(words) or has_moment:
             return True
     return False
 

@@ -2,6 +2,7 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 import logging
+import os
 
 import litellm
 
@@ -58,6 +59,18 @@ async def open_services(settings: Settings):
         rag = CommerceMCPClient.from_config(settings.mcp_config_path, server="rag")
         resources.push_async_callback(rag.aclose)
         await rag.__aenter__()
+        if os.environ.get("SUDO_RAG_WARMUP", "1") != "0" and hasattr(rag, "call_tool"):
+            try:
+                # Preload Jina v3 and passage vectors in the RAG MCP subprocess before
+                # accepting HTTP requests, so the first policy.search never stalls a live turn.
+                await rag.call_tool(
+                    "policy_search",
+                    {"query": "chính sách đổi trả", "source_query": "chính sách đổi trả",
+                     "call_date": "2026-10-15", "scope": "general"},
+                    timeout=60.0,
+                )
+            except Exception:
+                logging.getLogger(__name__).warning("RAG startup warmup skipped", exc_info=True)
         memory = None
         if settings.memory_db is not None:
             from ecommerce_callcenter_agent.agent.memory import MemoryServices

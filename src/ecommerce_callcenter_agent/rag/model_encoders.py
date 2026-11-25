@@ -73,12 +73,19 @@ def offline_model_dir(name: str, root: str | Path | None = None) -> Path | None:
         raise FileNotFoundError(f"Offline model weights/config are missing: {model_dir}")
     return model_dir
 
+def _cached_revision_present(cache_dir: str | Path, model_id: str, revision: str) -> bool:
+    """Whether the pinned Hugging Face snapshot is already downloaded in ``cache_dir``."""
+    repo_dir = Path(cache_dir) / ("models--" + model_id.replace("/", "--")) / "snapshots" / revision
+    return (repo_dir / "config.json").is_file()
+
+
 class CPUEncoder:
     """Use each model's published sentence-transformer pooling/task behavior."""
     def __init__(self, name, cache_dir, max_length=512, *, model_path=None):
         spec = MODELS[name]
         local_path = Path(model_path) if model_path is not None else None
         local_only = local_path is not None
+        cached_locally = not local_only and _cached_revision_present(cache_dir, spec["id"], spec["revision"])
         if local_only:
             # Transformers snapshots custom modules under this writable local
             # path, so offline loads do not depend on a per-user HF cache.
@@ -111,20 +118,33 @@ class CPUEncoder:
         if name == "bge-m3":
             from transformers import AutoModel, AutoTokenizer
             source = str(local_path) if local_only else spec["id"]
-            common = {"trust_remote_code": False, "local_files_only": local_only}
+            common = {"trust_remote_code": False, "local_files_only": local_only or cached_locally}
             if not local_only:
                 common.update(revision=spec["revision"], cache_dir=str(cache_dir))
-            self.tokenizer = AutoTokenizer.from_pretrained(source, **common)
-            self.model = AutoModel.from_pretrained(source, **common).to("cpu").eval()
+            try:
+                self.tokenizer = AutoTokenizer.from_pretrained(source, **common)
+                self.model = AutoModel.from_pretrained(source, **common).to("cpu").eval()
+            except Exception:
+                if not cached_locally or local_only:
+                    raise
+                common["local_files_only"] = False
+                self.tokenizer = AutoTokenizer.from_pretrained(source, **common)
+                self.model = AutoModel.from_pretrained(source, **common).to("cpu").eval()
             self.max_length = max_length
         elif name == "jina-v3":
             source = str(local_path) if local_only else spec["id"]
             options = {"device": "cpu", "trust_remote_code": True,
-                       "local_files_only": local_only}
+                       "local_files_only": local_only or cached_locally}
             if not local_only:
                 options.update(revision=spec["revision"], cache_folder=str(cache_dir))
             with _quiet_jina_loader_messages():
-                self.model = SentenceTransformer(source, **options)
+                try:
+                    self.model = SentenceTransformer(source, **options)
+                except Exception:
+                    if not cached_locally or local_only:
+                        raise
+                    options["local_files_only"] = False
+                    self.model = SentenceTransformer(source, **options)
             self.tokenizer = self.model.tokenizer
             # EmbeddingIndex includes this value in its deterministic cache key.
             self.max_length = min(max_length, int(self.model.max_seq_length))

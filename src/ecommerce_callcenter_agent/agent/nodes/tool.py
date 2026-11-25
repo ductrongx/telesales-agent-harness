@@ -712,9 +712,14 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     args[field] = value.isoformat()
         if name in {"pricing_get_quote", "pricing_quote_order", "order_create"} \
                 and not args.get("address"):
-            # The address the customer said in this call: a quote without one is priced for
-            # the default region, and a regional promotion then reads as "not eligible".
+            # The address the customer said in this call (or remembered in Call Brief when no
+            # old CRM order address is being referenced): a quote without one is priced for the
+            # default region, and an order without one would needlessly re-ask the customer.
+            from ecommerce_callcenter_agent.agent.checkout import checkout_view
+
             stated = stated_delivery_address(state)
+            if not stated and name == "order_create" and not _address_on_file(state, context):
+                stated = checkout_view(state).get("address")
             if stated:
                 args["address"] = stated
         trusted_context = None
@@ -884,6 +889,17 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "promo_codes": regional,
                     "note": "Chưa có địa chỉ giao nên chưa xét được KM theo vùng; hỏi địa chỉ "
                             "nếu khách quan tâm, không kết luận là không áp dụng."}}
+            from ecommerce_callcenter_agent.agent.checkout import COD_MAX_VND
+
+            quote_total = (data.get("final_total_vnd") or data.get("total_vnd")
+                           or data.get("final_price_vnd"))
+            if isinstance(quote_total, int) and not isinstance(quote_total, bool) \
+                    and quote_total > COD_MAX_VND:
+                data = {**data, "cod_not_eligible": (
+                    "Tổng giá trị vượt 10.000.000đ nên theo chính sách KHÔNG hỗ trợ thanh toán "
+                    "COD (chỉ nhận chuyển khoản/thanh toán trước). Báo rõ ngay cho khách từ bước "
+                    "báo giá/tóm tắt đơn, tuyệt đối không hẹn giao COD cho tổng đơn này."
+                )}
         if (name in PRIVATE_TOOLS or name == "pricing_quote_order") and result.ok:
             data = mask_crm(data, context.trust.vault)
             if name == "order_create" and isinstance(data, dict):

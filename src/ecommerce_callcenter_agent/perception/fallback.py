@@ -107,12 +107,22 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
                     span = text[cues[-1].start():match.end()]
             add(key, next(iter(values)), span, match.start())
     for pattern, name in (
-            (r"(?<!\w)(" + _CARDINAL + r")\s*(?:m2|m²|mét vuông)(?!\w)", "room_area_m2"),
+            (r"(?<!\w)(" + _CARDINAL + r")\s*(?:m2|m²|mét vuông|met vuong)(?!\w)", "room_area_m2"),
             (r"(?<!\w)(" + _CARDINAL + r")\s*(?:cái|chiếc|bộ|sản phẩm)(?!\w)", "qty")):
         for match in re.finditer(pattern, text, re.I):
             value = parse_spoken_number(match[1])
             if value is not None and value > 0:
                 add(name, value, match.group(), match.start())
+    # has_children: explicit mention of small children/babies in the household (accented or unaccented).
+    for match in re.finditer(
+            r"(?<!\w)(?:có\s+(?:con\s+nhỏ|bé\s+nhỏ|trẻ\s+nhỏ|em\s+bé(?:\s+nhỏ)?|trẻ\s+em|con\s+nít|sơ\s+sinh)"
+            r"|co\s+(?:con\s+nho|be\s+nho|tre\s+nho|em\s+be(?:\s+nho)?|tre\s+em|con\s+nit|so\s+sinh)"
+            r"|(?:phòng|nhà|gia\s+đình)\s+(?:cho\s+|của\s+)?(?:bé|em\s+bé|trẻ\s+nhỏ|con\s+nhỏ))(?!\w)",
+            text, re.I):
+        prefix_tail = text[max(0, match.start() - 16):match.start()]
+        if re.search(r"(?:không|chưa|chẳng|khong|chua|ko)\s*$", prefix_tail, re.I):
+            continue
+        add("has_children", True, match.group(), match.start())
     # Normalize each date with its own context, never pair a date to another date's evidence.
     for clause in re.finditer(r"[^;!?\n]+", text):
         if not _CALLBACK_CUE.search(clause.group()):

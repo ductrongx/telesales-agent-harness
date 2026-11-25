@@ -92,7 +92,11 @@ def _host_callback(state: AgentState, context: LLMContext) -> dict | None:
         return None
     reading = reading_for_turn(state)
     if reading is None or reading.get("callback_agreed", 0.0) < YES \
-            or reading["revokes"] >= NO or reading["asks"] >= YES:
+            or reading["revokes"] >= NO:
+        return None
+    if reading["asks"] >= YES and (
+            reading.get("asks_price_stock", 0.0) >= YES
+            or reading.get("order_topic") is not None):
         return None
     if any(event.get("name") == "schedule_callback" and event.get("ok")
            for event in tool_events(state)):
