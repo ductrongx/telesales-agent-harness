@@ -662,6 +662,8 @@ PYTHONUTF8=1 uv run python scripts/eval/latency_report.py runs/bench/<bộ>/full
 
 ## B. Voice realtime (M2): TTFA và các chỉ số kèm theo
 
+Nhật ký đầy đủ từ lúc đo từng thành phần đến từng bước tinh chỉnh: [BENCHMARK_VOICE.md](BENCHMARK_VOICE.md).
+
 **Điều kiện đo:** Windows 11, i7 Alder Lake 16 luồng, 15,6 GB RAM, RTX 3050 Laptop 4 GB; PhoWhisper base (CTranslate2
 float16, GPU), ZeroTTS CPU 2 luồng, Silero VAD + Smart Turn v3; agent `deepseek/deepseek-flash` (tắt thinking). Khách ảo
 đọc các lượt hotline của `dataset/generated/test_set/public` bằng ZeroTTS (giọng Bắc/Trung/Nam, lời khách chuẩn hóa thành
