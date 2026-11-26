@@ -108,9 +108,12 @@ _ORDER_NEGATION = _f(
     r"\b(?:do not|don t|dont|not yet|never|no need|cancel)\b|\bde (?:sau|khi khac|lan sau)\b|"
     r"\bchua (?:\w+ ){0,2}(?:quyet|chac|chot)\b|\bdoi y\b|\bthoi (?:khong|khoi|de sau)\b|\bkhong (?:mua|lay|dat) nua\b")
 _DEFERRAL = _f(
-    r"\b(?:de (?:anh|chi|em|minh|toi|co|chu|me|bo)?\s*(?:hoi|ban|tinh|suy nghi|can nhac|xem|trao doi|coi|nghi)|"
-    r"hoi (?:y )?(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|me|bo)|suy nghi them|can nhac them|tinh sau|"
-    r"xem lai da|goi lai sau|nhan lai sau|chua quyet|thoi gian (?:suy nghi|can nhac|tinh))\b")
+    r"\b(?:de (?:anh|chi|em|minh|toi|co|chu|me|bo)?\s*(?:hoi|ban|tinh|suy nghi|can nhac|xem|trao doi|tham khao|coi|nghi)|"
+    r"(?<!\bda )(?:hoi|ban|trao doi|tham khao|xin y kien)(?: \w+){0,3}? (?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)|"
+    r"(?:suy nghi|can nhac|trao doi|tham khao|xem xet) them|tinh sau|xem lai da|"
+    r"(?:goi|nhan|lien he) lai sau|"
+    r"(?:neu can|co gi|khi nao (?:can|quyet|chot))(?:\s+\w+){0,3}?\s+(?:goi|nhan|lien he) lai|"
+    r"chua quyet|chua chot|thoi gian (?:suy nghi|can nhac|tinh))\b")
 _ASK_FAMILY = _f(r"\b(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)\b")
 _CONFIRM_PROMPT = _f(r"\b(?:xac nhan|dong y|len don|chot don|dat hang|tao don|em len don|em dat|chot nhe)\b")
 
@@ -140,13 +143,14 @@ _RETURNING = _f(
 _PRICE_OR_STOCK = _f(r"\b(?:gia|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
 _CALLBACK = _f(
     r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
-    r"goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
-    r"(?:goi|alo|dien) (?:giup )?(?:cho )?(?:anh|chi|em|minh|toi)\b|"
+    r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
+    r"(?:goi|alo|dien|lien he) (?:giup |lai )?(?:cho )?(?:anh|chi|em|minh|toi|co|chu|a|c)\b|"
     r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
 _EXPLICIT_CALLBACK_VERB = _f(
     r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
-    r"goi cho (?:anh|chi|em|minh|toi) (?:vao|luc|sau)|"
+    r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
     r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
+_PAST_CALLBACK_REPORT = _f(r"\b(?:da|vua)\s+(?:goi|alo|dien|lien he)\b")
 _QUESTION_WORD = _f(
     r"\b(?:bao nhieu|bao lau|bao gio|khi nao|the nao|nhu nao|o dau|ai|sao|gi|nao|"
     r"(?:co |con |duoc |phai |dung |roi )?(?:khong|chua|hong|ko)|duoc khong|phai khong|dung khong)(?: (?:em|anh|chi|a|ak|ah|ha|vay|nhe|nha|shop|ban))?\s*[?.!]*$"
@@ -193,6 +197,8 @@ def _asks_for_callback(text: str) -> bool:
             return True
         if not _CALLBACK.search(words):
             continue
+        if _PAST_CALLBACK_REPORT.search(words):
+            continue
         has_moment = names_a_moment(said)
         if not _EXPLICIT_CALLBACK_VERB.search(words) and not has_moment:
             continue
@@ -209,10 +215,15 @@ _OWN_REQUEST = _f(
 
 
 def _short_yes(text: str) -> bool:
-    """A yes with at most a few words around it, and no question or refusal."""
+    """A yes with at most a few words around it, and no question, refusal, or deferral."""
     from ecommerce_callcenter_agent.agent.working import is_affirmation
 
-    if "?" in text or _ORDER_NEGATION.search(_words(fold(text))):
+    flat = _words(fold(text))
+    if "?" in text or _ORDER_NEGATION.search(flat) or _DEFERRAL.search(flat):
+        return False
+    # A multi-clause message longer than a brief confirmation without an explicit ordering
+    # verb is polite acknowledgement/explanation, not a bare "yes" to place an order.
+    if len(flat) > 60:
         return False
     clauses = [c for c in re.split(r"[.,;!\n]+", text) if c.strip()]
     if not clauses:
@@ -221,7 +232,7 @@ def _short_yes(text: str) -> bool:
     # "Đúng rồi, em kiểm tra giúp anh tồn kho nhé": the yes answers one thing and the rest asks for
     # another, so it is that request that the customer made, not a go-ahead to the offer.
     rest = _words(fold(" ".join(clauses[1:])))
-    if _OWN_REQUEST.search(rest) or _SELF_ID.search(rest):
+    if _OWN_REQUEST.search(rest) or _SELF_ID.search(rest) or _CLOSING.search(rest):
         return False
     return is_affirmation(clauses[0]) or (
         len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))

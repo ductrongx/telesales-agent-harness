@@ -134,7 +134,7 @@ Kịch bản nào chấm bằng LLM-as-a-judge: _(điền sau — hiện tất c
 | Calls-to-Close | … | |
 | Tool-Call Accuracy | … | |
 | Recall@3 RAG chính sách | … | BTC yêu cầu báo cả k=3 và k=5 |
-| Recall@5 RAG chính sách | 91,5% | Jina v3 Hybrid, 60 câu `rag/qa_labeled.json`, ngày 2026-10-15 ([RAG.md](RAG.md)) |
+| Recall@5 RAG chính sách (lần chạy lịch sử) | 91,5% | Jina v3 Hybrid, 60 câu `rag/qa_labeled.json`, ngày 2026-10-15; kết quả audit 26/11/2026 được tổng hợp tại [RAG.md](RAG.md) |
 | Multi-hop full@3 / full@5 | … / 83,3% | 12 câu nhiều bước |
 | Từ chối đúng câu `restricted` (tài liệu nội bộ) | 100% | |
 | Từ chối đúng câu `unanswerable` | … | |

@@ -12,8 +12,43 @@ from uuid import uuid4
 from .schemas import PolicyChunk
 
 FORMAT_VERSION = 1
-PARSER_VERSION = "btc-sections-public-v2"
+PARSER_VERSION = "btc-sections-public-v4-governance"
 SECTION = re.compile(r"^## \[([A-Z][A-Z0-9-]*)\]\s+(.+)$", re.M)
+
+# Controlled policy taxonomy. Tags are derived from document/section headings,
+# never from restricted passage bodies.
+TOPIC_RULES = {
+    "returns": (r"doi tra|hoan tien|bao hanh doi tra",),
+    "warranty": (r"bao hanh|bao tri",),
+    "shipping": (r"van chuyen|giao hang|nhan hang|lich nghi",),
+    "payment": (r"thanh toan|cod|chuyen khoan",),
+    "promotion": (r"khuyen mai|uu dai|giam gia|\bsale\b",),
+    "inventory": (r"hang ve|ton kho|nhap hang|het hang",),
+    "acquisition_cost": (r"gia nhap|gia von|mua vao",),
+    "supplier": (r"nha cung cap|nguon cung|nha phan phoi",),
+    "margin": (r"bien loi nhuan|lai gop|gia san",),
+    "staff_schedule": (r"ca truc|gio lam|lich lam",),
+    "staff_performance": (r"chi tieu|kpi|thuong doanh so",),
+    "staff_recording": (r"ghi am|ghi hinh|luu tru cuoc goi",),
+    "staff_conduct": (r"tac phong|trang phuc|noi quy nhan vien",),
+}
+
+RESTRICTED_FIELDS = {
+    "acquisition_cost": ["purchase_price"],
+    "supplier": ["supplier_identity", "sourcing_route"],
+    "margin": ["profit_margin", "minimum_selling_price"],
+    "staff_schedule": ["employee_schedule"],
+    "staff_performance": ["employee_performance_metrics"],
+    "staff_recording": ["employee_call_recording"],
+    "staff_conduct": ["internal_employee_rules"],
+}
+
+
+def _topic_tags(title: str) -> list[str]:
+    from .applicability import fold
+    heading = fold(title)
+    return [topic for topic, patterns in TOPIC_RULES.items()
+            if any(re.search(pattern, heading) for pattern in patterns)]
 
 
 def _validate_rules(texts: dict[str, str]) -> None:
@@ -45,11 +80,29 @@ def _projection(chunk_id: str, title: str, content: str, preamble: str):
     """Rules are corpus policy rules, never QA labels or question-specific answers."""
     metadata: dict = {"effective_from": None, "effective_until": None,
                       "date_basis": None, "metadata_sources": [], "warnings": []}
+    document_title = preamble.splitlines()[0].lstrip("# ")
+    topics = _topic_tags(title)
+    metadata.update(topic_tags=topics, restricted_fields=[],
+                    access_control={"audience": "customer", "model_visible": True})
     classification = "public"
     if "CONFIDENTIAL" in preamble or "không dùng để tư vấn khách" in preamble:
         classification = "restricted"
+        metadata["access_control"] = {
+            "audience": "staff", "model_visible": False,
+        }
+        metadata["restricted_fields"] = sorted({
+            field for topic in topics for field in RESTRICTED_FIELDS.get(topic, [])
+        })
+        if re.search(r"thưởng|lương", title, re.I):
+            metadata["restricted_fields"] = sorted(set(metadata["restricted_fields"] + ["compensation"]))
+        # Safe retrieval descriptors: identifiers, headings and document names
+        # only. Never derive metadata from restricted body text.
+        metadata["audit_terms"] = " ".join(
+            (document_title, title, chunk_id, *topics, *metadata["restricted_fields"])
+        ).strip()
         # Only dates may leave NB-02. Do not retain quantities or suppliers.
         if chunk_id == "NB-02":
+            metadata["restricted_fields"] = ["incoming_stock_quantity", "supplier_identity", "sourcing_route"]
             records = re.findall(r"([^.:\n]+(?:\([^)]*\))?):[^.\n]*?dự kiến về\s+\*\*(\d{2}/\d{2}/\d{4})\*\*", content)
             if records:
                 content = "\n".join(f"{product.strip()}: dự kiến về {day}." for product, day in records)
@@ -62,6 +115,9 @@ def _projection(chunk_id: str, title: str, content: str, preamble: str):
     if chunk_id == "KM-06":
         content = re.sub(r"Mỗi ngành hàng có giá sàn nội bộ.*?(?=Yêu cầu giảm thêm|$)", "", content, flags=re.S)
         classification = "public_projection"
+        metadata["topic_tags"] = sorted(set(topics + ["promotion", "margin"]))
+        metadata["restricted_fields"] = ["minimum_selling_price", "internal_discount_thresholds"]
+        metadata["access_control"] = {"audience": "customer", "model_visible": True}
         metadata["metadata_sources"].append("KM-06: floor percentages are internal")
     if chunk_id.startswith("DT-"):
         metadata.update(family="returns", date_basis="order_created_at",
@@ -83,6 +139,16 @@ def _projection(chunk_id: str, title: str, content: str, preamble: str):
         if match:
             metadata["change_date"] = "-".join((match[3], match[2], match[1]))
             metadata["metadata_sources"].append(f"{chunk_id}: section heading")
+    # Keep governance explicit and consistent with the final projected content.
+    # The metadata is for the host/auditor; model payloads use a filtered view.
+    source_restricted = classification == "restricted"
+    metadata["source_classification"] = "restricted" if (
+        "CONFIDENTIAL" in preamble or "không dùng để tư vấn khách" in preamble
+    ) else "public"
+    metadata["access_control"] = {
+        "audience": "staff" if source_restricted else "customer",
+        "model_visible": not source_restricted,
+    }
     return content, classification, metadata
 
 

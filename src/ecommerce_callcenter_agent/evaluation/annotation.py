@@ -225,6 +225,7 @@ class RuleAnnotator:
         # this is an auditable rule, not an assertion that regex proves all meaningful use.
         recital = len({fact["key"] for fact in spoken_candidates}) > 3 and not re.search(
             _PURPOSE, normalize(agent_text))
+        turn_recalled = bool(re.search(_RECALL, normalize(agent_text)))
         for fact in prior_facts:
             key, value = fact["key"], fact["value"]
             if key in used:
@@ -272,12 +273,12 @@ class RuleAnnotator:
                 restated = _value_matches(value, customer_text, key) if customer_text else False
                 if restated and not recalled:
                     continue
-                if key in _CODED and not recalled:
+                if key in _CODED and not (recalled or (turn_recalled and not restated)):
                     # A blocker or objection is the customer's own concern; replying to it
                     # when they raise it again, in any words, needs no memory. Only the agent
                     # bringing it back from the earlier call shows the remembered fact.
                     continue
-                if relevant or continuation or recalled:
+                if relevant or continuation or recalled or (key in _CODED and turn_recalled and not restated):
                     evidence.append(FactEvidence(
                         key=key, text=sentence.strip(),
                         purpose=("value recalled as said in an earlier call" if recalled

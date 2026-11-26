@@ -237,7 +237,7 @@ class HarnessBridge:
 
         def opening(on_event):
             def watch(event: dict) -> None:
-                if brief is not None and not fetch:
+                if brief is not None and not fetch and event.get("type") in ("brief_ready", "sentence", "final"):
                     fetch.append(asyncio.ensure_future(publish_brief()))
                 on_event(event)
             return self.chat.open_voice_call(
@@ -263,7 +263,8 @@ class HarnessBridge:
         clock.mark("turn_commit")
         commit = clock.marks.get("turn_commit", 0.0) - clock.marks.get("speech_end", clock.marks["turn_commit"])
         if not garbage:
-            call.bus.publish("transcript.final", turn_id=turn.turn_id, speaker="customer", text=transcript)
+            call.bus.publish("transcript.final", turn_id=turn.turn_id, speaker="customer",
+                             text=transcript, raw=clock.extra.get("asr_raw") or transcript)
         call.bus.publish("turn.commit", turn_id=turn.turn_id, endpoint_ms=round(commit * 1000))
         bot_answers = call.state in ("listening", "speaking", "greeting", "thinking")
         if bot_answers and call.state != "thinking":
@@ -360,6 +361,10 @@ class HarnessBridge:
                    start_agent: Callable[[Callable[[dict], None]], Awaitable[dict]] | None, *,
                    fillers: bool, scripted: list[str] | None = None) -> dict | None:
         audio.turn = turn
+        speech = audio.tts or self.tts
+        track_live = hasattr(speech, "_live")
+        if track_live:
+            speech._live += 1
         speaker = asyncio.create_task(self._speak_loop(call, audio, turn))
         timer = asyncio.create_task(self._filler_timer(call, audio, turn)) if fillers else None
 
@@ -380,19 +385,23 @@ class HarnessBridge:
 
         receipt = None
         try:
-            if scripted:
-                for line in scripted:
-                    self._enqueue(turn, line, "content")
-            if start_agent is not None:
-                receipt = await start_agent(on_event)
+            try:
+                if scripted:
+                    for line in scripted:
+                        self._enqueue(turn, line, "content")
+                if start_agent is not None:
+                    receipt = await start_agent(on_event)
+            finally:
+                if timer:
+                    timer.cancel()
+            if not turn.interrupted and start_agent is not None:
+                self._speak_unstreamed_rest(audio, turn, receipt)
+            turn.queue.put_nowait(None)
+            await speaker
+            return receipt
         finally:
-            if timer:
-                timer.cancel()
-        if not turn.interrupted and start_agent is not None:
-            self._speak_unstreamed_rest(audio, turn, receipt)
-        turn.queue.put_nowait(None)
-        await speaker
-        return receipt
+            if track_live:
+                speech._live -= 1
 
     def _speak_unstreamed_rest(self, audio: _CallAudio, turn: _Turn, receipt: dict | None) -> None:
         """A reply that did not stream (fallback model) or stopped mid-way, and failures."""

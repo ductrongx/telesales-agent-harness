@@ -485,6 +485,7 @@ class AgentRuntime:
                     result = await self.graph.ainvoke(turn, config=config, context=context)
                 else:
                     result = None
+                    brief_signalled = False
                     async for mode, chunk in self.graph.astream(
                             turn, config=config, context=context,
                             stream_mode=["custom", "values"]):
@@ -497,6 +498,12 @@ class AgentRuntime:
                             await emit(event)
                         else:
                             result = chunk
+                            if opening and not brief_signalled:
+                                nxt = (chunk.get("orchestration") or {}).get("next_action")
+                                if nxt and nxt not in ("identity", "retrieval"):
+                                    brief_signalled = True
+                                    await emit({"type": "brief_ready"})
+                                    await asyncio.sleep(0)
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
@@ -542,7 +549,26 @@ class AgentRuntime:
             logger.error("Agent turn failed: %s; frames=%s", type(exc).__name__,
                          [(frame.name, frame.lineno)
                           for frame in traceback.extract_tb(exc.__traceback__)])
-            latest = (await self.graph.aget_state(config)).values or state
+            raw_latest = (await self.graph.aget_state(config)).values or {}
+            latest = {
+                **state,
+                **turn,
+                **{k: v for k, v in raw_latest.items()
+                   if v not in ("", None, [], {}) or k in ("handoff_brief", "handoff_ticket_id", "handoff_turn_id")},
+            }
+            if not raw_latest.get("handoff_status"):
+                latest["handoff_status"] = state.get("handoff_status", "none")
+                latest["handoff_brief"] = state.get("handoff_brief")
+                latest["handoff_ticket_id"] = state.get("handoff_ticket_id")
+                latest["handoff_turn_id"] = state.get("handoff_turn_id")
+            latest["owner"] = raw_latest.get("owner") or state["owner"]
+            latest["version"] = (raw_latest["version"]
+                                 if raw_latest.get("version", 0) > turn["version"]
+                                 else turn["version"])
+            latest["session_id"] = request.session_id
+            latest["turn_id"] = request.turn_id
+            latest["channel"] = request.channel
+            latest["call_date"] = request.call_date
             live_owner, live_epoch = self._owner_updates.get(
                 request.session_id, (latest.get("owner", state["owner"]), 0))
             effective_owner, branch_valid = owner_decision(
@@ -563,12 +589,13 @@ class AgentRuntime:
                     },
                 )
                 merged_messages = add_messages(state["messages"], [*turn["messages"], ai_msg])
+                stop_reason = "deadline" if isinstance(exc, TimeoutError) else "final"
                 recovered_state = {
                     **latest,
                     "messages": Overwrite(merged_messages),
                     "tool_calls": context.executed_calls,
                     "final_response": internal_reply,
-                    "orchestration": {**initial_orchestration(), "stop_reason": "recovered"},
+                    "orchestration": {**initial_orchestration(), "stop_reason": stop_reason},
                 }
                 await self.graph.aupdate_state(config, recovered_state, as_node="orchestrator")
                 if emit is not None:
@@ -582,7 +609,7 @@ class AgentRuntime:
                     session_id=request.session_id, turn_id=request.turn_id,
                     status="completed", reply=recovered,
                     identity_status=latest.get("identity", state["identity"])["status"],
-                    stop_reason="recovered",
+                    stop_reason=stop_reason,
                     tool_calls=context.executed_calls, error=None,
                 )
             else:

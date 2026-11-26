@@ -14,7 +14,7 @@ from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
 
-_LIBS = ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc")
+_LIBS = ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc", "cufft", "nvjitlink")
 _prepared: bool | None = None
 
 

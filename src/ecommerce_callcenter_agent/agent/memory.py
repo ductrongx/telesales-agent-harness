@@ -307,26 +307,43 @@ def commerce_ref_candidates(state: dict, source: TurnSource) -> list[MemoryCandi
         if name == "order_create" and data.get("order_id"):
             lines = args.get("lines") if isinstance(args.get("lines"), list) else [args]
             first = lines[0] if lines and isinstance(lines[0], dict) else {}
-            key = ("order", str(data["order_id"]))
-            payload = {"ref_kind": "order", "external_id": key[1],
-                       "status": str(data.get("status") or "created"),
-                       "variant_sku": first.get("sku") or None}
+            entries = [(("order", str(data["order_id"])),
+                        {"ref_kind": "order", "external_id": str(data["order_id"]),
+                         "status": str(data.get("status") or "created"),
+                         "variant_sku": first.get("sku") or None})]
+        elif name in ("order_status", "order_update") and data.get("order_id"):
+            oid = str(data["order_id"])
+            entries = [(("order", oid),
+                        {"ref_kind": "order", "external_id": oid,
+                         "status": str(data.get("status") or "known"),
+                         "variant_sku": data.get("variant_sku") or data.get("sku") or None})]
+        elif name == "crm_get_customer" and isinstance(data.get("orders"), list):
+            entries = []
+            for row in data["orders"][:5]:
+                if isinstance(row, dict) and row.get("order_id"):
+                    oid = str(row["order_id"])
+                    entries.append((("order", oid),
+                                    {"ref_kind": "order", "external_id": oid,
+                                     "status": str(row.get("status") or "known"),
+                                     "variant_sku": row.get("variant_sku") or row.get("sku") or None}))
         elif name == "schedule_callback" and data.get("callback_at"):
-            key = ("callback", f"callback-{data['callback_at']}")
-            payload = {"ref_kind": "callback", "external_id": key[1], "status": "scheduled"}
+            entries = [(("callback", f"callback-{data['callback_at']}"),
+                        {"ref_kind": "callback", "external_id": f"callback-{data['callback_at']}",
+                         "status": "scheduled"})]
         else:
             continue
-        if key in found:
-            continue
-        found[key] = MemoryCandidate(
-            candidate_id=f"ref-{state['turn_id']}-{key[0]}-{key[1]}",
-            target="commerce_ref",
-            proposed_confirmation=ConfirmationStatus.STATED,
-            provenance=source.tool_result(tool_call_ref=str(call_ref or state["turn_id"]),
-                                          outcome=ToolOutcome.COMMITTED),
-            times=source.times(),
-            actor_kind="tool",
-            payload=payload)
+        for key, payload in entries:
+            if key in found:
+                continue
+            found[key] = MemoryCandidate(
+                candidate_id=f"ref-{state['turn_id']}-{key[0]}-{key[1]}",
+                target="commerce_ref",
+                proposed_confirmation=ConfirmationStatus.STATED,
+                provenance=source.tool_result(tool_call_ref=str(call_ref or state["turn_id"]),
+                                              outcome=ToolOutcome.COMMITTED),
+                times=source.times(),
+                actor_kind="tool",
+                payload=payload)
     return list(found.values())
 
 
@@ -444,6 +461,68 @@ def delivery_area_of(address: str) -> dict | None:
     return area or None
 
 
+_DELIVERY_AREA_CUE = re.compile(
+    r"\b(?:giao|gửi|gui|ship|vận chuyển|van chuyen)"
+    r"(?:\s+(?:hàng|hang|máy|may|đơn|don|giúp\s+\w+|giup\s+\w+|cho\s+\w+))?"
+    r"\s+(?:về|ve|tới|toi|đến|den|qua|ra|vào|vao|ở|o|tại|tai)\s+",
+    re.IGNORECASE,
+)
+
+
+def _area_from_cue(text: str) -> dict[str, str] | None:
+    """Extract province or district named directly after a delivery verb without a street/comma.
+
+    Uses the repo's Vietnamese place list (``perception/accents.py``) and province aliases
+    so spoken phrases like "giao tới Bình Thạnh" or "ship về Đà Nẵng" become a clean
+    ``logistics.delivery_area`` fact without ever storing street addresses.
+    """
+    from ecommerce_callcenter_agent.perception.accents import _places, fold
+
+    places = _places()
+    for cue in reversed(list(_DELIVERY_AREA_CUE.finditer(text))):
+        tail = re.split(r"[.?!](?=\s|$)|[,;\n]", text[cue.end():cue.end() + 80])[0].strip()
+        if not tail:
+            continue
+        # Explicit numbered district: "Quận 1", "Quận 7", "Q.3"
+        m_num = re.match(r"^(?:quận|q\.?)\s*(\d{1,2})\b", tail, re.IGNORECASE)
+        if m_num:
+            return {"district": f"Quận {m_num[1]}"}
+        # Strip optional admin prefix to match canonical place names.
+        prefix_kind = None
+        rest = tail
+        if _PROVINCE_PREFIX.match(rest):
+            prefix_kind = "province"
+            rest = _PROVINCE_PREFIX.sub("", rest).strip()
+        elif _DISTRICT_PREFIX.match(rest):
+            prefix_kind = "district"
+            rest = _DISTRICT_PREFIX.sub("", rest).strip()
+        words = re.findall(r"[^\W\d_]+", rest)
+        if not words:
+            continue
+        # Try longest leading place match (4..1 syllables).
+        for length in (4, 3, 2, 1):
+            if len(words) < length:
+                continue
+            chunk = words[:length]
+            joined = " ".join(chunk).lower().replace(".", "").strip()
+            if joined in _PROVINCE_ALIASES:
+                return {"province": _PROVINCE_ALIASES[joined]}
+            key = tuple(fold(w) for w in chunk)
+            matched = places.get(key)
+            if matched and (length >= 2 or prefix_kind is not None):
+                canonical_place = " ".join(w[:1].upper() + w[1:] for w in matched)
+                alias = _PROVINCE_ALIASES.get(canonical_place.lower())
+                if alias:
+                    return {"province": alias}
+                if prefix_kind == "province" or canonical_place in {
+                    "Hà Nội", "Đà Nẵng", "Hải Phòng", "Cần Thơ", "Huế", "Hồ Chí Minh",
+                    "Bình Dương", "Đồng Nai", "Khánh Hòa", "Lâm Đồng", "Quảng Ninh",
+                }:
+                    return {"province": canonical_place}
+                return {"district": canonical_place}
+    return None
+
+
 def delivery_area_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
     """The delivery area the customer stated this turn, so the next call need not ask."""
     from ecommerce_callcenter_agent.agent.checkout import stated_delivery_address
@@ -456,6 +535,8 @@ def delivery_area_candidates(state: dict, source: TurnSource) -> list[MemoryCand
 
     address = stated_delivery_address({"messages": [HumanMessage(content=text)]})
     area = delivery_area_of(address) if address else None
+    if not area:
+        area = _area_from_cue(text)
     if not area:
         return []
     return [MemoryCandidate(
@@ -828,6 +909,24 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
         return None
     customer_ref, recall = resolved
     view = recall.profile_view(customer_ref)
+    quotes_history = [{
+        "sku": quote.variant_sku or quote.sku,
+        "base_sku": quote.sku,
+        "variant_sku": quote.variant_sku,
+        "price_quoted_vnd": quote.price_quoted_vnd,
+        "promo_code": quote.promo_code,
+        "promo_still_active": None,
+        "quoted_on": quote.quoted_on.isoformat(),
+        "is_current_price": False,
+    } for quote in services.store.load_quotes(customer_ref)]
+    stale_warnings = list(view.stale_warnings)
+    if quotes_history:
+        from ecommerce_callcenter_agent.memory.freshness import check_products_freshness
+        call_date = str(state.get("call_date") or recall._clock.call_date.isoformat())
+        fresh_warnings = check_products_freshness(quotes_history, call_date=call_date)
+        for warning in fresh_warnings:
+            if warning not in stale_warnings:
+                stale_warnings.append(warning)
     return {
         "profile": {
             "data": {
@@ -840,18 +939,11 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
             "customer_ref": customer_ref,
             "version": len(view.facts),
             "must_not_ask": list(view.must_not_ask),
-            "stale_warnings": list(view.stale_warnings),
+            "stale_warnings": stale_warnings,
             "open_questions": list(view.open_questions),
         },
         "commerce": {
-            "quotes_history": [{
-                "sku": quote.sku,
-                "variant_sku": quote.variant_sku,
-                "price_quoted_vnd": quote.price_quoted_vnd,
-                "promo_code": quote.promo_code,
-                "quoted_on": quote.quoted_on.isoformat(),
-                "is_current_price": False,
-            } for quote in services.store.load_quotes(customer_ref)],
+            "quotes_history": quotes_history,
             "orders": [{
                 "order_id": ref.external_id,
                 "variant_sku": ref.variant_sku or "",

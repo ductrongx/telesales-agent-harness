@@ -41,8 +41,11 @@ model_list:
 
   - model_name: summary
     litellm_params:
-      model: openai/gpt-4.1-mini
-      api_key: OPENAI_API_KEY
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
+      api_key: DEEPSEEK_API_KEY
+      temperature: 0.2
+      top_p: 0.9
       max_tokens: 2048
       timeout: 30
 
@@ -58,10 +61,11 @@ model_list:
 
   - model_name: reasoning
     litellm_params:
-      model: openai/responses/gpt-6.1-sol
-      api_key: OPENAI_API_KEY
-      reasoning_effort: low
-      allowed_openai_params: [reasoning_effort]
+      model: deepseek/deepseek-flash
+      extra_body: {thinking: {type: disabled}}
+      api_key: DEEPSEEK_API_KEY
+      temperature: 0.2
+      top_p: 0.9
       max_tokens: 2048
       timeout: 30
 
@@ -129,8 +133,8 @@ model_list:
 
 router_settings:
   fallbacks:
-    # Active: Gemini.
-    - fast: [fast-fallback-openai, fast-fallback-gemini]
+    # Active: Gemini (no OpenAI fallback so DeepSeek-only setups never hit OpenAI).
+    - fast: [fast-fallback-gemini]
     - summary: [summary-fallback-gemini]
     - reasoning: [reasoning-fallback-gemini]
     - handover: [handover-retry]

@@ -50,6 +50,17 @@ class PolicyChunk:
     metadata: dict = field(default_factory=dict)
 
 
+_HOST_ONLY_METADATA = frozenset({
+    "access_control", "restricted_fields", "audit_terms", "source_classification",
+    "source_sha256", "btc_chunk_id", "source_heading",
+})
+
+
+def model_visible_metadata(metadata: dict) -> dict:
+    """Return safe policy metadata for model evidence, excluding governance/audit fields."""
+    return {key: value for key, value in metadata.items() if key not in _HOST_ONLY_METADATA}
+
+
 @dataclass(frozen=True)
 class SearchHit:
     chunk: PolicyChunk

@@ -92,7 +92,7 @@ def _utf8_text_files():
 
 
 class ZeroTTSProvider:
-    """One model for every call; each sentence is synthesized on its own worker thread."""
+    """One model for every call; synthesis concurrency is bounded by ``config.max_concurrent``."""
 
     def __init__(self, config: TtsConfig, *, model: Any = None, providers: Iterable[str] | None = None):
         self.config = config
@@ -100,6 +100,7 @@ class ZeroTTSProvider:
         self._providers = list(providers) if providers else ["CPUExecutionProvider"]
         self._voices: dict[str, Any] = {}
         self.sample_rate = 48000
+        self._sem = threading.Semaphore(max(1, int(getattr(config, "max_concurrent", 1))))
 
     async def load(self) -> None:
         if self._model is None:
@@ -137,7 +138,14 @@ class ZeroTTSProvider:
         stop = threading.Event()
 
         def work() -> None:
+            acquired = False
             try:
+                while not stop.is_set():
+                    if self._sem.acquire(timeout=0.05):
+                        acquired = True
+                        break
+                if not acquired or stop.is_set():
+                    return
                 sent = 0
                 for samples in self._model.synthesize_stream(
                         text, voice=voice, first_chunk_frames=self.config.first_chunk_frames,
@@ -152,6 +160,8 @@ class ZeroTTSProvider:
             except Exception as exc:  # noqa: BLE001 - raised to the consumer below
                 loop.call_soon_threadsafe(out.put_nowait, exc)
             finally:
+                if acquired:
+                    self._sem.release()
                 loop.call_soon_threadsafe(out.put_nowait, _DONE)
 
         thread = threading.Thread(target=work, name="tts-worker", daemon=True)

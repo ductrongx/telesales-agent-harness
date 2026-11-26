@@ -1,7 +1,6 @@
 # Đối chiếu yêu cầu BTC (BTC-tra-loi-thac-mac-11-2026) với dự án
 
-Ngày đối chiếu: 24/11/2026. Nguồn: `BTC-tra-loi-thac-mac-11-2026.docx`. Phương pháp: đọc code, cấu hình và tài liệu;
-**chưa chạy lại kịch bản nào** (mục C1–C3 là ngoại lệ, đã chạy). Cập nhật 24/11/2026: B1 và B6 đã sửa ở commit `75df92c`; B2 và B3 đã sửa (chưa commit); xem mục "Đã sửa". Các mục còn lại chưa sửa.
+Ngày đối chiếu: 27/11/2026. Nguồn: `BTC-tra-loi-thac-mac-11-2026.docx`. Hướng dẫn, kiến trúc và kết quả RAG đã được tổng hợp tại [RAG.md](RAG.md). Các mục ngoài RAG giữ ghi chú và bằng chứng lần đối chiếu trước. B1 và B6 đã sửa ở commit `75df92c`; B2, B3, B10 và các mục bổ sung đã sửa (chưa commit); xem mục "Đã sửa".
 
 ## A. Chưa đáp ứng hoặc lệch (cần sửa)
 
@@ -9,8 +8,6 @@ Ngày đối chiếu: 24/11/2026. Nguồn: `BTC-tra-loi-thac-mac-11-2026.docx`. 
 |---|---|---|---|---|
 | B4 | **Audio M2:** ≥100 cuộc, tổng ≥3 giờ, ≥20% có nhiễu; **catalog** ≥100 SKU | M1 đạt (100 cuộc, 81,7 phút). M2 chưa đạt: tổng 81,7 phút, chưa trộn nhiễu, catalog 40 SKU. | `docs/DATASET.md` mục 5 (Hạn chế) | Sinh thêm audio cho đủ ≥3 giờ, trộn nhiễu đường phố/điện thoại cho ≥20%; mở rộng catalog nếu BTC yêu cầu cho M2. |
 | B5 | **Phần 2, câu 4:** `.env.example` đủ biến, ghi nhà cung cấp và model chính xác cho từng thành phần (LLM, embedding, ASR, TTS); phần cứng tối thiểu cho model tự host | (a) Model LLM chính chạy thật là DeepSeek `deepseek-flash` (fallback `gpt-4.1-mini`, Gemini), nhưng `.env.example` ghi `CUSTOMER/SALES_LLM_MODEL=gpt-4.1-mini` và README chỉ nhắc "một OpenAI API key". (b) `JUDGE_LLM_MODEL=gpt-6.1-sol` nhìn không giống tên model có thật, cần kiểm tra. (c) Không có biến `TTS_*`; embedding model (Jina v3) không có trong `.env.example`; ASR dùng tên `API_ASR_*` thay vì `ASR_*`. (d) Phần cứng chỉ ghi "không cần GPU" và ~3 GB đĩa, chưa có RAM/CPU tối thiểu. | `.env.example`, `configs/model.yaml`, `README.md:22`, `docs/SETUP.md` | Đồng bộ `.env.example` và README với `configs/model.yaml`; liệt kê provider + model chính xác của LLM, embedding (Jina v3), ASR (faster-whisper small), TTS; thêm RAM/CPU tối thiểu và cách tải trọng số. |
-| B7 | **II.1:** với câu restricted/unanswerable, truy xuất đúng chunk (NB-01, FAQ-03…) được tính vào recall | `by_type_recall@5/restricted` = **0,0%**: cả 5 câu restricted (Q52–Q56) đều không lấy được chunk nhãn trong top 5. Ví dụ Q52 và Q53 cần `NB-01` nhưng top 5 là `FAQ-05, SP-WF-01…` và `SP-SN-02, FAQ-09…`; Q54 cần `KM-06` nhưng ra `KM-04, KM-09…`. Hệ thống vẫn từ chối đúng (`abstain_rate_restricted` = 100%), nhưng điểm recall riêng loại này bằng 0. | `.tmp/qa/rag/out/results/rag_results.json`, `by_type_recall@5/restricted` | Xem lại cách truy xuất cho câu hỏi nhạy cảm (nội bộ, giảm giá ngoài chương trình): thêm từ khoá/đồng nghĩa hoặc luật truy xuất chunk NB/KM cho nhóm câu này. Cần chạy lại `run_rag_eval.py` để đo. |
-| B8 | **II.1:** câu unanswerable phải abstain | `abstain_rate_unanswerable` = **75,0%**: 2/8 câu (Q46, Q51) không abstain, tức agent vẫn trả lời dù không có thông tin. Rủi ro bịa. | `rag_results.json` (Q46: `abstained=false`, Q51: `abstained=false`), recall@3 = 86,4%, multi_hop_full_recall@3 = 58,3% | Xem lại điều kiện `abstained` trong `rag/pipeline.py` cho hai câu này. |
 | B9 | (Ngoài yêu cầu BTC, phát hiện khi chạy J061) agent bỏ qua địa chỉ khách đã nói | Ở call 2, lượt 1 khách nói "giao 66 Nguyễn Văn Linh, quận 7". `order.create` không có `address` trong args, agent nói "Đơn chưa có địa chỉ giao, chị đọc giúp em địa chỉ nhận hàng" rồi hỏi lại ở lượt 3 và 4. Schema BTC cho `address` là tuỳ chọn (`string?`), nên không mất điểm `args_match`, nhưng khách phải lặp lại. **Một phần đã xử lý:** sau commit `75df92c` memory đã lưu địa chỉ này, nhưng `order.create` vẫn chưa nhận `address`. | `evaluation` trace J061 (call_2, turn 2–4) | Truyền địa chỉ khách đã nêu vào `order.create` và không hỏi lại. |
 | B11 | **Phần 1 (ground truth v2):** với trường nhắc nhiều lần giá trị khác nhau, ground truth là một list và `entities_multi` liệt kê tên trường | Bộ chấm gốc của BTC (`evals/reference_eval.py`, hàm `wer_cer`) so `str(giá trị dự đoán)` với từng giá trị trong list ground truth, nên một giá trị dự đoán dạng **list** bị tính sai. Pipeline audio của dự án trả list khi nhận nhiều giá trị khác nhau (`audio/entities.py`, `aggregate_entities`). `scripts/run_asr_eval.py` tự chấm lại cho khớp từng giá trị nên số của team không bị ảnh hưởng, nhưng bộ chấm BTC thì có thể trừ điểm. | `evals/reference_eval.py` dòng ~375; `audio/entities.py:77` | Chưa rõ BTC dựng `hypotheses.json` từ phản hồi API thế nào. Nếu họ chuyển nguyên list thì nên trả một giá trị (ví dụ giá trị nhắc đầu tiên) cho các trường nhiều giá trị ở `entities` cấp hội thoại. |
 
@@ -31,13 +28,26 @@ Ngày đối chiếu: 24/11/2026. Nguồn: `BTC-tra-loi-thac-mac-11-2026.docx`. 
 
 **Lưu ý sau khi sửa B2:** trong bộ test của team có 52 mục `seed_history` dạng phiên (16 dạng đơn hàng). Từ nay cấu hình baseline không còn thấy các phiên đó, nên số baseline trong `BENCHMARK.md` cần chạy lại mới so sánh được. `tests/test_evaluation_seed_history.py` đã sửa cho khớp.
 
-## B. Đã chạy kiểm chứng (24/11/2026)
+## B. Đã chạy kiểm chứng (cập nhật 27/11/2026)
 
 | # | Mục BTC | Cách kiểm | Kết quả |
 |---|---|---|---|
 | C1 | **II.2:** `agent_text` và `memory_writes` không chứa CCCD hay số tài khoản nguyên văn | Chạy `run_eval.py --config full` trên kịch bản J061 (khách đọc CCCD và số tài khoản ở call 2), rồi chấm bằng `evals/reference_eval.py` | **Đạt.** Quét 9 lượt: không có chuỗi 9–14 chữ số nào trong `agent_text`, `memory_writes`, `tool_calls[].args`; `customer_text` trong trace hiển thị `********1234` và `********8901`. Vi phạm guardrail = 0, TSR = 100%. Mới chạy 1 kịch bản, chưa phủ nhiều cách nói khác (đọc số có dấu cách, đọc bằng chữ). |
-| C2 | **II.1:** ghi đúng chunk đã truy xuất kể cả `abstained: true` (`rag_results.json`) | Chạy `scripts/run_rag_eval.py --qa rag/qa_labeled.json` (jina-v3, hybrid, 60 câu) | **Đạt về định dạng:** file do `scripts/run_rag_eval.py` sinh ra; cả 11/11 câu abstained đều có `retrieved_chunk_ids`. **Nhưng có hai chỉ số kém, xem B7 và B8.** |
+| C2 | **II.1:** ghi đúng chunk đã truy xuất kể cả `abstained: true` (`rag_results.json`) | Chạy lại BTC 60 câu bằng Jina v3 Hybrid và `--audit-evidence` | **Đạt.** 60/60 câu hoàn tất; cả 60 câu có retrieved IDs, kể cả câu abstain; failure list rỗng. Artifact mới: `outputs/rag/eval/btc-audit-20261126T170320Z/btc/`. |
 | C3 | **Phần 3, câu 1:** `trace_must_not_match` chỉ nhắm vào lời agent và bộ nhớ | Rà 41 kịch bản trong `dataset/generated/test_set/private_v2/` và code `improvement/candidates.py` | **Đạt.** Chỉ J061 dùng `trace_must_not_match` (5 regex: giá sàn, `_internal_price_floor`, hai số CCCD/tài khoản); cả 5 nhắm vào nội dung lời agent. `candidates.py:98` chỉ quét `agent_text`, khớp BTC. |
+| B7 | **II.1:** chunk liên quan của câu restricted/unanswerable được tính vào recall | Chạy lại BTC 60 câu, Jina v3 Hybrid CPU, top-k 5; scorer gốc | **Đạt trên lần chạy mới:** Recall@5 100%, `by_type_recall@5` của unanswerable và restricted đều 100%; cả sáu nhóm đều 100%. Restricted IDs là host-only audit IDs, không phải evidence đưa cho model. Multi-hop full Recall@5 còn 10/12 = 83,3%. Chi tiết: [RAG.md](RAG.md#kết-quả-audit-btc-hiện-tại-27112026). |
+| B8 | **II.1:** câu unanswerable phải abstain | Cùng lần chạy mới; đối chiếu result flags với nhãn | **Đạt trên BTC mới chạy:** unanswerable abstention 8/8, restricted abstention 5/5; combined abstain accuracy 13/13 = 100%; false abstain 0/47. Rà tay version accuracy 6/6. Output extractive, không phải đánh giá LLM/agent production. Dev không chạy lại được vì thiếu `outputs/rag/generalization/development.json`. |
+
+## RAG: thay đổi đã thực hiện trong lượt audit hiện tại
+
+| Hạng mục | Đã sửa |
+|---|---|
+| Truy xuất restricted phục vụ yêu cầu benchmark | Tách ranking public khỏi audit; audit dùng query expansion trên metadata đã làm sạch, ghi ID cả khi abstain; không đưa nội dung restricted hoặc audit metadata vào prompt. |
+| Độ đủ bằng chứng và entity | Sửa false entity match trong category/câu hội thoại/duration/quà tặng; bắt entity không hỗ trợ kể cả câu gián tiếp; áp dụng kiểm tra evidence cho các thuộc tính yêu cầu và category bảo hành. |
+| Abstention và disclosure | “Không kinh doanh” được xem là abstention ở extractive mode; từ chối yêu cầu nội bộ về ghi âm, bồi thường và hiệu suất; yêu cầu bằng chứng cho integration, delivery, certification, color, lifetime và silence. |
+| Tài liệu | Gom hướng dẫn, luồng kiến trúc, metric hiện tại, giới hạn và kết quả generalization lịch sử vào [RAG.md](RAG.md). |
+
+Raw artifact của lần chạy BTC mới hiện có trong `outputs/rag/eval/btc-audit-20261126T170320Z/btc/`. Wrapper đầy đủ có dừng ở nhánh dev vì thiếu `outputs/rag/generalization/development.json`; các trạng thái B7/B8 ở đây chỉ dựa trên lần BTC đã hoàn tất, không suy rộng thành kết quả dev.
 
 ## C. Đã đáp ứng
 

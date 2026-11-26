@@ -8,8 +8,10 @@
 * TTS: zeroweight-ai/ZeroTTS, with the built-in voices the config names (``kimoanh``, ``quangminh``).
 * Silero VAD, Smart Turn v3 and RNNoise come with the Python packages (``uv sync --extra tts --extra voice``).
 
-Everything runs on the CPU; no GPU or CUDA is needed. The server never downloads models (same rule as diarization):
-without them the audio endpoints answer 503 and calls by typing still work.
+Everything runs out of the box on CPU; when the CUDA build of ``sherpa-onnx`` + ``nvidia-*`` runtime wheels are
+installed on an NVIDIA GPU machine, STT automatically runs on ``cuda`` (`provider: auto` in `configs/voice.yaml`).
+The server never downloads models (same rule as diarization): without them the audio endpoints answer 503 and calls by
+typing still work.
 """
 from __future__ import annotations
 
@@ -72,12 +74,13 @@ def check_stt(config) -> bool:
         print(f"[FAIL] STT model missing at {config.stt.model_dir}; run without --check")
         return False
     try:
-        recognizer = _load_zipformer(config.stt)
+        loaded = _load_zipformer(config.stt)
+        recognizer, active_provider = loaded if isinstance(loaded, tuple) else (loaded, "cpu")
         stream = recognizer.create_stream()
         stream.accept_waveform(16000, np.zeros(16000, dtype=np.float32))
         started = time.perf_counter()
         recognizer.decode_stream(stream)
-        print(f"[OK]   STT cpu: 1 s decode in {(time.perf_counter() - started) * 1000:.0f} ms")
+        print(f"[OK]   STT {active_provider}: 1 s decode in {(time.perf_counter() - started) * 1000:.0f} ms")
         return True
     except Exception as exc:  # noqa: BLE001
         print(f"[FAIL] STT: {exc}")

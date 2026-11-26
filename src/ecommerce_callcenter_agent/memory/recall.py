@@ -112,22 +112,39 @@ class RecallEngine:
         return "usable" if fact.is_fresh_at(self._clock.call_date) else "stale"
 
     def quoted_facts(self, customer_ref: str) -> tuple[RecalledFact, ...]:
-        """What commerce told this customer before, in the shape the manifest uses."""
+        """What commerce told or recorded for this customer before, in the shape the manifest uses."""
         facts: list[RecalledFact] = []
+        seen: set[tuple[str, object]] = set()
+
+        def emit(fact_id: str, key: str, canonical: str, value: object, source_ref: str) -> None:
+            if value in (None, ""):
+                return
+            sig = (key, value)
+            if sig in seen:
+                return
+            seen.add(sig)
+            facts.append(RecalledFact(
+                fact_id=fact_id,
+                canonical_key=canonical, btc_export_key=key, value=value,
+                status="usable", source_ref=source_ref,
+                valid_until=None,
+                confirmation_status=ConfirmationStatus.STATED))
+
         for quote in self._store.load_quotes(customer_ref):
             for key, canonical, value in (
+                ("product_advised", "need.product_advised", quote.sku),
                 ("price_quoted_vnd", "quote.price_quoted_vnd", quote.price_quoted_vnd),
                 ("promo_code", "quote.promo_code", quote.promo_code),
                 ("variant_sku", "commerce.variant_sku", quote.variant_sku),
             ):
-                if value in (None, ""):
-                    continue
-                facts.append(RecalledFact(
-                    fact_id=f"{quote.quote_id}:{key}",
-                    canonical_key=canonical, btc_export_key=key, value=value,
-                    status="usable", source_ref=quote.episode_id,
-                    valid_until=None,
-                    confirmation_status=ConfirmationStatus.STATED))
+                emit(f"{quote.quote_id}:{key}", key, canonical, value, quote.episode_id)
+        for ref in self._store.load_commerce_refs(customer_ref):
+            if ref.ref_kind == "order":
+                emit(f"{ref.ref_id}:order_id", "order_id", "commerce.order_id",
+                     ref.external_id, ref.source_episode_id)
+                if ref.variant_sku:
+                    emit(f"{ref.ref_id}:variant_sku", "variant_sku", "commerce.variant_sku",
+                         ref.variant_sku, ref.source_episode_id)
         return tuple(facts)
 
     def recent_episodes(self, customer_ref: str,
@@ -177,8 +194,10 @@ class RecallEngine:
                    started_at_ns: int | None = None,
                    suggested_opening: str | None = None,
                    suggested_next_action: str | None = None,
-                   precomputed_parts: tuple[str, ...] = ()) -> dict:
-        """Build the call brief, with its latency measured rather than reported."""
+                   precomputed_parts: tuple[str, ...] | None = None,
+                   check_freshness: bool = True,
+                   freshness_checker=None) -> dict:
+        """Build the call brief, with live freshness checks included in ``latency_ms``."""
         started = started_at_ns if started_at_ns is not None else time.perf_counter_ns()
         view = self.profile_view(customer_ref)
         episodes = self._episodes.recent_episodes(customer_ref, limit=BRIEF_EPISODE_LIMIT)
@@ -186,6 +205,29 @@ class RecallEngine:
         quotes = self._store.load_quotes(customer_ref)
         refs = self._store.load_commerce_refs(customer_ref)
         sessions = self._store.count_prior_sessions(customer_ref)
+        products_advised = [_quote_entry(quote) for quote in quotes]
+        stale_warnings = list(view.stale_warnings)
+        if check_freshness and products_advised:
+            if freshness_checker is None:
+                from ecommerce_callcenter_agent.memory.freshness import check_products_freshness
+                freshness_checker = check_products_freshness
+            fresh_warnings = freshness_checker(
+                products_advised,
+                call_date=self._clock.call_date.isoformat(),
+                customer_phone=customer_phone,
+            )
+            for warning in fresh_warnings:
+                if warning not in stale_warnings:
+                    stale_warnings.append(warning)
+        if precomputed_parts is None:
+            parts: list[str] = []
+            if episodes:
+                parts.append("episodic_summary")
+            if view.facts:
+                parts.append("profile_facts")
+            resolved_precomputed = parts
+        else:
+            resolved_precomputed = list(precomputed_parts)
         brief = {
             "customer_phone": customer_phone,
             "customer_name": customer_name,
@@ -199,19 +241,19 @@ class RecallEngine:
                 "confirmation": str(fact.confirmation_status),
                 "source_kind": fact.source_kind,
             } for fact in view.facts},
-            "products_advised": [_quote_entry(quote) for quote in quotes],
+            "products_advised": products_advised,
             "orders": [{"order_id": ref.external_id, "variant_sku": ref.variant_sku or "",
                         "status": ref.lifecycle_state or str(ref.result_state)}
                        for ref in refs if ref.ref_kind == "order"],
             "open_blockers": _blockers(journeys),
             "open_questions": list(view.open_questions),
             "must_not_ask": list(view.must_not_ask),
-            "stale_warnings": list(view.stale_warnings),
+            "stale_warnings": stale_warnings,
             # The earlier calls this brief draws on; a transfer carries them as provenance.
             "history_refs": [episode.business_session_ref for episode in episodes],
             "suggested_opening": suggested_opening or self._opening(view, episodes),
             "generated_at": _timestamp(self._clock),
-            "precomputed_parts": list(precomputed_parts),
+            "precomputed_parts": resolved_precomputed,
         }
         if suggested_next_action or journeys:
             brief["suggested_next_action"] = (

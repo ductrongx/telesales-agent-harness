@@ -293,6 +293,35 @@ def _assemble(state: AgentState) -> dict:
     }
     if next_action:
         brief["suggested_next_action"] = next_action
+    if brief["is_returning"]:
+        anchor: dict[str, object] = {}
+        if brief["orders"] and isinstance(brief["orders"][0], Mapping) and brief["orders"][0].get("order_id"):
+            anchor["order_id"] = brief["orders"][0]["order_id"]
+        if brief["current_interest"]:
+            anchor["product"] = brief["current_interest"][0]
+        elif brief["products_advised"] and isinstance(brief["products_advised"][0], Mapping):
+            sku = brief["products_advised"][0].get("sku")
+            if sku:
+                anchor["product"] = sku
+        concerns: list[str] = []
+        for journey in (commerce.get("journeys") or [])[:MAX_BLOCKERS]:
+            if isinstance(journey, Mapping):
+                raw_b = journey.get("blocker")
+                label = (raw_b.get("label") or raw_b.get("key")) if isinstance(raw_b, Mapping) else raw_b
+                if isinstance(label, str) and label.strip() and label.strip() not in concerns:
+                    concerns.append(label.strip())
+                    break
+        for key in ("blocker", "objection"):
+            raw = facts.get(key)
+            val = raw.get("value") if isinstance(raw, Mapping) else raw
+            if isinstance(val, Mapping):
+                val = val.get("label") or val.get("key")
+            if isinstance(val, str) and val.strip() and val.strip() not in concerns:
+                concerns.append(val.strip())
+        if concerns:
+            anchor["concern"] = concerns[:2]
+        if anchor:
+            brief["continuity_anchor"] = anchor
     return brief
 
 

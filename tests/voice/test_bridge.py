@@ -323,6 +323,20 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         contents = [e["text"] for e in self.published("agent.sentence")]
         self.assertEqual(contents, ["Dạ em chào chị.", "Chị cần gì ạ?"])
 
+    async def test_call_brief_publishes_on_brief_ready_without_waiting_for_llm_greeting(self):
+        await self.make([
+            (0.01, {"type": "brief_ready"}),
+            say("Dạ em chào chị Hoa ạ.", delay=0.6),
+        ])
+
+        async def load_brief(_call):
+            return {"identity": {"status": "resolved", "customer_ref": "C001"}}
+
+        await self.bridge.open(self.call, brief=load_brief)
+        ready = self.published("brief.ready")[0]
+        self.assertLess(ready["latency_ms"], 250, ready)
+        self.assertEqual(ready["brief"]["identity"]["customer_ref"], "C001")
+
 
 class AddressTests(unittest.TestCase):
     def test_learns_the_title_and_name(self):

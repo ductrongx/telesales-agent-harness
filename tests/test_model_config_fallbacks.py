@@ -1,4 +1,4 @@
-"""configs/model.yaml: DeepSeek is the main model (`fast`); OpenAI then Gemini are its fallbacks."""
+"""configs/model.yaml: DeepSeek is the main model (`fast`, `summary`, `reasoning`); Gemini is the fallback."""
 import os
 import unittest
 from unittest.mock import patch
@@ -27,7 +27,7 @@ def routes(env):
 class FallbackProviderTests(unittest.TestCase):
     def test_gemini_is_the_routed_fallback_for_every_alias(self):
         names, fallbacks = routes(KEYS)
-        self.assertEqual(fallbacks, [{"fast": ["fast-fallback-openai", "fast-fallback-gemini"]},
+        self.assertEqual(fallbacks, [{"fast": ["fast-fallback-gemini"]},
                                      {"summary": ["summary-fallback-gemini"]},
                                      {"reasoning": ["reasoning-fallback-gemini"]},
                                      # The handover model retries on itself only.
@@ -41,21 +41,21 @@ class FallbackProviderTests(unittest.TestCase):
         targets = {target for route in fallbacks for targets in route.values() for target in targets}
         self.assertFalse(targets & {"fast-fallback-1", "summary-fallback-1", "reasoning-fallback-1"})
 
-    def test_without_a_gemini_key_only_openai_backs_up_fast(self):
+    def test_without_a_gemini_key_openai_is_not_routed_for_deepseek_aliases(self):
         _, fallbacks = routes({"OPENAI_API_KEY": "k-openai", "DEEPSEEK_API_KEY": "k-deepseek"})
-        self.assertEqual(fallbacks, [{"fast": ["fast-fallback-openai"]},
-                                     {"handover": ["handover-retry"]}])
+        self.assertEqual(fallbacks, [{"handover": ["handover-retry"]}])
 
     def test_with_only_the_deepseek_key_the_system_still_starts_without_fallback(self):
         names, fallbacks = routes({"DEEPSEEK_API_KEY": "k-deepseek"})
         self.assertEqual(fallbacks, [])
-        self.assertIn("fast", names)
+        self.assertTrue({"fast", "summary", "reasoning"} <= names)
 
-    def test_fast_is_deepseek_with_thinking_off(self):
+    def test_primary_aliases_are_deepseek_with_thinking_off(self):
         config = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
-        fast = next(m for m in config["model_list"] if m["model_name"] == "fast")
-        self.assertTrue(fast["litellm_params"]["model"].startswith("deepseek/"))
-        self.assertEqual(fast["litellm_params"]["extra_body"], {"thinking": {"type": "disabled"}})
+        for alias in ("fast", "summary", "reasoning"):
+            entry = next(m for m in config["model_list"] if m["model_name"] == alias)
+            self.assertTrue(entry["litellm_params"]["model"].startswith("deepseek/"), alias)
+            self.assertEqual(entry["litellm_params"]["extra_body"], {"thinking": {"type": "disabled"}}, alias)
 
     def test_the_router_builds_with_the_real_config(self):
         with patch.dict(os.environ, KEYS, clear=False):
@@ -91,5 +91,5 @@ class SchemaCompatibilityTests(unittest.TestCase):
 
     def test_an_alias_on_a_schema_capable_provider_is_left_alone(self):
         kwargs = {"response_format": {"type": "json_schema", "json_schema": {"schema": {}}}}
-        self.client()._compatible("summary", [], kwargs)
+        self.client()._compatible("handover", [], kwargs)
         self.assertEqual(kwargs["response_format"]["type"], "json_schema")

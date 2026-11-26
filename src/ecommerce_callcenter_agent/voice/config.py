@@ -15,9 +15,11 @@ DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "voice.yaml"
 class SttConfig:
     source_repo: str
     model_dir: Path
-    #: CPU threads of the recognizer (it runs on the CPU; the GPU stays free).
+    #: Execution provider: "auto" (CUDA if sherpa-onnx CUDA wheel + GPU are available, else CPU), "cpu", or "cuda".
+    provider: str = "auto"
+    #: CPU threads of the recognizer when running on CPU.
     num_threads: int = 2
-    partial_interval_ms: int = 450
+    partial_interval_ms: int = 800
     max_utterance_s: float = 10.0
 
 
@@ -29,9 +31,12 @@ class TtsConfig:
     voices_dir: Path
     voices: dict[str, str]
     num_threads: int = 2
+    #: Max concurrent ZeroTTS synthesis threads. Keeping this at 1 prevents concurrent calls / next-sentence
+    #: prefetch from saturating P-cores and spilling onto E-cores (where RTF degrades 2-4x).
+    max_concurrent: int = 1
     lead_ms: int = 300
     #: Upper bound of the adaptive head start (``lead_ms`` is its floor): what a long sentence may be held back.
-    max_lead_ms: int = 3000
+    max_lead_ms: int = 1000
     #: ZeroTTS chunk schedule in 80 ms frames: the first chunk, then doubling up to the cap. A small cap
     #: delivers audio steadily (little lead needed); a large one saves codec overhead (design Appendix B).
     first_chunk_frames: int = 1
@@ -126,8 +131,13 @@ def _resolve(value: str | Path) -> Path:
 
 
 def load_voice_config(path: str | Path = DEFAULT_CONFIG_PATH) -> VoiceConfig:
+    import os
+
     with Path(path).open(encoding="utf-8") as stream:
         raw = yaml.safe_load(stream) or {}
+    env_provider = os.environ.get("VOICE_STT_PROVIDER", "").strip().lower()
+    if env_provider in ("auto", "cuda", "cpu") and isinstance(raw.get("stt"), dict):
+        raw["stt"] = {**raw["stt"], "provider": env_provider}
     sections = {"stt": SttConfig, "tts": TtsConfig, "turn": TurnConfig, "filler": FillerConfig,
                 "barge_in": BargeInConfig, "backchannel": BackchannelConfig, "audio": AudioConfig, "calls": CallsConfig}
     unknown = set(raw) - set(sections)
