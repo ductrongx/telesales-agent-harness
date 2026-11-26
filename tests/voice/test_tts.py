@@ -126,6 +126,38 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(chunks), 4)
         self.assertEqual([c.offset_ms for c in chunks], [0, 80, 160, 240])
 
+    async def test_max_concurrent_serializes_parallel_syntheses(self):
+        active = 0
+        peak = 0
+        lock = threading.Lock()
+
+        class TrackingFake(FakeZeroTTS):
+            def synthesize_stream(self, text, voice=None, first_chunk_frames=1, max_chunk_frames=16):
+                nonlocal active, peak
+                with lock:
+                    active += 1
+                    peak = max(peak, active)
+                try:
+                    yield from super().synthesize_stream(text, voice=voice,
+                                                         first_chunk_frames=first_chunk_frames,
+                                                         max_chunk_frames=max_chunk_frames)
+                finally:
+                    with lock:
+                        active -= 1
+
+        cfg = TtsConfig(provider="zerotts", repo_id="x", model_dir=Path("m"), voices_dir=Path("v"),
+                        voices={"bot": "bot-voice"}, max_concurrent=1)
+        provider = ZeroTTSProvider(cfg, model=TrackingFake(frames=3, delay=0.02))
+        await provider.load()
+
+        async def collect(text):
+            return [c async for c in provider.speak(text)]
+
+        a, b = await asyncio.gather(collect("Câu một."), collect("Câu hai."))
+        self.assertEqual(len(a), 3)
+        self.assertEqual(len(b), 3)
+        self.assertEqual(peak, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

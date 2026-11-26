@@ -61,6 +61,10 @@ class TurnRow:
     condition: str                      # clean | noisy
     customer_text: str
     clip_ms: int
+    spoken_text: str = ""               # customer_text verbalized via to_spoken() (what TTS actually uttered)
+    asr_raw_text: str = ""              # raw STT output before product-name correction and ITN
+    wer: float | None = None            # turn WER (%) comparing spoken_text vs asr_raw_text
+    cer: float | None = None            # turn CER (%) comparing spoken_text vs asr_raw_text
     client_ttfa_ms: int | None = None   # last sample sent → first loud frame received
     server_ttfa_ms: int | None = None
     server_ttfa_content_ms: int | None = None
@@ -246,17 +250,26 @@ async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarra
             await asyncio.sleep(0.05)
         for number, (samples, condition) in enumerate(clips, 1):
             await customer.quiet_for(0.3 + rng.random() * 0.7)
+            customer_text = script.turns[number - 1]
+            spoken_text = to_spoken(customer_text)
             row = TurnRow(scenario=script.scenario, call=script.call, call_id=call.call_id, turn=number,
-                          region=script.region, condition=condition, customer_text=script.turns[number - 1],
-                          clip_ms=round(len(samples) * 1000 / RATE), concurrent=concurrent)
+                          region=script.region, condition=condition, customer_text=customer_text,
+                          clip_ms=round(len(samples) * 1000 / RATE), spoken_text=spoken_text,
+                          concurrent=concurrent)
             mark = call.bus.history()[-1]["id"] if call.bus.history() else 0
             customer.mic.play(samples)
             while customer.mic.sent_end is None and call.active:
                 await asyncio.sleep(0.01)
             t0 = customer.mic.sent_end or time.monotonic()
             event = await _turn_latency(call, mark, reply_timeout)
-            row.segments = max(1, sum(1 for e in call.bus.history()
-                                      if e["id"] > mark and e["type"] == "transcript.final"))
+            finals = [e for e in call.bus.history()
+                      if e["id"] > mark and e["type"] == "transcript.final" and e.get("speaker") == "customer"]
+            row.segments = max(1, len(finals))
+            row.asr_raw_text = " ".join((e.get("raw") or e.get("text") or "").strip()
+                                        for e in finals if (e.get("raw") or e.get("text") or "").strip())
+            from .report import utterance_error_rates
+
+            row.wer, row.cer = utterance_error_rates(spoken_text, row.asr_raw_text)
             first = customer.first_loud_after(t0)
             if first is not None:
                 row.client_ttfa_ms = round((first - t0) * 1000)
@@ -315,10 +328,12 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
                               voices.get("nam", "bot")) if voices else None
     sem = asyncio.Semaphore(concurrency)
     rows: list[TurnRow] = []
+    done_calls = 0
     path = out / "turns.jsonl"
     path.write_text("", encoding="utf-8")
 
     async def one(script: CallScript) -> None:
+        nonlocal done_calls
         async with sem:
             texts = script.turns[:max_turns] if max_turns else script.turns
             script = CallScript(**{**asdict(script), "turns": texts})
@@ -336,9 +351,17 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
                 made = [TurnRow(script.scenario, script.call, "", 0, script.region, "clean", "", 0,
                                 error=type(error).__name__)]
             rows.extend(made)
+            done_calls += 1
             with path.open("a", encoding="utf-8") as stream:
                 for row in made:
                     stream.write(row.json() + "\n")
+            ttfas = [r.server_ttfa_ms for r in made if r.server_ttfa_ms is not None]
+            errs = [r.error for r in made if r.error]
+            print(
+                f"[{done_calls}/{len(scripts)}] {script.scenario}/{script.call} ({script.region}): "
+                f"turns={len(made)} ttfa_ms={ttfas}" + (f" errors={errs}" if errs else ""),
+                flush=True,
+            )
 
     await asyncio.gather(*(one(s) for s in scripts))
     return rows

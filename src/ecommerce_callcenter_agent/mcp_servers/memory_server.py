@@ -213,8 +213,8 @@ async def memory_read_profile(
         "last session summary and outcome, products advised with the price the customer was "
         "told, open blockers, and the slots that must not be asked about openly. "
         "customer_phone is supplied by the caller and is never read from memory, which stores "
-        "no phone number. promo_still_active is always null: memory knows a code was quoted on "
-        "a date, not whether it is live now. The result is personal data."
+        "no phone number. Promo validity and inventory are refreshed for call_date at brief "
+        "build time and included in latency_ms. The result is personal data."
     ),
     meta={"visibility": "trusted", "business_name": "memory.read_brief"},
     tags={"trusted", "memory"},

@@ -94,7 +94,10 @@ class ConversationCoordinator:
             "handoff_turn_id": handoff["turn_id"] if handoff else None,
             "assigned_staff_id": conversation["assigned_staff_id"],
         }
-        patch = {key: value for key, value in desired.items() if state.get(key) != value}
+        patch = {
+            key: value for key, value in desired.items()
+            if state.get(key, "none" if key == "handoff_status" else None) != value
+        }
         if patch:
             await self.runtime.graph.aupdate_state(
                 {"configurable": {"thread_id": conversation["id"]}},

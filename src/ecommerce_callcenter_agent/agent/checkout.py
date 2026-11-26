@@ -124,6 +124,12 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
                 and resolver.parent_of(entity.get("value")):
             return str(entity["value"])
     cart = state.get("cart") or []
+    # Explicit customer product choice recorded by advice reader supersedes a stale 1-item cart.
+    focus_state = state.get("product_focus") or {}
+    chose = focus_state.get("customer_chose") if isinstance(focus_state, dict) else None
+    if isinstance(chose, str) and resolver.parent_of(chose) and (
+            not cart or (len(cart) == 1 and not resolver.same_product(cart[0].get("sku"), chose))):
+        return chose
     if len(cart) == 1 and resolver.parent_of(cart[0].get("sku")):
         return cart[0]["sku"]
 
@@ -263,10 +269,10 @@ def _consent(state: dict) -> dict | None:
         reading = reading_at(state, index)
         if reading is None:
             continue
-        if reading["acts_now"] >= YES:
+        if reading["acts_now"] >= YES and not reading.get("deferral"):
             consent = {"index": index, "turn_id": message.additional_kwargs.get("turn_id"),
                        "text": message.content}
-        elif consent is not None and reading["revokes"] >= YES:
+        elif consent is not None and (reading["revokes"] >= YES or reading.get("deferral")):
             consent = None
     return consent
 
@@ -276,7 +282,50 @@ def _payment(state: dict) -> str:
     return value if value in PAYMENTS else "COD"
 
 
+_QTY_WORDS = {
+    "hai": 2, "ba": 3, "bốn": 4, "bon": 4, "tư": 4, "tu": 4, "năm": 5, "nam": 5,
+    "sáu": 6, "sau": 6, "bảy": 7, "bay": 7, "tám": 8, "tam": 8, "chín": 9, "chin": 9,
+    "mười": 10, "muoi": 10,
+}
+_STATED_MULTI_QTY = re.compile(
+    r"\b(?:chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca)"
+    r"(?:\s+(?:cho|giúp|giup|lại|lai|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi)){0,3}\s+"
+    r"([2-9]|[1-9]\d|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\s*"
+    r"(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|sản phẩm|san pham)\b",
+    re.IGNORECASE,
+)
+
+
+def stated_multi_qty(text: str) -> int | None:
+    """Explicit quantity >= 2 commanded in a customer utterance (e.g. 'chốt cho anh 2 bộ')."""
+    match = _STATED_MULTI_QTY.search(text or "")
+    if not match:
+        return None
+    raw = match.group(1).lower()
+    val = int(raw) if raw.isdigit() else _QTY_WORDS.get(raw)
+    return val if isinstance(val, int) and val >= 2 else None
+
+
 def _qty(state: dict, parent: str, resolver: ProductResolver) -> int:
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    for line in state.get("cart") or []:
+        if resolver.same_product(line.get("sku"), parent):
+            qty = line.get("qty", 1)
+            if isinstance(qty, int) and not isinstance(qty, bool) and qty > 1:
+                return qty
+    slot_qty = _slot_value(state, "qty", parent, resolver)
+    if isinstance(slot_qty, int) and not isinstance(slot_qty, bool) and slot_qty > 1:
+        return slot_qty
+    turn_id = state.get("turn_id")
+    for entity in reversed((state.get("perception") or {}).get("entities", [])):
+        if entity.get("name") == "qty" and entity.get("source_turn_id") == turn_id:
+            val = entity.get("value")
+            if isinstance(val, int) and not isinstance(val, bool) and val > 1:
+                return val
+    spoken = stated_multi_qty(current_customer_message(state))
+    if spoken is not None and spoken > 1:
+        return spoken
     for line in state.get("cart") or []:
         if resolver.same_product(line.get("sku"), parent):
             qty = line.get("qty", 1)
@@ -309,9 +358,10 @@ _ADDRESS_CUE = re.compile(
     # "giao 66 Nguyễn Văn Linh" or masked "giao [[ADDR_1]]": no "về", address starts right after the verb.
     r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)(?-i:[A-ZĐÀ-Ỹ]))",
     re.IGNORECASE)
-#: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ": a reference, not an address.
+#: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ", "gửi địa chỉ sau": a reference or deferral, not an address.
 _POINTER = re.compile(
-    r"^(?:này|nay|đó|do|kia|ấy|ay|trên|tren|cũ|cu|trong hồ sơ|trong ho so|của\s+\w+|cua\s+\w+|mình|minh|chị|chi|anh|em)\b",
+    r"^(?:này|nay|đó|do|kia|ấy|ay|trên|tren|cũ|cu|trong hồ sơ|trong ho so|của\s+\w+|cua\s+\w+|mình|minh|chị|chi|anh|em|"
+    r"sau\b|lát\b|lat\b|chút\b|chut\b|khi nào|khi nao|mai\b|tối\b|toi\b|nhắn sau|nhan sau|gửi sau|gui sau|báo sau|bao sau)\b",
     re.IGNORECASE)
 _ADDRESS_TAIL = re.compile(
     r"(?:\s*,?\s*(?:nhé|nha|nhá|nhe|ạ|a|em|giúp\s+\w+|giup\s+\w+|cho\s+\w+|luôn|luon|với|voi|đi|di|được không|duoc khong|"
@@ -384,8 +434,18 @@ def _address_candidates(state: dict):
             address = _ADDRESS_TAIL.sub("", address).strip(" ,;:")
             if _OLD_ADDRESS.search(address) or len(address) < 6:
                 continue
-            if not ("," in address or re.search(
-                    r"\d|quận|quan|phường|phuong|huyện|huyen|tỉnh|tinh|thành phố|thanh pho|tp",
+            from ecommerce_callcenter_agent.perception.accents import _places, fold as _fold_addr
+
+            addr_tokens = tuple(re.findall(r"[a-z0-9]+", _fold_addr(address)))
+            places = _places()
+            has_known_place = any(
+                addr_tokens[i:i + size] in places
+                for size in (4, 3, 2)
+                for i in range(len(addr_tokens) - size + 1)
+            )
+            if not (has_known_place or re.search(
+                    r"\d|quận|quan|phường|phuong|huyện|huyen|xã\b|xa\b|tỉnh|tinh|thành phố|thanh pho|\btp\.?|"
+                    r"đường|duong|phố|pho|ngõ|ngo|hẻm|hem|chung cư|chung cu|tòa|toa|khu đô thị|khu do thi",
                     address, re.IGNORECASE)
                     or re.match(r"(?:số\s+|so\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)", address,
                                 re.IGNORECASE)):
@@ -449,6 +509,29 @@ def _delivery_address(state: dict) -> str | None:
         if not (asked_old and has_crm_addr):
             return remembered.strip()
     return None
+
+
+def delivery_area_text(state: dict) -> str | None:
+    """Remembered province/district for regional pricing & shipping quotes (never a street)."""
+    facts = ((state.get("call_brief") or {}).get("profile_facts") or {})
+    raw = facts.get("delivery_area")
+    if isinstance(raw, dict):
+        if raw.get("status") == "disputed":
+            return None
+        val = raw.get("value", raw)
+    else:
+        val = raw
+    if isinstance(val, dict):
+        parts = [str(val.get(k)).strip() for k in ("district", "province") if val.get(k)]
+        return ", ".join(parts) if parts else None
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    return None
+
+
+def quote_address(state: dict) -> str | None:
+    """Best known address or delivery area for ``pricing_get_quote`` (regional promos/shipping)."""
+    return _delivery_address(state) or delivery_area_text(state)
 
 
 def checkout_view(state: dict, resolver: ProductResolver | None = None, *,
@@ -725,7 +808,8 @@ def consent_refusal(state: dict, *, changing: bool = False) -> str | None:
     latest = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=None)
     reading = reading_at(state, latest) if latest is not None else None
     wrong_kind = "dat_moi" if changing else "thay_doi"
-    if reading is not None and reading["acts_now"] >= YES and reading.get("order_topic") != wrong_kind:
+    if reading is not None and reading["acts_now"] >= YES and not reading.get("deferral") \
+            and reading.get("order_topic") != wrong_kind:
         return None
     return "customer_confirmation_required"
 
@@ -874,10 +958,100 @@ def _chosen_despite_unmet_need(state: dict, sku: object) -> bool:
     return False
 
 
+_RETRACT_CLAUSE = re.compile(
+    r"\b(?:bo di|bo bot|bo ra|bo lai|bo|khong lay|khong mua|khong dat|khong can|tru|loai|huy)\b"
+)
+_RE_SELECT_CLAUSE = re.compile(
+    r"\b(?:lay lai|them lai|giu lai|dat lai|chot them|lay them|mua them|van lay|van mua)\b"
+)
+
+
+def _session_product_pool(state: dict, resolver: ProductResolver) -> set[str]:
+    """Every parent SKU discussed or advised in this session / Call Brief."""
+    pool: set[str] = set()
+    brief = state.get("call_brief") or {}
+    for q in brief.get("products_advised") or []:
+        if isinstance(q, dict):
+            p = resolver.parent_of(q.get("variant_sku") or q.get("sku"))
+            if p:
+                pool.add(p)
+    for sku in brief.get("current_interest") or []:
+        p = resolver.parent_of(sku)
+        if p:
+            pool.add(p)
+    for line in state.get("cart") or []:
+        if isinstance(line, dict):
+            p = resolver.parent_of(line.get("sku"))
+            if p:
+                pool.add(p)
+    for event in tool_events(state):
+        data = event.get("data") if event.get("ok") else None
+        if not isinstance(data, dict):
+            continue
+        for sku in [data.get("sku"), *(u.get("sku") for u in data.get("units") or [] if isinstance(u, dict))]:
+            p = resolver.parent_of(sku)
+            if p:
+                pool.add(p)
+    return pool
+
+
+def _clause_products(clause: str, pool: set[str], resolver: ProductResolver) -> set[str]:
+    """Parent SKUs identified in ``clause`` by explicit mention or unique 2-word noun in ``pool``."""
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    found = {resolver.parent_of(sku) for _, sku in product_mentions(clause)} - {None}
+    if found or not pool:
+        return found
+    flat_clause = _norm(clause)
+    # Match a distinctive 2-word category head ("xe day", "may ham", "noi chien") uniquely
+    # identifying one product in the session's active product pool.
+    head_map: dict[str, set[str]] = {}
+    for parent in pool:
+        words = re.findall(r"[a-z0-9]+", _norm((resolver.product(parent) or {}).get("name") or ""))
+        if len(words) >= 2:
+            head_map.setdefault(" ".join(words[:2]), set()).add(parent)
+    for head, skus in head_map.items():
+        if len(skus) == 1 and re.search(rf"(?<!\w){re.escape(head)}(?!\w)", flat_clause):
+            found.update(skus)
+    return found
+
+
+def retracted_skus(state: dict, resolver: ProductResolver | None = None) -> set[str]:
+    """Parent SKUs the customer explicitly dropped/rejected in this call and did not re-select."""
+    resolver = resolver or default_resolver()
+    pool = _session_product_pool(state, resolver)
+    retracted: set[str] = set()
+    # 1) Structured perception retractions (in chronological turn order).
+    for entity in (state.get("perception") or {}).get("entities", []):
+        if entity.get("name") not in {"sku", "product_name"}:
+            continue
+        parent = resolver.parent_of(entity.get("value"))
+        if not parent:
+            continue
+        if entity.get("polarity") == "retract":
+            retracted.add(parent)
+        elif entity.get("polarity") == "assert":
+            retracted.discard(parent)
+    # 2) Explicit drop clauses in customer turns ("còn xe đẩy thì bỏ đi", "bỏ mẫu X").
+    for message in state.get("messages") or []:
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        for clause in re.split(r"[,.;!?\n]+", message.content):
+            flat = _norm(clause)
+            if not flat:
+                continue
+            if _RETRACT_CLAUSE.search(flat) and not re.search(r"\b(?:khong|dung) bo\b", flat):
+                retracted.update(_clause_products(clause, pool, resolver))
+            elif _RE_SELECT_CLAUSE.search(flat):
+                retracted.difference_update(_clause_products(clause, pool, resolver))
+    return retracted
+
+
 def order_refusal(state: dict, args: dict) -> str | None:
     """Why the host refuses this order, or None. Structural checks only.
 
     * the customer's latest words must decide, not only ask (``consent_refusal``);
+    * no line may contain a product the customer explicitly dropped/retracted;
     * a single-unit order must not charge a price the customer has not heard when they did
       hear another one (a promotion ended, a variant costs more). Multi-unit orders are
       checked against their order-level quote by the action guard instead.
@@ -885,7 +1059,15 @@ def order_refusal(state: dict, args: dict) -> str | None:
     refusal = consent_refusal(state)
     if refusal:
         return refusal
-    multi =(isinstance(args.get("lines"), list) and (
+    resolver = default_resolver()
+    submitted_lines = args["lines"] if isinstance(args.get("lines"), list) and args["lines"] else [args]
+    retracted = retracted_skus(state, resolver)
+    if retracted and any(
+        isinstance(ln, dict) and resolver.parent_of(ln.get("sku")) in retracted
+        for ln in submitted_lines
+    ):
+        return "product_retracted"
+    multi = (isinstance(args.get("lines"), list) and (
         len(args["lines"]) > 1 or any(isinstance(line, dict) and line.get("qty", 1) != 1
                                       for line in args["lines"]))) \
         or (isinstance(args.get("qty"), int) and args["qty"] > 1)

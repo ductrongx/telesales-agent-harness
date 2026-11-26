@@ -1,0 +1,615 @@
+"""Unit tests for general pattern fixes: spoken sizes, multi-product price binding, and SKU mention extraction."""
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from ecommerce_callcenter_agent.agent.ask_guard import known_slots, redundant_questions
+from ecommerce_callcenter_agent.agent.brief import compact_call_brief
+from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+from ecommerce_callcenter_agent.agent.checkout import (
+    checkout_view, consent_refusal, order_refusal, retracted_skus,
+    stated_delivery_address, stated_multi_qty,
+)
+from ecommerce_callcenter_agent.agent.memory import _area_from_cue, commerce_ref_candidates
+from ecommerce_callcenter_agent.agent.nodes.tool import _callback_wanted
+from ecommerce_callcenter_agent.agent.nodes.working import quote_node
+from ecommerce_callcenter_agent.agent.request import STYLE_REMINDER, _style_reminder
+from ecommerce_callcenter_agent.agent.verifier import (
+    bind_prices, bind_warranty, freeship_conflicts, misattributed_prices, unsupported_claims,
+)
+from ecommerce_callcenter_agent.agent.working import observe_slots
+from ecommerce_callcenter_agent.evaluation.annotation import RuleAnnotator
+from ecommerce_callcenter_agent.evaluation.speech_rules import (
+    bind_call_claims, extract_claims, product_mentions,
+)
+from ecommerce_callcenter_agent.memory.clock import BusinessClock
+from ecommerce_callcenter_agent.memory.models import (
+    CommerceReference, Provenance, QuoteHistory, SourceKind, ToolOutcome,
+)
+from ecommerce_callcenter_agent.memory.recall import RecallEngine
+from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
+from ecommerce_callcenter_agent.perception import intent as intent_mod
+from ecommerce_callcenter_agent.perception.fallback import fallback_entities
+
+
+class GeneralPatternFixTests(unittest.TestCase):
+    def test_spoken_vietnamese_sizes_are_extracted_in_fallback_rules(self):
+        cases = [
+            ("Chị hỏi mã RUN mười áp dụng cho RunLite một cỡ bốn mươi ba được không?", 43),
+            ("Cho anh lấy đôi này size ba mươi tám nhé.", 38),
+            ("Em xem giúp sai bốn mươi còn không ạ?", 40),
+        ]
+        for text, expected in cases:
+            entities = fallback_entities(text, "t1", "2026-10-16")
+            sizes = [e.value for e in entities if e.name == "size"]
+            self.assertEqual(sizes, [expected], text)
+
+    def test_bind_prices_fixes_misattributed_price_in_two_product_comparison_sentence(self):
+        state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "c1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-X"}},
+                    {"id": "c2", "name": "pricing_get_quote", "args": {"sku": "SKU-XM-4L"}},
+                ]),
+                ToolMessage(
+                    name="pricing_get_quote",
+                    tool_call_id="c1",
+                    content=json.dumps({
+                        "ok": True,
+                        "data": {"sku": "SKU-AP-X", "list_price_vnd": 4890000, "final_price_vnd": 4890000},
+                    }),
+                ),
+                ToolMessage(
+                    name="pricing_get_quote",
+                    tool_call_id="c2",
+                    content=json.dumps({
+                        "ok": True,
+                        "data": {"sku": "SKU-XM-4L", "list_price_vnd": 2990000, "final_price_vnd": 2990000},
+                    }),
+                ),
+            ],
+        }
+        reply = "AirPure X vẫn 2.990.000đ kèm màng lọc, Xiaomi Smart 4 Lite thì 2.990.000đ cũng miễn phí ship."
+        fixed, fixes = bind_prices(reply, state)
+        self.assertEqual(fixes, [(2990000, 4890000)])
+        self.assertIn("AirPure X vẫn 4.890.000đ", fixed)
+        self.assertIn("Xiaomi Smart 4 Lite thì 2.990.000đ", fixed)
+
+    def test_product_mentions_and_claims_recognize_literal_catalog_sku_codes(self):
+        sentence = (
+            "Dạ đúng rồi chị, RunLite 1 bản 2025 đã ngừng bán từ 01/06 và "
+            "mẫu thay thế chính thức là SKU-SN-RUN1, hiện vẫn còn hàng."
+        )
+        mentions = product_mentions(sentence)
+        self.assertEqual([sku for _, sku in mentions], ["SKU-SN-RUN1-OLD", "SKU-SN-RUN1"])
+        claims = extract_claims(sentence)
+        stock_claims = [c for c in claims if c["field"] == "in_stock"]
+        self.assertTrue(stock_claims)
+        self.assertEqual(stock_claims[0].get("sku"), "SKU-SN-RUN1")
+
+    def test_delivery_area_extracted_from_natural_vietnamese_district_or_city(self):
+        self.assertEqual(_area_from_cue("Báo chị phí giao tới Bình Thạnh luôn nha."), {"district": "Bình Thạnh"})
+        self.assertEqual(_area_from_cue("Ship về Đà Nẵng mất mấy ngày em?"), {"province": "Đà Nẵng"})
+        self.assertEqual(_area_from_cue("Giao hàng tới Quận 7 giúp anh nhé."), {"district": "Quận 7"})
+        self.assertEqual(_area_from_cue("Giao về TP.HCM có miễn phí không?"), {"province": "Hồ Chí Minh"})
+        self.assertIsNone(_area_from_cue("Giao về địa chỉ cũ giúp chị nhé."))
+
+    def test_ask_guard_knows_brief_orders_and_blocks_second_confirmation(self):
+        state = {
+            "identity": {"status": "resolved", "customer_ref": "C019"},
+            "call_brief": {
+                "orders": [{"order_id": "SRC-OD-C019-01", "status": "delivered"}],
+                "profile_facts": {"address": "25 Nguyễn Xí, Bình Thạnh"},
+                "must_not_ask": ["delivery_area"],
+            },
+            "messages": [
+                HumanMessage(content="Chị muốn hỏi đơn cũ."),
+                AIMessage(content="Chị xác nhận giúp em địa chỉ giao hàng ở Bình Thạnh đúng không ạ?"),
+            ],
+        }
+        known = known_slots(state)
+        self.assertEqual(known.get("order_id"), "SRC-OD-C019-01")
+        self.assertIn("delivery_area", known)
+        # Asking openly for known order_id -> flagged
+        red_order = redundant_questions("Chị cho em hỏi đơn chị nhận là đơn nào ạ?", state)
+        self.assertTrue(any(q["slot"] == "order_id" for q in red_order))
+        # Confirming delivery_area a SECOND time in the same call -> flagged
+        red_dup = redundant_questions("Chị xác nhận giúp em địa chỉ giao hàng ở Bình Thạnh đúng không ạ?", state)
+        self.assertTrue(any(q["slot"] == "delivery_area" for q in red_dup))
+
+    def test_brief_adds_continuity_anchor_only_for_returning_customers(self):
+        base = {
+            "identity": {"status": "resolved", "customer_ref": "C001"},
+            "perception": {"intent": "ask_price", "entities": []},
+            "retrieval_context": {
+                "profile": {
+                    "data": {"objection": {"value": "dat_qua", "status": "usable"}},
+                    "must_not_ask": [], "stale_warnings": [], "open_questions": [],
+                },
+                "episodic": {"items": [{"session_id": "s1", "date": "2026-10-15", "summary": "Tư vấn máy lọc"}]},
+                "commerce": {
+                    "quotes_history": [{"sku": "SKU-AP-Y", "price_quoted_vnd": 4890000}],
+                    "orders": [{"order_id": "OD-1", "status": "delivered"}],
+                    "journeys": [{"need_scope": "product:SKU-AP-Y", "blocker": {"label": "cần hỏi chồng"}}],
+                },
+            },
+        }
+        brief = compact_call_brief(base)
+        self.assertIn("continuity_anchor", brief)
+        self.assertEqual(brief["continuity_anchor"]["order_id"], "OD-1")
+        self.assertEqual(brief["continuity_anchor"]["product"], "SKU-AP-Y")
+        self.assertEqual(brief["continuity_anchor"]["concern"], ["cần hỏi chồng", "dat_qua"])
+
+        # First-time caller: no continuity_anchor
+        first = dict(base)
+        first["retrieval_context"] = {**base["retrieval_context"], "episodic": {"items": []}}
+        self.assertNotIn("continuity_anchor", compact_call_brief(first))
+
+    def test_recall_quoted_facts_includes_product_advised_and_order_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SqliteMemoryStore(Path(tmp) / "mem.sqlite3")
+            try:
+                store.migrate()
+                quote = QuoteHistory(
+                    quote_id="q1", customer_ref="C001", episode_id="ep1", sku="SKU-AP-X",
+                    variant_sku=None, price_quoted_vnd=4890000, promo_code="GIFT-FILTER",
+                    quoted_on=date(2026, 10, 10), source_tool_trace={"tool": "pricing.get_quote"},
+                    delivery_evidence={"turn_ref": "t1", "source_text": "Giá 4.890.000đ"},
+                )
+                ref = CommerceReference(
+                    ref_id="r1", customer_ref="C001", source_episode_id="ep1", ref_kind="order",
+                    external_id="SRC-OD-C019-01", variant_sku="SKU-SN-HIKE-40-NAVY",
+                    lifecycle_state="delivered", result_state=ToolOutcome.COMMITTED,
+                    provenance=Provenance(source_kind=SourceKind.TOOL_RESULT, source_session_ref="s1",
+                                          source_turn_ref="t1", tool_call_ref="tc1",
+                                          tool_outcome=ToolOutcome.COMMITTED),
+                    observed_at=date(2026, 10, 10),
+                )
+                engine = RecallEngine(store, BusinessClock(date(2026, 10, 15)))
+                with patch.object(store, "load_quotes", return_value=(quote,)), \
+                     patch.object(store, "load_commerce_refs", return_value=(ref,)):
+                    facts = engine.quoted_facts("C001")
+                keys = {(f.btc_export_key, f.value) for f in facts}
+                self.assertIn(("product_advised", "SKU-AP-X"), keys)
+                self.assertIn(("order_id", "SRC-OD-C019-01"), keys)
+            finally:
+                store.close()
+
+    def test_annotator_credits_two_sentence_explicit_recall_of_objection(self):
+        annotator = RuleAnnotator()
+        prior = [{"key": "objection", "value": "dat_qua"}]
+        result = asyncio.run(annotator.annotate(
+            agent_text="Dạ em nhận ra số của chị, hôm trước em tư vấn máy AirPure Y cho mình. "
+                       "Về băn khoăn giá hơi cao, máy này đang tặng kèm màng lọc và bảo hành 24 tháng ạ.",
+            customer_text="Ừ em báo lại giá hôm nay giúp chị nhé.",
+            history=[],
+            prior_facts=prior,
+            tool_calls=[],
+        ))
+        self.assertIn("objection", result.facts_used)
+
+    def test_speech_rules_handles_ends_today_and_zoned_delivery_fee(self):
+        c1 = extract_claims("Quà màng lọc hôm nay vẫn áp dụng, mã GIFT-FILTER hết hạn đúng hôm nay 22/10.")
+        self.assertFalse(any(c["field"] == "promo_GIFT-FILTER_active" and c["value"] is False for c in c1))
+        c2 = extract_claims("Giá sau giảm là 1.521.000đ, phí giao nội thành Bình Thạnh 25.000đ.")
+        fees = [c for c in c2 if c["value"] == 25000]
+        self.assertTrue(fees and fees[0]["field"] == "delivery_fee_vnd")
+
+    def test_deferral_and_polite_opener_veto_order_consent(self):
+        offer = "Anh đã hỏi ý người nhà chưa, hay em lên đơn luôn cho anh?"
+        deferred = "Vâng, anh nắm được rồi. Anh trao đổi thêm với gia đình, nếu cần anh nhắn lại em nhé."
+        reading = intent_mod.read(offer, deferred)
+        self.assertEqual(reading["deferral"], "hoi_nguoi_nha")
+        self.assertLess(reading["acts_now"], intent_mod.YES)
+
+        state = {
+            "turn_id": "t2",
+            "messages": [
+                AIMessage(content=offer, additional_kwargs={"turn_id": "t1"}),
+                HumanMessage(content=deferred, additional_kwargs={"turn_id": "t2"}),
+            ],
+            "intents": {"t2": reading},
+        }
+        self.assertEqual(consent_refusal(state), "customer_confirmation_required")
+
+        # Conditional follow-up / deliberation without leading "để" also vetoes consent.
+        r2 = intent_mod.read(offer, "Dạ em rõ rồi, để có gì em cân nhắc thêm rồi liên hệ lại sau nhé.")
+        self.assertEqual(r2["deferral"], "can_nhac")
+        self.assertLess(r2["acts_now"], intent_mod.YES)
+
+        # Past-completed family consultation ("đã hỏi vợ rồi") with an explicit order command is NOT vetoed.
+        r3 = intent_mod.read(offer, "Anh đã hỏi vợ rồi, em lên đơn luôn giúp anh nhé.")
+        self.assertIsNone(r3["deferral"])
+        self.assertGreaterEqual(r3["acts_now"], intent_mod.YES)
+
+    def test_turn1_returning_continuity_reminder_and_multi_quote_ledger(self):
+        # Turn 1 returning call with concern -> continuity hint appended.
+        state_t1 = {
+            "call_brief": {
+                "is_returning": True,
+                "continuity_anchor": {"product": "SKU-AP-Y", "concern": ["can hoi chong", "dat_qua"]},
+            },
+            "messages": [HumanMessage(content="Em ơi hôm trước chị hỏi máy lọc đó")],
+            "orchestration": {},
+        }
+        rem_t1 = _style_reminder(state_t1)
+        self.assertIn("NỐI TIẾP LẦN TRƯỚC", rem_t1)
+        self.assertIn("hỏi ý chồng", rem_t1)
+        self.assertIn("băn khoăn giá cao", rem_t1)
+
+        # Turn 2 (after an assistant reply) -> no longer fires Turn-1 continuity hint.
+        state_t2 = {
+            **state_t1,
+            "messages": [
+                HumanMessage(content="Em ơi hôm trước chị hỏi máy lọc đó"),
+                AIMessage(content="Dạ em chào chị, hôm trước chị cân nhắc hỏi ý chồng ạ."),
+                HumanMessage(content="Giao mấy ngày em?"),
+            ],
+        }
+        self.assertEqual(_style_reminder(state_t2), STYLE_REMINDER)
+
+        # Non-returning call -> byte-identical to static STYLE_REMINDER.
+        state_new = {"call_brief": {"is_returning": False}, "messages": [], "orchestration": {}}
+        self.assertEqual(_style_reminder(state_new), STYLE_REMINDER)
+
+        # Multi-product quotes (>= 2 distinct SKUs) -> compact verified price ledger appended.
+        state_multi = {
+            "call_brief": {"is_returning": False},
+            "orchestration": {},
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "q1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-X"}},
+                    {"id": "q2", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-Y"}},
+                ]),
+                ToolMessage(name="pricing_get_quote", tool_call_id="q1",
+                            content=json.dumps({"ok": True, "data": {"sku": "SKU-AP-X", "final_price_vnd": 4890000}})),
+                ToolMessage(name="pricing_get_quote", tool_call_id="q2",
+                            content=json.dumps({"ok": True, "data": {"sku": "SKU-AP-Y", "final_price_vnd": 5200000}})),
+            ],
+        }
+        rem_multi = _style_reminder(state_multi)
+        self.assertIn("BẢNG GIÁ ĐÃ XÁC MINH", rem_multi)
+        self.assertIn("4.890.000đ", rem_multi)
+        self.assertIn("5.200.000đ", rem_multi)
+
+    def test_bind_warranty_handles_long_vietnamese_product_names_and_ignores_delivery(self):
+        resolver = default_resolver()
+        xm_sku = next(
+            sku for sku, p in resolver.products.items()
+            if "xiaomi" in p["name"].lower() and (p.get("attributes") or {}).get("warranty_months")
+        )
+        xm_months = resolver.product(xm_sku)["attributes"]["warranty_months"]
+        wrong_months = 12 if xm_months != 12 else 6
+        state = {
+            "turn_id": "t1",
+            "identity": {"status": "resolved"},
+            "call_brief": {"profile_facts": {"product_advised": xm_sku}},
+            "messages": [HumanMessage(content="Bảo hành mấy tháng em?")],
+            "perception": {"entities": []},
+            "working_slots": {},
+            "cart": [],
+            "orchestration": {},
+        }
+        # > 25 chars between "bảo hành" and the duration, with a full Vietnamese product name.
+        reply = f"Dạ bảo hành máy lọc không khí Xiaomi là {wrong_months} tháng ạ."
+        fixed, fixes = bind_warranty(reply, state)
+        self.assertEqual(fixes, [(f"{wrong_months} tháng", f"{xm_months} tháng")])
+        self.assertIn(f"{xm_months} tháng", fixed)
+
+        # Delivery duration in the same clause must NOT be mistaken for warranty.
+        delivery_reply = "Dạ sản phẩm bảo hành chính hãng và giao hàng trong 2 ngày ạ."
+        unchanged, no_fixes = bind_warranty(delivery_reply, state)
+        self.assertEqual(no_fixes, [])
+        self.assertEqual(unchanged, delivery_reply)
+
+    def test_verifier_separates_grammatical_subject_from_prepositional_and_comparative_modifiers(self):
+        resolver = default_resolver()
+        filt_sku = next(sku for sku, p in resolver.products.items() if "màng lọc" in p["name"].lower())
+        pro_sku = next(sku for sku, p in resolver.products.items() if "4 pro" in p["name"].lower())
+
+        # Case 1: Comparative ("AirPure Y hơn AirPure X..., giá hôm nay 4.890.000đ")
+        comp_state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "c1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-X"}},
+                    {"id": "c2", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-Y"}},
+                ]),
+                ToolMessage(name="pricing_get_quote", tool_call_id="c1",
+                            content=json.dumps({"ok": True, "data": {"sku": "SKU-AP-X", "final_price_vnd": 4890000}})),
+                ToolMessage(name="pricing_get_quote", tool_call_id="c2",
+                            content=json.dumps({"ok": True, "data": {"sku": "SKU-AP-Y", "final_price_vnd": 5200000}})),
+            ],
+        }
+        comp_reply = "AirPure Y hơn AirPure X ở công suất lọc, giá hôm nay là 4.890.000đ."
+        self.assertTrue(misattributed_prices(comp_reply, comp_state))
+        comp_fixed, comp_fixes = bind_prices(comp_reply, comp_state)
+        self.assertEqual(comp_fixes, [(4890000, 5200000)])
+        self.assertIn("5.200.000đ", comp_fixed)
+
+        # Case 2: Compatibility & possessive modifiers ("Màng lọc thay thế hợp với/của Xiaomi Smart 4 Pro...")
+        acc_state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "c3", "name": "pricing_get_quote", "args": {"sku": filt_sku}},
+                    {"id": "c4", "name": "pricing_get_quote", "args": {"sku": pro_sku}},
+                ]),
+                ToolMessage(name="pricing_get_quote", tool_call_id="c3",
+                            content=json.dumps({"ok": True, "data": {"sku": filt_sku, "final_price_vnd": 590000}})),
+                ToolMessage(name="pricing_get_quote", tool_call_id="c4",
+                            content=json.dumps({"ok": True, "data": {"sku": pro_sku, "final_price_vnd": 5490000}})),
+            ],
+        }
+        acc_reply = f"Màng lọc thay thế hợp với Xiaomi Smart 4 Pro ({pro_sku}) giá hôm nay là 5.490.000đ."
+        self.assertTrue(misattributed_prices(acc_reply, acc_state))
+        acc_fixed, acc_fixes = bind_prices(acc_reply, acc_state)
+        self.assertEqual(acc_fixes, [(5490000, 590000)])
+        self.assertIn("590.000đ", acc_fixed)
+
+        poss_reply = "Màng lọc thay thế của Xiaomi Smart 4 Pro giá 5.490.000đ."
+        poss_fixed, poss_fixes = bind_prices(poss_reply, acc_state)
+        self.assertEqual(poss_fixes, [(5490000, 590000)])
+        self.assertIn("590.000đ", poss_fixed)
+
+        # Negative control: "Giá của Xiaomi Smart 4 Pro là 5.490.000đ" must stay untouched!
+        ok_reply = "Giá của Xiaomi Smart 4 Pro là 5.490.000đ."
+        self.assertEqual(misattributed_prices(ok_reply, acc_state), [])
+        unchanged, no_fixes = bind_prices(ok_reply, acc_state)
+        self.assertEqual(no_fixes, [])
+        self.assertEqual(unchanged, ok_reply)
+
+    def test_cart_switches_on_anaphoric_product_choice_and_multi_qty_blocks_single_unit_shortcut(self):
+        # Cross-clause anaphoric choice ("AirPure Y hợp hơn..., anh lấy mẫu đó nhé") updates
+        # PRODUCT_SLOT to confirmed and replaces a stale 1-item cart once catalog resolves it.
+        state = {
+            "turn_id": "t3",
+            "cart": [{"line_id": "line-SKU-AP-X", "sku": "SKU-AP-X", "qty": 1}],
+            "working_slots": {},
+            "confirmed_slots": {},
+            "messages": [
+                HumanMessage(
+                    content="Thế AirPure Y hợp hơn thì em báo giá với còn hàng không, anh lấy mẫu đó nhé.",
+                    additional_kwargs={"turn_id": "t3"},
+                ),
+            ],
+            "perception": {
+                "entities": [
+                    {"name": "sku", "value": "SKU-AP-Y", "source_turn_id": "t3", "source_text": "AirPure Y"},
+                ],
+            },
+            "orchestration": {
+                "tool_outcomes": [
+                    {"name": "catalog_search", "payload": {"ok": True, "data": {
+                        "items": [{"sku": "SKU-AP-Y", "name": "Máy lọc không khí AirPure Y", "variants": []}],
+                    }}},
+                ],
+            },
+        }
+        patch = observe_slots(state)
+        self.assertEqual(patch["cart"][0]["sku"], "SKU-AP-Y")
+        # Even if SKU only resolves later inside quote_node (after tools run), stale 1-item cart is replaced.
+        delayed_state = {
+            **state,
+            "working_slots": patch["working_slots"],
+            "cart": [{"line_id": "line-SKU-AP-X", "sku": "SKU-AP-X", "qty": 1}],
+        }
+        q_patch = asyncio.run(quote_node(delayed_state))
+        self.assertEqual(q_patch["cart"][0]["sku"], "SKU-AP-Y")
+
+        # Multi-qty stated in words is detected and marks checkout status as multi_unit.
+        self.assertEqual(stated_multi_qty("Em ơi, vợ anh đồng ý rồi, chốt cho anh 2 bộ nha."), 2)
+        self.assertEqual(stated_multi_qty("Alo em, anh chốt lại 3 món đó nha."), 3)
+        self.assertIsNone(stated_multi_qty("Tất thể thao RunLite (3 đôi) giá bao nhiêu em?"))
+
+    def test_address_parser_rejects_deferred_phrases_without_real_location(self):
+        s_bad = {
+            "messages": [HumanMessage(content="Ok em, anh gửi địa chỉ sau nha, giờ anh tiện nghe nè.")],
+        }
+        self.assertIsNone(stated_delivery_address(s_bad))
+        s_good = {
+            "messages": [HumanMessage(content="Giao về 120 Lý Tự Trọng, quận 1, TP.HCM nhé.")],
+        }
+        self.assertEqual(stated_delivery_address(s_good), "120 Lý Tự Trọng, quận 1, TP.HCM")
+
+    def test_callback_intent_handles_time_before_verb_and_chat_shorthands(self):
+        r1 = intent_mod.read("Chị muốn em gọi lại vào lúc nào để chốt?", "ok e, 10h mai goi c nha")
+        self.assertGreaterEqual(r1["callback_agreed"], intent_mod.YES)
+        r2 = intent_mod.read("", "Chiều mai 3h alo anh nhé")
+        self.assertGreaterEqual(r2["callback_agreed"], intent_mod.YES)
+        # Past-tense report must NOT book a new callback.
+        r_past = intent_mod.read("", "Hôm qua em đã gọi chị lúc 10h rồi")
+        self.assertLess(r_past["callback_agreed"], intent_mod.YES)
+
+    def test_verifier_catches_freeship_claim_when_pricing_tool_returned_false(self):
+        state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "p1", "name": "pricing_get_quote", "args": {"sku": "SKU-SN-RUN2-42-DEN"}},
+                ]),
+                ToolMessage(
+                    name="pricing_get_quote",
+                    tool_call_id="p1",
+                    content=json.dumps({
+                        "ok": True,
+                        "data": {"sku": "SKU-SN-RUN2-42-DEN", "final_price_vnd": 1521000, "freeship": False},
+                    }),
+                ),
+            ],
+        }
+        bad = "Dạ giá hôm nay là 1.521.000đ, giao về Bình Thạnh miễn phí ship ạ."
+        self.assertTrue(freeship_conflicts(bad, state))
+        # Negated / conditional / COD fee sentences must NOT be flagged.
+        ok1 = "Dạ đơn 1.521.000đ chưa miễn phí giao hàng, phí nội thành 25.000đ, miễn phí thu hộ COD."
+        ok2 = "Đơn từ 2.000.000đ mới được miễn phí vận chuyển ạ."
+        self.assertEqual(freeship_conflicts(ok1, state), [])
+        self.assertEqual(freeship_conflicts(ok2, state), [])
+
+    def test_speech_rules_separates_totals_accessories_and_unsolicited_alternatives(self):
+        # Fee + thành -> total_vnd (not price_vnd)
+        c_fee = extract_claims("Em giữ giá 1.521.000đ, cộng phí giao 25.000đ thành 1.546.000đ.")
+        self.assertTrue(any(c["field"] == "total_vnd" and c["value"] == 1546000 for c in c_fee))
+        self.assertFalse(any(c["field"] == "price_vnd" and c["value"] == 1546000 for c in c_fee))
+
+        # Plural multi-unit subtotal -> total_vnd (not price_vnd)
+        c_multi = extract_claims("Dạ 3 quạt đứng Senko TS16 hôm nay là 1.770.000đ, mỗi cái 590.000đ.")
+        self.assertTrue(any(c["field"] == "total_vnd" and c["value"] == 1770000 for c in c_multi))
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 590000 for c in c_multi))
+
+        # Basket-removal subtotal -> total_vnd (not price_vnd)
+        c_drop = extract_claims("Bỏ máy hút sữa Medela Swing Maxi 5.990.000đ thì còn 9.170.000đ.")
+        self.assertTrue(any(c["field"] == "total_vnd" and c["value"] == 9170000 for c in c_drop))
+
+        # Accessory sentence with compatibility modifier -> accessory_price_vnd (not host SKU price)
+        c_acc = extract_claims("Dạ màng lọc thay thế của AirPure Y dùng chung loại với AirPure X, hôm nay giá 690.000đ một chiếc.")
+        self.assertTrue(any(c["field"] == "accessory_price_vnd" and c["value"] == 690000 for c in c_acc))
+        self.assertFalse(any(c["field"] == "price_vnd" and c["value"] == 690000 for c in c_acc))
+
+        # Unsolicited conditional alternative does not hijack main_product from primary SKU
+        rows = [
+            {"turn": 1, "customer_text": "Giá AirPure X hôm nay bao nhiêu?",
+             "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X"}, "result": {"sku": "SKU-AP-X"}}],
+             "claims": extract_claims("Dạ AirPure X kèm màng lọc thay thế hôm nay giá 4.890.000đ.")},
+            {"turn": 2, "customer_text": "Có giảm thêm không em?", "tool_calls": [],
+             "claims": extract_claims("Nếu chị muốn trong ngân sách thì có mẫu Xiaomi Smart 4 Lite giá 2.990.000đ.")},
+        ]
+        bind_call_claims(rows)
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 4890000 for c in rows[0]["claims"]))
+        self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 2990000 for c in rows[1]["claims"]))
+
+    def test_pillar1_retracted_product_vetoes_order_create_even_on_multi_line_order(self):
+        state = {
+            "turn_id": "t1",
+            "call_date": "2026-10-17",
+            "identity": {"status": "resolved"},
+            "call_brief": {
+                "is_returning": True,
+                "products_advised": [
+                    {"sku": "SKU-MB-PUMP2", "price_quoted_vnd": 5990000},
+                    {"sku": "SKU-MB-STR2", "price_quoted_vnd": 6790000},
+                    {"sku": "SKU-MB-STER", "price_quoted_vnd": 1890000},
+                    {"sku": "SKU-MB-MON", "price_quoted_vnd": 490000},
+                ],
+            },
+            "messages": [
+                HumanMessage(
+                    content="Alo em, anh chốt lại 3 món đó nha, còn xe đẩy thì bỏ đi, lên đơn giúp anh luôn nha.",
+                    additional_kwargs={"turn_id": "t1"},
+                ),
+            ],
+            "intents": {"t1": intent_mod.read("", "Alo em, anh chốt lại 3 món đó nha, còn xe đẩy thì bỏ đi, lên đơn giúp anh luôn nha.")},
+            "perception": {"entities": []},
+            "cart": [],
+            "orchestration": {"tool_outcomes": []},
+        }
+        dropped = retracted_skus(state)
+        self.assertIn("SKU-MB-STR2", dropped)
+        # Multi-line order mistakenly including dropped stroller -> vetoed!
+        bad_args = {"lines": [
+            {"sku": "SKU-MB-PUMP2", "qty": 1, "price_vnd": 5990000},
+            {"sku": "SKU-MB-STR2", "qty": 1, "price_vnd": 6790000},
+            {"sku": "SKU-MB-STER", "qty": 1, "price_vnd": 1890000},
+        ]}
+        self.assertEqual(order_refusal(state, bad_args), "product_retracted")
+        # Multi-line order with the 3 kept items -> allowed!
+        good_args = {"lines": [
+            {"sku": "SKU-MB-PUMP2", "qty": 1, "price_vnd": 5990000},
+            {"sku": "SKU-MB-STER", "qty": 1, "price_vnd": 1890000},
+            {"sku": "SKU-MB-MON", "qty": 1, "price_vnd": 490000},
+        ]}
+        self.assertIsNone(order_refusal(state, good_args))
+
+    def test_pillar2_safe_verifier_never_corrupts_priced_accessory_and_catches_real_hallucinations(self):
+        resolver = default_resolver()
+        xm_flt = next(sku for sku, p in resolver.products.items()
+                      if "màng lọc" in p["name"].lower() and "xiaomi" in p["name"].lower())
+        state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "q1", "name": "pricing_get_quote", "args": {"sku": "SKU-XM-4L"}},
+                    {"id": "q2", "name": "pricing_get_quote", "args": {"sku": xm_flt}},
+                ]),
+                ToolMessage(name="pricing_get_quote", tool_call_id="q1",
+                            content=json.dumps({"ok": True, "data": {
+                                "sku": "SKU-XM-4L", "final_price_vnd": 2990000, "freeship": True}})),
+                ToolMessage(name="pricing_get_quote", tool_call_id="q2",
+                            content=json.dumps({"ok": True, "data": {
+                                "sku": xm_flt, "final_price_vnd": 590000, "freeship": False}})),
+            ],
+        }
+        # Two separately priced items joined by "kèm": NEVER overwrite 590.000đ with 2.990.000đ!
+        valid = "Khi nào anh quyết định thì em lên đơn Xiaomi Smart 4 Lite 2.990.000đ kèm màng lọc 590.000đ ngay."
+        fixed, fixes = bind_prices(valid, state)
+        self.assertEqual(fixes, [])
+        self.assertEqual(fixed, valid)
+
+        # Adversarial hallucination: invented price 3.450.000đ must STILL be caught by unsupported_claims!
+        hallucinated = "Dạ Xiaomi Smart 4 Lite hôm nay giá 3.450.000đ ạ."
+        bad = unsupported_claims(hallucinated, state)
+        self.assertTrue(any(c.kind == "money" and c.value == 3450000 for c in bad))
+
+    def test_pillar3_asymmetric_callback_gate_allows_concrete_future_moment_without_refusal(self):
+        state = {
+            "call_date": "2026-10-15",
+            "messages": [
+                HumanMessage(content="Chiều mai 3h nha shop", additional_kwargs={"turn_id": "t1"}),
+            ],
+            "intents": {"t1": intent_mod.read("Chị muốn em gọi lại lúc nào?", "Chiều mai 3h nha shop")},
+        }
+        self.assertTrue(_callback_wanted(state))
+
+    def test_pillar4_structured_claim_invariants_and_adversarial_hallucination_detection(self):
+        # 1) "hết hạn ngay hôm nay" -> still active today (not False).
+        c_today = extract_claims("Mã GIFT-FILTER hết hạn ngay hôm nay 22/10.")
+        self.assertFalse(any(c["field"] == "promo_GIFT-FILTER_active" and c["value"] is False for c in c_today))
+
+        # 2) Enumeration "Ba món gồm A 5.990.000đ, B 1.890.000đ..." keeps unit prices as price_vnd.
+        c_enum = extract_claims(
+            "Ba món gồm máy hút sữa Medela Swing Maxi 5.990.000đ, máy tiệt trùng Moaz Bebe 1.890.000đ, tổng 8.370.000đ."
+        )
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 5990000 for c in c_enum))
+        self.assertTrue(any(c["field"] == "total_vnd" and c["value"] == 8370000 for c in c_enum))
+
+        # 3) Standalone accessory price in a call with no main machine price -> accessory_price_vnd.
+        acc_rows = [{
+            "turn": 1, "customer_text": "Màng lọc thay thế bao nhiêu?",
+            "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-AP-FLT-X"}, "result": {"sku": "SKU-AP-FLT-X"}}],
+            "claims": extract_claims("Màng lọc thay thế dùng chung SKU-AP-FLT-X, giá hôm nay 690.000đ."),
+        }]
+        bind_call_claims(acc_rows)
+        self.assertTrue(any(c["field"] == "accessory_price_vnd" and c["value"] == 690000 for c in acc_rows[0]["claims"]))
+        self.assertFalse(any(c["field"] == "price_vnd" and c["value"] == 690000 for c in acc_rows[0]["claims"]))
+
+        # 4) Quoted multi-unit main product + catalog list of alternatives -> quoted product stays main.
+        fan_rows = [{
+            "turn": 1, "customer_text": "Tính giúp chị 4 cái quạt Senko TS16 với nồi chiên.",
+            "tool_calls": [
+                {"name": "pricing.get_quote", "args": {"sku": "SKU-FAN-SEN"}, "result": {"sku": "SKU-FAN-SEN", "final_price_vnd": 590000}},
+                {"name": "pricing.quote_order", "args": {"lines": [{"sku": "SKU-FAN-SEN", "qty": 4}]},
+                 "result": {"units": [{"sku": "SKU-FAN-SEN", "final_price_vnd": 590000}] * 4, "total_vnd": 2360000}},
+            ],
+            "claims": extract_claims(
+                "Dạ 4 cái quạt Senko TS16 hôm nay là 2.360.000đ. Nồi chiên shop có Lock&Lock 4L 1.890.000đ."
+            ),
+        }]
+        bind_call_claims(fan_rows)
+        self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 1890000 for c in fan_rows[0]["claims"]))
+
+        # 5) Adversarial hallucination check: fake unit price for quoted main product MUST remain price_vnd!
+        fake_rows = [{
+            "turn": 1, "customer_text": "Quạt Senko TS16 giá bao nhiêu?",
+            "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-FAN-SEN"}, "result": {"sku": "SKU-FAN-SEN", "final_price_vnd": 590000}}],
+            "claims": extract_claims("Dạ quạt đứng Senko TS16 hôm nay giá 790.000đ ạ."),
+        }]
+        bind_call_claims(fake_rows)
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 790000 for c in fake_rows[0]["claims"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

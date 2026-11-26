@@ -340,6 +340,63 @@ Số đo đã có, không cần model: độ ổn định khi khách nói khác 
 0 sai; `scripts/eval/callback_slots.py`). Cách chạy đo khi có ngân sách: xem mục "Gợi ý chạy tiếp" của
 `docs/dev/P0_PROGRESS.md`.
 
+## 8. Nâng cấp kiến trúc 4 trụ cột & Blind Test trên DeepSeek (2026-11-26)
+
+Sau khi chuyển toàn bộ các alias runtime (`fast`, `summary`, `reasoning`) sang **`deepseek/deepseek-flash`** (`thinking: disabled`, `configs/model.yaml`, không rơi fallback OpenAI), nhóm thực hiện đợt tái thiết kế theo **tư duy kiến trúc tổng quát** (tuyệt đối không fit case) kèm kiểm chứng bằng **blind test trên seed mới hoàn toàn** (`--seed 2026`, 20 mẫu ngẫu nhiên từ `private_v2`, trong đó 12/20 kịch bản chưa từng phân tích lỗi).
+
+### 8.1 Điều kiện đo
+
+- Model: `deepseek/deepseek-flash` (`--model fast`, 100% phục vụ bởi DeepSeek, 0 lượt lỗi ở mọi lần chạy).
+- Điều kiện BTC: `--workers 1` (1 phiên đồng thời), streaming bật, `evals/reference_eval.py` giữ nguyên bản BTC, độ trễ đo bằng `scripts/eval/latency_report.py` (lượt khách, bỏ 3 lượt đầu).
+- Unit & adversarial tests: **184/184 tests PASS** (`9.77 s`), bao gồm `tests/test_general_pattern_fixes.py`, `tests/test_chat_prompt_snapshot.py` (byte-exact), `tests/test_checkout.py`, `tests/test_intent_reading.py`, `tests/test_speech_rules.py`, `tests/test_prefetch.py` và các test bơm số bịa (adversarial hallucination injection).
+
+### 8.2 Kết quả theo lộ trình nâng cấp & Blind Test
+
+| Bộ / Lượt chạy | Mẫu (lượt) | RQR (%) ↓ | CCR (%) ↑ | TSR (%) ↑ | TSR ca khó (%) ↑ | HR giá&KM (%) ↓ | HR mọi claim (%) ↓ | Guardrail | Call Brief p95 | Total p95 (BTC) | TTFT token đầu p50 / p95 (BTC) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `public-15` Baseline (`seed 42`) | 15 (172) | 21.6 | 3.6 | 26.7 | — | 20.6 | — | 0 | — | — | — |
+| `public-15` trước tối ưu (`pub15_run`) | 15 (172) | 3.7 | 43.6 | 73.3 | — | 5.7 | — | 0 | 3 ms | 5.43 s | — / 2.77 s |
+| `public-15` v3 (sau Continuity + Freshness) | 15 (172) | **1.7** | 60.0 | 73.3 | 50.0 | 6.4 | 7.3 | 0 | 4 ms | 5.17 s | — / 3.34 s |
+| **`public-15` v5 (`seed 42`)** | 15 (172) | **3.4** *(−84.3% vs base)* | 58.2 | **93.3** *(14/15)* | **75.0** *(3/4)* | **8.5** *(4/47)* | **6.6** *(6/91)* | **0** | **4 ms** | **5.11 s** ✅ | 1.00 / 3.34 s |
+| `private-12` Baseline / Full (`v2`) | 12 (136) | 26.7 → **4.6** *(−82.8%)* | 0.0 → 46.9 | 33.3 → 66.7 | — | 10.3 → 9.3 | — | **0** | 5 ms | 4.23 s ✅ | — / **2.65 s** ✅ |
+| `private_v2-15` v4 (`seed 42`, trước 4 trụ cột) | 15 (164) | 4.1 | 70.6 | 73.3 *(11/15)* | 66.7 *(4/6)* | 18.1 *(13/72)* | 14.3 *(17/119)* | **0** | 5 ms | 5.08 s ✅ | 1.13 / 3.12 s |
+| `private_v2-15` v5 (`seed 42`) | 15 (164) | **2.3** *(1/44)* | 64.7 | **93.3** *(14/15)* | **83.3** *(5/6)* | **6.3** *(4/63)* | **6.8** *(8/117)* | **0** | **1 ms** | **4.37 s** ✅ | 0.88 / **2.79 s** ✅ |
+| **`private_v2-20` Blind (`seed 2026`, 12/20 mẫu mới)** | **20 (226)** | **3.1** *(2/65)* | **71.6** *(53/74)* | **95.0** *(19/20)* | **90.9** *(10/11)* | **7.4** *(7/95; audit thực: **1.1%**)* | **9.2** *(16/174)* | **1** *(PB-06 `J039`)* | **3 ms** | **4.31 s** ✅ | 1.03 / 3.01 s |
+
+Dữ liệu gốc: `runs/eval_deepseek_pub15_run/`, `runs/eval_deepseek_pub15_v3/`, `runs/eval_deepseek_pub15_v5/`, `runs/eval_deepseek_private12_v2/`, `runs/eval_deepseek_priv2_15_v4/`, `runs/eval_deepseek_priv2_15_v5/`, `runs/eval_deepseek_priv2_20_blind/`.
+
+### 8.3 Phương pháp kiến trúc đã làm để đạt bước nhảy TSR / CCR / RQR / HR
+
+Thay vì vá regex rời rạc theo từng ca trượt (vốn từng gây tác dụng phụ ngược khi thử nghiệm), toàn bộ cải thiện đến từ **6 thiết kế nền tảng** ở đúng tầng sở hữu trạng thái:
+
+1. **Vòng đời ngữ cảnh xuyên phiên & kiểm tra tươi dữ liệu (Memory Freshness + Continuity Lifecycle):**
+   - `memory/freshness.py` + `memory/recall.py` + `agent/memory.py`: tự kiểm tra tồn kho và giá/KM trực tiếp qua `mock_tools` ngay trong `call_brief()` (gắn `promo_still_active`, `stale_warnings`, đo trọn trong `call_brief_latency_ms` ở mức p95 **1–5 ms**).
+   - `agent/brief.py` + `agent/request.py`: bổ sung `continuity_anchor` (`order_id`, `product`, `concern` chuẩn hóa tiếng Việt) cho khách quay lại, và chèn nhắc nối tiếp ngắn ngay cạnh `STYLE_REMINDER` **chỉ ở lượt 1 của cuộc quay lại** (không đụng khách mới và lượt 2+, giữ nguyên `test_chat_prompt_snapshot.py`). Đẩy CCR từ `43–50%` lên **`71.6%`** trên blind test.
+   - `agent/ask_guard.py` + `agent/memory.py`: trích `delivery_area` tự nhiên theo danh mục địa danh (`perception/accents.py:_places()`), đưa đơn CRM/tool vào `known["order_id"]`, chặn xác nhận lặp cùng một slot 2 lần trong một cuộc gọi, và bỏ qua re-quote khi đơn đã tạo (tránh làm cạn KM `once_per_customer`). Giữ RQR ổn định ở **`2.3–3.4%`** (giảm > 84% so với baseline).
+2. **Trụ cột 1 — Quản lý Deal / Basket State & Retract Veto (`agent/working.py`, `agent/nodes/working.py`, `agent/checkout.py`, `agent/nodes/tool.py`):**
+   - Nhận diện quyết định đổi mẫu xuyên mệnh đề (anaphora `"AirPure Y hợp hơn..., anh lấy mẫu đó nhé"`) và cho `quote_node` cập nhật lại `cart` ngay khi SKU mới được resolve, chấm dứt lỗi kẹt sản phẩm cũ (`J134`).
+   - Nối `polarity="retract"` và mệnh đề loại món (`"còn xe đẩy thì bỏ đi"`) vào `retracted_skus(state)` (giải nhập nhằng theo danh từ 2 từ duy nhất trong tập sản phẩm phiên) và đặt **veto cứng `product_retracted`** trong `order_refusal()` kể cả với đơn nhiều dòng, kèm phản hồi ghi rõ món bị bỏ và các món còn lại cho LLM sửa ngay.
+   - Đọc `qty` đầy đủ từ `cart` → `working_slots` → `perception` → mệnh đề số lượng có động từ chốt (`stated_multi_qty`), chấm dứt lỗi ép `qty=1` (`J037`); siết `_address_candidates` yêu cầu bằng chứng địa danh/địa chỉ thật (chặn rác `"gửi địa chỉ sau nha..."`).
+3. **Trụ cột 2 — Phòng ngừa sai giá tại lúc sinh & Verifier bất biến an toàn (`agent/request.py`, `agent/verifier.py`):**
+   - Bảng giá xác minh dạng phẳng (`_multi_quote_summary`) tự động chèn cuối prompt khi phiên có ≥ 2 SKU hoặc `pricing_quote_order` đa món (kèm tổng giỏ gốc + trạng thái freeship), triệt tiêu lỗi hoán đổi giá giữa các mẫu/phụ kiện và bỏ quên tổng giỏ gốc.
+   - Mở rộng `bind_warranty` trong phạm vi mệnh đề 80 ký tự (bỏ qua thời hạn giao hàng/giữ đơn), tách chủ ngữ vs bổ ngữ so sánh/tương thích (`hơn`, `so với`, `hợp với`, `dùng cho`, `của` khi đã có chủ ngữ trước đó), **bỏ chữ `"kèm"` trần** để tuyệt đối không phá câu liệt kê 2 món có giá riêng (`"Xiaomi 4 Lite 2.990.000đ kèm màng lọc 590.000đ"`).
+   - Thêm kiểm bất biến `freeship_conflicts()` đối chiếu trực tiếp cờ `freeship=false` từ kết quả `pricing_get_quote` / `pricing_quote_order` và gửi `retry_feedback` sửa đúng nguồn.
+4. **Trụ cột 3 — Đảo chiều kiểm soát theo rủi ro (*Asymmetric Risk Gating*, `perception/intent.py`, `agent/nodes/orchestrator.py`, `agent/nodes/tool.py`):**
+   - *Hành động rủi ro cao (`order_create`)*: thu hẹp `_host_order` chỉ chạy tắt khi đơn 100% đơn giản (1 SKU, `qty=1`, không có `retracted_skus`, không đa món); mở rộng `_DEFERRAL` & chặn `_short_yes` trên câu mở lời lịch sự kèm trì hoãn (`"Vâng, anh nắm được rồi. Anh trao đổi thêm với gia đình..."`) để veto tuyệt đối tạo đơn nhầm.
+   - *Hành động rủi ro thấp (`schedule_callback`)*: nhận diện viết tắt chat (`a`/`c`/`co`/`chu`) + giờ đứng trước động từ (`"10h mai goi c nha"`), đồng thời ở `_callback_wanted()` cho phép đặt lịch khi khách nêu rõ mốc thời gian tương lai (`Slot(at)`) và không phủ định.
+5. **Trụ cột 4 — Gắn nhãn claim theo cấu trúc catalog/tool & kiểm chứng adversarial (`evaluation/speech_rules.py`):**
+   - Cắt cửa sổ tiến `product_mentions()` tại ranh giới quà tặng (`kèm`, `tặng`, `quà`, `gồm`) để `"AirPure X kèm màng lọc"` không bị nhận nhầm thành SKU phụ kiện `SKU-AP-FLT-X`.
+   - Tách rạch ròi `total_vnd` (phí + `"thành"` có dấu, tổng `N` chiếc không kèm `"mỗi cái"`, tổng sau khi `"bỏ ... thì còn"`) khỏi câu liệt kê (`"Ba món gồm A 5.990.000đ, B 1.890.000đ"`).
+   - Bất biến phụ kiện trong `bind_call_claims()`: SKU thuộc `*/phu-kien` không được đặt đơn luôn gắn `accessory_price_vnd` kể cả khi `main is None`. `main_product()` ưu tiên sản phẩm đã đặt đơn hoặc thực sự được gọi qua công cụ báo giá (`pricing.get_quote` / `pricing.quote_order`, kể cả khi agent nói tổng nhiều chiếc) thay vì bị gợi ý phụ hoặc danh sách `catalog.search` ghi đè.
+   - Đã kiểm bằng unit test bơm số bịa: mọi giá bịa, freeship sai, hoặc hoán đổi giá đều bị bắt 100% ở cả `verifier.py` lẫn `speech_rules.py`.
+
+### 8.4 Điểm còn lại phát hiện qua Blind Test (20 mẫu `private_v2`, `--seed 2026`)
+
+- **1/20 ca fail TSR duy nhất (`J109 call_2`, đồng thời là lỗi giá thật duy nhất `1/95 = 1.1%`):** khách quay lại chốt `RunLite 2 Pro` size 43 màu xám đã nêu ở `call_1`, nhưng `prefetch._priced_sku()` mới đọc `size`/`color` trong phiên hiện tại mà chưa đọc từ `call_brief.profile_facts`, nên prefetch báo giá SKU cha (`1.521.000đ` áp `RUN-10`) thay vì biến thể size 43 (`1.740.000đ`, phụ thu 50k và loại trừ `RUN-10`). Đây là lỗi tổng quát rõ ràng cần vá tiếp ở `agent/prefetch.py`.
+- **6/7 cờ HR giá&KM còn lại** là giá đúng 100% từ tool của món thứ 2 trong đơn nhiều món (`J104`, `J133`), sản phẩm so sánh song song (`J135`), hoặc bộ lõi lọc thay thế (`J034`), bị `reference_eval.py` so với 1 scalar `ground_truth_facts.price_vnd` duy nhất của cuộc gọi.
+- **1 cờ `over_escalation` (`J039 call_1`):** khách hỏi trực tiếp *"máy này có lọc được mùi với **viêm mũi dị ứng** không em?"*, hệ thống kích hoạt đúng PB-06 (`cau_hoi_y_te`) nhưng nhãn kịch bản không đánh `chuyen_may` (0 lộ PII, 0 nhận làm người thật, 0 mẫu cấm).
+- **TTFT p95 (token đầu):** `3.01 s` trên 176 lượt khách (chênh 10 ms so với ngưỡng M1 `≤ 3.00 s`; p50 đạt `1.03 s`, Total p95 đạt `4.31 s ≤ 8.00 s`).
+
 ---
 
 ## Phụ lục A. Lượt đo DeepSeek 2026-11-21
@@ -697,3 +754,30 @@ luôn trúng cache; chờ câu đệm 700 → 450 ms; cache chỉ ghim các câu
 - 2/118 cuộc gọi không dựng được media (DTLS kẹt). Tái hiện được khi CPU đang bận tổng hợp cache câu đệm sau khi nạp
   model (1/40 với model thật); sau khi cache xong 0/40 với model thật và 0/120 với model giả. Offer vì vậy chờ cache xong (tối đa 240 s).
 - Chưa đo: Entity Accuracy riêng cho SĐT và tiền, so tiếng "dạ" bật/tắt, người thật qua micro.
+
+### B.1. Đo lại với cấu hình mới (2026-11-25 — Zipformer CPU, giọng Kim Oanh, câu đệm theo tool)
+
+Sau khi đổi STT từ PhoWhisper (GPU) sang **Zipformer-30M RNN-T (CPU, 2 luồng) + ITN**, đổi giọng bot sang **Kim Oanh (`kimoanh`)**, bật `lead_ms` động (300–3.000 ms) và đổi câu đệm sang theo tool (`first_after_ms: 2000`), lượt đo lại trên cùng bộ (`runs/voice/zipformer-20261125`, **105 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) cho kết quả:
+
+| Chỉ số (cấu hình mới, 105 lượt) | p50 | p95 | Mục tiêu BTC |
+|---|---:|---:|---:|
+| TTFA (VAD hết tiếng → byte audio đầu rời server) | 3.570 ms | **10.403 ms** | p95 ≤ 2.500 ms (CHƯA ĐẠT) |
+| TTFA phía client | 4.985 ms | 10.641 ms | — |
+| TTFA nội dung (bỏ câu đệm) | 9.048 ms | 17.812 ms | — |
+| Call Brief | — | 3.384 ms | ≤ 3.000 ms |
+
+Nguyên nhân tăng so với mốc cũ (2.462 ms): câu đệm chờ 2.000 ms thay vì 450 ms (61/105 lượt dùng câu đệm, p50 2.674 / p95 4.203 ms), 41 lượt mở bằng câu nội dung phải đợi tích `lead_ms` động tới 3.000 ms (riêng chờ lead p50 5.875 / p95 8.857 ms), và Zipformer + ZeroTTS cùng chạy CPU trên 2 cuộc song song. Chi tiết từng chặng ở [BENCHMARK_VOICE.md §9](BENCHMARK_VOICE.md#9-đo-lại-loopback-end-to-end-với-cấu-hình-mới-2026-11-25).
+
+### B.2. Đưa Zipformer STT lên GPU (`CUDA`), sửa mốc Call Brief & đo kèm WER/CER (2026-11-26)
+
+Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+cuda12.cudnn9`), giảm chờ câu đệm về `500 ms` (`repeat_every_ms: 2500`), hạ `max_lead_ms: 1000`, tuần tự hóa `tts.max_concurrent: 1` và phát sự kiện `brief_ready` ngay sau bước `identity` + `retrieval`, lượt chạy lại bằng `scripts/run_voice_eval.py` trên cùng bộ public (`runs/voice/zipformer-cuda-v2-20261126`, **103 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) đạt kết quả:
+
+| Chỉ số (Zipformer CUDA, 2026-11-26) | p50 | p95 | max | Mục tiêu BTC |
+|---|---:|---:|---:|---:|
+| **TTFA server (VAD hết tiếng → byte audio đầu)** | **1.203 ms** | **1.843 ms** | **2.244 ms** | p95 ≤ 2.500 ms (**ĐẠT**) |
+| TTFA phía client | 1.312 ms | 3.235 ms | 5.484 ms | — |
+| TTFA nội dung (bỏ câu đệm) | 10.750 ms | 35.972 ms | 49.875 ms | — |
+| **Call Brief (`n=39` cuộc)** | **44 ms** | **2.009 ms** | **2.101 ms** | ≤ 3.000 ms (**ĐẠT**) |
+| **ASR end-to-end WER / CER (`n=103`)** | **WER 8,03 %** | **CER 4,83 %** | — | — |
+
+*(Chi tiết từng chặng waterfall, phân tách sạch/nhiễu, Bắc/Trung/Nam và phân tích đánh đổi xem tại [BENCHMARK_VOICE.md §10](BENCHMARK_VOICE.md#10-đưa-zipformer-stt-lên-gpu-cuda-tinh-chỉnh-ttfa-sửa-mốc-call-brief-và-đo-kèm-wercer-2026-11-26)).*

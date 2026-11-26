@@ -88,6 +88,19 @@ def is_rejection(text: str) -> bool:
     return bool(_NEGATE.search(flat)) and not _AFFIRM.search(flat)
 
 
+_DECISION_NEGATION = re.compile(
+    r"\b(?:khong|ko|chua|dung|thoi|khoi|khong phai)\s+(?:\w+\s+){0,2}"
+    r"(?:doi sang|doi qua|doi thanh|lay|chon|chot|dat|len don|lam don|tao don|dat hang|dat mua)\b")
+
+
+def _positive_decision(text: str) -> bool:
+    """True when ``text`` contains an unnegated buying/selection directive."""
+    flat = normalise(text)
+    if not _DIRECTIVE.search(flat) or _DECISION_NEGATION.search(flat):
+        return False
+    return not is_rejection(text)
+
+
 def _is_decision(source_text: str) -> bool:
     """Was the value named as a choice? Evidence is the entity's own quote."""
     return bool(_DIRECTIVE.search(normalise(source_text)))
@@ -309,6 +322,13 @@ def _quoted_product(state: dict) -> str | None:
 def _apply_entities(slots: dict, entities: list[dict], turn_id: str, message: str,
                     state: Mapping) -> None:
     """Record this turn's entities in ``slots`` (in place)."""
+    turn_products = {
+        normalise(str(e.get("value")))
+        for e in entities
+        if e.get("name") in PRODUCT_NAMING and e.get("source_turn_id") == turn_id
+        and isinstance(e.get("value"), str) and e.get("value").strip()
+    }
+    single_turn_decision = len(turn_products) == 1 and _positive_decision(message)
     for entity in entities:
         name, value = entity.get("name"), entity.get("value")
         if not name or name in NEVER_RECORD or value is None:
@@ -317,7 +337,8 @@ def _apply_entities(slots: dict, entities: list[dict], turn_id: str, message: st
             continue
         quote = entity.get("source_text") or ""
         if name in PRODUCT_NAMING:
-            chosen = _is_decision(quote) or _decision_in_clause(message, quote)
+            chosen = (_is_decision(quote) or _decision_in_clause(message, quote)
+                      or single_turn_decision)
             slots[PRODUCT_SLOT] = _slot(
                 "product", SESSION_SCOPE, value,
                 "confirmed" if chosen else "stated", quote, turn_id)
@@ -476,15 +497,36 @@ def cart_from_evidence(slots: dict, entities: list[dict], turn_id: str,
     """
     catalog = list(catalog or [])
     decisions = []
+    turn_named = {
+        normalise(str(e.get("value")))
+        for e in entities
+        if e.get("name") in {"sku", "product_name"} and e.get("source_turn_id") == turn_id
+        and isinstance(e.get("value"), str) and e.get("value").strip()
+    }
+    # Cross-clause anaphoric choice ("AirPure Y hợp hơn thì báo giá, anh lấy mẫu đó nhé"):
+    # one product named in the turn plus an unnegated buying verb in the same message.
+    anaphoric_choice = len(turn_named) == 1 and _positive_decision(message)
+    retracted_this_turn = {
+        resolve_sku(e.get("value"), catalog, index)
+        for e in entities
+        if e.get("name") in {"sku", "product_name"}
+        and e.get("source_turn_id") == turn_id
+        and e.get("polarity") == "retract"
+        and isinstance(e.get("value"), str)
+    } - {None}
+    if retracted_this_turn and previous_cart:
+        previous_cart = [line for line in previous_cart if line.get("sku") not in retracted_this_turn]
     for entity in entities:
         if entity.get("name") not in {"sku", "product_name"}:
             continue
         if entity.get("source_turn_id") != turn_id:
             continue
+        if entity.get("polarity") == "retract":
+            continue
         candidate, quote = entity.get("value"), entity.get("source_text") or ""
         if not isinstance(candidate, str) or not candidate:
             continue
-        if not _is_decision(quote) and not _decision_in_clause(message, quote):
+        if not (_is_decision(quote) or _decision_in_clause(message, quote) or anaphoric_choice):
             continue
         resolved = resolve_sku(candidate, catalog, index)
         if resolved is not None:

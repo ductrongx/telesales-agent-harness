@@ -1,4 +1,4 @@
-"""Speech to text for a live call: Zipformer-30M RNN-T through sherpa-onnx, on the CPU (design §7.3).
+"""Speech to text for a live call: Zipformer-30M RNN-T through sherpa-onnx, on CUDA when available or CPU (design §7.3).
 
 The recognizer decodes a whole utterance at once, so a *partial* transcript is a re-decode of the utterance so
 far, and the *final* one is a decode of the whole utterance when the turn is committed. One model serves every
@@ -91,6 +91,7 @@ class ZipformerSTT:
         self.normalizer = normalizer
         self._model_factory = model_factory or _load_zipformer
         self._model: Any = None
+        self.active_provider: str = "cpu"
         self._jobs: queue.PriorityQueue[_Job] = queue.PriorityQueue()
         self._seq = itertools.count()
         self._latest_partial: dict[str, int] = {}
@@ -101,7 +102,12 @@ class ZipformerSTT:
         """Load the model (blocking work, off the loop) and start the worker."""
         if self._model is not None:
             return
-        self._model = await asyncio.get_running_loop().run_in_executor(None, self._model_factory, self.config)
+        loaded = await asyncio.get_running_loop().run_in_executor(None, self._model_factory, self.config)
+        if isinstance(loaded, tuple) and len(loaded) == 2:
+            self._model, self.active_provider = loaded
+        else:
+            self._model = loaded
+            self.active_provider = getattr(loaded, "_active_provider", "cpu")
         self._worker = threading.Thread(target=self._run, name="stt-worker", daemon=True)
         self._worker.start()
 
@@ -165,25 +171,116 @@ def _set_exception(future: asyncio.Future, error: BaseException) -> None:
         future.set_exception(error)
 
 
-def _preload_onnxruntime() -> None:
-    """Windows: load the venv's onnxruntime.dll by full path before sherpa-onnx, which would otherwise find the old
-    old onnxruntime.dll of the Windows System32 folder and fail with "API version [28] is not available"."""
-    if sys.platform != "win32":
+def _sherpa_lib_dir() -> Path | None:
+    import importlib.util
+
+    spec = importlib.util.find_spec("sherpa_onnx")
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    lib_dir = Path(next(iter(spec.submodule_search_locations))) / "lib"
+    return lib_dir if lib_dir.is_dir() else None
+
+
+def _has_sherpa_cuda_provider() -> bool:
+    """True when the installed sherpa-onnx wheel bundles the CUDA execution provider DLL/SO."""
+    lib_dir = _sherpa_lib_dir()
+    if lib_dir is None:
+        return False
+    return (lib_dir / "onnxruntime_providers_cuda.dll").is_file() or (lib_dir / "libonnxruntime_providers_cuda.so").is_file()
+
+
+def _expose_cuda_dlls() -> None:
+    """Add NVIDIA wheel DLL folders (cuBLAS, cuDNN, cuFFT, CUDA runtime) to Windows search path."""
+    import os
+
+    from ecommerce_callcenter_agent.voice.gpu import nvidia_bin_dirs
+
+    for directory in nvidia_bin_dirs():
+        if sys.platform == "win32":
+            os.add_dll_directory(str(directory))
+        os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+
+
+_dlls_prepared = False
+
+
+def preload_sherpa_dlls() -> None:
+    """Pin sherpa-onnx's own onnxruntime.dll + CUDA runtime DLLs before ``onnxruntime`` or System32 loads.
+
+    On Windows, only one ``onnxruntime.dll`` base name can live in a process:
+    - System32 ships ORT 1.17.1 (too old -> API [28] error);
+    - Python ``onnxruntime`` (1.31.x, used by Pipecat SmartTurn / ZeroTTS) ships its own C API DLL whose ABI
+      differs from ``sherpa-onnx`` 2.0.1+cuda (ORT 1.24.4), causing Error 1114 when ``onnxruntime_providers_cuda.dll``
+      initializes after ``onnxruntime`` was imported first.
+    Preloading ``sherpa_onnx/lib/onnxruntime.dll`` first satisfies ``sherpa_onnx``'s CUDA provider while
+    ``onnxruntime``'s self-contained ``onnxruntime_pybind11_state.pyd`` continues working normally.
+    """
+    global _dlls_prepared
+    if _dlls_prepared or sys.platform != "win32":
         return
     import ctypes
+    import os
 
-    import onnxruntime
+    lib_dir = _sherpa_lib_dir()
+    if _has_sherpa_cuda_provider():
+        _expose_cuda_dlls()
+    if lib_dir is not None and (lib_dir / "onnxruntime.dll").is_file():
+        os.add_dll_directory(str(lib_dir))
+        os.environ["PATH"] = str(lib_dir) + os.pathsep + os.environ.get("PATH", "")
+        ctypes.WinDLL(str(lib_dir / "onnxruntime.dll"))
+        shared = lib_dir / "onnxruntime_providers_shared.dll"
+        if shared.is_file():
+            ctypes.WinDLL(str(shared))
+        _dlls_prepared = True
+        return
+    try:
+        import onnxruntime
 
-    ctypes.WinDLL(str(Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"))
+        ort_dll = Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"
+        if ort_dll.is_file():
+            ctypes.WinDLL(str(ort_dll))
+            _dlls_prepared = True
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# Pin DLL search order as soon as voice.stt is imported (before pipecat/zerotts import onnxruntime).
+preload_sherpa_dlls()
+
+
+def _warmup_recognizer(recognizer: Any) -> None:
+    """Run one short dummy decode so CUDA/cuDNN JIT kernel compilation happens at startup, not on turn 1."""
+    stream = recognizer.create_stream()
+    stream.accept_waveform(SAMPLE_RATE, np.zeros(SAMPLE_RATE // 2, dtype=np.float32))
+    recognizer.decode_stream(stream)
 
 
 def _load_zipformer(config: SttConfig):
-    _preload_onnxruntime()
+    preload_sherpa_dlls()
+    folder = Path(config.model_dir)
+    wanted = (config.provider or "auto").lower()
+    use_cuda = wanted in ("auto", "cuda") and _has_sherpa_cuda_provider()
+    if use_cuda:
+        _expose_cuda_dlls()
+
     import sherpa_onnx
 
-    folder = Path(config.model_dir)
-    LOGGER.info("Loading STT %s on the CPU (%d threads)", folder, config.num_threads)
-    return sherpa_onnx.OfflineRecognizer.from_transducer(
+    kwargs = dict(
         encoder=str(folder / ENCODER), decoder=str(folder / DECODER), joiner=str(folder / JOINER),
         tokens=str(folder / TOKENS), num_threads=config.num_threads, sample_rate=SAMPLE_RATE, feature_dim=80,
-        decoding_method="greedy_search", provider="cpu")
+        decoding_method="greedy_search",
+    )
+    if use_cuda:
+        try:
+            LOGGER.info("Loading STT %s on CUDA", folder)
+            recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(**kwargs, provider="cuda")
+            _warmup_recognizer(recognizer)
+            return recognizer, "cuda"
+        except Exception as exc:  # noqa: BLE001 - fall back cleanly to CPU when CUDA init fails
+            LOGGER.warning("STT CUDA unavailable (%s); falling back to CPU", exc)
+    elif wanted == "cuda":
+        LOGGER.warning("STT provider='cuda' requested but sherpa-onnx CUDA wheel is not installed; falling back to CPU")
+
+    LOGGER.info("Loading STT %s on the CPU (%d threads)", folder, config.num_threads)
+    recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(**kwargs, provider="cpu")
+    return recognizer, "cpu"

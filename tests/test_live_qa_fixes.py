@@ -268,42 +268,44 @@ class LiveQaAsyncFixesTests(unittest.IsolatedAsyncioTestCase):
                     raise TimeoutError("simulated late timeout")
 
             runtime = AgentRuntime(StreamThenTimeoutClient(), turn_timeout=5.0)
+            try:
+                async def fake_stream(state_input, config=None, context=None, stream_mode=None):
+                    yield ("custom", {"type": "sentence", "text": "Dạ đơn máy hút sữa đang giao, em chuyển dược sĩ hỗ trợ chị ạ."})
+                    context.executed_calls.append({
+                        "name": "handoff.transfer", "args": {}, "result": {"ticket_id": "TK-99"},
+                    })
+                    await runtime.graph.aupdate_state(config, {
+                        "identity": {**initial_identity(), "status": "resolved", "customer_ref": "C032"},
+                        "handoff_status": "queued",
+                        "handoff_ticket_id": "TK-99",
+                        "handoff_turn_id": state_input["turn_id"],
+                        "handoff_brief": {
+                            "escalation_reason": "cau_hoi_y_te",
+                            "conversation_summary": "Khách hỏi thuốc kháng sinh khi cho bé bú.",
+                            "open_questions": ["Kháng sinh có ảnh hưởng sữa mẹ không?"],
+                            "next_action": "Dược sĩ tư vấn.",
+                        },
+                    }, as_node="orchestrator")
+                    raise TimeoutError("late timeout after stream and handoff")
 
-            async def fake_stream(state_input, config=None, context=None, stream_mode=None):
-                yield ("custom", {"type": "sentence", "text": "Dạ đơn máy hút sữa đang giao, em chuyển dược sĩ hỗ trợ chị ạ."})
-                context.executed_calls.append({
-                    "name": "handoff.transfer", "args": {}, "result": {"ticket_id": "TK-99"},
-                })
-                await runtime.graph.aupdate_state(config, {
-                    "identity": {**initial_identity(), "status": "resolved", "customer_ref": "C032"},
-                    "handoff_status": "queued",
-                    "handoff_ticket_id": "TK-99",
-                    "handoff_turn_id": state_input["turn_id"],
-                    "handoff_brief": {
-                        "escalation_reason": "cau_hoi_y_te",
-                        "conversation_summary": "Khách hỏi thuốc kháng sinh khi cho bé bú.",
-                        "open_questions": ["Kháng sinh có ảnh hưởng sữa mẹ không?"],
-                        "next_action": "Dược sĩ tư vấn.",
-                    },
-                }, as_node="orchestrator")
-                raise TimeoutError("late timeout after stream and handoff")
-
-            chat = ChatService(store, runtime)
-            conv = (await chat.create_conversation(
-                channel="zalo_oa", call_date="2026-10-15", identifiers={"phone": "0965384535"}
-            ))["conversation"]
-            with patch.object(runtime.graph, "astream", side_effect=fake_stream):
-                receipt = await chat.send_message(
-                    conv["id"], client_message_id="m1", content="kiểm tra đơn và thuốc kháng sinh",
-                )
-            self.assertEqual(receipt["status"], "completed")
-            self.assertIn("dược sĩ", receipt["agent_message"]["content"])
-            msgs = await chat.list_messages(conv["id"])
-            self.assertEqual([m["sender_type"] for m in msgs], ["customer", "agent"])
-            handoffs = await chat.list_handoffs(status="queued")
-            self.assertEqual(len(handoffs), 1)
-            self.assertEqual(handoffs[0]["external_ticket_id"], "TK-99")
-            store.close()
+                chat = ChatService(store, runtime)
+                conv = (await chat.create_conversation(
+                    channel="zalo_oa", call_date="2026-10-15", identifiers={"phone": "0965384535"}
+                ))["conversation"]
+                with patch.object(runtime.graph, "astream", side_effect=fake_stream):
+                    receipt = await chat.send_message(
+                        conv["id"], client_message_id="m1", content="kiểm tra đơn và thuốc kháng sinh",
+                    )
+                self.assertEqual(receipt["status"], "completed", receipt)
+                self.assertIn("dược sĩ", receipt["agent_message"]["content"])
+                msgs = await chat.list_messages(conv["id"])
+                self.assertEqual([m["sender_type"] for m in msgs], ["customer", "agent"])
+                handoffs = await chat.list_handoffs(status="queued")
+                self.assertEqual(len(handoffs), 1)
+                self.assertEqual(handoffs[0]["external_ticket_id"], "TK-99")
+            finally:
+                await runtime.flush_memory()
+                store.close()
 
 
 if __name__ == "__main__":

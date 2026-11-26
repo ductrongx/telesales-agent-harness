@@ -237,7 +237,10 @@ class AudioEngine:
 
 
 async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
-    """Load the Zipformer STT (CPU), ZeroTTS and Smart Turn. Models are never downloaded here."""
+    """Load the Zipformer STT (CUDA when available, else CPU), ZeroTTS and Smart Turn."""
+    from .stt import preload_sherpa_dlls
+
+    preload_sherpa_dlls()
     from .denoise import Denoiser
     from .itn import Itn, catalog_codes
     from .tts import CachedSpeech, ZeroTTSProvider
@@ -245,12 +248,13 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
 
     from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
 
-    # The product-name fixes the offline audio pipeline already uses (configs/asr_product_patterns.json).
+    # Load STT first so sherpa-onnx initializes CUDA cleanly before other ONNX sessions start.
     stt = ZipformerSTT(config.stt, corrector=ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH),
                        normalizer=Itn(codes=catalog_codes()))
+    await stt.load()
     tts = ZeroTTSProvider(config.tts)
-    smart = await asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
-    await asyncio.gather(stt.load(), tts.load())
+    smart_future = asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
+    smart, _ = await asyncio.gather(smart_future, tts.load())
     speech = CachedSpeech(tts)
     # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
     # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.
@@ -503,6 +507,7 @@ class CallPipeline:
                                                   final=True)
         clock.mark("stt_final")
         text = result.text.strip()
+        clock.extra["asr_raw"] = (result.raw or text).strip()
         self._capture(commit, text, result)
         if over_bot and (result.is_garbage or is_echo(text, self.bridge.recently_played(self.call))
                          or is_backchannel(text)):

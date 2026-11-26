@@ -51,6 +51,7 @@ _GUARD_FEEDBACK = {
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
     "product_misses_stated_need": "This product misses a need the customer stated (by its catalog attributes), and the customer has not chosen it by name. Ask once which product they want, naming it and the one that meets every need; do not create the order yet.",
+    "product_retracted": "This order includes a product the customer explicitly dropped or declined in this conversation. Remove the dropped product, quote the remaining items with pricing_quote_order if needed, and retry order_create with only the items the customer wants.",
     "handoff_not_warranted": FORBIDDEN_FEEDBACK,
     "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
     "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
@@ -72,6 +73,27 @@ def _guard_feedback(code: str | None, state, context) -> str:
                 "cart": snapshot.get("cart_snapshot"), "quotes": snapshot.get("quotes"),
                 "quoted_on": snapshot.get("quoted_on"),
             }, ensure_ascii=False)
+    if code == "product_retracted":
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+        from ecommerce_callcenter_agent.agent.checkout import retracted_skus
+
+        resolver = default_resolver()
+        dropped = sorted(retracted_skus(state, resolver))
+        if dropped:
+            names = [f"{(resolver.product(s) or {}).get('name') or s} ({s})" for s in dropped]
+            message += " Dropped products: " + ", ".join(names) + "."
+        advised = [
+            q.get("variant_sku") or q.get("sku")
+            for q in (state.get("call_brief") or {}).get("products_advised") or []
+            if isinstance(q, dict)
+        ]
+        remaining = [
+            f"{(resolver.product(resolver.parent_of(s)) or {}).get('name') or s} ({s})"
+            for s in dict.fromkeys(advised)
+            if s and resolver.parent_of(s) not in set(dropped)
+        ]
+        if remaining:
+            message += " Remaining advised items: " + ", ".join(remaining) + "."
     if code == "order_not_owned":
         record = _identity_record(state, context)
         if record is not None:
@@ -334,15 +356,27 @@ def _handoff_notice(state, brief, result) -> dict | None:
 
 
 def _callback_wanted(state) -> bool:
-    """The customer asked for a callback, agreed to one, or put the decision off in this call."""
-    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+    """The customer asked for a callback, named a future callback moment without refusing,
+    agreed to one, or put the decision off in this call."""
+    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.intent import YES, _PAST_CALLBACK_REPORT, reading_at
+    from ecommerce_callcenter_agent.perception.accents import fold
 
+    call_date = str(state.get("call_date") or "")[:10]
     for index, message in enumerate(state.get("messages") or []):
-        if not isinstance(message, HumanMessage):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
             continue
         reading = reading_at(state, index)
         if reading and (reading.get("callback_agreed", 0.0) >= YES or reading.get("deferral")):
             return True
+        # Asymmetric low-risk gate: if the customer stated a concrete future time slot with
+        # no refusal and not reporting a past call, let the LLM schedule it without requiring
+        # exact callback phrasing.
+        if (reading is None or reading.get("revokes", 0.0) < YES) and call_date \
+                and not _PAST_CALLBACK_REPORT.search(fold(message.content)):
+            slot = callback_slot(message.content, call_date)
+            if isinstance(slot, Slot) and slot.at[:10] >= call_date:
+                return True
     return False
 
 
