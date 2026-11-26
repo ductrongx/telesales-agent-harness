@@ -346,17 +346,20 @@ def _search_policy(search, query: str, state: AgentState):
 def _public_result(result) -> tuple[list[dict], list[dict]]:
     """Project only accessible SearchHits into model-facing items and source metadata."""
     items, sources = [], []
+    if result.status != "ok":
+        return items, sources
     for hit in result.items:
         chunk = hit.chunk
         # Defense in depth: the search API already projects access-safe chunks.
         if chunk.classification == "restricted" or not chunk.content:
             continue
+        from ecommerce_callcenter_agent.rag.schemas import model_visible_metadata
         item = {
             "chunk_id": chunk.chunk_id, "title": chunk.title,
             "document_title": chunk.document_title, "content": chunk.content,
             "source": chunk.source, "version": chunk.version,
             "classification": chunk.classification, "score": hit.score,
-            "metadata": chunk.metadata,
+            "metadata": model_visible_metadata(chunk.metadata),
         }
         items.append(item)
         sources.append({"chunk_id": chunk.chunk_id, "source": chunk.source,

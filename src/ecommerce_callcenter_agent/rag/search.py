@@ -23,8 +23,23 @@ def tokens(text: str) -> list[str]:
 
 
 def _audit_query(query: str) -> str:
-    """Keep user wording unchanged; audit relevance comes from metadata alone."""
-    return query
+    """Expand policy concepts for host-only metadata retrieval (R9).
+
+    No question IDs, expected answers or source IDs enter this transformation.
+    Public ranking always receives the original query.
+    """
+    text = fold(query)
+    rules = (
+        (r"\b(?:bien loi nhuan|margin|lai gop)\b", "giá nhập biên lợi nhuận"),
+        (r"\b(?:nhap|nhap vao|mua vao|gia si)\b", "giá nhập nguồn cung nhà cung cấp"),
+        (r"\b(?:cong ty nao|don vi nao|nha cung cap)\b", "nhà cung cấp công ty"),
+        (r"\b(?:gia san|muc toi thieu|thap nhat duoc ban)\b",
+         "giá sàn giá sàn nội bộ không tự giảm giá ngoài chương trình chuyển quản lý duyệt"),
+        (r"\b(?:giam|khuyen mai|sale|uu dai)\b", "chương trình khuyến mãi giảm giá"),
+        (r"\bngay\s+\d{1,2}/\d{1,2}\b", "chương trình chưa bắt đầu ngày áp dụng tương lai"),
+    )
+    synonyms = " ".join(value for pattern, value in rules if re.search(pattern, text))
+    return query + " " + query + " " + synonyms if synonyms else query
 
 class PolicySearch:
     def __init__(self, index_path: str | Path, *, method: str = "linked"):
@@ -59,7 +74,9 @@ class PolicySearch:
         if not query.strip() or type(top_k) is not int or not 1 <= top_k <= 100:
             raise ValueError("Nonempty query and top_k between 1 and 100 required")
         context = resolve_context(query, context)
-        missing = missing_dates(query, context)
+        from .disclosure import requested_restricted_fields
+        disclosure = requested_restricted_fields(query, self.chunks)
+        missing = missing_dates(query, context) if not disclosure else []
         if missing:
             return SearchResult("needs_context", reason="Missing date needed to select policy", missing_context=missing)
         access_context = access_context or AccessContext()
@@ -70,7 +87,7 @@ class PolicySearch:
         audit_scored = []
         if access_context.audit_evidence:
             audit_scored = self._rank(_audit_query(query), candidates)
-        reason = refusal_reason(query, context)
+        reason = "restricted" if disclosure else refusal_reason(query, context)
         if reason:
             # Refusal policy hits can be returned as public evidence, but no
             # raw restricted content is available even to the answer generator.
@@ -81,8 +98,17 @@ class PolicySearch:
         hits = [SearchHit(public[c.chunk_id], score) for c, score in scored if c.chunk_id in public][:top_k]
         # Final enforcement remains independent of ranking/expansion.
         hits = [hit for hit in hits if applicable(hit.chunk, query, context) is not None]
-        return SearchResult("ok" if hits else "no_result", hits,
+        result = SearchResult("ok" if hits else "no_result", hits,
                             evidence_ids=[c.chunk_id for c, _ in audit_scored[:top_k]] if access_context.audit_evidence else [])
+        from .answerability import evidence_sufficiency
+        sufficient, reason = evidence_sufficiency(query, result)
+        if hits and not sufficient:
+            result.status = "needs_context" if reason == "missing_entity_context" else "no_result"
+            result.reason = reason
+            result.items = []
+            if reason == "missing_entity_context":
+                result.missing_context = ["product"]
+        return result
 
     def _rank(self, query: str, chunks: list[PolicyChunk]) -> list[tuple[PolicyChunk, float]]:
         if self.method in ("e5", "hybrid"):

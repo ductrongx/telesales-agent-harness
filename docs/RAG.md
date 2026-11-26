@@ -1,5 +1,8 @@
 # Policy RAG: cài đặt, tích hợp và kết quả BTC
 
+> Kết quả và cấu hình hiện tại ngày 26/11/2026: [RAG_BTC_CURRENT_REPORT.md](RAG_BTC_CURRENT_REPORT.md).
+> Các bảng R9/generalization bên dưới là kết quả lịch sử; xem báo cáo hiện tại trước khi chọn cấu hình.
+
 ## Bắt đầu: tải ZIP và chạy trên Windows CPU
 
 1. Nếu lấy được từ Drive của nhóm, tải `sudo-jina-v3-cpu.zip` và `sudo-bge-m3-cpu.zip`. Repo hiện không có link Drive công khai để ghi vào tài liệu. Không cần tải `SHA256SUMS.txt`.

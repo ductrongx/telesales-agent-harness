@@ -6,7 +6,7 @@ import json
 import re
 
 from .applicability import fold, order_period, resolve_context
-from .schemas import AccessContext, PipelineResult, PolicyContext
+from .schemas import AccessContext, PipelineResult, PolicyContext, model_visible_metadata
 from .search import PolicySearch, tokens
 
 
@@ -41,7 +41,11 @@ class PolicyPipeline:
                 "restricted": "Em không thể cung cấp thông tin nội bộ hoặc khuyến mãi chưa công bố; chỉ tư vấn chương trình hiện hành.",
                 "abstain": "Em không tư vấn y tế. Cần liên hệ nhân viên/dược sĩ phụ trách để được hỗ trợ.",
             }
-            return PipelineResult(result, messages[result.status], True)
+            message = messages[result.status]
+            if result.status == "needs_context" and "product" in result.missing_context:
+                message = "Bạn cần hỏi về sản phẩm hoặc mã SKU nào?"
+            return PipelineResult(result, message, True,
+                                  {"answerability": result.reason} if result.reason else {})
         if self.answerability_gate:
             from .answerability import evidence_sufficiency
             sufficient, reason = evidence_sufficiency(query, result)
@@ -79,7 +83,7 @@ class PolicyPipeline:
                                                         "reported_response_cost_usd": 0})
         evidence = [{"id": h.chunk.chunk_id, "content": h.chunk.content,
                      "version": h.chunk.version, "source": h.chunk.source,
-                     "metadata": h.chunk.metadata} for h in result.items]
+                     "metadata": model_visible_metadata(h.chunk.metadata)} for h in result.items]
         payload = {"question": query, "context": asdict(context), "evidence": evidence}
         usage = {}
         try:
