@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 from copy import deepcopy
+from dataclasses import asdict, fields
 from datetime import date
+import hashlib
 import json
-import os
 from pathlib import Path
 import random
 import sys
@@ -17,12 +18,15 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from evals.reference_eval import wer_cer
 from ecommerce_callcenter_agent.api.settings import Settings
-from ecommerce_callcenter_agent.audio.contracts import AudioMetadata
+from ecommerce_callcenter_agent.audio.contracts import AudioMetadata, AudioTranscription
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
 from ecommerce_callcenter_agent.audio.postprocess import POSTPROCESSING_POLICY
-from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer
+from ecommerce_callcenter_agent.audio.recognition import (
+    RecognitionResult, RecognitionSegment, RecognitionWord, ZipformerRecognizer,
+)
 from ecommerce_callcenter_agent.evaluation.asr_normalize import NORMALIZATION_POLICY, normalize_asr_text
 from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.voice.config import load_voice_config
 
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm", ".mp4", ".aac"}
 
@@ -116,11 +120,10 @@ async def run(args: argparse.Namespace) -> dict:
     if overrides:
         settings = Settings.model_validate({**settings.model_dump(), **overrides})
     workers = max(1, int(getattr(args, "workers", 1) or 1))
-    device = args.device or settings.asr_device
-    # Give each concurrent recognizer a slice of the CPU so N models don't thrash.
-    cpu_threads = max(1, (os.cpu_count() or 1) // workers) if (device or "cpu") == "cpu" and workers > 1 else 0
-    asr_model = args.asr_model or settings.asr_model
-    compute_type = args.compute_type or settings.asr_compute_type
+    voice_config = load_voice_config(args.voice_config) if args.voice_config else load_voice_config()
+    asr_only = args.mode == "asr-only"
+    if workers != 1:
+        raise ValueError("Use one worker for the frozen benchmark")
     # Never overwrite a previous run or the source ground truth.
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "raw").mkdir()
@@ -132,9 +135,11 @@ async def run(args: argparse.Namespace) -> dict:
         "ground_truth": str(args.ground_truth.resolve()), "audio_dir": str(args.audio_dir.resolve()),
         "corrections": str(settings.asr_corrections_path.resolve()),
         "call_date": call_date, "ids": [row["id"] for row in reference["dialogues"]],
-        "asr_model": asr_model, "device": device,
-        "compute_type": compute_type, "model": args.model or settings.model,
-        "workers": workers, "cpu_threads": cpu_threads,
+        "mode": args.mode, "asr_model": voice_config.stt.source_repo,
+        "device": voice_config.stt.provider,
+        "workers": workers,
+        "model": None if asr_only else args.model or settings.model,
+        "asr_timing": {},
         "completed": 0, "asr_completed": 0, "failed": 0, "errors": [],
         "diarization": {
             "backend": settings.diarization_backend,
@@ -145,26 +150,17 @@ async def run(args: argparse.Namespace) -> dict:
         "extraction_batch_size": settings.extraction_batch_size,
     }
     raw, postprocessed, hypotheses, baseline, perceptions = {}, {}, {}, {}, {}
-    recognizers: list[LocalRecognizer] = []
+    recognizer = ZipformerRecognizer(
+        voice_config, max_duration_seconds=settings.audio_max_duration_seconds)
     try:
-        client = LLMClient(args.model_config or settings.model_config_path)
-        model = args.model or settings.model
-        # One recognizer + pipeline per worker so transcription runs in parallel.
-        pipelines = []
-        for _ in range(workers):
-            recognizer = LocalRecognizer(
-                model=asr_model, device=device, compute_type=compute_type,
-                max_duration_seconds=settings.audio_max_duration_seconds,
-                cpu_threads=cpu_threads,
-            )
-            recognizers.append(recognizer)
-            pipelines.append(AudioPipeline(
-                recognizer, client=client, model=model,
-                corrections_path=settings.asr_corrections_path,
-                diarization_config=settings.audio_diarization_config(),
-                extraction_batch_size=settings.extraction_batch_size,
-            ))
-
+        client = None if asr_only else LLMClient(args.model_config or settings.model_config_path)
+        pipeline = AudioPipeline(
+            recognizer, client=client, model=args.model or settings.model,
+            corrections_path=settings.asr_corrections_path,
+            diarization_config=settings.audio_diarization_config(),
+            extraction_batch_size=settings.extraction_batch_size,
+        )
+        (args.out / "predictions").mkdir()
         semaphore = asyncio.Semaphore(workers)
 
         async def process_one(row, pipeline):
@@ -176,27 +172,56 @@ async def run(args: argparse.Namespace) -> dict:
                 asr_done = False
                 stage = "recognition"
                 error = None
+                cached = None
+                audio_hash = None
                 try:
                     if dialogue_id not in audio_files:
                         raise FileNotFoundError("Missing audio")
                     metadata = AudioMetadata(recording_id=dialogue_id, channel="hotline", call_date=call_date)
-                    # Whisper crashes are transient; retry once before giving up.
-                    for attempt in range(2):
-                        try:
-                            with audio_files[dialogue_id].open("rb") as stream:
-                                transcript = await pipeline.transcribe(stream, metadata)
-                            break
-                        except Exception as exc:
-                            if getattr(exc, "code", None) == "asr_unavailable" and attempt == 0:
-                                continue
-                            raise
+                    with audio_files[dialogue_id].open("rb") as stream:
+                        audio_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+                        stream.seek(0)
+                        if args.replay_asr:
+                            prior = json.loads((args.replay_asr / f"{dialogue_id}.json").read_text(encoding="utf-8"))
+                            if prior.get("audio_sha256") != audio_hash:
+                                raise ValueError("Replay WAV hash differs from checkpoint")
+                            cached = prior["recognition"]
+                            if not cached:
+                                raise ValueError("Missing recognition checkpoint")
+                            audio, duration, _, _ = recognizer.decode_file(stream)
+                            if abs(duration - cached["duration_seconds"]) > 0.001:
+                                raise ValueError("Replay audio duration differs")
+                            recognition = RecognitionResult(**{
+                                **cached, "audio": audio,
+                                "words": tuple(RecognitionWord(**item) for item in cached["words"]),
+                                "segments": tuple(RecognitionSegment(**item) for item in cached["segments"]),
+                            })
+                            transcript = AudioTranscription(recognition, prior["asr_text"], 0.0)
+                        else:
+                            transcript = await pipeline.transcribe(stream, metadata)
+                            recognition = transcript.recognition
+                            cached = {
+                                field.name: getattr(recognition, field.name)
+                                for field in fields(recognition) if field.name not in ("audio", "words", "segments")
+                            }
+                            cached["words"] = [asdict(item) for item in recognition.words]
+                            cached["segments"] = [asdict(item) for item in recognition.segments]
+                    write_json(args.out / "predictions" / f"{dialogue_id}.json", {
+                        "audio_sha256": audio_hash, "recognition": cached, "asr_text": transcript.text,
+                    })
+                    recognition = transcript.recognition
+                    manifest["asr_timing"][dialogue_id] = {
+                        "asr_seconds": recognition.asr_seconds,
+                        "audio_seconds": recognition.duration_seconds,
+                    }
                     raw_prediction["text"] = transcript.recognition.text
                     prediction["text"] = transcript.text
                     asr_done = True
-                    stage = "perception"
-                    result = await pipeline.perceive(transcript, metadata)
-                    perception_dump = result.response.model_dump(mode="json")
-                    prediction = result.hypothesis.model_dump(mode="json")
+                    if not asr_only:
+                        stage = "perception"
+                        result = await pipeline.perceive(transcript, metadata)
+                        perception_dump = result.response.model_dump(mode="json")
+                        prediction = result.hypothesis.model_dump(mode="json")
                     print(f"{dialogue_id}: completed", flush=True)
                 except Exception as exc:
                     # Exception messages can contain provider payloads/PII. Save only a safe code.
@@ -205,12 +230,17 @@ async def run(args: argparse.Namespace) -> dict:
                         stage = "diarization"
                     error = {"id": dialogue_id, "stage": stage, "code": code}
                     print(f"{dialogue_id}: failed ({code})", file=sys.stderr, flush=True)
+                write_json(args.out / "predictions" / f"{dialogue_id}.json", {
+                    "raw": raw_prediction, "prediction": prediction, "error": error,
+                    "audio_sha256": audio_hash, "recognition": cached, "asr_text": prediction["text"],
+                    "asr_timing": manifest["asr_timing"].get(dialogue_id),
+                })
                 return dialogue_id, raw_prediction, prediction, perception_dump, asr_done, error
 
         # gather preserves input order, so results stay deterministic.
         results = await asyncio.gather(*[
-            process_one(row, pipelines[index % workers])
-            for index, row in enumerate(reference["dialogues"])
+            process_one(row, pipeline)
+            for row in reference["dialogues"]
         ])
 
         for dialogue_id, raw_prediction, prediction, perception_dump, asr_done, error in results:
@@ -255,6 +285,10 @@ async def run(args: argparse.Namespace) -> dict:
                            ("WER", "CER", "n_dialogues", "wer_noisy", "wer_clean", "per_dialogue")}
         write_json(args.out / "baseline" / "report.json", baseline_report)
         report = score(args.out, normalized_reference, hypotheses)
+        if asr_only:
+            report["entity_accuracy"] = None
+            report["n_entities"] = 0
+            report["entity_scoring"] = "Not run in ASR-only mode."
         report["postprocessing"] = POSTPROCESSING_POLICY
         report["raw_asr_baseline"] = baseline_report
         report["comparison"] = {
@@ -269,8 +303,8 @@ async def run(args: argparse.Namespace) -> dict:
         manifest["status"] = report["status"]
         print(json.dumps(report, ensure_ascii=False, indent=2))
     finally:
-        for recognizer in recognizers:
-            recognizer.close()
+        manifest["active_provider"] = recognizer.active_provider
+        recognizer.close()
         write_json(args.out / "run.json", manifest)
         write_json(args.out / "perception.json", perceptions)
     return manifest
@@ -287,11 +321,11 @@ def main() -> int:
     selection.add_argument("--sample-size", type=int,
                            help="Evaluate N randomly selected available audio files; omitted means full evaluation")
     parser.add_argument("--call-date", help="Business date YYYY-MM-DD; defaults to reference_date, then BTC date 2026-10-15")
-    parser.add_argument("--asr-model", help="Whisper model name or local model directory")
+    parser.add_argument("--mode", choices=("full-pipeline", "asr-only"), default="full-pipeline")
+    parser.add_argument("--replay-asr", type=Path, help="Read prior predictions and run extraction without ASR inference")
+    parser.add_argument("--voice-config", type=Path, help="Voice config (default configs/voice.yaml)")
     parser.add_argument("--workers", type=int, default=1,
                         help="Concurrent ASR/diarization workers; each loads its own model (default: 1)")
-    parser.add_argument("--device", help="Whisper device (default: API_ASR_DEVICE or cpu)")
-    parser.add_argument("--compute-type", help="Whisper compute type (default: API_ASR_COMPUTE_TYPE or int8)")
     parser.add_argument("--model", help="Extraction model alias (default: API_MODEL or fast)")
     parser.add_argument("--model-config", type=Path, help="Extraction model configuration YAML")
     parser.add_argument("--diarization-backend", choices=("sherpa-onnx", "pyannote"))
