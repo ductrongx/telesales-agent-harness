@@ -1,12 +1,11 @@
-﻿# Zipformer ASR benchmark
+# Zipformer ASR benchmark
 
 The upload API and benchmark runner use Zipformer through the voice configuration.
 Install the project with `uv sync` and place the Zipformer ONNX files from
 `hynt/Zipformer-30M-RNNT-6000h` in `models/asr/zipformer-30m-rnnt-6000h`.
 Download the four filenames listed in `MODEL_FILES` in the voice STT module.
 
-Extract all Drive archives into the repository root. Together they provide
-`dataset/generated/asr_final/`, `selection.json` and `manifest.json`.
+Download the [private Kaggle benchmark dataset](https://www.kaggle.com/datasets/phuongthao205/sudo-asr-final-zipformer-input) with an account that has access, or use an existing local copy. From the dataset, copy only `dataset/generated/asr_final/`, `selection.json`, and `manifest.json` into the repository root. Use the code from this branch.
 Use a new output directory per batch. In PowerShell:
 
 ```powershell
