@@ -153,7 +153,7 @@ class StatedAddressTests(unittest.TestCase):
 
     def test_references_are_not_addresses(self):
         for text in ("giao về chỗ cũ như lần trước nhé", "Với địa chỉ này có miễn phí không em?",
-                     "giao về Đà Lạt mất mấy ngày?"):
+                     "giao về Đà Lạt mất mấy ngày?", "giao về Đà Lạt", "giao về Hai Bà Trưng"):
             with self.subTest(text=text):
                 self.assertIsNone(self.address(text))
 

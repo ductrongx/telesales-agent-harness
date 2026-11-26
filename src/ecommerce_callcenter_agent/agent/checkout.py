@@ -443,12 +443,19 @@ def _address_candidates(state: dict):
                 for size in (4, 3, 2)
                 for i in range(len(addr_tokens) - size + 1)
             )
-            if not (has_known_place or re.search(
-                    r"\d|quận|quan|phường|phuong|huyện|huyen|xã\b|xa\b|tỉnh|tinh|thành phố|thanh pho|\btp\.?|"
-                    r"đường|duong|phố|pho|ngõ|ngo|hẻm|hem|chung cư|chung cu|tòa|toa|khu đô thị|khu do thi",
-                    address, re.IGNORECASE)
-                    or re.match(r"(?:số\s+|so\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)", address,
-                                re.IGNORECASE)):
+            has_address_detail = bool(re.search(
+                r"\d|quận|quan|phường|phuong|huyện|huyen|xã\b|xa\b|tỉnh|tinh|thành phố|thanh pho|\btp\.?|"
+                r"đường|duong|phố|pho|ngõ|ngo|hẻm|hem|chung cư|chung cu|tòa|toa|khu đô thị|khu do thi",
+                address, re.IGNORECASE))
+            spoken_house_number = bool(re.match(
+                r"(?:số\s+|so\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s+"
+                r"(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|mốt|lăm|tư)\b",
+                address, re.IGNORECASE))
+            # A city or province name alone describes a delivery area, not a
+            # deliverable address. Accept a recognized street alone only when
+            # preceded by a spoken house number (for example, "bốn mươi hai
+            # Lý Thường Kiệt").
+            if not (has_address_detail or (has_known_place and spoken_house_number)):
                 continue
             address = _digit_by_digit(re.sub(r"^(?:số|so)\s+", "", address, flags=re.IGNORECASE))
             # Spoken house numbers as digits: "bốn mươi hai Lý Thường Kiệt" -> "42 Lý Thường Kiệt".
