@@ -62,22 +62,38 @@ def _focus_sku(state: dict) -> str | None:
 
     Several products named this turn: the model picks, not the host. Outside the stages
     where a product is being chosen, only a product the customer names now is read.
+    A product the customer explicitly dropped/retracted is never prefetched as the focus.
     """
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     resolver = default_resolver()
-    named = {resolver.parent_of(sku) or sku
-             for _, sku in product_mentions(current_customer_message(state))}
+    retracted = retracted_skus(state, resolver)
+    named_mentions = [(pos, sku) for pos, sku in product_mentions(current_customer_message(state))
+                      if resolver.parent_of(sku) not in retracted]
+    named = {resolver.parent_of(sku) or sku for _, sku in named_mentions}
     if len(named) > 1:
         return None
     said = _this_turn(state, "sku")
-    if said:
+    if len(named) == 1:
+        # Match checkout._focus_product precedence: an unambiguous catalog product mention
+        # (including combos like "combo AirPure Y kèm 2 màng lọc" -> SKU-BDL-AIR) takes
+        # priority over a narrower perception SKU (keep ``said`` only if it is a variant of
+        # that exact same parent product).
+        named_sku = named_mentions[-1][1]
+        if said and resolver.same_product(str(said), named_sku) and resolver.is_variant(str(said)):
+            return str(said)
+        return named_sku
+    if said and resolver.parent_of(str(said)) not in retracted:
         # The customer's own words this turn, whatever is remembered or was quoted before.
         return str(said)
     if not named and state.get("stage") not in _CHOOSING:
         return None
-    return (checkout_view(state).get("focus") or {}).get("parent_sku") or None
+    focused = (checkout_view(state).get("focus") or {}).get("parent_sku") or None
+    if focused and resolver.parent_of(focused) in retracted:
+        return None
+    return focused
 
 
 def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict]:
@@ -100,10 +116,26 @@ def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict
 
 
 def _stated(state: dict, name: str, parent: str, resolver):
-    from ecommerce_callcenter_agent.agent.checkout import _slot_value
+    from ecommerce_callcenter_agent.agent.checkout import (
+        _latest_entity, _remembered_variant_attr, _slot_value,
+    )
 
     value = _this_turn(state, name)
-    return value if value is not None else _slot_value(state, name, parent, resolver)
+    if value is not None:
+        return value
+    slot = _slot_value(state, name, parent, resolver)
+    if slot is not None:
+        return slot
+    # Customer body/shoe size is a customer trait, not bound to one model: when comparing
+    # two shoes in the same call, reuse the stated size if it is a valid variant of ``parent``.
+    if name == "size" and resolver.has_variants(parent):
+        latest = _latest_entity(state, "size")
+        if latest is not None and any(
+            str(v.get("size")).upper() == str(latest).upper()
+            for v in resolver.variants(parent) if v.get("size") is not None
+        ):
+            return latest
+    return _remembered_variant_attr(state, name, parent, resolver)
 
 
 def _priced_sku(state: dict, sku: str) -> str:
@@ -289,11 +321,23 @@ def prefetch_plan(state: dict) -> list[dict]:
         # An order for the current product is already created in this call: do not re-quote it
         # as a brand-new order (which would trigger once-per-customer promo exhaustion).
         return [call for call in plan if not _already_read(state, call)]
-    cart = [line for line in state.get("cart") or [] if line.get("sku")]
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import quote_address, retracted_skus
+
+    resolver = default_resolver()
+    retracted = retracted_skus(state, resolver)
+    cart = [
+        line for line in state.get("cart") or []
+        if line.get("sku") and resolver.parent_of(line.get("sku")) not in retracted
+    ]
     if state.get("stage") == "S5" and cart and quote_status(state)[0] != "valid":
         lines = [{"sku": line["sku"], "qty": int(line.get("qty") or 1)}
                  for line in cart][:MAX_ORDER_SKUS]
-        plan.append(_call("pricing_quote_order", {"lines": lines, "on": call_date}))
+        quote_args: dict = {"lines": lines, "on": call_date}
+        addr = quote_address(state)
+        if addr:
+            quote_args["address"] = addr
+        plan.append(_call("pricing_quote_order", quote_args))
         plan += [_call("inventory_check", {"sku": line["sku"], "on": call_date})
                  for line in lines]
     else:

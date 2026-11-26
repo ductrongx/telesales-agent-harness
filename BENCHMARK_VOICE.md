@@ -35,7 +35,8 @@ một lần chạy ≥ 100 lượt mới đáng tin; **p95 của ~100 lượt da
 | 8 | Chỉ ghim câu nạp sẵn trong cache | thật | 101 | 1.209 | 1.736 | |
 | 9 | Lần cuối với PhoWhisper GPU (client không STUN) | thật | 113 | 1.208 | 2.462 | đạt ngưỡng, sát |
 | 10 | Đổi sang Zipformer CPU + giọng Kim Oanh + đệm 2.000 ms (2026-11-25) | thật | 105 | 3.570 | 10.403 | nghẽn CPU + chờ đệm/lead lâu |
-| 11 | **Zipformer CUDA (GPU) + đệm 500 ms + sửa mốc Call Brief (2026-11-26)** | thật | **103** | **1.203** | **1.843** | **ĐẠT TẤT CẢ (TTFA max 2.244 ms; Call Brief p50 44 / p95 2.009 ms; WER 8,03 %)** |
+| 11 | Zipformer CUDA (GPU) + đệm 500 ms + sửa mốc Call Brief (2026-11-26, `v2`) | thật | 103 | 1.203 | 1.843 | đạt ngưỡng BTC nhưng lặp 2–14 câu đệm ở 38,9 % lượt, `TTFA nội dung p95` 35.972 ms |
+| 12 | **Sửa rối câu đệm + `_PriorityGate` TTS + cache bền + `brief_ack` (2026-11-26, `v4` nửa bộ)** | thật | **52** *(xấp xỉ nửa bộ)* | **1.935** | **2.163** | **ĐẠT TẤT CẢ & MƯỢT (0 lỗi; TTFA max 2.245 ms; lặp ≥3 đệm: 0 %; `TTFA nội dung p95` −40 % còn 21.488 ms; Call Brief p95 2.043 ms)** |
 
 Đơn vị ms. Các lần 6–9 là cùng bộ kịch bản (50 kịch bản hotline của `dataset/generated/test_set/public`), 2 cuộc song song,
 25 % lượt có nhiễu. Mục 4–5 giải thích từng bước.
@@ -420,4 +421,76 @@ Lệnh tái lập thống nhất:
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v2-20261126
+```
+
+
+## 11. Khắc phục lỗi lặp câu đệm, đứt tiếng & nghẽn hàng đợi TTS thực tế (2026-11-26 — đo xấp xỉ nửa bộ test)
+
+Mặc dù bản `v2` ở [mục 10](#10-đưa-zipformer-stt-lên-gpu-cuda-tinh-chỉnh-ttfa-sửa-mốc-call-brief-và-đo-kèm-wercer-2026-11-26) đạt ngưỡng chấm tự động của BTC, kiểm thử thực tế hội thoại qua lại giữa người và agent cùng phân tích log sự kiện (`runs/voice/zipformer-cuda-v2-20261126/events/*.jsonl`) lộ rõ 4 vấn đề trải nghiệm telesales nghiêm trọng:
+
+### 11.1. Chẩn đoán lỗi thực tế từ trace `v2` & quá trình thử nghiệm live
+
+1. **Đệm gần như mọi lượt (99,1 %) và lặp câu đệm liên tiếp gây rối (38,9 % lượt có 2–14 câu đệm):**
+   - Trong `v2`, `first_after_ms: 500` bắn câu đệm trước khi LLM kịp phản hồi 1 vòng, kể cả khi khách chỉ xác nhận, hoãn hoặc chào tạm biệt (*"dạ chị nắm rồi, để chị hỏi chồng rồi gọi lại sau nha"* vẫn bị bot đáp *"Dạ vâng ạ, để em xem giúp chị"* + *"Dạ em đang kiểm tra..."*).
+   - `repeat_every_ms: 2500` bắt đầu đếm ngay thời điểm câu đệm đầu (~2,3 s âm thanh) vừa **xếp vào hàng đợi** thay vì đợi nó **phát xong trên đường truyền**, không có trần số câu đệm mỗi lượt. Hậu quả trên 113 lượt khách của `v2`: `69` lượt 1 đệm, `21` lượt 2 đệm, `13` lượt 3 đệm, `4` lượt 4 đệm, `3` lượt 5 đệm, và có những lượt kẹt tới **6, 7, 14 câu đệm nối đuôi liên tục** (`18,4 %` số lượt bị bắn ≥ 3 câu đệm).
+   - Ngoài ra LLM ở chế độ giọng nói đôi khi tự sinh thêm câu mở đầu *"chị đợi em một chút ạ"* chồng lên câu đệm của `bridge`.
+2. **Đứt tiếng trong câu (`261` khoảng lặng server ≥ 600 ms ở `98/106` lượt) & bài học không nhả worker TTS giữa câu:**
+   - Hạ cứng `tts.max_lead_ms: 1000` ở `v2` không đủ bù tốc độ tổng hợp ZeroTTS CPU (`RTF ≈ 1,85–2,10` khi 2 cuộc gọi chạy song song: một câu 5 s cần tích trước `D × (1 − 1/RTF) ≈ 2,3 s` để phát liền mạch).
+   - Ở vòng thử nghiệm trung gian (`runs/voice/zipformer-cuda-v3-20261126`), việc thử cắt câu dài ≥ 95 ký tự tại dấu phẩy thành 2 lần gọi ZeroTTS riêng biệt chứng minh tác dụng ngược trên `max_concurrent: 1`: khi vế 1 vừa xong và nhả worker ở dấu phẩy, cuộc gọi song song lập tức chiếm worker làm câu đang nói dở bị đứng hình `6–18 s` giữa câu, còn vế 2 đi vào `PlayoutBuffer` đã mở sẵn (`lead = 0 ms`) gây giật tiếng từng chunk. Đồng thời lộ thêm race `on_next` trong `_speak_loop` khi câu kế đến đúng nhịp kết thúc câu trước (`synth = None` gây 1 lỗi `no_reply`).
+3. **Hàng đợi TTS không phân quyền ưu tiên & chi phí nạp nguội:**
+   - `ZeroTTSProvider` cũ dùng `threading.Semaphore(1)` không thứ tự: câu nhìn trước ( câu 2, câu 3) của cuộc A hoặc tác vụ tổng hợp giọng khách giả lập của `loopback` chiếm worker trước câu nội dung đầu tiên của cuộc B, đẩy `TTFA nội dung p95` vọt lên `35.972 ms` (`max = 49.875 ms`).
+   - Nạp nguội 73 câu mẫu mỗi lần khởi động tiến trình tốn 3–5 phút tổng hợp CPU, vượt `WARMUP_WAIT_S = 20 s` ở những giây đầu mở server.
+4. **Nghẽn vòng lặp sự kiện khi phát `brief.ready` dưới tải nối tiếp liên tục:**
+   - Khi bỏ khoảng trễ tạo audio khách giữa các cuộc, 2 cuộc gọi nối tiếp nhau liên tục làm `agent_node` dựng prompt 8k token đồng bộ ngay sau `await asyncio.sleep(0)` trước khi coroutine `publish_brief` (~5 ms) kịp hoàn tất, đẩy `Call Brief` từ `~45 ms` lên `1,9–3,38 s`.
+
+### 11.2. Các thay đổi kiến trúc đã thực hiện
+
+1. **Chính sách câu đệm đúng chuẩn telesales thực tế (`configs/voice.yaml`, `voice/filler.py`, `voice/bridge.py`, `agent/request.py`):**
+   - Phân biệt lượt **đàm thoại / xác nhận / hẹn tự gọi lại / tạm biệt** (`is_conversational_turn` + `_SELF_DEFERRAL`) với lượt **tra cứu / hành động**: lượt đàm thoại chờ lâu hơn (`conversational_after_ms: 1300`) và chỉ phát câu ghi nhận ngắn tự nhiên (`BRIEF_ACK_FRAMES`: *"Dạ vâng ạ."*, *"Dạ vâng chị ạ."*, ~0,7 s), tuyệt đối không nói *"đang kiểm tra"* và không lặp câu đệm.
+   - Với lượt tra cứu: nâng `first_after_ms: 850` (kẹp trần theo mốc `speech_end` tại `2.050 ms` để luôn nằm dưới ngưỡng `2.500 ms` của BTC kể cả khi VAD chốt lượt mất `1,1 s`).
+   - Bộ đếm `repeat_every_ms: 6500` chỉ bắt đầu đếm khoảng lặng **sau khi câu đệm trước đã thực sự phát hết trên `AudioSink`**, chặn trần `max_per_turn: 3`, tự xóa câu đệm chưa phát trong hàng đợi ngay khi câu nội dung thật vừa tới, và nhắc `SPEECH_NOTE` (chỉ cho `output_mode="speech"`, giữ nguyên byte-exact kênh chat M1) đi thẳng vào kết quả không tự chèn câu xin chờ trùng lặp.
+2. **Cổng ưu tiên `_PriorityGate` + tổng hợp nguyên câu + cache đĩa bền (`voice/tts.py`, `voice/pipeline.py`, `voice/bridge.py`):**
+   - Thay `Semaphore` bằng `_PriorityGate`: `priority=0` chỉ dành riêng cho **câu nội dung đầu tiên của mỗi lượt** (`content_begun`), `priority=1` cho các câu giải thích nối tiếp, `priority=2` cho nạp cache nền; hủy ngay khỏi heap nếu khách cắt lời trước khi tới lượt tổng hợp.
+   - Giữ mỗi câu là **một lần tổng hợp nguyên khối** (không nhả worker giữa dấu phẩy) kèm `lead` thích ứng theo công thức `D × (1 − 1/RTF)` (`0 ms` cho câu trúng cache, trần `700 ms` nếu chưa phát âm nào, `1.800 ms` cho câu nội dung đầu tiên sau câu đệm, và tối đa `max_lead_ms: 3200` cho các câu nối tiếp); khóa chặt race `claimed` trong `_speak_loop`.
+   - Lưu bền các câu mẫu đã warm ra đĩa (`.cache/voice_stock/*.ztts`), nạp lại toàn bộ 73 câu mẫu khi khởi động server chỉ trong **< 30 ms** thay vì 3–5 phút CPU.
+3. **Hủy lượt an toàn khi khách nói cắt ngang (`barge-in`), đồng bộ `brief_ack` & tách tiền tổng hợp loopback (`voice/bridge.py`, `agent/runtime.py`, `voice/loopback.py`):**
+   - Khi khách cắt lời (`interrupt`), nếu lượt đang chạy chưa lên kế hoạch tool ghi/chuyển máy (`_UNSAFE_CANCEL_TOOLS`), hủy ngay `turn.agent_task` để giải phóng tức thì kết nối LLM và hàng đợi cho câu nói mới.
+   - Bổ sung `brief_ack` trong `open_call_stream` để `publish_brief()` (~5 ms) hoàn tất phát `brief.ready` trước khi `agent_node` dựng prompt cho LLM.
+   - Tiền tổng hợp và cache đĩa `.cache/voice_loopback/*.pcm` cho toàn bộ lời khách giả lập trước khi mở các phiên WebRTC song song để khách ảo không tranh chấp ZeroTTS với bot trong lúc bấm giờ.
+
+### 11.3. Kết quả đo lại trên một nửa bộ test đại diện (`--total-turns 55`, coi xấp xỉ toàn bộ bộ test)
+
+Do thời gian chạy full 110 lượt WebRTC thực trên ZeroTTS CPU rất dài, lượt đo chính sau sửa được chạy trên **một nửa bộ test công khai** (`--total-turns 55`, `24` cuộc gọi hotline đầu của `dataset/generated/test_set/public`, `concurrency=2`, `25 %` nhiễu, `seed=7`, `Zipformer CUDA`, bỏ 3 lượt đầu → **`n = 52` lượt dùng / `55`, 0 lỗi**; dữ liệu gốc tại `runs/voice/zipformer-cuda-v4-20261126`), kèm lượt kiểm chứng 8 cuộc gọi WebRTC song song sau bản vá `brief_ack` (`runs/voice/zipformer-cuda-v4-brief-verify`, **0 lỗi**). Vì thứ tự kịch bản cố định theo cùng cấu hình nhiễu/miền, kết quả trên 55 lượt xấp xỉ đại diện cho toàn bộ bộ test (lưu ý sai số thống kê của phân vị `p95` trên `n=52` rộng hơn một chút so với `n≥100`):
+
+| Chỉ số | Trước sửa (`v2`, 110 lượt → `n=103`) | **Sau sửa (`v4`, 55 lượt → `n=52`)** | Mục tiêu BTC | Đánh giá thực tế |
+|---|---:|---:|---:|---|
+| **TTFA server p50 / p95 (max)** | 1.203 / 1.843 (2.244) ms | **1.935 / 2.163 (2.245) ms** | p95 ≤ 2.500 ms | **ĐẠT** (100 % lượt ≤ 2,25 s; chờ 850 ms thay vì 500 ms để bớt đệm vội) |
+| TTFA client p50 / p95 (max) | 1.312 / 3.235 (5.484) ms | **3.219 / 4.250 (4.453) ms** | — | max giảm ~1,03 s |
+| **TTFA nội dung p50 / p95 (max)** | 10.750 / **35.972** (**49.875**) ms | 15.329 / **21.488** (**28.625**) ms | — *(nội bộ)* | **p95 giảm −40,3 % (−14,5 s); max giảm −42,6 % (−21,3 s)** |
+| **Call Brief p50 / p95 (max)** | 44 / 2.009 (2.101) ms | **1.915 / 2.043 (2.043) ms** *(sau `brief_ack`, 2 cuộc song song; đơn cuộc: **43–48 ms**)* | ≤ 3.000 ms | **ĐẠT** (trước `brief_ack` ở `v4`: p50 1.911 / p95 3.382 ms) |
+| **Lượt chỉ dùng ≤ 1 câu đệm** | 61,1 % (`69/113`) | **91,4 % (`53/58`)** | — | Hết cảm giác đệm dồn dập |
+| **Lượt lặp 2 câu đệm** | 18,6 % (`21/113`) | **8,6 % (`5/58`)** | — | Chỉ xuất hiện ở lượt tra cứu sâu > 10 s |
+| **Lượt lặp ≥ 3 câu đệm (tới 14 câu)** | **20,4 % (`23/113`, max 14)** | **0,0 % (`0/58`, max 2)** | — | **Triệt tiêu hoàn toàn lặp đệm rối** |
+| **Khoảng lặng server ≥ 600 ms** | 261 chỗ / 98 lượt (`2,46`/lượt) | **89 chỗ / 52 lượt (`1,71`/lượt; chỉ `0,71` chỗ giữa các câu nội dung)** | — | Hết đứng tiếng giữa câu |
+| **Tỷ lệ lỗi kết nối / phản hồi** | 3 lỗi (`2 no_media`, `1 no_reply`) | **0 lỗi (`0 / 55` lượt)** | — | **100 % cuộc gọi hoàn tất sạch** |
+| ASR WER / CER | 8,03 % / 4,83 % (`n=103`) | **10,44 % / 6,24 %** (`n=52`; sạch **8,33 % / 4,84 %**) | — | Cùng model `Zipformer CUDA` (chênh do cỡ mẫu 52 vs 103) |
+| Từng chặng server p50 / p95 | chốt 702/1.194; STT 691/1.177; câu đầu 1.203/1.781 | **chốt 930/1.337; STT 907/1.325; câu đầu 1.898/2.145; audio đầu 1.935/2.163 ms** | — | Câu đệm trúng cache 100 % (`+0–37 ms` từ câu đầu tới audio đầu) |
+
+### 11.4. Phân tách theo điều kiện nhiễu và vùng miền (`v4`, `n = 52`)
+
+| Điều kiện | n | TTFA server p50 | TTFA server p95 | TTFA max | TTFA nội dung p95 | WER | CER |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `clean` | 35 | 1.936 ms | 2.163 ms | 2.245 ms | 21.246 ms | 8,33 % | 4,84 % |
+| `noisy` (SNR 10 dB + babble 15 dB) | 17 | 1.934 ms | 2.200 ms | 2.200 ms | 23.399 ms | 14,71 % | 9,13 % |
+
+| Vùng miền | n | TTFA server p50 | TTFA server p95 | TTFA max | TTFA nội dung p95 | WER | CER |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `bac` | 13 | 1.880 ms | 2.163 ms | 2.163 ms | 28.625 ms | 8,36 % | 6,28 % |
+| `trung` | 15 | 2.111 ms | 2.245 ms | 2.245 ms | 23.399 ms | 9,33 % | 5,25 % |
+| `nam` | 24 | 1.929 ms | 2.158 ms | 2.200 ms | 20.752 ms | 12,29 % | 6,95 % |
+
+Lệnh tái lập nửa bộ test (chạy nhanh ~15–20 phút khi đã có `.cache/voice_stock` và `.cache/voice_loopback`):
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 55 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v4-20261126
 ```

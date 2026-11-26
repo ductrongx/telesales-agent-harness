@@ -97,7 +97,8 @@ _PERSON = (
     r"|người (?:thật|phụ trách|trực tiếp|có thẩm quyền|có chuyên môn|hỗ trợ|tư vấn)"
     r"|quản lý|cấp trên|giám đốc|trưởng (?:ca|nhóm|bộ phận|phòng)|chủ shop|admin"
     r"|bộ phận (?:chăm sóc khách hàng|kỹ thuật|bảo hành|khiếu nại|tư vấn|hỗ trợ|y tế|dược|phụ trách|"
-    r"chuyên môn|chuyên trách|liên quan|cskh)"
+    r"chuyên môn|chuyên trách|liên quan|cskh|kiểm tra(?: đơn(?: hàng)?| hàng)?|đơn hàng|"
+    r"xử lý(?: đơn(?: hàng)?)?|bán hàng|xác minh|hậu mãi|thanh toán)"
     r"|(?:kỹ thuật|tư vấn|tổng đài|chuyên|giám sát) viên|chuyên gia|dược sĩ|bác sĩ|con người)")
 #: "người" by itself as the object of a request: "cho tôi nói chuyện với người".
 _PERSON_BARE = r"(?:với|cho gặp|gặp|nối (?:máy )?(?:cho|với)|chuyển (?:cho|sang|qua)) người(?! (?:nhà|bên|ta|ấy|kia|khác|đó|ở))"
@@ -132,11 +133,11 @@ _THEY_CALL_P = _Pattern(r"\b(?:để|cho|bảo) " + _PERSON + r" (?:\w+ ){0,2}(?
 #: The customer asks to be passed on without naming who to ("chuyển giúp chị tư vấn thêm"): strong
 #: when the object is the customer and what follows is not a size, a colour, money, an address or an order.
 _PASS_ME_P = _Pattern(
-    r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) (?:anh|chị|em|mình|tôi|bạn)\b"
+    r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) (?:anh|chị|em|mình|tôi|bạn|cô|chú|bác|ông|bà)\b"
     r"(?! (?:\w+ )?(?:sang|qua|size|cỡ|màu|khoản|tiền|địa chỉ|đơn|hàng))")
 #: A bare "chuyển giúp ...": weak, the model decides with the rule in hand.
-_IMPLIED_P =_Pattern(r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) "
-                     r"(?!(?:(?:anh|chị|em|mình|tôi|bạn) (?:\w+ )?)?(?:khoản|tiền|sang|qua|đơn|size|cỡ|màu|địa chỉ|hàng))")
+_IMPLIED_P = _Pattern(r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) "
+                      r"(?!(?:(?:anh|chị|em|mình|tôi|bạn|cô|chú|bác|ông|bà) (?:\w+ )?)?(?:khoản|tiền|sang|qua|đơn|size|cỡ|màu|địa chỉ|hàng))")
 
 # -- accepting the agent's offer ------------------------------------------------------------
 

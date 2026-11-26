@@ -36,11 +36,13 @@ class TtsConfig:
     max_concurrent: int = 1
     lead_ms: int = 300
     #: Upper bound of the adaptive head start (``lead_ms`` is its floor): what a long sentence may be held back.
-    max_lead_ms: int = 1000
+    max_lead_ms: int = 3200
     #: ZeroTTS chunk schedule in 80 ms frames: the first chunk, then doubling up to the cap. A small cap
     #: delivers audio steadily (little lead needed); a large one saves codec overhead (design Appendix B).
     first_chunk_frames: int = 1
     max_chunk_frames: int = 16
+    #: Optional folder (relative to repo root) to persist pre-synthesized stock filler clips across restarts.
+    cache_dir: str = ".cache/voice_stock"
 
 
 @dataclass(frozen=True)
@@ -59,9 +61,13 @@ class TurnConfig:
 @dataclass(frozen=True)
 class FillerConfig:
     #: No sentence from the agent this long after the turn was committed (and no tool announced): one neutral line.
-    first_after_ms: int = 2000
-    #: Then, while there is still nothing to say, a "still working" line every this many ms.
-    repeat_every_ms: int = 4000
+    first_after_ms: int = 850
+    #: Longer wait on purely conversational / closing / acknowledgement turns before a brief "Dạ vâng ạ."
+    conversational_after_ms: int = 1300
+    #: Post-playout silence (ms after the previous filler finished playing) before saying a "still working" line.
+    repeat_every_ms: int = 6500
+    #: Hard cap on fillers spoken in a single customer turn so a slow turn never babbles endlessly.
+    max_per_turn: int = 3
 
 
 @dataclass(frozen=True)

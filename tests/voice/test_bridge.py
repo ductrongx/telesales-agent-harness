@@ -332,6 +332,96 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(ready["latency_ms"], 250, ready)
         self.assertEqual(ready["brief"]["identity"]["customer_ref"], "C001")
 
+    async def test_conversational_goodbye_never_claims_to_be_checking_or_loops_fillers(self):
+        cfg = dataclasses.replace(
+            self.config,
+            filler=dataclasses.replace(
+                self.config.filler, first_after_ms=50, conversational_after_ms=90, repeat_every_ms=120, max_per_turn=3
+            ),
+        )
+        await self.make([say("Dạ em chào chị Hoa ạ.")], [say("Dạ vâng, chị cứ bàn với anh rồi gọi em sau ạ.", delay=0.45)])
+        self.bridge.config = cfg
+        await self.bridge.open(self.call)
+        await self.turn("dạ chị nắm rồi để chị hỏi chồng rồi chị gọi lại em sau nha")
+        fillers = [e["text"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
+        self.assertEqual(len(fillers), 1, fillers)
+        self.assertNotRegex(fillers[0], r"kiểm tra|đang xem|chờ em")
+
+    async def test_repeat_filler_waits_for_previous_filler_playout_and_caps_at_max_per_turn(self):
+        cfg = dataclasses.replace(
+            self.config,
+            filler=dataclasses.replace(
+                self.config.filler, first_after_ms=40, conversational_after_ms=40, repeat_every_ms=220, max_per_turn=2
+            ),
+        )
+        await self.make([say("Dạ em chào chị Hoa ạ.")], [say("Dạ giá máy là bốn triệu ạ.", delay=0.35)], tts=FakeTTS(delay=0.01))
+        self.sink = PacedSink(speed=1.0)
+        self.bridge.config = cfg
+        self.bridge.attach(self.call, self.sink)
+        await self.bridge.open(self.call)
+        await self.turn("máy lọc này giá bao nhiêu")
+        fillers = [e["text"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
+        # Filler 1 plays ~400 ms on a real-time sink, so at t=350 ms content arrives BEFORE post-playout silence even starts!
+        self.assertEqual(len(fillers), 1, fillers)
+
+    async def test_barge_in_cancels_safe_inflight_agent_turn_immediately(self):
+        cancelled = asyncio.Event()
+
+        class SlowReadRuntime(ScriptRuntime):
+            async def _play(self, request):
+                self.requests.append(request)
+                if len(self.requests) == 1:
+                    yield {"type": "sentence", "text": "Dạ em chào chị ạ."}
+                    yield {"type": "final", "response": SimpleNamespace(status="completed", reply="Dạ em chào chị ạ.", error=None)}
+                    return
+                try:
+                    yield {"type": "tool_planned", "name": "pricing.get_quote", "sku": "SKU-1"}
+                    await asyncio.sleep(10.0)
+                except asyncio.CancelledError:
+                    cancelled.set()
+                    raise
+
+        await self.make()
+        self.runtime.__class__ = SlowReadRuntime
+        await self.bridge.open(self.call)
+        t0 = time.monotonic()
+        task = asyncio.create_task(self.turn("giá bao nhiêu em"))
+        await asyncio.sleep(0.08)
+        await self.bridge.interrupt(self.call)
+        await asyncio.wait_for(task, timeout=1.0)
+        self.assertTrue(cancelled.is_set())
+        self.assertLess(time.monotonic() - t0, 0.8)
+
+    async def test_speak_loop_handles_next_sentence_arriving_before_done_callback(self):
+        """Regression for race where await getter resumes before getter.add_done_callback(on_next) runs."""
+        class SameTickRuntime(ScriptRuntime):
+            async def _play(self, request):
+                self.requests.append(request)
+                if len(self.requests) == 1:
+                    yield {"type": "sentence", "text": "Dạ em chào chị Hoa ạ."}
+                    yield {"type": "final", "response": SimpleNamespace(status="completed", reply="Dạ em chào chị Hoa ạ.", error=None)}
+                    return
+                yield {"type": "sentence", "text": "Dạ máy lọc không khí bên em đang sẵn hàng ạ."}
+                # Yield once so Sentence 1 finishes on FakeSink right as Sentence 2 is queued on the same loop turn.
+                await asyncio.sleep(0)
+                yield {"type": "sentence", "text": "Chị muốn giao về quận mấy để em tính phí ạ?"}
+                yield {"type": "final", "response": SimpleNamespace(
+                    status="completed",
+                    reply="Dạ máy lọc không khí bên em đang sẵn hàng ạ. Chị muốn giao về quận mấy để em tính phí ạ?",
+                    error=None,
+                )}
+
+        await self.make(tts=FakeTTS(delay=0.0))
+        self.runtime.__class__ = SameTickRuntime
+        await self.bridge.open(self.call)
+        await self.turn("máy lọc còn hàng không em")
+        spoken = [e["text"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1") and e["kind"] == "content"]
+        self.assertEqual(len(spoken), 2, spoken)
+        self.assertEqual(
+            [e["state"] for e in self.published("agent.audio") if e["turn_id"].endswith("-t1")],
+            ["start", "end", "start", "end"],
+        )
+
 
 class AddressTests(unittest.TestCase):
     def test_learns_the_title_and_name(self):

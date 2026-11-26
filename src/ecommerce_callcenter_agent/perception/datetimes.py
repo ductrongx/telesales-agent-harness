@@ -58,7 +58,9 @@ _DURATION_AFTER = re.compile(r"\s*(?:nữa|tiếng|làm việc|đồng hồ)\b",
 _NAME_BEFORE = re.compile(r"(?:chị|anh|cô|bà|ông|tên|bạn|em)\s*$", re.I)
 #: The first end of a time window: "3 tới 5 giờ", "từ 2-4h".
 _RANGE_BEFORE = re.compile(
-    r"(?:\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s*(?:giờ|h)?\s*(?:tới|đến|-|–)\s*$", re.I)
+    r"(?<!\w)(?P<start>\d{1,2}|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)\s*(?:giờ|h)?\s*(?:tới|đến|-|–)\s*$",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -164,11 +166,12 @@ def _resolve_hour(hour: int, period: str) -> tuple[int, ...]:
     return readings
 
 
-def _times(text: str) -> set[tuple[int, int]] | None:
-    """The clock times the text names (24 h), or None when one cannot be placed."""
+def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int], tuple[int, int]] | None]:
+    """The clock times the text names (24 h), plus an optional unambiguous ``(start, end)`` window."""
     periods = [m[1].lower() for m in _PERIOD.finditer(text)]
     sole_period = periods[0] if len(set(periods)) == 1 else ""
     found: set[tuple[int, int]] = set()
+    windows: list[tuple[tuple[int, int], tuple[int, int]]] = []
     unplaced = False
     spans = []
     for match in _CLOCK.finditer(text):
@@ -176,8 +179,29 @@ def _times(text: str) -> set[tuple[int, int]] | None:
         after = text[match.end():match.end() + 20]
         if not match["period"] and (_DURATION_BEFORE.search(before) or _DURATION_AFTER.match(after)):
             continue  # "chờ 2 tiếng", "3 giờ nữa"
-        if _RANGE_BEFORE.search(before):
-            unplaced = True  # "3 tới 5 giờ": a window, not one moment -- ask which
+        range_match = _RANGE_BEFORE.search(before)
+        if range_match:
+            # "3 tới 5 giờ", "9-11h sáng": extract both bounds of the available time window.
+            unplaced = True
+            start_h = parse_spoken_number(range_match.group("start"))
+            end_h = parse_spoken_number(match["hour"])
+            end_m = 30 if re.match(r"\s*rưỡi", after, re.I) else (
+                parse_spoken_number(match["minute"]) if match["minute"] else 0)
+            period = (match["period"] or "").lower() or sole_period
+            if (start_h is not None and end_h is not None and end_m is not None
+                    and 0 <= start_h <= 23 and 0 <= end_h <= 23 and 0 <= end_m <= 59):
+                spans.append((match.start(), match.end()))
+                end_opts = _resolve_hour(end_h, period)
+                start_opts = _resolve_hour(start_h, period)
+                valid_pairs = [
+                    ((sh, 0), (eh, end_m))
+                    for sh in start_opts for eh in end_opts
+                    if OPEN_HOUR <= sh <= CLOSE_HOUR and OPEN_HOUR <= eh <= CLOSE_HOUR
+                    and (sh, 0) < (eh, end_m) and (eh - sh) <= 6
+                ]
+                if len(valid_pairs) == 1:
+                    windows.append(valid_pairs[0])
+                    found.update(valid_pairs[0])
             continue
         hour = parse_spoken_number(match["hour"])
         minute = 30 if re.match(r"\s*rưỡi", after, re.I) else (
@@ -204,9 +228,10 @@ def _times(text: str) -> set[tuple[int, int]] | None:
                 unplaced = True
             for reading in readings:
                 found.add((reading, minute))
+    window = windows[0] if len(windows) == 1 and found == set(windows[0]) else None
     if unplaced and not found:
-        return None
-    return found if not unplaced else found | {(-1, -1)}
+        return None, None
+    return (found if not unplaced else found | {(-1, -1)}), window
 
 
 def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
@@ -216,12 +241,19 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
     today = date.fromisoformat(call_date)
     words = _chat_forms(text)
     days, day_ambiguous = _dates(words, today)
-    times = _times(words)
+    times, window = _times(words)
     if times is None or not times:
         return None
     if not days:
         # A clock time with no day ("7 giờ tối em gọi lại") is said about today.
         days = {today}
+    if window is not None and not day_ambiguous and len(days) == 1:
+        day = next(iter(days))
+        (sh, sm), (eh, em) = window
+        return Ambiguous(
+            (f"{day.isoformat()}T{sh:02d}:{sm:02d}", f"{day.isoformat()}T{eh:02d}:{em:02d}"),
+            "time_window",
+        )
     unplaced = (-1, -1) in times
     clocks = sorted(t for t in times if t != (-1, -1))
     candidates = tuple(f"{day.isoformat()}T{hour:02d}:{minute:02d}"
@@ -240,4 +272,5 @@ def names_a_moment(text: str) -> bool:
     """Does the text name a day or a time of day ("chiều mai", "sau hai ngày", "lúc 3 giờ")?"""
     words = _chat_forms(text or "")
     days, _ = _dates(words, date(2026, 1, 1))
-    return bool(days) or bool(_times(words)) or bool(_PERIOD.search(words))
+    times, _ = _times(words)
+    return bool(days) or bool(times) or bool(_PERIOD.search(words))

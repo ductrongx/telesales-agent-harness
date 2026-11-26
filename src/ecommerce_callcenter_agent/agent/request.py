@@ -201,6 +201,8 @@ def customer_time(state: AgentState) -> dict | None:
     if isinstance(reading, Slot):
         return {"at": reading.at}
     if isinstance(reading, Ambiguous):
+        if reading.reason == "time_window" and len(reading.candidates) == 2:
+            return {"window": list(reading.candidates), "start": reading.candidates[0]}
         return {"candidates": list(reading.candidates)}
     return None
 
@@ -252,11 +254,12 @@ OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu the
 #: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
 SPEECH_NOTE = (
     "Câu trả lời lượt này sẽ được đọc thành tiếng cho khách qua điện thoại, khách không đọc được "
-    "chữ. Nói tự nhiên như đang trò chuyện: câu đầu ngắn (khoảng mười hai từ) và trả lời thẳng "
-    "điều khách vừa hỏi; tối đa hai câu, cả lượt khoảng hai mươi lăm từ (đọc thành tiếng mất chừng mười "
-    "giây, khách không chờ được lâu hơn); không liệt kê, không gạch đầu dòng, không ký hiệu; nêu "
-    "tối đa hai lựa chọn rồi hỏi khách có muốn nghe thêm không. Số tiền, số điện thoại, ngày giờ "
-    "vẫn viết bằng chữ số như thường lệ.")
+    "chữ. Nói tự nhiên như đang trò chuyện: câu đầu ngắn (khoảng tám đến mười hai từ) và vào thẳng "
+    "kết luận cho điều khách vừa hỏi, không tự mở đầu bằng câu hẹn chờ kiểu «để em kiểm tra một chút» "
+    "hay «chờ em xíu» (đường dây điện thoại đã tự đệm lúc tra cứu); tối đa hai câu, cả lượt khoảng hai mươi "
+    "lăm từ (đọc thành tiếng mất chừng mười giây, khách không chờ được lâu hơn); không liệt kê, không gạch "
+    "đầu dòng, không ký hiệu; nêu tối đa hai lựa chọn rồi hỏi khách có muốn nghe thêm không. Số tiền, số "
+    "điện thoại, ngày giờ vẫn viết bằng chữ số như thường lệ.")
 
 
 def turn_contract(state: AgentState, context: LLMContext) -> str:

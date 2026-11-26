@@ -4,7 +4,8 @@ import unittest
 
 from ecommerce_callcenter_agent.voice.events import EventError, make_event
 from ecommerce_callcenter_agent.voice.filler import (
-    APOLOGY_FRAMES, FRAMES, LONG_WAIT_FRAMES, FillerComposer, FillerContext, address_title, all_frames, is_complaint, topic_of,
+    APOLOGY_FRAMES, BRIEF_ACK_FRAMES, FRAMES, LONG_WAIT_FRAMES, FillerComposer, FillerContext, address_title,
+    all_frames, is_complaint, is_conversational_turn, topic_of,
 )
 from ecommerce_callcenter_agent.voice.metrics import TurnClock
 
@@ -69,6 +70,27 @@ class TopicTests(unittest.TestCase):
         self.assertTrue(is_complaint("sao đơn của chị chưa tới, chậm quá"))
         self.assertTrue(is_complaint("hàng bị hỏng rồi em"))
         self.assertFalse(is_complaint("chị muốn hỏi giá"))
+
+    def test_conversational_turns_distinguished_from_lookups(self):
+        for social in (
+            "alo",
+            "dạ vâng cảm ơn em nhé",
+            "dạ chị nắm rồi để chị hỏi chồng rồi chị gọi lại em sau nha",
+            "ừ em nói đi",
+        ):
+            with self.subTest(social=social):
+                self.assertTrue(is_conversational_turn(social))
+        for lookup in (
+            "máy này giá bao nhiêu vậy em",
+            "còn hàng không em",
+            "lên đơn giúp chị nhé",
+            "em hẹn gọi lại cho anh lúc 9h sáng mai nhé",
+            "sao đơn của chị chậm quá",
+        ):
+            with self.subTest(lookup=lookup):
+                self.assertFalse(is_conversational_turn(lookup))
+        out = FillerComposer().compose(FillerContext(transcript="cảm ơn em", who="chị"), brief_ack=True)
+        self.assertIn(out, [f.format(who="chị") for f in BRIEF_ACK_FRAMES])
 
 
 class ComposerTests(unittest.TestCase):

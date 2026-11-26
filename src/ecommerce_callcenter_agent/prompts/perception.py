@@ -23,6 +23,7 @@ color, callback_at, decision_maker, phone_ref, zalo_id_ref, fb_id_ref. Chỉ dù
 Khi khách yêu cầu/tìm hiểu nhiều sản phẩm, trích riêng từng SKU theo thứ tự. Chỉ lời chọn/
 đặt rõ ràng (ví dụ “lấy cả A và B”) là quyết định; xem, so sánh, hỏi giá không phải chọn.
 Gắn qty vào sản phẩm được nêu trong cùng đoạn evidence; không áp qty của món này sang món khác.
+Chỉ trích qty khi khách nêu số lượng sản phẩm muốn mua; tuyệt đối không trích qty từ thành phần bên trong combo/gói ("combo kèm 2 màng lọc", "hộp 50 túi", "gói 3 đôi"), thông số ("9 lõi", "2 chiều", "4 chức năng", "240ml"), số model ("Smart 4", "RunLite 2"), tồn kho hay số nhà/địa chỉ.
 Kiểm tra bản nháp theo context: bổ sung slot bị bỏ sót và sửa phân loại sai có bằng chứng.
 Không cần lặp lại fact nháp đúng; code giữ các fact đó. Không bỏ qua slot chỉ vì code có parser.
 Nếu fact nháp chỉ là câu hỏi/phủ định hoặc sai ngữ cảnh, trả draft_rejections với draft_id,

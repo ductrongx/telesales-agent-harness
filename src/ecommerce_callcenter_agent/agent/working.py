@@ -335,6 +335,8 @@ def _apply_entities(slots: dict, entities: list[dict], turn_id: str, message: st
             continue
         if entity.get("source_turn_id") != turn_id:
             continue
+        if name == "qty" and entity.get("polarity") == "retract":
+            continue
         quote = entity.get("source_text") or ""
         if name in PRODUCT_NAMING:
             chosen = (_is_decision(quote) or _decision_in_clause(message, quote)

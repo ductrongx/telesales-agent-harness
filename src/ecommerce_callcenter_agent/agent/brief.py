@@ -153,15 +153,38 @@ def _turn_subjects(state: Mapping) -> frozenset[str]:
     return frozenset(name for name in subjects if name)
 
 
+#: Core purchase and variant facts that must survive MAX_PROFILE_FACTS capping ahead of
+#: secondary metadata (e.g. promo_code, objection) when a customer provides address/payment.
+_PRIORITY_FACT_KEYS = frozenset({
+    "product_advised", "product_interest", "variant_sku", "size", "color",
+    "delivery_area", "address", "payment_preference",
+})
+
+
 def _rank_facts(facts: Mapping, subjects: frozenset[str]) -> list[tuple[str, object]]:
     """Facts the turn asked about first, then the rest, each group stable by key.
+
+    When more than ``MAX_PROFILE_FACTS`` facts exist (so truncation will occur), core
+    purchase/variant keys (``_PRIORITY_FACT_KEYS``) are prioritised ahead of secondary
+    metadata so size/color/address/product facts are never evicted.
 
     The order is total and derived only from the inputs, so the same turn always produces
     the same brief -- a brief that reorders between runs makes an evaluation difference
     unreadable.
     """
-    return sorted(facts.items(),
-                  key=lambda item: (canonical_name(item[0]) not in subjects, str(item[0])))
+    if len(facts) <= MAX_PROFILE_FACTS:
+        return sorted(
+            facts.items(),
+            key=lambda item: (canonical_name(item[0]) not in subjects, str(item[0])),
+        )
+    return sorted(
+        facts.items(),
+        key=lambda item: (
+            canonical_name(item[0]) not in subjects,
+            canonical_name(item[0]) not in _PRIORITY_FACT_KEYS,
+            str(item[0]),
+        ),
+    )
 
 
 # -- groups -------------------------------------------------------------------------

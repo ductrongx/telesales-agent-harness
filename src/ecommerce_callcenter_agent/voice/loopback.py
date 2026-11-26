@@ -109,9 +109,25 @@ def add_noise(clip: np.ndarray, rng: np.random.Generator, babble: np.ndarray | N
     return (out / peak * 0.9 * 32767).astype(np.int16) if peak > 32767 else out.astype(np.int16)
 
 
-async def synthesize(tts: Any, text: str, role: str) -> np.ndarray:
+async def synthesize(tts: Any, text: str, role: str, *, clip_cache_dir: Path | None = None) -> np.ndarray:
     """``text`` as 48 kHz int16 mono, in a voice that is not the bot's."""
-    chunks = [c async for c in tts.speak(text, role=role)]
+    cache_path: Path | None = None
+    if clip_cache_dir is not None:
+        import hashlib
+        import os
+
+        voice_tag = REGION_VOICES.get(role.removeprefix("customer_"), role)
+        digest = hashlib.sha256(f"v1|{voice_tag}|{RATE}|{text}".encode("utf-8")).hexdigest()[:28]
+        cache_path = clip_cache_dir / f"{digest}.pcm"
+        if cache_path.is_file():
+            try:
+                return np.frombuffer(cache_path.read_bytes(), dtype="<i2").copy()
+            except OSError:
+                pass
+    if getattr(tts, "supports_priority", False):
+        chunks = [c async for c in tts.speak(text, role=role, priority=2)]
+    else:
+        chunks = [c async for c in tts.speak(text, role=role)]
     parts = []
     for chunk in chunks:
         samples = np.frombuffer(chunk.pcm, dtype="<i2")
@@ -124,7 +140,16 @@ async def synthesize(tts: Any, text: str, role: str) -> np.ndarray:
             samples = np.clip(resample_poly(samples.astype(np.float32), RATE // g, chunk.sample_rate // g),
                               -32768, 32767).astype("<i2")
         parts.append(samples)
-    return np.concatenate(parts).astype(np.int16) if parts else np.zeros(0, np.int16)
+    audio = np.concatenate(parts).astype(np.int16) if parts else np.zeros(0, np.int16)
+    if cache_path is not None and len(audio):
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_bytes(audio.tobytes())
+            os.replace(tmp, cache_path)
+        except OSError:
+            pass
+    return audio
 
 
 # -- the customer's end of the call -----------------------------------------------------------
@@ -324,25 +349,34 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
         if hasattr(tts, "add_role"):
             tts.add_role(role, voice_id)
         voices[region] = role
+    clip_cache_dir: Path | None = None
+    if getattr(tts, "cache_dir", None) is not None:
+        clip_cache_dir = Path(tts.cache_dir).parent / "voice_loopback"
     babble = await synthesize(tts, "Em ơi cái này bao nhiêu vậy, để chị xem đã, anh có thấy cái kia không",
-                              voices.get("nam", "bot")) if voices else None
+                              voices.get("nam", "bot"), clip_cache_dir=clip_cache_dir) if voices else None
+    # Pre-synthesize all customer utterances BEFORE opening live WebRTC calls so synthetic customer TTS
+    # never competes with the bot's own TTS worker during latency measurement.
+    prepared: list[tuple[CallScript, list[tuple[np.ndarray, str]]]] = []
+    for raw_script in scripts:
+        texts = raw_script.turns[:max_turns] if max_turns else raw_script.turns
+        trimmed = CallScript(**{**asdict(raw_script), "turns": texts})
+        clips: list[tuple[np.ndarray, str]] = []
+        for text in texts:
+            clip = await synthesize(tts, to_spoken(text), voices.get(trimmed.region, "bot"),
+                                    clip_cache_dir=clip_cache_dir)
+            noisy = rng.random() < noise_ratio
+            clips.append((add_noise(clip, nrng, babble) if noisy else clip, "noisy" if noisy else "clean"))
+        prepared.append((trimmed, clips))
+
     sem = asyncio.Semaphore(concurrency)
     rows: list[TurnRow] = []
     done_calls = 0
     path = out / "turns.jsonl"
     path.write_text("", encoding="utf-8")
 
-    async def one(script: CallScript) -> None:
+    async def one(script: CallScript, clips: list[tuple[np.ndarray, str]]) -> None:
         nonlocal done_calls
         async with sem:
-            texts = script.turns[:max_turns] if max_turns else script.turns
-            script = CallScript(**{**asdict(script), "turns": texts})
-            clips = []
-            for text in texts:
-                # A scenario line is written text ("5tr", "0901234567", "ODEXT301"); a customer says it in words.
-                clip = await synthesize(tts, to_spoken(text), voices.get(script.region, "bot"))
-                noisy = rng.random() < noise_ratio
-                clips.append((add_noise(clip, nrng, babble) if noisy else clip, "noisy" if noisy else "clean"))
             try:
                 made = await run_call(service, script, clips, rng=rng, concurrent=concurrency,
                                       events_dir=out / "events")
@@ -363,7 +397,7 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
                 flush=True,
             )
 
-    await asyncio.gather(*(one(s) for s in scripts))
+    await asyncio.gather(*(one(s, c) for s, c in prepared))
     return rows
 
 
@@ -410,9 +444,9 @@ async def _main(args: argparse.Namespace) -> None:
         if voice is None or not voice.audio_ready:
             raise SystemExit("voice is not available: run scripts/voice/setup_models.py")
         engine = await voice.audio_engine()
-        warmed = getattr(engine.tts, "warmed", None)
-        if warmed is not None:                         # the stock lines are made after the models load
-            await asyncio.wait_for(warmed.wait(), 300)
+        complete = getattr(engine.tts, "complete", None) or getattr(engine.tts, "warmed", None)
+        if complete is not None:                       # the stock lines are made after the models load
+            await asyncio.wait_for(complete.wait(), 360)
         scripts = [s for s in scripts_from_scenarios(args.scenarios_dir, max_turns=args.total_turns)
                    if not args.scenario or any(part in s.scenario for part in args.scenario)][:args.max_calls]
         rows = await run_suite(voice, engine.tts, scripts, out,

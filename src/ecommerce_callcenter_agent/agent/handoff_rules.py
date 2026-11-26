@@ -51,7 +51,9 @@ _CHILD_CATEGORIES = ("me-be",)
 
 def _products_in_discussion(state: dict) -> list[str]:
     """SKUs this turn is about: named in it, held in the session's product slot, or carried
-    in from earlier calls by the Call Brief. A returning customer says "mấy mẫu đó"."""
+    in from earlier calls by the Call Brief / retrieved profile / orders. A returning customer
+    says "cái máy hôm trước" after an earlier transfer that recorded only ``product_interest``."""
+    from ecommerce_callcenter_agent.agent.checkout import _WITHDRAWN_FACT_STATUSES, tool_events
     from ecommerce_callcenter_agent.agent.working import PRODUCT_SLOT
 
     turn_id = state.get("turn_id")
@@ -63,13 +65,44 @@ def _products_in_discussion(state: dict) -> list[str]:
         skus.append(str(slot["value"]))
     brief = state.get("call_brief") or {}
     skus.extend(str(sku) for sku in brief.get("current_interest") or [] if sku)
-    advised = (brief.get("profile_facts") or {}).get("product_advised")
-    if isinstance(advised, dict):
-        advised = advised.get("value")
-    if advised:
-        skus.append(str(advised))
-    skus.extend(str(item.get("sku")) for item in brief.get("products_advised") or []
-                if isinstance(item, dict) and item.get("sku"))
+    fact_sources = (
+        brief.get("profile_facts") or {},
+        ((state.get("retrieval_context") or {}).get("profile") or {}).get("data") or {},
+    )
+    for facts in fact_sources:
+        if not isinstance(facts, dict):
+            continue
+        for key in ("product_advised", "product_interest", "variant_sku"):
+            raw = facts.get(key)
+            if isinstance(raw, dict):
+                if str(raw.get("status") or "").casefold() in _WITHDRAWN_FACT_STATUSES:
+                    continue
+                val = raw.get("value")
+            else:
+                val = raw
+            if val:
+                skus.append(str(val))
+    for item in brief.get("products_advised") or []:
+        if isinstance(item, dict):
+            for key in ("variant_sku", "sku"):
+                if item.get(key):
+                    skus.append(str(item[key]))
+    for order in brief.get("orders") or []:
+        if isinstance(order, dict):
+            for key in ("variant_sku", "sku"):
+                if order.get(key):
+                    skus.append(str(order[key]))
+    for event in tool_events(state):
+        if not event.get("ok"):
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict):
+            continue
+        if data.get("sku"):
+            skus.append(str(data["sku"]))
+        for order in data.get("orders") or []:
+            if isinstance(order, dict) and order.get("sku"):
+                skus.append(str(order["sku"]))
     return list(dict.fromkeys(skus))
 
 

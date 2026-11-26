@@ -8,7 +8,9 @@ from ecommerce_callcenter_agent.perception.audio_dates import normalize_audio_da
 from ecommerce_callcenter_agent.perception.entity_schema import (
     normalize_color, normalize_payment, normalize_size,
 )
-from ecommerce_callcenter_agent.perception.numbers import money_values, parse_spoken_number
+from ecommerce_callcenter_agent.perception.numbers import (
+    is_valid_order_qty_span, money_values, parse_spoken_number,
+)
 
 _TOKEN_NAMES = {
     "PHONE": "phone_ref", "ADDR": "address_ref", "NAME": "name_ref",
@@ -112,6 +114,8 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         for match in re.finditer(pattern, text, re.I):
             value = parse_spoken_number(match[1])
             if value is not None and value > 0:
+                if name == "qty" and not is_valid_order_qty_span(text, match.start(1), match.end(1), value):
+                    continue
                 add(name, value, match.group(), match.start())
     # has_children: explicit mention of small children/babies in the household (accented or unaccented).
     for match in re.finditer(

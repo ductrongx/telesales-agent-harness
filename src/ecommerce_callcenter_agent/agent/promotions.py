@@ -53,3 +53,42 @@ def with_validity(quote: dict, sku: str | None, on: str) -> dict:
     # Promotions that have not started are deliberately not listed: a programme that is
     # not yet running is not announced, and the agent must not promise it.
     return enriched
+
+
+def promo_applies_to(code: str, sku: str, category: str = "", *, include_wildcard: bool = False) -> bool:
+    """Whether a catalog promotion code targets ``sku`` (or its ``category``)."""
+    row = _catalogue().get(code)
+    if not isinstance(row, dict):
+        return False
+    targets = row.get("applies_to") or []
+    for target in targets:
+        if target == "*":
+            if include_wildcard:
+                return True
+            continue
+        if target == sku:
+            return True
+        if isinstance(target, str) and target.startswith("category:") and category:
+            if category.startswith(target.split(":", 1)[1]):
+                return True
+    return False
+
+
+def mentioned_promo_codes(text: str) -> list[str]:
+    """Catalog promo codes named in text (including spoken digits like 'RUN mười' -> 'RUN-10')."""
+    import re
+    from ecommerce_callcenter_agent.evaluation.speech_rules import name_digits, normalize
+
+    if not text:
+        return []
+    folded = normalize(name_digits(text))
+    found: list[str] = []
+    for code in _catalogue():
+        parts = [re.escape(part) for part in code.lower().split("-") if part]
+        if not parts:
+            continue
+        pattern = r"(?<![a-z0-9])" + r"[\s-]*".join(parts) + r"(?![a-z0-9])"
+        if re.search(pattern, folded):
+            found.append(code)
+    return found
+

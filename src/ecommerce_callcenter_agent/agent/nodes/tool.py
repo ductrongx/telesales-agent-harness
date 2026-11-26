@@ -52,6 +52,8 @@ _GUARD_FEEDBACK = {
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
     "product_misses_stated_need": "This product misses a need the customer stated (by its catalog attributes), and the customer has not chosen it by name. Ask once which product they want, naming it and the one that meets every need; do not create the order yet.",
     "product_retracted": "This order includes a product the customer explicitly dropped or declined in this conversation. Remove the dropped product, quote the remaining items with pricing_quote_order if needed, and retry order_create with only the items the customer wants.",
+    "out_of_stock": "inventory_check showed this SKU is currently out of stock (or has fewer units available than requested). Do NOT call order_create; tell the customer clearly that the item is out of stock (mentioning restock_expected or successor_sku if returned) and offer an alternative or restock follow-up.",
+    "cod_over_limit": "Orders exceeding 10,000,000 VND cannot use COD under shop policy. Do NOT call order_create with payment=COD; explain the 10,000,000 VND COD limit clearly and ask whether the customer prefers bank transfer/prepayment or adjusting the order.",
     "handoff_not_warranted": FORBIDDEN_FEEDBACK,
     "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
     "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
@@ -358,7 +360,7 @@ def _handoff_notice(state, brief, result) -> dict | None:
 def _callback_wanted(state) -> bool:
     """The customer asked for a callback, named a future callback moment without refusing,
     agreed to one, or put the decision off in this call."""
-    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot, callback_slot
     from ecommerce_callcenter_agent.perception.intent import YES, _PAST_CALLBACK_REPORT, reading_at
     from ecommerce_callcenter_agent.perception.accents import fold
 
@@ -369,13 +371,15 @@ def _callback_wanted(state) -> bool:
         reading = reading_at(state, index)
         if reading and (reading.get("callback_agreed", 0.0) >= YES or reading.get("deferral")):
             return True
-        # Asymmetric low-risk gate: if the customer stated a concrete future time slot with
-        # no refusal and not reporting a past call, let the LLM schedule it without requiring
-        # exact callback phrasing.
+        # Asymmetric low-risk gate: if the customer stated a concrete future time slot or
+        # time window with no refusal and not reporting a past call, let the LLM schedule it.
         if (reading is None or reading.get("revokes", 0.0) < YES) and call_date \
                 and not _PAST_CALLBACK_REPORT.search(fold(message.content)):
             slot = callback_slot(message.content, call_date)
             if isinstance(slot, Slot) and slot.at[:10] >= call_date:
+                return True
+            if (isinstance(slot, Ambiguous) and slot.reason == "time_window"
+                    and slot.candidates and slot.candidates[0][:10] >= call_date):
                 return True
     return False
 

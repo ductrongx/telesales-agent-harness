@@ -567,6 +567,16 @@ def address_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]
     address = stated_delivery_address({"messages": [HumanMessage(content=restore(text))]})
     if not address or TOKEN.search(address):
         return []
+    # Only store a detailed street address in logistics.address; a bare district/city
+    # ("Bình Thạnh", "Sơn Trà, Đà Nẵng") belongs in logistics.delivery_area and must not
+    # overwrite an earlier full street address.
+    has_street_detail = bool(re.search(
+        r"\d|\b(?:số|so|đường|duong|phố|pho|ngõ|ngo|hẻm|hem|ngách|ngach|"
+        r"chung cư|chung cu|tòa|toa|khu đô thị|khu do thi|thôn|thon|ấp|ap|tổ|to)\b",
+        address, re.IGNORECASE,
+    ))
+    if not has_street_detail:
+        return []
     return [MemoryCandidate(
         candidate_id=f"profile-{state['turn_id']}-logistics.address",
         target="profile_fact", canonical_key="logistics.address", value=address,

@@ -28,9 +28,10 @@ tts:
   #   max_chunk_frames 2:                    lead 300 → 516 ms but 4/20 sentences stall ~190 ms
   # Stock lines (fillers, "nói lại") are cached (CachedSpeech) and do not pay it. Paid out of the TTFA budget.
   lead_ms: 300                # floor of the head start; longer sentences get more (see max_lead_ms)
-  max_lead_ms: 1000           # cap adaptive head start at 1 s so uncached first sentences do not stall TTFA > 2.5 s
+  max_lead_ms: 3200           # adaptive head start for long follow-up sentences; first sound caps lower in bridge.py
   first_chunk_frames: 1       # 80 ms
   max_chunk_frames: 4         # chunks grow 80, 160, 320 ms and stay at 320 ms
+  cache_dir: .cache/voice_stock  # persist warmed stock filler clips across server restarts (loads in <20 ms)
   voices:
     # Voices that come with the ZeroTTS model (downloaded with it, nothing else to install). The supplied packs in
     # voices_dir (custom_voices) are optional: only the loopback's regional customers use them.
@@ -49,9 +50,13 @@ turn:
   cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
 
 filler:
-  # Cached filler fires at 500 ms if no sentence or tool announcement has arrived yet, keeping TTFA p95 <= 2.5 s.
-  first_after_ms: 500         # still no sentence and no tool this long after commit → one cached neutral line
-  repeat_every_ms: 2500       # then, while there is still nothing to say, a "still working" line every 2.5 s
+  # Contextual bridge fires immediately on tool_planned, or after first_after_ms if the agent is still thinking.
+  # Conversational / closing turns wait longer and only emit a brief natural acknowledgement ("Dạ vâng ạ.").
+  # Repeat fillers wait for actual post-playout silence (repeat_every_ms after the previous filler ended) and cap at max_per_turn.
+  first_after_ms: 850
+  conversational_after_ms: 1300
+  repeat_every_ms: 6500
+  max_per_turn: 3
 
 barge_in:
   min_speech_ms: 300

@@ -152,6 +152,23 @@ class CachedSpeechTests(unittest.IsolatedAsyncioTestCase):
                 if "{product}" not in frame:
                     self.assertIn(to_spoken(frame.format(who=title)), stock, frame)
 
+    async def test_disk_cache_persists_warmed_lines_across_restarts_without_resynthesis(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            first_inner = Inner(chunks=2)
+            first_speech = CachedSpeech(first_inner, cache_dir=Path(tmp), cache_tag="kimoanh_test")
+            self.assertEqual(await first_speech.warm(["Dạ chị chờ em một chút nhé.", "Dạ vâng ạ."]), 2)
+            self.assertEqual(len(first_inner.calls), 2)
+
+            second_inner = Inner(chunks=2)
+            second_speech = CachedSpeech(second_inner, cache_dir=Path(tmp), cache_tag="kimoanh_test")
+            self.assertEqual(await second_speech.warm(["Dạ chị chờ em một chút nhé.", "Dạ vâng ạ."]), 2)
+            self.assertEqual(len(second_inner.calls), 0, "reloaded from disk cache without touching TTS")
+            played = await collect(second_speech.speak("Dạ chị chờ em một chút nhé."))
+            self.assertEqual(len(played), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
