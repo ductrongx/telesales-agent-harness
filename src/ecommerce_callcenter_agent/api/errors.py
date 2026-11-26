@@ -25,8 +25,20 @@ class ErrorResponse(BaseModel):
     error: ErrorDetail
 
 
-def _response(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+def _response(
+    status: int,
+    code: str,
+    message: str
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {
+                "code": code,
+                "message": message
+            }
+        }
+    )
 
 
 async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

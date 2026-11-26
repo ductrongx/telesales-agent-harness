@@ -30,7 +30,13 @@ _ACTS: dict[str, str] = {
     "request": r"(?!)",
     "sent": r"(?:gửi|chuyển)(?: \w+){0,3}? (?:yêu cầu|đề nghị|phản ánh|nhân viên|bộ phận|chuyên viên|người phụ trách)",
     "ordered": r"(?:tạo|lên|đặt|chốt)(?: \w+){0,2}? (?:đơn|hàng)",
-    "callback": r"(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: \w+){0,2}? (?:gọi|liên hệ|lại|phản hồi)",
+    # Giờ hẹn nằm giữa hành động và tân ngữ: "đã đặt lịch 15:00 ngày 27/11 gọi lại" là đúng
+    # cách một câu xác nhận lịch được viết, nên khoảng chen phải đủ rộng cho một mốc thời
+    # gian. Với {0,2} câu đó lọt qua guard, và một lịch chưa hề được đặt vẫn được khẳng định.
+    # ``[^\s,;]+`` chứ không phải ``\w+``: mốc thời gian chen vào có dấu hai chấm và dấu
+    # gạch chéo ("15:00 ngày 27/11"), mà ``\w+`` không trùm được, nên câu lọt qua guard.
+    # Dấu phẩy và chấm phẩy vẫn là biên: chúng kết thúc mệnh đề đang nói về lịch hẹn.
+    "callback": r"(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: [^\s,;]+){0,6}? (?:gọi|liên hệ|lại|phản hồi)",
     "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)(?: \w+){0,2}? (?:size|màu|đơn|địa chỉ|tiền|sản phẩm|hàng)",
     # No tool writes a note on an order or a delivery: such a sentence can never be true.
     "noted": r"(?:ghi chú|lưu ý|note)",

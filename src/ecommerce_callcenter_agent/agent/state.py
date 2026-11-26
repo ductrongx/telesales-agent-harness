@@ -256,7 +256,11 @@ class AgentState(TypedDict):
     handoff_status: NotRequired[Literal["none", "queued", "unknown", "failed", "accepted", "closed"]]
     handoff_ticket_id: NotRequired[str | None]
     handoff_turn_id: NotRequired[str | None]
-    assigned_staff_id: NotRequired[str | None] 
+    # Lịch hẹn gọi lại đã chốt trong lượt này, theo đúng cùng cách: tool node ghi vào đây
+    # sau một schedule_callback thành công, host đọc rồi lưu vào sổ lịch của nó. Không
+    # thuộc model context. Chỉ của lượt hiện tại — host tiêu thụ xong thì lượt sau ghi lại.
+    callback_notices: NotRequired[list[dict[str, JsonValue]] | None]
+    assigned_staff_id: NotRequired[str | None]
 
 
 def initial_identity(input_revision: int = 0) -> IdentityState:

@@ -339,6 +339,14 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             rest = await _complete_reply(context, messages, kwargs, heard, missing)
             if rest:
                 return _heard_update(state, context, heard, rest, reason)
+        from ecommerce_callcenter_agent.agent.nodes.respond import _ensure_callback_acknowledged
+
+        with_cb = _ensure_callback_acknowledged(heard, state, continuation=context.final_continuation)
+        if with_cb != heard:
+            extra = with_cb[len(heard):].strip()
+            if extra:
+                _writer()({"type": "sentence", "text": extra})
+                heard = with_cb
         update = final_update(state, context, heard, reason)
         update["messages"][0].additional_kwargs.update(streamed=True)
         return update

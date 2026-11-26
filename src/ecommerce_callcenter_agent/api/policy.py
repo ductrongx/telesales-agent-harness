@@ -66,7 +66,7 @@ class PolicyChunkView(ContractModel):
 class PolicyDocumentView(ContractModel):
     doc_id: str
     title: str
-    path: str
+    path: str = Field(description="Đường dẫn tương đối từ thư mục policy đã cấu hình.")
     size_bytes: int = Field(ge=0)
     sha256: str
     modified_at: str
@@ -86,7 +86,7 @@ class PolicyIndexView(ContractModel):
     """Manifest facts plus counts measured from the files on disk."""
 
     available: bool
-    path: str
+    path: str = Field(description="Tên tệp index RAG, không bao gồm đường dẫn máy chủ.")
     sha256: str | None
     format_version: int | None
     parser_version: str | None
@@ -126,6 +126,11 @@ def _paths(request: Request) -> tuple[Path, Path]:
     return Path(settings.policy_dir), Path(settings.rag_index)
 
 
+def _public_filename(path: Path) -> str:
+    """Serialize only the leaf name, independent of Windows, POSIX or UNC separators."""
+    return str(path).replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def _documents_on_disk(corpus: Path) -> dict[str, Path]:
     if not corpus.is_dir():
         return {}
@@ -161,7 +166,7 @@ def _chunks_by_document(index: dict) -> dict[str, list[dict]]:
     for chunk in index.get("chunks", []):
         if not isinstance(chunk, dict):
             continue
-        name = Path(str(chunk.get("source") or "")).name
+        name = _public_filename(Path(str(chunk.get("source") or "")))
         grouped.setdefault(name, []).append(chunk)
     return grouped
 
@@ -191,7 +196,7 @@ def _document_view(name: str, file: Path, index: dict, chunks: list[dict]) -> Po
     return PolicyDocumentView(
         doc_id=name,
         title=titles[0] if titles else name,
-        path=file.as_posix(),
+        path=_public_filename(file),
         size_bytes=len(raw),
         sha256=digest,
         modified_at=_iso(file),
@@ -220,8 +225,10 @@ def _chunk_view(chunk: dict, position: int) -> PolicyChunkView:
     source = str(chunk.get("source") or "")
     return PolicyChunkView(
         chunk_id=str(chunk.get("chunk_id") or ""),
-        source=source,
-        document_id=Path(source).name,
+        # Index files may come from another host and contain an absolute path.
+        # The UI only needs the filename, so keep server paths off the API response.
+        source=_public_filename(Path(source)),
+        document_id=_public_filename(Path(source)),
         document_title=str(chunk.get("document_title") or ""),
         title=str(chunk.get("title") or ""),
         content="" if withheld else str(content or ""),
@@ -308,7 +315,7 @@ async def list_documents(request: Request) -> PolicyDocumentsResponse:
     return PolicyDocumentsResponse(
         index=PolicyIndexView(
             available=bool(index),
-            path=index_path.as_posix(),
+            path=_public_filename(index_path),
             sha256=index.get("sha256"),
             format_version=manifest.get("format_version"),
             parser_version=manifest.get("parser_version"),
@@ -367,6 +374,7 @@ async def read_chunk(request: Request, chunk_id: str) -> PolicyChunkView:
     for position, chunk in enumerate(index.get("chunks", []), start=1):
         if isinstance(chunk, dict) and str(chunk.get("chunk_id")) == chunk_id:
             same_doc = [c for c in index["chunks"]
-                        if Path(str(c.get("source") or "")).name == Path(str(chunk.get("source") or "")).name]
+                        if _public_filename(Path(str(c.get("source") or "")))
+                        == _public_filename(Path(str(chunk.get("source") or "")))]
             return _chunk_view(chunk, same_doc.index(chunk) + 1 if chunk in same_doc else position)
     raise ApiError(404, "chunk_not_found", "Không tìm thấy chunk trong chỉ mục.")

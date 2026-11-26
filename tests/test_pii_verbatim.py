@@ -135,12 +135,15 @@ class StoredAndDisplayedMessageTests(unittest.TestCase):
         self.assertEqual(first["message"]["id"], again["message"]["id"])
 
     def test_the_customer_sees_a_readable_message_not_tokens(self):
-        shown = render_chat_payload({
-            "sender_type": "customer",
-            "content": "sđt 0912345678, địa chỉ 25 Nguyễn Huệ"})["content"]
-        self.assertIn("******5678", shown)
+        """Lời của khách đọc lại nguyên văn; câu của shop nhắc lại thì che."""
+        content = "sđt 0912345678, địa chỉ 25 Nguyễn Huệ"
+        shown = render_chat_payload({"sender_type": "customer", "content": content})["content"]
+        self.assertIn("0912345678", shown)
         self.assertIn("25 Nguyễn Huệ", shown)
         self.assertIsNone(TOKEN.search(shown))
+        echoed = render_chat_payload({"sender_type": "agent", "content": content})["content"]
+        self.assertIn("******5678", echoed)
+        self.assertNotIn("0912345678", echoed)
 
 
 if __name__ == "__main__":

@@ -3,19 +3,88 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 from collections.abc import Callable
+from datetime import datetime
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, CallOpeningRequest
 from ecommerce_callcenter_agent.agent.memory import recall_patch
+from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
 from .coordinator import ConversationCoordinator
 from .errors import ChatError
 from .store import ChatStore
 
 
+#: Lịch hẹn như nhân viên thấy. Không có số điện thoại thô và không có mã nhà cung cấp:
+#: số đến từ chính hội thoại và vẫn đi qua PII vault như mọi bề mặt khác.
+_PUBLIC_CALLBACK = (
+    "id", "conversation_id", "callback_at", "moved_from", "move_reason", "note",
+    "status", "attempts", "outcome", "assigned_staff_id", "source", "created_at", "updated_at",
+)
+
 _PUBLIC_CONVERSATION = (
     "id", "channel", "call_date", "status", "owner_type", "assigned_staff_id",
     "version", "created_at", "updated_at", "identity_status", "customer_ref",
 )
+
+
+def _public_handoff(handoff: dict | None) -> dict | None:
+    """Expose local handoff state, not the separate provider submission outcome."""
+    return {key: value for key, value in handoff.items() if key != "provider_status"} if handoff else None
+
+
+_PRODUCT_CODE = re.compile(r"^(?:SKU[-_])?[A-Z0-9]+(?:[-_][A-Z0-9]+)*$", re.IGNORECASE)
+_INTERNAL_PRODUCT_ID = re.compile(r"^(?:[0-9a-f]{8}-[0-9a-f-]{27,}|[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+)$", re.IGNORECASE)
+
+
+def _product_name(reference: object, resolver, *, has_provenance: bool = False) -> str | None:
+    """Resolve a catalog SKU exactly; retain a sourced human name, never a code."""
+    if not isinstance(reference, str) or not reference.strip():
+        return None
+    value = reference.strip()
+    product = resolver.product(value) if resolver is not None else None
+    if product and isinstance(product.get("name"), str) and product["name"].strip():
+        return product["name"].strip()
+    if has_provenance and not _PRODUCT_CODE.fullmatch(value) and not _INTERNAL_PRODUCT_ID.fullmatch(value) \
+            and not value.startswith("[["):
+        return value
+    return None
+
+
+def _resolve_context_product_names(memory_data: dict) -> dict:
+    """Add catalog names to the staff projection without changing stored memory values."""
+    if not isinstance(memory_data, dict):
+        return memory_data
+    try:
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+        resolver = default_resolver()
+    except (OSError, ValueError, TypeError, KeyError):
+        resolver = None
+
+    profile = memory_data.get("profile")
+    facts = profile.get("data") if isinstance(profile, dict) else None
+    if isinstance(facts, dict):
+        for key in ("product_advised", "product_interest"):
+            fact = facts.get(key)
+            if not isinstance(fact, dict):
+                continue
+            name = _product_name(fact.get("value"), resolver,
+                                 has_provenance=bool(fact.get("source")))
+            if name:
+                fact["product_name"] = name
+
+    commerce = memory_data.get("commerce")
+    quotes = commerce.get("quotes_history") if isinstance(commerce, dict) else None
+    if isinstance(quotes, list):
+        for quote in quotes:
+            if not isinstance(quote, dict):
+                continue
+            name = (_product_name(quote.get("variant_sku"), resolver)
+                    or _product_name(quote.get("sku"), resolver))
+            if name:
+                quote["product_name"] = name
+    return memory_data
 
 
 class ChatService:
@@ -28,6 +97,73 @@ class ChatService:
         self.coordinator = ConversationCoordinator(store, runtime)
         self._locks: dict[str, asyncio.Lock] = {}
         self._started: set[str] = set()
+
+    def display_vault(self, conversation_id: str):
+        """The vault a display projection of this conversation may resolve tokens with.
+
+        The stored mapping first: it is scoped to this conversation and outlives the
+        process, so history renders the same before and after a restart. The session
+        vault is the fallback for a runtime that keeps its mapping only in memory.
+        """
+        vault = getattr(self.store, "vault", None)
+        if vault is not None:
+            return vault(conversation_id)
+        accessor = getattr(self.runtime, "display_vault", None)
+        return accessor(conversation_id) if accessor is not None else None
+
+    def _identifiers(self, conversation_id: str, conversation: dict) -> dict:
+        """The real identifiers for the agent. What is written down stays tokenised."""
+        reveal = getattr(self.store, "reveal_identifiers", None)
+        return reveal(conversation_id) if reveal is not None else conversation["identifiers"]
+
+    def _bind_vault(self, conversation_id: str) -> None:
+        """Let the turn mint its tokens straight into this conversation's stored vault.
+
+        The agent, what gets written down and what a screen shows then all speak about
+        the same token, and the mapping is still there after a restart.
+        """
+        bind = getattr(self.runtime, "bind_vault", None)
+        vault = getattr(self.store, "vault", None)
+        if bind is not None and vault is not None:
+            bind(conversation_id, vault(conversation_id))
+
+    def _protected(self, conversation_id: str, content: str):
+        """``content`` with this conversation's tokens in place of personal data."""
+        protect = getattr(self.store, "protect", None)
+        if protect is None:
+            return content
+        safe, _ = protect(conversation_id, content)
+        return safe
+
+    async def erase_customer(self, customer_ref: str, reason: str, *, verified_by: str) -> dict:
+        """Erase one customer: their conversations, their vault, and any session state.
+
+        In-process state goes too, so a reply still in flight cannot write the data back
+        after the rows are gone.
+        """
+        detail = self.store.erase_customer(customer_ref, reason, verified_by=verified_by)
+        forget = getattr(self.runtime, "forget_session", None)
+        for conversation_id in detail.get("conversations", ()):
+            self._locks.pop(conversation_id, None)
+            self._started.discard(conversation_id)
+            if forget is not None:
+                forget(conversation_id)
+        # The same person's long-term memory, checkpoints and channel links, through the
+        # erasure the runtime already implements. Chat rows and memory rows are two
+        # stores; an erasure that cleared only one would be a half-kept promise.
+        erase = getattr(self.runtime, "erase_customer", None)
+        report = await erase(customer_ref, reason) if erase is not None else None
+        if report is not None:
+            detail = {**detail, "memory_sessions": list(getattr(report, "sessions", ())),
+                      "memory_unreachable": list(getattr(report, "unreachable", ()))}
+        return detail
+
+    def conversation_of_handoff(self, handoff_id: str) -> str | None:
+        """Which conversation a handoff belongs to, so its brief renders in that scope."""
+        try:
+            return self.store.get_handoff(handoff_id)["conversation_id"]
+        except ChatError:
+            return None
 
     def manages(self, conversation_id: str) -> bool:
         try:
@@ -53,9 +189,21 @@ class ChatService:
     async def get_conversation(self, conversation_id: str) -> dict:
         return self._public(await self.coordinator.refresh(conversation_id))
 
-    async def list_messages(self, conversation_id: str, *,
-                            after_sequence: int = 0, limit: int = 50) -> list:
-        return self.store.list_messages(conversation_id, after_sequence=after_sequence, limit=limit)
+    async def list_messages(self, conversation_id: str, *, after_sequence: int = 0,
+                            limit: int = 50, owner: bool = False) -> list:
+        """History as a person may read it: stored tokens resolved in their own scope.
+
+        Rendered here rather than only at the HTTP edge, so every consumer of the
+        service -- the API, the voice surface, an operator script -- gets the same
+        policy and none of them sees the raw token syntax.
+
+        ``owner`` is the customer's own page: the messages they sent come back as they
+        typed them. The workspace never passes it.
+        """
+        return render_chat_payload(
+            self.store.list_messages(conversation_id, after_sequence=after_sequence,
+                                     limit=limit),
+            self.display_vault(conversation_id), owner=owner)
 
     async def list_conversations(self, *, owner_type=None, status=None, staff_id=None,
                                  before_id=None, limit=50) -> list:
@@ -80,18 +228,21 @@ class ChatService:
                     # handoff brief here or select a customer using brief/phone hints.
                     data = recall_patch({"identity": identity, "session_id": conversation_id,
                                          "call_date": conversation["call_date"]}, self.memory)
+                    data = _resolve_context_product_names(data)
                     memory = {"status": "available", "data": data}
                 except Exception:
                     memory = {"status": "error", "data": None}
         return {"conversation": self._public(conversation),
-                "handoff": self.store.latest_handoff(conversation_id),
+                "handoff": _public_handoff(self.store.latest_handoff(conversation_id)),
                 "identity": identity, "memory": memory}
 
     async def send_message(self, conversation_id: str, *,
                            client_message_id: str, content: str) -> dict:
-        incoming = self.store.begin_message(
-            conversation_id, client_message_id=client_message_id, content=content,
-            sender_type="customer", sender_id=conversation_id)
+        with self.store.transaction():
+            incoming = self.store.begin_message(
+                conversation_id, client_message_id=client_message_id,
+                content=self._protected(conversation_id, content),
+                sender_type="customer", sender_id=conversation_id)
         receipt = incoming["receipt"]
         if not incoming["is_new"]:
             conversation = self.store.get_conversation(conversation_id)
@@ -108,6 +259,7 @@ class ChatService:
                 current = await self.coordinator.refresh(conversation_id)
                 if current["status"] != "active" or current["owner_type"] != "agent":
                     return self.store.finish_message(conversation_id, message["id"])
+                self._bind_vault(conversation_id)
                 # Chat persistence is not a runtime checkpoint/vault. Never replay history
                 # or silently resume a pre-restart transaction with lost tool context.
                 if conversation_id not in self._started:
@@ -120,23 +272,34 @@ class ChatService:
                 agent_request = AgentRequest(
                     session_id=conversation_id, turn_id=client_message_id, message=content,
                     channel=current["channel"], call_date=current["call_date"],
-                    identifiers=current["identifiers"],
+                    identifiers=self._identifiers(conversation_id, current),
                     # Typed in the chat box on every channel, a simulated hotline call
                     # included: chat spelling rules apply, not the ASR number rules.
                     input_mode="text")
                 response = None
+                from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text
+                from ecommerce_callcenter_agent.perception.intent import fold
+                hold_reply = _callback_change_text(content) or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content)))
+                sentences = []
                 async for event in self.runtime.run_stream(agent_request):
                     if event["type"] == "sentence":
-                        # Already rendered for the customer, so it is exactly what the
-                        # final agent_text will contain.
-                        self.store.add_event(conversation_id, "message_delta", {
-                            "message_id": message["id"], "text": event["text"]})
+                        if hold_reply:
+                            sentences.append(event["text"])
+                        else:
+                            self.store.add_event(conversation_id, "message_delta", {
+                                "message_id": message["id"],
+                                "text": self._protected(conversation_id, event["text"])})
                     elif event["type"] == "final":
                         response = event["response"]
                 await self.coordinator.refresh(conversation_id)
                 if response.status == "completed":
+                    for sentence in sentences:
+                        self.store.add_event(conversation_id, "message_delta", {
+                            "message_id": message["id"],
+                            "text": self._protected(conversation_id, sentence)})
                     return self.store.finish_message(
-                        conversation_id, message["id"], agent_text=response.reply)
+                        conversation_id, message["id"],
+                        agent_text=self._protected(conversation_id, response.reply))
                 if response.status == "staff_owned":
                     return self.store.finish_message(conversation_id, message["id"])
                 return self.store.finish_message(
@@ -146,6 +309,10 @@ class ChatService:
             self.store.finish_message(conversation_id, message["id"], error_code="turn_interrupted")
             raise
         except ChatError as error:
+            if error.code == "callback_change_unidentified":
+                return self.store.finish_message(
+                    conversation_id, message["id"], agent_text=self._protected(
+                        conversation_id, "Dạ em chưa xác định được lịch cần đổi. Chị vui lòng nhờ nhân viên kiểm tra giúp ạ."))
             return self.store.finish_message(conversation_id, message["id"], error_code=error.code)
         except Exception:
             # Preserve the incoming text and a stable receipt, never blindly repeat a tool.
@@ -165,7 +332,7 @@ class ChatService:
             return self.runtime.open_call_stream(CallOpeningRequest(
                 session_id=conversation_id, turn_id=client_message_id,
                 channel=current["channel"], call_date=current["call_date"],
-                identifiers=current["identifiers"], output_mode="speech"))
+                identifiers=self._identifiers(conversation_id, current), output_mode="speech"))
 
         return await self._voice_drive(conversation_id, incoming, stream, on_event)
 
@@ -176,20 +343,25 @@ class ChatService:
         Persisted exactly like a chat message (same receipt, lock and ownership checks); every
         runtime event is also handed to ``on_event`` as it happens, for the voice pipeline.
         """
-        incoming = self.store.begin_message(
-            conversation_id, client_message_id=client_message_id, content=content,
-            sender_type="customer", sender_id=conversation_id)
+        with self.store.transaction():
+            incoming = self.store.begin_message(
+                conversation_id, client_message_id=client_message_id,
+                content=self._protected(conversation_id, content),
+                sender_type="customer", sender_id=conversation_id)
 
         def stream(current):
             return self.runtime.run_stream(AgentRequest(
                 session_id=conversation_id, turn_id=client_message_id, message=content,
                 channel=current["channel"], call_date=current["call_date"],
-                identifiers=current["identifiers"],
+                identifiers=self._identifiers(conversation_id, current),
                 input_mode="speech", output_mode="speech"))
 
-        return await self._voice_drive(conversation_id, incoming, stream, on_event)
+        from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text
+        from ecommerce_callcenter_agent.perception.intent import fold
+        return await self._voice_drive(conversation_id, incoming, stream, on_event,
+                                       hold_reply=_callback_change_text(content) or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content))))
 
-    async def _voice_drive(self, conversation_id, incoming, stream, on_event) -> dict:
+    async def _voice_drive(self, conversation_id, incoming, stream, on_event, *, hold_reply=False) -> dict:
         receipt = incoming["receipt"]
         if not incoming["is_new"]:
             conversation = self.store.get_conversation(conversation_id)
@@ -205,6 +377,7 @@ class ChatService:
                 current = await self.coordinator.refresh(conversation_id)
                 if current["status"] != "active" or current["owner_type"] != "agent":
                     return self.store.finish_message(conversation_id, message["id"])
+                self._bind_vault(conversation_id)
                 if conversation_id not in self._started:
                     history = self.store.list_messages(
                         conversation_id, before_sequence=message["sequence"], limit=1)
@@ -213,13 +386,18 @@ class ChatService:
                             conversation_id, message["id"], error_code="runtime_session_unavailable")
                     self._started.add(conversation_id)
                 response = None
+                held_events = []
                 async for event in stream(current):
                     if event["type"] == "sentence":
-                        self.store.add_event(conversation_id, "message_delta", {
-                            "message_id": message["id"], "text": event["text"]})
+                        if not hold_reply:
+                            self.store.add_event(conversation_id, "message_delta", {
+                                "message_id": message["id"],
+                                "text": self._protected(conversation_id, event["text"])})
                     elif event["type"] == "final":
                         response = event["response"]
-                    if on_event is not None:
+                    if hold_reply and event["type"] in ("sentence", "reply_ready", "final"):
+                        held_events.append(event)
+                    elif on_event is not None:
                         result = on_event(event)
                         if inspect.isawaitable(result):
                             await result
@@ -228,8 +406,18 @@ class ChatService:
                     return self.store.finish_message(
                         conversation_id, message["id"], error_code="execution_error")
                 if response.status == "completed":
+                    for event in held_events:
+                        if event["type"] == "sentence":
+                            self.store.add_event(conversation_id, "message_delta", {
+                                "message_id": message["id"],
+                                "text": self._protected(conversation_id, event["text"])})
+                        if on_event is not None:
+                            result = on_event(event)
+                            if inspect.isawaitable(result):
+                                await result
                     return self.store.finish_message(
-                        conversation_id, message["id"], agent_text=response.reply)
+                        conversation_id, message["id"],
+                        agent_text=self._protected(conversation_id, response.reply))
                 if response.status == "staff_owned":
                     return self.store.finish_message(conversation_id, message["id"])
                 return self.store.finish_message(
@@ -239,25 +427,94 @@ class ChatService:
             self.store.finish_message(conversation_id, message["id"], error_code="turn_interrupted")
             raise
         except ChatError as error:
+            if error.code == "callback_change_unidentified":
+                return self.store.finish_message(
+                    conversation_id, message["id"], agent_text=self._protected(
+                        conversation_id, "Dạ em chưa xác định được lịch cần đổi. Chị vui lòng nhờ nhân viên kiểm tra giúp ạ."))
             return self.store.finish_message(conversation_id, message["id"], error_code=error.code)
         except Exception:
             return self.store.finish_message(conversation_id, message["id"], error_code="backend_error")
 
     async def send_staff_message(self, conversation_id: str, *, staff_id: str,
                                  client_message_id: str, content: str) -> dict:
-        return self.store.begin_message(
-            conversation_id, client_message_id=client_message_id, content=content,
-            sender_type="staff", sender_id=staff_id)["receipt"]
+        with self.store.transaction():
+            return self.store.begin_message(
+                conversation_id, client_message_id=client_message_id,
+                content=self._protected(conversation_id, content),
+                sender_type="staff", sender_id=staff_id)["receipt"]
+
+    # ------------------------------------------------------------ lịch hẹn gọi lại
+
+    def conversation_of_callback(self, callback_id: str) -> str | None:
+        """Cuộc hẹn này thuộc hội thoại nào, để render trong đúng phạm vi PII của nó."""
+        try:
+            return self.store.get_callback(callback_id)["conversation_id"]
+        except ChatError:
+            return None
+
+    def _public_callback(self, callback: dict) -> dict:
+        """Một việc cần gọi, kèm đúng những gì người gọi cần biết về khách."""
+        conversation = self.store.get_conversation(callback["conversation_id"])
+        result = {key: callback[key] for key in _PUBLIC_CALLBACK}
+        result.update(
+            channel=conversation["channel"],
+            call_date=conversation["call_date"],
+            customer_ref=conversation["customer_ref"],
+            identity_status=conversation["identity_status"],
+            conversation_status=conversation["status"],
+            identifiers=conversation["identifiers"],
+        )
+        return result
+
+    async def list_callbacks(self, *, status: str = "open", after: int = 0, limit: int = 50):
+        return [self._public_callback(callback) for callback in
+                self.store.list_callbacks(status=status, after=after, limit=limit)]
+
+    async def get_callback(self, callback_id: str) -> dict:
+        callback = self.store.get_callback(callback_id)
+        return render_chat_payload(self._public_callback(callback),
+                                   self.display_vault(callback["conversation_id"]))
+
+    async def resolve_callback(self, callback_id: str, *, outcome: str, staff_id: str,
+                               callback_at: str | None = None, note: str | None = None) -> dict:
+        """Nhân viên đã gọi, chưa gặp được, hủy, hay dời sang giờ khác.
+
+        Giờ dời đi qua đúng luật giờ gọi mà tool của Agent dùng, nên một lịch do nhân viên
+        đặt lại không thể nằm ngoài giờ làm việc hay trúng ngày nghỉ.
+        """
+        shifted = move_reason = None
+        if outcome == "rescheduled":
+            from ecommerce_callcenter_agent.callback_rules import parse, shift_into_hours
+
+            if not callback_at:
+                raise ChatError("callback_time_required")
+            try:
+                shifted, requested, reasons = shift_into_hours(callback_at)
+            except ValueError:
+                raise ChatError("invalid_callback_time") from None
+            if parse(shifted) < datetime.now():
+                raise ChatError("callback_in_past")
+            move_reason = "; ".join(reasons) or None
+            callback_at = shifted
+            del requested
+        callback = self.store.resolve_callback(
+            callback_id, outcome=outcome, staff_id=staff_id, callback_at=callback_at,
+            move_reason=move_reason, note=note)
+        return render_chat_payload(self._public_callback(callback),
+                                   self.display_vault(callback["conversation_id"]))
 
     async def list_handoffs(self, *, staff_id: str | None = None, status: str = "queued",
                             after: int = 0, limit: int = 50) -> list:
-        return self.store.list_handoffs(staff_id=staff_id, status=status, after=after, limit=limit)
+        return [_public_handoff(handoff) for handoff in
+                self.store.list_handoffs(staff_id=staff_id, status=status, after=after, limit=limit)]
 
     async def get_handoff(self, handoff_id: str) -> dict:
-        return self.store.get_handoff(handoff_id)
+        handoff = self.store.get_handoff(handoff_id)
+        return render_chat_payload(_public_handoff(handoff),
+                                   self.display_vault(handoff["conversation_id"]))
 
     async def accept_handoff(self, handoff_id: str, *, staff_id: str) -> dict:
-        return await self.coordinator.accept(handoff_id, staff_id=staff_id)
+        return _public_handoff(await self.coordinator.accept(handoff_id, staff_id=staff_id))
 
     async def close_conversation(self, conversation_id: str) -> dict:
         return self._public(await self.coordinator.close(conversation_id))

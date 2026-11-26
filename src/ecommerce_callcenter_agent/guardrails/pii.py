@@ -20,16 +20,29 @@ LABEL = re.compile(
     r"(?i)(?P<label>địa chỉ(?: giao hàng| nhận hàng| nhà)?"
     r"(?=\s*(?:[:：]|là\b)|\s+(?:số\s*)?\d|\s+(?:ngõ|ngách|hẻm|kiệt|đường|phố|thôn|ấp|xã|"
     r"phường|quận|huyện|tổ|khu|chung cư|tòa|lô)\b)|"
-    r"(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|số tài khoản|stk|tài khoản|"
+    r"(?<![\w/.-])(?:dia chi|đ/?c|dc)(?=\s*[:：])|"
+    # A delivery instruction names an address as surely as the word "địa chỉ" does, and
+    # carries the same guard: only when something address-shaped actually follows, so
+    # "giao đến cho anh" stays prose.
+    r"(?:giao|ship|gửi|gui)\s+(?:đến|den|tới|toi)"
+    r"(?=\s*[:：]|\s+(?:số\s*)?\d|\s+(?:ngõ|ngách|hẻm|kiệt|đường|phố|thôn|ấp|xã|"
+    r"phường|quận|huyện|tổ|khu|chung cư|tòa|lô)\b)|"
+    r"số tài khoản|stk|tài khoản|"
     r"số định danh cá nhân|cccd|căn cước|"
     # A customer naming themselves: a pronoun before "tên" ("mình tên là Hoa"), "tên" then a
     # pronoun that is followed by "là" or a colon ("tên của em là Hoa": without it the agent's
     # "xin tên chị ạ" would match), or a full-name label ("họ và tên"). Never a question
     # ("chị tên gì ạ?"), where the agent asks for the name and none follows.
-    r"(?<!\w)(?:(?:tôi|mình|em|anh|chị|cô|chú|bác) tên(?: là)?(?!\s*(?:là\s+)?(?:gì|gi|nào|sao)\b)"
-    r"|tên (?:của )?(?:tôi|mình|em|anh|chị|cô|chú|bác)"
+    # "t[êe]n" and "la": customers type without diacritics, and "anh ten Nguyen Van An"
+    # is the same self-introduction as "anh tên là Nguyễn Văn An".
+    r"(?<!\w)(?:(?:tôi|toi|mình|minh|em|anh|chị|chi|cô|chú|bác) t[êe]n(?: là| la)?"
+    r"(?!\s*(?:là\s+)?(?:gì|gi|nào|sao)\b)"
+    r"|t[êe]n (?:của |cua )?(?:tôi|toi|mình|minh|em|anh|chị|chi|cô|chú|bác)"
     r"(?: là\b(?!\s*(?:gì|gi|nào|sao)\b)|(?=\s*[:：]))"
-    r"|họ (?:và )?tên(?: là)?))\s*[:：]?\s*(?P<value>[^\n;!?]+)"
+    # The separator is captured, not assumed: rewriting "gửi tới 12 Lê Lợi" as
+    # "gửi tới: 12 Lê Lợi" would edit the agent's sentence and make rendering
+    # non-idempotent.
+    r"|họ (?:và )?t[êe]n(?: là)?))(?P<sep>\s*[:：]?\s*)(?P<value>[^\n;!?]+)"
 )
 #: Where a labelled value ends: its sentence ("... Hồ Chí Minh nhé. Với địa chỉ này, ..."), not
 #: an abbreviation inside it ("Q. 3", "TP. HCM", "P.5"); a name also ends at a comma.
@@ -100,12 +113,35 @@ class PIIVault:
     _kinds: dict[str, str] = field(default_factory=dict, repr=False)
     _aliases: dict[str, str] = field(default_factory=dict, repr=False)
     _next_id: int = field(default=1, repr=False)
+    #: Where this vault's mapping is kept when it must outlive the process. Any object
+    #: with ``vault_token(subject, value, kind)`` and ``vault_value(subject, token,
+    #: kind)`` will do; the chat store is the one implementation.
+    _store: object | None = field(default=None, repr=False)
+    _subject: str | None = field(default=None, repr=False)
+    #: Set once this session's access has been narrowed (a speaker boundary, or the end
+    #: of a turn). The stored rows stay; this vault simply stops reaching for them.
+    _narrowed: bool = field(default=False, repr=False)
+
+    def bind(self, store, subject_id: str) -> "PIIVault":
+        """Back this vault with a durable, subject-scoped mapping. Returns self."""
+        self._store, self._subject = store, subject_id
+        return self
+
+    def backed(self) -> bool:
+        """Whether this vault's mapping survives the process."""
+        return self._store is not None and self._subject is not None
+
     def token(self, value: str, kind: str) -> str:
         for token, existing in self._values.items():
             if existing == value and self._kinds[token] == kind:
                 return token
-        token = f"[[{kind}_{self._next_id}]]"
-        self._next_id += 1
+        if self.backed():
+            # The store numbers the token and keeps it: a retry of the same turn then
+            # tokenises to the same text, and a restart can still read it back.
+            token = self._store.vault_token(self._subject, value, kind)
+        else:
+            token = f"[[{kind}_{self._next_id}]]"
+            self._next_id += 1
         self._values[token], self._kinds[token] = value, kind
         return token
 
@@ -118,7 +154,16 @@ class PIIVault:
         self._aliases[value] = token
 
     def resolve(self, token: str, kind: str) -> str | None:
-        return self._values.get(token) if self._kinds.get(token) == kind else None
+        if self._kinds.get(token) == kind:
+            return self._values.get(token)
+        if not self.backed() or self._narrowed:
+            return None
+        # Not seen in this session: the stored mapping may still hold it (history read
+        # after a restart). One row by primary key, never a scan of the vault.
+        value = self._store.vault_value(self._subject, token, kind)
+        if value is not None:
+            self._values[token], self._kinds[token] = value, kind
+        return value
 
     def redact(self, text: str) -> str:
         def clean(segment: str) -> str:
@@ -133,6 +178,8 @@ class PIIVault:
             def labeled(match: re.Match) -> str:
                 value = match["value"].strip()
                 label = match["label"]
+                # What precedes the value exactly as written, separator included.
+                lead = label + match["sep"]
                 if not value:
                     return match.group()
                 if SENSITIVE_LABEL.fullmatch(label):
@@ -143,14 +190,14 @@ class PIIVault:
                         raw_id = identifier["value"].rstrip(" .-")
                         replacement = (raw_id if STARRED_IDENTIFIER.fullmatch(raw_id)
                                        else self.token(raw_id, kind))
-                        return (label + ": " + (identifier["prefix"] or "") + replacement
+                        return (lead + (identifier["prefix"] or "") + replacement
                                 + value[identifier.end():])
                     if TOKEN.search(value):
-                        return label + ": " + value
+                        return lead + value
                     return match.group()
-                elif re.search(r"địa chỉ|dia chi|đ/?c|dc", label, re.I):
+                elif re.search(r"địa chỉ|dia chi|đ/?c|dc|giao|ship|gửi|gui", label, re.I):
                     kind = "ADDR"
-                elif re.search(r"tên", label, re.I):
+                elif re.search(r"t[êe]n", label, re.I):
                     kind = "NAME"
                 else:
                     kind = "PRIVATE"
@@ -175,8 +222,8 @@ class PIIVault:
                         start = nested.end()
                     if start < len(value):
                         pieces.append(self.token(value[start:], kind))
-                    return label + ": " + "".join(pieces) + tail
-                return label + ": " + self.token(value, kind) + tail
+                    return lead + "".join(pieces) + tail
+                return lead + self.token(value, kind) + tail
             return LABEL.sub(labeled, segment)
 
         parts, start = [], 0
@@ -199,6 +246,41 @@ class PIIVault:
                 return _masked_identifier(value)
             return mask_sensitive_identifiers(TOKEN.sub("[thông tin đã ẩn]", value))
         return TOKEN.sub(render_token, redacted)
+
+    #: Hai loại không mở lại kể cả trong chính câu khách vừa gõ. Không phải vì khách
+    #: không được xem dữ liệu của mình, mà vì quy trình nghiệp vụ đã viết thành văn:
+    #: "Thông tin tài khoản ngân hàng, CCCD của khách chỉ được nhập vào biểu mẫu hoàn
+    #: tiền của hệ thống, không ghi vào ghi chú hội thoại hay bộ nhớ khách hàng; trong
+    #: log chỉ lưu 4 số cuối" (quy-trinh-cod-hoan-hang.md). Khung chat là chỗ nhiều
+    #: người đọc, nên hai loại này dừng ở bốn số cuối ở mọi nơi.
+    OWNER_KEEPS_MASKED = frozenset({"ID", "BANK"})
+
+    def render_owner(self, text: str) -> str:
+        """What the person who typed it reads back: their own words, as they typed them.
+
+        Masking a number back to the customer who just sent it reads as a bug -- they
+        cannot check what they typed -- and protects nobody: it is their data, and the
+        shop needs to act on it. This rendering is for messages the customer wrote, on
+        the customer's page and in the staff workspace alike. What the shop says back
+        keeps :meth:`render_customer`, which stops at four digits, and so do previews,
+        briefs and memory -- a number repeated by the shop is not the customer's words.
+        """
+        return self._restore_owner(self.redact(text), 0)
+
+    def _restore_owner(self, text: str, depth: int) -> str:
+        def render_token(match: re.Match) -> str:
+            token = match.group()
+            kind = token[2:].split("_", 1)[0]
+            value = self.resolve(token, kind)
+            if value is None:
+                return "[thông tin đã ẩn]"
+            if kind in self.OWNER_KEEPS_MASKED:
+                return _masked_identifier(value)
+            # A value built from other tokens (an address around a phone) restores too.
+            return self._restore_owner(value, depth + 1) if depth < 3 and TOKEN.search(value) \
+                else value
+
+        return TOKEN.sub(render_token, text)
 
     def restore(self, text: str, kinds: frozenset[str] = frozenset({"ADDR", "ADDRESS"})) -> str:
         """``text`` with the tokens of the given kinds turned back into their values.
@@ -291,11 +373,62 @@ class PIIVault:
         self._values = {token: value for token, value in self._values.items() if token in keep}
         self._kinds = {token: kind for token, kind in self._kinds.items() if token in keep}
         self._aliases = {value: token for value, token in self._aliases.items() if token in keep}
+        # Narrower session access, same stored mapping: what was dropped here is not
+        # fetched back from the store on the next resolve.
+        self._narrowed = True
+
+    def copy(self) -> "PIIVault":
+        """A detached vault with the same mappings, for rendering a display projection.
+
+        Rendering tokenises whatever raw text it is given, which would mint tokens into
+        trusted state if it ran on the session's own vault: a projection must never be
+        able to write there. The copy resolves exactly what the session can resolve and
+        is thrown away afterwards.
+        """
+        clone = PIIVault()
+        clone._values = dict(self._values)
+        clone._kinds = dict(self._kinds)
+        clone._aliases = dict(self._aliases)
+        clone._next_id = self._next_id
+        # Deliberately not backed: rendering tokenises whatever raw text it is given,
+        # and a projection must never write a mapping into the durable vault. What it
+        # can resolve is what the caller already resolved before copying.
+        clone._narrowed = self._narrowed
+        return clone
 
     def clear(self) -> None:
+        """Revoke this session's access. The durable mapping is deliberately kept.
+
+        A speaker boundary means *this conversation* may no longer resolve what the
+        previous speaker said; it does not mean the history stops being readable to the
+        people entitled to it, so the stored rows are left exactly as they are.
+        """
         self._values.clear()
         self._kinds.clear()
         self._aliases.clear()
+        self._narrowed = True
+
+
+def protect_for_storage(vault, text: str) -> str:
+    """Tokenise ``text`` before it is written down or handed to a model.
+
+    The same two steps the input guard performs, in the same order: a token a user typed
+    is hidden first (only the host mints resolvable tokens), then the real values are
+    replaced by this vault's tokens.
+
+    ``redact`` is run to a fixed point, not once. A labelled value runs to the end of its
+    sentence, so one label can swallow the next: "CCCD 001234567890, địa chỉ: 12 Lê Lợi"
+    matched as a single CCCD span, the identifier was masked, and the address inside the
+    same span was written down in clear. The second pass sees the address label on its own
+    and tokenises it; the third pass changes nothing, because redaction is idempotent.
+    """
+    protected = TOKEN.sub("[thông tin đã ẩn]", str(text))
+    for _ in range(4):
+        once = vault.redact(protected)
+        if once == protected:
+            return protected
+        protected = once
+    return protected
 
 
 def safe_text(text: str) -> str:

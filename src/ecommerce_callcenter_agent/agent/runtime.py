@@ -37,6 +37,35 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 logger = logging.getLogger("uvicorn.error")
 
 
+def _recovered_turn_reply(streamed_sentences: list[str], executed_calls: list[dict]) -> str | None:
+    """Truthful customer reply when a turn fails late after streaming or a committed write."""
+    by_name: dict[str, dict] = {}
+    for trace in executed_calls or []:
+        if not isinstance(trace, dict) or not isinstance(trace.get("name"), str):
+            continue
+        res = trace.get("result")
+        if isinstance(res, dict) and not res.get("error") and res.get("ok") is not False:
+            by_name[trace["name"]] = res
+    if streamed_sentences:
+        reply = " ".join(s.strip() for s in streamed_sentences if s and s.strip())
+        if "handoff.transfer" in by_name and not re.search(
+                r"chuyển.*(?:nhân viên|bộ phận|dược sĩ|chuyên|phụ trách|hỗ trợ)", reply, re.I):
+            reply = (reply + " Dạ em đã gửi yêu cầu chuyển nhân viên phụ trách hỗ trợ tiếp cho mình ạ.").strip()
+        return reply or None
+    if "handoff.transfer" in by_name and by_name["handoff.transfer"].get("ticket_id"):
+        return "Dạ em đã chuyển yêu cầu của mình cho nhân viên phụ trách, nhân viên sẽ liên hệ lại mình sớm ạ."
+    if "order.create" in by_name and by_name["order.create"].get("order_id"):
+        oid = by_name["order.create"]["order_id"]
+        return f"Dạ em đã lên đơn {oid} thành công ạ, bên em sẽ sớm liên hệ xác nhận giao hàng với mình nhé."
+    if "order.update" in by_name and by_name["order.update"].get("order_id"):
+        oid = by_name["order.update"]["order_id"]
+        return f"Dạ em đã cập nhật đơn {oid} theo yêu cầu của mình rồi ạ."
+    if "schedule.callback" in by_name and by_name["schedule.callback"].get("callback_at"):
+        at = by_name["schedule.callback"]["callback_at"]
+        return f"Dạ em đã đặt lịch gọi lại hỗ trợ mình vào {at} ạ."
+    return None
+
+
 class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
@@ -424,6 +453,7 @@ class AgentRuntime:
         # The rules read the turn before the graph; the model's reading runs beside it and
         # only feeds the memory write after the reply is out.
         extraction: asyncio.Task | None = None
+        streamed_sentences: list[str] = []
         try:
             # One budget covers perception, identity lookup, planning and tool calls.
             async with asyncio.timeout(self.turn_timeout):
@@ -462,6 +492,8 @@ class AgentRuntime:
                             event = dict(chunk)
                             if event.get("type") == "sentence":
                                 event["text"] = render_output(trust.vault, event["text"])
+                                if isinstance(event["text"], str) and event["text"].strip():
+                                    streamed_sentences.append(event["text"].strip())
                             await emit(event)
                         else:
                             result = chunk
@@ -504,53 +536,103 @@ class AgentRuntime:
                 tool_calls=result["tool_calls"], error=None,
             )
         except Exception as exc:
-            # A failed turn has nothing to remember, even if it failed after the reply.
             remember_later = None
             if extraction is not None:
                 extraction.cancel()
-            # Locations identify a failed guard/provider path without logging private
-            # request data, model text, exception messages or local variable values.
             logger.error("Agent turn failed: %s; frames=%s", type(exc).__name__,
                          [(frame.name, frame.lineno)
                           for frame in traceback.extract_tb(exc.__traceback__)])
-            # Never restore a previous customer's context after a lookup boundary.
-            if trust.identity and (trust.identity.identity_changed or (
-                state["identity"]["customer_ref"]
-                and state["identity"]["customer_ref"] != trust.identity.customer_ref
-            )):
-                update = invalidate_private_context(state, request.turn_id)
-                removals = update.pop("messages")
-                state = {**state, **update, "messages": add_messages(state["messages"], removals)}
-                turn_results = {}
-            if request.session_id in self._owner_updates:
-                state = {**state, "owner": self._owner_updates[request.session_id][0]}
-            # Restore the current checkpoint head, not a second session store.
-            await self.graph.aupdate_state(
-                config, {**state, "messages": Overwrite(state["messages"]),
-                         "tool_calls": context.executed_calls,
-                         "final_response": None,
-                         "orchestration": {
-                             **initial_orchestration(), "stop_reason": "error",
-                         }}, as_node="orchestrator",
-            )
-            # Logged before it becomes a code. "execution_error" was all that reached
-            # the trace, so a failed turn could only be guessed at from its latency --
-            # and an evaluation that cannot say why a turn failed cannot say whether the
-            # failure was the thing it was measuring.
-            logger.exception("turn %s failed: %s: %s", request.turn_id,
-                             type(exc).__name__, exc)
-            response = AgentResponse(
-                session_id=request.session_id, turn_id=request.turn_id,
-                status="failed", reply=None,
-                identity_status=state["identity"]["status"], stop_reason="error",
-                tool_calls=context.executed_calls,
-                error=Error(
-                    code="turn_timeout" if isinstance(exc, TimeoutError) else "execution_error",
-                    message=("Hệ thống phản hồi quá thời gian cho phép. Vui lòng thử lại."
-                             if isinstance(exc, TimeoutError) else "Không thể hoàn thành lượt xử lý."),
-                    source="harness",
-                ),
-            )
+            latest = (await self.graph.aget_state(config)).values or state
+            live_owner, live_epoch = self._owner_updates.get(
+                request.session_id, (latest.get("owner", state["owner"]), 0))
+            effective_owner, branch_valid = owner_decision(
+                live_owner, owner_epoch, latest.get("owner", state["owner"]),
+                live_epoch, latest.get("version", turn["version"]), turn["version"])
+            recovered = _recovered_turn_reply(streamed_sentences, context.executed_calls) if branch_valid else None
+            if recovered:
+                from langchain_core.messages import AIMessage
+
+                internal_reply = trust.vault.redact(recovered)
+                ai_msg = AIMessage(
+                    content=internal_reply,
+                    additional_kwargs={
+                        "turn_id": request.turn_id,
+                        "streamed": bool(streamed_sentences),
+                        "visibility": ("private" if latest.get("identity", {}).get("status") == "resolved"
+                                       else "conversation"),
+                    },
+                )
+                merged_messages = add_messages(state["messages"], [*turn["messages"], ai_msg])
+                recovered_state = {
+                    **latest,
+                    "messages": Overwrite(merged_messages),
+                    "tool_calls": context.executed_calls,
+                    "final_response": internal_reply,
+                    "orchestration": {**initial_orchestration(), "stop_reason": "recovered"},
+                }
+                await self.graph.aupdate_state(config, recovered_state, as_node="orchestrator")
+                if emit is not None:
+                    timeline.record("reply_ready", began=time.perf_counter())
+                    await emit({"type": "reply_ready", "reply": recovered})
+                result = {**latest, "messages": merged_messages, "final_response": internal_reply,
+                          "tool_calls": context.executed_calls}
+                remember_later = (result, None)
+                self._link_channels(request.session_id, trust)
+                response = AgentResponse(
+                    session_id=request.session_id, turn_id=request.turn_id,
+                    status="completed", reply=recovered,
+                    identity_status=latest.get("identity", state["identity"])["status"],
+                    stop_reason="recovered",
+                    tool_calls=context.executed_calls, error=None,
+                )
+            else:
+                # Never restore a previous customer's context after a lookup boundary.
+                if trust.identity and (trust.identity.identity_changed or (
+                    state["identity"]["customer_ref"]
+                    and state["identity"]["customer_ref"] != trust.identity.customer_ref
+                )):
+                    update = invalidate_private_context(state, request.turn_id)
+                    removals = update.pop("messages")
+                    state = {**state, **update, "messages": add_messages(state["messages"], removals)}
+                    turn_results = {}
+                if request.session_id in self._owner_updates:
+                    state = {**state, "owner": self._owner_updates[request.session_id][0]}
+                # Restore the current checkpoint head, including pre-turn handoff state so a
+                # failed turn never leaves a partial/orphan handoff ticket in state.
+                await self.graph.aupdate_state(
+                    config, {**state, "messages": Overwrite(state["messages"]),
+                             "tool_calls": context.executed_calls,
+                             "final_response": None,
+                             "handoff_status": state.get("handoff_status", "none"),
+                             "handoff_brief": state.get("handoff_brief"),
+                             "handoff_ticket_id": state.get("handoff_ticket_id"),
+                             "handoff_turn_id": state.get("handoff_turn_id"),
+                             # Cùng lý do: một lượt lỗi không được để lại lịch hẹn mồ côi
+                             # mà khách chưa bao giờ nghe xác nhận.
+                             "callback_notices": state.get("callback_notices"),
+                             "orchestration": {
+                                 **initial_orchestration(), "stop_reason": "error",
+                             }}, as_node="orchestrator",
+                )
+                # The type and the frames, never the message or the traceback: a
+                # provider puts the request in its error text, so that string can carry
+                # the customer's number and the API key straight into the log file.
+                logger.error("turn %s failed: %s; frames=%s", request.turn_id,
+                             type(exc).__name__,
+                             [(frame.name, frame.lineno)
+                              for frame in traceback.extract_tb(exc.__traceback__)])
+                response = AgentResponse(
+                    session_id=request.session_id, turn_id=request.turn_id,
+                    status="failed", reply=None,
+                    identity_status=state["identity"]["status"], stop_reason="error",
+                    tool_calls=context.executed_calls,
+                    error=Error(
+                        code="turn_timeout" if isinstance(exc, TimeoutError) else "execution_error",
+                        message=("Hệ thống phản hồi quá thời gian cho phép. Vui lòng thử lại."
+                                 if isinstance(exc, TimeoutError) else "Không thể hoàn thành lượt xử lý."),
+                        source="harness",
+                    ),
+                )
         self.context.used_exemplar_ids[:] = context.used_exemplar_ids
         internal_response = response.model_dump(mode="json")
         if response.status == "completed":
@@ -579,6 +661,34 @@ class AgentRuntime:
             return
         for kind, value in self._session_channels.get(session_id, {}).items():
             self._channel_links[(kind, value)] = (phone, trust.identity.customer_ref)
+
+    def bind_vault(self, session_id: str, vault):
+        """Give a session a durable vault before its first turn, if it has none yet.
+
+        The host owns persistence; the runtime only needs its tokens to keep meaning
+        something afterwards. An in-memory vault already in use is left alone, so a
+        caller without a store (the eval runner, a unit test) is unaffected.
+        """
+        trust = self._trust.setdefault(session_id, SessionTrust())
+        if vault is not None and getattr(vault, "backed", lambda: False)()                 and not trust.vault.backed():
+            trust.vault = vault
+        return trust.vault
+
+    def forget_session(self, session_id: str) -> None:
+        """Drop every trace of a session from this process (used by customer erasure)."""
+        self._trust.pop(session_id, None)
+        self._session_channels.pop(session_id, None)
+        self._owner_updates.pop(session_id, None)
+
+    def display_vault(self, session_id: str):
+        """A detached copy of this session's vault, for rendering what a person sees.
+
+        ``None`` when this process holds no session for that conversation (it restarted,
+        or the conversation belongs to another worker): the caller then renders every
+        token as hidden rather than resolving it against someone else's mapping.
+        """
+        trust = self._trust.get(session_id)
+        return trust.vault.copy() if trust is not None else None
 
     def redact_for_trace(self, session_id: str, text: str) -> str:
         """Project text to a human-readable BTC trace without restoring PII."""

@@ -217,3 +217,135 @@ $py = ".\.venv\Scripts\python.exe"
 $db = "data/c5_orders_20261116.sqlite3"
 & $py -m ecommerce_callcenter_agent.improvement.cli --db $db proposal show ex_47721577d09690ca
 ```
+
+---
+
+# C.5 theo đề bài gốc, và hiện trạng đối chiếu
+
+## Yêu cầu chính thức, trích từ đề bài
+
+Trích từ `docs/SUDO CODE 2026 - Đề Bài Dự Án Cuối Kì.pdf`, mục **C.5. Cơ chế cải tiến theo
+thời gian** (rút text từ chính tệp PDF trong repo, không phải từ tài liệu tổng hợp nội bộ):
+
+> Ràng buộc: KHÔNG được huấn luyện lại / fine-tune mô hình. Mọi cải tiến phải đến từ dữ liệu,
+> bộ nhớ, prompt/kịch bản và cách điều phối.
+>
+> **Nguồn feedback — M1** thu ít nhất 2 trong số: kết quả cuộc gọi (chốt / hẹn lại / từ chối) ·
+> điểm chấm tự động từ bộ đánh giá · nút 👍/👎 của nhân viên trên từng gợi ý mà hệ thống đưa ra ·
+> việc khách phải nhắc lại thông tin.
+>
+> **Cơ chế cải tiến — M1 hiện thực ít nhất 1, M2 ít nhất 2:**
+> 1. *M1 Knowledge Gap Loop* (dễ nhất, nên chọn đầu tiên) — câu hỏi agent không trả lời được sẽ
+>    tự động ghi lại thành danh sách thiếu sót → bổ sung vào tài liệu → tự động thêm vào bộ test
+>    để lần sau không tái phạm.
+> 2. *M1 Exemplar Bank* — cuộc gọi chốt đơn thành công được lưu thành ví dụ mẫu, lần sau gặp
+>    tình huống tương tự thì lấy ra làm few-shot.
+> 3. *M2 Reflection* — sau mỗi cuộc gọi, agent tự viết "bài học rút ra" có cấu trúc, được kiểm
+>    tra rồi mới ghi vào bộ nhớ.
+> 4. *M2 A/B test kịch bản* — chạy song song 2 biến thể cách xử lý phản đối, so sánh tỷ lệ chốt,
+>    giữ cái tốt hơn.
+>
+> **M1** Chứng minh bằng số: chạy hệ thống ở vòng 0, thu feedback, áp dụng cải tiến, chạy lại
+> vòng 1 trên cùng một bộ test giữ nguyên, và trình bày chênh lệch. Chỉ cần 2 vòng là đủ.
+> **M2** 3 vòng trở lên + phân tích trường hợp cải tiến gây hại.
+>
+> **M1** An toàn: thay đổi nào cần người duyệt trước khi áp dụng? **M2** Chống việc hệ thống học
+> nhầm rằng "hứa đại cho khách chốt đơn" là chiến lược tốt · cơ chế quay lui khi chỉ số tụt.
+
+Điều này quan trọng vì nó hẹp hơn nhiều so với danh sách 12 mục thường được dùng để mô tả C.5
+trong các tài liệu nội bộ: đề bài yêu cầu **2 nguồn feedback + ≥1 cơ chế + 2 vòng + người duyệt**
+cho M1, và **≥2 cơ chế + ≥3 vòng + phân tích cải tiến gây hại + chống học lệch + quay lui** cho M2.
+
+## Ma trận đối chiếu
+
+| Yêu cầu | Hiện trạng | Bằng chứng | Khoảng trống |
+|---|---|---|---|
+| Nguồn 1 · kết quả cuộc gọi | **Đã triển khai, đã kiểm thử** | `improvement/feedback.py::ingest_feedback` đọc `order.create`/`schedule.callback` từ trace; `feedback_events.source_type='call_outcome'` | — |
+| Nguồn 2 · điểm chấm tự động | **Đã triển khai, đã kiểm thử** | cùng hàm trên, dùng `evals.reference_eval.check_call`; `source_type='auto_eval'` | — |
+| Nguồn 3 · nút 👍/👎 của nhân viên | **Đã triển khai (vòng này)** | `POST /improvement/feedback` với `kind=answer_rating`; bảng `operator_feedback`; tab Phản hồi | Chưa đặt nút 👍/👎 ngay cạnh từng gợi ý trong màn Telesales |
+| Nguồn 4 · khách phải nhắc lại | **Triển khai một phần (vòng này)** | `kind=repeat_question` lưu được và lọc được | Chưa phát hiện tự động từ hội thoại; hiện do nhân viên ghi nhận |
+| Cơ chế · Exemplar Bank (M1 #2) | **Đã triển khai, đã kiểm thử** | `candidates.py`, `extraction.py`, release bất biến + CLI | — |
+| Cơ chế · Knowledge Gap Loop (M1 #1) | **Đã triển khai (vòng này)** | `improvement/gaps.py`, bảng `knowledge_gaps`/`gap_evidence`, `GET/POST /improvement/gaps*`, tab Thiếu hụt tri thức | "Tự động thêm vào bộ test": ca kiểm thử được **sinh và lưu** kèm gap, nhưng việc ghi vào thư mục kịch bản hồi quy vẫn là bước thủ công |
+| Cơ chế · Reflection (M2 #3) | **Đã triển khai (vòng này)** | `improvement/lessons.py`, bảng `lessons`/`lesson_evidence`/`skill_candidates`, `GET/POST /improvement/lessons*` và `/skills/{id}/review`, tab Bài học | Kỹ năng được duyệt là bản nháp trong DB; việc ghi thành `SKILL.md` và nạp vào agent vẫn là bước thủ công kèm restart |
+| Cơ chế · A/B kịch bản (M2 #4) | **Đã triển khai (vòng này)** | `improvement/quality_gate.py`, bảng `experiments`/`experiment_metrics`, `GET/POST /improvement/experiments*`, tab Kịch bản | Giao diện tạo kịch bản và đọc kết quả; việc **chạy** hai nhánh vẫn qua CLI đánh giá, rồi nộp số đo vào `/results` |
+| 2 vòng + cùng bộ test đóng băng | **Đã triển khai (vòng này)** | hai vòng cũ nhập được thành `experiment` có `dataset_hash`; cổng chất lượng cho kết quả `fail` đúng như lịch sử dự án | Hash bộ dữ liệu do người nộp khai, hệ thống chỉ ghim lại để so vòng sau |
+| Người duyệt trước khi áp dụng | **Đã triển khai, đã kiểm thử** | `review_decisions`, `POST /improvement/proposals/{id}/review`; gap chỉ khép được khi có nguồn chính thức | Người duyệt là nhãn tự khai, không phải danh tính đã xác thực |
+| Quay lui khi chỉ số tụt | **Triển khai một phần** | `activation_log` + `active_release` + CLI rollback; `GET /improvement/releases` cho giao diện đọc lịch sử kích hoạt | Không có quay lui tự động theo ngưỡng; nút rollback vẫn không có trên giao diện (cố ý: đổi release cần restart) |
+| Chống học lệch ("hứa đại để chốt") | **Đã triển khai, đã kiểm thử** | thêm cổng `no_guardrail_change` trong `promotion_review`: bài học kiểu "cứ hứa giao sớm", "bỏ qua guardrail", "không cần duyệt", "cấp quyền gọi thêm tool", "giảm giá thêm" đều bị chặn trước khi thành kỹ năng | — |
+
+## Những gì vòng này thêm vào
+
+**Dòng tín hiệu thứ hai — phản hồi của người vận hành.** Bảng `operator_feedback` (migration
+`002_operator_feedback.sql`) nhận năm loại: `answer_rating` (👍/👎 trên một gợi ý),
+`knowledge_gap`, `wrong_answer`, `repeat_question`, `handoff_reason`. Nó là một bảng riêng chứ
+không phải mở rộng `feedback_events`, vì bảng kia mô tả tín hiệu của một lần chạy bộ đánh giá
+(`run_id`, `scenario_id`, `call` đều NOT NULL, lại đang bị khóa ngoại và hai trigger bất biến
+ràng vào), còn phản hồi vận hành trỏ vào một hội thoại thật. Endpoint đọc hợp nhất hai dòng và
+trả thêm `evaluation_signals` để giao diện nói đúng rằng C.5 đang chạy trên hai nguồn.
+
+**Knowledge Gap Loop.** `improvement/gaps.py` gom các lần báo về một nhóm bằng `question_key`
+(bỏ dấu, bỏ từ dừng, sắp xếp từ khóa) — xác định bằng code, không bằng LLM, nên lặp lại được.
+Hai nguyên tắc được cài vào chứ không chỉ viết ra:
+
+* *Không phải lỗi nào cũng là thiếu tri thức.* Chỉ `knowledge_gap` và `wrong_answer` mở được
+  gap. "Khách phải nhắc lại" là lỗi dùng bộ nhớ: thêm tài liệu không sửa được gì, nên nó ở lại
+  dòng phản hồi và là đầu vào của Reflection: nó mở ra bài học
+  `repeat_question:memory_usage_failure`, không mở ra gap.
+* *Khép gap phải có nguồn.* `status=resolved` bị từ chối ở cả API và store nếu không có ít nhất
+  một `policy_source_refs`. Khi khép, hệ thống sinh một ca kiểm thử hồi quy lưu cùng gap; ca đó
+  **không** ghi vào bộ đánh giá đóng băng của BTC, vì một ca sinh từ dữ liệu vận hành mà nằm
+  trong tập holdout thì tập đó không còn độc lập.
+* Gap đã khép mà gặp lại thì **tự mở lại**: bằng chứng mới nói rằng nó chưa dứt.
+
+**Biên PII của kho cải tiến.** `mask_for_improvement()` dùng lại guardrail của chat rồi che
+mạnh hơn: tên khách do người thứ ba nhắc ("khách tên …", "tên khách là …") cũng bị che, vì dữ
+liệu ở kho này dùng cho mọi khách và không có vault nào để giải mã lại. Lớp chặn cuối nằm trong
+model: `OperatorFeedback` từ chối bất kỳ chuỗi còn cú pháp token nội bộ.
+
+**Ví dụ tốt, đọc được từ giao diện.** Exemplar Bank đã có backend từ trước nhưng không có màn
+nào đọc nó. Vòng này thêm `GET /improvement/exemplars` và `GET /improvement/releases`: danh
+sách exemplar kèm tình huống, lý do được chọn, và nó đang nằm trong bản phát hành nào — cùng
+lịch sử kích hoạt và cảnh báo rằng đổi bản phát hành cần restart. Hai endpoint chỉ đọc; không
+có nút nào sửa release từ giao diện, vì release là bất biến theo thiết kế cũ và việc kích hoạt
+đi qua CLI.
+
+**Reflection, nhưng không có câu nào do mô hình nghĩ ra.** Đề bài viết "agent tự viết bài học
+rút ra, **được kiểm tra** rồi mới ghi vào bộ nhớ". Một bài học sai sẽ được đem dạy agent trong
+mọi cuộc gọi sau đó, nên `improvement/lessons.py` dựng bài học từ chính bằng chứng người vận
+hành đã ghi: loại lỗi quan sát được, hành vi mong đợi, hội thoại nó xảy ra. Phần "rút ra" là
+việc gom các lần giống nhau theo `lesson_key = loại:nguyên_nhân_gốc` và diễn đạt thành câu có
+cấu trúc — xác định bằng code, chạy lại lần nào cũng ra kết quả ấy, kiểm thử được.
+
+Một bài học **không** tự thành kỹ năng. Nó phải qua `promotion_review`, sáu cổng quyết định
+bằng dữ liệu đang có:
+
+* `generalisable` — một lần gặp có thể là chuyện riêng của một cuộc gọi; cần ≥ 2 lần, hoặc một
+  lần nhưng rủi ro cao.
+* `has_applicability` — phải nói rõ áp dụng khi nào, không được là lời khuyên chung.
+* `no_personal_data` — dữ liệu cá nhân không bao giờ thành kỹ năng toàn hệ thống.
+* `no_guardrail_change` — chặn cứng mọi "kỹ năng" nới guardrail, bỏ bước duyệt, tự cấp quyền
+  gọi tool hay hứa thêm quyền lợi. Đây là cổng chống đúng kiểu học lệch đề bài nêu tên.
+* `no_name_conflict`, `root_cause_known`.
+
+Qua hết sáu cổng thì cũng chỉ thành **ứng viên** chờ người duyệt, và kể cả được duyệt thì vẫn
+là bản nháp trong DB: `knowledge_gap` cố ý không sinh bài học (thiếu tài liệu thì bổ sung tài
+liệu, không dạy agent thói quen mới), và 👍 cũng không sinh gì.
+
+**Kịch bản A/B với một cổng chất lượng chạy được.** `improvement/quality_gate.py` giữ hướng tốt
+của từng chỉ số, danh sách chỉ số bắt buộc, biên an toàn (`guardrail_violation_rate` không được
+xấu đi chút nào), biên nghiệp vụ và biên chi phí. Nó được kiểm chứng ngay trên lịch sử của
+chính dự án: nhập số đo vòng C.5 cũ vào thì cổng trả `fail` với lý do "task_success_rate xấu đi
+0.0615, vượt biên 0" và "repeat_question_rate xấu đi 0.041, vượt biên 0.02" — đúng kết luận mà
+`docs/C5_EXPANDED_EXPERIMENT.md` đã viết bằng tay. Thiếu chỉ số bắt buộc thì kết quả là
+`incomplete`, không phải `pass`: không có số thì không được coi là đạt.
+
+## Giới hạn còn lại
+
+* Sáu tab của màn Bài học & Cải tiến đều chạy trên API thật. Những việc **cố ý** không đưa
+  lên giao diện: kích hoạt/quay lui release, chạy hai nhánh của một kịch bản, và ghi kỹ năng
+  đã duyệt thành `SKILL.md`. Cả ba đều cần restart hoặc chạy đánh giá, nên vẫn qua CLI; giao
+  diện nói rõ điều đó thay vì có một nút không làm được việc.
+* Không có job/worker cho đường offline: gom nhóm gap và rút bài học chạy đồng bộ trong request
+  (xác định, chi phí ~micro giây), còn việc rút exemplar vẫn chạy qua CLI.
+* `GET /improvement/feedback` phân trang bằng `limit`/`offset`, chưa có con trỏ ổn định.
+* Quyền: `reporter_id` và `resolved_by` là nhãn tự khai. Hệ thống ghi nhận, không xác thực.

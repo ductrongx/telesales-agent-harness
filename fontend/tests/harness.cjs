@@ -48,6 +48,7 @@ function createApp(options = {}) {
     setItem(k, v) { this.store[k] = v; },
     removeItem(k) { delete this.store[k]; }
   };
+  Object.assign(sandbox.localStorage.store, opts.localStorage || {});
   sandbox.sessionStorage = { store: {}, getItem(k) { return this.store[k] || null; }, setItem(k, v) { this.store[k] = v; }, removeItem(k) { delete this.store[k]; } };
 
   const sseStreams = [];
@@ -266,6 +267,14 @@ function createApp(options = {}) {
     input: (attrs) => fire(handlers.root, 'input', { target: node(attrs) }),
     change: (attrs) => fire(handlers.root, 'change', { target: node(attrs) }),
     key: (ev) => fire(handlers.win, 'keydown', ev),
+    /* Bàn phím trong vùng #app (ô soạn tin): trả về true nếu app chặn hành vi mặc định,
+       tức là đã coi phím đó là "gửi" chứ không phải "xuống dòng". */
+    keyIn: (attrs, ev) => {
+      let prevented = false;
+      fire(handlers.root, 'keydown',
+        Object.assign({ target: node(attrs), preventDefault() { prevented = true; } }, ev));
+      return prevented;
+    },
     setField: (selector, value) => { cache[selector] = Object.assign(el('textarea'), { value, id: selector.slice(1) }); },
     setOffline: (v) => { offline = v; },
     emitSse: (type, data, id) => { const ev = { type, data: data === undefined ? undefined : JSON.stringify(data),

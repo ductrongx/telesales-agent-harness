@@ -8,6 +8,23 @@ from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
 
 
 class CustomerDisplayTests(unittest.TestCase):
+    def test_chat_projections_hide_stale_tokens_and_mask_new_identifiers(self):
+        for sender in ("customer", "staff", "agent"):
+            with self.subTest(sender=sender):
+                message = {"sender_type": sender, "content":
+                           "sđt 0912345678; địa chỉ: 12 Lê Lợi Q1; cũ [[PHONE_1]] [[ADDR_2]]"}
+                shown = render_chat_payload({"message": message, "last_message": message})
+                for key in ("message", "last_message"):
+                    content = shown[key]["content"]
+                    # Lời của khách trong khung chat hiện nguyên văn; ở dòng xem trước của
+                    # hộp thư, và với lời của shop, số vẫn dừng ở bốn số cuối.
+                    opened = sender == "customer" and key == "message"
+                    self.assertIn("0912345678" if opened else "******5678", content)
+                    self.assertIn("12 Lê Lợi Q1", content)
+                    self.assertEqual(content.count("[thông tin đã ẩn]"), 2)
+                    self.assertNotIn("[[", content)
+                self.assertIn("[[PHONE_1]]", message["content"])
+
     def test_restores_known_address_and_name(self):
         vault = PIIVault()
         text = vault.redact("địa chỉ: 12 Sample Road; tôi tên là Test Person")

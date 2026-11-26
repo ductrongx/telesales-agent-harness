@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import httpx
 
@@ -112,15 +114,27 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(history[1]["content"], rendered_agent)
         preview = (await self.http.get("/conversations")).json()["conversations"][0]["last_message"]
         context = (await self.http.get(f"/staff/conversations/{cid}/context")).json()
-        for displayed in (receipt["message"]["content"], history[0]["content"],
-                          history[2]["content"], preview["content"],
+        # Lời của chính khách hiện đúng như họ gõ, kể cả ở màn nhân viên: số điện thoại
+        # mở, còn CCCD và số tài khoản vẫn dừng ở bốn số cuối theo quy trình hoàn tiền.
+        self.assertIn("0912345678", history[0]["content"])
+        for sensitive in ("1234567890", "123456789012"):
+            self.assertNotIn(sensitive, history[0]["content"])
+        # Những gì shop nói lại, dòng xem trước và brief thì vẫn che tất cả.
+        for displayed in (receipt["message"]["content"], history[2]["content"],
+                          preview["content"],
                           context["handoff"]["brief_snapshot"]["conversation_summary"]):
             for identifier in ("0912345678", "1234567890", "123456789012"):
                 self.assertNotIn(identifier, displayed)
         stored = self.chat.store.list_messages(cid)
-        # A phone and an address may be kept as said; an ID or account number only masked.
-        kept = "phone 0912345678; STK ******7890; CCCD ********9012"
-        self.assertEqual([row["content"] for row in stored], [kept, rendered_agent, kept])
+        # Nothing personal is kept as said any more: the row holds this conversation's
+        # tokens and the vault holds the values, sealed. The agent's own reply was
+        # already rendered when it was stored, so it reads as it did.
+        # The first row went in through the store directly, the way a build before the
+        # vault wrote it: only the ID and the account number were masked there.
+        legacy = "phone 0912345678; STK ******7890; CCCD ********9012"
+        tokenised = "phone [[PHONE_1]]; STK [[BANK_3]]; CCCD [[ID_2]]"
+        self.assertEqual([row["content"] for row in stored],
+                         [legacy, rendered_agent, tokenised])
         self.assertEqual(self.chat.store.get_handoff(handoff["id"])["brief_snapshot"]["conversation_summary"], raw)
 
     async def test_staff_assignment_exchange_without_llm_and_close(self):
@@ -138,6 +152,95 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.model.histories), before)
         self.assertEqual((await self.http.post(f"/conversations/{self.conversation['id']}/close")).status_code, 200)
         self.assertEqual((await self.http.post(f"/conversations/{self.conversation['id']}/messages", json={"client_message_id": "closed", "content": "again"})).status_code, 409)
+
+    async def test_handoff_accept_preserves_provider_result_and_public_local_state(self):
+        cid = self.conversation["id"]
+        handoff = self.chat.store.start_handoff(
+            cid, turn_id="handoff", call_id="call", brief={"summary": "help"}, provider="test")
+        self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="ticket-1")
+        hid = handoff["id"]
+        path = f"/staff/handoffs/{hid}"
+        queued = (await self.http.get(path)).json()
+        self.assertEqual(queued["status"], "queued")
+        self.assertNotIn("provider_status", queued)
+        self.assertNotIn("provider_status", (await self.http.get("/staff/handoffs")).json()["handoffs"][0])
+
+        accepted = await self.http.post(path + "/accept", json={"staff_id": "staff-1"})
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.json()["status"], "accepted")
+        self.assertEqual(accepted.json()["assigned_staff_id"], "staff-1")
+        self.assertNotIn("provider_status", accepted.json())
+        repeated = await self.http.post(path + "/accept", json={"staff_id": "staff-1"})
+        self.assertEqual(repeated.json(), accepted.json())
+        self.assertEqual((await self.http.get(path)).json(), accepted.json())
+        context = (await self.http.get(f"/staff/conversations/{cid}/context")).json()
+        self.assertNotIn("provider_status", context["handoff"])
+        self.assertEqual(context["conversation"]["owner_type"], "staff")
+        self.assertEqual(context["conversation"]["assigned_staff_id"], "staff-1")
+        self.assertEqual(self.chat.store.get_handoff(hid)["provider_status"], "queued")
+        events = self.chat.store.list_events(cid)
+        self.assertEqual(sum(event["type"] == "handoff.accepted" for event in events), 1)
+
+    async def test_staff_context_resolves_product_names_without_changing_memory_values_or_quotes(self):
+        customer_ref = "customer-cross-session"
+        self.chat.store.set_identity(self.conversation["id"],
+                                     identity_status="resolved", customer_ref=customer_ref)
+        self.chat.memory = SimpleNamespace(enabled=True)
+        recalled = {
+            "profile": {"data": {
+                "product_advised": {"value": "SKU-AP-Y", "status": "usable", "source": "turn-1"},
+                "product_interest": {"value": "SKU-AP-X", "status": "usable", "source": "turn-2"},
+            }},
+            "episodic": {"items": []},
+            "commerce": {"quotes_history": [
+                {"sku": "SKU-AP-Y", "variant_sku": None, "price_quoted_vnd": 5_200_000,
+                 "quoted_on": "2026-11-25", "is_current_price": False},
+                {"sku": "SKU-AP-Y", "variant_sku": None, "price_quoted_vnd": 5_200_000,
+                 "quoted_on": "2026-11-26", "is_current_price": False},
+                {"sku": "SKU-AP-X", "variant_sku": None, "price_quoted_vnd": 5_200_000,
+                 "quoted_on": "2026-11-26", "is_current_price": False},
+                {"sku": "SKU-SN-CAS", "variant_sku": "SKU-SN-CAS-39-DEN",
+                 "price_quoted_vnd": 5_200_000, "quoted_on": "2026-11-26",
+                 "is_current_price": False},
+                {"sku": "SKU-UNKNOWN", "variant_sku": None, "price_quoted_vnd": 5_200_000,
+                 "quoted_on": "2026-11-26", "is_current_price": False},
+            ]},
+        }
+        with patch("ecommerce_callcenter_agent.chat.service.recall_patch", return_value=recalled):
+            response = await self.http.get(
+                f"/staff/conversations/{self.conversation['id']}/context")
+        self.assertEqual(response.status_code, 200)
+        memory = response.json()["memory"]["data"]
+        facts = memory["profile"]["data"]
+        self.assertEqual(facts["product_advised"]["value"], "SKU-AP-Y")
+        self.assertEqual(facts["product_advised"]["product_name"], "Máy lọc không khí AirPure Y")
+        self.assertEqual(facts["product_interest"]["value"], "SKU-AP-X")
+        self.assertEqual(facts["product_interest"]["product_name"], "Máy lọc không khí AirPure X")
+        quotes = memory["commerce"]["quotes_history"]
+        self.assertEqual(len(quotes), 5)
+        self.assertEqual([q["product_name"] for q in quotes[:4]], [
+            "Máy lọc không khí AirPure Y", "Máy lọc không khí AirPure Y",
+            "Máy lọc không khí AirPure X", "Giày sneaker Urban Classic"])
+        self.assertEqual([q["quoted_on"] for q in quotes[:2]], ["2026-11-25", "2026-11-26"])
+        self.assertNotIn("product_name", quotes[4])
+        self.assertEqual([q["price_quoted_vnd"] for q in quotes], [5_200_000] * 5)
+
+    async def test_two_staff_cannot_accept_the_same_handoff(self):
+        cid = self.conversation["id"]
+        handoff = self.chat.store.start_handoff(
+            cid, turn_id="handoff", call_id="call", brief={"summary": "help"}, provider="test")
+        self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="ticket-1")
+        path = f"/staff/handoffs/{handoff['id']}/accept"
+        responses = await asyncio.gather(*(
+            self.http.post(path, json={"staff_id": staff}) for staff in ("staff-1", "staff-2")))
+        self.assertEqual(sorted(response.status_code for response in responses), [200, 409])
+        winner = next(response.json()["assigned_staff_id"] for response in responses if response.status_code == 200)
+        stored = self.chat.store.get_handoff(handoff["id"])
+        conversation = self.chat.store.get_conversation(cid)
+        self.assertEqual((stored["status"], stored["provider_status"], stored["assigned_staff_id"]),
+                         ("accepted", "queued", winner))
+        self.assertEqual((conversation["owner_type"], conversation["assigned_staff_id"]), ("staff", winner))
+        self.assertEqual(sum(event["type"] == "handoff.accepted" for event in self.chat.store.list_events(cid)), 1)
 
     async def test_managed_conversation_legacy_endpoint_blocked(self):
         response = await self.http.post("/agent/message", json={"session_id": self.conversation["id"], "turn_id": "legacy", "message": "bypass", "channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}})

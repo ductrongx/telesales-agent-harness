@@ -82,18 +82,18 @@ module.exports = async function run() {
   await sleep(200);
   s.check('danh sách cuộc gọi đang diễn ra', staff, ['Đang diễn ra', 'call-aaaaaaaaaaa1', '*******567'], ['0901234567']);
   staff.nav('/workspace/calls/call-aaaaaaaaaaa1'); await sleep(150);
-  s.check('màn chi tiết cuộc gọi', staff, ['Transcript', 'Call Brief', 'Độ trễ từng lượt', 'Gửi lời khách']);
+  s.check('màn chi tiết cuộc gọi', staff, ['Transcript', 'TÓM TẮT CUỘC GỌI', 'Gửi lời khách'], ['Độ trễ từng lượt']);
   s.assert('menu Cuộc gọi vẫn sáng ở trang chi tiết', staff.html().includes('aria-current="page"><svg') && /navlink active[^>]*data-nav="\/workspace\/calls"/.test(staff.html()));
   const sid = 'call-aaaaaaaaaaa1';
   staff.emitSse('brief.ready', ev('brief.ready', { latency_ms: 820, brief: { identity: { status: 'resolved', customer_ref: 'KH-07' },
     memory: { status: 'available', data: { profile: { data: { room_area_m2: { value: 25 } } }, episodic: { items: [{ summary: 'Hỏi máy lọc AirPure X' }] } } }, handoff: null } }));
-  s.assert('Call Brief kèm thời gian sẵn sàng', staff.region('vc-brief').includes('820 ms') && staff.region('vc-brief').includes('KH-07')
+  s.assert('tóm tắt cuộc gọi không lộ mã khách', !staff.region('vc-brief').includes('820 ms') && !staff.region('vc-brief').includes('KH-07')
     && staff.region('vc-brief').includes('25 m²') && staff.region('vc-brief').includes('Hỏi máy lọc AirPure X'));
   staff.emitSse('agent.sentence', ev('agent.sentence', { turn_id: sid + '-open', seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị, hôm qua chị hỏi máy lọc AirPure X ạ.' }));
   s.assert('câu mở đầu tiếp nối hiện trên màn nhân viên', staff.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
   staff.emitSse('tool.call', ev('tool.call', { turn_id: sid + '-t1', name: 'pricing.get_quote', status: 'planned' }));
   staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-t1', speaker: 'staff', rule: 'Giá sai', expected: '4.890.000 ₫' }));
-  s.assert('tool và cảnh báo copilot hiện bên phải', staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
+  s.assert('cảnh báo giữ giá đối chiếu, ẩn tên kỹ thuật', !staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
   const lat = [[1, 310, 740, 1620], [2, 290, 1180, 1180], [3, 330, 2600, 2600]];
   for (const [n, endpoint, ttfa, content] of lat) {
     staff.emitSse('turn.commit', ev('turn.commit', { turn_id: sid + '-t' + n, endpoint_ms: endpoint }));
@@ -222,8 +222,8 @@ module.exports = async function run() {
   const other = createApp({ fetchImpl: makeServer(), pathname: '/workspace/calls/call-aaaaaaaaaaa1' });
   await sleep(150);
   other.emitSse('call.state', ev('call.state', { state: 'staff_active', staff_id: 'sale-77' }));
-  s.assert('người khác đang giữ: không có ô gõ, nêu tên người giữ', !other.region('vc-staff').includes('vc-staff-input')
-    && other.region('vc-staff').includes('sale-77'));
+  s.assert('người khác đang giữ: không có ô gõ hoặc mã nhân viên', !other.region('vc-staff').includes('vc-staff-input')
+    && other.region('vc-staff').includes('nhân viên khác') && !other.region('vc-staff').includes('sale-77'));
   s.collectErrors(other);
   other.restore();
 

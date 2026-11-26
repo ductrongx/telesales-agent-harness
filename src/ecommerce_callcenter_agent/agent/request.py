@@ -290,6 +290,27 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         note = turn_note(turn["handoff"])
         if note:
             parts.append(note)
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    for event in reversed(tool_events(state)):
+        if event.get("name") == "schedule_callback" and event.get("ok") \
+                and event.get("turn_id") == state.get("turn_id"):
+            cb_at = (event.get("data") or {}).get("callback_at")
+            if cb_at:
+                parts.append(
+                    f"Shop vừa đặt lịch hẹn gọi lại thành công trong lượt này (callback_at={cb_at}): "
+                    f"bắt buộc xác nhận rõ giờ và ngày hẹn gọi lại ({cb_at}) với khách để giữ lịch chăm sóc, "
+                    "không chỉ trả lời xã giao."
+                )
+            break
+    checkout_info = checkout_projection(state)
+    if checkout_info.get("cod_allowed") is False:
+        parts.append(
+            "Tổng giá trị đơn đang xét vượt 10.000.000đ nên theo chính sách KHÔNG hỗ trợ thanh toán COD: "
+            "ngay ở bước báo giá hoặc đọc tóm tắt xác nhận đơn, phải nói rõ đơn trên 10 triệu cần chuyển "
+            "khoản trước (hoặc gợi ý giảm số lượng xuống ≤ 10.000.000đ nếu khách muốn COD); tuyệt đối "
+            "không hẹn giao COD cho đơn trên 10 triệu."
+        )
     if getattr(context, "output_mode", "text") == "speech":
         parts.append(SPEECH_NOTE)
     return " ".join(parts)

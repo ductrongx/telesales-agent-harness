@@ -86,6 +86,39 @@ class ChatStoreTests(unittest.TestCase):
         self.assertEqual(receipt["agent_message"]["content"], "handoff acknowledgement")
         self.assertEqual(self.store.get_conversation(self.conv["id"])["owner_type"], "queue")
 
+    def test_competing_staff_assignments_across_connections(self):
+        handoff = self.store.start_handoff(
+            self.conv["id"], turn_id="turn", call_id="call", brief={"summary": "safe"}, provider="test")
+        self.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="ticket")
+        barrier = threading.Barrier(2)
+        results, errors = [], []
+
+        def accept(staff):
+            connection = ChatStore(self.path)
+            try:
+                barrier.wait(timeout=5)
+                results.append(connection.accept_handoff(handoff["id"], staff_id=staff)["assigned_staff_id"])
+            except ChatError as error:
+                errors.append(error.code)
+            except Exception as error:
+                errors.append(type(error).__name__)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=accept, args=(staff,)) for staff in ("staff-a", "staff-b")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual(len(results), 1)
+        self.assertEqual(errors, ["handoff_already_assigned"])
+        stored = self.store.get_handoff(handoff["id"])
+        conversation = self.store.get_conversation(self.conv["id"])
+        self.assertEqual((stored["status"], stored["provider_status"], stored["assigned_staff_id"]),
+                         ("accepted", "queued", results[0]))
+        self.assertEqual((conversation["owner_type"], conversation["assigned_staff_id"]), ("staff", results[0]))
+
     def test_staff_assignment_and_stale_ai(self):
         incoming = self.store.begin_message(
             self.conv["id"], client_message_id="turn", content="help",
@@ -201,7 +234,7 @@ class ChatStoreTests(unittest.TestCase):
         connection.commit()
         connection.close()
         self.store = ChatStore(self.path)
-        self.assertEqual(self.store.migrate(), 2)
+        self.assertEqual(self.store.migrate(), 4)
         migrated = self.store.get_conversation("kept")
         self.assertEqual(migrated["identity_status"], "unresolved")
         self.assertIsNone(migrated["customer_ref"])

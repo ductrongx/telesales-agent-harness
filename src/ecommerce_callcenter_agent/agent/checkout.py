@@ -301,22 +301,30 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
                      "shipping_address_ref", "delivery_address_ref")
 
 
-#: "giao về 14 Lê Duẩn, Hải Châu", "địa chỉ giao là ...": the address follows the verb.
+#: "giao về 14 Lê Duẩn, Hải Châu", "giao ve 25 Nguyen Hue", "địa chỉ giao là ...": the address follows the verb.
 _ADDRESS_CUE = re.compile(
-    r"\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+|giúp\s+\w+\s+)?(?:về|tới|đến)\s+(?:địa chỉ\s+)?"
-    r"|\bđịa chỉ(?:\s+giao(?:\s+hàng)?)?(?:\s+hiện tại)?(?:\s+của\s+\w+)?"
-    r"(?:\s+(?:vẫn là|hiện là|đang là|vẫn|là|mới là|mới))?\s*:?\s+"
-    # "giao 66 Nguyễn Văn Linh": no "về", the address starts right after the verb. Only when
-    # a house number and a capitalised street name follow, so "giao 2 cái" is not one.
-    r"|\b(?:giao|gửi|ship)\s+(?:hàng\s+|máy\s+|đơn\s+)?(?=\d+[A-Za-z]?(?:/\d+)*\s+(?!(?:cái|chiếc|đôi|bộ|máy|món|sản\s+phẩm)\b)(?-i:[A-ZĐÀ-Ỹ]))",
+    r"\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+|giúp\s+\w+\s+|giup\s+\w+\s+)?(?:về|ve|tới|toi|đến|den|qua)\s+(?:địa chỉ\s+|dia chi\s+)?"
+    r"|\b(?:địa chỉ|dia chi)(?:\s+(?:giao|nhận|nhan)(?:\s+(?:hàng|hang))?)?(?:\s+(?:hiện tại|hien tai))?(?:\s+(?:của|cua)\s+\w+)?"
+    r"(?:\s+(?:vẫn là|van la|hiện là|hien la|đang là|dang la|vẫn|van|là|la|mới là|moi la|mới|moi))?\s*:?\s+"
+    # "giao 66 Nguyễn Văn Linh" or masked "giao [[ADDR_1]]": no "về", address starts right after the verb.
+    r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)(?-i:[A-ZĐÀ-Ỹ]))",
     re.IGNORECASE)
 #: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ": a reference, not an address.
-_POINTER = re.compile(r"^(?:này|đó|kia|ấy|trên|cũ|trong hồ sơ|của\s+\w+|mình|chị|anh|em)\b",
-                      re.IGNORECASE)
+_POINTER = re.compile(
+    r"^(?:này|nay|đó|do|kia|ấy|ay|trên|tren|cũ|cu|trong hồ sơ|trong ho so|của\s+\w+|cua\s+\w+|mình|minh|chị|chi|anh|em)\b",
+    re.IGNORECASE)
 _ADDRESS_TAIL = re.compile(
-    r"(?:\s*,?\s*(?:nhé|nha|nhá|nhe|ạ|em|giúp\s+\w+|cho\s+\w+|luôn|với|đi|được không|"
-    r"thì sao|có được không|chứ|à|hả|nhỉ|đấy|đó|thôi)\s*)+$", re.IGNORECASE)
-_OLD_ADDRESS = re.compile(r"\b(?:địa chỉ cũ|chỗ cũ|như cũ|như lần trước|nhà cũ)\b", re.IGNORECASE)
+    r"(?:\s*,?\s*(?:nhé|nha|nhá|nhe|ạ|a|em|giúp\s+\w+|giup\s+\w+|cho\s+\w+|luôn|luon|với|voi|đi|di|được không|duoc khong|"
+    r"thì sao|thi sao|có được không|co duoc khong|chứ|chu|à|hả|ha|nhỉ|nhi|đấy|day|đó|thôi|thoi)\s*)+$", re.IGNORECASE)
+_OLD_ADDRESS = re.compile(
+    r"\b(?:địa chỉ cũ|dia chi cu|chỗ cũ|cho cu|như cũ|nhu cu|như lần trước|nhu lan truoc|nhà cũ|nha cu)\b",
+    re.IGNORECASE)
+_ADDR_TOKEN = re.compile(r"\[\[(?:ADDR|ADDRESS)_\d+\]\]")
+_PHONE_TAIL = re.compile(
+    r"(?:\s*[,;-]?\s*(?:sđt|sdt|số\s+điện\s+thoại|so\s+dien\s+thoai|điện\s+thoại|dien\s+thoai|"
+    r"liên\s+hệ|lien\s+he|gọi\s+số|goi\s+so)\b.*$"
+    r"|\s*[,;-]\s*(?:\[\[(?:PHONE|ID|BANK)_\d+\]\]|[*＊•●]+\d{0,4}).*$)",
+    re.IGNORECASE)
 
 
 _DIGIT_WORDS = {"không": "0", "một": "1", "mốt": "1", "hai": "2", "ba": "3", "bốn": "4",
@@ -353,29 +361,41 @@ def _address_candidates(state: dict):
             # A sentence ends at punctuation followed by a space; "TP.HCM" is one word.
             address = re.split(r"[.?!](?=\s|$)|\n", text[cue.end():cue.end() + 140])[0] \
                 .strip(" ,;:")
+            token_match = _ADDR_TOKEN.match(address)
+            if token_match:
+                yield token_match.group()
+                continue
             if _POINTER.match(address):
                 continue
+            address = _PHONE_TAIL.sub("", address).strip(" ,;:")
             # Stop at the next clause that is about something else.
-            address = re.split(r"\s+(?:và|còn|rồi|thế|vậy|mà|với địa chỉ này)\s+", address)[0]
+            address = re.split(
+                r"\s+(?:và|va|còn|con|rồi|roi|thế|the|vậy|vay|mà|with|với địa chỉ này|voi dia chi nay)\s+",
+                address)[0]
             # A comma before a new clause ("…giao về Quận 3 nha, để anh tính tiền")
             # ends the address: an address part never starts with a pronoun or a conjunction.
             # Case-sensitive: a place is written capitalised ("Giá Rai", "Phường Có…"), a new
             # clause is not.
             address = re.split(
-                r",\s*(?=(?:để|nếu|vì|nhưng|thì|mà|còn|rồi|chị|anh|em|mình|bên|shop|giá|phí|"
-                r"tổng|cho|có|không|được)\b)", address)[0]
+                r",\s*(?=(?:để|de|nếu|neu|vì|vi|nhưng|nhung|thì|thi|mà|ma|còn|con|rồi|roi|"
+                r"chị|chi|anh|em|mình|minh|bên|ben|shop|giá|gia|phí|phi|"
+                r"tổng|tong|cho|có|co|không|khong|được|duoc|sđt|sdt)\b)", address)[0]
+            address = _PHONE_TAIL.sub("", address)
             address = _ADDRESS_TAIL.sub("", address).strip(" ,;:")
             if _OLD_ADDRESS.search(address) or len(address) < 6:
                 continue
-            if not ("," in address or re.search(r"\d|quận|phường|huyện|tỉnh|thành phố|tp", address,
-                                                 re.IGNORECASE)
-                    or re.match(r"(?:số\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)", address,
+            if not ("," in address or re.search(
+                    r"\d|quận|quan|phường|phuong|huyện|huyen|tỉnh|tinh|thành phố|thanh pho|tp",
+                    address, re.IGNORECASE)
+                    or re.match(r"(?:số\s+|so\s+)?(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)", address,
                                 re.IGNORECASE)):
                 continue
-            address = _digit_by_digit(re.sub(r"^số\s+", "", address, flags=re.IGNORECASE))
+            address = _digit_by_digit(re.sub(r"^(?:số|so)\s+", "", address, flags=re.IGNORECASE))
             # Spoken house numbers as digits: "bốn mươi hai Lý Thường Kiệt" -> "42 Lý Thường Kiệt".
             written = canonical("số " + address)
             yield re.sub(r"^số\s+", "", written)
+        for token_match in reversed(list(_ADDR_TOKEN.finditer(text))):
+            yield token_match.group()
 
 
 def stated_delivery_address(state: dict) -> str | None:
@@ -399,12 +419,36 @@ def stated_delivery_address(state: dict) -> str | None:
 
 
 def _delivery_address(state: dict) -> str | None:
-    """A delivery address the customer gave in this call (a vault token), if any."""
+    """A delivery address the customer gave in this call (vault token or stated words) or memory."""
     value = None
     for entity in (state.get("perception") or {}).get("entities", []):
         if entity.get("name") in _ADDRESS_ENTITIES and isinstance(entity.get("value"), str):
             value = entity["value"]
-    return value
+    if value:
+        return value
+    stated = stated_delivery_address(state)
+    if stated:
+        return stated
+    # If the customer did not explicitly state a new address in this call, fall back to a
+    # valid remembered address in Call Brief (unless CRM orders already hold an "old address"
+    # and the caller asked for "địa chỉ cũ", which tool_node resolves against CRM).
+    facts = ((state.get("call_brief") or {}).get("profile_facts") or {})
+    remembered = facts.get("address")
+    if isinstance(remembered, dict):
+        if remembered.get("status") == "disputed":
+            remembered = None
+        else:
+            remembered = remembered.get("value")
+    if isinstance(remembered, str) and remembered.strip():
+        asked_old = any(
+            isinstance(m, HumanMessage) and isinstance(m.content, str) and _OLD_ADDRESS.search(m.content)
+            for m in state.get("messages") or []
+        )
+        crm_orders = (state.get("call_brief") or {}).get("orders") or []
+        has_crm_addr = any(isinstance(o, dict) and o.get("address") for o in crm_orders)
+        if not (asked_old and has_crm_addr):
+            return remembered.strip()
+    return None
 
 
 def checkout_view(state: dict, resolver: ProductResolver | None = None, *,
@@ -734,14 +778,21 @@ def unstated_attributes(state: dict, sku: object) -> list[str]:
     return missing
 
 
+COD_MAX_VND = 10_000_000
+
+
 def _chosen_despite_unmet_need(state: dict, sku: object) -> bool:
     """False when the product misses a stated need and the customer never chose it.
 
     A bare go-ahead, after the agent itself said the product misses something the
-    customer needs, does not choose that product: it was the product in focus, not the
-    customer's pick. The customer chooses it by naming it, or by agreeing to a question
-    that names it. A product that meets every stated need
-    needs no such choice.
+    customer needs and offered to look for another model, does not choose that product.
+    However:
+    * once ``product_misses_stated_need`` has already warned/blocked once in an earlier turn
+      of this session and the customer confirms ordering again, do not block a second time;
+    * if the product was already remembered as ``product_advised`` (or ``product_focus``)
+      from an earlier session/turn and the agent did not just ask to switch to another model,
+      the customer's confirmation closes the deal on that advised product;
+    * naming the product (or uniquely naming its brand among products discussed) chooses it.
     """
     from ecommerce_callcenter_agent.agent.advisor import advice_check
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
@@ -751,23 +802,75 @@ def _chosen_despite_unmet_need(state: dict, sku: object) -> bool:
     if parent is None or advice_check(state, parent) is None:
         return True
 
+    turn_id = state.get("turn_id")
+    if any(isinstance(item, dict) and item.get("reason_code") == "product_misses_stated_need"
+           and item.get("turn_id") != turn_id
+           for item in (state.get("rejected_calls") or [])):
+        return True
+
     def names(text: object) -> bool:
         return isinstance(text, str) and any(
             resolver.parent_of(found) == parent for _, found in product_mentions(text))
 
+    product_info = resolver.product(parent) or {}
+    brand = _norm(product_info.get("brand") or "")
+
+    def names_unique_brand(text: object) -> bool:
+        if not brand or not isinstance(text, str):
+            return False
+        norm_text = _norm(text)
+        if not re.search(rf"(?<!\w){re.escape(brand)}(?!\w)", norm_text):
+            return False
+        events = tool_events(state)
+        discussed = {resolver.parent_of(e.get("args", {}).get("sku") or (e.get("data") or {}).get("sku"))
+                     for e in events if e.get("name") in {"pricing_get_quote", "inventory_check"}}
+        for q in ((state.get("call_brief") or {}).get("products_advised") or []):
+            if isinstance(q, dict):
+                discussed.add(resolver.parent_of(q.get("variant_sku") or q.get("sku")))
+        same_brand = {p for p in discussed if p and _norm((resolver.product(p) or {}).get("brand")) == brand}
+        return same_brand <= {parent}
+
     messages = state.get("messages") or []
-    if any(isinstance(m, HumanMessage) and names(m.content) for m in messages):
+    if any(isinstance(m, HumanMessage) and (names(m.content) or names_unique_brand(m.content))
+           for m in messages):
         return True
-    # The question the customer's latest words answer: the last agent message before them.
     last_human = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
                      default=None)
-    if last_human is None:
+    prev_reply = ""
+    if last_human is not None:
+        for message in reversed(messages[:last_human]):
+            if isinstance(message, AIMessage) and isinstance(message.content, str) \
+                    and message.content.strip():
+                prev_reply = message.content
+                break
+
+    # Check if this product was already the remembered product_advised / recommended focus.
+    brief_facts = ((state.get("call_brief") or {}).get("profile_facts") or {})
+    advised = brief_facts.get("product_advised")
+    advised = advised.get("value") if isinstance(advised, dict) else advised
+    focus = state.get("product_focus") or {}
+    prior_focus = (focus.get("customer_chose") or focus.get("recommended")
+                   if isinstance(focus, dict) and focus.get("turn_id") != turn_id else None)
+    already_advised = any(
+        isinstance(candidate, str) and resolver.same_product(candidate, parent)
+        for candidate in (advised, prior_focus)
+    )
+    if already_advised:
+        steered_away = bool(
+            prev_reply
+            and re.search(r"(?:tìm|xem|đổi\s+sang)\s+mẫu\s+khác", prev_reply, re.I)
+            and not re.search(r"lên\s+đơn|chốt|giữ\s+mẫu", prev_reply, re.I)
+        )
+        if not steered_away:
+            return True
+
+    if not prev_reply:
         return False
-    for message in reversed(messages[:last_human]):
-        if isinstance(message, AIMessage) and isinstance(message.content, str) \
-                and message.content.strip():
-            questions = re.findall(r"[^.!?]*\?", message.content)
-            return bool(questions) and names(questions[-1])
+    questions = re.findall(r"[^.!?]*\?", prev_reply)
+    if questions and (names(questions[-1]) or names_unique_brand(questions[-1])):
+        # Do not treat an "A hay B?" alternative question as choosing A on a bare "ok" unless A was already advised.
+        if not re.search(r"\bhay\b", questions[-1], re.I) or already_advised:
+            return True
     return False
 
 
@@ -799,6 +902,23 @@ def order_refusal(state: dict, args: dict) -> str | None:
     return None
 
 
+def _basket_total_vnd(state: dict, view: dict) -> int | None:
+    """Latest quoted basket total in VND, for checking payment policy thresholds."""
+    for event in reversed(tool_events(state)):
+        if event.get("name") == "pricing_quote_order" and event.get("ok"):
+            data = event.get("data") or {}
+            for key in ("final_total_vnd", "total_vnd"):
+                val = data.get(key)
+                if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+                    return val
+    quote = view.get("quote") or {}
+    unit_price = quote.get("final_price_vnd")
+    qty = view.get("qty") or 1
+    if isinstance(unit_price, int) and isinstance(qty, int) and qty >= 1:
+        return unit_price * qty
+    return None
+
+
 def checkout_projection(state: dict) -> dict:
     """What the model is shown: status and what is still missing, never a decision to make."""
     view = checkout_view(state)
@@ -810,6 +930,14 @@ def checkout_projection(state: dict) -> dict:
     if view.get("quote"):
         projection["unit_price_vnd_today"] = view["quote"]["final_price_vnd"]
         projection["price_disclosed"] = view.get("price_disclosed") or []
+    total_vnd = _basket_total_vnd(state, view)
+    if total_vnd is not None and total_vnd > COD_MAX_VND:
+        projection["total_vnd_today"] = total_vnd
+        projection["cod_allowed"] = False
+        projection["payment_policy"] = (
+            "Đơn trên 10.000.000đ KHÔNG nhận COD; phải báo rõ ngay cho khách cần chuyển khoản "
+            "trước (hoặc đặt số lượng ≤ 10.000.000đ nếu muốn COD), không hẹn giao COD."
+        )
     if view.get("order"):
         projection["order_id"] = view["order"]["order_id"]
     if projection["status"] in {"awaiting_consent", "ready", "needs_identity"}:

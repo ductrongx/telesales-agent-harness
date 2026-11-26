@@ -31,6 +31,7 @@ class Settings(BaseModel):
     mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
     memory_db: Path | None = None
     improvement_db: Path | None = None
+    default_reviewer: str = ""
     c5_demo_enabled: bool = False
     chat_db: Path | None = None
     agent_timeout: float = 120.0
@@ -127,6 +128,7 @@ class Settings(BaseModel):
             ("model_config_path", "API_MODEL_CONFIG"), ("mcp_config_path", "API_MCP_CONFIG"),
             ("memory_db", "API_MEMORY_DB"),
             ("improvement_db", "API_IMPROVEMENT_DB"),
+            ("default_reviewer", "API_DEFAULT_REVIEWER"),
             ("c5_demo_enabled", "API_C5_DEMO_ENABLED"),
             ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),

@@ -80,7 +80,34 @@ def finalize_reply(text: str, state: AgentState, *, continuation: bool = False) 
                 checked = checking_line(state) + ((" " + question) if question else "")
     reply = apply_persona(checked, state)
     reply = scrub_internal(reply, state)
+    reply = _ensure_callback_acknowledged(reply, state, continuation=continuation)
     return reply if reply.strip() else checking_line(state)
+
+
+def _format_callback_vi(callback_at: str) -> str:
+    match = re.match(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})", str(callback_at or ""))
+    if match:
+        return f"{match.group(4)} ngày {int(match.group(3)):02d}/{int(match.group(2)):02d}"
+    return str(callback_at)
+
+
+def _ensure_callback_acknowledged(reply: str, state: AgentState, *, continuation: bool) -> str:
+    """Guarantee a callback booked this turn is explicitly confirmed back to the customer."""
+    if continuation or not reply.strip():
+        return reply
+    booked_at = None
+    for event in reversed(tool_events(state)):
+        if event.get("name") == "schedule_callback" and event.get("ok") \
+                and event.get("turn_id") == state.get("turn_id"):
+            booked_at = (event.get("data") or {}).get("callback_at")
+            break
+    if not booked_at:
+        return reply
+    if re.search(r"gọi\s+lại|liên\s+hệ\s+lại|đặt\s+lịch|ghi\s+lịch|hẹn\s+gọi", reply, re.I):
+        return reply
+    when_vi = _format_callback_vi(booked_at)
+    line = apply_persona(f"Em đã đặt lịch {when_vi} gọi lại hỗ trợ anh/chị nhé ạ.", state)
+    return f"{reply.rstrip()} {line}".strip()
 
 async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     message = state["messages"][-1]

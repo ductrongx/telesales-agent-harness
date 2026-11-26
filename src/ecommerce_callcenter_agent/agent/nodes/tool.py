@@ -47,6 +47,7 @@ _GUARD_FEEDBACK = {
     "customer_confirmation_required": "The customer's latest words ask, wait on a condition, or only describe a need or a problem; they have not told the shop to act yet. Answer what they said and ask whether they want it done; act only after they decide.",
     "callback_not_requested": "The customer has not asked for a callback nor agreed to one. A callback does not record a note or a request that no tool performs: say what cannot be done now (\"hiện em chưa có thông tin về ...\"), offer a callback, and book it only after the customer agrees.",
     "callback_already_scheduled":"This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
+    "callback_change_unidentified": "The existing callback to change cannot be identified in this conversation. Do not claim it was changed or create another callback; ask the customer for clarification or offer staff assistance.",
     "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
@@ -333,6 +334,89 @@ def _handoff_notice(state, brief, result) -> dict | None:
             "handoff_brief": brief, "handoff_turn_id": state["turn_id"]}
 
 
+def _callback_change_text(text: str) -> bool:
+    """Recognize an explicit request to move an existing callback, not a new booking."""
+    import re
+    from ecommerce_callcenter_agent.perception.intent import fold
+
+    text = fold(text)
+    if re.search(r"\b(?:khong|dung|chua)\s+(?:doi|doi lai|dieu chinh|chuyen)\b", text):
+        return False
+    return bool(re.search(r"\b(?:doi|doi lai|dieu chinh|chuyen)\s+(?:gio|lich|hen|cuoc hen)\b", text))
+
+
+def _callback_additional_text(text: str) -> bool:
+    """Khách nói rõ muốn **thêm** một cuộc hẹn nữa, không phải đổi cuộc đang có."""
+    import re
+
+    from ecommerce_callcenter_agent.perception.intent import fold
+
+    return bool(re.search(r"\b(?:them|mot lich khac|mot cuoc hen khac|ngoai lich)\b", fold(text)))
+
+
+def _callback_change_requested(state) -> bool:
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    text = current_customer_message(state)
+    if _callback_change_text(text):
+        return True
+    # A new specific callback time in the same conversation normally revises the
+    # existing appointment, even when the customer omits "đổi lịch". An explicit
+    # request for an additional appointment remains a separate booking.
+    import re
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.intent import fold, reading_for_turn, YES
+    if _callback_additional_text(text):
+        return False
+    reading = reading_for_turn(state) or {}
+    if reading.get("callback_agreed", 0.0) < YES:
+        return False
+    slot = callback_slot(text, state.get("call_date", ""))
+    if not isinstance(slot, Slot):
+        return False
+    previous = [e for e in tool_events(state) if e.get("name") == "schedule_callback"
+                and e.get("ok") and e.get("turn_id") != state.get("turn_id")
+                and (e.get("data") or {}).get("callback_id")]
+    return bool(previous and str(previous[-1]["data"].get("callback_at") or "")[:16] != slot.at)
+
+
+def _callback_notice(state, args, result) -> dict | None:
+    """Lịch hẹn mà chat host sẽ đưa vào sổ gọi lại của nó.
+
+    Chỉ một cuộc hẹn đã được xác nhận mới được công bố: tool trả về giờ hẹn thật (có thể
+    đã dời) nên đó là giờ được lưu, đúng giờ Agent vừa nói với khách. Hết giờ hoặc mất kết
+    nối thì chưa chắc đã đặt được, và một cuộc hẹn không chắc chắn thì không được biến
+    thành việc cho nhân viên: lượt đó không công bố gì, và chính câu trả lời cũng không
+    được khẳng định đã hẹn (xem action_claims).
+
+    Số điện thoại cố tình không có ở đây. Host biết hội thoại này của ai, và danh tính trên
+    đĩa vẫn chỉ là token — thêm số vào state chỉ tạo thêm một chỗ chứa PII.
+    """
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    data = result.data if isinstance(result.data, dict) else {}
+    if not result.ok or data.get("error") or not data.get("callback_at"):
+        return None
+    notice = {"turn_id": state["turn_id"],
+            "callback_at": str(data["callback_at"]),
+            "moved_from": data.get("moved_from") or None,
+            "move_reason": data.get("move_reason") or None,
+            "external_callback_id": data.get("callback_id") or None,
+            # Lý do gọi lại, như đã gửi cho tool; store cho qua PII vault khi lưu.
+            "note": str((args or {}).get("note") or ""),
+            # Khách xin thêm một cuộc nữa là việc khác với đổi giờ cuộc đang có. Chỉ khi
+            # khách nói rõ như vậy thì sổ lịch mới được có hai lịch cùng mở.
+            "additional": _callback_additional_text(current_customer_message(state) or "")}
+    if _callback_change_requested(state):
+        from ecommerce_callcenter_agent.agent.checkout import tool_events
+        previous = [e for e in tool_events(state) if e.get("name") == "schedule_callback"
+                    and e.get("ok") and e.get("turn_id") != state.get("turn_id")
+                    and (e.get("data") or {}).get("callback_id")]
+        if previous:
+            notice["replaces_external_id"] = str(previous[-1]["data"]["callback_id"])
+    return notice
+
+
 def _callback_wanted(state) -> bool:
     """The customer asked for a callback, agreed to one, or put the decision off in this call."""
     from ecommerce_callcenter_agent.perception.intent import YES, reading_at
@@ -614,6 +698,11 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     attempted_orders = set()
     refused: list[dict] = []
     handoff_notice: dict | None = None
+    # Lịch hẹn chốt được trong lượt này; node có thể chạy nhiều vòng nên cộng dồn, và chỉ
+    # của lượt hiện tại vì host tiêu thụ xong từng lượt.
+    callback_notices: list[dict] = [
+        notice for notice in (state.get("callback_notices") or [])
+        if isinstance(notice, dict) and notice.get("turn_id") == state["turn_id"]]
     # Tell a listener (a voice call filling the wait) what is about to run. Only the tool's
     # name and the product it concerns: never the arguments, which may carry customer data.
     from ecommerce_callcenter_agent.agent.streaming import _writer
@@ -712,9 +801,14 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     args[field] = value.isoformat()
         if name in {"pricing_get_quote", "pricing_quote_order", "order_create"} \
                 and not args.get("address"):
-            # The address the customer said in this call: a quote without one is priced for
-            # the default region, and a regional promotion then reads as "not eligible".
+            # The address the customer said in this call (or remembered in Call Brief when no
+            # old CRM order address is being referenced): a quote without one is priced for the
+            # default region, and an order without one would needlessly re-ask the customer.
+            from ecommerce_callcenter_agent.agent.checkout import checkout_view
+
             stated = stated_delivery_address(state)
+            if not stated and name == "order_create" and not _address_on_file(state, context):
+                stated = checkout_view(state).get("address")
             if stated:
                 args["address"] = stated
         trusted_context = None
@@ -764,6 +858,24 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 "ok": False, "error": {"kind": "validation", "code": "callback_not_requested",
                 "message": _guard_feedback("callback_not_requested", state, context)}}})
             continue
+        if name == "schedule_callback" and _callback_change_requested(state) and not any(
+                event.get("name") == "schedule_callback" and event.get("ok")
+                and event.get("turn_id") != state.get("turn_id")
+                and (event.get("data") or {}).get("callback_id") for event in tool_events(state)):
+            refuse(specs[name].business_name, args, "callback_time", "callback_change_unidentified")
+            outcomes.append({"id": call["id"], "name": name, "payload": {
+                "ok": False, "error": {"kind": "validation", "code": "callback_change_unidentified",
+                "message": _guard_feedback("callback_change_unidentified", state, context)}}})
+            continue
+        if name == "schedule_callback" and _callback_change_requested(state):
+            from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_moment
+            moment = _callback_moment(state)
+            if not moment or moment != str(args.get("callback_at") or "")[:16]:
+                refuse(specs[name].business_name, args, "callback_time", "callback_change_unidentified")
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": "callback_change_unidentified",
+                    "message": _guard_feedback("callback_change_unidentified", state, context)}}})
+                continue
         if name == "schedule_callback" and str(args.get("callback_at") or "")[:10] \
                 < str(state.get("call_date") or "")[:10]:
             # A day before the call cannot be the day the customer asked for.
@@ -869,6 +981,11 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         if name == "handoff_transfer":
             # The brief as sent, identity restored: staff are the trusted host side.
             handoff_notice = _handoff_notice(state, args.get("brief"), result) or handoff_notice
+        if name == "schedule_callback":
+            booked = _callback_notice(state, args, result)
+            if booked is not None and not any(
+                    notice["callback_at"] == booked["callback_at"] for notice in callback_notices):
+                callback_notices.append(booked)
         if name in {"pricing_get_quote", "pricing_quote_order"} and result.ok \
                 and isinstance(data, dict) and not data.get("error"):
             from ecommerce_callcenter_agent.agent.promotions import with_validity
@@ -884,6 +1001,17 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "promo_codes": regional,
                     "note": "Chưa có địa chỉ giao nên chưa xét được KM theo vùng; hỏi địa chỉ "
                             "nếu khách quan tâm, không kết luận là không áp dụng."}}
+            from ecommerce_callcenter_agent.agent.checkout import COD_MAX_VND
+
+            quote_total = (data.get("final_total_vnd") or data.get("total_vnd")
+                           or data.get("final_price_vnd"))
+            if isinstance(quote_total, int) and not isinstance(quote_total, bool) \
+                    and quote_total > COD_MAX_VND:
+                data = {**data, "cod_not_eligible": (
+                    "Tổng giá trị vượt 10.000.000đ nên theo chính sách KHÔNG hỗ trợ thanh toán "
+                    "COD (chỉ nhận chuyển khoản/thanh toán trước). Báo rõ ngay cho khách từ bước "
+                    "báo giá/tóm tắt đơn, tuyệt đối không hẹn giao COD cho tổng đơn này."
+                )}
         if (name in PRIVATE_TOOLS or name == "pricing_quote_order") and result.ok:
             data = mask_crm(data, context.trust.vault)
             if name == "order_create" and isinstance(data, dict):
@@ -916,6 +1044,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     patch: dict = {"orchestration": orchestration}
     if handoff_notice:
         patch.update(handoff_notice)
+    if callback_notices:
+        patch["callback_notices"] = callback_notices
     if refused:
         # Accumulated, not replaced: a turn can reach this node several times and each
         # round's refusals are part of the same story.

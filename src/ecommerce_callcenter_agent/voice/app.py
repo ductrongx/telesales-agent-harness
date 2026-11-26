@@ -17,7 +17,7 @@ from typing_extensions import Annotated
 
 from ecommerce_callcenter_agent.agent.contracts import BusinessDate
 from ecommerce_callcenter_agent.api.errors import ApiError, ErrorResponse
-from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
+from ecommerce_callcenter_agent.guardrails.output import display_text, render_chat_payload
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 
 from .call import CallLimitError, VoiceCall
@@ -104,17 +104,26 @@ def _call(service: VoiceService, call_id: str) -> VoiceCall:
         _fail(404, error.code)
 
 
-def _public(call: VoiceCall) -> dict:
+def _vault(request: Request, call: VoiceCall):
+    """This call's conversation vault, so a token renders as the value it stands for."""
+    service = getattr(getattr(request.app.state, "services", None), "chat", None)
+    accessor = getattr(service, "display_vault", None)
+    return accessor(call.conversation_id) if accessor is not None else None
+
+
+def _public(call: VoiceCall, vault=None) -> dict:
     summary = call.summary()
-    summary["phone"] = PIIVault().redact(call.phone) if call.phone else None
+    # Last four digits, never the vault's token syntax: a screen that showed
+    # "[[PHONE_1]]" told the person nothing and leaked an internal detail.
+    summary["phone"] = display_text(call.phone, vault or PIIVault()) if call.phone else None
     return summary
 
 
-def render_event(event: dict) -> dict:
-    """An event as a browser may show it: people's words redacted, the bot's left as said."""
-    rendered = render_chat_payload(event)
+def render_event(event: dict, vault=None) -> dict:
+    """An event as a browser may show it: people's words masked, the bot's left as said."""
+    rendered = render_chat_payload(event, vault)
     if event.get("speaker") in ("customer", "staff") and "text" in event:
-        rendered["text"] = PIIVault().redact(str(event["text"]))
+        rendered["text"] = display_text(event["text"], (vault or PIIVault()).copy())
     return rendered
 
 
@@ -125,12 +134,13 @@ async def create_call(body: CallInput, request: Request):
         call = await service.start_call(call_date=body.call_date, phone=body.phone)
     except CallLimitError:
         _fail(503, "voice_busy")
-    return {"call": _public(call), "audio_ready": service.audio_ready}
+    return {"call": _public(call, _vault(request, call)), "audio_ready": service.audio_ready}
 
 
 @router.get("/calls", summary="Calls in progress")
 async def list_calls(request: Request):
-    return {"calls": [_public(call) for call in _service(request).active()]}
+    return {"calls": [_public(call, _vault(request, call))
+                      for call in _service(request).active()]}
 
 
 @router.get("/calls/{call_id}/events", responses=_ERRORS, summary="Server-sent events of a call")
@@ -158,7 +168,8 @@ async def call_events(call_id: CallId, request: Request,
                     continue
                 if event is None:
                     return
-                data = json.dumps(render_event(event), ensure_ascii=False, separators=(",", ":"))
+                data = json.dumps(render_event(event, _vault(request, call)),
+                                  ensure_ascii=False, separators=(",", ":"))
                 yield f"id: {event['id']}\nevent: {event['type']}\ndata: {data}\n\n"
         finally:
             call.bus.unsubscribe(queue)
@@ -181,7 +192,8 @@ async def post_utterance(call_id: CallId, body: UtteranceInput, request: Request
 async def hangup(call_id: CallId, request: Request):
     service = _service(request)
     _call(service, call_id)
-    return {"call": _public(await service.hangup(call_id))}
+    ended = await service.hangup(call_id)
+    return {"call": _public(ended, _vault(request, ended))}
 
 
 def _needs_audio(request: Request, call_id: str) -> None:
@@ -229,7 +241,8 @@ async def takeover(call_id: CallId, body: TakeoverInput, request: Request):
     service = _service(request)
     _call(service, call_id)
     try:
-        return {"call": _public(await service.takeover(call_id, body.staff_id))}
+        taken = await service.takeover(call_id, body.staff_id)
+        return {"call": _public(taken, _vault(request, taken))}
     except VoiceError as error:
         _fail(_STAFF_STATUS.get(error.code, 409), error.code)
 

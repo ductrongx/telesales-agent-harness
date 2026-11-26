@@ -65,12 +65,11 @@ runs/
 /data/
 *.sqlite3
 *.sqlite3-*
+# The development key for the PII vault: never committed, never published.
+*.kek
 /*.jsonl
 /*.run/
 /report.json
 
 # Team private holdout set (not shared)
 dataset/generated/test_set/private_v2/
-
-# Isolated Codex worktrees for project analysis and implementation.
-/.worktrees/

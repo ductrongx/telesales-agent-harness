@@ -8,10 +8,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from ecommerce_callcenter_agent.guardrails.pii import mask_verbatim_identifiers
+from ecommerce_callcenter_agent.guardrails.crypto import VaultKeyError, seal, unseal
+from ecommerce_callcenter_agent.guardrails.pii import (
+    PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSION = 4
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -47,6 +49,8 @@ class ChatStore:
         if self.path != ":memory:":
             self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=FULL")
+        #: Built on first use: a store opened only to read chat never needs the key.
+        self._vault_keys = None
 
     def close(self):
         self._conn.close()
@@ -59,6 +63,15 @@ class ChatStore:
 
     @contextmanager
     def _tx(self):
+        """One write transaction, reentrant.
+
+        A caller may protect a message and write it as a single unit; the write then
+        asks for a transaction again. Joining the outer one keeps the two halves
+        inseparable -- a mapping is never committed without the row that needs it.
+        """
+        if self._conn.in_transaction:
+            yield
+            return
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             yield
@@ -85,7 +98,7 @@ class ChatStore:
         migrations = []
         for migration in sorted(MIGRATIONS_DIR.glob("*.sql")):
             version = int(migration.name.split("_", 1)[0])
-            if version > current:
+            if current < version <= SUPPORTED_SCHEMA_VERSION:
                 migrations.append((version, migration.read_text(encoding="utf-8")))
         for version, script in migrations:
             with self._tx():
@@ -111,6 +124,15 @@ class ChatStore:
         result = dict(row)
         result["brief_snapshot"] = _load(result["brief_snapshot"])
         return result
+
+    @staticmethod
+    def _callback(row):
+        if row is None:
+            raise ChatError("callback_not_found")
+        return dict(row)
+
+    #: Lịch hẹn còn phải gọi. "noanswer" vẫn là việc chưa xong, như hàng đợi handoff.
+    CALLBACK_OPEN = ("scheduled", "noanswer")
 
     @staticmethod
     def _public_message(row):
@@ -147,8 +169,14 @@ class ChatStore:
         with self._tx():
             self._conn.execute(
                 "INSERT INTO conversations(id,channel,call_date,identifiers,status,owner_type,assigned_staff_id,version,created_at,updated_at) "
-                "VALUES(?,?,?,?,'active','agent',NULL,1,?,?)",
-                (conversation_id, channel, call_date, _dump(identifiers), now, now),
+                "VALUES(?,?,?,'{}','active','agent',NULL,1,?,?)",
+                (conversation_id, channel, call_date, now, now),
+            )
+            # The row first, then its tokens: the vault is scoped to this conversation,
+            # so the subject has to exist before anything can be sealed against it.
+            self._conn.execute(
+                "UPDATE conversations SET identifiers=? WHERE id=?",
+                (_dump(self.protect_identifiers(conversation_id, identifiers)), conversation_id),
             )
         return self.get_conversation(conversation_id)
 
@@ -172,6 +200,9 @@ class ChatStore:
                 "WHERE id=? AND (identity_status<>? OR customer_ref IS NOT ?)",
                 (identity_status, customer_ref, _now(), conversation_id, identity_status, customer_ref),
             )
+            self._conn.execute(
+                "UPDATE pii_subjects SET customer_ref=? WHERE subject_id=?",
+                (customer_ref, conversation_id))
         return self.get_conversation(conversation_id)
 
     def latest_handoff(self, conversation_id):
@@ -285,6 +316,9 @@ class ChatStore:
                 if (old["sender_type"], old["sender_id"], old["content"]) != (sender_type, sender_id, content):
                     raise ChatError("message_conflict")
                 return {"is_new": False, "message": self._public_message(old), "receipt": self._receipt(old)}
+            if self._erased(conversation["customer_ref"]):
+                # A restored backup can bring the row back; the tombstone outlives it.
+                raise ChatError("customer_erased")
             if conversation["status"] != "active":
                 raise ChatError("conversation_closed")
             if sender_type == "customer":
@@ -598,3 +632,422 @@ class ChatStore:
                         (now, handoff["conversation_id"]),
                     )
                 self._event_add(handoff["conversation_id"], "handoff.unknown", {"handoff_id": handoff["id"], "status": "unknown"})
+    # ---------------------------------------------------------------- PII vault
+    # One mapping per subject (a conversation), kept encrypted beside the rows it
+    # explains. The point is not secrecy from the service -- it is that a stolen
+    # chat.sqlite3 is not a stolen customer list, and that a restarted process can
+    # still show a human what the customer actually said.
+
+    @property
+    def _keys(self):
+        if self._vault_keys is None:
+            from ecommerce_callcenter_agent.guardrails.crypto import VaultKeys
+
+            self._vault_keys = VaultKeys(
+                key_file=None if self.path == ":memory:" else Path(self.path + ".kek"))
+        return self._vault_keys
+
+    @contextmanager
+    def transaction(self):
+        """The store's write transaction, for callers outside this class."""
+        with self._tx():
+            yield
+
+    def _subject_dek(self, subject_id, *, create):
+        row = self._conn.execute(
+            "SELECT wrapped_dek, key_version FROM pii_subjects WHERE subject_id=?",
+            (subject_id,)).fetchone()
+        if row is not None:
+            return self._keys.unwrap(row["wrapped_dek"], row["key_version"])
+        if not create:
+            return None
+        dek = self._keys.new_dek()
+        reference = self._conn.execute(
+            "SELECT customer_ref FROM conversations WHERE id=?", (subject_id,)).fetchone()
+        self._conn.execute(
+            "INSERT INTO pii_subjects(subject_id,customer_ref,wrapped_dek,key_version,next_id,created_at) "
+            "VALUES(?,?,?,?,1,?)",
+            (subject_id, reference["customer_ref"] if reference else None,
+             self._keys.wrap(dek), self._keys.version, _now()),
+        )
+        return dek
+
+    def vault_token(self, subject_id, value, kind):
+        """The stable token this subject uses for ``value``, minting and sealing it once.
+
+        Stability is what keeps a retry honest: the same turn sent twice tokenises to
+        the same text, so the idempotency check compares like with like. It comes from
+        the keyed lookup, which is an equality index over values nobody can read.
+        """
+        with self.transaction():
+            dek = self._subject_dek(subject_id, create=True)
+            lookup = self._keys.lookup(subject_id, value, kind)
+            row = self._conn.execute(
+                "SELECT token FROM pii_tokens WHERE subject_id=? AND lookup=?",
+                (subject_id, lookup)).fetchone()
+            if row is not None:
+                return row["token"]
+            number = self._conn.execute(
+                "SELECT next_id FROM pii_subjects WHERE subject_id=?",
+                (subject_id,)).fetchone()["next_id"]
+            token = f"[[{kind}_{number}]]"
+            self._conn.execute(
+                "INSERT INTO pii_tokens(subject_id,token,kind,lookup,ciphertext,created_at) "
+                "VALUES(?,?,?,?,?,?)",
+                (subject_id, token, kind, lookup,
+                 seal(dek, value, subject_id=subject_id, token=token, kind=kind), _now()),
+            )
+            self._conn.execute(
+                "UPDATE pii_subjects SET next_id=next_id+1 WHERE subject_id=?", (subject_id,))
+            return token
+
+    def vault_value(self, subject_id, token, kind):
+        """What ``token`` stands for in this subject's scope, or ``None``.
+
+        Fails closed on purpose: a missing row, another subject's token or a key that
+        does not open this subject all read as "nothing here", and the display layer
+        turns that into "[thông tin đã ẩn]" rather than guessing.
+        """
+        row = self._conn.execute(
+            "SELECT ciphertext FROM pii_tokens WHERE subject_id=? AND token=? AND kind=?",
+            (subject_id, token, kind)).fetchone()
+        if row is None:
+            return None
+        try:
+            dek = self._subject_dek(subject_id, create=False)
+            if dek is None:
+                return None
+            return unseal(dek, row["ciphertext"], subject_id=subject_id, token=token, kind=kind)
+        except VaultKeyError:
+            return None
+
+    def vault(self, subject_id):
+        """A vault backed by this store, scoped to one conversation."""
+        return PIIVault().bind(self, subject_id)
+
+    def protect(self, subject_id, text):
+        """``(text with this subject's tokens in place of PII, the vault that did it)``."""
+        vault = self.vault(subject_id)
+        return protect_for_storage(vault, text), vault
+
+    def _reprotect(self, subject_id, text):
+        """Protect a row already on disk, keeping any token it already carries.
+
+        Unlike a fresh customer message, stored text may legitimately hold this
+        subject's tokens; hiding them would destroy a mapping that still resolves.
+        """
+        return self.vault(subject_id).redact(str(text))
+
+    def protect_identifiers(self, subject_id, identifiers):
+        """Channel identifiers as they may be stored: the value replaced by its token."""
+        kinds = {"phone": "PHONE", "zalo_id": "ZALO", "fb_id": "FB"}
+        return {key: (self.vault_token(subject_id, value, kinds[key])
+                      if key in kinds and value else value)
+                for key, value in (identifiers or {}).items()}
+
+    def reveal_identifiers(self, conversation_id):
+        """The real identifiers of a conversation, for identity resolution and CRM.
+
+        The agent is handed the number it must actually look up; what is written down
+        stays tokenised. Values this subject cannot resolve are dropped, never guessed.
+        """
+        vault = self.vault(conversation_id)
+        revealed = {}
+        for key, value in (self.get_conversation(conversation_id)["identifiers"] or {}).items():
+            text = str(value)
+            if not TOKEN.fullmatch(text):
+                revealed[key] = value
+                continue
+            real = vault.resolve(text, text[2:].split("_", 1)[0])
+            if real is not None:
+                revealed[key] = real
+        return revealed
+
+    def protect_existing_rows(self):
+        """Tokenise rows written before the guard existed. Idempotent, one pass.
+
+        For a database carried over from an earlier build: the same protection the write
+        path applies now, applied once to what is already there. A row that holds no raw
+        value is left untouched, so running it twice changes nothing.
+        """
+        counts = {"messages": 0, "events": 0, "conversations": 0}
+        with self._tx():
+            for row in self._conn.execute(
+                    "SELECT id, conversation_id, content, receipt FROM messages").fetchall():
+                safe = self._reprotect(row["conversation_id"], row["content"])
+                receipt = row["receipt"]
+                safe_receipt = receipt
+                if receipt:
+                    safe_receipt = self._reprotect(row["conversation_id"], receipt)
+                if safe == row["content"] and safe_receipt == receipt:
+                    continue
+                self._conn.execute("UPDATE messages SET content=?,receipt=? WHERE id=?",
+                                   (safe, safe_receipt, row["id"]))
+                counts["messages"] += 1
+            for row in self._conn.execute(
+                    "SELECT id, conversation_id, data FROM events").fetchall():
+                safe = self._reprotect(row["conversation_id"], row["data"])
+                if safe == row["data"]:
+                    continue
+                self._conn.execute("UPDATE events SET data=? WHERE id=?", (safe, row["id"]))
+                counts["events"] += 1
+            for row in self._conn.execute(
+                    "SELECT id, identifiers FROM conversations").fetchall():
+                identifiers = _load(row["identifiers"])
+                protected = self.protect_identifiers(row["id"], identifiers)
+                if protected == identifiers:
+                    continue
+                self._conn.execute("UPDATE conversations SET identifiers=? WHERE id=?",
+                                   (_dump(protected), row["id"]))
+                counts["conversations"] += 1
+        if any(counts.values()):
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self._conn.execute("VACUUM")
+        return counts
+
+    def rotate_vault_keys(self, previous_kek):
+        """Rewrap every data key under the KEK this process now holds. Returns the count.
+
+        Only the wrapping changes: the values stay sealed under their own data keys, so
+        a rotation never decrypts a customer's details to move them.
+        """
+        import base64
+
+        old = base64.b64decode(previous_kek, validate=True)
+        rotated = 0
+        with self._tx():
+            for row in self._conn.execute(
+                    "SELECT subject_id, wrapped_dek, key_version FROM pii_subjects").fetchall():
+                if row["key_version"] == self._keys.version:
+                    continue
+                self._conn.execute(
+                    "UPDATE pii_subjects SET wrapped_dek=?,key_version=? WHERE subject_id=?",
+                    (self._keys.rewrap(row["wrapped_dek"], row["key_version"], kek=old),
+                     self._keys.version, row["subject_id"]),
+                )
+                rotated += 1
+        return rotated
+
+    # ------------------------------------------------------------- customer erasure
+
+    # ---------------------------------------------------------------- lịch hẹn gọi lại
+
+    def record_callback(self, conversation_id, *, turn_id, callback_at, moved_from=None,
+                        move_reason=None, note="", external_callback_id=None, source="agent",
+                        replaces_external_id=None, additional=False):
+        """Ghi lịch hẹn Agent vừa chốt. Gọi lại với cùng dữ liệu trả về đúng hàng cũ.
+
+        Một hội thoại có **một** lịch đang mở, trừ khi khách nói rõ muốn thêm một cuộc nữa.
+        Bất biến đó nằm ở đây chứ không ở lớp nhận diện ý khách, vì lớp kia có thể đọc sai:
+        khi khách nói "thôi 8 giờ ngày 2/1 gọi chị nha", giờ đó nhập nhằng (08:00 hay 20:00)
+        nên không nhận ra được đây là đổi lịch, và sổ lịch từng có hai cuộc cùng chờ gọi —
+        một cuộc khách đã bỏ. Ở tầng này thì không đoán ý nữa mà nhìn dữ liệu: đã có đúng
+        một lịch đang mở và khách vừa chốt một giờ khác thì đó là lịch cần dời.
+
+        Ba chỉ mục/kiểm tra làm việc chống trùng: cùng (hội thoại, lượt, thời điểm) là một
+        lần retry; cùng (hội thoại, thời điểm) khi hàng cũ còn mở là đặt lại chính giờ đó;
+        và một giờ khác khi đã có lịch mở là một lần dời, không phải một việc mới.
+        """
+        with self._tx():
+            existing = self._conn.execute(
+                "SELECT * FROM callbacks WHERE conversation_id=? AND turn_id=? AND callback_at=?",
+                (conversation_id, turn_id, callback_at),
+            ).fetchone()
+            if existing is not None:
+                return self._callback(existing)
+            open_rows = self._conn.execute(
+                "SELECT * FROM callbacks WHERE conversation_id=? "
+                f"AND status IN {self.CALLBACK_OPEN} ORDER BY cursor",
+                (conversation_id,)).fetchall()
+            open_same_moment = next(
+                (row for row in open_rows if row["callback_at"] == callback_at), None)
+            if open_same_moment is not None:
+                return self._callback(open_same_moment)
+            if replaces_external_id:
+                if len(open_rows) != 1 or open_rows[0]["external_callback_id"] != replaces_external_id:
+                    raise ChatError("callback_change_unidentified")
+                return self._move_callback(self._callback(open_rows[0]), callback_at,
+                                           turn_id=turn_id, move_reason=move_reason,
+                                           external_callback_id=external_callback_id)
+            if open_rows and not additional:
+                # Khách chốt một giờ khác mà hệ thống chưa nhận ra là đổi lịch. Với đúng một
+                # lịch đang mở thì không có gì phải đoán. Với nhiều lịch thì có đoán cũng
+                # sai: dừng lại để người làm rõ, thay vì cập nhật nhầm cuộc hẹn.
+                if len(open_rows) != 1:
+                    raise ChatError("callback_change_unidentified")
+                return self._move_callback(self._callback(open_rows[0]), callback_at,
+                                           turn_id=turn_id, move_reason=move_reason,
+                                           external_callback_id=external_callback_id)
+            if self._conn.execute("SELECT 1 FROM conversations WHERE id=?",
+                                  (conversation_id,)).fetchone() is None:
+                raise ChatError("conversation_not_found")
+            protected, _ = self.protect(conversation_id, note or "")
+            cursor = self._conn.execute("INSERT INTO callback_cursors DEFAULT VALUES").lastrowid
+            callback_id, now = str(uuid4()), _now()
+            self._conn.execute(
+                "INSERT INTO callbacks(id,conversation_id,turn_id,external_callback_id,callback_at,"
+                "moved_from,move_reason,note,status,attempts,outcome,assigned_staff_id,source,"
+                "created_at,updated_at,cursor) VALUES(?,?,?,?,?,?,?,?,'scheduled',0,NULL,NULL,?,?,?,?)",
+                (callback_id, conversation_id, turn_id, external_callback_id, callback_at,
+                 moved_from, move_reason, protected, source, now, now, cursor),
+            )
+            row = self._conn.execute("SELECT * FROM callbacks WHERE id=?", (callback_id,)).fetchone()
+            callback = self._callback(row)
+            # Cùng kênh sự kiện với message.created: giao diện đang mở sẽ tự tải lại.
+            self._event_add(conversation_id, "callback.scheduled", {
+                "callback": {key: callback[key] for key in
+                             ("id", "conversation_id", "callback_at", "moved_from", "status")}})
+            return callback
+
+    def _move_callback(self, old, callback_at, *, turn_id, move_reason, external_callback_id):
+        """Dời đúng hàng đang mở sang giờ mới: giữ nguyên id, ghi lại giờ khách đã hẹn.
+
+        Dùng lại ``resolve_callback(outcome="rescheduled")`` nên luật giờ gọi, sự kiện
+        ``callback.updated`` và dấu thời gian đều đi qua đúng một đường như khi nhân viên
+        dời lịch trên giao diện.
+        """
+        from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+
+        actual, _, reasons = shift_into_hours(callback_at)
+        self.resolve_callback(old["id"], outcome="rescheduled", callback_at=actual,
+                              move_reason=move_reason or "; ".join(reasons) or "Khách đổi lịch")
+        # Lượt và mã của nhà cung cấp là của lần đổi này; id nội bộ không đổi để mọi
+        # tham chiếu đang có vẫn trỏ đúng cuộc hẹn.
+        self._conn.execute("UPDATE callbacks SET turn_id=?,external_callback_id=? WHERE id=?",
+                           (turn_id, external_callback_id, old["id"]))
+        return self.get_callback(old["id"])
+
+    def get_callback(self, callback_id):
+        return self._callback(self._conn.execute(
+            "SELECT * FROM callbacks WHERE id=?", (callback_id,)).fetchone())
+
+    def list_callbacks(self, *, status="open", after=0, limit=50):
+        if status not in ("open", "scheduled", "noanswer", "done", "cancelled", "all"):
+            raise ChatError("invalid_callback_status")
+        parameters = []
+        if status == "all":
+            condition = "1=1"
+        elif status == "open":
+            condition = f"status IN {self.CALLBACK_OPEN}"
+        else:
+            condition, parameters = "status=?", [status]
+        parameters.append(after)
+        parameters.append(_limit(limit, 200))
+        rows = self._conn.execute(
+            f"SELECT * FROM callbacks WHERE ({condition}) AND cursor>? "
+            "ORDER BY callback_at, cursor LIMIT ?", parameters).fetchall()
+        return [self._callback(row) for row in rows]
+
+    def resolve_callback(self, callback_id, *, outcome, staff_id=None, callback_at=None,
+                         moved_from=None, move_reason=None, note=None):
+        """Nhân viên đã làm gì với cuộc hẹn này.
+
+        Bốn kết cục, mỗi cái là một UPDATE trên đúng một hàng: đã gọi xong, không nghe máy
+        (đếm thêm một lần gọi, việc vẫn còn), hủy, và dời sang giờ khác (giờ mới đã được
+        luật giờ gọi chuẩn hóa trước khi tới đây).
+        """
+        if outcome not in ("done", "noanswer", "cancelled", "rescheduled"):
+            raise ChatError("invalid_callback_outcome")
+        with self._tx():
+            current = self.get_callback(callback_id)
+            if current["status"] in ("done", "cancelled"):
+                raise ChatError("callback_already_resolved")
+            conversation_id = current["conversation_id"]
+            protected = None
+            if note is not None and str(note).strip():
+                protected, _ = self.protect(conversation_id, str(note))
+            if outcome == "rescheduled":
+                if not callback_at:
+                    raise ChatError("callback_time_required")
+                clash = self._conn.execute(
+                    "SELECT 1 FROM callbacks WHERE conversation_id=? AND callback_at=? AND id<>? "
+                    f"AND status IN {self.CALLBACK_OPEN}",
+                    (conversation_id, callback_at, callback_id)).fetchone()
+                if clash is not None:
+                    raise ChatError("callback_already_scheduled")
+                self._conn.execute(
+                    "UPDATE callbacks SET callback_at=?,moved_from=?,move_reason=?,status='scheduled',"
+                    "assigned_staff_id=COALESCE(?,assigned_staff_id),outcome=COALESCE(?,outcome),"
+                    "updated_at=? WHERE id=?",
+                    (callback_at, moved_from or current["callback_at"], move_reason,
+                     staff_id, protected, _now(), callback_id))
+            elif outcome == "noanswer":
+                self._conn.execute(
+                    "UPDATE callbacks SET status='noanswer',attempts=attempts+1,"
+                    "assigned_staff_id=COALESCE(?,assigned_staff_id),outcome=COALESCE(?,outcome),"
+                    "updated_at=? WHERE id=?",
+                    (staff_id, protected, _now(), callback_id))
+            else:
+                self._conn.execute(
+                    "UPDATE callbacks SET status=?,assigned_staff_id=COALESCE(?,assigned_staff_id),"
+                    "outcome=COALESCE(?,outcome),updated_at=? WHERE id=?",
+                    (outcome, staff_id, protected, _now(), callback_id))
+            callback = self.get_callback(callback_id)
+            self._event_add(conversation_id, "callback.updated", {
+                "callback": {key: callback[key] for key in
+                             ("id", "conversation_id", "callback_at", "status", "attempts")}})
+            return callback
+
+    def erasure_state(self, customer_ref):
+        row = self._conn.execute(
+            "SELECT * FROM pii_erasures WHERE customer_ref=?", (customer_ref,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def _erased(self, customer_ref):
+        return customer_ref is not None and self._conn.execute(
+            "SELECT 1 FROM pii_erasures WHERE customer_ref=?", (customer_ref,)).fetchone() is not None
+
+    def erase_customer(self, customer_ref, reason, *, verified_by):
+        """Delete one customer's conversations and their vault, and record that it happened.
+
+        The tombstone is written first and kept afterwards: it is what makes the deletion
+        stick if a backup is restored over these files, because the write path refuses a
+        conversation whose customer has been erased.
+        """
+        started = _now()
+        with self._tx():
+            conversations = [row["id"] for row in self._conn.execute(
+                "SELECT id FROM conversations WHERE customer_ref=?", (customer_ref,)).fetchall()]
+            self._conn.execute(
+                "INSERT INTO pii_erasures(customer_ref,reason,state,detail,started_at,completed_at) "
+                "VALUES(?,?,'blocked',?,?,NULL) ON CONFLICT(customer_ref) DO UPDATE SET "
+                "reason=excluded.reason,state='blocked',detail=excluded.detail,started_at=excluded.started_at,"
+                "completed_at=NULL",
+                (customer_ref, reason, _dump({"verified_by": verified_by,
+                                              "conversations": conversations}), started),
+            )
+            for conversation_id in conversations:
+                self._conn.execute("DELETE FROM events WHERE conversation_id=?", (conversation_id,))
+                self._conn.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
+                self._conn.execute("DELETE FROM handoffs WHERE conversation_id=?", (conversation_id,))
+                # Lịch hẹn gọi lại cũng là dữ liệu của khách này: lý do hẹn do Agent ghi, và
+                # bản thân việc "sẽ gọi lại số này". Khóa ngoại tới conversations cũng buộc
+                # phải xóa trước, nếu không cả lần xóa thất bại.
+                self._conn.execute("DELETE FROM callbacks WHERE conversation_id=?", (conversation_id,))
+                self._conn.execute("DELETE FROM pii_tokens WHERE subject_id=?", (conversation_id,))
+                self._conn.execute("DELETE FROM pii_subjects WHERE subject_id=?", (conversation_id,))
+                self._conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+            self._conn.execute("DELETE FROM pii_tokens WHERE subject_id IN "
+                               "(SELECT subject_id FROM pii_subjects WHERE customer_ref=?)",
+                               (customer_ref,))
+            self._conn.execute("DELETE FROM pii_subjects WHERE customer_ref=?", (customer_ref,))
+            placeholders = ",".join("?" * len(conversations)) or "NULL"
+            remaining = self._conn.execute(
+                "SELECT (SELECT COUNT(*) FROM conversations WHERE customer_ref=?) + "
+                "(SELECT COUNT(*) FROM pii_subjects WHERE customer_ref=?) + "
+                # Một hàng callbacks còn sót sẽ trỏ tới hội thoại vừa bị xóa, nên đếm theo
+                # chính danh sách hội thoại của khách: xác minh xóa phải thấy nó.
+                f"(SELECT COUNT(*) FROM callbacks WHERE conversation_id IN ({placeholders})) "
+                "AS left_over",
+                (customer_ref, customer_ref, *conversations)).fetchone()["left_over"]
+            detail = {"verified_by": verified_by, "conversations": conversations,
+                      "remaining": remaining}
+            state = "verified_complete" if remaining == 0 else "blocked"
+            self._conn.execute(
+                "UPDATE pii_erasures SET state=?,detail=?,completed_at=? WHERE customer_ref=?",
+                (state, _dump(detail), _now() if state == "verified_complete" else None,
+                 customer_ref),
+            )
+        self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self._conn.execute("VACUUM")
+        return {"customer_ref": customer_ref, "state": state, "reason": reason, **detail}

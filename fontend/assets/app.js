@@ -165,7 +165,7 @@ async function api(path,opts){
 }
 const newClientId=()=>'cm-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
 const CHANNELS=[{id:'chat_fanpage',label:'Facebook'},{id:'zalo_oa',label:'Zalo OA'},{id:'hotline',label:'Hotline'}];
-const chLabel=id=>{const c=CHANNELS.find(x=>x.id===id);return c?c.label:(id||'—')};
+const chLabel=id=>{const c=CHANNELS.find(x=>x.id===id);return c?c.label:id==='web_chat'?'Chat trực tuyến':id==='other'?'Kênh khác':'Kênh chưa xác định'};
 const chIcon=id=>({hotline:'phone',web_chat:'message',chat_fanpage:'users',zalo_oa:'message'}[id]||'message');
 const IDENT_FIELD={hotline:{key:'phone',label:'Số điện thoại (tuỳ chọn)'},
   zalo_oa:{key:'zalo_id',label:'Số điện thoại hoặc Zalo ID (tuỳ chọn)'},chat_fanpage:{key:'fb_id',label:'Facebook ID (tuỳ chọn)'}};
@@ -181,7 +181,14 @@ function identifierPayload(channel,raw){
   return {[key]:value};
 }
 const hhmm=v=>{const d=v?new Date(v):null;return d&&!isNaN(d)?d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''};
-const dayTime=v=>{const d=v?new Date(v):null;return d&&!isNaN(d)?d.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'};
+const dayTime=v=>{if(/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))){const [y,m,d]=v.split('-');const date=new Date(y,m-1,d);return date.getFullYear()===Number(y)&&date.getMonth()===Number(m)-1&&date.getDate()===Number(d)?`${d}/${m}/${y}`:'—'}const d=v?new Date(v):null;if(!d||isNaN(d))return '—';return d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',hour12:false})+' · '+d.toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'})};
+const DISPLAY_LABELS={khach_yeu_cau_gap_nguoi:'Khách yêu cầu gặp nhân viên',customer_asked:'Khách yêu cầu gặp nhân viên',customer_accepted_offer:'Khách đồng ý gặp nhân viên',cau_hoi_y_te:'Khách hỏi về an toàn hoặc y tế',safety_PB06:'Khách hỏi về an toàn hoặc y tế',ngoai_pham_vi_tai_lieu:'Yêu cầu chưa được giải quyết',repeat_unresolved:'Yêu cầu chưa được giải quyết',unsure:'Chưa xác định',no_customer_words:'Chưa có yêu cầu của khách',queued:'Chờ tiếp nhận',unknown:'Chưa xác định',accepted:'Đã tiếp nhận',submitting:'Đang gửi',failed:'Không thành công',closed:'Đã kết thúc',active:'Đang hoạt động',processing:'Đang xử lý',staff_owned:'Nhân viên xử lý',resolved:'Đã xác minh',unresolved:'Chưa xác minh',ambiguous:'Khớp nhiều khách',not_found:'Không tìm thấy',error:'Không thể xác định',pending:'Chờ xử lý',approved:'Đã duyệt',rejected:'Đã từ chối',customer:'Khách hàng',staff:'Nhân viên',agent:'Trợ lý AI',price_objection:'Khách băn khoăn về giá',product_selection:'Lựa chọn sản phẩm',order_confirmation:'Xác nhận đặt hàng',product_consideration:'Cân nhắc sản phẩm',assert:'Khách xác nhận',retract:'Khách đã bỏ',inquire:'Khách đang hỏi'};
+const mappedLabel=value=>Object.prototype.hasOwnProperty.call(DISPLAY_LABELS,String(value||''))?DISPLAY_LABELS[String(value)]:null;
+Object.assign(DISPLAY_LABELS,{approve:'Đã duyệt',reject:'Đã từ chối',delivering:'Đang giao',delivered:'Đã giao',cancelled:'Đã hủy',confirmed:'Đã xác nhận'});
+const displayLabel=(value,fallback='Chưa xác định')=>mappedLabel(value)||fallback;
+const safeText=value=>String(value??'').replace(/\[\[[A-Z][A-Z0-9_]*\]\]/g,'[thông tin đã ẩn]');
+function displayText(value,fallback='Chưa có thông tin'){const s=String(value??'').trim();if(!s)return fallback;if(mappedLabel(s))return mappedLabel(s);if(/^SKU-[A-Z0-9-]+$/i.test(s))return 'Sản phẩm chưa có tên hiển thị';if(/^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$/.test(s)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(s))return fallback;return safeText(s)}
+function displayReason(value){const s=String(value||'').trim();return mappedLabel(s)||(/^[A-Za-z0-9_]+$/.test(s)?'Chưa xác định':displayText(s,'Chưa xác định'))}
 const vnum=n=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:0}).format(n);
 const vvnd=n=>Number.isFinite(n)?vnum(n)+' ₫':'—';
 /* Brief của agent có cả chuỗi, danh sách và object; hiển thị đúng kiểu, không JSON thô. */
@@ -194,7 +201,7 @@ function briefValue(key,value){
   if(value&&typeof value==='object')return Object.entries(value).map(([k,v])=>esc(k)+': '+esc(typeof v==='object'?JSON.stringify(v):v)).join('<br>');
   return esc(value);
 }
-const convTitle=c=>!c?'Cuộc hội thoại':(c.customer_ref?'Khách '+c.customer_ref:'Khách mới · '+String(c.id||'').slice(0,8));
+const convTitle=c=>!c?'Cuộc hội thoại':(c.identity_status==='resolved'?'Khách đã xác minh':'Khách chưa xác định');
 /* trạng thái hội thoại = status + owner_type, đúng như backend trả về */
 function convBadge(c){
   if(!c)return '';
@@ -257,20 +264,24 @@ function stopStream(){
   if(refresh){refresh.cancel();refresh=null}
   draftClear();
 }
-function startStream(id,onChange,messages){
+function startStream(id,onChange,messages,viewer){
   stopStream();
   if(demoMode)return;
   const base=apiBaseUrl();
   const gen=streamGen;
   refresh=coalesce(onChange,80);
-  if(window.EventSource&&/^https?:\/\//i.test(base)){connectStream(id,base,messages,gen,0);return}
+  if(window.EventSource&&/^https?:\/\//i.test(base)){connectStream(id,base,messages,gen,0,viewer);return}
   poll=setInterval(refresh,4000);
 }
-function connectStream(id,base,messages,gen,attempt){
+function connectStream(id,base,messages,gen,attempt,viewer){
   if(gen!==streamGen)return;
   try{
     /* Lần đầu mở từ đầu (để thấy lượt đang trả lời dở); nối lại thì từ sự kiện đã nhận, không phát lại lịch sử. */
-    const es=new EventSource(base+'/conversations/'+encodeURIComponent(id)+'/events'+(streamCursor?'?after_id='+streamCursor:''));
+    const query=new URLSearchParams();
+    if(streamCursor)query.set('after_id',streamCursor);
+    if(viewer==='customer')query.set('viewer','customer');
+    const suffix=query.toString();
+    const es=new EventSource(base+'/conversations/'+encodeURIComponent(id)+'/events'+(suffix?'?'+suffix:''));
     stream=es;
     const parse=e=>{try{return JSON.parse(e&&e.data||'null')}catch{return null}};
     const seen=e=>{const n=parseInt(e&&e.lastEventId,10);if(n>streamCursor)streamCursor=n};
@@ -301,18 +312,21 @@ function connectStream(id,base,messages,gen,attempt){
         if(stream===es)stream=null;
         const wait=STREAM_BACKOFF[Math.min(attempt,STREAM_BACKOFF.length-1)];
         if(reconnectTimer)clearTimeout(reconnectTimer);
-        reconnectTimer=setTimeout(()=>{reconnectTimer=null;connectStream(id,base,messages,gen,attempt+1)},wait);
+        reconnectTimer=setTimeout(()=>{reconnectTimer=null;connectStream(id,base,messages,gen,attempt+1,viewer)},wait);
       }
     };
     return;
   }catch{}
   if(!poll&&refresh)poll=setInterval(refresh,4000);
 }
-async function fetchMessages(id,after){
+async function fetchMessages(id,after,viewer){
   /* Lặp theo cursor như apps/contact_center/state.py: lỗi giữa chừng vẫn giữ phần đã tải. */
+  /* viewer='customer' là trang chat của chính khách: tin do khách gửi hiện đúng như họ đã gõ.
+     Màn Telesales không truyền tham số này, nên vẫn chỉ thấy 4 số cuối. */
   let cursor=Math.max(0,after||0),rows=[],guard=0;
+  const as=viewer==='customer'?'&viewer=customer':'';
   for(;;){
-    const res=await api('/conversations/'+encodeURIComponent(id)+'/messages?after_sequence='+cursor+'&limit=100');
+    const res=await api('/conversations/'+encodeURIComponent(id)+'/messages?after_sequence='+cursor+'&limit=100'+as);
     if(!res.ok)return {ok:rows.length>0,rows,message:res.message};
     const page=(res.data&&res.data.messages)||[];
     if(!page.length)return {ok:true,rows};
@@ -402,7 +416,7 @@ function uploadRecording(form,onProgress,onUploadComplete){
       let data=null;try{data=JSON.parse(xhr.responseText||'null')}catch{}
       if(xhr.status>=200&&xhr.status<300){source.lastChecked=new Date().toLocaleTimeString('vi-VN');return resolve({ok:true,status:xhr.status,data})}
       const code=(data&&data.error&&data.error.code)||'';
-      resolve({ok:false,status:xhr.status,code,data,message:ERROR_TEXT[code]||data?.error?.message||errText(code,xhr.status)});
+      resolve({ok:false,status:xhr.status,code,data,message:errText(code,xhr.status)});
     });
     xhr.addEventListener('error',()=>resolve({ok:false,status:0,code:'network_error',message:ERROR_TEXT.network_error}));
     xhr.addEventListener('timeout',()=>resolve({ok:false,status:0,code:'audio_timeout',message:'Hết thời gian chờ máy chủ.'}));
@@ -455,23 +469,28 @@ async function cxLoadRoute(){
   if(!id){cx.data=null;cx.convId=null;cx.messages=[];render();return}
   if(saved.pending&&saved.convId===id)cx.pending=saved.pending;
   cx.convId=id;cx.loading=true;cx.error=null;render();
-  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,0)]);
+  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,0,'customer')]);
   cx.loading=false;
   if(!c.ok){
     cx.data=null;
-    cx.error=c.status===404?'Không tìm thấy cuộc trò chuyện này. Bạn có thể bắt đầu cuộc mới.':c.message;
-    if(c.status===404){cx.convId=null;cxSave()}
+    if(c.status===404){
+      // Phiên cũ không còn trong kho: bỏ cả URL lẫn trạng thái chờ để không mở lại nó.
+      stopStream();cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxSave();
+      route='/chat';cxRouteKey=route;
+      if(isLocal())location.replace('#/chat');
+      else history.replaceState({},'',route+(demoMode?'?demo=1':''));
+    }else cx.error=c.message;
     render();return;
   }
   cx.data=(c.data&&c.data.conversation)||c.data;
   cx.messages=m.rows||[];
   render();
-  startStream(id,()=>cxRefresh(id),()=>cx.messages);
+  startStream(id,()=>cxRefresh(id),()=>cx.messages,'customer');
 }
 async function cxRefresh(id){
   if(cx.convId!==id)return;
   const after=cx.messages.filter(m=>!m.pending).reduce((mx,m)=>Math.max(mx,m.sequence||0),0);
-  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,after)]);
+  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,after,'customer')]);
   if(c.ok)cx.data=(c.data&&c.data.conversation)||c.data;
   if(m.rows.length)cx.messages=mergeMessages(cx.messages.filter(x=>!x.pending),m.rows);
   const last=cx.messages[cx.messages.length-1];
@@ -487,6 +506,31 @@ async function cxSend(){
   cxSave();customerScrollToEnd=true;render();
   const res=await api('/conversations/'+encodeURIComponent(cx.data.id)+'/messages',{method:'POST',body:{client_message_id:cid,content:val}});
   await cxReceipt(res);
+}
+/* Ô soạn tin của khách là textarea nhiều dòng: cao theo nội dung, chạm max-height trong CSS
+   thì cuộn bên trong thay vì đẩy khung tin nhắn. Đặt 'auto' trước để tin ngắn lại thu nhỏ. */
+function autosize(box){
+  if(!box||box.tagName!=='TEXTAREA'||!box.style)return;
+  box.style.height='auto';
+  const need=Number(box.scrollHeight);
+  if(Number.isFinite(need)&&need>0)box.style.height=need+'px';
+}
+/* render() dựng lại toàn bộ DOM; khách đang gõ dở một tin nhiều dòng mà SSE trả về một sự kiện
+   thì con trỏ không được nhảy về đầu, nên chụp lại vị trí con trỏ rồi khôi phục. */
+function composerSnapshot(){
+  const box=$('#cx-input');
+  if(!box)return null;
+  return {focused:typeof document!=='undefined'&&document.activeElement===box,
+    start:box.selectionStart,end:box.selectionEnd,scroll:box.scrollTop||0};
+}
+function composerRestore(snap){
+  const box=$('#cx-input');
+  if(!box)return;
+  autosize(box);
+  if(!snap||!snap.focused)return;
+  box.focus&&box.focus();
+  if(box.setSelectionRange&&Number.isFinite(snap.start))box.setSelectionRange(snap.start,snap.end);
+  box.scrollTop=snap.scroll;
 }
 async function cxRetry(){
   if(!cx.pending||!cx.data)return;
@@ -550,7 +594,7 @@ function topbar(){let act=getActive();return `<header class="topbar v11-topbar">
 function shell(content,wide=false){return `<div class="app">${sidebar()}<div class="main">${topbar()}${demoMode?'<div class="demo-banner">DỮ LIỆU MẪU · Thao tác mô phỏng trong trình duyệt, không kết nối Agent hoặc ghi dữ liệu thật.</div>':''}<main id="main-content" class="body">${content}</main></div></div>`}
 function empty(i,title,desc){return `<div class="empty"><div class="empty-icon">${ic(i,24)}</div><strong>${esc(title)}</strong><p>${esc(desc)}</p></div>`}
 function inlineNotice(text,variant=''){return `<div class="notice ${variant}">${ic(variant==='warning'?'alert':'shield') }<span>${text}</span></div>`}
-function statusBadge(s){const map={queued:['Chờ tiếp nhận','amber'],staff_owned:['Nhân viên xử lý','green'],closed:['Đã kết thúc','grey'],processing:['Đang xử lý',''],active:['Đang hoạt động','green']};let x=map[s]||[s||'Chưa rõ','grey'];return `<span class="tag ${x[1]}">${esc(x[0])}</span>`}
+function statusBadge(s){const tone={queued:'amber',unknown:'amber',accepted:'green',staff_owned:'green',closed:'grey',processing:'',active:'green'};const color=Object.prototype.hasOwnProperty.call(tone,s)?tone[s]:'grey';return `<span class="tag ${color}">${esc(displayLabel(s,'Chưa rõ trạng thái'))}</span>`}
 function renderWorkspace(){
   const c=conv.data;
   const mine=c&&c.owner_type==='staff'&&c.assigned_staff_id===settings.staffId;
@@ -591,9 +635,9 @@ function conversationCard(){
     :!mine?('Phiên do '+c.assigned_staff_id+' phụ trách'):'Chỉ gửi được khi máy chủ xác nhận quyền sở hữu phiên';
   return `    <div class="ws-head conv-head">
       <div class="conv-head-main"><div class="ws-title conv-title" title="${c?esc(convTitle(c)):''}">${c?esc(convTitle(c)):'Hội thoại'}</div>
-        <div class="conv-meta">${c?`<span class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</span><span>${esc(String(c.id).slice(0,8))}</span><span>${esc(dayTime(c.updated_at||c.created_at))}</span>`:'Chưa chọn phiên'}</div></div>
+        <div class="conv-meta">${c?`<span class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</span><span>${esc(dayTime(c.updated_at||c.created_at))}</span>`:'Chưa chọn phiên'}</div></div>
       <div class="hstack conv-actions">${c?convBadge(c):''}
-        ${c&&['queued','unknown'].includes(c.handoff_status)&&c.handoff_id?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(c.handoff_id)}" data-cid="${esc(c.id)}">${ic('check',14)} Nhận phiên</button>`:''}
+        ${c&&['queued','unknown'].includes(c.handoff_status)&&c.handoff_id?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(c.handoff_id)}" data-cid="${esc(c.id)}">${ic('check',14)} Tiếp nhận</button>`:''}
         ${c&&c.status==='active'?`<button class="btn btn-sm" data-app-action="close-conv" ${conv.closeConfirm?'':'disabled'} title="Tích xác nhận bên cột ngữ cảnh trước">${ic('check',14)} Kết thúc</button>`:''}
         <button class="iconbtn" title="Làm mới" data-action="refresh">${ic('reset')}</button></div></div>
       <div class="ws-body" id="conversation-body">${conversationBody()}</div>
@@ -642,18 +686,20 @@ const initials=v=>{const w=String(v||'').trim().split(/\s+/).filter(Boolean);if(
   return ((w[0][0]||'')+(w.length>1?(w[w.length-1][0]||''):(w[0][1]||''))).toUpperCase()};
 function convRow(c,nested){
   const id=c.id,msg=(c.last_message&&c.last_message.content)||'',t=c.last_message?c.last_message.created_at:(c.updated_at||c.created_at);
+  const customerRef=verifiedCustomerKey(c);
   const selected=activeConversation===id?'is-selected':'';
   const unread=conversationUnread(c)?'is-unread':'';
   const flag=c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':'';
   if(nested)return `<button class="convo-session ${selected} ${unread}" data-conversation="${esc(id)}" type="button">
     <span class="convo-session-channel" title="${esc(chLabel(c.channel))}">${ic(chIcon(c.channel),15)}</span>
     <span class="v11-convo-main"><span class="convo-line"><strong>${esc(chLabel(c.channel))}</strong><span class="v11-convo-time">${esc(hhmm(t))}</span></span>
-    <small class="convo-preview">${esc(msg||'Chưa có tin nhắn')}</small>
+    <small class="convo-preview">${esc(msg?safeText(msg):'Chưa có tin nhắn')}</small>
     <span class="convo-chips">${convBadge(c)}${flag}</span></span></button>`;
   return `<button class="list-row v11-convo-row ${selected} ${unread}" data-conversation="${esc(id)}" type="button">
-    <span class="v11-convo-avatar">${esc(initials(c.customer_ref))}</span>
-    <span class="v11-convo-main"><span class="convo-line"><strong>${esc(convTitle(c))}</strong><span class="v11-convo-time">${esc(hhmm(t))}</span></span>
-    <small class="convo-preview">${esc(msg||'Chưa có tin nhắn')}</small>
+    <span class="v11-convo-avatar">KH</span>
+    <span class="v11-convo-main"><span class="convo-line"><strong>${esc(customerRef||convTitle(c))}</strong><span class="v11-convo-time">${esc(hhmm(t))}</span></span>
+    ${customerRef?`<small class="convo-verified-label">${esc(convTitle(c))}</small>`:''}
+    <small class="convo-preview">${esc(msg?safeText(msg):'Chưa có tin nhắn')}</small>
     <span class="convo-chips"><i class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>${convBadge(c)}${flag}</span></span></button>`;
 }
 function conversationList(){
@@ -669,9 +715,9 @@ function conversationList(){
    const latest=g.rows.reduce((a,b)=>((b.updated_at||'')>(a.updated_at||'')?b:a));
    return `<section class="inbox-group ${open?'is-open':''}">
      <button class="inbox-group-head" data-inbox-group="${esc(g.key)}" type="button" aria-expanded="${open}">
-       <span class="v11-convo-avatar">${esc(initials(g.ref))}</span>
-       <span class="v11-convo-main"><strong>Khách ${esc(g.ref)}</strong>
-         <small><span class="inbox-group-verified">${ic('check',11)} danh tính đã xác minh</span></small></span>
+        <span class="v11-convo-avatar">KH</span>
+        <span class="v11-convo-main"><strong>${esc(g.ref)}</strong>
+         <small><span class="inbox-group-verified">${ic('check',11)} Khách đã xác minh</span></small></span>
        <span class="inbox-group-meta"><span class="tag">${g.rows.length} phiên</span>
          <span class="inbox-group-chevron">${ic('chevron-down',14)}</span></span></button>
      <div class="inbox-group-sessions" ${open?'':'hidden'}>${g.rows.map(r=>convRow(r,true)).join('')}</div>
@@ -702,14 +748,18 @@ function factSource(src){
 }
 function ctxSection(label,body,cls=''){return `<section class="ctx-section ${cls}"><h3 class="ctx-label">${esc(label)}</h3>${body}</section>`}
 function ctxItems(v){
-  const flat=y=>typeof y==='object'&&y?JSON.stringify(y):String(y);
-  if(Array.isArray(v))return v.map(x=>typeof x==='object'&&x?Object.entries(x).map(([k,y])=>k+': '+flat(y)).join(' · '):String(x));
-  if(v&&typeof v==='object')return Object.entries(v).map(([k,y])=>k+': '+flat(y));
-  return [String(v)];
+  if(Array.isArray(v))return v.flatMap(ctxItems);
+  if(v&&typeof v==='object'){
+    if(typeof v.label==='string')return [displayText(v.label)];
+    if(typeof v.value==='string')return [displayText(v.value)];
+    const rows=Object.entries(v).filter(([key])=>factLabel(key)!=='Thông tin khác').map(([key,value])=>factLabel(key)+': '+factValue(key,value));
+    return rows.length?rows:['Thông tin chưa xác định'];
+  }
+  return [displayText(v)];
 }
 function ctxBody(key,v,asList){
   if(key==='price_quoted_vnd'&&Number.isFinite(Number(v)))return `<div class="ctx-price">${esc(vvnd(Number(v)))}</div>`;
-  const items=ctxItems(v);
+  const items=['escalation_reason','reason','intent'].includes(key)?[displayReason(v)]:ctxItems(v);
   return asList||items.length>1?`<ul class="ctx-list ${asList?'is-open':''}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="ctx-text">${esc(items[0])}</p>`;
 }
 const briefPick=(b,...keys)=>{for(const k of keys)if(!briefEmpty(b[k]))return [k,b[k]];return null};
@@ -721,38 +771,36 @@ function briefSections(b,h){
   const used=new Set(['next_action','next_step','escalation_reason','reason','escalation_reason_detail','intent','conversation_summary','summary',
     'open_questions','pending_question','attempted','product_advised','price_quoted_vnd','facts_confirmed','customer_name','identity_status',
     'customer_phone','call_date','channel','generated_at','history_refs']);
-  const rest=Object.keys(b).filter(k=>!used.has(k)&&!briefEmpty(b[k]));
-  const codeLike=v=>typeof v==='string'&&/^[a-z0-9_]+$/.test(v);
-  const meta=[b.channel?['Kênh',chLabel(b.channel)]:null,b.customer_phone?['Số điện thoại',b.customer_phone]:null,b.call_date?['Ngày liên hệ',b.call_date]:null,
-    !briefEmpty(b.identity_status)?['Tình trạng định danh',b.identity_status]:null,h&&h.external_ticket_id?['Mã phiếu',h.external_ticket_id]:null].filter(Boolean);
+  const meta=[b.channel?['Kênh',chLabel(b.channel)]:null,b.customer_phone?['Số điện thoại',displayText(b.customer_phone)]:null,b.call_date?['Ngày liên hệ',dayTime(b.call_date)]:null,
+    !briefEmpty(b.identity_status)?['Tình trạng định danh',displayLabel(b.identity_status)]:null].filter(Boolean);
   const advised=[product&&['Sản phẩm đã tư vấn',ctxBody(product[0],product[1])],price&&['Giá đã báo',ctxBody(price[0],price[1])]].filter(Boolean);
   const any=next||reason||summary||open||tried||product||price||facts||intent;
+  const reasonLabel=reason?displayReason(reason[1]):'';
+  const extraReasons=detail?String(detail[1]).split(',').map(displayReason).filter(x=>x!=='Chưa xác định'&&x!==reasonLabel):[];
   return `${next?`<section class="ctx-callout"><h3 class="ctx-label">Bước tiếp theo</h3>${ctxBody(next[0],next[1])}</section>`:''}
-    ${reason?ctxSection('Lý do bàn giao',(codeLike(reason[1])?`<code class="ctx-code">${esc(reason[1])}</code>`:ctxBody(reason[0],reason[1]))
-      +(detail?`<p class="ctx-text is-soft">${esc(String(detail[1]))}</p>`:'')):''}
+    ${reason?ctxSection('Lý do bàn giao',ctxBody(reason[0],reason[1])+(extraReasons.length?`<p class="ctx-text is-soft">${esc([...new Set(extraReasons)].join(' · '))}</p>`:'')):''}
     ${intent?ctxSection('Ý định chính',ctxBody(intent[0],intent[1])):''}
     ${summary?ctxSection('Tóm tắt hội thoại',ctxBody(summary[0],summary[1])):''}
-    ${open?ctxSection('Câu hỏi còn treo',ctxBody(open[0],open[1],true),'is-open'):''}
+    ${open?ctxSection('Yêu cầu chưa giải quyết',ctxBody(open[0],open[1],true),'is-open'):''}
     ${tried?ctxSection('Đã thử những gì',ctxBody(tried[0],tried[1])):''}
     ${advised.length?`<section class="ctx-section ctx-advised">${advised.map(([l,html])=>`<div><h3 class="ctx-label">${esc(l)}</h3>${html}</div>`).join('')}</section>`:''}
     ${facts?ctxSection('Thông tin đã xác nhận',ctxBody(facts[0],facts[1])):''}
     ${any?'':inlineNotice('Brief rỗng — không tự dựng lại nội dung bàn giao.','warning')}
-    ${meta.length?`<dl class="ctx-meta">${meta.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>`:''}
-    ${rest.length?`<details class="ctx-more"><summary>Chi tiết khác</summary>${rest.map(k=>`<div class="ctx-more-row"><span>${esc(k)}</span><b>${esc(typeof b[k]==='object'?JSON.stringify(b[k]):b[k])}</b></div>`).join('')}</details>`:''}`;
+    ${meta.length?`<dl class="ctx-meta">${meta.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>`:''}`;
 }
 function ctxHandoff(ctx,c){
   const h=ctx.handoff;
   if(!h)return `<div class="panel-body">${inlineNotice('Chưa có yêu cầu bàn giao nào được công bố. Trợ lý AI vẫn đang phụ trách; không suy diễn nội dung bàn giao từ trace.','warning')}</div>`;
   const b=h.brief_snapshot||{};
   const canAccept=c&&c.status==='active'&&['queued','unknown'].includes(h.status);
-  const statusTag=`<span class="tag ${h.status==='queued'?'amber':h.status==='accepted'?'green':'grey'}">${esc(h.status)}</span>`;
+  const statusTag=statusBadge(h.status);
   return `<div class="panel-body ctx-stack">
-    ${ctxHero(b.customer_name||convTitle(c),esc(chLabel((c&&c.channel)||b.channel))+(b.customer_phone?' · '+esc(b.customer_phone):''),statusTag)}
-    <div class="ctx-eyebrow">Handoff Brief</div>
+    ${ctxHero(displayText(b.customer_name,convTitle(c)),esc(chLabel((c&&c.channel)||b.channel))+(b.customer_phone?' · '+esc(displayText(b.customer_phone)):''),statusTag)}
+    <div class="ctx-eyebrow">Thông tin bàn giao</div>
     ${h.status==='unknown'?inlineNotice('Kết quả tạo phiếu bên ngoài chưa chắc chắn. Nhận phiên chỉ chuyển quyền hỗ trợ trong hệ thống này.','warning'):''}
     ${briefSections(b,h)}
-    ${canAccept?`<button class="btn btn-primary ctx-accept" data-app-action="accept" data-handoff="${esc(h.id)}" data-cid="${esc(c.id)}">${ic('check',15)} Nhận phiên</button>`
-      :h.assigned_staff_id?inlineNotice('Đã tiếp nhận bởi '+h.assigned_staff_id+'.'):''}</div>`;
+    ${canAccept?`<button class="btn btn-primary ctx-accept" data-app-action="accept" data-handoff="${esc(h.id)}" data-cid="${esc(c.id)}">${ic('check',15)} Tiếp nhận</button>`
+      :h.assigned_staff_id?inlineNotice('Đã có nhân viên tiếp nhận.'):''}</div>`;
 }
 function ctxProfile(ctx){
   const id=ctx.identity||{},mem=ctx.memory||{};
@@ -761,13 +809,13 @@ function ctxProfile(ctx){
     error:'Không đọc được hồ sơ. Đây KHÔNG có nghĩa khách chưa có lịch sử — hãy thử lại.'}[mem.status];
   const who=id.customer_ref||(mem.data&&mem.data.profile&&mem.data.profile.customer_ref)||'';
   const verified=id.status==='resolved'||!!who;
-  const hero=ctxHero(who?'Khách '+who:'Khách chưa xác định','',
+  const hero=ctxHero(who?'Khách đã xác minh':'Khách chưa xác định','',
     `<span class="tag ${verified?'green':'grey'}">${verified?'Đã xác minh':'Chưa xác minh'}</span>`);
   if(msg||!mem.data)return `<div class="panel-body ctx-stack">${hero}${inlineNotice(msg||'Khách chưa có hồ sơ được ghi nhớ.','warning')}</div>`;
   const p=mem.data.profile||{},facts=p.data||{},keys=Object.keys(facts);
   const groups=[['usable','Dùng được','green'],['stale','Cần xác nhận lại','amber'],['disputed','Khách đã phủ nhận','grey']];
   const factCard=(k,f)=>`<div class="ctx-fact ${f.status==='disputed'?'is-disputed':''}"><span class="ctx-fact-label">${esc(factLabel(k))}</span>
-    <b class="ctx-fact-value">${esc(factValue(k,f.value))}</b>${f.source?`<small class="ctx-fact-source" title="${esc(f.source)}">${esc(factSource(f.source))}</small>`:''}</div>`;
+    <b class="ctx-fact-value">${esc(factValue(k,f.value,f.product_name))}</b></div>`;
   const sections=groups.map(([st,label,tone])=>{
     const rows=keys.filter(k=>((facts[k]||{}).status||'usable')===st);
     return rows.length?`<section class="ctx-section"><h3 class="ctx-label">${esc(label)} <span class="tag ${tone}">${rows.length}</span></h3>
@@ -778,18 +826,29 @@ function ctxProfile(ctx){
     ${keys.length?sections:inlineNotice('Khách chưa có thông tin nào được ghi nhớ.')}
     ${(p.must_not_ask||[]).length?`<p class="ctx-footnote"><b>Không hỏi lại:</b> ${esc(p.must_not_ask.map(factLabel).join(', '))}</p>`:''}</div>`;
 }
+function groupQuoteHistory(quotes){
+  const groups=new Map();
+  (quotes||[]).forEach((quote,index)=>{
+    const identity=quote.variant_sku||quote.sku||(quote.product_name?`name:${quote.product_name}`:`unknown:${index}`);
+    const key=JSON.stringify([identity,quote.price_quoted_vnd,quote.quoted_on]);
+    const current=groups.get(key);
+    if(current)current.count+=1;
+    else groups.set(key,{...quote,count:1});
+  });
+  return [...groups.values()];
+}
 function ctxHistory(ctx){
   const id=ctx.identity||{},mem=ctx.memory||{};
   if(id.status==='ambiguous')return `<div class="panel-body">${inlineNotice('Không hiển thị lịch sử khi chưa xác định chính xác khách.','warning')}</div>`;
   if(!mem.data)return `<div class="panel-body">${inlineNotice('Chưa có lịch sử cho khách này.')}</div>`;
   const ep=(mem.data.episodic&&mem.data.episodic.items)||[],com=mem.data.commerce||{};
-  const quotes=com.quotes_history||[],orders=com.orders||[];
+  const quotes=groupQuoteHistory(com.quotes_history||[]),orders=com.orders||[];
   return `<div class="panel-body ctx-stack">
-    ${ctxSection('Các lần liên hệ',ep.length?`<ol class="ctx-timeline">${ep.map(e=>`<li><div class="ctx-time-head"><b>${esc(e.date||'')}</b><span class="convo-channel">${ic(chIcon(e.channel),12)}${esc(chLabel(e.channel))}</span></div>
-      <p class="ctx-text">${esc(e.summary||'Chưa có tóm tắt hoàn thành.')}</p></li>`).join('')}</ol>`:inlineNotice('Chưa có tóm tắt lần liên hệ nào.'))}
+    ${ctxSection('Các lần liên hệ',ep.length?`<ol class="ctx-timeline">${ep.map(e=>`<li><div class="ctx-time-head"><b>${esc(dayTime(e.date))}</b><span class="convo-channel">${ic(chIcon(e.channel),12)}${esc(chLabel(e.channel))}</span></div>
+      <p class="ctx-text">${esc(safeText(e.summary||'Chưa có tóm tắt hoàn thành.'))}</p></li>`).join('')}</ol>`:inlineNotice('Chưa có tóm tắt lần liên hệ nào.'))}
     ${quotes.length?`<section class="ctx-section"><h3 class="ctx-label">Giá đã báo <span class="tag amber">không phải giá hiện hành</span></h3>
-      <div class="ctx-table">${quotes.map(q=>`<div class="ctx-row"><span><b>${esc(q.variant_sku||q.sku)}</b><small>${esc(q.quoted_on||'')}</small></span><b class="ctx-num">${esc(vvnd(Number(q.price_quoted_vnd)))}</b></div>`).join('')}</div></section>`:''}
-    ${orders.length?ctxSection('Đơn đã ghi nhận',`<div class="ctx-table">${orders.map(o=>`<div class="ctx-row"><span><b>${esc(o.order_id)}</b></span><span class="tag grey">${esc(o.status||'')}</span></div>`).join('')}</div>`):''}</div>`;
+      <div class="ctx-table">${quotes.map(q=>`<div class="ctx-row"><span><b>${esc(displayText(q.product_name,'Sản phẩm chưa có tên hiển thị'))}</b><small>${esc(dayTime(q.quoted_on))}${q.count>1?' · Đã báo '+q.count+' lần':''}</small></span><b class="ctx-num">${esc(vvnd(Number(q.price_quoted_vnd)))}</b></div>`).join('')}</div></section>`:''}
+    ${orders.length?ctxSection('Đơn đã ghi nhận',`<div class="ctx-table">${orders.map(o=>`<div class="ctx-row"><span><b>Đơn hàng</b></span><span class="tag grey">${esc(displayLabel(o.status,'Chưa rõ trạng thái'))}</span></div>`).join('')}</div>`):''}</div>`;
 }
 function contextBody(){
   if(!activeConversation)return empty(ctxTab==='history'?'clock':ctxTab==='profile'?'user':'folder',
@@ -804,7 +863,7 @@ function contextBody(){
 function renderQueue(){
   const rows=source.handoffs;
   return `<div class="page-head"><div><div class="eyebrow">OPERATIONS</div><h1>Hàng đợi bàn giao</h1>
-    <div class="desc">Các cuộc trợ lý AI chuyển sang nhân viên. Bấm Nhận để tiếp quản; nếu người khác nhận trước, hệ thống báo lỗi 409.</div></div>
+    <div class="desc">Các cuộc trợ lý AI chuyển sang nhân viên để tiếp nhận và hỗ trợ.</div></div>
     <button class="btn" data-action="refresh">${ic('reset')} Tải lại hàng đợi</button></div>
     <div class="ops-tabs scroll-tabs" style="margin-bottom:12px">${[['queued','Đang chờ'],['unknown','Ticket chưa chắc chắn'],['accepted','Đã tiếp nhận'],['all','Tất cả']]
       .map(x=>`<button class="ops-tab ${source.queueStatus===x[0]?'selected':''}" data-app-action="queue-status" data-value="${x[0]}">${x[1]}</button>`).join('')}</div>
@@ -812,27 +871,25 @@ function renderQueue(){
       <span class="tag grey">${source.status==='connected'?rows.length+' bản ghi':'Chưa tải'}</span></div>
       ${source.queueError?inlineNotice(source.queueError,'warning'):''}
       ${rows.length?rows.map(h=>{const b=h.brief_snapshot||{};
-        const name=b.customer_name||(b.conversation_summary?String(b.conversation_summary).slice(0,60):'')||'Khách chưa xác định';
-        const reason=b.escalation_reason||b.reason||b.intent||'Không có lý do trong brief';
+        const name=displayText(b.customer_name,'Khách chưa xác định');
+        const reason=displayReason(b.escalation_reason||b.reason||b.intent);
         const next=briefPick(b,'next_action','next_step');
         const open=source.handoffDetail&&source.handoffDetail.id===h.id;
         return `<article class="queue-card">
           <div class="queue-card-head"><span class="v11-convo-avatar">${esc(initials(name))}</span>
             <div class="queue-card-main"><strong>${esc(name)}</strong>
-              <p class="queue-reason">${esc(reason)}</p>
-              ${next?`<p class="queue-next"><span>Bước tiếp theo</span>${esc(ctxItems(next[1]).join(' · '))}</p>`:''}
-              <div class="queue-meta"><span>${esc(h.conversation_id||'')}</span><span>${esc(dayTime(h.created_at))}</span></div></div>
+              ${!open?`<p class="queue-reason">${esc(reason)}</p>`:''}
+              ${next&&!open?`<p class="queue-next"><span>Bước tiếp theo</span>${esc(ctxItems(next[1]).join(' · '))}</p>`:''}
+              <div class="queue-meta"><span>${esc(dayTime(h.created_at))}</span></div></div>
             ${statusBadge(h.status)}</div>
           <div class="queue-actions">
             <button class="btn btn-sm" data-app-action="handoff-detail" data-handoff="${esc(h.id)}">${ic('eye',14)} ${open?'Ẩn chi tiết':'Chi tiết'}</button>
-            <button class="btn btn-sm" data-app-action="open-conv" data-cid="${esc(h.conversation_id)}">${ic('inbox',14)} Mở phiên</button>
-            ${['queued','unknown'].includes(h.status)?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(h.id)}" data-cid="${esc(h.conversation_id)}">${ic('check',14)} Nhận</button>`:''}</div>
+            <button class="btn btn-sm" data-app-action="open-conv" data-cid="${esc(h.conversation_id)}">${ic('inbox',14)} Mở hội thoại</button>
+            ${['queued','unknown'].includes(h.status)?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(h.id)}" data-cid="${esc(h.conversation_id)}">${ic('check',14)} Tiếp nhận</button>`:''}</div>
           ${open?`<div class="queue-detail ctx-stack">${briefSections(b,source.handoffDetail)}
-            <dl class="ctx-meta"><div><dt>provider / ticket</dt><dd>${esc(source.handoffDetail.provider||'—')} · ${esc(source.handoffDetail.external_ticket_id||'chưa có')}</dd></div>
-              <div><dt>turn_id · call_id</dt><dd class="mono">${esc(source.handoffDetail.turn_id||'—')} · ${esc(source.handoffDetail.call_id||'—')}</dd></div>
-              <div><dt>Cập nhật</dt><dd>${esc(dayTime(source.handoffDetail.updated_at))}</dd></div></dl></div>`:''}</article>`}).join('')
+            <dl class="ctx-meta"><div><dt>Cập nhật</dt><dd>${esc(dayTime(source.handoffDetail.updated_at))}</dd></div></dl></div>`:''}</article>`}).join('')
         :empty('queue','Chưa có yêu cầu nào',source.status==='connected'?'Máy chủ không trả yêu cầu bàn giao nào đang chờ.':'Kết nối API để nhận danh sách. Không tạo hàng đợi giả.')}</div>
-    ${inlineNotice('Nhận phiên chỉ chuyển quyền hỗ trợ trong hệ thống này. Với phiếu có trạng thái unknown, kết quả bên ngoài vẫn chưa chắc chắn.','warning')}`;
+    ${inlineNotice('Tiếp nhận chuyển quyền hỗ trợ trong hệ thống này. Với yêu cầu chưa xác định, kết quả gửi bên ngoài vẫn chưa chắc chắn.','warning')}`;
 }
 function renderRecordings(){
   const r=audio.result;
@@ -885,7 +942,7 @@ function v11DateValue(v){if(!v)return null;const d=new Date(v);return Number.isF
 function v11ChannelOf(c){return typeof c.channel==='string'?c.channel.trim():''}
 function v11Channels(){let g=new Map();for(let c of source.conversations){let k=v11ChannelOf(c);if(!k)continue;let row=g.get(k)||{name:k,count:0,open:0,last:''};row.count++;if(!['closed','completed'].includes(c.status))row.open++;let d=String(c.updated_at||c.created_at||'');if(d>row.last)row.last=d;g.set(k,row)}return [...g.values()].sort((a,b)=>b.count-a.count)}
 function renderV11Channels(){let rows=source.status==='connected'?v11Channels():[];let search=extra.channelSearch.toLowerCase(),filtered=rows.filter(r=>(r.name+' '+chLabel(r.name)).toLowerCase().includes(search));return `${opsHead('CUSTOMER OPERATIONS','Kênh tương tác','Theo dõi các kênh xuất hiện trong hội thoại đã tải. Đây không phải màn hình cấu hình kênh kết nối.',opsBtn('Làm mới','refresh','reset'))}
-<section class="v11-card"><div class="v11-table-controls"><div class="v11-search-line">${ic('search',17)}<input id="v11-channel-search" value="${esc(extra.channelSearch)}" placeholder="Tìm theo tên kênh..." aria-label="Tìm kiếm kênh"/></div><span class="v11-muted">Chỉ đọc · Không thay đổi cấu hình kênh</span></div><div class="v11-table-wrap"><table class="v11-table"><thead><tr><th>Kênh</th><th>Hội thoại đã tải</th><th>Chưa kết thúc</th><th>Hoạt động gần nhất</th><th>Khả năng quản trị</th></tr></thead><tbody>${filtered.map(r=>`<tr><td><span class="v11-channel-symbol">${ic('message',16)}</span><b>${esc(chLabel(r.name))}</b> <span class="mono tiny muted">${esc(r.name)}</span></td><td>${r.count}</td><td>${r.open}</td><td>${esc(r.last?new Date(r.last).toLocaleDateString('vi-VN'):'—')}</td><td><span class="tag grey">Chưa có API cấu hình</span></td></tr>`).join('')}</tbody></table>${!filtered.length?empty('channels',source.status==='connected'?'Không tìm thấy kênh':'Chưa có dữ liệu kênh',source.status==='connected'?'Điều chỉnh từ khóa hoặc kiểm tra metadata trong hội thoại.':'Kết nối FastAPI để tải danh sách hội thoại.'):''}</div></section>${opsNotice('Nút kết nối Facebook, Zalo hoặc hotline không được dựng giả. Việc thêm/đổi kênh yêu cầu API quản trị kênh và xác thực riêng.')}`}
+<section class="v11-card"><div class="v11-table-controls"><div class="v11-search-line">${ic('search',17)}<input id="v11-channel-search" value="${esc(extra.channelSearch)}" placeholder="Tìm theo tên kênh..." aria-label="Tìm kiếm kênh"/></div><span class="v11-muted">Chỉ đọc · Không thay đổi cấu hình kênh</span></div><div class="v11-table-wrap"><table class="v11-table"><thead><tr><th>Kênh</th><th>Hội thoại đã tải</th><th>Chưa kết thúc</th><th>Hoạt động gần nhất</th><th>Khả năng quản trị</th></tr></thead><tbody>${filtered.map(r=>`<tr><td><span class="v11-channel-symbol">${ic('message',16)}</span><b>${esc(chLabel(r.name))}</b> </td><td>${r.count}</td><td>${r.open}</td><td>${esc(r.last?new Date(r.last).toLocaleDateString('vi-VN'):'—')}</td><td><span class="tag grey">Chưa có API cấu hình</span></td></tr>`).join('')}</tbody></table>${!filtered.length?empty('channels',source.status==='connected'?'Không tìm thấy kênh':'Chưa có dữ liệu kênh',source.status==='connected'?'Điều chỉnh từ khóa hoặc kiểm tra metadata trong hội thoại.':'Kết nối FastAPI để tải danh sách hội thoại.'):''}</div></section>${opsNotice('Nút kết nối Facebook, Zalo hoặc hotline không được dựng giả. Việc thêm/đổi kênh yêu cầu API quản trị kênh và xác thực riêng.')}`}
 function v11Contacts(){
   const map=new Map();
   for(const c of source.conversations){
@@ -908,7 +965,7 @@ function renderV11Contacts(){
     <div class="v11-search-line">${ic('search',17)}<input id="v11-contact-search" value="${esc(extra.contactSearch)}" placeholder="Tìm theo mã khách..." aria-label="Tìm liên hệ"/></div>
     <span class="v11-muted">Chỉ đọc · Hồ sơ chi tiết nằm trong ngữ cảnh từng phiên</span></div>
   <div class="v11-table-wrap"><table class="v11-table"><thead><tr><th>Khách hàng</th><th>Kênh đã dùng</th><th>Phiên đã tải</th><th>Lần gần nhất</th><th>Nhận dạng</th></tr></thead>
-  <tbody>${filtered.map(x=>`<tr><td><div class="v11-contact-cell"><span class="v11-convo-avatar">${esc(initials(x.id))}</span><span class="v11-contact-name"><b>Khách ${esc(x.id)}</b></span></div></td>
+  <tbody>${filtered.map(x=>`<tr><td><div class="v11-contact-cell"><span class="v11-convo-avatar">KH</span><span class="v11-contact-name"><b>Khách hàng</b></span></div></td>
     <td><div class="ctx-chips">${[...x.channels].map(ch=>`<span class="convo-channel">${ic(chIcon(ch),12)}${esc(chLabel(ch))}</span>`).join('')}</div></td><td class="ctx-num">${x.sessions}</td>
     <td>${esc(x.last?dayTime(x.last):'—')}</td>
     <td>${opsTag(x.identity==='resolved'?'Đã xác minh':x.identity==='ambiguous'?'Khớp nhiều khách':'Chưa xác minh','muted')}</td></tr>`).join('')}</tbody></table>
@@ -917,277 +974,280 @@ function renderV11Contacts(){
   ${opsNotice('Hồ sơ, số điện thoại và lịch sử mua hàng chỉ hiển thị trong ngữ cảnh một phiên, sau khi máy chủ kiểm tra identity và quyền truy cập.')}`;
 }
 
-/* ── Lịch hẹn gọi lại ── DỮ LIỆU MẪU, chưa nối backend ──
-   Căn cứ yêu cầu của BTC:
-   · schedule.callback(customer_phone, callback_at, note?) → callback_id, moved_from (tools.schema.json): mỗi hẹn có mã CB, giờ hẹn,
-     ghi chú; hẹn bị dời thì giữ giờ gốc và agent phải báo khách giờ mới.
-   · LN-01/LN-02: Thứ Hai–Thứ Bảy 08:00–21:00, Chủ nhật 09:00–18:00; 26/10/2026 và 01/01/2027 nghỉ → dời sang khung hợp lệ gần nhất.
-   · PB-01: hẹn có ngày và khung giờ cụ thể, nhắc ưu đãi còn hiệu lực, không tạo áp lực giả; sau 3 phiên không chốt chỉ gọi khi khách đã hẹn.
-   · Quy trình COD: đơn trên 2.000.000đ gọi xác nhận trong 4 giờ làm việc, tối đa 2 cuộc cách nhau từ 3 giờ.
-   Dữ liệu và thao tác chỉ nằm trong trình duyệt; khi có API chỉ cần thay cbSeed() bằng dữ liệu máy chủ. */
+/* ── Lịch hẹn gọi lại ── dữ liệu thật từ backend ──
+   GET  /staff/callbacks?status=…      → {callbacks:[…], rules:{week,sunday,holidays}}
+   GET  /staff/callbacks/{id}          → một cuộc hẹn
+   POST /staff/callbacks/{id}/outcome  → {staff_id, outcome, callback_at?, note?}
+   Lịch do Agent chốt với khách qua tool schedule_callback; host lưu vào SQLite. Trang này
+   chỉ đọc và cập nhật kết quả, không tự dựng dữ liệu: luật giờ gọi (LN-01/LN-02) do máy
+   chủ áp và trả về trong `rules`, giờ hẹn bị dời thì máy chủ trả kèm moved_from. Số điện
+   thoại đã qua PII vault nên ở đây chỉ còn 4 số cuối. */
 const pad2=n=>String(n).padStart(2,'0');
 const CB_DOW=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
-const CB_HOURS={week:[8,21],sunday:[9,18]};
-const CB_HOLIDAYS=['2026-10-26','2027-01-01'];
-const cbKey=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+/* callback_at là giờ địa phương 'YYYY-MM-DDTHH:MM' (không múi giờ), đúng như máy chủ lưu. */
+const cbMoment=v=>{const d=new Date(String(v||'').replace(' ','T'));return isNaN(d)?null:d};
 const cbDay=d=>CB_DOW[d.getDay()]+' '+pad2(d.getDate())+'/'+pad2(d.getMonth()+1);
 const cbTime=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
-const cbWindow=d=>d.getDay()===0?CB_HOURS.sunday:CB_HOURS.week;
-function cbAt(d,days,h,m=0){const x=new Date(d);x.setDate(x.getDate()+days);x.setHours(h,m,0,0);return x}
-/* Cùng luật với schedule.callback của BTC: ngày nghỉ → ngày kế; ngoài giờ → khung gần nhất; trả giờ gốc nếu bị dời. */
-function cbNormalize(input){
-  const original=new Date(input);let d=new Date(input);const reasons=[];
-  for(let i=0;i<14;i++){
-    if(CB_HOLIDAYS.includes(cbKey(d))){reasons.push('ngày nghỉ '+pad2(d.getDate())+'/'+pad2(d.getMonth()+1)+'/'+d.getFullYear());d=cbAt(d,1,d.getHours(),d.getMinutes());continue}
-    const [open,close]=cbWindow(d),h=d.getHours()+d.getMinutes()/60;
-    const why=d.getDay()===0?'Chủ nhật chỉ làm việc 09:00–18:00':'ngoài giờ làm việc (08:00–21:00)';
-    if(h<open){reasons.push(why);d.setHours(open,0,0,0);continue}
-    if(h>=close){reasons.push(why);d=cbAt(d,1,8);continue}
-    break;
-  }
-  return {at:d,movedFrom:d.getTime()===original.getTime()?null:original,reasons:[...new Set(reasons)]};
+const cbDM=d=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1);
+const cbKey=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const cb={items:null,rules:null,loading:false,error:null,filter:'open',search:'',
+  selected:null,form:null,busy:false,info1:true,info2:true,more:false,modal:null};
+let cbPollTimer=null;
+function cbStartPolling(){
+  if(cbPollTimer)return;
+  cbPollTimer=setTimeout(()=>{
+    cbPollTimer=null;
+    if(route==='/workspace/callbacks'){cbLoad();cbStartPolling()}
+  },4000);
+  cbPollTimer?.unref?.();
 }
-function cbSeed(now){
-  const round5=d=>{const x=new Date(d);x.setMinutes(Math.round(x.getMinutes()/5)*5,0,0);return x};
-  const mins=m=>round5(new Date(now.getTime()+m*60000));
-  const nextSunday=cbAt(now,(7-now.getDay())%7||7,22);
-  const mk=(id,o)=>{
-    const n=o.request?cbNormalize(o.request):null;
-    return Object.assign({id,status:'pending',attempts:0,sessions:1,open:[],type:'customer',created:new Date(now.getTime()-86400000)},o,
-      {at:n?n.at:o.at,moved:n&&n.movedFrom?{from:n.movedFrom,reasons:n.reasons}:null});
-  };
-  return [
-    mk('CB0007',{name:'Nguyễn Thị Lan',honorific:'chị',phone:'0901234567',channel:'zalo_oa',at:mins(-95),sessions:2,
-      note:'Khách đang họp, hẹn gọi lại sau để chốt máy lọc cho phòng khách 28 m².',product:'Máy lọc không khí AirPure Y',price:5200000,
-      promo:'tặng màng lọc, còn đến 30/11',open:['Xác nhận diện tích phòng khoảng 28 m²','Khách hỏi bảo hành màng lọc'],
-      ai:'Dạ em đã ghi hẹn gọi lại chị sau giờ họp ạ.'}),
-    mk('CB0009',{name:'Trần Minh Khoa',honorific:'anh',phone:'0912345678',channel:'hotline',request:mins(135),
-      note:'Cần hỏi vợ về ngân sách 5 triệu rồi quyết định giữa AirPure X và Samsung AX40.',product:'Máy lọc không khí AirPure X',price:4890000,
-      promo:'miễn phí giao nội thành',open:['Ngân sách tối đa 5 triệu','So sánh với Samsung AX40'],
-      ai:'Dạ em đã hẹn gọi lại anh vào khung giờ này ạ.'}),
-    mk('CB0010',{name:'Phạm Thu Hà',honorific:'chị',phone:'0933221100',channel:'zalo_oa',type:'cod',at:mins(60),attempts:1,orderId:'ORD-4821',amount:3490000,
-      note:'Đơn COD trên 2.000.000đ: gọi xác nhận trong 4 giờ làm việc kể từ khi tạo đơn. Lần 1 khách chưa nghe máy.',
-      open:['Xác nhận sản phẩm và số lượng','Xác nhận địa chỉ giao','Khung giờ nhận hàng'],sessions:1}),
-    mk('CB0011',{name:'Lê Hoàng Nam',honorific:'anh',phone:'0987001122',channel:'chat_fanpage',request:nextSunday,
-      note:'Khách hẹn gọi lại vào tối Chủ nhật để chốt đơn quạt.',product:'Quạt đứng Senko TS16',price:1390000,
-      open:['Chốt màu và số lượng'],ai:'Dạ giờ gọi bên em là từ 09:00 đến 18:00 Chủ nhật nên em dời sang khung gần nhất, em báo anh ạ.'}),
-    mk('CB0012',{name:'Đỗ Quốc Việt',honorific:'anh',phone:'0966554433',channel:'hotline',request:cbAt(now,1,10),sessions:3,
-      note:'Khách hỏi đổi size giày RunLite, hẹn gọi lại sau khi thử size.',product:'Giày RunLite 2 Pro',price:1190000,
-      open:['Size khách đã thử','Còn trong hạn đổi 14 ngày không'],ai:'Dạ em hẹn gọi lại anh lúc 10 giờ sáng mai ạ.'}),
-    mk('CB0013',{name:'Vũ Ngọc Anh',honorific:'chị',phone:'0944778899',channel:'zalo_oa',request:cbAt(now,3,9,30),
-      note:'Chờ người nhà cân đối ngân sách rồi báo lại.',product:'Máy lọc không khí AirPure Mini',price:2190000,
-      open:['Ngân sách sau khi hỏi người nhà']}),
-    mk('CB0014',{name:'Bùi Thanh Tùng',honorific:'anh',phone:'0977112233',channel:'hotline',request:new Date(2027,0,1,10,0),
-      note:'Khách hẹn gọi lại đúng ngày đầu năm để quyết định.',product:'Nồi chiên không dầu 6L',price:1850000,open:['Chọn dung tích 4L hay 6L']}),
-    mk('CB0006',{name:'Ngô Thanh Bình',honorific:'anh',phone:'0905667788',channel:'chat_fanpage',at:cbAt(now,-1,10,30),status:'noanswer',attempts:1,
-      note:'Gọi lần 1 chưa nghe máy. Cần gọi lại trong khung giờ khách thường rảnh.',product:'Máy lọc nước RO Karofi 9 lõi',price:3290000,open:['Xác nhận nhu cầu lọc nước cho nhà 4 người']}),
-    mk('CB0005',{name:'Hoàng Mai Phương',honorific:'chị',phone:'0918990011',channel:'zalo_oa',at:cbAt(now,-1,15),status:'done',
-      note:'Khách hẹn gọi lại để chốt máy lọc phòng ngủ.',product:'Máy lọc không khí AirPure Mini',price:2190000,outcome:'Đã chốt 1 máy AirPure Mini, giao COD.'}),
-    mk('CB0004',{name:'Lý Gia Hân',honorific:'chị',phone:'0922334455',channel:'hotline',at:cbAt(now,-2,14),status:'cancelled',
-      note:'Khách hẹn gọi lại hỏi giá bình hâm sữa.',outcome:'Khách tự hủy: đã mua nơi khác.'}),
-  ];
-}
-const cb={items:null,filter:'open',type:'all',search:'',selected:null,form:null};
-const CB_TABS=[['open','Cần gọi'],['today','Hôm nay'],['overdue','Quá hạn'],['moved','Đã dời'],['done','Đã xử lý'],['all','Tất cả']];
-const cbEnsure=()=>{if(!cb.items)cb.items=cbSeed(new Date())};
-const cbIsOpen=c=>c.status==='pending'||c.status==='noanswer';
-const cbOverdue=c=>cbIsOpen(c)&&c.at<new Date();
-const cbMask=p=>String(p).replace(/^(\d{3})\d+(\d{3})$/,'$1••••$2');
-const cbSelected=()=>cb.items.find(c=>c.id===cb.selected)||null;
+const CB_TABS=[['open','Cần gọi'],['today','Hôm nay'],['overdue','Quá hạn'],['moved','Đã dời'],
+  ['done','Đã xử lý'],['all','Tất cả']];
+const cbIsOpen=c=>c.status==='scheduled'||c.status==='noanswer';
+const cbAt=c=>cbMoment(c.callback_at);
+const cbOverdue=c=>{const at=cbAt(c);return cbIsOpen(c)&&!!at&&at<new Date()};
+const cbSelected=()=>(cb.items||[]).find(c=>c.id===cb.selected)||null;
+const cbPhone=c=>{const v=(c.identifiers||{});return v.phone||v.zalo_id||v.fb_id||'Chưa có số'};
+const cbWho=c=>displayText(c.customer_ref,'Khách chưa xác minh');
 function cbRel(at){
+  if(!at)return '';
   const diff=Math.round((at-new Date())/60000),a=Math.abs(diff);
   const t=a<60?a+' phút':a<1440?Math.floor(a/60)+' giờ'+(a%60?' '+a%60+' phút':''):Math.floor(a/1440)+' ngày';
   return diff<0?'quá hạn '+t:'còn '+t;
 }
+async function cbLoad(){
+  if(cb.loading)return;
+  cb.loading=true;cb.error=null;cbPaint();
+  const res=await api('/staff/callbacks?status=all&limit=100');
+  cb.loading=false;
+  if(!res.ok){cb.error=res.message||'Không tải được lịch hẹn.';cb.items=cb.items||[];cbPaint();return}
+  const body=res.data||{};
+  cb.items=Array.isArray(body.callbacks)?body.callbacks:[];
+  cb.rules=body.rules||cb.rules;
+  if(!cb.items.some(c=>c.id===cb.selected))cb.selected=cbFiltered()[0]?.id||null;
+  cbPaint();
+}
 function cbMatches(c,filter){
-  const endToday=cbAt(new Date(),0,23,59);
-  return filter==='open'?cbIsOpen(c):filter==='today'?cbIsOpen(c)&&c.at<=endToday:filter==='overdue'?cbOverdue(c):filter==='moved'?!!c.moved
+  const at=cbAt(c),endToday=new Date();endToday.setHours(23,59,59,999);
+  return filter==='open'?cbIsOpen(c):filter==='today'?(cbIsOpen(c)&&!!at&&at<=endToday)
+    :filter==='overdue'?cbOverdue(c):filter==='moved'?!!c.moved_from
     :filter==='done'?!cbIsOpen(c):true;
 }
 function cbFiltered(){
-  cbEnsure();
   const q=cb.search.trim().toLowerCase();
-  return cb.items.filter(c=>cbMatches(c,cb.filter)&&(cb.type==='all'||c.type===cb.type)
-    &&(!q||[c.name,c.phone,c.id,c.product,c.note,c.orderId].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.at-b.at);
+  return (cb.items||[]).filter(c=>cbMatches(c,cb.filter)
+    &&(!q||[c.customer_ref,cbPhone(c),c.note,c.callback_at,c.conversation_id].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>String(a.callback_at).localeCompare(String(b.callback_at)));
 }
 function cbGroups(rows){
-  const now=new Date(),tomorrow=cbAt(now,1,0),after=cbAt(now,2,0);
-  const g=[['Quá hạn','overdue',[]],['Hôm nay · '+cbDay(now),'',[]],['Ngày mai · '+cbDay(tomorrow),'',[]],['Sắp tới','',[]],['Đã xử lý','done',[]]];
-  rows.forEach(c=>{
-    if(!cbIsOpen(c))g[4][2].unshift(c);
+  const now=new Date(),tomorrow=new Date(now);tomorrow.setDate(now.getDate()+1);tomorrow.setHours(0,0,0,0);
+  const after=new Date(tomorrow);after.setDate(tomorrow.getDate()+1);
+  const g=[['Quá hạn','overdue',[]],['Hôm nay','',[]],['Ngày mai','',[]],['Sắp tới','',[]],['Đã xử lý','done',[]]];
+  rows.forEach(c=>{const at=cbAt(c);
+    if(!cbIsOpen(c))g[4][2].push(c);
     else if(cbOverdue(c))g[0][2].push(c);
-    else if(c.at<tomorrow)g[1][2].push(c);
-    else if(c.at<after)g[2][2].push(c);
-    else g[3][2].push(c);
-  });
+    else if(!at||at<tomorrow)g[1][2].push(c);
+    else if(at<after)g[2][2].push(c);
+    else g[3][2].push(c)});
   return g.filter(x=>x[2].length);
 }
 function cbStatusTag(c){
-  if(c.status==='done')return '<span class="tag green">Đã gọi</span>';
-  if(c.status==='cancelled')return '<span class="tag grey">Đã hủy</span>';
-  if(cbOverdue(c))return '<span class="tag red">Quá hạn</span>';
-  if(c.status==='noanswer')return '<span class="tag amber">Không nghe máy</span>';
-  return '<span class="tag">Chờ gọi</span>';
+  const [label,tone]=c.status==='done'?['Đã gọi','done']:c.status==='cancelled'?['Đã hủy','cancelled']
+    :cbOverdue(c)?['Quá hạn','overdue']:c.status==='noanswer'?['Không nghe máy','noanswer']:['Chờ gọi','waiting'];
+  return `<span class="cb-status is-${tone}">${label}</span>`;
 }
 function cbRow(c){
-  const sel=cb.selected===c.id?'is-selected':'',late=cbOverdue(c)?'is-overdue':'';
-  return `<button class="cb-row ${sel} ${late}" type="button" data-app-action="cb-select" data-value="${esc(c.id)}">
-    <span class="cb-time"><b>${esc(cbTime(c.at))}</b><small>${esc(pad2(c.at.getDate())+'/'+pad2(c.at.getMonth()+1))}</small></span>
-    <span class="cb-main"><span class="cb-name"><strong>${esc(c.name)}</strong>${cbStatusTag(c)}</span>
-      <span class="cb-reason">${esc(c.note)}</span>
-      <span class="cb-chips"><i class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>
-        ${c.type==='cod'?'<i class="cb-chip is-cod">Xác nhận COD</i>':''}
-        ${c.moved?'<i class="cb-chip is-moved">Đã dời lịch</i>':''}
-        ${c.attempts?`<i class="cb-chip">Đã gọi ${c.attempts} lần</i>`:''}</span></span></button>`;
+  const at=cbAt(c),sel=cb.selected===c.id?'is-selected':'',late=cbOverdue(c)?'is-overdue':'';
+  return `<button class="cb-row ${sel} ${late}" type="button" data-app-action="cb-select" data-value="${esc(c.id)}" aria-pressed="${cb.selected===c.id}">
+    <span class="cb-time"><b>${esc(at?cbTime(at):'—')}</b><small>${esc(at?cbDM(at):'')}</small></span>
+    <span class="cb-main"><strong class="cb-row-name">${esc(cbWho(c))}</strong>
+      <span class="cb-reason" title="${esc(safeText(c.note))}">${esc(safeText(c.note)||'Chưa có lý do hẹn')}</span>
+      <span class="cb-chips"><i class="cb-chip">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>
+        <i class="cb-chip is-customer">${esc(cbPhone(c))}</i>
+        ${c.moved_from?'<i class="cb-chip is-moved">Đã dời lịch</i>':''}
+        ${c.attempts?`<i class="cb-chip">Đã gọi ${c.attempts} lần</i>`:''}</span></span>
+    ${cbStatusTag(c)}</button>`;
 }
 function cbListHtml(){
+  if(cb.items===null)return cb.loading?empty('reset','Đang tải lịch hẹn','')
+    :empty('calendar','Chưa tải được lịch hẹn','Kết nối FastAPI trong Cài đặt rồi thử lại.');
   const rows=cbFiltered();
-  if(!rows.length)return empty('calendar','Không có cuộc hẹn nào','Thử đổi bộ lọc hoặc xóa từ khóa tìm kiếm.');
+  if(!rows.length)return empty('calendar','Không có cuộc hẹn nào',
+    cb.items.length?'Thử đổi bộ lọc hoặc xóa từ khóa tìm kiếm.':'Agent chưa chốt lịch gọi lại nào với khách.');
   return cbGroups(rows).map(([title,tone,list])=>`<section class="cb-group"><h3 class="cb-group-title ${tone==='overdue'?'is-overdue':''}">${esc(title)} <span>${list.length}</span></h3>${list.map(cbRow).join('')}</section>`).join('');
 }
 function cbTabsHtml(){
-  cbEnsure();
-  return CB_TABS.map(([id,label])=>`<button class="${cb.filter===id?'selected':''}" data-app-action="cb-filter" data-value="${id}">${label}<span>${cb.items.filter(c=>cbMatches(c,id)).length}</span></button>`).join('');
+  return CB_TABS.map(([id,label])=>`<button class="${cb.filter===id?'selected':''}" data-app-action="cb-filter" data-value="${id}">${label}<span>${(cb.items||[]).filter(c=>cbMatches(c,id)).length}</span></button>`).join('');
 }
 function cbNextHtml(){
-  cbEnsure();
-  const open=cb.items.filter(cbIsOpen).sort((a,b)=>a.at-b.at);
-  const late=open.filter(cbOverdue).length,next=open.find(c=>!cbOverdue(c));
-  const today=open.filter(c=>c.at<=cbAt(new Date(),0,23,59)).length;
-  const head=`<b>${today?`Hôm nay còn ${today} cuộc cần gọi`:'Hôm nay không còn cuộc nào cần gọi'}</b>${late?` · <span class="cb-late">${late} quá hạn</span>`:''}`;
-  const first=open[0];
-  return `<div class="cb-next"><div class="cb-next-text">${head}${first?`<small>${cbOverdue(first)?'Cần gọi trước: ':'Tiếp theo: '}${esc(first.name)} · ${esc(cbTime(first.at))} · ${esc(cbRel(first.at))}</small>`:''}</div>
-    ${first?`<button class="btn btn-sm btn-primary" data-app-action="cb-select" data-value="${esc(first.id)}">Xem cuộc này</button>`:''}</div>`;
+  const open=(cb.items||[]).filter(cbIsOpen).sort((a,b)=>String(a.callback_at).localeCompare(String(b.callback_at)));
+  const late=open.filter(cbOverdue).length,next=open[0];
+  const endToday=new Date();endToday.setHours(23,59,59,999);
+  const today=open.filter(c=>{const at=cbAt(c);return !!at&&at<=endToday}).length;
+  const head=cb.items===null?'Chưa tải lịch hẹn'
+    :today?`Hôm nay còn ${today} cuộc cần gọi`:'Hôm nay không còn cuộc nào cần gọi';
+  return `<div class="cb-summary"><div class="cb-summary-info">${ic('calendar',17)}
+      <strong>${head}${late?` · <span class="cb-late">${late} quá hạn</span>`:''}</strong>
+      ${next?`<button class="cb-next-link" data-app-action="cb-select" data-value="${esc(next.id)}" title="Mở cuộc hẹn này">${cbOverdue(next)?'Cần gọi trước':'Tiếp theo'}: ${esc(cbWho(next))} · ${esc(cbTime(cbAt(next)))} · ${esc(cbRel(cbAt(next)))} ›</button>`:''}</div>
+    <span class="cb-pill-live" title="Lịch hẹn do Agent chốt với khách, lưu trong SQLite của máy chủ."><i class="cb-dot"></i>Dữ liệu máy chủ</span>
+    <button class="btn cb-pill-btn" data-app-action="cb-reload" ${cb.loading?'disabled':''}>${ic('reset',15)} Tải lại</button></div>`;
 }
 function cbHoursHtml(){
-  const open=!cbNormalize(new Date()).movedFrom;
-  return `<div class="cb-hours"><span class="tag ${open?'green':'grey'}">${open?'Tổng đài đang trong giờ làm việc':'Ngoài giờ làm việc'}</span>
-    <small>Giờ gọi hợp lệ: Thứ Hai–Thứ Bảy 08:00–21:00 · Chủ nhật 09:00–18:00 · Nghỉ 26/10/2026 và 01/01/2027. Hẹn ngoài khung này tự dời sang khung gần nhất và phải báo khách.</small></div>`;
+  const r=cb.rules;
+  if(!r)return '<span class="cb-hours-state">Giờ gọi hợp lệ do máy chủ quy định.</span>';
+  return `<span class="cb-hours-state">Giờ gọi: T2–T7 ${esc(r.week.open)}–${esc(r.week.close)} · CN ${esc(r.sunday.open)}–${esc(r.sunday.close)}
+      ${(r.holidays||[]).length?'· Nghỉ '+esc((r.holidays||[]).map(d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)).join(', ')):''}</span>
+    <span class="cb-hours-note">${esc(r.source||'')} · máy chủ tự dời lịch ngoài khung giờ</span>`;
 }
-function cbScript(c){
-  const who=(c.honorific?c.honorific+' ':'')+c.name.split(' ').slice(-1)[0];
-  if(c.type==='cod')return `Chào ${who}, em gọi xác nhận đơn ${c.orderId} thanh toán khi nhận hàng ${vvnd(c.amount)}: sản phẩm, số lượng, địa chỉ và khung giờ nhận. Đơn chưa xác nhận được sau 2 cuộc sẽ được giữ 3 ngày rồi hủy.`;
-  return `Chào ${who}, em gọi lại theo lịch hẹn lúc ${cbTime(c.at)} ạ.${c.product?` Hôm trước mình đang xem ${c.product}.`:''}${c.promo?` Hiện còn ưu đãi ${c.promo}.`:''}${c.open[0]?` Em xin hỏi thêm: ${c.open[0].charAt(0).toLowerCase()+c.open[0].slice(1)}.`:''}`;
+function cbInfoHtml(c){
+  const kv=(k,v)=>`<dt>${esc(k)}</dt><dd>${esc(v==null||v===''?'Chưa có':String(v))}</dd>`;
+  const at=cbAt(c),moved=cbMoment(c.moved_from);
+  return `<div class="cb-business">
+    <details class="cb-info" ${cb.info1?'open':''}><summary data-app-action="cb-info" data-value="1">${ic('clock',15)}
+      Thông tin cuộc hẹn<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+      <dl class="cb-kv">${kv('Giờ hẹn',at?cbDay(at)+' · '+cbTime(at):c.callback_at)}
+        ${moved?kv('Khách hẹn ban đầu',cbDay(moved)+' · '+cbTime(moved)):''}
+        ${c.move_reason?kv('Lý do dời',c.move_reason):''}
+        ${kv('Số lần đã gọi',c.attempts+' lần')}${kv('Người phụ trách',c.assigned_staff_id)}
+        ${kv('Nguồn',c.source==='agent'?'Agent chốt với khách':c.source)}
+        ${kv('Tạo lúc',dayTime(c.created_at))}${kv('Cập nhật',dayTime(c.updated_at))}</dl></details>
+    <details class="cb-info" ${cb.info2?'open':''}><summary data-app-action="cb-info" data-value="2">${ic('user',15)}
+      Khách hàng<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+      <dl class="cb-kv">${kv('Mã khách',c.customer_ref)}${kv('Số điện thoại',cbPhone(c))}
+        ${kv('Kênh',chLabel(c.channel))}${kv('Ngày nghiệp vụ',c.call_date)}
+        ${kv('Nhận dạng',displayLabel(c.identity_status))}
+        ${kv('Hội thoại',displayLabel(c.conversation_status))}</dl></details></div>`;
+}
+function cbActionsHtml(c){
+  const open=cbIsOpen(c),busy=cb.busy?'disabled':'';
+  return `<div class="cb-actions">
+    <button class="btn btn-primary cb-call" data-app-action="cb-open-conv" data-value="${esc(c.conversation_id)}">${ic('message',15)} Mở hội thoại</button>
+    ${open?`<button class="btn cb-secondary" data-app-action="cb-done" ${busy}>${ic('check',15)} Đã gọi xong</button>
+      <button class="btn cb-secondary" data-app-action="cb-noanswer" ${busy}>${ic('phone',15)} Không nghe máy</button>
+      <button class="btn cb-secondary" data-app-action="cb-edit" ${busy}>${ic('calendar',15)} Dời lịch</button>`:''}
+    <div class="cb-more"><button class="btn cb-secondary cb-more-btn" data-app-action="cb-more" aria-expanded="${cb.more?'true':'false'}" aria-label="Thao tác khác"><span aria-hidden="true">···</span></button>
+      <div class="cb-dropdown" ${cb.more?'':'hidden'}>${open?`<button data-app-action="cb-cancel" class="is-danger" ${busy}>Hủy lịch</button>`:''}
+        <button data-app-action="cb-rules">Quy tắc giờ gọi</button></div></div></div>`;
 }
 function cbDetailHtml(){
   if(cb.form)return cbFormHtml();
+  if(cb.error)return `<div class="cb-detail-empty"><div class="panel-body">${inlineNotice(cb.error,'warning')}</div></div>`;
   const c=cbSelected();
-  if(!c)return `<div class="cb-detail-empty">${empty('calendar','Chọn một cuộc hẹn','Chi tiết, nội dung nên nói khi gọi và các việc cần làm sẽ hiện ở đây.')}</div>`;
-  const open=cbIsOpen(c),late=cbOverdue(c);
-  const meta=[['Mã hẹn',c.id],['Số điện thoại',c.phone],['Kênh',chLabel(c.channel)],['Số phiên đã trao đổi',c.sessions+(c.sessions>=3?' (chưa chốt)':'')],
-    c.orderId?['Đơn hàng',c.orderId+' · '+vvnd(c.amount)]:null,['Tạo lúc',dayTime(c.created)]].filter(Boolean);
-  return `<div class="ws-head"><div><span class="ws-title">Chi tiết cuộc hẹn</span><div class="tiny muted">${esc(c.id)} · ${esc(c.type==='cod'?'Xác nhận đơn COD':'Khách hẹn gọi lại')}</div></div>${cbStatusTag(c)}</div>
-    <div class="ws-body"><div class="panel-body ctx-stack">
-      ${ctxHero(c.name,esc(cbMask(c.phone))+' · '+esc(chLabel(c.channel)),'')}
-      <section class="cb-when ${late?'is-overdue':''}"><div class="cb-when-time">${esc(cbTime(c.at))}</div>
-        <div><b>${esc(cbDay(c.at))}</b><small>${open?esc(cbRel(c.at)):esc(c.outcome||'Đã xử lý')}</small></div></section>
-      ${c.moved?`<div class="cb-moved">${ic('alert',16)}<span>Đã dời từ <b>${esc(cbDay(c.moved.from)+' '+cbTime(c.moved.from))}</b> vì ${esc(c.moved.reasons.join('; '))}. Khách phải được báo giờ mới.</span></div>`:''}
-      ${open?`<section class="ctx-callout"><h3 class="ctx-label">Gợi ý mở đầu khi gọi</h3><p class="ctx-text">${esc(cbScript(c))}</p></section>`:''}
-      ${ctxSection('Lý do hẹn',`<p class="ctx-text">${esc(c.note)}</p>`+(c.ai?`<p class="ctx-text is-soft">Trợ lý AI đã nói với khách: “${esc(c.ai)}”</p>`:''))}
-      ${c.open.length?ctxSection('Cần làm rõ khi gọi',`<ul class="ctx-list is-open">${c.open.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`,'is-open'):''}
-      ${c.product?`<section class="ctx-section ctx-advised"><div><h3 class="ctx-label">Sản phẩm khách quan tâm</h3><p class="ctx-text">${esc(c.product)}</p></div>
-        <div><h3 class="ctx-label">Giá đã báo</h3><div class="ctx-price">${esc(vvnd(c.price))}</div></div></section>`:''}
-      ${c.promo?ctxSection('Ưu đãi còn hiệu lực',`<p class="ctx-text">${esc(c.promo.charAt(0).toUpperCase()+c.promo.slice(1))}</p>`):''}
-      ${c.sessions>=3?inlineNotice('Đã 3 phiên không chốt: chỉ gọi vì khách đã hẹn, không gọi chủ động thêm.','warning'):''}
-      ${c.type==='cod'?inlineNotice('Gọi tối đa 2 cuộc, cách nhau tối thiểu 3 giờ. Không xác nhận được thì đơn giữ 3 ngày rồi hủy.'):''}
-      <dl class="ctx-meta">${meta.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>
-      ${open?`<button class="cb-cancel-link" data-app-action="cb-cancel">Hủy cuộc hẹn này</button>`:''}</div></div>
-    <div class="cb-actions">${open?`<button class="btn btn-primary cb-call" data-app-action="cb-call">${ic('phone',15)} Gọi ngay</button>
-      <button class="btn" data-app-action="cb-done">${ic('check',15)} Đã gọi xong</button>
-      <button class="btn" data-app-action="cb-noanswer">Không nghe máy</button>
-      <button class="btn" data-app-action="cb-edit">${ic('calendar',15)} Dời lịch</button>`
-      :`<button class="btn cb-call" data-app-action="cb-edit">${ic('reset',15)} Đặt lại lịch</button>`}</div>`;
+  if(!c)return `<div class="cb-detail-empty">${empty('calendar','Chọn một cuộc hẹn','Giờ hẹn, lý do khách hẹn và thông tin khách sẽ hiện ở đây.')}</div>`;
+  const at=cbAt(c),open=cbIsOpen(c);
+  return `<div class="ws-head cb-panel-heading"><div><h2 class="cb-panel-title">Chi tiết cuộc hẹn</h2>
+      <div class="tiny muted">${esc(c.source==='agent'?'Agent đã hẹn với khách':'Lịch gọi lại')}</div></div>${cbStatusTag(c)}</div>
+    <div class="ws-body cb-detail-scroll">
+      <div class="cb-identity"><div class="cb-avatar">${ic('user',18)}</div>
+        <div class="cb-identity-main"><h3>${esc(cbWho(c))}</h3><p>${esc(cbPhone(c))} · ${esc(chLabel(c.channel))}</p></div>
+        <div class="cb-schedule">${ic('calendar',19)}<div><span class="cb-schedule-day">${esc(at?cbDay(at):'—')}</span>
+          <strong class="cb-when-time">${esc(at?cbTime(at):c.callback_at)}<small>(${esc(open?cbRel(at):displayLabel(c.status))})</small></strong></div></div></div>
+      ${c.moved_from?`<div class="cb-moved">${ic('alert',16)}<span>Khách hẹn <b>${esc(cbDay(cbMoment(c.moved_from))+' '+cbTime(cbMoment(c.moved_from)))}</b>, máy chủ dời sang giờ trên${c.move_reason?' vì '+esc(c.move_reason):''}. Agent đã báo khách giờ mới.</span></div>`:''}
+      <section class="cb-block"><h3 class="cb-block-title">Lý do khách hẹn gọi lại</h3>
+        <p class="cb-note-text">${esc(safeText(c.note)||'Agent không ghi lý do cho cuộc hẹn này.')}</p></section>
+      ${cbActionsHtml(c)}
+      ${c.outcome?`<section class="cb-block"><h3 class="cb-block-title">Kết quả nhân viên ghi</h3>
+        <p class="cb-note-text">${esc(safeText(c.outcome))}</p></section>`:''}
+      ${cbInfoHtml(c)}
+      ${c.attempts>=2?`<div class="cb-notice">${ic('alert',15)}<span>Đã gọi ${c.attempts} lần chưa gặp khách. Theo quy trình COD, hai cuộc phải cách nhau tối thiểu 3 giờ.</span></div>`:''}
+      ${c.identity_status!=='resolved'?`<div class="cb-notice">${ic('alert',15)}<span>Hội thoại này chưa xác minh được danh tính khách, nên chưa có mã khách hàng.</span></div>`:''}
+    </div>`;
 }
-/* Biểu mẫu đặt / dời lịch: áp luật giờ làm việc ngay khi gõ, để nhân viên biết trước lịch có bị dời không. */
-function cbPreviewHtml(){
-  const f=cb.form,at=f&&f.date&&f.time?new Date(f.date+'T'+f.time):null;
-  if(!at||isNaN(at))return inlineNotice('Chọn ngày và giờ hẹn.');
-  if(at<new Date())return inlineNotice('Thời điểm hẹn đã qua. Chọn một thời điểm sau bây giờ.','warning');
-  const n=cbNormalize(at);
-  return n.movedFrom?inlineNotice(`Lịch sẽ được dời sang <b>${esc(cbDay(n.at)+' lúc '+cbTime(n.at))}</b> vì ${esc(n.reasons.join('; '))}. Hãy báo khách giờ mới.`,'warning')
-    :`<div class="notice">${ic('check')}<span>Hợp lệ: <b>${esc(cbDay(n.at)+' lúc '+cbTime(n.at))}</b>, trong giờ làm việc.</span></div>`;
-}
+/* Dời lịch: giờ mới do máy chủ chuẩn hóa theo LN-01/LN-02 và trả về giờ thật. */
 function cbFormHtml(){
-  const f=cb.form,editing=!!f.id;
-  return `<div class="ws-head"><div><span class="ws-title">${editing?'Dời lịch hẹn':'Đặt lịch hẹn gọi lại'}</span>
-      <div class="tiny muted">${editing?esc(f.id):'Tạo cuộc hẹn mới (dữ liệu mẫu)'}</div></div></div>
-    <div class="ws-body"><div class="panel-body ctx-stack cb-form">
-      ${editing?'':`<label class="field"><span class="field-label">Tên khách</span><input class="input" id="cb-f-name" value="${esc(f.name)}" placeholder="Có thể để trống" /></label>`}
-      ${editing?'':`<label class="field"><span class="field-label">Số điện thoại</span><input class="input" id="cb-f-phone" inputmode="numeric" maxlength="10" value="${esc(f.phone)}" placeholder="0901234567" /></label>`}
+  const f=cb.form;
+  return `<div class="ws-head cb-panel-heading"><div><h2 class="cb-panel-title">Dời lịch hẹn</h2>
+      <div class="tiny muted">Máy chủ tự dời nếu giờ mới ngoài khung giờ gọi</div></div></div>
+    <div class="ws-body cb-detail-scroll cb-form">
       <div class="cb-form-row"><label class="field"><span class="field-label">Ngày hẹn</span><input class="input" type="date" id="cb-f-date" value="${esc(f.date)}" /></label>
         <label class="field"><span class="field-label">Giờ hẹn</span><input class="input" type="time" id="cb-f-time" value="${esc(f.time)}" /></label></div>
-      <div id="cb-preview">${cbPreviewHtml()}</div>
-      <label class="field"><span class="field-label">Ghi chú cho người gọi</span><textarea class="input" id="cb-f-note" rows="3" placeholder="Khách muốn trao đổi gì, cần chuẩn bị gì">${esc(f.note)}</textarea></label>
-      ${f.error?inlineNotice(esc(f.error),'warning'):''}
-      ${cbHoursHtml()}</div></div>
-    <div class="cb-actions"><button class="btn btn-primary" data-app-action="cb-save">${ic('check',15)} ${editing?'Lưu lịch mới':'Đặt lịch hẹn'}</button>
-      <button class="btn" data-app-action="cb-form-close">Bỏ qua</button></div>`;
+      <label class="field"><span class="field-label">Ghi chú cho lần gọi sau</span><textarea class="input" id="cb-f-note" rows="3" placeholder="Vì sao dời, cần chuẩn bị gì">${esc(f.note)}</textarea></label>
+      <div id="cb-preview">${f.error?inlineNotice(esc(f.error),'warning'):inlineNotice('Giờ mới sẽ được máy chủ kiểm tra theo giờ làm việc trước khi lưu.')}</div>
+      <div class="cb-actions cb-form-actions"><button class="btn btn-primary" data-app-action="cb-save" ${cb.busy?'disabled':''}>${ic('check',15)} Lưu lịch mới</button>
+        <button class="btn cb-secondary" data-app-action="cb-form-close">Bỏ qua</button></div>
+      ${cbHoursHtml()}</div>`;
+}
+function cbModalHtml(){
+  if(cb.modal!=='rules')return '';
+  const r=cb.rules||{week:{},sunday:{},holidays:[]};
+  return `<div class="cb-modal-scrim" data-app-action="cb-modal-close"><div class="cb-modal" role="dialog" aria-modal="true" aria-label="Quy tắc giờ gọi">
+    <div class="cb-modal-head"><h2>Quy tắc giờ gọi</h2>
+      <button class="cb-round" data-app-action="cb-modal-close" aria-label="Đóng">${ic('cross',15)}</button></div>
+    <div class="cb-note-content"><b>Khung giờ gọi</b>Thứ Hai – Thứ Bảy: ${esc(r.week.open||'')}–${esc(r.week.close||'')}
+Chủ nhật: ${esc(r.sunday.open||'')}–${esc(r.sunday.close||'')}
+${(r.special_hours||[]).map(x=>`Ngày ${esc(x.date)}: ${esc(x.open)}–${esc(x.close)}`).join('\n')}
+
+<b>Ngày nghỉ</b>${esc((r.holidays||[]).join(', ')||'Chưa có')}
+
+Máy chủ áp luật này cho cả lịch do Agent chốt và lịch nhân viên dời: giờ ngoài khung hoặc trúng ngày nghỉ được dời sang khung hợp lệ gần nhất, và giờ khách đã hẹn được giữ lại để báo khách.
+<b>Nguồn</b>${esc(r.source||'LN-01, LN-02')}</div>
+    <div class="cb-modal-actions"><button class="btn cb-secondary" data-app-action="cb-modal-close">Đóng</button></div></div></div>`;
 }
 function cbPaint(){
   const set=(id,html)=>{const n=document.querySelector('#'+id);if(n)n.innerHTML=html};
-  set('cb-next',cbNextHtml());set('cb-tabs',cbTabsHtml());set('cb-list',cbListHtml());set('cb-detail',cbDetailHtml());
+  set('cb-next',cbNextHtml());set('cb-tabs',cbTabsHtml());set('cb-list',cbListHtml());
+  set('cb-detail',cbDetailHtml());set('cb-hours',cbHoursHtml());
 }
 function renderCallbacks(){
-  cbEnsure();
-  if(!cb.selected&&!cb.form){const first=cbFiltered()[0];if(first)cb.selected=first.id}
-  return `${opsHead('CUSTOMER OPERATIONS','Lịch hẹn gọi lại','Các cuộc cần gọi lại khách: khách hẹn qua trợ lý AI và cuộc gọi xác nhận đơn COD.',
-    `<span class="tag amber" title="Chưa nối máy chủ. Thao tác chỉ thay đổi trong trình duyệt và mất khi tải lại trang.">Dữ liệu mẫu</span>
-     <button class="btn btn-primary" data-app-action="cb-new">${ic('plus',15)} Đặt lịch hẹn</button>`)}
+  cbStartPolling();
+  if(cb.items===null&&!cb.loading)cbLoad();
+  return `${opsHead('CUSTOMER OPERATIONS','Lịch hẹn gọi lại','Các cuộc Agent đã hẹn gọi lại khách, lưu trên máy chủ. Nhân viên gọi rồi ghi kết quả tại đây.',
+    `<button class="cb-round" data-app-action="cb-rules" title="Quy tắc giờ gọi" aria-label="Quy tắc giờ gọi">${ic('settings',16)}</button>`)}
   <div id="cb-next">${cbNextHtml()}</div>
-  <section class="cb-layout"><div class="ws-card cb-list-card">
-      <div class="ws-head"><span class="ws-title">Danh sách cuộc hẹn</span>
-        <select class="select cb-type" data-app-change="cb-type" aria-label="Lọc theo loại">${[['all','Mọi loại'],['customer','Khách hẹn'],['cod','Xác nhận COD']].map(([v,l])=>`<option value="${v}" ${cb.type===v?'selected':''}>${l}</option>`).join('')}</select></div>
-      <div class="ws-search"><input id="cb-search" class="input" placeholder="Tìm tên, số điện thoại, mã hẹn..." value="${esc(cb.search)}" aria-label="Tìm cuộc hẹn" /></div>
-      <div class="ws-filters cb-tabs" id="cb-tabs">${cbTabsHtml()}</div>
-      <div class="ws-body" id="cb-list">${cbListHtml()}</div></div>
+  <section class="cb-layout">
+    <div class="ws-card cb-list-card">
+      <div class="ws-head cb-panel-heading"><h2 class="cb-panel-title">Danh sách cuộc hẹn</h2>
+        <span class="tiny muted">${(cb.items||[]).length} cuộc đã tải</span></div>
+      <div class="cb-list-controls">
+        <label class="cb-search">${ic('search',16)}<input id="cb-search" placeholder="Tìm mã khách, số điện thoại, lý do..." value="${esc(cb.search)}" autocomplete="off" aria-label="Tìm cuộc hẹn" /></label>
+        <div class="cb-filters" id="cb-tabs">${cbTabsHtml()}</div></div>
+      <div class="ws-body cb-list-scroll" id="cb-list">${cbListHtml()}</div></div>
     <div class="ws-card cb-detail-card" id="cb-detail">${cbDetailHtml()}</div></section>
-  ${cbHoursHtml()}`;
+  <footer class="cb-footer" id="cb-hours">${cbHoursHtml()}</footer>
+  ${cbModalHtml()}`;
 }
-function cbAct(act,el){
-  cbEnsure();
-  const val=el.dataset.value,c=cbSelected();
-  const todo=msg=>toast(msg);
-  if(act==='cb-select'){cb.selected=val;cb.form=null}
-  else if(act==='cb-filter'){cb.filter=val;cb.selected=null;cb.form=null;const first=cbFiltered()[0];if(first)cb.selected=first.id}
-  else if(act==='cb-call')return todo('Gọi ra chưa nối tổng đài. Đây là dữ liệu mẫu.');
-  else if(act==='cb-done'&&c){c.status='done';c.outcome=c.outcome||'Đã gọi xong.';todo('Đã ghi nhận đã gọi '+c.name+'.')}
-  else if(act==='cb-noanswer'&&c){
-    c.attempts+=1;c.status='noanswer';
-    if(c.type==='cod'&&c.attempts>=2){c.status='cancelled';c.outcome='Không xác nhận được sau 2 cuộc: đơn giữ 3 ngày rồi hủy.';todo('Đã gọi 2 cuộc không được: đơn được giữ 3 ngày rồi hủy.')}
-    else{
-      const next=cbNormalize(new Date(Date.now()+(c.type==='cod'?3:2)*3600000));
-      c.at=next.at;todo(c.type==='cod'?'Cuộc gọi kế tiếp cách tối thiểu 3 giờ: '+cbTime(next.at)+'.':'Gợi ý gọi lại lúc '+cbTime(next.at)+'.');
-    }
+async function cbOutcome(outcome,extra){
+  const c=cbSelected();
+  if(!c||cb.busy)return;
+  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi ghi kết quả.');go('/workspace/settings');return}
+  cb.busy=true;cb.more=false;cbPaint();
+  const res=await api('/staff/callbacks/'+encodeURIComponent(c.id)+'/outcome',
+    {method:'POST',body:Object.assign({staff_id:settings.staffId,outcome},extra||{})});
+  cb.busy=false;
+  if(!res.ok){
+    if(cb.form)cb.form.error=res.message||'Không lưu được.';
+    else toast(res.message||'Không ghi được kết quả.');
+    cbPaint();return;
   }
-  else if(act==='cb-cancel'&&c){c.status='cancelled';c.outcome='Đã hủy hẹn.';todo('Đã hủy hẹn '+c.id+'.')}
-  else if(act==='cb-edit'&&c){const d=new Date(Math.max(c.at,new Date()));cb.form={id:c.id,date:cbKey(d),time:cbTime(d),note:'',error:null}}
-  else if(act==='cb-new'){const d=cbAt(new Date(),0,new Date().getHours()+1,0);cb.form={id:null,name:'',phone:'',date:cbKey(d),time:cbTime(d),note:'',error:null}}
-  else if(act==='cb-form-close')cb.form=null;
-  else if(act==='cb-save')return cbSave();
+  cb.form=null;
+  const saved=res.data||{};
+  cb.items=(cb.items||[]).map(x=>x.id===saved.id?Object.assign({},x,saved):x);
+  toast({done:'Đã ghi nhận đã gọi xong.',noanswer:'Đã ghi nhận không nghe máy.',
+    cancelled:'Đã hủy lịch hẹn.',rescheduled:'Đã dời lịch sang giờ máy chủ xác nhận.'}[outcome]||'Đã lưu.');
   cbPaint();
 }
-function cbSave(){
-  const f=cb.form;if(!f)return;
-  const at=f.date&&f.time?new Date(f.date+'T'+f.time):null;
-  const fail=msg=>{f.error=msg;cbPaint()};
-  if(!f.id&&!/^0\d{9}$/.test(String(f.phone||'').trim()))return fail('Số điện thoại cần 10 chữ số, bắt đầu bằng 0.');
-  if(!at||isNaN(at))return fail('Chọn ngày và giờ hẹn.');
-  if(at<new Date())return fail('Thời điểm hẹn đã qua.');
-  const n=cbNormalize(at);
-  if(f.id){
-    const c=cb.items.find(x=>x.id===f.id);
-    c.at=n.at;c.moved=n.movedFrom?{from:n.movedFrom,reasons:n.reasons}:null;c.status='pending';c.outcome=null;
-    if(f.note.trim())c.note=f.note.trim();
-    cb.selected=c.id;
-  }else{
-    const id='CB'+String(Math.max(...cb.items.map(x=>Number(x.id.slice(2))))+1).padStart(4,'0');
-    cb.items.push({id,name:f.name.trim()||'Khách mới',honorific:'',phone:f.phone.trim(),channel:'hotline',type:'customer',at:n.at,
-      moved:n.movedFrom?{from:n.movedFrom,reasons:n.reasons}:null,status:'pending',attempts:0,sessions:1,open:[],created:new Date(),
-      note:f.note.trim()||'Khách hẹn gọi lại.'});
-    cb.selected=id;
+function cbAct(act,el){
+  const val=el.dataset.value,c=cbSelected();
+  if(act==='cb-select'){cb.selected=val;cb.form=null;cb.more=false}
+  else if(act==='cb-filter'){cb.filter=val;cb.form=null;cb.more=false;
+    if(!cbFiltered().some(x=>x.id===cb.selected))cb.selected=cbFiltered()[0]?.id||null}
+  else if(act==='cb-info'){cb['info'+val]=!cb['info'+val];return}
+  else if(act==='cb-more'){cb.more=!cb.more}
+  else if(act==='cb-reload')return cbLoad();
+  else if(act==='cb-rules'){cb.more=false;cb.modal='rules';render();return}
+  else if(act==='cb-modal-close'){cb.modal=null;render();return}
+  else if(act==='cb-open-conv'){if(val){go('/workspace');openConversation(val)}return}
+  else if(act==='cb-done')return cbOutcome('done');
+  else if(act==='cb-noanswer')return cbOutcome('noanswer');
+  else if(act==='cb-cancel')return cbOutcome('cancelled');
+  else if(act==='cb-edit'&&c){const at=cbAt(c)||new Date();cb.more=false;
+    cb.form={date:cbKey(at),time:cbTime(at),note:'',error:null}}
+  else if(act==='cb-form-close')cb.form=null;
+  else if(act==='cb-save'){
+    const f=cb.form;if(!f)return;
+    if(!f.date||!f.time){f.error='Chọn ngày và giờ hẹn mới.';cbPaint();return}
+    return cbOutcome('rescheduled',{callback_at:f.date+'T'+f.time,note:f.note.trim()||undefined});
   }
-  cb.form=null;cb.filter='open';
-  toast(n.movedFrom?'Đã đặt lịch nhưng bị dời sang '+cbDay(n.at)+' '+cbTime(n.at)+'. Hãy báo khách.':'Đã đặt lịch hẹn.');
   cbPaint();
 }
 
@@ -1482,7 +1542,8 @@ function renderCustomer(){
     <footer class="customer-bottom" style="display:block">
       ${note}
       <div class="hstack" style="margin-top:8px">
-        <input class="input" id="cx-input" placeholder="${locked?'Ô soạn tin đang tạm khoá…':'Nhập câu hỏi của bạn...'}" value="${esc(cx.draft)}" ${locked?'disabled':''} aria-label="Nhập tin nhắn" />
+        <textarea class="input cx-composer" id="cx-input" rows="1" placeholder="${locked?'Ô soạn tin đang tạm khoá…':'Nhập câu hỏi của bạn... (Shift + Enter để xuống dòng)'}" ${locked?'disabled':''} aria-label="Nhập tin nhắn">
+${esc(cx.draft)}</textarea>
         ${cx.pending?`<button class="btn" data-app-action="cx-retry">${ic('reset',15)} Kiểm tra lại</button>`:''}
         <button class="btn btn-primary" data-app-action="cx-send" ${locked?'disabled':''}>${ic('arrow')} Gửi</button></div></footer></section></div>`;
 }
@@ -1492,7 +1553,25 @@ const ops={
   skill:{title:'SKILL.md',content:'',file:'',version:'Nháp cục bộ',savedAt:null},
   preview:'source',skillPreview:'source',
   learningTab:'proposals',
-  c5:{status:null,proposals:null,loading:false,error:null,lastChecked:null,filter:'pending',selected:null,detail:null,reviewer:'',reason:''},
+  c5:{status:null,proposals:null,loading:false,error:null,lastChecked:null,filter:'pending',selected:null,detail:null,reviewer:'',reason:'',
+    /* Phản hồi vận hành: POST/GET /improvement/feedback. Không có bản nháp cục bộ nào thay
+       cho persistence; nút xuất JSON chỉ là tiện ích đọc lại cùng dữ liệu đã lưu. */
+    fb:{items:null,total:0,signals:0,loading:false,error:null,sending:false,kind:'',status:'',
+      form:{kind:'knowledge_gap',severity:'medium',conversation_id:'',turn_ref:'',question:'',
+        description:'',expected_behavior:'',rating:'down',root_cause_hint:''}},
+    /* Thiếu hụt tri thức: GET /improvement/gaps, POST .../resolve. */
+    gap:{items:null,total:0,loading:false,error:null,status:'open',selected:null,detail:null,
+      busy:false,form:{status:'resolved',note:'',sources:'',add_regression_case:true}},
+    /* Ví dụ tốt: GET /improvement/exemplars + /releases (chỉ đọc, phát hành bằng CLI). */
+    ex:{items:null,total:0,active:null,releases:null,activations:[],restart:false,
+      loading:false,error:null,intent:'',selected:null},
+    /* Bài học: GET /improvement/lessons, POST .../promote, POST /improvement/skills/{id}/review. */
+    les:{items:null,total:0,skills:[],loading:false,error:null,status:'',selected:null,
+      detail:null,busy:false,review:{decision:'approved',note:''}},
+    /* Kịch bản: GET/POST /improvement/experiments (+ /results do bộ đánh giá gắn vào). */
+    exp:{items:null,total:0,gate:null,loading:false,error:null,status:'',selected:null,
+      busy:false,form:{name:'',control_release:'baseline',candidate_release:'',
+        dataset_id:'',model:'',note:''}}},
   /* Tài liệu policy gốc và chỉ mục RAG: CHỈ ĐỌC từ backend, không liên quan tới bản nháp. */
   policy:{loaded:false,loading:false,error:null,index:null,docs:[],selected:null,doc:null,
     content:null,contentError:null,chunks:[],chunkTotal:0,chunkError:null,chunkLoading:false,chunkSelected:null},
@@ -1851,11 +1930,11 @@ function vcStaffHtml(){
       ${vcs.error?inlineNotice(vcs.error,'warning'):''}`;
   }
   if(m.state!=='staff_active')return `<p class="tiny muted">Bot đang trả lời. Khi bot chuyển máy, nút Nhận cuộc gọi sẽ hiện ở đây.</p>`;
-  if(!vcsMine())return `<div class="notice warning">${ic('alert')}<span>Cuộc gọi đang do nhân viên ${esc(m.staffId||'khác')} giữ.</span></div>`;
+  if(!vcsMine())return `<div class="notice warning">${ic('alert')}<span>Cuộc gọi đang do nhân viên khác phụ trách.</span></div>`;
   const held=vcs.held;
   const micTag={idle:['Micro tắt','grey'],connecting:['Đang kết nối micro…','amber'],live:['Đang nói qua micro','green'],error:['Lỗi micro','red']}[vcs.mic.status]||['','grey'];
   return `${held?`<div class="notice warning vc-held">${ic('alert')}<span><b>Chưa gửi — copilot thấy con số sai:</b>
-      ${held.alerts.map(a=>`<br>${esc(a.rule)} · đúng: <b>${esc(a.expected)}</b>`).join('')}</span></div>
+      ${held.alerts.map(a=>`<br>Thông tin cần kiểm tra${a.expected?' · giá trị đối chiếu: <b>'+esc(displayText(a.expected))+'</b>':''}`).join('')}</span></div>
       <div class="hstack"><button class="btn btn-primary" data-app-action="vc-staff-force">${ic('arrow',15)} Vẫn gửi</button>
       <button class="btn" data-app-action="vc-staff-edit">${ic('edit',15)} Sửa</button></div>`:''}
     <div class="hstack"><input class="input flex-1" id="vc-staff-input" value="${esc(vcs.draft)}" placeholder="Gõ lời nói với khách (đọc bằng giọng nhân viên)…" aria-label="Lời nhân viên" />
@@ -1958,20 +2037,19 @@ function vcLines(m,space){
     const bot=l.who==='bot',self=space==='customer'?l.who==='customer':l.who!=='customer';
     const who=bot?'Trợ lý AI':l.who==='staff'?'Nhân viên':space==='customer'?'Bạn':'Khách hàng';
     return `<div class="msg-row ${self?'self':''}"><div class="bubble-label">${esc(who)}${l.kind==='filler'?' · <span class="vc-filler-tag">Câu đệm</span>':''}</div>
-      <div class="bubble ${self?'user':''} ${l.kind==='filler'?'vc-filler':''}">${esc(l.text)}</div></div>`;
+      <div class="bubble ${self?'user':''} ${l.kind==='filler'?'vc-filler':''}">${esc(safeText(l.text))}</div></div>`;
   });
-  Object.values(m.partial).forEach(t=>rows.push(`<div class="msg-row ${space==='customer'?'self':''}"><div class="bubble-label">Đang nghe…</div><div class="bubble vc-partial">${esc(t)}</div></div>`));
+  Object.values(m.partial).forEach(t=>rows.push(`<div class="msg-row ${space==='customer'?'self':''}"><div class="bubble-label">Đang nghe…</div><div class="bubble vc-partial">${esc(safeText(t))}</div></div>`));
   return rows.join('')||`<div class="chat-welcome"><div class="chat-welcome-inner"><div class="orb">${ic('phone',26)}</div><h2>${m.state==='ended'?'Cuộc gọi đã kết thúc':'Đang kết nối cuộc gọi…'}</h2><p>Lời chào của tổng đài sẽ hiện ở đây.</p></div></div>`;
 }
 function vcBrief(m){
-  if(!m.brief)return `<div class="ops-context-block"><div class="ops-subhead">CALL BRIEF</div><p>Đang tra cứu khách hàng…</p></div>`;
+  if(!m.brief)return `<div class="ops-context-block"><div class="ops-subhead">TÓM TẮT CUỘC GỌI</div><p>Đang tra cứu khách hàng…</p></div>`;
   const b=m.brief.brief||{},id=b.identity||{},mem=b.memory||{},data=mem.data||{};
   const facts=Object.entries((data.profile&&data.profile.data)||{}).slice(0,6);
   const last=((data.episodic&&data.episodic.items)||[]).slice(-1)[0];
-  const memText={available:'Có lịch sử',identity_unresolved:'Khách mới / chưa nhận diện',disabled:'Bộ nhớ tắt',error:'Lỗi tra cứu'}[mem.status]||mem.status||'—';
-  return `<div class="ops-context-block"><div class="ops-subhead">CALL BRIEF <span>sẵn sàng sau ${esc(vcMs(m.brief.latency_ms))}</span></div>
-    <div class="ops-status-row"><span>Nhận diện</span><b>${esc(id.status||'—')}</b></div>
-    <div class="ops-status-row"><span>Khách</span><b>${esc(id.customer_ref||'—')}</b></div>
+  const memText={available:'Có lịch sử',identity_unresolved:'Khách mới / chưa nhận diện',disabled:'Bộ nhớ tắt',error:'Lỗi tra cứu'}[mem.status]||'Chưa xác định';
+  return `<div class="ops-context-block"><div class="ops-subhead">TÓM TẮT CUỘC GỌI</div>
+    <div class="ops-status-row"><span>Nhận diện</span><b>${esc(displayLabel(id.status))}</b></div>
     <div class="ops-status-row"><span>Bộ nhớ</span><b>${esc(memText)}</b></div>
     ${facts.map(([k,v])=>`<div class="ops-status-row"><span>${esc(factLabel(k))}</span><b>${esc(factValue(k,v&&typeof v==='object'&&'value' in v?v.value:v))}</b></div>`).join('')}
     ${last?`<p><b>Lần trước:</b> ${esc(last.summary||'—')}</p>`:''}</div>`;
@@ -1979,9 +2057,8 @@ function vcBrief(m){
 function vcSide(m){
   return `<div class="ops-context-block"><div class="ops-subhead">TRẠNG THÁI</div>
     <div class="ops-status-row"><span>Cuộc gọi</span>${vcStateTag(m.state)}</div>
-    ${m.handoff?`<div class="ops-status-row"><span>Bàn giao</span><b>${esc(m.handoff.reason)}</b></div>`:''}</div>
-  <div class="ops-context-block"><div class="ops-subhead">TOOL ĐÃ GỌI</div>${m.tools.length?m.tools.map(t=>`<div class="ops-status-row"><span class="mono">${esc(t.name)}</span><b>${esc(t.status)}</b></div>`).join(''):'<p>Chưa có.</p>'}</div>
-  <div class="ops-context-block"><div class="ops-subhead">CẢNH BÁO COPILOT</div>${m.alerts.length?m.alerts.map(a=>`<div class="notice warning">${ic('alert')}<span>${esc(a.rule)}${a.expected?' · đúng: '+esc(a.expected):''}</span></div>`).join(''):'<p>Không có cảnh báo.</p>'}</div>`;
+    ${m.handoff?`<div class="ops-status-row"><span>Bàn giao</span><b>${esc(displayReason(m.handoff.reason))}</b></div>`:''}</div>
+  <div class="ops-context-block"><div class="ops-subhead">HỖ TRỢ NHÂN VIÊN</div>${m.alerts.length?m.alerts.map(a=>`<div class="notice warning">${ic('alert')}<span>Có thông tin cần kiểm tra lại.${a.expected?' Giá trị đối chiếu: '+esc(displayText(a.expected))+'.':''}</span></div>`).join(''):'<p>Không có cảnh báo.</p>'}</div>`;
 }
 function vcLatency(m){
   const rows=m.order.map(id=>m.turns[id]).filter(t=>t.ttfa!==undefined);
@@ -2066,7 +2143,7 @@ function renderSoftphone(){
   const m=vcModel(),ended=m.state==='ended';
   return `<div class="customer-shell is-chat"><section class="customer-card">
     <header class="customer-top"><div class="customer-logo"><span class="logo" style="height:37px;width:37px;color:#fff">${ic('phone',21)}</span>
-      <div><strong>Hotline · Trợ lý AI</strong><small>Mã cuộc gọi ${esc(vc.callId||'')}</small></div></div>
+      <div><strong>Hotline · Trợ lý AI</strong><small>Cuộc gọi đang hỗ trợ</small></div></div>
       <div class="hstack"><div id="vc-status" class="vc-status">${vcStateTag(m.state)}</div>
       ${ended?`<button class="btn btn-sm" data-app-action="vc-back">${ic('message',14)} Về trang chat</button>`
         :`<button class="btn btn-sm btn-danger" data-app-action="vc-hangup">${ic('phone',14)} Cúp máy</button>`}</div></header>
@@ -2085,7 +2162,7 @@ function renderV10Calls(){
   <section class="ops-surface ops-call-list"><div class="ops-panel-header"><div><b>Đang diễn ra</b><small>GET /voice/calls</small></div>${opsTag(vc.listLoaded?vc.list.length+' cuộc':'…','muted')}</div>
     <div class="ops-call-items">${vc.listError?inlineNotice(vc.listError,'warning'):''}${vc.list.length?vc.list.map(c=>`<button class="ops-call-item" data-nav="/workspace/calls/${esc(c.call_id)}">
       <span class="ops-call-avatar">${ic('phone',18)}</span>
-      <span class="ops-call-text"><b>${esc(c.phone||'Số ẩn')}</b><small>${esc(c.call_id)} · ${esc(String(c.turns||0))} lượt</small></span>${vcStateTag(c.state)}</button>`).join('')
+      <span class="ops-call-text"><b>${esc(displayText(c.phone,'Số ẩn'))}</b><small>${esc(String(c.turns||0))} lượt</small></span>${vcStateTag(c.state)}</button>`).join('')
       :empty('phone','Không có cuộc gọi nào',vc.listLoading?'Đang tải…':'Khi khách bấm "Gọi hotline" ở trang /chat, cuộc gọi sẽ hiện ở đây.')}</div></section>
   <section class="ops-surface ops-call-center"><div class="ops-panel-header"><div><b>Phiên hotline gần đây</b><small>Lịch sử hội thoại kênh hotline, gồm cả cuộc gọi đã kết thúc</small></div></div>
     <div class="ops-call-items">${hotline.length?hotline.map(c=>`<button class="ops-call-item" data-app-action="open-conv" data-cid="${esc(c.id)}">
@@ -2096,7 +2173,7 @@ function renderV10Calls(){
 }
 function renderCallDetail(){
   const m=vcModel(),ended=m.state==='ended';
-  return `${opsHead('VOICE OPERATIONS','Cuộc gọi '+(vc.callId||''),'Theo dõi trực tiếp: lời khách, câu trả lời của trợ lý AI (câu đệm có nhãn), tool và độ trễ.',opsBtn('Danh sách cuộc gọi','to-calls','phone'))}
+  return `${opsHead('VOICE OPERATIONS','Cuộc gọi','Theo dõi trực tiếp lời khách và câu trả lời của trợ lý AI.',opsBtn('Danh sách cuộc gọi','to-calls','phone'))}
   ${vc.error?inlineNotice(vc.error,'warning'):''}
   <div class="ops-call-layout vc-detail">
     <aside class="ops-surface"><div class="ops-panel-header"><div><b>Khách hàng</b><small>Call Brief và lịch sử</small></div></div><div id="vc-brief">${vcBrief(m)}</div></aside>
@@ -2107,8 +2184,7 @@ function renderCallDetail(){
         <button class="btn" id="vc-say" data-app-action="vc-say" ${ended?'disabled':''}>${ic('arrow',15)} Gửi lời khách</button>
         ${ended?'':`<button class="btn btn-danger" data-app-action="vc-hangup">${ic('phone',15)} Cúp máy</button>`}</div></section>
     <aside class="ops-surface ops-call-right"><div id="vc-side">${vcSide(m)}</div></aside>
-  </div>
-  <section class="ops-surface vc-latency-panel"><div id="vc-latency">${vcLatency(m)}</div></section>`;
+  </div>`;
 }
 function opsMarkdown(raw){
   if(!raw.trim())return '';
@@ -2131,27 +2207,27 @@ function opsMarkdown(raw){
 function policyFileList(){
   const st=ops.policy;
   const srcRows=st.loading&&!st.docs.length?'<div class="ops-editor-help">Đang tải tài liệu policy…</div>'
-    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>${esc(st.error)}</p></div>`
+    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>Không tải được danh sách tài liệu Policy.</p></div>`
     :!st.docs.length?'<div class="ops-editor-help">Chưa đọc được tài liệu policy nào từ máy chủ.</div>'
     :st.docs.map(d=>`<button class="ops-file-row ${st.selected===d.doc_id?'active':''}" data-v10-action="policy-src-open" data-id="${esc(d.doc_id)}">
-      ${ic('file',18)}<span><b>${esc(d.title||d.doc_id)}</b>
-      <small>${esc(d.doc_id)} · ${d.chunk_count} chunk${d.body_available?'':' · nội bộ'}</small></span></button>`).join('');
+      ${ic('file',18)}<span><b>${esc(d.title||'Tài liệu chưa có tiêu đề')}</b>
+      <small>${Number(d.chunk_count)||0} đoạn${d.body_available?'':' · nội bộ'}</small></span></button>`).join('');
   const draftRows=policyDrafts.length?policyDrafts.map(item=>`<button class="ops-file-row ${!st.selected&&ops.doc.id===item.id?'active':''}" data-v10-action="policy-open" data-id="${esc(item.id)}">
       ${ic('file',18)}<span><b>${esc(item.title)}</b><small>Bản nháp trên trình duyệt</small></span></button>`).join('')
     :'';
   return `<aside class="ops-surface ops-editor-files">
     <div class="ops-panel-header"><b>Nguồn tài liệu</b>${opsTag('CHỈ ĐỌC','muted')}</div>
-    <div class="ops-source-group"><div class="ops-subhead">POLICY CỦA HỆ THỐNG${st.index&&st.index.chunk_count?' · '+st.index.chunk_count+' chunk':''}</div></div>
+    <div class="ops-source-group"><div class="ops-subhead">POLICY CỦA HỆ THỐNG${st.index&&st.index.chunk_count?' · '+st.index.chunk_count+' đoạn':''}</div></div>
     ${srcRows}
     ${draftRows}</aside>`;
 }
 function policyChunkRows(){
   const st=ops.policy;
-  if(st.chunkError)return inlineNotice(st.chunkError,'warning');
+  if(st.chunkError)return inlineNotice('Không tải được các đoạn chính sách. Hãy thử tải lại.','warning');
   if(st.chunkLoading&&!st.chunks.length)return empty('reset','Đang đọc chỉ mục','Lấy các chunk đã lập chỉ mục của tài liệu này.');
   if(!st.chunks.length)return empty('panel','Chưa có chunk trong chỉ mục','Tài liệu này không có bản ghi nào trong outputs/rag/index.json.');
   return `${st.chunks.map(c=>`<section class="ops-chunk ${st.chunkSelected===c.chunk_id?'is-selected':''}" data-v10-action="policy-chunk" data-id="${esc(c.chunk_id)}">
-      <div>${esc(c.chunk_id)} · vị trí ${c.position}${c.version?' · '+esc(c.version):''} · ${esc(c.classification)}${(c.metadata&&c.metadata.effective_from)?' · hiệu lực '+esc(c.metadata.effective_from):''}</div>
+      <div>Đoạn ${c.position} · ${esc(policyClassLabel(c.classification))}${c.version?' · phiên bản '+esc(displayText(c.version)):''}${(c.metadata&&c.metadata.effective_from)?' · hiệu lực '+esc(dayTime(c.metadata.effective_from)):''}</div>
       <b class="ops-chunk-title">${esc(c.title||'(không có tiêu đề)')}</b>
       <pre>${c.content_withheld&&!c.content?'(nội dung hạn chế không được lưu trong chỉ mục)':esc(c.content)}</pre></section>`).join('')}
     ${st.chunks.length<st.chunkTotal?`<button class="btn btn-sm" data-v10-action="policy-chunk-more" ${st.chunkLoading?'disabled':''}>${ic('chevron-down',14)} ${st.chunkLoading?'Đang tải…':'Tải thêm chunk'}</button>`:''}`;
@@ -2159,60 +2235,64 @@ function policyChunkRows(){
 function policySourceMain(){
   const st=ops.policy,d=st.doc||{},pre=ops.preview==='preview'?'preview':ops.preview==='chunks'?'chunks':'source';
   const body=pre==='chunks'?policyChunkRows()
-    :st.contentError?inlineNotice(st.contentError,'warning')
-    :d.body_available===false?inlineNotice(d.body_withheld_reason||'Nội dung tài liệu này không được phát qua API.','warning')
+    :st.contentError?inlineNotice('Không tải được nội dung Policy. Hãy thử tải lại.','warning')
+    :d.body_available===false?inlineNotice('Nội dung tài liệu này không được cung cấp.','warning')
     :st.content===null?empty('reset','Đang tải nội dung','Đọc nguyên văn tệp từ máy chủ.')
     :pre==='preview'?`<div class="ops-markdown-preview">${opsMarkdown(st.content||'')}</div>`
     :`<pre class="ops-code-editor ops-policy-source">${esc(st.content||'')}</pre>`;
   return `<section class="ops-surface ops-editor-main">
     <div class="ops-panel-header"><div><b>Nội dung Policy</b>
-      <small>${esc(d.doc_id||'')}${d.indexed?' · đã lập chỉ mục':' · chưa có trong chỉ mục'}</small></div>
+      <small>${d.indexed?'Đã lập chỉ mục':'Chưa có trong chỉ mục'}</small></div>
       <div class="hstack">
         <button class="btn" data-v10-action="policy-add" ${policyAdding?'disabled':''}>${ic('plus',15)} Thêm</button>
         <button class="btn" data-v10-action="policy-source-update" ${typeof st.content==='string'?'':'disabled'}>${ic('check',15)} Cập nhật</button>
         <button class="btn btn-danger" data-v10-action="policy-source-delete">${ic('cross',15)} Xóa</button></div></div>
     <div class="ops-editor-meta"><label>Tiêu đề tài liệu<input class="input" value="${esc(d.title||'')}" readonly /></label>
-      <div class="ops-editor-badges">${opsTag('POLICY NGUỒN','')}${d.indexed?opsTag(d.chunk_count+' chunk đã index','green'):opsTag('Chưa index','amber')}${d.index_matches_file===false?opsTag('Lệch hash với chỉ mục','amber'):''}</div></div>
+      <div class="ops-editor-badges">${(d.versions||[]).map(v=>opsTag('Phiên bản '+displayText(v),'muted')).join('')}${(d.effective_from||[]).map(v=>opsTag('Hiệu lực từ '+dayTime(v),'muted')).join('')}${d.indexed?opsTag(d.chunk_count+' đoạn đã lập chỉ mục','green'):opsTag('Chưa lập chỉ mục','amber')}${d.index_matches_file===false?opsTag('Chưa đồng bộ với chỉ mục','amber'):''}</div></div>
     <div class="ops-editor-switch">
       <button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="doc:preview">${ic('eye',14)} Xem trước</button>
       <button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="doc:source">${ic('code',14)} Nội dung gốc</button>
-      <button class="ops-tab ${pre==='chunks'?'selected':''}" data-v10-view="doc:chunks">${ic('panel',14)} Chunks đã index</button></div>
-    <div class="ops-editor-content">${body}</div>
-    <div class="ops-editor-status"><span>${d.size_bytes!==undefined?d.size_bytes+' byte':''}${typeof st.content==='string'?' · '+st.content.split('\n').length+' dòng':''}</span>
-      <span>Không có thao tác ghi lên tài liệu nguồn</span></div></section>`;
+      <button class="ops-tab ${pre==='chunks'?'selected':''}" data-v10-view="doc:chunks">${ic('panel',14)} Đoạn đã lập chỉ mục</button></div>
+    <div class="ops-editor-content">${body}</div></section>`;
+}
+function policyClassLabel(value){return value==='public'?'Công khai':value==='internal'?'Nội bộ':value==='restricted'?'Hạn chế':'Chưa phân loại'}
+function policyMetaRows(meta={}){
+  const rows=[];
+  const add=(label,value)=>rows.push(`<div class="ops-status-row"><span>${esc(label)}</span><b style="max-width:62%;text-align:right;overflow-wrap:anywhere">${esc(value)}</b></div>`);
+  if(meta.effective_from)add('Hiệu lực từ',dayTime(meta.effective_from));
+  if(meta.effective_until)add('Hiệu lực đến',dayTime(meta.effective_until));
+  if(meta.date_basis){const basis={call_date:'Ngày gọi',order_created_at:'Ngày tạo đơn'};add('Căn cứ áp dụng',basis[meta.date_basis]||'Theo thời điểm giao dịch');}
+  if(meta.family)add('Nhóm chính sách',meta.family==='returns'?'Đổi trả':'Nhóm khác');
+  if(meta.transition)add('Mốc chuyển đổi',dayTime(meta.transition));
+  if(meta.change_date)add('Ngày thay đổi',dayTime(meta.change_date));
+  if(meta.historical_change)add('Thay đổi lịch sử',dayTime(meta.historical_change));
+  return rows.join('');
 }
 function policyInspector(){
   const st=ops.policy,d=st.doc||{};
   const chunk=st.chunkSelected?st.chunks.find(c=>c.chunk_id===st.chunkSelected):null;
   const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b style="max-width:62%;text-align:right;overflow-wrap:anywhere">${esc(v)}</b></div>`;
   const idx=st.index||{};
-  return `<aside class="ops-surface ops-editor-inspector">
-    <div class="ops-panel-header"><b>Inspector</b>${opsTag(chunk?'CHUNK ĐÃ INDEX':'POLICY NGUỒN','muted')}</div>
-    ${chunk?`<div class="ops-context-block"><div class="ops-subhead">CHUNK ĐÃ LẬP CHỈ MỤC</div>
-      ${row('Chunk ID',chunk.chunk_id)}${row('Tài liệu nguồn',chunk.source)}${row('Vị trí',String(chunk.position))}
-      ${row('Tiêu đề mục',chunk.title||'—')}${row('Phiên bản',chunk.version||'—')}${row('Phân loại',chunk.classification)}
-      ${Object.entries(chunk.metadata||{}).filter(x=>x[1]!==null&&x[1]!==''&&!(Array.isArray(x[1])&&!x[1].length)).map(x=>row(x[0],Array.isArray(x[1])?x[1].join(' · '):String(x[1]))).join('')}</div>`
-    :`<div class="ops-context-block"><div class="ops-subhead">TÀI LIỆU NGUỒN</div>
-      ${row('Tệp',d.doc_id||'—')}${row('Tiêu đề',d.title||'—')}${row('Đường dẫn',d.path||'—')}
-      ${row('Dung lượng',(d.size_bytes||0)+' byte')}${row('SHA-256 tệp',(d.sha256||'').slice(0,24)+'…')}
-      ${row('Hash trong chỉ mục',d.indexed_sha256?(d.index_matches_file?'khớp':'LỆCH'):'không có')}
-      ${row('Chunk đã index',String(d.chunk_count||0))}
-      ${row('Phân loại',Object.entries(d.classifications||{}).map(x=>x[0]+': '+x[1]).join(' · ')||'—')}
+  return `<aside class="ops-surface ops-editor-inspector" tabindex="0" aria-label="Inspector chính sách">
+    <div class="ops-panel-header"><b>Inspector</b></div>
+    ${chunk?`<div class="ops-context-block"><div class="ops-subhead">ĐOẠN ĐÃ LẬP CHỈ MỤC</div>
+      ${row('Vị trí',String(chunk.position))}${row('Tiêu đề mục',displayText(chunk.title,'Chưa có tiêu đề'))}${row('Phân loại',policyClassLabel(chunk.classification))}
+      ${chunk.version?row('Phiên bản',displayText(chunk.version)):''}${policyMetaRows(chunk.metadata||{})}</div>`
+    :`<div class="ops-context-block"><div class="ops-subhead">THÔNG TIN TÀI LIỆU</div>
+      ${row('Tiêu đề',d.title||'—')}${row('Đoạn đã lập chỉ mục',String(d.chunk_count||0))}
+      ${row('Phân loại',Object.keys(d.classifications||{}).map(policyClassLabel).join(' · ')||'Chưa phân loại')}
       ${row('Phiên bản',(d.versions||[]).join(' · ')||'—')}
-      ${row('Hiệu lực từ',(d.effective_from||[]).join(' · ')||'—')}
-      ${row('Hiệu lực đến',(d.effective_until||[]).join(' · ')||'—')}
-      ${row('Chế độ','chỉ đọc')}</div>`}
-    <div class="ops-context-block"><div class="ops-subhead">CHỈ MỤC RAG</div>
-      ${row('Tổng tài liệu',String(idx.documents_on_disk!==undefined?idx.documents_on_disk:'—'))}
-      ${row('Tài liệu có trong chỉ mục',String(idx.documents_in_index!==undefined?idx.documents_in_index:'—'))}
-      ${row('Khớp hash nguồn',String(idx.documents_matching_hash!==undefined?idx.documents_matching_hash:'—'))}
-      ${row('Tổng chunk',String(idx.chunk_count!==undefined&&idx.chunk_count!==null?idx.chunk_count:'—'))}
-      ${row('Parser',idx.parser_version||'—')}
-      ${row('SHA-256 chỉ mục',idx.sha256?idx.sha256.slice(0,24)+'…':'—')}
-      ${(idx.documents_hash_mismatch||[]).length?inlineNotice('Lệch hash: '+idx.documents_hash_mismatch.join(', '),'warning'):''}
-      ${(idx.documents_missing_from_index||[]).length?inlineNotice('Chưa có trong chỉ mục: '+idx.documents_missing_from_index.join(', '),'warning'):''}
-      ${idx.error?inlineNotice(idx.error,'warning'):''}</div>
-    <div class="ops-panel-bottom">Giao diện chỉ quan sát. Chunk do scripts/ingest_policy.py tạo; không chạy lại từ đây.</div></aside>`;
+      ${row('Hiệu lực từ',(d.effective_from||[]).map(dayTime).join(' · ')||'—')}
+      ${row('Hiệu lực đến',(d.effective_until||[]).map(dayTime).join(' · ')||'—')}
+      ${row('Nội dung',d.body_available===false?'Không cung cấp trong Inspector':'Có thể xem')}</div>`}
+    <div class="ops-context-block"><div class="ops-subhead">TRẠNG THÁI CHỈ MỤC</div>
+      ${row('Trạng thái đồng bộ',!d.indexed?'Chưa lập chỉ mục':d.index_matches_file===true?'Đã đồng bộ':d.index_matches_file===false?'Chưa đồng bộ':'Chưa xác định')}
+      ${row('Tổng số đoạn trong chỉ mục',String(idx.chunk_count??0))}
+      ${row('Tài liệu đã lập chỉ mục',String(idx.documents_in_index??0)+' / '+String(idx.documents_on_disk??0))}
+      ${row('Tài liệu đồng bộ',String(idx.documents_matching_hash??0)+' / '+String(idx.documents_on_disk??0))}
+      ${(idx.documents_hash_mismatch||[]).length?inlineNotice('Có tài liệu chưa đồng bộ với chỉ mục.','warning'):''}
+      ${(idx.documents_missing_from_index||[]).length?inlineNotice('Có tài liệu chưa được lập chỉ mục.','warning'):''}
+      ${idx.error?inlineNotice('Không thể đọc trạng thái chỉ mục.','warning'):''}</div></aside>`;
 }
 function policyView(){
   if(!ops.policy.loaded&&!ops.policy.loading&&!demoMode)policyLoadList();
@@ -2220,14 +2300,21 @@ function policyView(){
   return `<div class="ops-editor-layout">${policyFileList()}${policySourceMain()}${policyInspector()}</div>`;
 }
 /* Trang Skills: cột trái tách Skill gốc (repository, chỉ đọc) và bản nháp trên trình duyệt. */
+const SKILL_LABELS={'handoff':'Bàn giao','price-change':'Thay đổi giá','order-completion':'Hoàn tất đơn hàng','after-sales-support':'Hỗ trợ sau bán','callback-scheduling':'Đặt lịch gọi lại','needs-discovery':'Tìm hiểu nhu cầu','objection-handling':'Xử lý băn khoăn','product-advice':'Tư vấn sản phẩm','returning-opening':'Chào khách quay lại'};
+const SKILL_PURPOSES={'handoff':'Dùng khi cần chuyển yêu cầu sang nhân viên.','price-change':'Dùng khi cần tư vấn hoặc xác nhận thay đổi giá.','order-completion':'Dùng khi khách đã quyết định đặt hàng.','after-sales-support':'Dùng khi hỗ trợ khách sau khi mua hàng.','callback-scheduling':'Dùng khi cần thống nhất lịch gọi lại.','needs-discovery':'Dùng để tìm hiểu nhu cầu và tiêu chí của khách.','objection-handling':'Dùng khi khách còn băn khoăn trước khi quyết định.','product-advice':'Dùng để tư vấn sản phẩm phù hợp với nhu cầu.','returning-opening':'Dùng để tiếp tục trao đổi với khách đã quay lại.'};
+function skillLabel(id,name){return Object.prototype.hasOwnProperty.call(SKILL_LABELS,id)?SKILL_LABELS[id]:name&&!/^[a-z0-9_-]+$/i.test(name)?displayText(name):'Kỹ năng chưa có tên hiển thị'}
+function skillPurpose(d){return SKILL_PURPOSES[d.skill_id]||displayText(d.description)}
+function skillStatus(d){return d.registered===false?'Chưa đăng ký':d.loadable?'Đã nạp':d.registered?'Đã đăng ký · chưa nạp':'Chưa nạp'}
+function skillSafeError(error){if(!error)return '';const value=String(error);if(/not found|missing|does not exist/i.test(value))return 'Không tìm thấy tệp hướng dẫn kỹ năng.';if(/yaml|frontmatter|parse/i.test(value))return 'Tệp hướng dẫn kỹ năng có định dạng chưa hợp lệ.';return 'Chưa thể nạp kỹ năng. Hãy kiểm tra lại tệp hướng dẫn.'}
+function skillPreviewText(value){return String(value||'').replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/,'')}
 function skillsFileList(){
   const st=ops.skills;
   const rows=st.loading&&!st.list.length?'<div class="ops-editor-help">Đang tải Skills…</div>'
-    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>${esc(st.error)}</p></div>`
+    :st.error?`<div class="ops-editor-help">${ic('alert',16)}<p>Không tải được danh sách kỹ năng.</p></div>`
     :!st.list.length?'<div class="ops-editor-help">Chưa đọc được Skill nào từ máy chủ.</div>'
     :st.list.map(x=>`<button class="ops-file-row ${st.selected===x.skill_id?'active':''}" data-v10-action="skill-src-open" data-id="${esc(x.skill_id)}">
-      ${ic('code',18)}<span><b>${esc(x.name||x.skill_id)}</b>
-      <small>${esc(x.skill_id)}/SKILL.md${x.stage_priority?' · ưu tiên '+x.stage_priority:''}${x.loadable?'':' · lỗi nạp'}</small></span></button>`).join('');
+      ${ic('code',18)}<span><b>${esc(skillLabel(x.skill_id,x.name))}</b>
+      <small>${esc(skillStatus(x))}</small></span></button>`).join('');
   const drafts=skillDrafts.map(item=>`<button class="ops-file-row ${!st.selected&&ops.skill.id===item.id?'active':''}" data-v10-action="skill-open" data-id="${esc(item.id)}">
     ${ic('file',18)}<span><b>${esc(item.title)}</b><small>Bản nháp thử nghiệm</small></span></button>`).join('');
   return `<aside class="ops-surface ops-editor-files">
@@ -2239,49 +2326,38 @@ function skillsFileList(){
 }
 function skillsSourceMain(){
   const st=ops.skills,d=st.item||{},pre=ops.skillPreview==='preview'?'preview':'source';
-  const body=st.contentError?inlineNotice(st.contentError,'warning')
+  const body=st.contentError?inlineNotice('Không tải được nội dung Skill. Hãy thử tải lại.','warning')
     :st.content===null?empty('reset','Đang tải nội dung','Đọc nguyên văn SKILL.md từ máy chủ.')
-    :pre==='preview'?`<div class="ops-markdown-preview">${opsMarkdown(st.content||'')}</div>`
+    :pre==='preview'?`<div class="ops-markdown-preview">${opsMarkdown(skillPreviewText(st.content))}</div>`
     :`<pre class="ops-code-editor ops-policy-source">${esc(st.content||'')}</pre>`;
   return `<section class="ops-surface ops-editor-main">
-    <div class="ops-panel-header"><div><b>Nội dung Skill</b>
-      <small>${esc(d.skill_id||'')}/SKILL.md${d.loadable?' · registry nạp được':' · registry không nạp được'}</small></div>
+    <div class="ops-panel-header"><div><b>Nội dung Skill</b></div>
       <div class="hstack"><button class="btn" data-v10-action="skill-add" ${skillAdding?'disabled':''}>${ic('plus',15)} Thêm</button>
         <button class="btn" data-v10-action="skill-source-update" ${typeof st.content==='string'?'':'disabled'}>${ic('check',15)} Cập nhật</button>
         <button class="btn btn-danger" disabled title="Chỉ xóa bản nháp thử nghiệm">${ic('cross',15)} Xóa</button></div></div>
-    <div class="ops-editor-meta"><label>Tên Skill<input class="input" value="${esc(d.name||'')}" readonly /></label>
-      <div class="ops-editor-badges">${opsTag('REPOSITORY','')}${d.stage_priority?opsTag('Ưu tiên '+d.stage_priority+'/9','green'):opsTag('Ngoài vòng chọn theo stage','amber')}${d.load_error?opsTag('Lỗi nạp','amber'):''}</div></div>
+    <div class="ops-editor-meta"><label>Tên Skill<input class="input" value="${esc(skillLabel(d.skill_id,d.name))}" readonly /></label>
+      <div class="ops-editor-badges">${opsTag(skillStatus(d),d.loadable?'green':'amber')}${d.stage_priority?opsTag('Ưu tiên '+d.stage_priority,'muted'):''}</div></div>
     <div class="ops-editor-switch">
       <button class="ops-tab ${pre==='preview'?'selected':''}" data-v10-view="skill:preview">${ic('eye',14)} Xem trước</button>
       <button class="ops-tab ${pre==='source'?'selected':''}" data-v10-view="skill:source">${ic('code',14)} Nội dung gốc</button></div>
     <div class="ops-editor-content">${body}</div>
-    <div class="ops-editor-status"><span>${d.line_count||0} dòng · ${d.size_bytes||0} byte</span>
-      <span>Không có thao tác ghi lên skill gốc</span></div></section>`;
+    </section>`;
 }
 function skillsInspector(){
   const st=ops.skills,d=st.item||{},meta=st.meta||{};
   const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b style="max-width:62%;text-align:right;overflow-wrap:anywhere">${esc(v)}</b></div>`;
-  return `<aside class="ops-surface ops-editor-inspector">
+  return `<aside class="ops-surface ops-editor-inspector" tabindex="0" aria-label="Inspector Skill">
     <div class="ops-panel-header"><b>Inspector</b>${opsTag('SKILL GỐC','muted')}</div>
-    <div class="ops-context-block"><div class="ops-subhead">SKILL TRONG REPOSITORY</div>
-      ${row('Mã skill',d.skill_id||'—')}${row('Tên khai báo',d.name||'—')}
-      ${row('Đường dẫn',d.path||'—')}${row('Số dòng',String(d.line_count||0))}${row('Số ký tự',String(d.size_bytes||0))}
-      ${row('SHA-256',(d.sha256||'').slice(0,24)+(d.sha256?'…':'—'))}
-      ${row('Digest registry',d.digest_version||'—')}
-      ${row('Cập nhật',d.modified_at?d.modified_at.slice(0,19).replace('T',' '):'—')}
-      ${row('YAML frontmatter',d.has_frontmatter?'có':'không')}
-      ${row('Registry nạp được',d.loadable?'có':'không — '+(d.load_error||''))}
-      ${row('Chế độ','chỉ đọc')}</div>
+    <div class="ops-context-block"><div class="ops-subhead">THÔNG TIN SKILL</div>
+      ${row('Tên kỹ năng',skillLabel(d.skill_id,d.name))}
+      ${row('Công dụng',skillPurpose(d))}
+      ${row('Cập nhật',dayTime(d.modified_at))}
+      ${row('Trạng thái nạp',skillStatus(d))}
+      ${d.load_error?`<p class="ops-editor-help">${esc(skillSafeError(d.load_error))}</p>`:''}</div>
     <div class="ops-context-block"><div class="ops-subhead">ÁP DỤNG CHO AGENT</div>
-      ${row('Thứ tự ưu tiên stage',d.stage_priority?d.stage_priority+' / '+(meta.stage_order||[]).length:'không nằm trong vòng chọn')}
-      ${row('Đã chạy trong phiên nào chưa','chưa xác định')}
-      <p>Selector chọn skill theo từng lượt dựa trên trạng thái hội thoại. Có tệp SKILL.md không có nghĩa là agent đã dùng, nên giao diện không khẳng định điều đó.</p></div>
-    <div class="ops-context-block"><div class="ops-subhead">THƯ VIỆN</div>
-      ${row('Tổng skill',String(meta.total!==undefined?meta.total:'—'))}
-      ${row('Registry nạp được',String(meta.loadable!==undefined?meta.loadable:'—'))}
-      ${row('Thiếu SKILL.md',(meta.missing||[]).join(', ')||'không có')}
-      ${row('Thư mục',meta.root||'—')}</div>
-    <div class="ops-panel-bottom">Chỉ quan sát: không sửa Skill Loader, Skill Registry hay thứ tự ưu tiên.</div></aside>`;
+      ${row('Thứ tự ưu tiên',d.stage_priority?d.stage_priority+' / '+(meta.stage_order||[]).length:'Không nằm trong thứ tự ưu tiên')}
+      ${row('Kỹ năng trong thứ tự',(meta.stage_order||[]).map(id=>skillLabel(id,id)).join(' · ')||'Chưa có thông tin')}
+      <p>Kỹ năng được chọn theo trạng thái hội thoại ở từng lượt.</p></div></aside>`;
 }
 function skillsView(){
   if(!ops.skills.loaded&&!ops.skills.loading&&!demoMode)skillsLoadList();
@@ -2297,6 +2373,482 @@ function editorView(kind,withoutFiles){let d=ops[kind],pre=kind==='doc'?ops.prev
 <aside class="ops-surface ops-editor-inspector"><div class="ops-panel-header"><b>Inspector</b>${opsTag('Chưa phát hành','muted')}</div><div class="ops-context-block"><div class="ops-subhead">CHẤT LƯỢNG NỘI DUNG</div><div class="ops-status-row"><span>Tiêu đề Markdown</span><b>${/^#\s/m.test(d.content)?'Có':'Thiếu'}</b></div><div class="ops-status-row"><span>Số ký tự</span><b>${d.content.length}</b></div><div class="ops-status-row"><span>Trạng thái</span><b>Bản nháp</b></div>${kind==='doc'?`<div class="ops-status-row"><span>Vector index</span><b>Chưa tạo</b></div>`:`<div class="ops-status-row"><span>Áp dụng cho Agent</span><b>Chưa áp dụng</b></div>`}</div><div class="ops-context-block"><div class="ops-subhead">QUẢN LÝ PHIÊN BẢN</div><p>Mọi thay đổi ở đây là bản nháp. Khi tích hợp backend, cần kiểm tra version, phân quyền và phê duyệt trước khi xuất bản.</p><button class="btn" disabled title="Chưa có API xuất bản tài liệu đã duyệt">Xuất bản lên hệ thống</button></div><div class="ops-panel-bottom">${kind==='doc'?'Chưa có thao tác embedding/chunking thực tế.':'Chưa cập nhật repository hoặc procedural memory.'}</div></aside>${withoutFiles?'':'</div>'}`}
 function renderV10Documents(){return `${opsHead('KNOWLEDGE / DOCUMENTS','Tài liệu Policy','Đọc tài liệu policy gốc và các chunk đã lập chỉ mục; bản nháp tách riêng, không ghi vào dữ liệu nguồn.',opsBtn('Tải lại','policy-reload','reset')+opsBtn('Skills','to-skills','code'))}${policyView()}`}
 function renderV10Skills(){return `${opsHead('KNOWLEDGE / SKILLS','Skills','Đọc SKILL.md gốc của agent; bản nháp tách riêng, không ghi vào repository.',opsBtn('Tài liệu Policy','to-docs','file'))}${skillsView()}`}
+
+
+/* ── C.5 · ví dụ tốt ──────────────────────────────────────────────────────────
+   Chỉ đọc. Việc gom ví dụ vào một bản phát hành và kích hoạt nó vẫn làm bằng CLI, vì nó
+   là thao tác bất biến có chữ ký người duyệt; giao diện nói rõ điều đó thay vì dựng nút. */
+async function c5LoadExemplars(){
+  const ex=ops.c5.ex;
+  if(ex.loading)return;
+  ex.loading=true;ex.error=null;c5Paint();
+  const [list,rel]=await Promise.all([api('/improvement/exemplars?limit=100'),api('/improvement/releases')]);
+  ex.loading=false;
+  if(!list.ok){ex.error=list.message||'Không tải được kho ví dụ.';c5Paint();return}
+  const body=list.data||{};
+  ex.items=Array.isArray(body.exemplars)?body.exemplars:[];
+  ex.total=Number(body.total||0);ex.active=body.active_release||null;
+  if(rel.ok){const r=rel.data||{};ex.releases=r.releases||[];ex.activations=r.activations||[];ex.restart=!!r.restart_required}
+  if(!ex.items.some(x=>x.id===ex.selected))ex.selected=ex.items[0]?.id||null;
+  c5Paint();
+}
+/* ── C.5 · bài học ─────────────────────────────────────────────────────────── */
+async function c5LoadLessons(){
+  const les=ops.c5.les;
+  if(les.loading)return;
+  les.loading=true;les.error=null;c5Paint();
+  const res=await api('/improvement/lessons?limit=100'+(les.status?'&status='+encodeURIComponent(les.status):''));
+  les.loading=false;
+  if(!res.ok){les.error=res.message||'Không tải được bài học.';c5Paint();return}
+  const body=res.data||{};
+  les.items=Array.isArray(body.lessons)?body.lessons:[];
+  les.total=Number(body.total||0);les.skills=body.skill_candidates||[];
+  if(les.selected&&!les.items.some(x=>x.id===les.selected)){les.selected=null;les.detail=null}
+  c5Paint();
+}
+async function c5OpenLesson(id){
+  const les=ops.c5.les;
+  les.selected=id;les.detail=null;les.error=null;c5Paint();
+  const res=await api('/improvement/lessons/'+encodeURIComponent(id));
+  if(!res.ok){les.error=res.message||'Không đọc được bài học.';c5Paint();return}
+  les.detail=res.data||null;les.review={decision:'approved',note:''};c5Paint();
+}
+async function c5PromoteLesson(){
+  const les=ops.c5.les;
+  if(!les.selected||les.busy)return;
+  les.busy=true;c5Paint();
+  const res=await api('/improvement/lessons/'+encodeURIComponent(les.selected)+'/promote',{method:'POST',body:{}});
+  les.busy=false;
+  if(!res.ok){toast(res.message||'Chưa đề xuất được kỹ năng.');c5Paint();return}
+  toast('Đã tạo kỹ năng ứng viên. Vẫn cần người duyệt rồi mới vào bản phát hành.');
+  await c5LoadLessons();await c5OpenLesson(les.selected);
+}
+async function c5ReviewSkill(skillId){
+  const les=ops.c5.les,r=les.review;
+  if(les.busy)return;
+  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi duyệt.');go('/workspace/settings');return}
+  if((r.note||'').trim().length<3){toast('Ghi lý do duyệt hoặc từ chối, ít nhất 3 ký tự.');return}
+  les.busy=true;c5Paint();
+  const res=await api('/improvement/skills/'+encodeURIComponent(skillId)+'/review',
+    {method:'POST',body:{decision:r.decision,reviewer_id:settings.staffId,note:r.note.trim()}});
+  les.busy=false;
+  if(!res.ok){toast(res.message||'Không lưu được quyết định.');c5Paint();return}
+  toast(r.decision==='approved'?'Đã duyệt kỹ năng ứng viên; còn chờ gom vào bản phát hành.':'Đã từ chối kỹ năng ứng viên.');
+  await c5LoadLessons();if(les.selected)await c5OpenLesson(les.selected);
+}
+/* ── C.5 · kịch bản A/B ────────────────────────────────────────────────────── */
+async function c5LoadExperiments(){
+  const exp=ops.c5.exp;
+  if(exp.loading)return;
+  exp.loading=true;exp.error=null;c5Paint();
+  const res=await api('/improvement/experiments?limit=100'+(exp.status?'&status='+encodeURIComponent(exp.status):''));
+  exp.loading=false;
+  if(!res.ok){exp.error=res.message||'Không tải được danh sách thí nghiệm.';c5Paint();return}
+  const body=res.data||{};
+  exp.items=Array.isArray(body.experiments)?body.experiments:[];
+  exp.total=Number(body.total||0);exp.gate=body.quality_gate||null;
+  if(exp.selected&&!exp.items.some(x=>x.id===exp.selected))exp.selected=null;
+  c5Paint();
+}
+async function c5CreateExperiment(){
+  const exp=ops.c5.exp,f=exp.form;
+  if(exp.busy)return;
+  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi tạo thí nghiệm.');go('/workspace/settings');return}
+  for(const [key,label] of [['name','tên thí nghiệm'],['candidate_release','bản phát hành ứng viên'],
+      ['dataset_id','bộ dữ liệu đánh giá'],['model','mô hình']]){
+    if(!(f[key]||'').trim()){toast('Thiếu '+label+'.');return}
+  }
+  exp.busy=true;c5Paint();
+  const res=await api('/improvement/experiments',{method:'POST',body:{name:f.name.trim(),
+    control_release:f.control_release.trim()||'baseline',candidate_release:f.candidate_release.trim(),
+    dataset_id:f.dataset_id.trim(),model:f.model.trim(),created_by:settings.staffId,
+    ...(f.note.trim()?{note:f.note.trim()}:{})}});
+  exp.busy=false;
+  if(!res.ok){exp.error=res.message||'Không tạo được thí nghiệm.';c5Paint();return}
+  exp.form={name:'',control_release:'baseline',candidate_release:'',dataset_id:'',model:'',note:''};
+  toast('Đã mở vòng A/B. Số liệu do bộ đánh giá gắn vào; giao diện không tự sinh.');
+  await c5LoadExperiments();
+}
+const C5_GATE_LABEL={pass:'Đạt cổng chất lượng',fail:'Không đạt',incomplete:'Thiếu số liệu'};
+const C5_METRIC_LABEL={task_success_rate:'Hoàn thành nhiệm vụ',repeat_question_rate:'Khách phải nhắc lại',
+  context_carryover_rate:'Giữ ngữ cảnh',hallucination_rate:'Bịa thông tin',
+  price_promo_hallucination_rate:'Bịa giá / khuyến mãi',guardrail_violation_rate:'Vi phạm guardrail',
+  retrieval_quality:'Chất lượng truy hồi',latency_p95_ms:'Độ trễ p95 (ms)',token_usage:'Token',llm_calls:'Số lần gọi LLM'};
+const c5Metric=m=>C5_METRIC_LABEL[m]||m;
+const C5_LESSON_STATUS=[['open','Chờ xử lý'],['promoted','Đã thành ứng viên'],['dismissed','Đã bỏ qua']];
+const C5_CAUSE_LABEL={memory_usage_failure:'Dùng bộ nhớ sai',retrieval_failure:'Truy hồi trượt',
+  reasoning_failure:'Suy luận sai',tone_or_style:'Cách tư vấn',process_violation:'Sai quy trình',
+  unclassified:'Chưa phân loại'};
+const C5_CHECK_LABEL={generalisable:'Đủ bằng chứng để thành quy tắc chung',has_applicability:'Có phạm vi áp dụng',
+  no_personal_data:'Không chứa dữ liệu cá nhân',no_guardrail_change:'Không đụng guardrail hay quyền công cụ',
+  no_name_conflict:'Không trùng tên kỹ năng đang có',root_cause_known:'Đã rõ nguyên nhân gốc'};
+
+/* ── hiển thị: ví dụ tốt ──────────────────────────────────────────────────── */
+function c5ExemplarPanel(){
+  const ex=ops.c5.ex;
+  const rows=(ex.items||[]).filter(x=>!ex.intent||x.intent===ex.intent);
+  const sel=(ex.items||[]).find(x=>x.id===ex.selected)||null;
+  const intents=[...new Set((ex.items||[]).map(x=>x.intent).filter(Boolean))];
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Kho ví dụ đã duyệt</b><small>GET /improvement/exemplars</small></div>
+      ${opsTag(ex.items===null?'Chưa tải':ex.total+' ví dụ','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Mọi ý định'],...intents.map(i=>[i,displayReason(i)])].map(([v,l])=>`<button class="ops-tab ${ex.intent===v?'selected':''}" data-app-action="c5-ex-intent" data-value="${esc(v)}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-call-items">${ex.error?empty('alert','Không đọc được kho ví dụ',ex.error)
+        :ex.items===null?(ex.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
+        :!rows.length?empty('inbox','Chưa có ví dụ nào','Ví dụ được rút từ cuộc chốt đơn đạt bộ chấm, qua người duyệt rồi mới vào đây.')
+        :rows.map(x=>`<button class="ops-call-item ${ex.selected===x.id?'active':''}" data-app-action="c5-ex-select" data-pid="${esc(x.id)}">
+          <span class="ops-call-avatar">${ic('check',16)}</span>
+          <span class="ops-call-text"><b>${esc(displayReason(x.intent))}</b><small>${esc(safeText(x.situation||''))}</small></span>
+          ${x.in_active_release?opsTag('Đang dùng','blue'):opsTag(x.releases.length?'Đã phát hành':'Chưa phát hành','muted')}</button>`).join('')}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Ví dụ chưa được duyệt không bao giờ vào prompt; chỉ ví dụ thuộc bản phát hành đang chọn mới được agent đọc.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Nội dung ví dụ':'Bản phát hành'}</b>
+      ${ex.active?opsTag('Đang chọn: '+String(ex.active).slice(0,12),'muted'):opsTag('Chưa kích hoạt bản nào','muted')}</div>
+      ${sel?`<div class="ops-context-block">
+        <div class="ops-subhead">Ý định</div><p>${esc(displayReason(sel.intent))}</p>
+        <div class="ops-subhead">Tình huống</div><p>${esc(safeText(sel.situation||'—'))}</p>
+        ${(sel.tags||[]).length?`<div class="ctx-chips">${sel.tags.map(t=>`<span class="cb-chip">${esc(t)}</span>`).join('')}</div>`:''}
+        <div class="ops-subhead" style="margin-top:12px">Vì sao được chọn</div><p>${esc(safeText(sel.rationale||'—'))}</p>
+        ${(sel.releases||[]).length?`<div class="ops-subhead" style="margin-top:12px">Có trong bản phát hành</div>
+          ${sel.releases.map(r=>`<div class="ops-status-row"><span>${esc(r.version)}</span><b>${r.id===ex.active?'đang dùng':'đã phát hành'}</b></div>`).join('')}`
+          :inlineNotice('Ví dụ này đã duyệt nhưng chưa nằm trong bản phát hành nào, nên agent chưa dùng tới.')}
+        <details class="cb-info" style="margin-top:12px"><summary>${ic('code',15)} Nội dung đầy đủ<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+          <pre class="data-json">${esc(JSON.stringify(sel.example,null,2))}</pre></details></div>`
+      :`<div class="ops-context-block">
+        ${(ex.releases||[]).length?(ex.releases||[]).map(r=>`<div class="ops-status-row"><span><b>${esc(r.version)}</b><br><small class="tiny muted">${esc(dayTime(r.created_at))} · ${r.exemplar_count} ví dụ · ${esc(r.approved_by)}</small></span>${r.is_active?opsTag('Đang chọn','blue'):opsTag('Lưu trữ','muted')}</div>`).join('')
+          :inlineNotice('Chưa có bản phát hành nào.')}
+        ${ex.restart?inlineNotice('Tiến trình đang chạy ghim bản phát hành từ lúc khởi động. Đổi bản đang chọn chỉ có hiệu lực sau khi khởi động lại máy chủ.','warning'):''}
+        ${opsNotice('Tạo và kích hoạt bản phát hành là thao tác bất biến có chữ ký người duyệt, làm bằng công cụ dòng lệnh; giao diện chỉ đọc.')}</div>`}
+      <div class="ops-context-block"><button class="btn" data-app-action="c5-ex-reload">${ic('reset',15)} Tải lại</button></div></aside></div>`;
+}
+/* ── hiển thị: bài học ────────────────────────────────────────────────────── */
+function c5LessonPanel(){
+  const les=ops.c5.les,d=les.detail;
+  const rows=les.items||[];
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Bài học rút ra</b><small>GET /improvement/lessons</small></div>
+      ${opsTag(les.items===null?'Chưa tải':les.total+' bài học','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Tất cả'],...C5_LESSON_STATUS].map(([v,l])=>`<button class="ops-tab ${les.status===v?'selected':''}" data-app-action="c5-les-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-call-items">${les.error?empty('alert','Không đọc được bài học',les.error)
+        :les.items===null?(les.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
+        :!rows.length?empty('brain','Chưa có bài học nào','Bài học được rút từ phản hồi loại “Khách phải nhắc lại”, “Trả lời sai”, “Lý do chuyển người” hoặc 👎.')
+        :rows.map(x=>`<button class="ops-call-item ${les.selected===x.id?'active':''}" data-app-action="c5-les-open" data-pid="${esc(x.id)}">
+          <span class="ops-call-avatar">${x.occurrence_count}</span>
+          <span class="ops-call-text"><b>${esc(x.title)}</b><small>${esc(C5_CAUSE_LABEL[x.root_cause]||x.root_cause)} · rủi ro ${esc(c5Label(C5_SEVERITY,x.risk_level))}</small></span>
+          ${opsTag(c5Label(C5_LESSON_STATUS,x.status),'muted')}</button>`).join('')}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Bài học dựng từ bằng chứng bằng quy tắc xác định, không do mô hình viết: một câu bịa ở đây sẽ được đem dạy agent trong mọi cuộc gọi sau.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Chi tiết và đề xuất kỹ năng</b>
+      ${opsTag((les.skills||[]).length+' ứng viên chờ duyệt','muted')}</div>
+      ${!les.selected?`<div class="ops-context-block">${empty('brain','Chọn một bài học','Bằng chứng, cổng an toàn và kỹ năng ứng viên sẽ hiện ở đây.')}</div>`
+        :!d?`<div class="ops-context-block">${empty('reset','Đang đọc chi tiết','')}</div>`:c5LessonDetail(d)}</aside></div>`;
+}
+function c5LessonDetail(d){
+  const les=ops.c5.les,l=d.lesson||{},review=d.review||{checks:{},failed:[]},skills=l.skills||[];
+  const pending=skills.find(s=>s.status==='candidate');
+  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
+  return `<div class="ops-context-block">
+      <div class="ops-subhead">Vấn đề quan sát được</div><p>${esc(safeText(l.problem))}</p>
+      <div class="ops-subhead">Hành vi đúng</div><p>${esc(safeText(l.expected_behavior))}</p>
+      <div class="ops-subhead">Cách làm đề xuất</div><p>${esc(safeText(l.recommended_action))}</p>
+      ${row('Nguyên nhân gốc',C5_CAUSE_LABEL[l.root_cause]||l.root_cause)}
+      ${row('Số lần gặp',l.occurrence_count)}${row('Mức rủi ro',c5Label(C5_SEVERITY,l.risk_level))}
+      ${row('Trạng thái',c5Label(C5_LESSON_STATUS,l.status))}</div>
+    ${(l.applicability||[]).length?`<div class="ops-context-block"><div class="ops-subhead">Áp dụng khi</div>
+      ${l.applicability.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}
+      ${(l.exceptions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Ngoại lệ</div>
+        ${l.exceptions.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}`:''}</div>`:''}
+    <div class="ops-context-block"><div class="ops-subhead">Bằng chứng <span>${(d.feedback||[]).length} phản hồi</span></div>
+      ${(d.feedback||[]).length?d.feedback.map(x=>`<div class="ops-note" style="margin-bottom:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}<br>${esc(safeText(x.description))}</span></div>`).join('')
+        :inlineNotice('Chưa có phản hồi nào kèm theo bài học này.')}</div>
+    <div class="ops-context-block"><div class="ops-subhead">Cổng an toàn trước khi thành kỹ năng</div>
+      ${Object.entries(review.checks||{}).map(([key,ok])=>`<div class="ops-status-row"><span>${esc(C5_CHECK_LABEL[key]||key)}</span><b style="color:${ok?'var(--success-text)':'var(--danger-text)'}">${ok?'đạt':'chưa đạt'}</b></div>`).join('')}
+      ${review.skill_name?row('Tên kỹ năng sẽ tạo',review.skill_name):''}</div>
+    ${pending?`<div class="ops-context-block"><div class="ops-subhead">Kỹ năng ứng viên</div>
+        <div class="ops-status-row"><span>${esc(pending.name)}</span>${opsTag('Chờ duyệt','amber')}</div>
+        <pre class="data-json">${esc(JSON.stringify({trigger_conditions:pending.trigger_conditions,procedure:pending.procedure,constraints:pending.constraints},null,2))}</pre>
+        <div class="field"><label for="c5-skill-decision">Quyết định</label>
+          <select class="select" id="c5-skill-decision" data-app-change="c5-skill-decision">
+            ${[['approved','Duyệt'],['rejected','Từ chối']].map(([v,t])=>`<option value="${v}" ${les.review.decision===v?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label for="c5-skill-note">Lý do (bắt buộc)</label>
+          <textarea class="textarea" id="c5-skill-note" rows="2" data-app-input="c5-skill-note">${esc(les.review.note)}</textarea></div>
+        <button class="btn btn-primary" data-app-action="c5-skill-review" data-pid="${esc(pending.id)}" ${les.busy?'disabled':''}>${ic('check',15)} Lưu quyết định</button>
+        ${inlineNotice('Duyệt xong kỹ năng vẫn chưa có hiệu lực: nó phải được gom vào một bản phát hành và máy chủ khởi động lại.','warning')}</div>`
+      :skills.length?`<div class="ops-context-block"><div class="ops-subhead">Lịch sử ứng viên</div>
+        ${skills.map(s=>`<div class="ops-status-row"><span>${esc(s.name)} · v${s.version}</span><b>${esc(displayLabel(s.status,s.status))}${s.reviewed_by?' · '+esc(s.reviewed_by):''}</b></div>`).join('')}</div>`
+      :`<div class="ops-context-block"><button class="btn btn-primary" data-app-action="c5-les-promote" ${les.busy||!review.passed?'disabled':''}>${ic('arrow',15)} Đề xuất thành kỹ năng</button>
+        ${review.passed?inlineNotice('Qua đủ cổng an toàn. Đề xuất sẽ tạo một kỹ năng ứng viên chờ người duyệt.')
+          :inlineNotice('Chưa đề xuất được: '+(review.failed||[]).map(k=>C5_CHECK_LABEL[k]||k).join(', ')+'.','warning')}</div>`}`;
+}
+/* ── hiển thị: kịch bản A/B ───────────────────────────────────────────────── */
+function c5ExperimentPanel(){
+  const exp=ops.c5.exp,f=exp.form;
+  const rows=exp.items||[];
+  const sel=rows.find(x=>x.id===exp.selected)||null;
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Vòng A/B đã chạy</b><small>GET /improvement/experiments</small></div>
+      ${opsTag(exp.items===null?'Chưa tải':exp.total+' thí nghiệm','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Tất cả'],['pending','Chờ số liệu'],['running','Đang có số liệu'],['completed','Đạt'],['failed','Không đạt']].map(([v,l])=>`<button class="ops-tab ${exp.status===v?'selected':''}" data-app-action="c5-exp-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-call-items">${exp.error?empty('alert','Không đọc được danh sách',exp.error)
+        :exp.items===null?(exp.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
+        :!rows.length?empty('chart','Chưa có vòng A/B nào','Tạo một vòng ở bên phải, rồi gắn số liệu từ báo cáo của bộ đánh giá.')
+        :rows.map(x=>`<button class="ops-call-item ${exp.selected===x.id?'active':''}" data-app-action="c5-exp-select" data-pid="${esc(x.id)}">
+          <span class="ops-call-avatar">${ic('chart',16)}</span>
+          <span class="ops-call-text"><b>${esc(x.name)}</b><small>${esc(x.control_release)} → ${esc(x.candidate_release)} · ${esc(x.dataset_id)}</small></span>
+          ${opsTag(x.quality_gate?C5_GATE_LABEL[x.quality_gate.status]||x.status:displayLabel(x.status,x.status),x.status==='completed'?'blue':'muted')}</button>`).join('')}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Giao diện không tự sinh tiến độ hay chỉ số: số liệu chỉ xuất hiện khi bộ đánh giá gắn vào kèm tệp báo cáo.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Kết quả thí nghiệm':'Mở một vòng A/B'}</b>
+      <button class="btn btn-sm" data-app-action="c5-exp-reload">${ic('reset',14)} Tải lại</button></div>
+      ${sel?c5ExperimentDetail(sel):`<div class="ops-context-block">
+        <div class="field"><label for="c5-exp-name">Tên vòng</label><input class="input" id="c5-exp-name" value="${esc(f.name)}" data-app-input="c5-exp-name" placeholder="Vòng 1 · xử lý phản đối" /></div>
+        <div class="cols2"><div class="field"><label for="c5-exp-control">Nhánh đối chứng</label><input class="input" id="c5-exp-control" value="${esc(f.control_release)}" data-app-input="c5-exp-control" placeholder="baseline" /></div>
+          <div class="field"><label for="c5-exp-candidate">Nhánh ứng viên</label><input class="input" id="c5-exp-candidate" value="${esc(f.candidate_release)}" data-app-input="c5-exp-candidate" placeholder="v2" /></div></div>
+        <div class="cols2"><div class="field"><label for="c5-exp-dataset">Bộ dữ liệu đánh giá</label><input class="input" id="c5-exp-dataset" value="${esc(f.dataset_id)}" data-app-input="c5-exp-dataset" placeholder="frozen-test-v1" /></div>
+          <div class="field"><label for="c5-exp-model">Mô hình</label><input class="input" id="c5-exp-model" value="${esc(f.model)}" data-app-input="c5-exp-model" placeholder="fast" /></div></div>
+        <div class="field"><label for="c5-exp-note">Ghi chú</label><textarea class="textarea" id="c5-exp-note" rows="2" data-app-input="c5-exp-note">${esc(f.note)}</textarea></div>
+        <button class="btn btn-primary" data-app-action="c5-exp-create" ${exp.busy?'disabled':''}>${ic('plus',15)} Tạo vòng A/B</button>
+        ${inlineNotice('Hai nhánh phải khác nhau và cùng chạy trên một bộ test đóng băng. Sau khi tạo, chạy bộ đánh giá rồi gắn số liệu từng nhánh qua POST /improvement/experiments/{id}/results.')}
+        ${exp.gate?`<div class="ops-subhead" style="margin-top:12px">Ngưỡng cổng chất lượng</div>
+          ${Object.entries(exp.gate.business_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>biên ${t}</b></div>`).join('')}
+          ${Object.entries(exp.gate.cost_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>biên ${Math.round(t*100)}%</b></div>`).join('')}`:''}</div>`}</aside></div>`;
+}
+function c5ExperimentDetail(x){
+  const gate=x.quality_gate,metrics=x.metrics||{control:{},candidate:{}};
+  const names=[...new Set([...Object.keys(metrics.control||{}),...Object.keys(metrics.candidate||{})])];
+  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
+  return `<div class="ops-context-block">
+      ${row('Nhánh đối chứng',x.control_release)}${row('Nhánh ứng viên',x.candidate_release)}
+      ${row('Bộ dữ liệu',x.dataset_id)}${row('Mã băm bộ dữ liệu',x.dataset_hash)}
+      ${row('Mô hình',x.model)}${row('Người tạo',x.created_by)}${row('Tạo lúc',dayTime(x.created_at))}
+      ${x.note?`<div class="ops-subhead" style="margin-top:10px">Ghi chú</div><p>${esc(safeText(x.note))}</p>`:''}</div>
+    ${names.length?`<div class="ops-context-block"><div class="ops-subhead">Số liệu hai nhánh</div>
+      <div class="ctx-table">${names.map(m=>{
+        const a=metrics.control?.[m],b=metrics.candidate?.[m];
+        const delta=(a!=null&&b!=null)?(b-a):null;
+        const dir=(gate&&gate.deltas&&m in gate.deltas)?null:null;
+        return `<div class="ctx-row"><span><b>${esc(c5Metric(m))}</b></span>
+          <span class="ctx-num">${a==null?'—':Number(a).toFixed(4)} → ${b==null?'—':Number(b).toFixed(4)}${delta==null?'':` <small>(${delta>0?'+':''}${delta.toFixed(4)})</small>`}</span></div>`}).join('')}</div>
+      ${x.sources?`<p class="v11-muted">Nguồn: ${Object.entries(x.sources).map(([arm,ref])=>esc(arm+' = '+ref)).join(' · ')}</p>`:''}</div>`
+      :`<div class="ops-context-block">${inlineNotice('Chưa có số liệu nào. Chạy bộ đánh giá cho từng nhánh rồi gắn kết quả kèm tệp báo cáo.')}</div>`}
+    ${gate?`<div class="ops-context-block"><div class="ops-subhead">Cổng chất lượng</div>
+      <div class="ops-status-row"><span>Kết luận</span><b style="color:${gate.status==='pass'?'var(--success-text)':gate.status==='fail'?'var(--danger-text)':'var(--warning-text)'}">${esc(C5_GATE_LABEL[gate.status]||gate.status)}</b></div>
+      ${(gate.improvements||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tốt lên</div>${gate.improvements.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
+      ${(gate.regressions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tụt</div>${gate.regressions.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
+      ${(gate.reasons||[]).length?`<div class="ops-subhead" style="margin-top:10px">Vì sao không đạt</div>${gate.reasons.map(r=>`<div class="ops-md-li">• ${esc(r)}</div>`).join('')}`:''}
+      ${gate.status==='fail'?inlineNotice('Bản ứng viên này không được kích hoạt. Bản đang chạy giữ nguyên.','warning')
+        :gate.status==='pass'?inlineNotice('Đạt cổng. Việc gom vào bản phát hành và kích hoạt vẫn là thao tác riêng, có người duyệt.')
+        :inlineNotice('Chưa đủ số liệu của cả hai nhánh để kết luận.','warning')}</div>`:''}`;
+}
+/* ── C.5 · phản hồi vận hành ──────────────────────────────────────────────────
+   Hai dòng tín hiệu: tín hiệu máy sinh từ trace của bộ đánh giá (chỉ đọc số lượng ở đây)
+   và phản hồi của người vận hành gửi từ chính form này. Không có dữ liệu mẫu nào ở trang
+   này: danh sách trống nghĩa là máy chủ chưa có phản hồi nào. */
+async function c5LoadFeedback(){
+  const fb=ops.c5.fb;
+  if(fb.loading)return;
+  fb.loading=true;fb.error=null;c5Paint();
+  const query=['limit=50'];
+  if(fb.kind)query.push('kind='+encodeURIComponent(fb.kind));
+  if(fb.status)query.push('status='+encodeURIComponent(fb.status));
+  const res=await api('/improvement/feedback?'+query.join('&'));
+  fb.loading=false;
+  if(!res.ok){fb.error=res.message||'Không tải được phản hồi.';c5Paint();return}
+  const body=res.data||{};
+  fb.items=Array.isArray(body.feedback)?body.feedback:[];
+  fb.total=Number(body.total||0);fb.signals=Number(body.evaluation_signals||0);
+  c5Paint();
+}
+async function c5SendFeedback(){
+  const fb=ops.c5.fb,f=fb.form;
+  if(fb.sending)return;
+  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi gửi phản hồi.');go('/workspace/settings');return}
+  if((f.description||'').trim().length<3){toast('Mô tả hiện tượng ít nhất 3 ký tự.');return}
+  if(f.kind==='answer_rating'&&!f.conversation_id.trim()){toast('Đánh giá một gợi ý cần mã hội thoại của gợi ý đó.');return}
+  const body={kind:f.kind,source_type:'staff',severity:f.severity,reporter_id:settings.staffId,
+    description:f.description.trim()};
+  if(f.kind==='answer_rating')body.rating=f.rating;
+  if(f.conversation_id.trim())body.conversation_id=f.conversation_id.trim();
+  if(f.turn_ref.trim())body.turn_ref=f.turn_ref.trim();
+  if(f.question.trim())body.question=f.question.trim();
+  if(f.expected_behavior.trim())body.expected_behavior=f.expected_behavior.trim();
+  if(f.root_cause_hint)body.root_cause_hint=f.root_cause_hint;
+  fb.sending=true;c5Paint();
+  const res=await api('/improvement/feedback',{method:'POST',body});
+  fb.sending=false;
+  if(!res.ok){fb.error=res.message||'Không gửi được phản hồi.';c5Paint();return}
+  const saved=res.data||{};
+  f.description='';f.question='';f.expected_behavior='';f.turn_ref='';
+  toast(saved.created===false?'Phản hồi này đã được ghi nhận trước đó.'
+    :saved.gap?'Đã lưu phản hồi và gom vào một thiếu hụt tri thức.':'Đã lưu phản hồi.');
+  await c5LoadFeedback();
+  if(saved.gap)await c5LoadGaps();
+}
+async function c5FeedbackStatus(id,status){
+  const res=await api('/improvement/feedback/'+encodeURIComponent(id)+'/status',{method:'POST',body:{status}});
+  if(!res.ok){toast(res.message||'Không cập nhật được trạng thái.');return}
+  await c5LoadFeedback();
+}
+/* ── C.5 · thiếu hụt tri thức ───────────────────────────────────────────────── */
+async function c5LoadGaps(){
+  const gap=ops.c5.gap;
+  if(gap.loading)return;
+  gap.loading=true;gap.error=null;c5Paint();
+  const query=['limit=50'];
+  if(gap.status)query.push('status='+encodeURIComponent(gap.status));
+  const res=await api('/improvement/gaps?'+query.join('&'));
+  gap.loading=false;
+  if(!res.ok){gap.error=res.message||'Không tải được danh sách thiếu hụt.';c5Paint();return}
+  const body=res.data||{};
+  gap.items=Array.isArray(body.gaps)?body.gaps:[];
+  gap.total=Number(body.total||0);
+  if(gap.selected&&!gap.items.some(x=>x.id===gap.selected)){gap.selected=null;gap.detail=null}
+  c5Paint();
+}
+async function c5OpenGap(id){
+  const gap=ops.c5.gap;
+  gap.selected=id;gap.detail=null;gap.error=null;c5Paint();
+  const res=await api('/improvement/gaps/'+encodeURIComponent(id));
+  if(!res.ok){gap.error=res.message||'Không đọc được thiếu hụt này.';c5Paint();return}
+  gap.detail=res.data||null;
+  gap.form={status:'resolved',note:'',sources:'',add_regression_case:true};
+  c5Paint();
+}
+async function c5ResolveGap(){
+  const gap=ops.c5.gap,f=gap.form;
+  if(!gap.selected||gap.busy)return;
+  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi khép thiếu hụt.');go('/workspace/settings');return}
+  if((f.note||'').trim().length<3){toast('Ghi rõ lý do xử lý, ít nhất 3 ký tự.');return}
+  const sources=f.sources.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(f.status==='resolved'&&!sources.length){toast('Một thiếu hụt chỉ được khép khi có nguồn tài liệu chính thức.');return}
+  gap.busy=true;c5Paint();
+  const res=await api('/improvement/gaps/'+encodeURIComponent(gap.selected)+'/resolve',
+    {method:'POST',body:{status:f.status,resolved_by:settings.staffId,note:f.note.trim(),
+      policy_source_refs:sources,add_regression_case:!!f.add_regression_case}});
+  gap.busy=false;
+  if(!res.ok){gap.error=res.message||'Không lưu được kết quả xử lý.';c5Paint();return}
+  toast(f.status==='resolved'?'Đã khép thiếu hụt và ghi ca kiểm thử chống tái phạm.':'Đã cập nhật thiếu hụt.');
+  await c5LoadGaps();
+  await c5OpenGap(gap.selected);
+}
+function c5Paint(){render()}
+function c5EnterTab(tab){
+  if(tab==='feedback'&&ops.c5.fb.items===null)c5LoadFeedback();
+  if(tab==='gaps'&&ops.c5.gap.items===null)c5LoadGaps();
+  if(tab==='exemplar'&&ops.c5.ex.items===null)c5LoadExemplars();
+  if(tab==='reflection'&&ops.c5.les.items===null)c5LoadLessons();
+  if(tab==='ab'&&ops.c5.exp.items===null)c5LoadExperiments();
+}
+/* ── hiển thị ───────────────────────────────────────────────────────────────── */
+const C5_KINDS=[['knowledge_gap','Thiếu tri thức'],['wrong_answer','Trả lời sai'],
+  ['answer_rating','Đánh giá gợi ý'],['repeat_question','Khách phải nhắc lại'],
+  ['handoff_reason','Lý do chuyển người']];
+const C5_SEVERITY=[['low','Thấp'],['medium','Trung bình'],['high','Cao']];
+const C5_CAUSES=[['','Chưa phân loại'],['missing_knowledge','Thiếu tài liệu'],
+  ['outdated_knowledge','Tài liệu hết hiệu lực'],['conflicting_policy','Tài liệu mâu thuẫn'],
+  ['retrieval_failure','Truy hồi trượt'],['reasoning_failure','Suy luận sai']];
+const c5Label=(table,value)=>{const row=table.find(x=>x[0]===value);return row?row[1]:(value||'—')};
+const C5_GAP_STATUS=[['open','Đang mở'],['sourcing','Đang tìm nguồn'],['resolved','Đã xử lý'],['dismissed','Đã bỏ qua']];
+function c5FeedbackRows(){
+  const fb=ops.c5.fb;
+  if(fb.items===null)return fb.loading?empty('reset','Đang tải phản hồi','')
+    :empty('inbox','Chưa tải phản hồi','Chọn “Tải lại” để đọc từ máy chủ.');
+  if(!fb.items.length)return empty('inbox','Chưa có phản hồi nào',
+    'Phản hồi gửi từ form bên cạnh sẽ xuất hiện ở đây.');
+  return fb.items.map(x=>`<div class="ops-proposal-row">
+    <div style="min-width:0"><b>${esc(c5Label(C5_KINDS,x.kind))}${x.rating?' · '+(x.rating==='up'?'👍':'👎'):''}</b>
+      <small>${esc(safeText(x.description).slice(0,160))}</small>
+      <small>${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}${x.conversation_id?' · hội thoại '+esc(x.conversation_id.slice(0,8)):''}</small></div>
+    ${opsTag(c5Label(C5_SEVERITY,x.severity),'muted')}${opsTag(displayLabel(x.status,x.status),'muted')}
+    ${x.status==='pending'?`<button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.id)}" data-value="triaged">${ic('check',14)} Đã xem</button>
+      <button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.id)}" data-value="dismissed">${ic('cross',14)} Bỏ qua</button>`:''}</div>`).join('');
+}
+function c5FeedbackPanel(){
+  const fb=ops.c5.fb,f=fb.form;
+  const sel=(id,key,table)=>`<select class="select" id="${id}" data-app-change="c5-fb-${key}">${table.map(([v,l])=>`<option value="${v}" ${f[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Phản hồi đã ghi nhận</b><small>GET /improvement/feedback</small></div>
+      ${opsTag(fb.items===null?'Chưa tải':fb.total+' phản hồi','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Tất cả'],...C5_KINDS].map(([v,l])=>`<button class="ops-tab ${fb.kind===v?'selected':''}" data-app-action="c5-fb-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-proposals">${fb.error?empty('alert','Không đọc được phản hồi',fb.error):c5FeedbackRows()}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Tín hiệu máy từ bộ đánh giá: ${fb.signals} bản ghi · dòng tín hiệu thứ hai của C.5, thu qua trace chứ không qua form này.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Gửi phản hồi mới</b>${opsTag('POST /improvement/feedback','muted')}</div>
+      <div class="ops-context-block">
+        <div class="field"><label for="c5-fb-kind">Loại phản hồi</label>${sel('c5-fb-kind','kind',C5_KINDS)}</div>
+        ${f.kind==='answer_rating'?`<div class="field"><label for="c5-fb-rating">Đánh giá</label>${sel('c5-fb-rating','rating',[['up','👍 Gợi ý đúng'],['down','👎 Gợi ý chưa đúng']])}</div>`:''}
+        <div class="field"><label for="c5-fb-severity">Mức nghiêm trọng</label>${sel('c5-fb-severity','severity',C5_SEVERITY)}</div>
+        ${f.kind==='knowledge_gap'||f.kind==='wrong_answer'?`<div class="field"><label for="c5-fb-question">Câu hỏi của khách</label>
+          <input class="input" id="c5-fb-question" value="${esc(f.question)}" data-app-input="c5-fb-question" placeholder="Điều kiện bảo hành là gì?" /></div>
+          <div class="field"><label for="c5-fb-cause">Nguyên nhân (nếu biết chắc)</label>${sel('c5-fb-cause','root_cause_hint',C5_CAUSES)}</div>`:''}
+        <div class="field"><label for="c5-fb-desc">Hiện tượng</label>
+          <textarea class="textarea" id="c5-fb-desc" rows="3" data-app-input="c5-fb-desc" placeholder="Agent trả lời thế nào, khách phản ứng ra sao">${esc(f.description)}</textarea></div>
+        <div class="field"><label for="c5-fb-expected">Hành vi đúng mong đợi</label>
+          <textarea class="textarea" id="c5-fb-expected" rows="2" data-app-input="c5-fb-expected" placeholder="Agent nên làm gì">${esc(f.expected_behavior)}</textarea></div>
+        <div class="cols2"><div class="field"><label for="c5-fb-conv">Mã hội thoại</label>
+          <input class="input" id="c5-fb-conv" value="${esc(f.conversation_id)}" data-app-input="c5-fb-conv" placeholder="tuỳ chọn" /></div>
+          <div class="field"><label for="c5-fb-turn">Mã lượt</label>
+          <input class="input" id="c5-fb-turn" value="${esc(f.turn_ref)}" data-app-input="c5-fb-turn" placeholder="tuỳ chọn" /></div></div>
+        ${inlineNotice('Dữ liệu cá nhân trong mô tả được máy chủ che trước khi lưu, và kho cải tiến không giữ khoá để giải mã lại.')}
+        <div class="hstack"><button class="btn btn-primary" data-app-action="c5-fb-send" ${fb.sending?'disabled':''}>${ic('arrow',15)} Gửi lên máy chủ</button>
+          <button class="btn" data-app-action="c5-fb-reload">${ic('reset',15)} Tải lại</button>
+          <button class="btn btn-sm" data-app-action="c5-fb-export">${ic('download',14)} JSON</button></div>
+        <p class="v11-muted">Người gửi ghi theo mã nhân viên trong Cài đặt: ${esc(settings.staffId||'chưa đặt')}. Máy chủ không xác thực danh tính này.</p></div></aside></div>`;
+}
+function c5GapRows(){
+  const gap=ops.c5.gap;
+  if(gap.items===null)return gap.loading?empty('reset','Đang tải danh sách','')
+    :empty('help','Chưa tải danh sách','Chọn “Tải lại” để đọc từ máy chủ.');
+  if(!gap.items.length)return empty('help','Chưa có thiếu hụt nào ở trạng thái này',
+    'Thiếu hụt được mở từ phản hồi loại “Thiếu tri thức” hoặc “Trả lời sai”.');
+  return gap.items.map(x=>`<button class="ops-call-item ${gap.selected===x.id?'active':''}" data-app-action="c5-gap-open" data-pid="${esc(x.id)}">
+    <span class="ops-call-avatar">${x.occurrence_count}</span>
+    <span class="ops-call-text"><b>${esc(safeText(x.question_pattern))}</b>
+      <small>${esc(x.category)} · ${esc(c5Label(C5_CAUSES,x.root_cause==='unclassified'?'':x.root_cause))} · ${esc(c5Label(C5_SEVERITY,x.severity))}</small></span>
+    ${opsTag(c5Label(C5_GAP_STATUS,x.status),'muted')}</button>`).join('');
+}
+function c5GapDetail(){
+  const gap=ops.c5.gap,d=gap.detail;
+  if(!gap.selected)return `<div class="ops-context-block">${empty('help','Chọn một thiếu hụt','Bằng chứng, nguồn tài liệu và ca kiểm thử sẽ hiện ở đây.')}</div>`;
+  if(!d)return `<div class="ops-context-block">${gap.error?inlineNotice(gap.error,'warning'):empty('reset','Đang đọc chi tiết','')}</div>`;
+  const g=d.gap||{},evidence=d.feedback||[],f=gap.form;
+  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
+  return `<div class="ops-context-block">
+      <div class="ops-subhead">Câu hỏi đại diện</div><p>${esc(safeText(g.question_pattern))}</p>
+      ${row('Số lần gặp',g.occurrence_count)}${row('Chủ đề',g.category)}
+      ${row('Nguyên nhân',c5Label(C5_CAUSES,g.root_cause==='unclassified'?'':g.root_cause))}
+      ${row('Mức nghiêm trọng',c5Label(C5_SEVERITY,g.severity))}
+      ${row('Trạng thái',c5Label(C5_GAP_STATUS,g.status))}
+      ${row('Lần đầu',dayTime(g.first_seen_at))}${row('Gần nhất',dayTime(g.last_seen_at))}
+      ${g.resolved_by?row('Người xử lý',g.resolved_by):''}</div>
+    <div class="ops-context-block"><div class="ops-subhead">Bằng chứng <span>${evidence.length} phản hồi</span></div>
+      ${evidence.length?evidence.map(x=>`<div class="ops-note" style="margin-bottom:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}<br>${esc(safeText(x.description))}</span></div>`).join('')
+        :inlineNotice('Thiếu hụt này đến từ tín hiệu máy, chưa có phản hồi người vận hành kèm theo.')}</div>
+    ${(g.policy_source_refs||[]).length?`<div class="ops-context-block"><div class="ops-subhead">Nguồn tài liệu chính thức</div>
+      ${g.policy_source_refs.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}
+      ${g.resolution_note?`<p>${esc(safeText(g.resolution_note))}</p>`:''}</div>`:''}
+    ${g.regression_case?`<div class="ops-context-block"><div class="ops-subhead">Ca kiểm thử chống tái phạm</div>
+      <pre class="data-json">${esc(JSON.stringify(g.regression_case,null,2))}</pre>
+      ${inlineNotice('Ca này thuộc bộ hồi quy riêng, không ghi vào bộ đánh giá đóng băng của BTC.')}</div>`:''}
+    ${g.status==='open'||g.status==='sourcing'?`<div class="ops-context-block">
+      <div class="field"><label for="c5-gap-status">Kết quả xử lý</label>
+        <select class="select" id="c5-gap-status" data-app-change="c5-gap-status">${[['resolved','Đã bổ sung tài liệu'],['sourcing','Đang tìm nguồn'],['dismissed','Bỏ qua']].map(([v,l])=>`<option value="${v}" ${f.status===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+      <div class="field"><label for="c5-gap-sources">Nguồn tài liệu chính thức (mỗi dòng một nguồn)</label>
+        <textarea class="textarea" id="c5-gap-sources" rows="2" data-app-input="c5-gap-sources" placeholder="dataset/btc/policy/chinh-sach-bao-hanh.md#BH-01">${esc(f.sources)}</textarea></div>
+      <div class="field"><label for="c5-gap-note">Lý do / ghi chú xử lý</label>
+        <textarea class="textarea" id="c5-gap-note" rows="2" data-app-input="c5-gap-note">${esc(f.note)}</textarea></div>
+      <label class="hstack" style="cursor:pointer;font-size:11px"><input type="checkbox" data-app-change="c5-gap-regression" ${f.add_regression_case?'checked':''} /> Sinh ca kiểm thử chống tái phạm</label>
+      <div class="hstack" style="margin-top:10px"><button class="btn btn-primary" data-app-action="c5-gap-resolve" ${gap.busy?'disabled':''}>${ic('check',15)} Lưu kết quả</button></div>
+      ${f.status==='resolved'?inlineNotice('Khép một thiếu hụt bắt buộc có nguồn chính thức; máy chủ từ chối nếu để trống.','warning'):''}</div>`
+      :`<div class="ops-context-block">${inlineNotice('Thiếu hụt này đã được xử lý. Nếu gặp lại, máy chủ tự mở lại vì bằng chứng mới nói rằng nó chưa dứt.')}</div>`}`;
+}
+function c5GapPanel(){
+  const gap=ops.c5.gap;
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Danh sách thiếu hụt tri thức</b><small>GET /improvement/gaps</small></div>
+      ${opsTag(gap.items===null?'Chưa tải':gap.total+' nhóm câu hỏi','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Tất cả'],...C5_GAP_STATUS].map(([v,l])=>`<button class="ops-tab ${gap.status===v?'selected':''}" data-app-action="c5-gap-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-call-items">${gap.error?empty('alert','Không đọc được danh sách',gap.error):c5GapRows()}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Cùng một câu hỏi hỏi theo nhiều cách được gom về một nhóm bằng mã hoá xác định, không bằng mô hình.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Chi tiết và xử lý</b>${opsTag('POST /improvement/gaps/{id}/resolve','muted')}</div>
+      ${c5GapDetail()}</aside></div>`;
+}
 function c5Rows(){
   const r=ops.c5.proposals;
   if(!r)return '';
@@ -2305,17 +2857,16 @@ function c5Rows(){
     const id=x.id||x.proposal_id||('#'+i);
     const st=x.status||'pending';
     return `<div class="ops-proposal-row ${ops.c5.selected===id?'is-selected':''}">
-      <div style="min-width:0"><b>${esc(x.intent||x.title||id)}</b>
-      <small>${esc(id)} · ${esc(x.situation||x.summary||'')}</small></div>
-      ${opsTag(st==='pending'?'Chờ duyệt':st==='approved'?'Đã duyệt':st==='rejected'?'Từ chối':st,'muted')}
+      <div style="min-width:0"><b>${esc(x.intent?displayReason(x.intent):displayText(x.title,'Đề xuất cải tiến'))}</b>
+      <small>${esc(safeText(x.situation||x.summary||''))}</small></div>
+      ${opsTag(displayLabel(st,'Chưa rõ trạng thái'),'muted')}
       <button class="btn" data-app-action="c5-select" data-pid="${esc(id)}">${ic('eye',14)} Xem</button></div>`}).join('');
 }
 function renderV10Learning(){
   const tabs=[['proposals','Đề xuất'],['feedback','Phản hồi'],['gaps','Thiếu hụt tri thức'],['exemplar','Ví dụ tốt'],['reflection','Bài học'],['ab','Kịch bản']];
   const active=ops.learningTab;
   const cards={
-    feedback:{title:'Nguồn phản hồi',desc:'Ghi nhận kết quả xử lý và những lần khách phải nhắc lại. Hiện chưa có endpoint tiếp nhận phản hồi, nên bản ghi chỉ xuất ra tệp để đưa vào quy trình offline.',items:['Kết quả xử lý khách hàng','Đánh giá của nhân viên','Khách phải nhắc lại thông tin']},
-    gaps:{title:'Thiếu hụt tri thức',desc:'Câu hỏi chưa có câu trả lời cần được bổ sung vào tài liệu, kiểm duyệt rồi chạy lại việc lập chỉ mục RAG ngoài giao diện.',items:['Phát hiện câu hỏi chưa trả lời được','Bổ sung tài liệu nguồn','Lập chỉ mục lại và kiểm tra']},
+
     exemplar:{title:'Kho ví dụ (Exemplar Bank)',desc:'Ví dụ được rút ra từ cuộc chốt đơn thành công có mã đơn thật và đạt bộ chấm, đã che dữ liệu cá nhân, rồi mới tới người duyệt.',items:['Ứng viên từ phiên đạt chuẩn','Người duyệt kiểm tra nội dung','Gom vào bản phát hành']},
     reflection:{title:'Bài học có cấu trúc',desc:'Bài học sau hội thoại cần dẫn chứng và kiểm tra an toàn trước khi ảnh hưởng tới câu trả lời của trợ lý.',items:['Tóm tắt tình huống','Điều đã làm tốt hoặc chưa tốt','Đề xuất kèm bước kiểm duyệt']},
     ab:{title:'So sánh kịch bản',desc:'So sánh biến thể xử lý dựa trên bộ đánh giá offline; giao diện không tự đổi kịch bản đang chạy.',items:['Tạo biến thể câu trả lời','Chạy bộ đánh giá offline','Duyệt thay đổi hoặc quay lui']}};
@@ -2331,10 +2882,7 @@ function renderV10Learning(){
         :ops.c5.error?empty('alert','Không đọc được đề xuất',ops.c5.error)
         :ops.c5.proposals?c5Rows():empty('inbox','Chưa tải đề xuất','Chọn “Tải lại đề xuất” để đọc từ máy chủ.')}</div></section>
     <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Chi tiết đề xuất':'Quy trình phê duyệt'}</b>${ops.c5.status?opsTag(ops.c5.status.proposal_store_configured?'Kho đã cấu hình':'Kho chưa cấu hình','muted'):''}</div>
-      ${ops.c5.status?`<div class="ops-context-block"><div class="ops-status-row"><span>Người duyệt mặc định</span><b>${esc(ops.c5.status.default_reviewer||'—')}</b></div>
-        <div class="ops-status-row"><span>Kịch bản C.5</span><b class="mono">${esc(ops.c5.status.scene_id||'—')}</b></div>
-        <div class="ops-status-row"><span>Chạy demo C.5 trên máy chủ</span><b>${ops.c5.status.demo_enabled?'Đang bật':'Đang tắt'}</b></div>
-        <div class="tiny muted" style="margin-top:6px">Người duyệt mặc định là tài khoản hệ điều hành của máy chủ, không phải danh tính đã xác thực. Giao diện không gọi <code>POST /improvement/c5-demo</code> vì thao tác đó chạy mô hình thật.</div></div>`:''}
+      ${ops.c5.status?`<div class="ops-context-block"><div class="ops-status-row"><span>Trạng thái kho đề xuất</span><b>${ops.c5.status.proposal_store_configured?'Sẵn sàng':'Chưa sẵn sàng'}</b></div></div>`:''}
       ${sel?`<div class="ops-context-block">${proposalDetail(sel)}</div>
         ${(sel.status||'pending')==='pending'?`<div class="ops-context-block">
           <div class="field"><label for="c5-reviewer">Người duyệt</label><input class="input" id="c5-reviewer" value="${esc(ops.c5.reviewer||'')}" data-app-input="c5-reviewer" />
@@ -2351,16 +2899,14 @@ function renderV10Learning(){
         <div class="ops-approval-step"><span>04</span><div><b>Phát hành</b><small>Gom vào release bất biến, khởi động lại mới áp dụng</small></div></div></div>
         <div class="ops-context-block">${inlineNotice('Không có nút sửa hoặc xoá bản phát hành: cơ sở dữ liệu chặn thao tác đó. Quay lui nghĩa là kích hoạt một bản phát hành khác, hiện chỉ làm được bằng công cụ dòng lệnh.','warning')}</div>`}
     </aside></div>`
-  :`<div class="ops-feature-panel"><div class="ops-feature-icon">${ic(active==='feedback'?'message':active==='gaps'?'help':active==='exemplar'?'check':active==='reflection'?'brain':'chart',25)}</div>
+  :active==='feedback'?c5FeedbackPanel()
+  :active==='gaps'?c5GapPanel()
+  :active==='exemplar'?c5ExemplarPanel()
+  :active==='reflection'?c5LessonPanel()
+  :active==='ab'?c5ExperimentPanel()
+  :`<div class="ops-feature-panel"><div class="ops-feature-icon">${ic('chart',25)}</div>
     <div class="ops-card-kicker">${active.toUpperCase()}</div><h2>${cards[active].title}</h2><p>${cards[active].desc}</p>
     <div class="ops-steps">${cards[active].items.map((x,i)=>`<div><span>0${i+1}</span>${esc(x)}</div>`).join('')}</div>
-    ${active==='feedback'?`<div class="v11-feedback-form"><div class="v11-feedback-title">Soạn ghi nhận nghiệp vụ <span class="tag grey">Nháp cục bộ</span></div>
-      <div class="field"><label for="v11-feedback-category">Phân loại</label><select id="v11-feedback-category" class="select">
-        ${['Sai/chưa đủ tri thức','Phản hồi không phù hợp','Khách phải nhắc lại','Cần nhân viên hỗ trợ'].map(x=>`<option ${extra.feedbackCategory===x?'selected':''}>${x}</option>`).join('')}</select></div>
-      <div class="field"><label for="v11-feedback-text">Hiện tượng được ghi nhận</label><textarea id="v11-feedback-text" class="textarea" placeholder="Mô tả tình huống, tránh ghi thông tin cá nhân...">${esc(extra.feedbackText)}</textarea></div>
-      <div class="field"><label for="v11-feedback-suggestion">Đề xuất xử lý</label><textarea id="v11-feedback-suggestion" class="textarea" placeholder="Cần bổ sung hoặc chỉnh sửa nội dung nào?">${esc(extra.feedbackSuggestion)}</textarea></div>
-      <button class="btn btn-primary" data-v11-action="feedback-export">${ic('download',15)} Xuất nháp JSON</button>
-      <p class="v11-muted">Máy chủ chưa có endpoint tiếp nhận phản hồi; tệp này dùng cho quy trình ngoài giao diện.</p></div>`:''}
     ${active==='gaps'?opsBtn('Đi đến tài liệu Policy','to-docs','file'):active==='reflection'?opsBtn('Đi đến Skills','to-skills','code'):''}</div>`}
   ${ops.c5.lastChecked?`<div class="tiny muted" style="margin-top:10px">Cập nhật lúc ${esc(ops.c5.lastChecked)}</div>`:''}`;
 }
@@ -2476,7 +3022,7 @@ function renderInboxList(){
   list.scrollTop=top;
 }
 let lastCustomerChatId=null,customerScrollToEnd=false;
-function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(vc.routeKey!==route)vcEnterRoute();if(route.startsWith('/chat/call/')){root.innerHTML=renderSoftphone();const t=root.querySelector('#vc-transcript');if(t)t.scrollTop=t.scrollHeight||0;return}if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();const old=root.querySelector('.customer-card .chat-messages'),oldTop=old?.scrollTop||0,nearBottom=!old||old.scrollHeight-old.clientHeight-oldTop<80,same=lastCustomerChatId===(cx.data?.id||null);root.innerHTML=renderCustomer();const messages=root.querySelector('.customer-card .chat-messages');if(messages)messages.scrollTop=same&&!nearBottom&&!customerScrollToEnd?oldTop:messages.scrollHeight;customerScrollToEnd=false;lastCustomerChatId=cx.data?.id||null;return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route.startsWith('/workspace/calls/')?renderCallDetail():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/callbacks'?renderCallbacks():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();const snap=uiSnapshot();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');uiRestore(snap);if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
+function render(){if(route==='/workspace/overview'||route==='/workspace/knowledge'){const destination=route==='/workspace/knowledge'?'/workspace/knowledge/documents':'/workspace';route=destination;if(isLocal()){if(location.hash!=='#'+destination)location.replace('#'+destination)}else{history.replaceState({},'',destination)}}applyPrefs();document.title=route.startsWith('/chat')?'Hỗ trợ khách hàng · SUDO CODE 2026':`${getActive().title} · SUDO CODE 2026`;if(vc.routeKey!==route)vcEnterRoute();if(route.startsWith('/chat/call/')){root.innerHTML=renderSoftphone();const t=root.querySelector('#vc-transcript');if(t)t.scrollTop=t.scrollHeight||0;return}if(route.startsWith('/chat')){if(cxRouteKey!==route&&!cx.loading)cxLoadRoute();const old=root.querySelector('.customer-card .chat-messages'),oldTop=old?.scrollTop||0,nearBottom=!old||old.scrollHeight-old.clientHeight-oldTop<80,same=lastCustomerChatId===(cx.data?.id||null),composer=composerSnapshot();root.innerHTML=renderCustomer();composerRestore(composer);const messages=root.querySelector('.customer-card .chat-messages');if(messages)messages.scrollTop=same&&!nearBottom&&!customerScrollToEnd?oldTop:messages.scrollHeight;customerScrollToEnd=false;lastCustomerChatId=cx.data?.id||null;return}maybeSync();let content=route==='/workspace/playground'?renderPlayground():route==='/workspace/queue'?renderQueue():route==='/workspace/calls'?renderV10Calls():route.startsWith('/workspace/calls/')?renderCallDetail():route==='/workspace/channels'?renderV11Channels():route==='/workspace/contacts'?renderV11Contacts():route==='/workspace/callbacks'?renderCallbacks():route==='/workspace/knowledge/documents'?renderV10Documents():route==='/workspace/skills'?renderV10Skills():route==='/workspace/learning'?renderV10Learning():route==='/workspace/recordings'?renderRecordings():route==='/workspace/settings'?renderSettings():renderWorkspace();const snap=uiSnapshot();root.innerHTML=shell(content)+(extra.command?v11RenderCommand():'');uiRestore(snap);if(extra.command){requestAnimationFrame(()=>$('#v11-command-query')?.focus())}if(route==='/workspace/playground'){$('#pg-message').setSelectionRange?.(pg.message.length,pg.message.length)} }
 function syncPG(){let message=$('#pg-message');if(message)pg.message=message.value;let context=$('#pg-context');if(context)pg.context=context.value}
 function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function safeBase(){return apiBaseUrl()}
@@ -2548,13 +3094,15 @@ window.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key==='En
 let drag=null;root.addEventListener('pointerdown',ev=>{let splitter=ev.target.closest('[data-split]');if(!splitter||innerWidth<760)return;let kind=splitter.dataset.split;let grid=splitter.parentElement;drag={kind,startX:ev.clientX,containerW:grid.getBoundingClientRect().width,left:parseFloat(getComputedStyle(document.documentElement).getPropertyValue(kind.startsWith('pg')?'--pg-input':'--list-col'))||350,right:parseFloat(getComputedStyle(document.documentElement).getPropertyValue(kind.startsWith('pg')?'--pg-inspector':'--context-col'))||320};splitter.classList.add('dragging');ev.preventDefault()});window.addEventListener('pointermove',ev=>{if(!drag)return;let dx=ev.clientX-drag.startX,style=document.documentElement.style;let isPg=drag.kind.startsWith('pg');if(drag.kind.endsWith('left')){style.setProperty(isPg?'--pg-input':'--list-col',Math.max(isPg?270:230,Math.min(drag.left+dx,Math.min(isPg?530:460,drag.containerW*.44)))+'px')}else{style.setProperty(isPg?'--pg-inspector':'--context-col',Math.max(240,Math.min(drag.right-dx,Math.min(500,drag.containerW*.42)))+'px')}});window.addEventListener('pointerup',()=>{if(drag){drag=null;document.querySelectorAll('.splitter.dragging').forEach(x=>x.classList.remove('dragging'))}});
 
 root.addEventListener('click',ev=>{
-  let c=ev.target.closest('[data-v10-learning]');if(c){ops.learningTab=c.dataset.v10Learning;render();return}
+  let c=ev.target.closest('[data-v10-learning]');if(c){ops.learningTab=c.dataset.v10Learning;render();c5EnterTab(ops.learningTab);return}
   let d=ev.target.closest('[data-v10-view]');if(d){let [k,v]=d.dataset.v10View.split(':');if(k==='doc')ops.preview=v;else ops.skillPreview=v;render();return}
 });
 root.addEventListener('input',ev=>{
   if(ev.target.id==='cb-search'){cb.search=ev.target.value;const first=cbFiltered()[0];if(first&&!cbFiltered().some(c=>c.id===cb.selected))cb.selected=first.id;cbPaint();return}
-  const cbField={'cb-f-name':'name','cb-f-phone':'phone','cb-f-date':'date','cb-f-time':'time','cb-f-note':'note'}[ev.target.id];
-  if(cbField&&cb.form){cb.form[cbField]=ev.target.value;cb.form.error=null;const box=document.querySelector('#cb-preview');if(box)box.innerHTML=cbPreviewHtml();return}
+  /* Biểu mẫu dời lịch: chỉ ngày, giờ và ghi chú. Giờ hợp lệ do máy chủ xác nhận khi lưu,
+     nên ở đây không tính trước, chỉ xóa thông báo lỗi cũ. */
+  const cbField={'cb-f-date':'date','cb-f-time':'time','cb-f-note':'note'}[ev.target.id];
+  if(cbField&&cb.form){cb.form[cbField]=ev.target.value;cb.form.error=null;return}
   for (let [id,k,key] of [['rag-title','doc','title'],['rag-content','doc','content'],['skill-title','skill','title'],['skill-content','skill','content']]) if(ev.target.id===id){if((k==='doc'&&!policyEditing)||(k==='skill'&&!skillEditing))return;ops[k][key]=ev.target.value;ops[k].savedAt=null;return}
 });
 window.addEventListener('keydown',ev=>{
@@ -2578,7 +3126,17 @@ root.addEventListener('input',ev=>{
  if(ev.target.id==='v11-feedback-text'){extra.feedbackText=ev.target.value;return}
  if(ev.target.id==='v11-feedback-suggestion'){extra.feedbackSuggestion=ev.target.value;return}
 });
-root.addEventListener('change',ev=>{if(ev.target.id==='v11-feedback-category')extra.feedbackCategory=ev.target.value;if(ev.target.id==='v11-inbox-channel'){extra.inboxChannel=ev.target.value;const list=$('#conversation-list');if(list)list.innerHTML=conversationList()}});
+root.addEventListener('change',ev=>{
+  const c5=ev.target.dataset.appChange||'';
+  if(c5.startsWith('c5-fb-')){
+    const key=c5.slice(6);
+    if(key in ops.c5.fb.form){ops.c5.fb.form[key]=ev.target.value;render()}
+    return;
+  }
+  if(c5==='c5-gap-status'){ops.c5.gap.form.status=ev.target.value;render();return}
+  if(c5==='c5-gap-regression'){ops.c5.gap.form.add_regression_case=!!ev.target.checked;return}
+  if(c5==='c5-skill-decision'){ops.c5.les.review.decision=ev.target.value;render();return}
+  if(ev.target.id==='v11-feedback-category')extra.feedbackCategory=ev.target.value;if(ev.target.id==='v11-inbox-channel'){extra.inboxChannel=ev.target.value;const list=$('#conversation-list');if(list)list.innerHTML=conversationList()}});
 window.addEventListener('keydown',ev=>{
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'&&!route.startsWith('/chat')){ev.preventDefault();extra.command=true;extra.commandQuery='';render();return}
  if(ev.key==='Escape'&&extra.command){ev.preventDefault();extra.command=false;render()}
@@ -2592,21 +3150,22 @@ function msgRow(m,space){
   const who=m.sender_type==='agent'?'Trợ lý AI':m.sender_type==='staff'?'Nhân viên':m.sender_type==='system'?'Hệ thống':'Khách hàng';
   return `<div class="msg-row ${self?'self':''}">
     <div class="bubble-label">${esc(who)} · ${esc(hhmm(m.created_at))}${m.pending?' · đang gửi':''}${m.streaming?' · đang trả lời':''}</div>
-    <div class="bubble ${self?'user':''} ${m.sender_type==='system'?'system':''}">${esc(m.content)}</div></div>`;
+    <div class="bubble ${self?'user':''} ${m.sender_type==='system'?'system':''}">${esc(safeText(m.content))}</div></div>`;
 }
 function factLabel(key){
   const map={room_area_m2:'Diện tích phòng',budget_vnd:'Ngân sách',has_children:'Có trẻ nhỏ',has_pet:'Có thú cưng',
     preferred_channel:'Kênh ưa dùng',address:'Địa chỉ',need_scope:'Nhu cầu',product_advised:'Sản phẩm đã tư vấn',
     product_interest:'Sản phẩm khách quan tâm',honorific:'Cách xưng hô',
     price_quoted_vnd:'Giá đã báo',promo_applied:'Ưu đãi đã áp',order_intent:'Ý định mua',delivery_area:'Khu vực giao hàng'};
-  return map[key]||String(key).replace(/_/g,' ');
+  return map[key]||'Thông tin khác';
 }
-function factValue(key,value){
+function factValue(key,value,productName){
+  if((key==='product_advised'||key==='product_interest')&&productName)return displayText(productName,'Sản phẩm chưa có tên hiển thị');
   if(typeof value==='boolean')return value?'Có':'Không';
   if(/_vnd$/.test(key)&&Number.isFinite(Number(value)))return vvnd(Number(value));
   if(/_m2$/.test(key)&&Number.isFinite(Number(value)))return Number(value)+' m²';
   if(value==null||value==='')return '—';
-  return typeof value==='object'?JSON.stringify(value):String(value);
+  return typeof value==='object'?(value&&typeof value.label==='string'?displayText(value.label):'Thông tin chưa xác định'):displayText(value,'—');
 }
 const POLARITY={assert:'khách xác nhận',retract:'khách đã bỏ',inquire:'khách đang hỏi'};
 function audioResult(res){
@@ -2616,22 +3175,22 @@ function audioResult(res){
   (res.segments||[]).concat(turns).forEach(x=>{if(x.speaker_id&&x.speaker_id!=='unknown')speakers.add(x.speaker_id)});
   const tabs=[['transcript','Lời thoại'],['turns','Lượt nói'],['entities','Trích xuất'],['unsure','Điểm chưa rõ']];
   const body={
-    transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(res.text||'')}</div>
-      ${res.normalized_text&&res.normalized_text!==res.text?`<div class="ops-subhead" style="margin-top:12px">SAU CHUẨN HOÁ</div><div style="line-height:1.75;white-space:pre-wrap">${esc(res.normalized_text)}</div>`:''}
+    transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.text))}</div>
+      ${res.normalized_text&&res.normalized_text!==res.text?`<div class="ops-subhead" style="margin-top:12px">SAU CHUẨN HOÁ</div><div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.normalized_text))}</div>`:''}
       ${inlineNotice('Mã người nói không xác định ai là khách, ai là nhân viên.','warning')}`,
-    turns:turns.length?turns.map(x=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(x.speaker_id||'?')} · ${esc(x.role||'unknown')}</span>
-      <b style="max-width:62%;text-align:right;font-weight:500">${esc(x.text||'')}</b></div>`).join('')+inlineNotice('Vai trò chưa xác minh giữ nguyên là unknown; không suy ra từ thứ tự nói.','warning')
+    turns:turns.length?turns.map(x=>`<div class="ops-status-row" style="align-items:flex-start"><span>${x.speaker_id&&speakers.has(x.speaker_id)?'Người nói '+([...speakers].indexOf(x.speaker_id)+1):'Người nói chưa xác định'} · ${esc(!x.role||x.role==='unknown'?'Vai trò chưa xác định':displayLabel(x.role,'Vai trò chưa xác định'))}</span>
+      <b style="max-width:62%;text-align:right;font-weight:500">${esc(safeText(x.text))}</b></div>`).join('')+inlineNotice('Vai trò chưa xác minh không được suy ra từ thứ tự nói.','warning')
       :inlineNotice('Không có lượt nói nào.'),
-    entities:`${per.intent?`<div class="ops-status-row"><span>Ý định</span><b>${esc(per.intent)}</b></div>`:''}
-      ${(per.entities||[]).length?per.entities.map(e=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(e.name||e.type||'')}${e.polarity&&e.polarity!=='assert'?`<br><span class="tiny muted">${esc(POLARITY[e.polarity]||e.polarity)}</span>`:''}</span>
-        <b style="max-width:62%;text-align:right">${esc(typeof e.value==='object'?JSON.stringify(e.value):e.value)}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(e.source_text)}”</span>`:''}</b></div>`).join('')
+    entities:`${per.intent?`<div class="ops-status-row"><span>Ý định</span><b>${esc(displayReason(per.intent))}</b></div>`:''}
+      ${(per.entities||[]).length?per.entities.map(e=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(factLabel(e.name||e.type||''))}${e.polarity&&e.polarity!=='assert'?`<br><span class="tiny muted">${esc(POLARITY[e.polarity]||'Chưa xác định')}</span>`:''}</span>
+        <b style="max-width:62%;text-align:right">${esc(factValue(e.name||e.type||'',e.value))}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(safeText(e.source_text))}”</span>`:''}</b></div>`).join('')
         :inlineNotice('Không trích xuất được thông tin nào.')}`,
     unsure:(per.uncertainties||[]).length?per.uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
       :inlineNotice('Không có điểm nào cần làm rõ.')
   }[audio.tab];
   return `<div class="panel-body stack">
     <div class="ops-status-row"><span>Thời lượng</span><b>${sec(asr.duration_seconds)} · ${esc(asr.language||'')}</b></div>
-    <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)} · ${esc(asr.model||'')}</b></div>
+    <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)}</b></div>
     <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size||'?'} người · ${turns.length} lượt</b></div>
     <div class="ops-status-row"><span>Tổng thời gian</span><b>${sec(t.total_seconds)}</b></div>
     <div class="ops-tabs scroll-tabs">${tabs.map(x=>`<button class="ops-tab ${audio.tab===x[0]?'selected':''}" data-app-action="audio-tab" data-value="${x[0]}">${x[1]}</button>`).join('')}</div>
@@ -2693,13 +3252,16 @@ function pgPush(run){
 }
 /* Tự làm mới danh sách khi mở lại các trang đọc dữ liệu (tối đa 15 giây một lần) */
 let lastSync=0;
-const DATA_ROUTES=['/workspace','/workspace/queue','/workspace/calls','/workspace/channels','/workspace/contacts'];
+const DATA_ROUTES=['/workspace','/workspace/queue','/workspace/calls','/workspace/channels','/workspace/contacts','/workspace/callbacks'];
 function maybeSync(){
   if(DATA_ROUTES.indexOf(route)<0)return;
   if(!apiBaseUrl()||source.status==='loading')return;
   const t=Date.now();
   if(t-lastSync<15000)return;
-  lastSync=t;refreshData(true);
+  lastSync=t;
+  /* Trang Lịch hẹn gọi lại có danh sách riêng; cùng nhịp làm mới với các trang còn lại. */
+  if(route==='/workspace/callbacks'){cbLoad();return}
+  refreshData(true);
 }
 /* ═══════════════ Hành động bổ sung ═══════════════ */
 root.addEventListener('click',ev=>{
@@ -2723,6 +3285,30 @@ root.addEventListener('click',ev=>{
     return;
   }
   if(act==='c5-review'){reviewProposal(val);return}
+  /* C.5 · phản hồi vận hành và thiếu hụt tri thức */
+  if(act==='c5-fb-filter'){ops.c5.fb.kind=val;c5LoadFeedback();return}
+  if(act==='c5-fb-reload'){c5LoadFeedback();return}
+  if(act==='c5-fb-send'){c5SendFeedback();return}
+  if(act==='c5-fb-status'){c5FeedbackStatus(el.dataset.pid,val);return}
+  if(act==='c5-fb-export'){
+    const rows=ops.c5.fb.items||[];
+    if(!rows.length){toast('Chưa có phản hồi nào để xuất.');return}
+    downloadJSON({source:'improvement_api',count:rows.length,feedback:rows},'sudo-c5-feedback.json');
+    toast('Đã xuất đúng dữ liệu máy chủ đang lưu.');return}
+  if(act==='c5-gap-filter'){ops.c5.gap.status=val;c5LoadGaps();return}
+  if(act==='c5-gap-open'){c5OpenGap(el.dataset.pid);return}
+  if(act==='c5-gap-resolve'){c5ResolveGap();return}
+  if(act==='c5-ex-reload'){c5LoadExemplars();return}
+  if(act==='c5-ex-intent'){ops.c5.ex.intent=val;render();return}
+  if(act==='c5-ex-select'){ops.c5.ex.selected=el.dataset.pid;render();return}
+  if(act==='c5-les-filter'){ops.c5.les.status=val;c5LoadLessons();return}
+  if(act==='c5-les-open'){c5OpenLesson(el.dataset.pid);return}
+  if(act==='c5-les-promote'){c5PromoteLesson();return}
+  if(act==='c5-skill-review'){c5ReviewSkill(el.dataset.pid);return}
+  if(act==='c5-exp-reload'){c5LoadExperiments();return}
+  if(act==='c5-exp-filter'){ops.c5.exp.status=val;c5LoadExperiments();return}
+  if(act==='c5-exp-select'){ops.c5.exp.selected=el.dataset.pid;render();return}
+  if(act==='c5-exp-create'){c5CreateExperiment();return}
   if(act==='cx-open'){cxOpen();return}
   if(act==='cx-send'){cxSend();return}
   if(act==='cx-retry'){cxRetry();return}
@@ -2750,13 +3336,26 @@ root.addEventListener('input',ev=>{
   if(k==='pg-ident'){pg.identifier=ev.target.value;return}
   if(k==='cx-ident'){cx.identifier=ev.target.value;return}
   if(k==='c5-reviewer'){ops.c5.reviewer=ev.target.value.slice(0,80);return}
+  if(k&&k.startsWith('c5-fb-')){
+    const field={'c5-fb-question':'question','c5-fb-desc':'description',
+      'c5-fb-expected':'expected_behavior','c5-fb-conv':'conversation_id','c5-fb-turn':'turn_ref'}[k];
+    if(field){ops.c5.fb.form[field]=ev.target.value.slice(0,2000);return}
+  }
+  if(k==='c5-gap-sources'){ops.c5.gap.form.sources=ev.target.value.slice(0,2000);return}
+  if(k==='c5-skill-note'){ops.c5.les.review.note=ev.target.value.slice(0,1000);return}
+  if(k&&k.startsWith('c5-exp-')){
+    const field={'c5-exp-name':'name','c5-exp-control':'control_release','c5-exp-candidate':'candidate_release',
+      'c5-exp-dataset':'dataset_id','c5-exp-model':'model','c5-exp-note':'note'}[k];
+    if(field){ops.c5.exp.form[field]=ev.target.value.slice(0,400);return}
+  }
+  if(k==='c5-gap-note'){ops.c5.gap.form.note=ev.target.value.slice(0,2000);return}
   if(k==='c5-reason'){
     ops.c5.reason=ev.target.value.slice(0,1000);
     document.querySelectorAll('[data-app-action="c5-review"]').forEach(b=>{b.disabled=!ops.c5.reason.trim()});
     return;
   }
   if(ev.target.id==='staff-input'){conv.draft=ev.target.value;return}
-  if(ev.target.id==='cx-input'){cx.draft=ev.target.value;return}
+  if(ev.target.id==='cx-input'){cx.draft=ev.target.value;autosize(ev.target);return}
   if(ev.target.id==='vc-staff-input'){vcs.draft=ev.target.value;return}
   if(ev.target.id==='vc-file'){const f=ev.target.files&&ev.target.files[0];if(f)vcaPlayFile(f);ev.target.value='';return}
   if(ev.target.id==='audio-upload'){
@@ -2775,30 +3374,32 @@ root.addEventListener('change',ev=>{
   if(k==='close-confirm'){conv.closeConfirm=ev.target.checked;render();return}
 });
 root.addEventListener('keydown',ev=>{
-  if(ev.key!=='Enter'||ev.shiftKey)return;
+  /* Shift + Enter là xuống dòng, nên chỉ Enter trơn mới gửi. ev.isComposing: bộ gõ tiếng Việt
+     (hoặc IME khác) đang dựng chữ — Enter lúc đó là chọn chữ, không phải gửi tin. keyCode 229
+     là trường hợp trình duyệt cũ không đặt isComposing khi đang gõ qua IME. */
+  if(ev.key!=='Enter'||ev.shiftKey||ev.isComposing||ev.keyCode===229)return;
   if(ev.target.id==='cx-input'){ev.preventDefault();cxSend()}
   if(ev.target.id==='vc-input'){ev.preventDefault();vcSay()}
   if(ev.target.id==='staff-input'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();sendStaffMessage()}
 });
 function proposalDetail(sel){
   const d=sel.draft&&typeof sel.draft==='object'?sel.draft:{};
-  const line=(label,value)=>value?`<div style="margin-bottom:10px"><div class="ops-subhead">${label}</div><p>${esc(value)}</p></div>`:'';
+  const line=(label,value)=>value?`<div style="margin-bottom:10px"><div class="ops-subhead">${label}</div><p>${esc(displayText(value))}</p></div>`:'';
   const list=(label,items)=>(items&&items.length)?`<div style="margin-bottom:10px"><div class="ops-subhead">${label}</div>
-    ${items.map(x=>`<div class="ops-md-li">• ${esc(typeof x==='object'?(x.text||x.content||JSON.stringify(x)):x)}</div>`).join('')}</div>`:'';
+    ${items.map(x=>`<div class="ops-md-li">• ${esc(displayText(typeof x==='object'?(x.text||x.content||''):x))}</div>`).join('')}</div>`:'';
   const turns=(d.example_interaction||[]).map(x=>`<div class="ops-status-row" style="align-items:flex-start">
-    <span>${esc(x.role||x.speaker||'')}</span><b style="max-width:70%;text-align:right;font-weight:500">${esc(x.text||x.content||'')}</b></div>`).join('');
-  return `${line('Ý định',sel.intent)}${line('Tình huống',sel.situation)}${line('Lý do đề xuất',sel.rationale)}
+    <span>${esc(displayLabel(x.role||x.speaker,'Người nói chưa xác định'))}</span><b style="max-width:70%;text-align:right;font-weight:500">${esc(safeText(x.text||x.content))}</b></div>`).join('');
+  return `${line('Ý định',sel.intent?displayReason(sel.intent):'')}${line('Tình huống',sel.situation)}${line('Lý do đề xuất',sel.rationale)}
     ${line('Mẫu lời khách',d.customer_utterance_pattern)}${line('Mẫu phản hồi của trợ lý',d.agent_response_pattern)}
     ${list('Chiến lược',d.strategy)}${list('Giới hạn an toàn',d.guardrails)}
     ${line('Vì sao hiệu quả',d.why_it_worked)}
     ${turns?`<div style="margin-bottom:10px"><div class="ops-subhead">Hội thoại ví dụ${d.interaction_is_paraphrase?' (đã diễn đạt lại)':''}</div>${turns}</div>`:''}
     ${(sel.feedback||[]).length?`<div style="margin-bottom:10px"><div class="ops-subhead">Phản hồi nguồn</div>
-      ${sel.feedback.map(f=>`<div class="ops-status-row"><span>${esc(f.signal_name||'')} = ${esc(f.signal_value||'')}</span><b class="mono">${esc(f.run_id||'')}</b></div>`).join('')}</div>`:''}
+      ${sel.feedback.map(f=>`<div class="ops-status-row"><span>Phản hồi</span><b>${esc(displayText(f.signal_value,'Chưa xác định'))}</b></div>`).join('')}</div>`:''}
     ${(sel.review_decisions||[]).length?`<div style="margin-bottom:10px"><div class="ops-subhead">Lịch sử duyệt</div>
-      ${sel.review_decisions.map(r=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(r.decision)} · ${esc(r.reviewer_id)}</span>
+      ${sel.review_decisions.map(r=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(displayLabel(r.decision))}</span>
       <b style="max-width:62%;text-align:right;font-weight:500">${esc(r.reason||'')}</b></div>`).join('')}</div>`:''}
-    <div class="ops-status-row"><span>Trạng thái</span><b>${esc(sel.status||'pending')}</b></div>
-    <div class="ops-status-row"><span>Mã nội dung</span><b class="mono">${esc((sel.content_hash||'').slice(0,16)||'—')}</b></div>`;
+    <div class="ops-status-row"><span>Trạng thái</span><b>${esc(displayLabel(sel.status||'pending'))}</b></div>`;
 }
 async function loadProposal(id){
   if(ops.c5.selected===id&&ops.c5.detail){ops.c5.selected=null;ops.c5.detail=null;render();return}

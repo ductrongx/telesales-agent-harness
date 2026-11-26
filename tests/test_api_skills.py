@@ -50,9 +50,13 @@ class ApiSkillsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["loadable"], 9)
         self.assertEqual(body["missing"], [])
         self.assertEqual(body["stage_order"], list(STAGE_SKILL_ORDER))
+        self.assertTrue(all(s["registered"] for s in body["skills"]))
 
     async def test_listing_reports_measured_facts_not_guesses(self):
         body = (await self.http.get("/skills")).json()
+        serialized = httpx.Response(200, json=body).text
+        self.assertNotIn(SKILLS_DIR.resolve().as_posix(), serialized)
+        self.assertEqual(body["root"], "skills")
         for item in body["skills"]:
             with self.subTest(skill=item["skill_id"]):
                 path = SKILLS_DIR / item["skill_id"] / "SKILL.md"
@@ -61,9 +65,27 @@ class ApiSkillsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(item["sha256"], hashlib.sha256(raw).hexdigest())
                 self.assertTrue(item["has_frontmatter"])
                 self.assertEqual(item["source"], "repository")
+                self.assertEqual(item["path"], f"{item['skill_id']}/SKILL.md")
                 expected = (STAGE_SKILL_ORDER.index(item["skill_id"]) + 1
                             if item["skill_id"] in STAGE_SKILL_ORDER else None)
                 self.assertEqual(item["stage_priority"], expected)
+
+    async def test_listing_does_not_expose_server_path_from_registry_errors(self):
+        with tempfile.TemporaryDirectory(prefix="Admin-skills-") as temp:
+            root = Path(temp)
+            (root / "handoff").mkdir()
+            (root / "handoff" / "SKILL.md").write_text("invalid skill", encoding="utf-8")
+            self.app.state.settings = Settings(skills_dir=root)
+            try:
+                response = await self.http.get("/skills")
+            finally:
+                self.app.state.settings = Settings()
+        serialized = response.text
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(str(root), serialized)
+        self.assertNotIn("Admin", serialized)
+        handoff = next(skill for skill in response.json()["skills"] if skill["skill_id"] == "handoff")
+        self.assertEqual(handoff["load_error"], "Skill không hợp lệ theo registry.")
 
     async def test_detail_returns_the_file_byte_for_byte(self):
         for skill_id in ("handoff", "order-completion"):
@@ -140,6 +162,7 @@ class ApiSkillsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(absent["exists"])
         self.assertEqual(absent["sha256"], "")
         self.assertIsNotNone(absent["load_error"])
+        self.assertTrue(absent["registered"])
 
 
 NEW_SKILL = """---
@@ -211,12 +234,15 @@ class ApiSkillsWriteTests(unittest.IsolatedAsyncioTestCase):
         item = next(s for s in listing["skills"] if s["skill_id"] == "thu-nghiem-kiem-thu")
         self.assertFalse(item["loadable"])
         self.assertIn("Chưa đăng ký", item["load_error"])
+        self.assertFalse(item["registered"])
+        self.assertTrue(item["exists"])
         self.assertIsNone(item["stage_priority"])
         self.assertNotIn("thu-nghiem-kiem-thu", registry.ALLOWED)
         detail = await self.http.get("/skills/thu-nghiem-kiem-thu")
         self.assertEqual(detail.status_code, 200)
         self.assertFalse(detail.json()["loadable"])
         self.assertIn("Chưa đăng ký", detail.json()["load_error"])
+        self.assertFalse(detail.json()["registered"])
 
     async def test_an_existing_skill_cannot_be_overwritten(self):
         clash = NEW_SKILL.replace("thu-nghiem-kiem-thu", "handoff")

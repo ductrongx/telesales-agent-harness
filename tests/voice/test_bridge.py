@@ -269,6 +269,11 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         spoken = [e for e in self.published("agent.audio") if e["turn_id"].endswith("-t1") and e["state"] == "start"]
         self.assertEqual([e["seq"] for e in spoken], [1, 2])
 
+    async def test_missing_synth_does_not_crash_sentence_cancellation(self):
+        await self.opened()
+        turn = SimpleNamespace(turn_id="missing-synth")
+        await self.bridge._play_sentence(self.call, None, turn, None, None)
+
     async def test_two_fillers_in_a_call_differ(self):
         await self.opened([say("Dạ còn ạ.", delay=0.3)], [say("Dạ có ạ.", delay=0.3)])
         await self.turn("còn hàng không em")

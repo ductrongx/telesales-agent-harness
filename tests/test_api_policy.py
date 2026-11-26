@@ -12,6 +12,7 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.app import create_app
 from ecommerce_callcenter_agent.api.services import Services
 from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.api.policy import _public_filename
 from tests.test_harness import ScriptedClient
 
 SECOND_DOC = """# A
@@ -39,6 +40,15 @@ def _chunk(chunk_id, source, classification, content, **metadata):
 
 
 class ApiPolicyTests(unittest.IsolatedAsyncioTestCase):
+    def test_public_filename_strips_windows_posix_and_unc_roots(self):
+        for source in (
+            r"D:\Research\project\dataset\policy.md",
+            "/srv/app/dataset/policy.md",
+            r"\\fileserver\share\app\dataset\policy.md",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(_public_filename(Path(source)), "policy.md")
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
@@ -109,6 +119,55 @@ class ApiPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(documents["doi-tra.md"]["index_matches_file"])
         self.assertEqual(documents["chua-index.md"]["chunk_count"], 0)
         self.assertIsNone(documents["chua-index.md"]["index_matches_file"])
+
+    async def test_listing_never_serializes_configured_absolute_paths(self):
+        body = (await self.http.get("/policy/documents")).json()
+        serialized = json.dumps(body)
+        self.assertNotIn(str(self.corpus.resolve()), serialized)
+        self.assertNotIn(str(self.index_path.resolve()), serialized)
+        self.assertEqual(body["index"]["path"], self.index_path.name)
+        self.assertEqual({doc["path"] for doc in body["documents"]},
+                         {"doi-tra.md", "noi-bo.md", "chua-index.md"})
+
+    async def test_chunk_api_strips_windows_posix_and_unc_source_roots(self):
+        original = self.index_path.read_bytes()
+        try:
+            for source in (
+                r"D:\Research\Admin\policy\doi-tra.md",
+                "/srv/Admin/policy/doi-tra.md",
+                r"\\fileserver\Admin\policy\doi-tra.md",
+            ):
+                with self.subTest(source=source):
+                    payload = json.loads(original)
+                    payload["chunks"][0]["source"] = source
+                    self.index_path.write_text(json.dumps(payload), encoding="utf-8")
+                    body = (await self.http.get("/policy/documents/doi-tra.md/chunks")).json()
+                    serialized = json.dumps(body)
+                    self.assertEqual(body["chunks"][0]["source"], "doi-tra.md")
+                    self.assertNotIn("Admin", serialized)
+                    self.assertNotIn("fileserver", serialized)
+        finally:
+            self.index_path.write_bytes(original)
+
+    async def test_single_document_and_chunk_routes_never_expose_server_paths(self):
+        """Trường `path` và `source` không còn được UI dùng, nhưng vẫn phải sạch đường dẫn máy chủ."""
+        original = self.index_path.read_bytes()
+        try:
+            payload = json.loads(original)
+            payload["chunks"][0]["source"] = r"C:\Users\Admin\policy\doi-tra.md"
+            self.index_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            document = (await self.http.get("/policy/documents/doi-tra.md")).json()
+            chunk = (await self.http.get("/policy/chunks/DT-01")).json()
+            for body in (document, chunk):
+                serialized = json.dumps(body)
+                self.assertNotIn("Admin", serialized)
+                self.assertNotIn(str(self.corpus.resolve()), serialized)
+                self.assertNotIn(str(self.index_path.resolve()), serialized)
+            self.assertEqual(document["document"]["path"], "doi-tra.md")
+            self.assertEqual(chunk["source"], "doi-tra.md")
+            self.assertEqual(chunk["document_id"], "doi-tra.md")
+        finally:
+            self.index_path.write_bytes(original)
 
     async def test_document_body_is_served_byte_for_byte(self):
         body = (await self.http.get("/policy/documents/doi-tra.md")).json()

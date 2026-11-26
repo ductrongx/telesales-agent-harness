@@ -11,11 +11,11 @@ module.exports = async function run() {
   await sleep(250);
 
   s.check('banner cảnh báo dữ liệu mẫu', app, ['DỮ LIỆU MẪU']);
-  s.check('danh sách hội thoại mẫu', app, ['Danh sách hội thoại', 'Nguyễn An']);
+  s.check('danh sách hội thoại mẫu', app, ['Danh sách hội thoại', 'Khách chưa xác định']);
   s.assert('không có request mạng nào', app.calls.length === 0);
 
   app.click({ conversation: 'demo-001' }); await sleep(200);
-  s.check('mở phiên mẫu', app, ['Tôi cần tư vấn', 'Handoff Brief']);
+  s.check('mở phiên mẫu', app, ['Tôi cần tư vấn', 'Thông tin bàn giao']);
   app.click({ contextTab: 'profile' }); await sleep(60);
   s.check('hồ sơ mẫu', app, ['Diện tích phòng']);
 

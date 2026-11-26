@@ -20,6 +20,7 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         store = ChatStore(Path(self.temp.name) / "chat.sqlite3")
         store.migrate()
+        self.store = store
         runtime = AgentRuntime(ScriptedClient("answer"))
 
         @asynccontextmanager
@@ -74,12 +75,49 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         # 20 nghiệp vụ ban đầu + 5 route /policy (4 đọc + 1 ghi) + 3 route /skills (2 đọc + 1 ghi)
         # + 10 route /voice (tạo, liệt kê, SSE, utterance, hangup, offer, takeover, staff/say,
         # staff/offer, release). Con số cố định ở đây để một route mới lọt vào schema sẽ bị phát hiện.
-        self.assertEqual(len(operations), 38)
+        # 38 + 3 route sổ lịch gọi lại (/staff/callbacks, /{id}, /{id}/outcome)
+        # + 6 route C.5 vòng phản hồi (feedback: list/create/status, gaps: list/detail/resolve)
+        # + 8 route C.5 ví dụ/bài học/kịch bản (exemplars, releases, lessons: list/detail/promote,
+        #   skills review, experiments: list/create/detail/results).
+        self.assertEqual(len(operations), 57)
 
     async def test_business_routes_keep_priority_over_the_shell(self):
         response = await self.http.get("/conversations?limit=1")
         self.assertEqual(response.status_code, 200)
         self.assertIn("application/json", response.headers["content-type"])
+
+    async def test_improvement_status_uses_configured_reviewer_not_os_username(self):
+        self.app.state.settings = Settings(default_reviewer="reviewer-configured")
+        response = await self.http.get("/improvement/status")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["default_reviewer"], "reviewer-configured")
+        self.assertNotIn("Admin", body["default_reviewer"])
+
+    async def test_improvement_status_has_safe_empty_reviewer_when_unconfigured(self):
+        self.app.state.settings = Settings()
+        response = await self.http.get("/improvement/status")
+        self.assertEqual(response.json()["default_reviewer"], "")
+
+    async def test_chat_and_workspace_receive_readable_message_and_preview(self):
+        conversation = self.store.create_conversation(
+            channel="web_chat", call_date="2026-11-24", identifiers={})
+        conversation_id = conversation["id"]
+        self.store.begin_message(
+            conversation_id, client_message_id="m1", sender_type="customer",
+            sender_id=conversation_id,
+            content="sđt 0912345678; địa chỉ: 12 Lê Lợi Q1; cũ [[PHONE_1]]")
+        messages = (await self.http.get(f"/conversations/{conversation_id}/messages")).json()
+        conversations = (await self.http.get("/conversations")).json()
+        message = messages["messages"][0]["content"]
+        preview = conversations["conversations"][0]["last_message"]["content"]
+        # Khung chat hiện đúng câu khách đã gõ; hộp thư là màn nhiều khách nên vẫn che.
+        self.assertIn("0912345678", message)
+        self.assertIn("******5678", preview)
+        for content in (message, preview):
+            self.assertIn("12 Lê Lợi Q1", content)
+            self.assertIn("[thông tin đã ẩn]", content)
+            self.assertNotIn("[[PHONE_1]]", content)
 
     def test_a_deployment_without_the_frontend_directory_mounts_nothing(self):
         with tempfile.TemporaryDirectory() as empty:

@@ -466,7 +466,15 @@ class HarnessBridge:
             try:
                 await self._play_sentence(call, audio, turn, item, synth)
                 item = await getter
+                # If queue.get already completed, awaiting it need not yield to its
+                # scheduled done callback. Remove that callback before providing the
+                # fallback, so a late callback cannot start a duplicate synthesizer.
+                getter.remove_done_callback(on_next)
+                if item is not None and not ahead and not turn.cancel.is_set():
+                    turn.upcoming.append(item)
+                    ahead.append(self._begin(audio, turn, item))
             finally:
+                getter.remove_done_callback(on_next)
                 getter.cancel()
             synth = ahead[0] if ahead else None
         for pending in ([synth] if synth else []):
@@ -478,7 +486,13 @@ class HarnessBridge:
         spoken = to_spoken(item[1], product_name=self.product_name)
         return _Synth((audio.tts or self.tts).speak(spoken, role="bot", cancel=turn.cancel))
 
-    async def _play_sentence(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, item, synth: "_Synth") -> None:
+    async def _play_sentence(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, item, synth: "_Synth | None") -> None:
+        # _speak_loop normally guarantees a synthesizer for every non-empty item.
+        # Keep this boundary defensive: a cancelled or failed prefetch must not
+        # take down the voice task with AttributeError while handling cancellation.
+        if synth is None:
+            LOGGER.error("missing TTS synthesizer for sentence in %s", turn.turn_id)
+            return
         seq, text, kind = item
         # The sentence was synthesized ahead, but it is not sent (nor shown as spoken) until the one before is
         # nearly played: what is queued in the sink is lost on a barge-in, and "heard" must stay truthful.
