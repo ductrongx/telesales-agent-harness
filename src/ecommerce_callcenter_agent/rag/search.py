@@ -22,6 +22,10 @@ def tokens(text: str) -> list[str]:
     return [word for word in re.findall(r"[a-z0-9]+", fold(text)) if word not in STOP]
 
 
+def _audit_query(query: str) -> str:
+    """Keep user wording unchanged; audit relevance comes from metadata alone."""
+    return query
+
 class PolicySearch:
     def __init__(self, index_path: str | Path, *, method: str = "linked"):
         if method not in ("bm25", "fields", "linked", "e5", "hybrid"):
@@ -60,7 +64,12 @@ class PolicySearch:
             return SearchResult("needs_context", reason="Missing date needed to select policy", missing_context=missing)
         access_context = access_context or AccessContext()
         public, candidates = self._eligible(query, context, access_context)
-        scored = self._rank(query, candidates)
+        # Audit rankings are an independent metadata-only channel. Never let
+        # restricted candidates perturb the public hybrid fusion ordering.
+        scored = self._rank(query, public.values())
+        audit_scored = []
+        if access_context.audit_evidence:
+            audit_scored = self._rank(_audit_query(query), candidates)
         reason = refusal_reason(query, context)
         if reason:
             # Refusal policy hits can be returned as public evidence, but no
@@ -68,12 +77,12 @@ class PolicySearch:
             return SearchResult("restricted" if reason != "medical" else "abstain",
                                 [SearchHit(public[c.chunk_id], score) for c, score in scored if c.chunk_id in public][:top_k],
                                 reason=reason,
-                                evidence_ids=[c.chunk_id for c, _ in scored[:top_k]] if access_context.audit_evidence else [])
+                                evidence_ids=[c.chunk_id for c, _ in audit_scored[:top_k]] if access_context.audit_evidence else [])
         hits = [SearchHit(public[c.chunk_id], score) for c, score in scored if c.chunk_id in public][:top_k]
         # Final enforcement remains independent of ranking/expansion.
         hits = [hit for hit in hits if applicable(hit.chunk, query, context) is not None]
         return SearchResult("ok" if hits else "no_result", hits,
-                            evidence_ids=[c.chunk_id for c, _ in scored[:top_k]] if access_context.audit_evidence else [])
+                            evidence_ids=[c.chunk_id for c, _ in audit_scored[:top_k]] if access_context.audit_evidence else [])
 
     def _rank(self, query: str, chunks: list[PolicyChunk]) -> list[tuple[PolicyChunk, float]]:
         if self.method in ("e5", "hybrid"):
@@ -94,8 +103,10 @@ class PolicySearch:
     def _eligible(self, query, context, access_context):
         public = {c.chunk_id: projected for c in self.chunks
                   if (projected := applicable(c, query, context)) is not None}
-        # Same pool for all rankers; audit-only records have no raw content.
-        audit = [c for c in self.chunks if c.classification == "restricted"] if access_context.audit_evidence else []
+        # Audit relevance is independent of temporal answer applicability.
+        # Restricted candidates carry only safe title/document descriptors.
+        audit = [replace(c, content=c.metadata.get("audit_terms", c.title), classification="audit_metadata")
+                 for c in self.chunks if c.classification == "restricted"] if access_context.audit_evidence else []
         return public, list(public.values()) + audit
 
     def candidate_pool(self, query: str, *, context: PolicyContext,

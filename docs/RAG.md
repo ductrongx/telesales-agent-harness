@@ -145,6 +145,18 @@ BTC `recall@k` là tỷ lệ câu có ít nhất một relevant ID trong top-k, 
 
 ## BTC eval CPU local, lần chạy 07/11/2026
 
+## B7/B8 generalization audit (26/11/2026)
+
+The R9 BTC gains and independent generalization results are documented in [RAG_GENERALIZATION_REPORT.md](RAG_GENERALIZATION_REPORT.md). The audit generated 100 source-grounded questions, split 40/60 with no family overlap, and ran all five ablations on BTC/development before freezing metadata-only for held-out evaluation. Outputs are under `outputs/rag/generalization/`.
+
+R9 query expansion raises BTC restricted Recall@5 from 20% to 100%, but does not improve independent development retrieval over metadata-only. The evidence sufficiency gate improves unanswerable abstention on BTC but not on development and increases development false-abstention from 4.5% to 9.1%. Therefore expansions are removed from the default audit path and the gate is opt-in, disabled by default. The selected metadata-only configuration has held-out restricted Recall@5 75%, restricted abstention 16.7%, unanswerable abstention 40% and false-abstention 12.1%; B7 and B8 remain unresolved.
+
+The original R9 evaluation is preserved in [RAG_B7_B8_REPORT.md](RAG_B7_B8_REPORT.md) as a benchmark result. Its 100% BTC metrics do not establish generalization or answer correctness. The independent-run security scan found no restricted body in the index, public evidence IDs or saved answers. All runs use extractive mode with zero LLM calls, so actual agent answer correctness remains unmeasured.
+
+The audit synonym expansion operates only on sanitized audit metadata and is independent of public ranking; Jina v3 Hybrid remains unchanged. B7 retrieval target is met for this benchmark. B8 meets the benchmark abstention metric, while broad generalization remains a follow-up. See [the full report](RAG_B7_B8_REPORT.md) and [BTC gap list](BTC_GAP_LIST.md).
+
+## BTC eval CPU local, lần chạy 07/11/2026
+
 Cùng 99 policy chunks, 60 câu hỏi BTC, scorer gốc, `call_date=2026-10-15`, một worker, không sinh câu trả lời bằng LLM. Có 59 câu có relevant chunks và 12 câu multi-hop. Cả 7 cấu hình hoàn tất 60/60 câu không có pipeline error. Môi trường: Windows 11 x64, 12 logical CPUs, RAM 15.67 GiB, Python trong `.venv-rag-cpu`, PyTorch `2.6.0+cpu`, 2 Torch threads. Index SHA256: `5f63cd051e8e96e4ac9b8f1bd1256ea581a7ab9da4517c3aeaa39ba51e861026`.
 
 | Retriever | Recall@3 (59) | Recall@5 (59) | Multi-hop full@3 (12) | Multi-hop full@5 (12) | p50/p95 ms (60) | Load/index s |

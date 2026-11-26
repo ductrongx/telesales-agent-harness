@@ -48,6 +48,9 @@ def _projection(chunk_id: str, title: str, content: str, preamble: str):
     classification = "public"
     if "CONFIDENTIAL" in preamble or "không dùng để tư vấn khách" in preamble:
         classification = "restricted"
+        # Safe retrieval descriptors: identifiers, headings and document names
+        # only. Never derive metadata from restricted body text.
+        metadata["audit_terms"] = " ".join((preamble.splitlines()[0].lstrip("# "), title, chunk_id)).strip()
         # Only dates may leave NB-02. Do not retain quantities or suppliers.
         if chunk_id == "NB-02":
             records = re.findall(r"([^.:\n]+(?:\([^)]*\))?):[^.\n]*?dự kiến về\s+\*\*(\d{2}/\d{2}/\d{4})\*\*", content)
