@@ -23,10 +23,12 @@ def _money_values(text: str) -> set[int]:
 
 
 class PolicyPipeline:
-    def __init__(self, search: PolicySearch, *, client=None, model: str = "fast"):
+    def __init__(self, search: PolicySearch, *, client=None, model: str = "fast",
+                 answerability_gate: bool = False):
         self.search = search
         self.client = client
         self.model = model
+        self.answerability_gate = answerability_gate
 
     def answer(self, query: str, *, context: PolicyContext, top_k: int = 5,
                access_context: AccessContext | None = None) -> PipelineResult:
@@ -40,6 +42,12 @@ class PolicyPipeline:
                 "abstain": "Em không tư vấn y tế. Cần liên hệ nhân viên/dược sĩ phụ trách để được hỗ trợ.",
             }
             return PipelineResult(result, messages[result.status], True)
+        if self.answerability_gate:
+            from .answerability import evidence_sufficiency
+            sufficient, reason = evidence_sufficiency(query, result)
+            if not sufficient:
+                return PipelineResult(result, "Hiện em chưa có đủ thông tin để xác nhận điều này.", True,
+                                      {"answerability": reason})
         if self.client is None:
             # Transparent extractive mode: quotes, not an invented synthesized answer.
             top = result.items[0].chunk
