@@ -477,7 +477,7 @@ class CallPipeline:
 
     async def _backchannel(self, cue: Cue) -> None:
         """Say "dạ" on the mixing channel. Not a turn: no agent, no history, no customer transcript."""
-        if self.bridge.turn_active(self.call) or self.track is None or not self.call.active:
+        if self.bridge.turn_active(self.call) or self.track is None or self.call.state != "listening":
             return
         word = self._policy.choose(cue.at_ms)
         if word is None:
@@ -486,7 +486,7 @@ class CallPipeline:
             chunks = [c async for c in self.engine.tts.speak(word, role="bot")]   # cached after the first time
             self._clips[word] = await asyncio.get_running_loop().run_in_executor(
                 None, _pcm48, chunks)
-        if self._clips[word] and self.call.active and not self._closed:
+        if self._clips[word] and self.call.state == "listening" and not self._closed:
             self.track.push_overlay(self._clips[word], self.config.backchannel.gain)
             self.call.bus.publish("backchannel", by="bot", text=word)
 

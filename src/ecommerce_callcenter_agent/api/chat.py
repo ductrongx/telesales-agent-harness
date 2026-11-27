@@ -145,6 +145,9 @@ def _raise_chat(exc: ChatError) -> None:
         "staff_not_assigned": "Sale chưa nhận cuộc trò chuyện này.",
         "conversation_closed": "Phiên chat đã kết thúc.",
         "handoff_already_assigned": "Yêu cầu đã được một sale khác tiếp nhận.",
+        "call_ended": "Cuộc gọi đã kết thúc.",
+        "not_waiting": "Cuộc gọi chưa ở trạng thái chờ nhân viên.",
+        "no_handoff": "Cuộc gọi chưa có yêu cầu chuyển cho nhân viên.",
         "message_conflict": "ID tin nhắn đã được dùng với nội dung hoặc người gửi khác.",
         "invalid_handoff_state": "Dữ liệu bàn giao từ agent chưa hợp lệ.",
         "handoff_conflict": "Kết quả bàn giao không khớp với case đã được ghi nhận.",
@@ -365,7 +368,9 @@ async def resolve_callback(callback_id: OpaqueId, body: CallbackOutcomeInput, re
 @router.post("/staff/handoffs/{handoff_id}/accept")
 async def accept_handoff(handoff_id: OpaqueId, body: StaffInput, request: Request):
     service = _service(request)
-    return await _invoke(service.accept_handoff, handoff_id, staff_id=body.staff_id,
+    voice = getattr(request.app.state.services, "voice", None)
+    accept = voice.accept_handoff if voice is not None else service.accept_handoff
+    return await _invoke(accept, handoff_id, staff_id=body.staff_id,
                          scope=(service, service.conversation_of_handoff(handoff_id)))
 
 

@@ -164,6 +164,44 @@ class VoiceApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wrong.status_code, 409)
         invalid = await self.http.post(path + "/staff/say", json={"staff_id": "staff-1"})
         self.assertEqual(invalid.status_code, 422)
+        await self.voice.idle(call["call_id"])
+
+        active = self.voice.get(call["call_id"])
+        active.bus.publish("guard.alert", turn_id="spoken", speaker="staff", rule="Giá sai",
+                           source="voice", staff_id="staff-1")
+        active.bus.publish("copilot.suggestion", turn_id="spoken", text="Đính chính giá.",
+                           staff_id="staff-1")
+        await self.http.post(path + "/hangup")
+        for staff_id in (None, "staff-2", "staff-1"):
+            response = await self.http.get(path + "/events", params={"staff_id": staff_id} if staff_id else {})
+            events = {e["type"] for e in parse_sse(response.text) if e.get("turn_id") == "spoken"}
+            self.assertEqual(events, {"guard.alert", "copilot.suggestion"} if staff_id == "staff-1" else set())
+
+    async def test_queue_takes_live_call_before_announcement_and_only_one_staff_wins(self):
+        call = await self.start()
+        voice = self.voice.get(call["call_id"])
+        voice.transition("thinking")
+        voice.transition("speaking")
+        handoff = self.store.start_handoff(call["conversation_id"], turn_id="t-h", call_id="state",
+                                           brief={"summary": "x"}, provider="agent-state")
+        self.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="T-1")
+        queue_path = f"/staff/handoffs/{handoff['id']}/accept"
+        call_path = f"/voice/calls/{call['call_id']}"
+
+        results = await asyncio.gather(*(self.http.post(queue_path, json={"staff_id": staff_id})
+                                         for staff_id in ("staff-1", "staff-2")))
+        self.assertEqual(sorted(response.status_code for response in results), [200, 409])
+        accepted = next(response.json() for response in results if response.status_code == 200)
+        winner = accepted["assigned_staff_id"]
+        self.assertEqual(accepted["voice_call_id"], call["call_id"])
+        self.assertEqual((voice.state, voice.staff_id), ("staff_active", winner))
+        states = [event["state"] for event in voice.bus.history() if event["type"] == "call.state"]
+        self.assertEqual(states[-3:], ["speaking", "handoff_pending", "staff_active"])
+        repeated = await self.http.post(call_path + "/takeover", json={"staff_id": winner})
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(sum(event.get("state") == "staff_active" for event in voice.bus.history()), 1)
+        said = await self.http.post(call_path + "/staff/say", json={"staff_id": winner, "text": "Dạ em nghe ạ."})
+        self.assertTrue(said.json()["sent"])
 
     async def test_unknown_and_ended_calls(self):
         self.assertEqual((await self.http.get("/voice/calls/call-000000000000/events")).status_code, 404)

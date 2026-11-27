@@ -204,6 +204,7 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
     proposals.extend(commerce_ref_candidates(state, source))
     proposals.extend(catalog_advice_candidates(state, source))
     proposals.extend(advised_candidates(state, source))
+    proposals.extend(_sync_variant_candidates(state, proposals, source, resolver))
     if not any(candidate.canonical_key == "logistics.delivery_area" for candidate in proposals):
         proposals.extend(delivery_area_candidates(state, source))
     if not any(candidate.canonical_key == "logistics.address" for candidate in proposals):
@@ -703,12 +704,19 @@ def advised_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]
     that returned the product, since the agent's own words cannot state a fact.
     """
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.promotions import asks_about_promotion
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import normalise
 
     focus = state.get("product_focus")
     if not isinstance(focus, dict) or focus.get("turn_id") != state.get("turn_id"):
         return []
     resolver = default_resolver()
+    customer_text = current_customer_message(state)
+    brief = state.get("call_brief") or {}
+    prior = (brief.get("profile_facts") or {}).get("product_advised")
+    if isinstance(prior, dict):
+        prior = prior.get("value")
     for field in ("customer_chose", "recommended"):
         parent = resolver.parent_of(focus.get(field)) if isinstance(focus.get(field), str) else None
         if not parent:
@@ -718,8 +726,14 @@ def advised_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]
                 or str(product.get("category") or "").endswith("phu-kien"):
             continue
         if field == "customer_chose":
-            provenance = source.speech(current_customer_message(state))
+            provenance = source.speech(customer_text)
         else:
+            if isinstance(prior, str) and not resolver.same_product(prior, parent) \
+                    and asks_about_promotion(customer_text) \
+                    and not re.search(
+                        r"\b(?:tu van|goi y|tim|tu van giup|co) (?:em |anh |chi |minh )?"
+                        r"(?:mau|san pham|may|loai) (?:nao |khac|re hon|phu hop)", normalise(customer_text)):
+                continue
             ref = _looked_up(state, parent)
             if ref is None:
                 continue
@@ -730,7 +744,71 @@ def advised_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]
             proposed_confirmation=ConfirmationStatus.STATED, provenance=provenance,
             times=source.times(),
             actor_kind="customer" if field == "customer_chose" else "agent")]
+    discussed = focus.get("discussed")
+    has_prior_advised = bool((brief.get("profile_facts") or {}).get("product_advised") or brief.get("products_advised"))
+    if isinstance(discussed, str) and not has_prior_advised:
+        from ecommerce_callcenter_agent.agent.working import is_rejection
+
+        parent = resolver.parent_of(discussed)
+        product = resolver.product(parent) if parent else None
+        if parent and product and not (product.get("attributes") or {}).get("discontinued") \
+                and not str(product.get("category") or "").endswith("phu-kien") \
+                and not is_rejection(current_customer_message(state)):
+            ref = _looked_up(state, parent)
+            provenance = (source.tool_result(tool_call_ref=ref, outcome=ToolOutcome.COMMITTED)
+                          if ref is not None else source.speech(current_customer_message(state)))
+            return [MemoryCandidate(
+                candidate_id=f"profile-{state['turn_id']}-advice-need.product_advised",
+                target="profile_fact", canonical_key="need.product_advised", value=parent,
+                proposed_confirmation=ConfirmationStatus.STATED, provenance=provenance,
+                times=source.times(), actor_kind="agent" if ref is not None else "customer")]
     return []
+
+
+def _sync_variant_candidates(state: dict, proposals: list[MemoryCandidate],
+                             source: TurnSource, resolver) -> list[MemoryCandidate]:
+    """Keep commerce.variant_sku synced when customer picks a variant via size + color."""
+    if any(c.canonical_key == "commerce.variant_sku" for c in proposals):
+        return []
+    turn_id = state.get("turn_id")
+    proposed = {c.canonical_key: c.value for c in proposals if c.target == "profile_fact"}
+    if "trait.size" not in proposed and "need.color" not in proposed:
+        return []
+    slots = state.get("working_slots") or {}
+
+    def slot_val(name: str):
+        for scope in ("session:self",):
+            entry = slots.get(f"{scope}/{name}")
+            if isinstance(entry, dict) and entry.get("value") not in (None, ""):
+                return entry["value"]
+        for entry in slots.values():
+            if isinstance(entry, dict) and entry.get("name") == name and entry.get("value") not in (None, ""):
+                return entry["value"]
+        return None
+
+    size = proposed.get("trait.size") or slot_val("size")
+    color = proposed.get("need.color") or slot_val("color")
+    if not (size and color):
+        return []
+    parent = (proposed.get("need.product_advised") or proposed.get("need.product_interest")
+              or (state.get("product_focus") or {}).get("sku")
+              or slot_val("product") or slot_val("sku"))
+    if not isinstance(parent, str):
+        return []
+    parent = resolver.parent_of(parent)
+    if not parent or not resolver.has_variants(parent):
+        return []
+    variant = resolver.resolve_variant(parent, size=str(size), color=str(color))
+    if not variant:
+        return []
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    return [MemoryCandidate(
+        candidate_id=f"profile-{turn_id}-sync-commerce.variant_sku",
+        target="profile_fact", canonical_key="commerce.variant_sku", value=variant,
+        proposed_confirmation=ConfirmationStatus.STATED,
+        provenance=source.speech(current_customer_message(state)),
+        times=source.times(), actor_kind="customer")]
 
 
 def _said_lookups(state: dict, reply: str):

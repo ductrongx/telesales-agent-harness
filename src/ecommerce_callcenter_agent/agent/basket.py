@@ -153,13 +153,30 @@ def payment_in(text: str) -> str | None:
     flat = normalise(text)
     methods = {
         method for method, pattern in (
-            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang) cod|(?:tra(?: tien)?|thanh toan) (?:khi|luc) nhan(?: hang)?)\b"),
+            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang) cod|(?:tra(?: tien)?|thanh toan) (?:khi|luc) nhan(?: hang)?"
+                    r"|nhan hang (?:roi|moi) (?:tra(?: tien)?|thanh toan))\b"),
             ("bank", r"\b(?:(?:tra|thanh toan|chon|bang) chuyen khoan|(?:anh|chi|em|toi) chuyen khoan)\b"),
             ("momo", r"\b(?:qua|chon|bang|thanh toan) momo\b"),
             ("zalopay", r"\b(?:qua|chon|bang|thanh toan) zalopay\b"),
         ) if re.search(pattern, flat)
     }
     return next(iter(methods)) if len(methods) == 1 else None
+
+
+def cod_fallback(state: dict) -> str | None:
+    """A fallback is conditional and survives a later acknowledgement with no payment choice."""
+    for message in reversed(state.get("messages") or []):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        text = normalise(message.content)
+        parts = re.split(r"\bneu (?:khong|hong|ko) (?:duoc|ho tro|the)\b", text, maxsplit=1)
+        if len(parts) == 2 and payment_in(parts[0]) == "COD":
+            alternate = payment_in(parts[1])
+            if alternate and alternate != "COD":
+                return alternate
+        if payment_in(text):
+            return None
+    return None
 
 
 def priced_lines(args: dict) -> Counter:
@@ -236,7 +253,8 @@ def disclosed_basket(state: dict, *, before: int | None = None) -> dict | None:
 
 
 _REFERENCE = re.compile(
-    r"\b(?:(?:hom|bua) (?:truoc|qua)|lan (?:truoc|cuoi)|nhu cu|nhu da (?:bao|chot)|gio cu)\b")
+    r"\b(?:(?:hom|bua) (?:truoc|qua)|lan (?:truoc|cuoi)|nhu cu|nhu da (?:bao|chot)|gio cu|"
+    r"(?:(?:cac|may|[2-9]|hai|ba|bon|tu|nam|sau) (?:mon|san pham)|gio) (?:do|nay|kia|ay|con lai))\b")
 _RESUME = re.compile(r"\b(?:chot|len don|dat|mua|lay|tinh tong|gio|cac mon|"
                      r"(?:\d+|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:cai|chiec|mon|bo|hop|doi))\b")
 _CHANGE = re.compile(
@@ -250,23 +268,57 @@ _SAME_BASKET = re.compile(
 _GROUP_BASKET = re.compile(
     r"\b(?:gio (?:hang|cu|lan|hom|bua)|cac mon|ca (?:hai|ba)|"
     r"(?:[2-9]|[1-9]\d|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:cai|chiec|cay|mon|bo|doi|may|quat))\b")
+_GROUP_REFERENCE = re.compile(
+    r"\b(?P<count>[2-9]|[1-9]\d|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) "
+    r"(?:mon|san pham) (?:do|nay|kia|ay|con lai|luc nay|hom truoc|lan truoc)\b")
+_GROUP_COUNTS = {"hai": 2, "ba": 3, "bon": 4, "tu": 4, "nam": 5, "sau": 6,
+                 "bay": 7, "tam": 8, "chin": 9, "muoi": 10}
+
+
+def _group_request(state: dict) -> tuple[int, int | None] | None:
+    """Anchor a group reference at the customer's request, before the agent can guess its contents."""
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    pending = None
+    for index, message in enumerate(state.get("messages") or []):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        text = message.additional_kwargs.get("canonical") or message.content
+        flat = normalise(text)
+        if match := _GROUP_REFERENCE.search(flat):
+            count = match["count"]
+            pending = (pending[0] if pending else index,
+                       int(count) if count.isdigit() else _GROUP_COUNTS[count])
+        elif _SAME_BASKET.search(flat) and _GROUP_BASKET.search(flat):
+            if pending is None:
+                pending = index, None
+        elif re.search(r"\b(?:don moi|don khac|gio moi)\b", flat) or (
+            pending is not None and product_mentions(text) and _RESUME.search(flat)
+            and not _REFERENCE.search(flat)
+        ):
+            pending = None
+    return pending
 
 
 def historical_basket_unverified(state: dict) -> bool:
     """A multi-item reference cannot be reconstructed from one remembered SKU."""
-    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    return _group_request(state) is not None and resumed_basket(state) is None
 
-    text = normalise(current_customer_message(state))
-    if re.search(r"\b(?:don moi|don khac|gio moi)\b", text):
-        return False
-    customer_turns = [(i, normalise(message.additional_kwargs.get("canonical") or message.content))
-                      for i, message in enumerate(state.get("messages") or [])
-                      if isinstance(message, HumanMessage) and isinstance(message.content, str)]
-    if not any(_SAME_BASKET.search(words) and _GROUP_BASKET.search(words)
-               for _, words in customer_turns) or resumed_basket(state):
-        return False
-    offer = disclosed_basket(state, before=customer_turns[-1][0])
-    return offer is None or priced_lines(offer).total() < 2
+
+def quote_basket_refusal(state: dict, args: dict) -> str | None:
+    """Both host and model quotes must retain the group the customer referred to."""
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities
+
+    if refusal := counted_basket_refusal(state, args, quote=True):
+        return refusal
+    if _group_request(state) is None:
+        return None
+    basket = resumed_basket(state)
+    if basket is None:
+        return "historical_basket_needs_confirmation"
+    if order_quantities(basket) != order_quantities(args):
+        return "basket_items_changed"
+    return None
 
 
 def _changes_basket(text: str) -> bool:
@@ -277,30 +329,60 @@ def _changes_basket(text: str) -> bool:
 def resumed_basket(state: dict) -> dict | None:
     """A saved basket is relevant only after the customer refers back to that purchase."""
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
-    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus, stated_multi_qty
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     previous = (state.get("call_brief") or {}).get("previous_basket")
+    group = _group_request(state)
+    if group is not None:
+        # A later quote is useful for price confirmation but cannot supply the original items.
+        previous = disclosed_basket(state, before=group[0]) or previous
     if not isinstance(previous, dict) or not (lines := priced_lines(previous)):
         return None
     resolver = default_resolver()
     retracted = retracted_skus(state, resolver)
-    if any(resolver.parent_of(sku) in retracted for sku, _ in lines):
+    kept_lines = [
+        line for line in (previous.get("lines") or [])
+        if isinstance(line, dict) and resolver.parent_of(line.get("sku")) not in retracted
+    ]
+    if not kept_lines:
         return None
+    effective = previous
+    if len(kept_lines) != len(previous.get("lines") or []):
+        # Dropping an item from a 2-item basket leaves a single item (not a resumed multi-item basket),
+        # while dropping 1 from a 4-item basket still keeps the remaining >=2-item basket active.
+        if len(kept_lines) < 2:
+            return None
+        effective = {k: v for k, v in previous.items() if k not in {"total_vnd", "payment"}}
+        effective["lines"] = kept_lines
+        lines = priced_lines(effective)
+        if not lines:
+            return None
+        effective["total_vnd"] = sum(price * qty for (_, price), qty in lines.items())
+    if group is not None:
+        distinct = len({sku for sku, _ in lines})
+        count = group[1]
+        if (count is not None and count not in {distinct, lines.total()}) \
+                or (count is None and lines.total() < 2):
+            return None
     active = False
     for message in state.get("messages") or []:
         if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
             continue
         text = message.additional_kwargs.get("canonical") or message.content
         flat = normalise(text)
-        named = {sku for _, sku in product_mentions(text)}
+        named = {sku for _, sku in product_mentions(text) if resolver.parent_of(sku) not in retracted}
         incompatible = any(not any(resolver.same_product(value, sku) for sku, _ in lines)
                            for value in named)
+        if not incompatible and len({resolver.parent_of(sku) for sku, _ in lines}) == 1:
+            stated_qty = stated_multi_qty(text, estimate=True)
+            if stated_qty is not None and stated_qty != lines.total():
+                incompatible = True
         if _changes_basket(text) or (_RESUME.search(flat) and incompatible):
             active = False
-        elif _REFERENCE.search(flat) and _RESUME.search(flat) and not incompatible:
+        elif (_REFERENCE.search(flat) or _GROUP_REFERENCE.search(flat)) and _RESUME.search(flat) and not incompatible:
             active = True
-    return previous if active else None
+    return effective if active else None
 
 
 def _selected_offered_variant(state: dict, sku: str, price: int, before: int,

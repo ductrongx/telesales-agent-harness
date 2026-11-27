@@ -46,6 +46,7 @@ class _CallbackNotice(BaseModel):
     target_id: str | None = None
     expected_at: str | None = None
     customer_ref: str | None = None
+    phone_token: str | None = None
 
     @model_validator(mode="after")
     def bookable(self):
@@ -140,7 +141,8 @@ class ConversationCoordinator:
                     note=notice.note, external_callback_id=notice.external_callback_id,
                     source="agent", replaces_external_id=notice.replaces_external_id,
                     additional=notice.additional, target_id=notice.target_id,
-                    expected_at=notice.expected_at, customer_ref=notice.customer_ref)
+                    expected_at=notice.expected_at, customer_ref=notice.customer_ref,
+                    phone_token=notice.phone_token)
                 committed.append(raw)
         return committed
 

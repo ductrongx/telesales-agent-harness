@@ -132,6 +132,11 @@ class VoiceCall:
             self.ended_at = time.time()
             self.bus.close()
 
+    def wait_for_staff(self, handoff_id: str) -> None:
+        if "handoff_pending" in TRANSITIONS[self.state]:
+            self.bus.publish("handoff", handoff_id=handoff_id, reason="agent_transfer")
+            self.transition("handoff_pending")
+
     @property
     def active(self) -> bool:
         return self.state != "ended"

@@ -141,6 +141,23 @@ class StaffTests(unittest.IsolatedAsyncioTestCase):
         copilot = Copilot(broken)
         self.assertEqual(await copilot.check("AirPure X giá 1.000.000đ", call_date="2026-10-20"), [])
 
+    async def test_spoken_price_uses_previous_product_only_for_explicit_references(self):
+        copilot = Copilot(quote)
+        kwargs = {"call_date": "2026-10-20", "context_sku": "SKU-AP-X"}
+        alerts = await copilot.check("Máy này bên em giá ba triệu đồng ạ", **kwargs)
+        self.assertEqual([(a.sku, a.said) for a in alerts], [("SKU-AP-X", 3_000_000)])
+        self.assertEqual(await copilot.check("Máy lọc hãng khác giá ba triệu đồng", **kwargs), [])
+        self.assertEqual(await copilot.check("Máy này phí lắp ba trăm nghìn đồng", **kwargs), [])
+        suggestions = await copilot.price_suggestions("Giá máy lọc mẫu ABC bao nhiêu tiền?", **kwargs)
+        self.assertEqual(suggestions[0][0], None)
+        self.assertIn("tên mẫu", suggestions[0][1])
+        alerts = await copilot.check("Giá ba triệu đồng", **kwargs, report_unverified=True)
+        self.assertEqual([(a.sku, a.status) for a in alerts], [("SKU-AP-X", "mismatch")])
+        alerts = await copilot.check("Giá ba triệu đồng", call_date=kwargs["call_date"], report_unverified=True)
+        self.assertEqual([(a.sku, a.status) for a in alerts], [(None, "needs_product")])
+        alerts = await copilot.check("Máy hãng khác giá ba triệu đồng", **kwargs, report_unverified=True)
+        self.assertEqual([(a.sku, a.status) for a in alerts], [(None, "needs_product")])
+
     async def test_the_mcp_quote_source_swallows_tool_errors(self):
         class Client:
             async def call_tool(self, name, arguments):
@@ -156,6 +173,7 @@ class StaffTests(unittest.IsolatedAsyncioTestCase):
 
     def test_the_product_matcher_finds_catalog_products(self):
         self.assertEqual(catalog_products("Máy lọc không khí AirPure X giá 4.890.000đ"), ["SKU-AP-X"])
+        self.assertEqual(catalog_products("Tui muốn tìm hiểu AirPure X"), ["SKU-AP-X"])
         self.assertEqual(catalog_products("Dạ em chào chị"), [])
 
 

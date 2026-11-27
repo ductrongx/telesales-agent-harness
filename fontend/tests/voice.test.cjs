@@ -1,7 +1,7 @@
 /* Cuộc gọi hotline realtime: softphone trên /chat và màn theo dõi /workspace/calls/:id,
    dựng từ sự kiện SSE của /voice/calls/{id}/events (đúng tên và trường của voice/events.py). */
 const { createApp, suite, sleep } = require('./harness.cjs');
-const { makeServer } = require('./fixtures.cjs');
+const { makeServer, CONV, HANDOFF } = require('./fixtures.cjs');
 
 let nextId = 0;
 const ev = (type, fields) => Object.assign({ id: ++nextId, type, ts: 1764000000000 + nextId }, fields);
@@ -21,7 +21,7 @@ module.exports = async function run() {
   s.assert('mở SSE của cuộc gọi', !!stream);
   const types = stream ? stream.types() : [];
   const needed = ['call.state', 'brief.ready', 'transcript.partial', 'transcript.final', 'turn.commit', 'agent.sentence',
-    'tool.call', 'barge_in', 'guard.alert', 'latency.turn', 'handoff'];
+    'tool.call', 'barge_in', 'guard.alert', 'copilot.suggestion', 'latency.turn', 'handoff'];
   s.assert('đăng ký đủ loại sự kiện voice', needed.every(t => types.includes(t)),
     'thiếu: ' + needed.filter(t => !types.includes(t)).join(', '));
   s.check('softphone hiện khi đang kết nối', app, ['Cúp máy', 'Nói bằng chữ', 'Micro', 'File kịch bản']);
@@ -105,8 +105,10 @@ module.exports = async function run() {
     staff.region('staff-next-callback').includes('30/11/2026') &&
     staff.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
   staff.emitSse('tool.call', ev('tool.call', { turn_id: sid + '-t1', name: 'pricing.get_quote', status: 'planned' }));
-  staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-t1', speaker: 'staff', rule: 'Giá sai', expected: '4.890.000 ₫' }));
+  staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-s1', speaker: 'staff', source: 'voice', rule: 'Giá sai', expected: '4.890.000 ₫' }));
+  staff.emitSse('copilot.suggestion', ev('copilot.suggestion', { turn_id: sid + '-s1', text: 'Đính chính giá AirPure X với khách.' }));
   s.assert('cảnh báo giữ giá đối chiếu, ẩn tên kỹ thuật', !staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
+  s.assert('gợi ý từ lời thoại hiện trong Copilot', staff.region('vc-side').includes('Đính chính giá AirPure X với khách.'));
   const lat = [[1, 310, 740, 1620], [2, 290, 1180, 1180], [3, 330, 2600, 2600]];
   for (const [n, endpoint, ttfa, content] of lat) {
     staff.emitSse('turn.commit', ev('turn.commit', { turn_id: sid + '-t' + n, endpoint_ms: endpoint }));
@@ -220,7 +222,9 @@ module.exports = async function run() {
   const says = desk.callsMatching('/voice/calls/' + did + '/staff/say$');
   s.assert('Vẫn gửi: gửi lại cùng chữ với force', says.length === 2 && says[1].body.force === true && says[1].body.text.includes('3.500.000'));
   s.assert('gửi xong: hết khung cảnh báo', !desk.region('vc-staff').includes('Vẫn gửi'));
-  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s1', speaker: 'staff', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫', sku: 'SKU-AP-X', said: 3500000 }));
+  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s1', speaker: 'staff', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
+  s.assert('lời gõ demo chỉ cảnh báo ở bộ nhập thử', !desk.region('vc-side').includes('4.890.000 ₫'));
+  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s2', speaker: 'staff', source: 'voice', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
   s.assert('cảnh báo copilot nằm ở cột phải', desk.region('vc-side').includes('4.890.000 ₫'));
   desk.emitSse('transcript.final', ev('transcript.final', { turn_id: did + '-s2', speaker: 'staff', text: 'Dạ em nghe ạ' }));
   s.assert('lời nhân viên hiện trong transcript', desk.region('vc-transcript').includes('Nhân viên') && desk.region('vc-transcript').includes('Dạ em nghe ạ'));
@@ -228,9 +232,25 @@ module.exports = async function run() {
   s.assert('nói bằng micro: xin micro, gửi offer của nhân viên', desk.media.getUserMedia.length === 1
     && desk.callsMatching('/voice/calls/' + did + '/staff/offer$').length === 1 && desk.region('vc-staff').includes('Tắt micro'));
   desk.click({ appAction: 'vc-staff-mic' }); await sleep(80);
-  s.assert('tắt micro: đóng kết nối', desk.media.peers[0].connectionState === 'closed' && desk.region('vc-staff').includes('Nói bằng micro'));
+  s.assert('tắt tiếng micro mà vẫn giữ kết nối để nghe khách', desk.media.peers[0].connectionState === 'connected'
+    && !desk.media.peers[0].tracks[0].enabled && desk.region('vc-staff').includes('Bật micro'));
+  desk.click({ appAction: 'vc-staff-mic' }); await sleep(80);
+  s.assert('bật lại micro trên cùng kết nối', desk.media.peers.length === 1
+    && desk.media.peers[0].tracks[0].enabled && desk.region('vc-staff').includes('Tắt micro'));
+  desk.click({ nav: '/workspace/calls' }); await sleep(120);
+  const stop = desk.callsMatching('/voice/calls/' + did + '/staff/offer$').find(req => req.method === 'DELETE');
+  s.assert('rời cuộc gọi: giải phóng đúng kết nối hai phía', stop?.body.pc_id === 'staff-pc-1'
+    && desk.media.peers[0].connectionState === 'closed' && desk.media.peers[0].tracks[0].stopped);
   s.collectErrors(desk);
   desk.restore();
+
+  const queued = makeServer({ voiceCalls: [{ call_id: did, conversation_id: CONV.id, state: 'handoff_pending' }] });
+  const queueDesk = createApp({ fetchImpl: queued, pathname: '/workspace/queue' });
+  await sleep(150);
+  queueDesk.click({ appAction: 'accept', handoff: HANDOFF.id, cid: CONV.id }); await sleep(150);
+  s.assert('nhận bàn giao hotline từ hàng đợi: mở màn hình thoại', queueDesk.path() === '/workspace/calls/' + did);
+  s.collectErrors(queueDesk);
+  queueDesk.restore();
 
   const other = createApp({ fetchImpl: makeServer(), pathname: '/workspace/calls/call-aaaaaaaaaaa1' });
   await sleep(150);

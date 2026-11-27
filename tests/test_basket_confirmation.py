@@ -116,6 +116,83 @@ class BasketConfirmationTests(unittest.TestCase):
                 revised = {**state, "messages": [*state["messages"], buyer(edit)]}
                 self.assertIsNone(resumed_basket(revised))
 
+    def test_a_model_quote_cannot_reconstruct_a_group_after_the_reference(self):
+        from ecommerce_callcenter_agent.agent.basket import quote_basket_refusal
+        from ecommerce_callcenter_agent.agent.checkout import order_refusal
+
+        for words in ("Anh chốt lấy hai món đó nhé.", "Chị lấy 2 sản phẩm lúc nãy nha."):
+            with self.subTest(words=words):
+                state = {
+                    "call_date": "2026-10-18", "turn_id": "buyer", "stage": "S5",
+                    "identity": {"status": "resolved"},
+                    "call_brief": {"is_returning": True, "profile_facts": {"product_advised": "SKU-AP-X"}},
+                    "messages": [buyer(words), *quote_messages(), buyer("Ừ, em lên đơn giúp anh nhé.")],
+                }
+                args = {"lines": [{"sku": "SKU-AP-X", "qty": 2, "price_vnd": 4_890_000}]}
+                self.assertEqual(quote_basket_refusal(state, args), "historical_basket_needs_confirmation")
+                self.assertEqual(order_refusal(state, args), "historical_basket_needs_confirmation")
+                self.assertEqual(prefetch_plan(state), [])
+
+    def test_reference_can_keep_identical_units_when_the_original_quote_had_them(self):
+        basket = {"lines": [{"sku": "SKU-FAN-SEN", "qty": 2, "price_vnd": 590_000}],
+                  "total_vnd": 1_180_000, "payment": "COD"}
+        state = {"turn_id": "buyer", "call_date": "2026-10-18",
+                 "call_brief": {"previous_basket": basket},
+                 "messages": [buyer("Anh chốt lấy hai món đó nhé.")]}
+        self.assertEqual(resumed_basket(state), basket)
+
+    def test_bank_fallback_only_applies_when_cod_is_unavailable(self):
+        from ecommerce_callcenter_agent.agent.checkout import assemble_order_create
+
+        state = {"turn_id": "buyer", "messages": [
+            buyer("Anh muốn nhận hàng rồi thanh toán, nếu hông được thì anh chuyển khoản cũng được."),
+            buyer("Ok em, lên đơn giúp anh nhé."),
+        ]}
+        lines = [{"sku": "SKU-AP-X", "qty": 1, "price_vnd": 4_890_000},
+                 {"sku": "SKU-FAN-SEN", "qty": 1, "price_vnd": 590_000}]
+        order = {"lines": lines, "payment": "bank"}
+        self.assertEqual(assemble_order_create(state, order)["payment"], "COD")
+        expensive = [{**lines[0], "qty": 2}, lines[1]]
+        self.assertEqual(assemble_order_create(state, {**order, "lines": expensive})["payment"], "bank")
+        state["messages"].append(buyer("Anh chuyển khoản luôn, khỏi COD nhé."))
+        self.assertEqual(assemble_order_create(state, order)["payment"], "bank")
+
+    def test_resumed_basket_handles_three_items_phrase_with_retracted_fourth_item(self):
+        from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty
+
+        basket = {
+            "lines": [
+                {"sku": "SKU-MB-PUMP2", "qty": 1, "price_vnd": 5_990_000},
+                {"sku": "SKU-MB-STER", "qty": 1, "price_vnd": 1_890_000},
+                {"sku": "SKU-MB-MON", "qty": 1, "price_vnd": 490_000},
+            ],
+            "total_vnd": 8_370_000,
+            "payment": "COD",
+        }
+        msg = "Alo em, anh chốt lại 3 món đó nha, còn xe đẩy thì bỏ đi, giao về 120 Lý Tự Trọng, quận 1, TP.HCM."
+        self.assertIsNone(stated_multi_qty(msg))
+        state = {
+            "call_date": "2026-10-17",
+            "turn_id": "buyer",
+            "identity": {"status": "resolved"},
+            "call_brief": {
+                "is_returning": True,
+                "previous_basket": basket,
+                "products_advised": [
+                    {"sku": "SKU-MB-PUMP2", "price_quoted_vnd": 5_990_000},
+                    {"sku": "SKU-MB-STR2", "price_quoted_vnd": 6_790_000},
+                ],
+            },
+            "messages": [buyer(msg)],
+        }
+        self.assertEqual(resumed_basket(state), basket)
+        plan = prefetch_plan(state)
+        self.assertEqual([c["name"] for c in plan], ["pricing_quote_order"])
+        self.assertEqual(
+            plan[0]["args"]["lines"],
+            [{"sku": "SKU-MB-PUMP2", "qty": 1}, {"sku": "SKU-MB-STER", "qty": 1}, {"sku": "SKU-MB-MON", "qty": 1}],
+        )
+
     def test_updated_price_requires_a_new_disclosure_and_approval(self):
         offer = quote_messages()
         original = disclosed_basket({"messages": offer})

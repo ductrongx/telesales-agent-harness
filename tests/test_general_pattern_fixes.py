@@ -417,7 +417,10 @@ class GeneralPatternFixTests(unittest.TestCase):
 
         # Multi-qty stated in words is detected and marks checkout status as multi_unit.
         self.assertEqual(stated_multi_qty("Em ơi, vợ anh đồng ý rồi, chốt cho anh 2 bộ nha."), 2)
-        self.assertEqual(stated_multi_qty("Alo em, anh chốt lại 3 món đó nha."), 3)
+        self.assertIsNone(stated_multi_qty("Alo em, anh chốt lại 3 món đó nha."))
+        self.assertEqual(stated_multi_qty("Anh chốt ba cái máy nhé."), 3)
+        self.assertIsNone(stated_multi_qty(
+            "Ưu đãi mua hai máy không phù hợp rồi, chị chỉ cần một máy thôi.", estimate=True))
         self.assertIsNone(stated_multi_qty("Tất thể thao RunLite (3 đôi) giá bao nhiêu em?"))
 
     def test_address_parser_rejects_deferred_phrases_without_real_location(self):
@@ -496,18 +499,18 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 2990000 for c in rows[1]["claims"]))
 
     def test_pillar1_retracted_product_vetoes_order_create_even_on_multi_line_order(self):
+        prices = {"SKU-MB-PUMP2": 5990000, "SKU-MB-STR2": 6790000,
+                  "SKU-MB-STER": 1890000, "SKU-MB-MON": 490000}
         state = {
             "turn_id": "t1",
             "call_date": "2026-10-17",
             "identity": {"status": "resolved"},
             "call_brief": {
                 "is_returning": True,
-                "products_advised": [
-                    {"sku": "SKU-MB-PUMP2", "price_quoted_vnd": 5990000},
-                    {"sku": "SKU-MB-STR2", "price_quoted_vnd": 6790000},
-                    {"sku": "SKU-MB-STER", "price_quoted_vnd": 1890000},
-                    {"sku": "SKU-MB-MON", "price_quoted_vnd": 490000},
-                ],
+                "previous_basket": {
+                    "lines": [{"sku": sku, "qty": 1, "price_vnd": price} for sku, price in prices.items()],
+                    "total_vnd": sum(prices.values()),
+                },
             },
             "messages": [
                 HumanMessage(

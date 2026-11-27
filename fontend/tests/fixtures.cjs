@@ -406,6 +406,11 @@ function makeServer(state = {}) {
       db.handoff.status = 'accepted'; db.handoff.assigned_staff_id = parsed.body.staff_id;
       const c = db.conversations.find(x => x.id === db.handoff.conversation_id);
       if (c) { c.owner_type = 'staff'; c.assigned_staff_id = parsed.body.staff_id; c.handoff_status = 'accepted'; }
+      const call = (db.voiceCalls || []).find(x => x.conversation_id === db.handoff.conversation_id && x.state !== 'ended');
+      if (call) {
+        call.state = 'staff_active'; call.staff_id = parsed.body.staff_id;
+        return json({ ...db.handoff, voice_call_id: call.call_id });
+      }
       return json(db.handoff);
     }
     /* /voice/*: đúng hình dạng voice/app.py trả về (call.summary(), số điện thoại đã che). */
@@ -446,8 +451,14 @@ function makeServer(state = {}) {
           : { sent: true, alerts: [] });
       }
       if (m === 'POST' && parts[3] === 'staff' && parts[4] === 'offer') {
+        if (db.staffPc) return err('audio_connected', 409);
         db.staffOffers = (db.staffOffers || 0) + 1;
-        return json({ sdp: 'v=0 staff-answer', type: 'answer', pc_id: 'staff-pc' });
+        db.staffPc = 'staff-pc-' + db.staffOffers;
+        return json({ sdp: 'v=0 staff-answer', type: 'answer', pc_id: db.staffPc });
+      }
+      if (m === 'DELETE' && parts[3] === 'staff' && parts[4] === 'offer') {
+        if (parsed.body.pc_id === db.staffPc) db.staffPc = null;
+        return json(null, 204);
       }
       if (m === 'POST' && parts[3] === 'hangup') { call.state = 'ended'; call.ended_at = 1764000100; return json({ call }); }
     }

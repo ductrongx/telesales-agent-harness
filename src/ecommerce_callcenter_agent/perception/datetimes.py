@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from ecommerce_callcenter_agent.callback_rules import OPEN_HOUR, CLOSE_HOUR
+from ecommerce_callcenter_agent.callback_rules import CLOSE_HOUR, OPEN_HOUR, parse, within_hours
 from ecommerce_callcenter_agent.perception.audio_dates import (
     _CLOCK, _NUMERIC_DATE, _SPOKEN_DATE,
 )
@@ -47,6 +47,8 @@ _DAYS_FROM_NOW = re.compile(
     r"|(?P<n2>" + _COUNT + r")\s+(?P<u2>ngày|hôm|tuần)\s+(?:nữa|tới))(?!\w)", re.I)
 _SPAN_BEFORE = re.compile(r"(?:trong|mất|chờ|tới|đến|-|–)\s*$", re.I)
 _PERIOD = re.compile(r"(?<!\w)(sáng|trưa|chiều|tối)(?!\w)", re.I)
+_CALLBACK_CUE = re.compile(r"\b(?:gọi|hẹn|liên hệ|nhắn)\b", re.I)
+_DEFERRAL_CLAUSE = re.compile(r"\b(?:hỏi|bàn|xem|cân nhắc|trao đổi|nói chuyện)\b", re.I)
 _ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
 _HHMM = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 _COMPACT = re.compile(r"(?<!\w)(\d{1,2})\s*[hg]\s*(\d{2})(?!\w)", re.I)
@@ -89,6 +91,14 @@ def _weekday_of(name: str | None, sunday: str | None) -> int:
     return 6 if sunday else _WEEKDAYS[name.lower()]
 
 
+def _is_deferral_today(text: str, start: int, phrase: str) -> bool:
+    """'tối nay' inside 'hỏi người nhà tối nay' is when the customer talks to family, not a callback."""
+    if not re.match(r"^(?:sáng|trưa|chiều|tối)\s+nay$", phrase, re.I):
+        return False
+    clause = re.split(r"[,.;!?]", text[:start])[-1]
+    return bool(_DEFERRAL_CLAUSE.search(clause) and not _CALLBACK_CUE.search(clause))
+
+
 def _dates(text: str, today: date) -> tuple[set[date], bool]:
     """The days the text names, and whether one of them is ambiguous."""
     found: set[date] = set()
@@ -124,6 +134,8 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
         phrase = match["phrase"].lower()
         if phrase == "mai" and _NAME_BEFORE.search(text[:match.start()]):
             continue  # "chị Mai" is a name
+        if _is_deferral_today(text, match.start(), phrase):
+            continue
         days = 0 if "nay" in phrase else 2 if ("kia" in phrase or "mốt" in phrase) else 1
         found.add(today + timedelta(days=days))
     for match in _DAYS_FROM_NOW.finditer(text):
@@ -174,7 +186,21 @@ def _resolve_hour(hour: int, period: str) -> tuple[int, ...]:
 
 def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int], tuple[int, int]] | None]:
     """The clock times the text names (24 h), plus an optional unambiguous ``(start, end)`` window."""
-    periods = [m[1].lower() for m in _PERIOD.finditer(text)]
+    # Ignore period words inside deferral-only phrases ("hỏi người nhà tối nay") or
+    # clockless non-callback sentences when another sentence names a clock time.
+    parts = [p.strip() for p in re.split(r"[.!?;]+", text) if p.strip()]
+    has_clock = any(_CLOCK.search(p) or _COMPACT.search(p) or _HHMM.search(p) for p in parts)
+    period_source = (
+        " ".join(p for p in parts if _CLOCK.search(p) or _COMPACT.search(p)
+                 or _HHMM.search(p) or _CALLBACK_CUE.search(p))
+        if len(parts) > 1 and has_clock else text
+    )
+    periods = []
+    for m in _PERIOD.finditer(period_source):
+        after_p = period_source[m.end():m.end() + 8]
+        if re.match(r"\s+nay\b", after_p, re.I) and _is_deferral_today(period_source, m.start(), m[0] + " nay"):
+            continue
+        periods.append(m[1].lower())
     sole_period = periods[0] if len(set(periods)) == 1 else ""
     found: set[tuple[int, int]] = set()
     windows: list[tuple[tuple[int, int], tuple[int, int]]] = []
@@ -247,7 +273,13 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
         return None
     today = date.fromisoformat(call_date)
     words = _chat_forms(text)
-    days, day_ambiguous = _dates(words, today)
+    parts = [p.strip() for p in re.split(r"[.!?;]+", words) if p.strip()]
+    callback_parts = [p for p in parts if _CLOCK.search(p) or _COMPACT.search(p)
+                      or _HHMM.search(p) or _CALLBACK_CUE.search(p)]
+    day_source = " ".join(callback_parts) if len(parts) > 1 and callback_parts else words
+    days, day_ambiguous = _dates(day_source, today)
+    if not days and not day_ambiguous and day_source != words:
+        days, day_ambiguous = _dates(words, today)
     if day_ambiguous and not days:
         return Ambiguous((), "invalid_or_ambiguous_date")
     times, window = _times(words)
@@ -271,8 +303,7 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
         return None
     if day_ambiguous or unplaced or len(days) > 1 or len(clocks) > 1:
         return Ambiguous(candidates, "more_than_one_moment")
-    hour, minute = clocks[0]
-    if not (OPEN_HOUR <= hour <= CLOSE_HOUR):
+    if not within_hours(parse(candidates[0])):
         return Ambiguous(candidates, "outside_callback_hours")
     return Slot(candidates[0])
 

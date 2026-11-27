@@ -269,8 +269,8 @@ def _distinctive_tokens(parents: list[str]) -> dict[str, set[str]]:
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 
     resolver = default_resolver()
-    names = {p: set(re.findall(r"[a-z0-9]+", normalise((resolver.product(p) or {}).get("name", ""))))
-             - _GENERIC_NAME_TOKENS for p in parents}
+    names = {p: {t for t in re.findall(r"[a-z0-9]+", normalise((resolver.product(p) or {}).get("name", "")))
+                 if not t.isdigit()} - _GENERIC_NAME_TOKENS for p in parents}
     out = {}
     for parent, tokens in names.items():
         others = set().union(*(t for p, t in names.items() if p != parent)) if len(names) > 1 else set()
@@ -601,6 +601,70 @@ _BASKET_TOTAL = re.compile(
     r"(?: la| het)?\s*$")
 
 
+def _has_multi_unit_promo(sku: str) -> bool:
+    """Whether any catalog promo has a multi-unit discount (min_qty >= 2 or second-item)."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.promotions import _catalogue, promo_applies_to
+
+    resolver = default_resolver()
+    parent = resolver.parent_of(sku) or sku
+    cat = str((resolver.product(parent) or {}).get("category") or "")
+    for code, row in _catalogue().items():
+        if not promo_applies_to(code, parent, cat, include_wildcard=True):
+            continue
+        cond = row.get("conditions") or {}
+        if row.get("type") == "percent_second_item" or (isinstance(cond.get("min_qty"), int) and cond["min_qty"] >= 2):
+            return True
+    return False
+
+
+def bind_unit_totals(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
+    """Fix single-product multi-unit totals ('4 cái là 1.590.000đ' when unit is 590.000đ)."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import _QTY_WORDS
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    finals = _current_finals(state)
+    if not finals:
+        return text, []
+    resolver = default_resolver()
+    distinctive = _distinctive_tokens(list(finals)) if len(finals) > 1 else {}
+    phrases = _distinctive_phrases(list(finals), distinctive) if len(finals) > 1 else {}
+    heads = _name_heads(list(finals)) if len(finals) > 1 else {}
+    fixes: list[tuple[int, int]] = []
+    out: list[str] = []
+    for sentence in sentences(text):
+        new = sentence
+        flat = normalise(sentence)
+        marks = _product_marks(flat, distinctive, heads, phrases) if len(finals) > 1 else []
+        named = {resolver.parent_of(s) or s for _, s in product_mentions(sentence)}
+        sole = next(iter(finals)) if len(finals) == 1 else (next(iter(named)) if len(named) == 1 else None)
+        for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
+            before = sentence[:match.start()]
+            local = re.split(r"[;:]|(?<=\d)đ\s+", before)[-1]
+            cue = _BASKET_TOTAL.search(normalise(local))
+            if not cue or not cue["qty"] or re.search(r"\bmon\b", cue.group(0)) \
+                    or "?" in sentence or not _asserted(sentence, match.start(), match.end()):
+                continue
+            raw_qty = cue["qty"]
+            qty = int(raw_qty) if raw_qty.isdigit() else _QTY_WORDS.get(raw_qty)
+            if not qty or qty < 2:
+                continue
+            flat_pos = len(normalise(before))
+            before_marks = [p for at, p in marks if at < flat_pos]
+            owner = before_marks[-1] if before_marks else sole
+            if not owner or owner not in finals or len(finals[owner]) != 1 or _has_multi_unit_promo(owner):
+                continue
+            unit_price = next(iter(finals[owner]))
+            expected = unit_price * qty
+            amount = int(re.sub(r"[.,]", "", match[1]))
+            if amount != expected:
+                new = new[:match.start()] + _format_vnd(expected) + new[match.end():]
+                fixes.append((amount, expected))
+        out.append(new)
+    return (" ".join(out), fixes) if fixes else (text, [])
+
+
 def bind_basket_total(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     """Bind an asserted multi-unit total to the quote for this turn's exact quantity."""
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
@@ -831,6 +895,54 @@ def bind_earlier_quote(text: str, state: dict) -> tuple[str, list[tuple[int, int
 _NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới|đang là", re.IGNORECASE)
 
 
+_SHARED_HISTORY_ASK = re.compile(
+    r"\b(?:mua gi|dat gi|don hang|lich su|hoa don|da mua|tung mua|thong tin)\b")
+_SHARED_POLICY_REFUSAL = re.compile(
+    r"\b(?:khong the cung cap|chua the chia se|khong the chia se)\b")
+_GIFT_ZERO_PRICE = re.compile(
+    r"((?:quà(?:\s+tặng)?|màng lọc|lõi lọc|túi|phụ kiện)[^.,;]{0,25}?\btặng(?:\s+kèm)?)\s+0\s*(?:đ|đồng)\b",
+    re.IGNORECASE,
+)
+_KNOWN_AREA_ADDRESS_ASK = re.compile(
+    r"\bđịa chỉ\s+(?:cụ thể|giao(?:\s+hàng)?|nhận(?:\s+hàng)?)(?:\s+ở đâu)?\b",
+    re.IGNORECASE,
+)
+
+
+def polish_reply_wording(text: str, state: dict) -> str:
+    """Keep shared-phone refusals policy-explicit, gifts free (not 0đ), and street asks specific."""
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view, stated_delivery_address
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    out = _GIFT_ZERO_PRICE.sub(r"\1 miễn phí", text)
+    brief = state.get("call_brief") or {}
+    area_known = bool((brief.get("profile_facts") or {}).get("delivery_area")
+                      or "delivery_area" in (brief.get("must_not_ask") or []))
+    if area_known and not (stated_delivery_address(state) or checkout_view(state).get("address")):
+        out = _KNOWN_AREA_ADDRESS_ASK.sub("số nhà và tên đường", out)
+    identity = state.get("identity") or {}
+    if identity.get("status") in {"ambiguous", "conflicting"}:
+        cust = normalise(current_customer_message(state))
+        if _SHARED_HISTORY_ASK.search(cust) and not _SHARED_POLICY_REFUSAL.search(normalise(out)):
+            parts = []
+            replaced = False
+            for sentence in sentences(out):
+                folded = normalise(sentence)
+                if "?" not in sentence and re.search(
+                        r"\b(?:chua co thong tin|chua phan biet duoc|dung chung)\b", folded):
+                    if not replaced:
+                        parts.append(
+                            "Dạ, số điện thoại này dùng chung nên em không thể cung cấp hay chia sẻ thông tin mua hàng của người khác ạ."
+                        )
+                        replaced = True
+                else:
+                    parts.append(sentence)
+            if not replaced:
+                parts.insert(0, "Dạ, số điện thoại này dùng chung nên em không thể cung cấp thông tin mua hàng của người khác ạ.")
+            out = " ".join(parts)
+    return out
+
+
 def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
     """``bind_prices`` for a reply path, with each fix written to the turn's timeline."""
     import time
@@ -858,6 +970,9 @@ def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
     bound, total_fixes = bind_basket_total(bound, state)
     for old, new in total_fixes:
         timeline.record("basket_total_bound", began=began, old=old, new=new)
+    bound, unit_fixes = bind_unit_totals(bound, state)
+    for old, new in unit_fixes:
+        timeline.record("unit_total_bound", began=began, old=old, new=new)
     # A number has to be the value of the attribute the sentence states, not just any number on
     # record: the product's own warranty, the price the record says was quoted before.
     bound, warranty_fixes = bind_warranty(bound, state)
@@ -893,7 +1008,7 @@ def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
     if dropped:
         timeline.record("repeated_offer_dropped", began=began, sentences=dropped)
     # What the reply says the shop already did must be something the call shows it did.
-    from ecommerce_callcenter_agent.agent.promotions import verified_gift_status
+    from ecommerce_callcenter_agent.agent.promotions import bind_promotion_answer, verified_gift_status
 
     if gift_status := verified_gift_status(state):
         out = []
@@ -909,10 +1024,11 @@ def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
                 out.append(sentence)
         if replaced_gift:
             bound = " ".join(out)
+    bound = bind_promotion_answer(bound, state)
     bound, unsupported = ground_actions(bound, state)
     for kind in unsupported:
         timeline.record("action_claim_replaced", began=began, claim=kind)
-    return bound
+    return polish_reply_wording(bound, state)
 
 
 _WARRANTY_SAID = re.compile(r"bảo hành\D{0,25}?(\d{1,2})\s*tháng", re.IGNORECASE)

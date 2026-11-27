@@ -239,6 +239,7 @@ def final_update(state: AgentState, context: LLMContext, text: str, reason: str)
                          next_action="respond", stop_reason=reason)
     return {"orchestration": orchestration, "messages": [AIMessage(content=text,
         additional_kwargs={"turn_id": state["turn_id"],
+            **({"call_opening": True} if context.opening_call else {}),
             "visibility": "private" if state["identity"]["status"] == "resolved" else "conversation"})]}
 
 

@@ -64,7 +64,7 @@ module.exports = async function run() {
   s.assert('lý do khách hẹn lấy từ ghi chú của Agent',
     d.includes('Lý do khách hẹn gọi lại') && d.includes('khách cân nhắc thêm'));
   s.assert('nói rõ máy chủ đã dời giờ và vì sao',
-    d.includes('ngày nghỉ 01/01/2027') && d.includes('Agent đã báo khách giờ mới'));
+    d.includes('ngày nghỉ 01/01/2027') && d.includes('Giờ hẹn trước đó') && !d.includes('Agent đã báo khách'));
   s.assert('hai thẻ thông tin: cuộc hẹn và khách hàng',
     d.includes('Thông tin cuộc hẹn') && d.includes('Khách hàng') && d.includes('cb-kv'));
   s.assert('thẻ thông tin giữ lại giờ khách hẹn ban đầu', d.includes('Khách hẹn ban đầu'));

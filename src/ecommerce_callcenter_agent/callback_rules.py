@@ -86,19 +86,22 @@ def check_callback_time(moment: str, *, now: datetime | None = None) -> Callback
 def shift_into_hours(moment: str) -> tuple[str, str | None, list[str]]:
     """``(giờ hẹn hợp lệ, giờ khách đã hẹn nếu bị dời, lý do dời)``.
 
-    Ba phép dời, theo đúng thứ tự khách nghe được giải thích: ngày nghỉ thì sang ngày kế
-    tiếp, trước giờ mở thì lên giờ mở của chính ngày đó, từ giờ đóng thì sang giờ mở của
-    ngày làm việc kế tiếp.
+    Ngày nghỉ chuyển sang ngày làm việc kế tiếp và giữ giờ khách chọn nếu khung giờ cho phép.
+    Trước giờ mở thì lên giờ mở cùng ngày. Từ giờ đóng thì sang giờ mở ngày làm việc kế tiếp.
     """
     original = parse(moment)
     current, reasons = original, []
+    next_opening = False
     for _ in range(_MAX_SHIFT_DAYS):
         if is_holiday(current.date()):
             reasons.append(f"ngày nghỉ {current.strftime('%d/%m/%Y')}")
-            current = (current + timedelta(days=1)).replace(hour=0, minute=0)
+            current += timedelta(days=1)
             continue
         open_hour, close_hour = window_for(current.date())
         clock = current.hour + current.minute / 60
+        if next_opening or (is_holiday(original.date()) and not open_hour <= clock < close_hour):
+            current = current.replace(hour=open_hour, minute=0)
+            break
         why = f"ngoài giờ làm việc ({open_hour:02d}:00–{close_hour:02d}:00)"
         if current.date().isoformat() in SPECIAL_HOURS:
             why = f"ngoài giờ làm việc đặc biệt ({open_hour:02d}:00–{close_hour:02d}:00)"
@@ -108,10 +111,11 @@ def shift_into_hours(moment: str) -> tuple[str, str | None, list[str]]:
         if clock < open_hour:
             reasons.append(why)
             current = current.replace(hour=open_hour, minute=0)
-            continue
+            break
         if clock >= close_hour:
             reasons.append(why)
-            current = (current + timedelta(days=1)).replace(hour=0, minute=0)
+            current += timedelta(days=1)
+            next_opening = True
             continue
         break
     else:

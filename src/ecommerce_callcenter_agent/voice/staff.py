@@ -34,6 +34,7 @@ class StaffPipeline:
         self._to_customer, self._on_text, self._on_closed = to_customer, on_text, on_closed
         self._connection_factory = connection_factory or self._default_connection
         self.connection: Any = None
+        self.pc_id: str | None = None
         self.ear: BotVoiceTrack | None = None
         self.turns: TurnManager | None = None
         self._tasks: set[asyncio.Task] = set()
@@ -47,6 +48,8 @@ class StaffPipeline:
 
     async def accept(self, sdp: str, type: str) -> dict:  # noqa: A002 - the wire name
         vad = await asyncio.get_running_loop().run_in_executor(None, self.engine.vad_factory)
+        if self._closed:
+            raise RuntimeError("Staff audio closed during setup")
         self.turns = TurnManager(self.config.turn, self.config.stt, vad, None, self.engine.stt.transcribe,
                                  call_id=f"{self.call.call_id}-staff")
         self._to_mono = _to_mono_resampler()
@@ -55,13 +58,16 @@ class StaffPipeline:
         for state in ("closed", "failed"):
             self.connection.event_handler(state)(self._ended)
         await self.connection.initialize(sdp, type)
+        if self._closed:
+            raise RuntimeError("Staff audio closed during setup")
         self.ear = BotVoiceTrack()
         self.connection.replace_audio_track(self.ear)
         await self.connection.connect()
-        self._spawn(self._receive())
         answer = self.connection.get_answer()
-        if answer is None:
+        if self._closed or answer is None:
             raise RuntimeError("WebRTC answer was not created")
+        self.pc_id = answer["pc_id"]
+        self._spawn(self._receive())
         return answer
 
     def hear(self, pcm48: np.ndarray) -> None:

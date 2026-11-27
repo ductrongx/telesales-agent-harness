@@ -377,6 +377,12 @@ async function acceptHandoff(handoffId,conversationId){
   if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi nhận phiên.');go('/workspace/settings');return}
   const res=await api('/staff/handoffs/'+encodeURIComponent(handoffId)+'/accept',{method:'POST',body:{staff_id:settings.staffId}});
   if(!res.ok){toast(res.message);return}
+  if(res.data?.voice_call_id){
+    toast('Đã nhận cuộc gọi.');
+    go('/workspace/calls/'+encodeURIComponent(res.data.voice_call_id));
+    await refreshData(true);
+    return;
+  }
   toast('Đã tiếp nhận phiên.');
   await refreshData(true);
   if(conversationId){if(route!=='/workspace')go('/workspace');await openConversation(conversationId)}
@@ -1060,7 +1066,7 @@ const cbIsOpen=c=>c.status==='scheduled'||c.status==='noanswer';
 const cbAt=c=>cbMoment(c.callback_at);
 const cbOverdue=c=>{const at=cbAt(c);return cbIsOpen(c)&&!!at&&at<new Date()};
 const cbSelected=()=>(cb.items||[]).find(c=>c.id===cb.selected)||null;
-const cbPhone=c=>{const v=(c.identifiers||{});return v.phone||v.zalo_id||v.fb_id||'Chưa có số'};
+const cbPhone=c=>{const v=(c.identifiers||{});return c.callback_phone||v.phone||v.zalo_id||v.fb_id||'Chưa có số'};
 const cbContactLabel=c=>c.identifiers?.phone?'Số điện thoại':c.identifiers?.zalo_id?'Zalo ID':c.identifiers?.fb_id?'Facebook ID':'Liên hệ';
 const cbWho=c=>displayText(c.customer_ref,'Khách chưa xác minh');
 function cbRel(at){
@@ -1170,7 +1176,11 @@ function cbInfoHtml(c){
         ${kv('Tạo lúc',dayTime(c.created_at))}${kv('Cập nhật',dayTime(c.updated_at))}</dl></details>
     <details class="cb-info" ${cb.info2?'open':''}><summary data-app-action="cb-info" data-value="2">${ic('user',15)}
       Khách hàng<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
-      <dl class="cb-kv">${kv('Mã khách',c.customer_ref)}${kv(cbContactLabel(c),cbPhone(c))}
+      <dl class="cb-kv">${kv('Mã khách',c.customer_ref)}
+        ${c.callback_phone?kv('Số gọi lại',c.callback_phone):''}
+        ${c.identifiers?.fb_id?kv('Facebook ID',c.identifiers.fb_id):''}
+        ${c.identifiers?.zalo_id?kv('Zalo ID',c.identifiers.zalo_id):''}
+        ${!c.callback_phone&&!c.identifiers?.fb_id&&!c.identifiers?.zalo_id?kv(cbContactLabel(c),cbPhone(c)):''}
         ${kv('Kênh',chLabel(c.channel))}${kv('Ngày nghiệp vụ',c.call_date)}
         ${kv('Nhận dạng',displayLabel(c.identity_status))}
         ${kv('Hội thoại',displayLabel(c.conversation_status))}</dl></details></div>`;
@@ -1199,7 +1209,7 @@ function cbDetailHtml(){
         <div class="cb-identity-main"><h3>${esc(cbWho(c))}</h3><p>${esc(cbPhone(c))} · ${esc(chLabel(c.channel))}</p></div>
         <div class="cb-schedule">${ic('calendar',19)}<div><span class="cb-schedule-day">${esc(at?cbDay(at):'—')}</span>
           <strong class="cb-when-time">${esc(at?cbTime(at):c.callback_at)}<small>(${esc(open?cbRel(at):displayLabel(c.status))})</small></strong></div></div></div>
-      ${c.moved_from?`<div class="cb-moved">${ic('alert',16)}<span>Khách hẹn <b>${esc(cbDay(cbMoment(c.moved_from))+' '+cbTime(cbMoment(c.moved_from)))}</b>, máy chủ dời sang giờ trên${c.move_reason?' vì '+esc(c.move_reason):''}. Agent đã báo khách giờ mới.</span></div>`:''}
+      ${c.moved_from?`<div class="cb-moved">${ic('alert',16)}<span>Giờ hẹn trước đó là <b>${esc(cbDay(cbMoment(c.moved_from))+' '+cbTime(cbMoment(c.moved_from)))}</b>.${c.move_reason?' Lý do dời: '+esc(c.move_reason)+'.':''}</span></div>`:''}
       <section class="cb-block"><h3 class="cb-block-title">Lý do khách hẹn gọi lại</h3>
         <p class="cb-note-text">${esc(safeText(c.note)||'Agent không ghi lý do cho cuộc hẹn này.')}</p></section>
       ${cbActionsHtml(c)}
@@ -1896,7 +1906,7 @@ async function vcaConnect(){
     const Ctx=window.AudioContext||window.webkitAudioContext;
     vca.ctx=new Ctx({sampleRate:48000});
     vca.dest=vca.ctx.createMediaStreamDestination();
-    const pc=new RTCPeerConnection({iceServers:[]});
+    const pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
     vca.pc=pc;
     const out=vca.dest.stream.getAudioTracks()[0];
     vca.outTrack=out;
@@ -1982,12 +1992,18 @@ function vcSourceHtml(){
    Nói bằng micro thì khách nghe ngay; cảnh báo (nếu có) hiện sau và nằm trong cột bên phải. */
 const vcs={draft:'',held:null,busy:false,error:null,mic:{status:'idle',pc:null,stream:null,el:null}};
 function vcsMine(){const m=vcModel();return m.state==='staff_active'&&!!settings.staffId&&m.staffId===settings.staffId}
+function vcsReleaseMic(mic,pcId=mic.pcId){
+  if(pcId)return api('/voice/calls/'+encodeURIComponent(mic.callId)+'/staff/offer',
+    {method:'DELETE',body:{staff_id:mic.staffId,pc_id:pcId},timeout:5000});
+}
 function vcsStopMic(){
   const mic=vcs.mic;
+  vcs.mic={status:'idle',pc:null,stream:null,el:null};
+  clearTimeout(mic.connectTimer);
   if(mic.stream){mic.stream.getTracks().forEach(t=>t.stop())}
   if(mic.pc){try{mic.pc.close()}catch{}}
   if(mic.el){try{mic.el.pause();mic.el.srcObject=null}catch{}}
-  Object.assign(mic,{status:'idle',pc:null,stream:null,el:null});
+  return vcsReleaseMic(mic);
 }
 function vcsPaint(){const node=document.querySelector('#vc-staff');if(node)node.innerHTML=vcStaffHtml()}
 function vcStaffHtml(){
@@ -2001,15 +2017,17 @@ function vcStaffHtml(){
   if(m.state!=='staff_active')return `<p class="tiny muted">Bot đang trả lời. Khi bot chuyển máy, nút Nhận cuộc gọi sẽ hiện ở đây.</p>`;
   if(!vcsMine())return `<div class="notice warning">${ic('alert')}<span>Cuộc gọi đang do nhân viên khác phụ trách.</span></div>`;
   const held=vcs.held;
-  const micTag={idle:['Micro tắt','grey'],connecting:['Đang kết nối micro…','amber'],live:['Đang nói qua micro','green'],error:['Lỗi micro','red']}[vcs.mic.status]||['','grey'];
-  return `${held?`<div class="notice warning vc-held">${ic('alert')}<span><b>Chưa gửi — copilot thấy con số sai:</b>
+  const mic=vcs.mic;
+  const micTag={idle:['Micro tắt','grey'],connecting:['Đang kết nối micro…','amber'],live:mic.muted?['Micro đã tắt tiếng','grey']:['Đang nói qua micro','green']}[mic.status]||['','grey'];
+  const micLabel=mic.status==='live'?(mic.muted?'Bật micro':'Tắt micro'):'Nói bằng micro';
+  return `<div class="hstack"><button class="btn btn-sm ${mic.status==='live'&&!mic.muted?'btn-primary':''}" data-app-action="vc-staff-mic" ${mic.status==='connecting'?'disabled':''}>${ic('audio',14)} ${micLabel}</button>
+      <span class="tag ${micTag[1]}">${esc(micTag[0])}</span>${vcs.error?`<span class="tiny" style="color:#c0392b">${esc(vcs.error)}</span>`:''}</div>
+    ${held?`<div class="notice warning vc-held">${ic('alert')}<span><b>Chưa gửi — copilot thấy con số sai:</b>
       ${held.alerts.map(a=>`<br>Thông tin cần kiểm tra${a.expected?' · giá trị đối chiếu: <b>'+esc(displayText(a.expected))+'</b>':''}`).join('')}</span></div>
       <div class="hstack"><button class="btn btn-primary" data-app-action="vc-staff-force">${ic('arrow',15)} Vẫn gửi</button>
       <button class="btn" data-app-action="vc-staff-edit">${ic('edit',15)} Sửa</button></div>`:''}
-    <div class="hstack"><input class="input flex-1" id="vc-staff-input" value="${esc(vcs.draft)}" placeholder="Gõ lời nói với khách (đọc bằng giọng nhân viên)…" aria-label="Lời nhân viên" />
-      <button class="btn btn-primary" data-app-action="vc-staff-say" ${vcs.busy?'disabled':''}>${ic('arrow',15)} Nói với khách</button></div>
-    <div class="hstack" style="margin-top:6px"><button class="btn btn-sm ${vcs.mic.status==='live'?'btn-primary':''}" data-app-action="vc-staff-mic" ${vcs.mic.status==='connecting'?'disabled':''}>${ic('audio',14)} ${vcs.mic.status==='live'?'Tắt micro':'Nói bằng micro'}</button>
-      <span class="tag ${micTag[1]}">${esc(micTag[0])}</span>${vcs.error?`<span class="tiny" style="color:#c0392b">${esc(vcs.error)}</span>`:''}</div>`;
+    <div class="hstack" style="margin-top:6px"><input class="input flex-1" id="vc-staff-input" value="${esc(vcs.draft)}" placeholder="Chế độ demo: gõ lời để hệ thống đọc…" aria-label="Lời nhân viên" />
+      <button class="btn" data-app-action="vc-staff-say" ${vcs.busy?'disabled':''}>${ic('arrow',15)} Nói với khách</button></div>`;
 }
 async function vcsTakeover(){
   if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi nhận cuộc gọi.');go('/workspace/settings');return}
@@ -2033,27 +2051,55 @@ async function vcsSay(force){
 }
 async function vcsMicToggle(){
   const mic=vcs.mic;
-  if(mic.status==='live'){vcsStopMic();vcsPaint();return}
-  if(!vcsMine()||!vcaSupported())return;
-  mic.status='connecting';vcs.error=null;vcsPaint();
+  if(mic.status==='live'){
+    mic.muted=!mic.muted;
+    mic.stream.getAudioTracks().forEach(track=>{track.enabled=!mic.muted});
+    vcsPaint();
+    return;
+  }
+  if(mic.status==='connecting'||!vcsMine()||!vcaSupported())return;
+  Object.assign(mic,{status:'connecting',muted:false,callId:vc.callId,staffId:settings.staffId});
+  vcs.error=null;vcsPaint();
   try{
-    mic.stream=await navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS);
-    const pc=new RTCPeerConnection({iceServers:[]});mic.pc=pc;
+    const stream=await navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS);
+    if(vcs.mic!==mic){stream.getTracks().forEach(t=>t.stop());return}
+    mic.stream=stream;
+    const pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});mic.pc=pc;
     mic.stream.getAudioTracks().forEach(t=>pc.addTrack(t,mic.stream));
     pc.createDataChannel('voice');
+    function connectionFailed(){
+      if(vcs.mic!==mic)return;
+      vcsStopMic();vcs.error='Mất kết nối micro. Hãy kết nối lại.';vcsPaint();
+    }
     pc.addEventListener('track',ev=>{
+      if(vcs.mic!==mic)return;
       if(!mic.el){mic.el=document.createElement('audio');mic.el.autoplay=true}
       mic.el.srcObject=(ev.streams&&ev.streams[0])||new MediaStream([ev.track]);
       const p=mic.el.play&&mic.el.play();if(p&&p.catch)p.catch(()=>{});
     });
+    pc.addEventListener('connectionstatechange',()=>{
+      if(vcs.mic!==mic)return;
+      if(pc.connectionState==='connected'){
+        clearTimeout(mic.connectTimer);
+        mic.status='live';vcsPaint();
+      }else if(['failed','closed'].includes(pc.connectionState)){
+        connectionFailed();
+      }
+    });
     await pc.setLocalDescription(await pc.createOffer());
     await vcaIceComplete(pc);
-    const res=await api('/voice/calls/'+encodeURIComponent(vc.callId)+'/staff/offer',{method:'POST',body:{staff_id:settings.staffId,sdp:pc.localDescription.sdp,type:'offer'}});
-    if(mic.pc!==pc)return;
+    if(vcs.mic!==mic)return;
+    const res=await api('/voice/calls/'+encodeURIComponent(mic.callId)+'/staff/offer',{method:'POST',body:{staff_id:mic.staffId,sdp:pc.localDescription.sdp,type:'offer'}});
+    if(vcs.mic!==mic){if(res.ok)vcsReleaseMic(mic,res.data.pc_id);return}
     if(!res.ok)throw new Error(res.message||'Không nối được micro.');
+    mic.pcId=res.data.pc_id;
+    mic.connectTimer=setTimeout(connectionFailed,15000);
     await pc.setRemoteDescription({type:res.data.type,sdp:res.data.sdp});
-    mic.status='live';
+    if(vcs.mic===mic&&pc.connectionState==='connected'){
+      clearTimeout(mic.connectTimer);mic.status='live';
+    }
   }catch(err){
+    if(vcs.mic!==mic)return;
     const message=(err&&err.message)||'Không nối được micro.';
     vcsStopMic();vcs.error=message;
   }
@@ -2062,13 +2108,16 @@ async function vcsMicToggle(){
 function vcStop(){if(vc.es){try{vc.es.close()}catch{}vc.es=null}if(vc.demoUnsub){vc.demoUnsub();vc.demoUnsub=null}}
 function vcEnded(){return vcModel().state==='ended'}
 function vcFollow(callId){
-  if(vc.callId!==callId){vcStop();if(vca.callId!==callId)vcaStop();vc.callId=callId;if(!vc.call||vc.call.call_id!==callId)vc.call=null;vc.events=[];vc.lastId=0;vc.error=null}
+  if(vc.callId!==callId){vcStop();vcsStopMic();if(vca.callId!==callId)vcaStop();vc.callId=callId;if(!vc.call||vc.call.call_id!==callId)vc.call=null;vc.events=[];vc.lastId=0;vc.error=null}
   if(vc.es||vc.demoUnsub||vcEnded())return;
   if(demoMode){vc.demoUnsub=window.SudoDemoVoice.subscribe(callId,vc.lastId,vcOnEvent);return}
   const base=apiBaseUrl();
   if(!/^https?:\/\//i.test(base)){vc.error='Chưa cấu hình địa chỉ API trong Cài đặt.';return}
   /* Trình duyệt tự nối lại và gửi Last-Event-ID; khi luồng bị đóng hẳn thì mở lại từ after_id. */
-  const es=new EventSource(base+'/voice/calls/'+encodeURIComponent(callId)+'/events'+(vc.lastId?'?after_id='+vc.lastId:''));
+  const params=new URLSearchParams();
+  if(vc.lastId)params.set('after_id',vc.lastId);
+  if(route.startsWith('/workspace/')&&settings.staffId)params.set('staff_id',settings.staffId);
+  const es=new EventSource(base+'/voice/calls/'+encodeURIComponent(callId)+'/events'+(params.size?'?'+params:''));
   VOICE_EVENTS.forEach(t=>es.addEventListener(t,ev=>{let data=null;try{data=JSON.parse(ev.data)}catch{return}vcOnEvent(data)}));
   es.onerror=()=>{if(es.readyState===2&&vc.es===es){vc.es=null;setTimeout(()=>{if(vc.callId===callId)vcFollow(callId)},2000)}};
   vc.es=es;
@@ -2081,7 +2130,7 @@ function vcOnEvent(e){
 }
 function vcTurn(m,id){if(!m.turns[id]){m.turns[id]={id};m.order.push(id)}return m.turns[id]}
 function vcModel(){
-  const m={staffId:(vc.call&&vc.call.staff_id)||null,state:vc.call?vc.call.state:'connecting',brief:null,lines:[],partial:{},tools:[],alerts:[],turns:{},order:[],handoff:null};
+  const m={staffId:(vc.call&&vc.call.staff_id)||null,state:vc.call?vc.call.state:'connecting',brief:null,lines:[],partial:{},tools:[],alerts:[],suggestions:[],turns:{},order:[],handoff:null};
   for(const e of vc.events){switch(e.type){
     case 'call.state':m.state=e.state;if(e.staff_id)m.staffId=e.staff_id;break;
     case 'brief.ready':m.brief=e;break;
@@ -2090,7 +2139,8 @@ function vcModel(){
     case 'agent.sentence':m.lines.push({who:e.speaker,kind:e.kind,text:e.text,turn:e.turn_id});break;
     case 'barge_in':if(e.class==='interrupt')m.lines.push({cut:true,heard:e.heard,unheard:e.unheard,turn:e.turn_id});break;
     case 'tool.call':m.tools.push(e);break;
-    case 'guard.alert':m.alerts.push(e);break;
+    case 'guard.alert':if(e.source==='voice')m.alerts.push(e);break;
+    case 'copilot.suggestion':m.suggestions.push(e);break;
     case 'handoff':m.handoff=e;break;
     case 'turn.commit':vcTurn(m,e.turn_id).endpoint=e.endpoint_ms;break;
     case 'latency.turn':Object.assign(vcTurn(m,e.turn_id),{ttfa:e.ttfa_ms,content:e.ttfa_content_ms,voice:e.voice||{}});break;
@@ -2128,7 +2178,9 @@ function vcSide(m){
     <div class="ops-status-row"><span>Cuộc gọi</span>${vcStateTag(m.state)}</div>
     <div id="staff-next-callback">${cbScopeHtml(vc.call?.conversation_id)}</div>
     ${m.handoff?`<div class="ops-status-row"><span>Bàn giao</span><b>${esc(displayReason(m.handoff.reason))}</b></div>`:''}</div>
-  <div class="ops-context-block"><div class="ops-subhead">HỖ TRỢ NHÂN VIÊN</div>${m.alerts.length?m.alerts.map(a=>`<div class="notice warning">${ic('alert')}<span>Có thông tin cần kiểm tra lại.${a.expected?' Giá trị đối chiếu: '+esc(displayText(a.expected))+'.':''}</span></div>`).join(''):'<p>Không có cảnh báo.</p>'}</div>`;
+  <div class="ops-context-block"><div class="ops-subhead">COPILOT CUỘC GỌI</div>
+    ${m.alerts.slice(-3).reverse().map(a=>`<div class="notice warning">${ic('alert')}<span><b>${a.status==='needs_product'||a.status==='quote_unavailable'?'Chưa xác minh được giá':'Kiểm tra giá vừa nói'}</b><br>${esc(displayText(a.rule))}${a.expected?' · Dữ liệu đối chiếu: '+esc(displayText(a.expected)):''}</span></div>`).join('')}
+    ${m.suggestions.length?`<p><b>Gợi ý trả lời</b><br>${esc(displayText(m.suggestions.at(-1).text))}</p>`:m.state==='staff_active'?'<p>Đang theo dõi lời thoại. Cảnh báo sẽ hiện sau khi nhận diện câu báo giá.</p>':'<p>Chưa có gợi ý từ cuộc gọi.</p>'}</div>`;
 }
 function vcLatency(m){
   const rows=m.order.map(id=>m.turns[id]).filter(t=>t.ttfa!==undefined);

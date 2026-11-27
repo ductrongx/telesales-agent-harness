@@ -225,22 +225,40 @@ class VoiceService:
     async def takeover(self, call_id: str, staff_id: str) -> VoiceCall:
         """Staff take a call the bot handed over. The bot is silent from now on (owner = staff)."""
         call = self._live(call_id)
-        if call.staff_id == staff_id and call.state == "staff_active":
-            return call
-        if call.staff_id is not None and call.staff_id != staff_id:
-            raise VoiceError("already_assigned")
-        if call.state != "handoff_pending":
-            raise VoiceError("not_waiting")
         handoff = self.chat.store.latest_handoff(call.conversation_id)
-        if not handoff or handoff["status"] not in ("queued", "unknown", "accepted"):
-            raise VoiceError("no_handoff")
+        if handoff is None:
+            raise VoiceError("no_handoff" if call.state == "handoff_pending" else "not_waiting")
         try:
-            await self.chat.accept_handoff(handoff["id"], staff_id=staff_id)
+            await self._take_handoff(call, handoff, staff_id)
         except ChatError as error:
             raise VoiceError("already_assigned" if error.code == "handoff_already_assigned" else error.code) from None
-        call.staff_id = staff_id
-        call.transition("staff_active")
         return call
+
+    async def accept_handoff(self, handoff_id: str, *, staff_id: str) -> dict:
+        """The shared staff queue also takes ownership of a live hotline call."""
+        handoff = self.chat.store.get_handoff(handoff_id)
+        call = next((item for item in self.registry.active()
+                     if item.conversation_id == handoff["conversation_id"]), None)
+        if call is None:
+            return await self.chat.accept_handoff(handoff_id, staff_id=staff_id)
+        accepted = await self._take_handoff(call, handoff, staff_id)
+        return {**accepted, "voice_call_id": call.call_id}
+
+    async def _take_handoff(self, call: VoiceCall, handoff: dict, staff_id: str) -> dict:
+        if handoff["status"] not in ("queued", "unknown", "accepted"):
+            raise ChatError("no_handoff")
+        # The ticket can be visible before the bot has finished its announcement.
+        call.wait_for_staff(handoff["id"])
+        if call.state not in ("handoff_pending", "staff_active"):
+            raise ChatError("not_waiting")
+        accepted = await self.chat.accept_handoff(handoff["id"], staff_id=staff_id)
+        if not call.active:
+            raise ChatError("call_ended")
+        if call.state == "handoff_pending":
+            call.staff_id = staff_id
+            call.transition("staff_active")
+            await self.bridge.stop_for_staff(call)
+        return accepted
 
     def _held_by(self, call_id: str, staff_id: str) -> VoiceCall:
         call = self._live(call_id)
@@ -250,18 +268,59 @@ class VoiceService:
             raise VoiceError("already_assigned")
         return call
 
-    async def _alerts(self, call: VoiceCall, text: str, turn_id: str, *, publish: bool) -> list[Alert]:
+    def _copilot_context(self, call: VoiceCall, turn_id: str) -> str | None:
+        for event in reversed(call.bus.history()):
+            if event["type"] != "transcript.final" or event["turn_id"] == turn_id:
+                continue
+            skus = self.copilot.products(event["text"])
+            if skus:
+                return skus[0] if len(skus) == 1 else None
+        return None
+
+    async def _alerts(self, call: VoiceCall, text: str, turn_id: str, *, publish: bool,
+                      voice_staff_id: str | None = None) -> list[Alert]:
         if self.copilot is None:
             return []
         try:
-            alerts = await self.copilot.check(text, call_date=call.call_date)
+            context = self._copilot_context(call, turn_id) if voice_staff_id else None
+            alerts = await asyncio.wait_for(
+                self.copilot.check(text, call_date=call.call_date, context_sku=context,
+                                   report_unverified=voice_staff_id is not None), timeout=3,
+            )
         except Exception:  # noqa: BLE001 - a copilot fault must not stop staff talking
             LOGGER.exception("copilot failed for %s", call.call_id)
             return []
-        if publish and call.active:
+        if publish and call.active and (not voice_staff_id or
+                                        (call.state == "staff_active" and call.staff_id == voice_staff_id)):
             for alert in alerts:
-                call.bus.publish("guard.alert", turn_id=turn_id, speaker="staff", **alert.as_fields())
+                call.bus.publish("guard.alert", turn_id=turn_id, speaker="staff",
+                                 **({"staff_id": voice_staff_id, "source": "voice"} if voice_staff_id else {}),
+                                 **alert.as_fields())
+                if voice_staff_id:
+                    if alert.status == "needs_product":
+                        suggestion = "Xác nhận tên mẫu hoặc mã sản phẩm với khách trước khi chốt giá."
+                    elif alert.status == "quote_unavailable":
+                        suggestion = "Em sẽ kiểm tra bảng giá hiện hành của mẫu này rồi báo lại mình ạ."
+                    else:
+                        name = self.bridge.product_name(alert.sku) or alert.sku
+                        suggestion = f"Đính chính với khách: Giá hiện hành của {name} là {alert.expected}."
+                    call.bus.publish("copilot.suggestion", turn_id=turn_id, staff_id=voice_staff_id,
+                                     text=suggestion)
         return alerts
+
+    async def _suggest_for_customer(self, call: VoiceCall, text: str, turn_id: str, staff_id: str) -> None:
+        try:
+            quotes = await asyncio.wait_for(self.copilot.price_suggestions(
+                text, call_date=call.call_date, context_sku=self._copilot_context(call, turn_id),
+            ), timeout=3)
+        except Exception:  # noqa: BLE001 - a suggestion is optional
+            LOGGER.exception("copilot suggestion failed for %s", call.call_id)
+            return
+        if call.state == "staff_active" and call.staff_id == staff_id:
+            for sku, price in quotes:
+                name = (self.bridge.product_name(sku) or sku) if sku else None
+                call.bus.publish("copilot.suggestion", turn_id=turn_id, staff_id=staff_id,
+                                 text=f"Giá hiện hành của {name} là {price}." if name else price)
 
     async def staff_say(self, call_id: str, staff_id: str, text: str, *, force: bool = False) -> dict:
         """Typed reply: checked first; with an alert it is held until staff send it anyway (``force``)."""
@@ -293,26 +352,47 @@ class VoiceService:
         customer = self._pipelines.get(call_id)
         if customer is None or customer.track is None:
             raise VoiceError("no_audio")
+        engine = await self.audio_engine()
+        self._held_by(call_id, staff_id)
         if call_id in self._staff_pipelines:
             raise VoiceError("audio_connected")
-        engine = await self.audio_engine()
 
         async def spoken(text: str) -> None:
             number = self._staff_says[call_id] = self._staff_says.get(call_id, 0) + 1
             turn_id = f"{call_id}-s{number}"
             await self._record_staff(call, staff_id, turn_id, text)
-            await self._alerts(call, text, turn_id, publish=True)       # already said: a warning, not a hold
+            await self._alerts(call, text, turn_id, publish=True, voice_staff_id=staff_id)
 
-        pipeline = StaffPipeline(call, engine, self.config, to_customer=customer.track, on_text=spoken)
+        async def disconnected() -> None:
+            await self._close_staff_audio(call_id, pipeline)
+
+        pipeline = StaffPipeline(call, engine, self.config, to_customer=customer.track,
+                                 on_text=spoken, on_closed=disconnected)
         self._staff_pipelines[call_id] = pipeline
         try:
             answer = await pipeline.accept(sdp, type)
-        except Exception:
-            self._staff_pipelines.pop(call_id, None)
-            await pipeline.close()
+            if self._staff_pipelines.get(call_id) is not pipeline:
+                raise VoiceError("call_ended" if not call.active else "offer_failed")
+        except (Exception, asyncio.CancelledError):
+            await self._close_staff_audio(call_id, pipeline)
             raise
         customer.tap = pipeline.hear
         return answer
+
+    async def stop_staff_audio(self, call_id: str, staff_id: str, pc_id: str) -> None:
+        self._held_by(call_id, staff_id)
+        pipeline = self._staff_pipelines.get(call_id)
+        if pipeline is not None and pipeline.pc_id == pc_id:
+            await self._close_staff_audio(call_id, pipeline)
+
+    async def _close_staff_audio(self, call_id: str, pipeline: StaffPipeline) -> None:
+        if self._staff_pipelines.get(call_id) is not pipeline:
+            return
+        self._staff_pipelines.pop(call_id)
+        customer = self._pipelines.get(call_id)
+        if customer is not None:
+            customer.tap = None
+        await pipeline.close()
 
     async def utterance(self, call_id: str, text: str) -> dict:
         """The customer's words as text, committed as one turn (the same path as STT)."""
@@ -326,7 +406,17 @@ class VoiceService:
 
     def _submit_turn(self, call: VoiceCall, text: str, clock: TurnClock, garbage: bool) -> None:
         """A committed customer turn, typed or recognized: the agent answers in the background."""
-        self._spawn(call, self._locked(call, self.bridge.customer_turn(call, text, clock, garbage=garbage)))
+        self._spawn(call, self._locked(call, self._customer_turn(call, text, clock, garbage)))
+
+    async def _customer_turn(self, call: VoiceCall, text: str, clock: TurnClock, garbage: bool) -> None:
+        staff_id = call.staff_id if call.state == "staff_active" else None
+        await self.bridge.customer_turn(call, text, clock, garbage=garbage)
+        if self.copilot is None or not staff_id or garbage or "asr_raw" not in clock.extra or not call.active:
+            return
+        for event in reversed(call.bus.history()):
+            if event["type"] == "transcript.final" and event["speaker"] == "customer":
+                self._spawn(call, self._suggest_for_customer(call, text, event["turn_id"], staff_id))
+                break
 
     async def hangup(self, call_id: str) -> VoiceCall:
         call = self.get(call_id)

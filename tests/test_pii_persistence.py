@@ -186,7 +186,7 @@ class VaultLifecycleTests(_Fixture):
         # A new process over the same files: new store, new runtime, no session state.
         reopened = ChatStore(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.migrate(), 5)
+        self.assertEqual(reopened.migrate(), 6)
         restarted = ChatService(reopened, AgentRuntime(ScriptedClient()))
         content = next(message["content"] for message in await restarted.list_messages(cid)
                        if message["sender_type"] == "customer")
@@ -385,7 +385,7 @@ class LogTests(unittest.IsolatedAsyncioTestCase):
             runtime = AgentRuntime(
                 ScriptedClient(RuntimeError(f"provider detail {PHONE} api-key-secret")))
             response = await runtime.run(AgentRequest(
-                session_id="log-session", turn_id="t1", message="xin chao",
+                session_id="log-session", turn_id="t1", message="Chị muốn hỏi giá máy AirPure X.",
                 channel="web_chat", call_date="2026-10-20", identifiers={}))
         finally:
             logger.removeHandler(handler)

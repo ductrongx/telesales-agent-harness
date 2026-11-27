@@ -130,9 +130,16 @@ def conversation_brief(state: AgentState) -> dict:
     brief = prompt_brief(state.get("call_brief") or compact_call_brief(state))
     if not current_customer_message(state):
         return {key: brief[key] for key in ("identity_status", "is_returning") if key in brief}
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import normalise
+
     reading = reading_for_turn(state) or {}
     follows_history = reading.get("returning", 0) >= YES
-    order_request = reading.get("order_topic") in {"tinh_trang", "thay_doi"}
+    cust_flat = normalise(current_customer_message(state))
+    order_request = reading.get("order_topic") in {"tinh_trang", "thay_doi"} or (
+        bool(brief.get("orders"))
+        and bool(re.search(r"\b(?:don|doi|tra|bao hanh|nhan(?: hang| ngay)?)\b", cust_flat))
+    )
     order_followup = state.get("stage") == "H1" and not (
         reading.get("order_topic") == "dat_moi" or reading.get("asks_price_stock", 0) >= YES
     )
@@ -241,6 +248,12 @@ def customer_time(state: AgentState) -> dict | None:
     if isinstance(reading, Ambiguous):
         if reading.reason == "time_window" and len(reading.candidates) == 2:
             return {"window": list(reading.candidates), "start": reading.candidates[0]}
+        if reading.reason == "outside_callback_hours":
+            from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+
+            requested, = reading.candidates
+            proposed, _, reasons = shift_into_hours(requested)
+            return {"requested": requested, "proposed": proposed, "unavailable_reasons": reasons}
         return {"candidates": list(reading.candidates)}
     return None
 
@@ -276,8 +289,12 @@ def resume_plan(state: AgentState) -> dict | None:
     if not previous and not any(resolver.same_product(sku, focus.get("parent_sku"))
                                 for sku in brief.get("current_interest") or []):
         return None
+    room_area = ((conversation_brief(state).get("profile_facts") or {}).get("room_area_m2"))
+    if isinstance(room_area, dict):
+        room_area = room_area.get("value")
     plan = {
         "product": focus.get("name"), "sku": target,
+        "room_area_m2": room_area,
         "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
         "quoted_on": (previous or {}).get("quoted_on"),
         "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),

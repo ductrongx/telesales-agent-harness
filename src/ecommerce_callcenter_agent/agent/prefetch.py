@@ -81,8 +81,14 @@ def _focus_sku(state: dict) -> str | None:
         return gift_focus if gift_focus not in retracted else None
     if len(named) > 1:
         return None
-    if not named and unmatched_returning_quote(state):
-        return None
+    if not named:
+        from ecommerce_callcenter_agent.agent.checkout import _disambiguate_from_turn_clues
+
+        if unmatched_returning_quote(state):
+            return None
+        if disambiguated := _disambiguate_from_turn_clues(state, resolver, retracted):
+            if resolver.parent_of(disambiguated) not in retracted:
+                return disambiguated
     said = _this_turn(state, "sku")
     if len(named) == 1:
         # Match checkout._focus_product precedence: an unambiguous catalog product mention
@@ -324,6 +330,10 @@ def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | No
 
 def _post_sale(state: dict) -> bool:
     """The stage read this turn as being about an existing order (rule R02_post_sale)."""
+    from ecommerce_callcenter_agent.agent.promotions import existing_order_promotion
+
+    if existing_order_promotion(current_customer_message(state)):
+        return True
     history = state.get("stage_history") or []
     entry = history[-1] if history else {}
     return entry.get("turn_id") == state.get("turn_id") and entry.get("rule") == "R02_post_sale"
@@ -419,7 +429,9 @@ def prefetch_plan(state: dict) -> list[dict]:
         if order_id:
             plan += _exchange_stock(state, order_id, call_date)
         return [call for call in plan if not _already_read(state, call)]
-    from ecommerce_callcenter_agent.agent.basket import counted_basket, resumed_basket
+    from ecommerce_callcenter_agent.agent.basket import (
+        counted_basket, historical_basket_unverified, resumed_basket,
+    )
     from ecommerce_callcenter_agent.agent.checkout import order_quantities, quote_address, tool_events
 
     if counted := counted_basket(state):
@@ -441,6 +453,8 @@ def prefetch_plan(state: dict) -> list[dict]:
             if address := quote_address(state):
                 args["address"] = address
             plan.append(_call("pricing_quote_order", args))
+        return [call for call in plan if not _already_read(state, call)]
+    if historical_basket_unverified(state):
         return [call for call in plan if not _already_read(state, call)]
     if edited := _quote_edited_basket(state):
         quote_args = {"lines": edited, "on": call_date}

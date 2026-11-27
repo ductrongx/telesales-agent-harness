@@ -97,12 +97,27 @@ _UNKNOWN = {
 }
 
 
-def _proved(kind: str, state: dict) -> bool:
+def _proved(kind: str, state: dict, sentence: str) -> bool:
     from ecommerce_callcenter_agent.agent.checkout import tool_events
 
-    if {event["name"] for event in tool_events(state) if event.get("ok")} & _PROOF[kind]:
-        return True
+    events = [event for event in tool_events(state) if event.get("ok")]
     brief = state.get("call_brief") or {}
+    if kind == "ordered":
+        from ecommerce_callcenter_agent.agent.prefetch import _ORDER_ID
+
+        mentioned = {code.casefold() for code in _ORDER_ID.findall(sentence)}
+        if mentioned:
+            orders = list(brief.get("orders") or [])
+            for event in events:
+                if event["name"] == "order_create":
+                    orders.append(event["data"])
+                elif event["name"] == "order_status":
+                    orders.extend(event["data"].get("orders") or [])
+            known = {row["order_id"].casefold() for row in orders
+                     if isinstance(row, dict) and isinstance(row.get("order_id"), str)}
+            return mentioned <= known
+    if {event["name"] for event in events} & _PROOF[kind]:
+        return True
     last = brief.get("last_session") or {}
     if kind == "request" and last.get("actions"):
         return True
@@ -186,7 +201,8 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
                 out.append("Dạ, em đã gửi yêu cầu cập nhật địa chỉ cho đơn này ạ.")
             else:
                 out.append("Dạ, hiện em chưa có thông tin về việc cập nhật địa chỉ cho đơn này ạ.")
-        elif kind is None or (kind != "callback" or not state.get("callback_observed")) and _proved(kind, state):
+        elif kind is None or (kind != "callback" or not state.get("callback_observed")) \
+                and _proved(kind, state, sentence):
             out.append(sentence)
         else:
             replaced.append(kind)

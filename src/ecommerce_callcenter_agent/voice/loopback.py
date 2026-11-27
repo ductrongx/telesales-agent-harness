@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import numpy as np
-from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+from aiortc import RTCBundlePolicy, RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 from av import AudioFrame
 
@@ -194,7 +194,7 @@ class LoopbackCustomer:
 
     def __init__(self) -> None:
         # No ICE servers: aiortc's default is a public STUN server, and gathering waits ~5 s for it when offline.
-        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[], bundlePolicy=RTCBundlePolicy.MAX_BUNDLE))
         self.mic = _Mic()
         self.loud_at: list[float] = []            # monotonic time of every loud frame received
         self._reader: asyncio.Task | None = None

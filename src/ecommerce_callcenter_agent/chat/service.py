@@ -509,6 +509,8 @@ class ChatService:
             conversation_status=conversation["status"],
             identifiers=conversation["identifiers"] if same_customer else {},
         )
+        if same_customer and callback.get("phone_token"):
+            result["callback_phone"] = callback["phone_token"]
         return result
 
     async def list_callbacks(self, *, status: str = "open", after: int = 0, limit: int = 50,

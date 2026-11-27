@@ -275,6 +275,13 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
         return gift_focus
     if named and len({resolver.parent_of(sku) for _, sku in named}) == 1:
         return named[-1][1]
+    # On an unnamed returning turn, a promo code ("mã RUN-10") or recalled quote total
+    # ("tổng COD 1.365.000đ") disambiguates which prior advised product the customer means
+    # more reliably than a perception SKU guess copied from profile_facts.product_advised.
+    if not named:
+        disambiguated = _disambiguate_from_turn_clues(state, resolver, retracted)
+        if disambiguated and resolver.parent_of(disambiguated) not in retracted:
+            return disambiguated
     turn_id = state.get("turn_id")
     for entity in reversed((state.get("perception") or {}).get("entities", [])):
         if entity.get("name") == "sku" and entity.get("source_turn_id") == turn_id \
@@ -282,11 +289,6 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
                 and resolver.parent_of(entity.get("value")) \
                 and resolver.parent_of(entity.get("value")) not in retracted:
             return str(entity["value"])
-    # On an unnamed returning turn, a promo code ("mã RUN-10") or recalled quote total
-    # ("tổng COD 1.365.000đ") disambiguates which prior advised product the customer means.
-    disambiguated = _disambiguate_from_turn_clues(state, resolver, retracted)
-    if disambiguated and resolver.parent_of(disambiguated) not in retracted:
-        return disambiguated
     cart = [line for line in (state.get("cart") or [])
             if isinstance(line, dict) and resolver.parent_of(line.get("sku")) not in retracted]
     # Explicit customer product choice recorded by advice reader supersedes a stale 1-item cart.
@@ -457,6 +459,10 @@ def _consent(state: dict) -> dict | None:
 
 
 def _payment(state: dict) -> str:
+    from ecommerce_callcenter_agent.agent.basket import cod_fallback
+
+    if cod_fallback(state):
+        return "COD"
     value = _latest_entity(state, "payment")
     return value if value in PAYMENTS else "COD"
 
@@ -467,27 +473,56 @@ _QTY_WORDS = {
     "mười": 10, "muoi": 10,
 }
 _STATED_MULTI_QTY = re.compile(
-    r"\b(?P<verb>chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca|tạm tính|tam tinh|tính thử|tinh thu|tính trước|tinh truoc|cần|can)"
+    r"\b(?P<verb>chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca|"
+    r"còn đủ|con du|đủ|du|nguyên đơn|nguyen don|vụ|vu|tạm tính|tam tinh|tính thử|tinh thu|tính trước|tinh truoc|cần|can)"
     r"(?:\s+(?:cho|giúp|giup|lại|lai|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi)){0,3}\s+"
     r"([2-9]|[1-9]\d|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\s*"
-    r"(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|sản phẩm|san pham)\b",
+    r"(?P<unit>cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|sản phẩm|san pham)\b",
     re.IGNORECASE,
 )
+_BASKET_REF_AFTER_ITEM_NOUN = re.compile(
+    r"^\s*(?:đó|do|này|nay|kia|ấy|ay|còn lại|con lai|trên|tren|hôm trước|hom truoc|lần trước|lan truoc)\b",
+    re.IGNORECASE,
+)
+_SINGLE_UNIT = re.compile(
+    r"\b(?:chi|biet la chi) (?:can|lay|mua|dat|chot) (?:co )?(?:1|mot) "
+    r"(?:cai|chiec|doi|bo|may|hop|tui|goi|mon|san pham)\b")
 
 
 def stated_multi_qty(text: str, *, estimate: bool = False) -> int | None:
     """Read a requested quantity, including tentative quantities for read-only quotes."""
-    match = _STATED_MULTI_QTY.search(text or "")
-    if not match or (not estimate and _norm(match["verb"]) in {"tam tinh", "tinh thu", "tinh truoc", "can"}):
+    if _SINGLE_UNIT.search(_norm(text)):
         return None
-    raw = match.group(2).lower()
-    val = int(raw) if raw.isdigit() else _QTY_WORDS.get(raw)
-    return val if isinstance(val, int) and val >= 2 else None
+    for clause in re.split(r"[,.!?;]|(?:\bnhưng\b)", text or "", flags=re.I):
+        for match in _STATED_MULTI_QTY.finditer(clause):
+            prefix, suffix = _norm(clause[:match.start()]), _norm(clause[match.end():])
+            if re.search(r"\b(?:khong|chua|chua can|khong can|khong muon)$", prefix) \
+                    or re.search(r"\b(?:khong phu hop|khong hop|khong can|khong lay|khong mua)\b", suffix):
+                continue
+            if not estimate and _norm(match["verb"]) in {"tam tinh", "tinh thu", "tinh truoc", "can", "vu"}:
+                continue
+            if _norm(match["unit"]) in {"mon", "san pham"} and _BASKET_REF_AFTER_ITEM_NOUN.match(clause[match.end():]):
+                continue
+            raw = match.group(2).lower()
+            return int(raw) if raw.isdigit() else _QTY_WORDS.get(raw)
+    return None
 
 
 def _qty(state: dict, parent: str, resolver: ProductResolver) -> int:
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
+    words = current_customer_message(state)
+    if _SINGLE_UNIT.search(_norm(words)):
+        return 1
+    if (spoken := stated_multi_qty(words)) is not None:
+        return spoken
+    turn_id = state.get("turn_id")
+    for entity in reversed((state.get("perception") or {}).get("entities", [])):
+        if entity.get("name") == "qty" and entity.get("source_turn_id") == turn_id \
+                and entity.get("polarity") != "retract":
+            val = entity.get("value")
+            if isinstance(val, int) and not isinstance(val, bool) and val > 1:
+                return val
     for line in state.get("cart") or []:
         if resolver.same_product(line.get("sku"), parent):
             qty = line.get("qty", 1)
@@ -496,16 +531,6 @@ def _qty(state: dict, parent: str, resolver: ProductResolver) -> int:
     slot_qty = _slot_value(state, "qty", parent, resolver)
     if isinstance(slot_qty, int) and not isinstance(slot_qty, bool) and slot_qty > 1:
         return slot_qty
-    turn_id = state.get("turn_id")
-    for entity in reversed((state.get("perception") or {}).get("entities", [])):
-        if entity.get("name") == "qty" and entity.get("source_turn_id") == turn_id \
-                and entity.get("polarity") != "retract":
-            val = entity.get("value")
-            if isinstance(val, int) and not isinstance(val, bool) and val > 1:
-                return val
-    spoken = stated_multi_qty(current_customer_message(state))
-    if spoken is not None and spoken > 1:
-        return spoken
     for line in state.get("cart") or []:
         if resolver.same_product(line.get("sku"), parent):
             qty = line.get("qty", 1)
@@ -1081,8 +1106,12 @@ def assemble_order_create(state: dict, args: dict) -> dict:
     of the size/colour the customer asked for, the price is the quoted unit price of that
     exact SKU (with the promotion the quote applied), and a missing payment defaults to
     COD. Without a quote for that SKU the call is passed through for the backend to check.
-    Multi-line orders are returned unchanged.
+    Multi-line composition is retained. An explicit conditional payment is applied after
+    resolving the price used for checkout.
     """
+    from ecommerce_callcenter_agent.agent.basket import cod_fallback
+
+    fallback = cod_fallback(state)
     lines = args.get("lines")
     single_sku, single_qty = args.get("sku"), args.get("qty")
     if not lines and single_sku and type(single_qty) is int and single_qty > 1:
@@ -1109,6 +1138,8 @@ def assemble_order_create(state: dict, args: dict) -> dict:
         assembled = dict(args)
         if "payment" not in assembled:
             assembled["payment"] = "COD"
+        if fallback and (total := _order_total_vnd(state, lines)) is not None:
+            assembled["payment"] = "COD" if total <= COD_MAX_VND else fallback
         submitted = Counter()
         valid_lines = True
         for order_line in args["lines"]:
@@ -1149,6 +1180,8 @@ def assemble_order_create(state: dict, args: dict) -> dict:
     if not resolver.same_product(line.get("sku"), view["target_sku"]):
         return args
     payment = args.get("payment") if args.get("payment") in PAYMENTS else view["payment"]
+    if fallback:
+        payment = "COD" if view["quote"]["final_price_vnd"] <= COD_MAX_VND else fallback
     assembled = {"sku": view["target_sku"], "qty": 1,
                  "price_vnd": view["quote"]["final_price_vnd"], "payment": payment}
     for key in ("address", "promo_code", "basket_skus"):
@@ -1351,6 +1384,9 @@ def _session_product_pool(state: dict, resolver: ProductResolver) -> set[str]:
             p = resolver.parent_of(q.get("variant_sku") or q.get("sku"))
             if p:
                 pool.add(p)
+    for line in (brief.get("previous_basket") or {}).get("lines") or []:
+        if isinstance(line, dict) and (parent := resolver.parent_of(line.get("sku"))):
+            pool.add(parent)
     for sku in brief.get("current_interest") or []:
         p = resolver.parent_of(sku)
         if p:
@@ -1490,7 +1526,7 @@ def order_refusal(state: dict, args: dict) -> str | None:
     if _duplicates_exchange(state, args):
         return "exchange_is_not_new_purchase"
     from ecommerce_callcenter_agent.agent.basket import (
-        basket_refusal, historical_basket_unverified, resumed_basket,
+        basket_refusal, cod_fallback, historical_basket_unverified, resumed_basket,
     )
 
     if historical_basket_unverified(state):
@@ -1512,9 +1548,12 @@ def order_refusal(state: dict, args: dict) -> str | None:
     if len(products) == 1 and not _chosen_despite_unmet_need(state, next(iter(products))):
         return "product_misses_stated_need"
     payment = args.get("payment") if args.get("payment") in PAYMENTS else _payment(state)
-    if payment == "COD":
+    fallback = cod_fallback(state)
+    if fallback or payment == "COD":
         total = _order_total_vnd(state, submitted_lines)
-        if total is not None and total > COD_MAX_VND:
+        if fallback and total is not None and payment != ("COD" if total <= COD_MAX_VND else fallback):
+            return "basket_confirmation_required"
+        if payment == "COD" and total is not None and total > COD_MAX_VND:
             return "cod_over_limit"
     multi = (isinstance(args.get("lines"), list) and (
         len(args["lines"]) > 1 or any(isinstance(line, dict) and line.get("qty", 1) != 1
