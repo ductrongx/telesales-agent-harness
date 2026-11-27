@@ -88,7 +88,7 @@ def _from_reading(state: dict, text: str, reading: dict) -> dict[str, Any]:
     returning = bool((state.get("call_brief") or {}).get("is_returning")) \
         or reading["returning"] >= YES
     kind: TurnKind
-    if is_first_turn_of_call(state) and returning:
+    if is_first_turn_of_call(state) and reading["returning"] >= YES:
         kind = "opening_returning"
     elif order_intent:
         kind = "decision"
@@ -130,14 +130,96 @@ def classify_turn(state: dict, *, continuation: bool = False) -> dict[str, Any]:
     # Not read: nothing is acted on. Structure still tells a returning customer's opening
     # and a bare acknowledgement.
     returning = bool((state.get("call_brief") or {}).get("is_returning"))
-    if is_first_turn_of_call(state) and returning:
-        kind: TurnKind = "opening_returning"
-    elif _acknowledged(text):
-        kind = "acknowledgement"
-    else:
-        kind = "statement"
+    kind: TurnKind = "acknowledgement" if _acknowledged(text) else "statement"
     return {"kind": kind, "order_intent": False, "returning": returning,
             "callback_intent": False, "handoff": handoff_verdict(state)}
+
+
+_GREETING_ONLY = re.compile(
+    r"(?:(?:alo|hello|hi|chao|xin chao)(?: (?:em|anh|chi|shop|ad|a|nha|nhe|oi))*"
+    r"|(?:em|anh|chi|shop|ad) oi)(?: (?:anh|chi|minh|em) day)?"
+    r"|(?:anh|chi|minh|em) day"
+)
+
+
+def opening_greeting(state: dict) -> str | None:
+    """A greeting with no request leaves the customer in control of the topic."""
+    from ecommerce_callcenter_agent.agent.persona import customer_honorific
+
+    words = re.sub(r"[^\w\s]", " ", normalise(current_customer_message(state)))
+    if not _GREETING_ONLY.fullmatch(" ".join(words.split())):
+        return None
+    earlier_customer_words = any(
+        isinstance(m, HumanMessage) and m.additional_kwargs.get("turn_id") != state.get("turn_id")
+        and isinstance(m.content, str) and m.content.strip() for m in state.get("messages") or []
+    )
+    if earlier_customer_words:
+        return None
+    who = customer_honorific(state) or "mình"
+    return f"Dạ, em chào {who}. {who.capitalize()} cần em giúp gì ạ?"
+
+
+_DELIVERY_ACK = re.compile(
+    r"(?:(?:da|vang|u|ok|oke|okie|okay) )?(?:(?:anh|chi|minh|toi) )?"
+    r"(?:doi|cho) (?:nhan )?(?:hang|don)(?: (?:nha|nhe|a|em))*"
+)
+_THANKS_ONLY = re.compile(
+    r"(?:(?:da|vang|u|ok|oke|okie|okay) )?cam on(?: (?:em|shop|nha|nhe|a|nhieu))*"
+)
+
+
+def order_acknowledgement(state: dict) -> str | None:
+    """A short social reply after the agent has already delivered a real receipt."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.persona import customer_honorific
+    from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+    text = current_customer_message(state)
+    if not text or "?" in text:
+        return None
+    words = " ".join(re.sub(r"[^\w\s]", " ", normalise(text)).split())
+    if not (_acknowledged(text) or _DELIVERY_ACK.fullmatch(words) or _THANKS_ONLY.fullmatch(words)):
+        return None
+    reading = reading_for_turn(state) or {}
+    if any(reading.get(key, 0) >= 0.5 for key in (
+        "acts_now", "asks", "asks_person", "health", "callback_agreed", "revokes",
+    )) or reading.get("order_topic"):
+        return None
+    prior = previous_agent_reply(state)
+    if not prior or "?" in prior:
+        return None
+    for event in reversed(tool_events(state)):
+        if not event["ok"] or event["name"] != "order_create" or event["turn_id"] == state.get("turn_id"):
+            continue
+        order_id = event["data"].get("order_id")
+        if order_id and isinstance(order_id, str) \
+                and re.search(rf"(?<![\w-]){re.escape(order_id)}(?![\w-])", prior, re.I):
+            who = customer_honorific(state) or "mình"
+            return f"Dạ, em cảm ơn {who} ạ." if _THANKS_ONLY.fullmatch(words) else "Dạ vâng ạ."
+        break
+    return None
+
+
+_EXPLICIT_GOODBYE = re.compile(r"\b(?:khong can gi them|tam biet|cup may)\b")
+
+
+def voice_social_reply(state: dict) -> str | None:
+    """Answer explicit sign-offs without another model round or a sales question."""
+    from ecommerce_callcenter_agent.agent.persona import customer_honorific
+    from ecommerce_callcenter_agent.perception.intent import YES, customer_will_return, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if reading is None or any(reading.get(key, 0) >= 0.5 for key in (
+        "acts_now", "asks", "asks_price_stock", "asks_person", "health", "callback_agreed",
+    )):
+        return None
+    text = normalise(current_customer_message(state))
+    who = customer_honorific(state) or "mình"
+    if reading["closing"] >= YES and _EXPLICIT_GOODBYE.search(text):
+        return f"Dạ, em chào {who} ạ."
+    if customer_will_return(text):
+        return f"Dạ, {who} cứ gọi lại khi tiện nhé."
+    return None
 
 
 # -- sentences ------------------------------------------------------------------------

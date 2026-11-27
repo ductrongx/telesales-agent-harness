@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import date, timedelta
 
 from langchain_core.messages import (
@@ -120,12 +121,38 @@ def calendar_view(call_date: str) -> list[str]:
     return days
 
 
+def conversation_brief(state: AgentState) -> dict:
+    """Expose historical workflow details when the customer brings that workflow up."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    brief = prompt_brief(state.get("call_brief") or compact_call_brief(state))
+    if not current_customer_message(state):
+        return {key: brief[key] for key in ("identity_status", "is_returning") if key in brief}
+    reading = reading_for_turn(state) or {}
+    follows_history = reading.get("returning", 0) >= YES
+    order_request = reading.get("order_topic") in {"tinh_trang", "thay_doi"}
+    order_followup = state.get("stage") == "H1" and not (
+        reading.get("order_topic") == "dat_moi" or reading.get("asks_price_stock", 0) >= YES
+    )
+    if not (order_request or order_followup):
+        brief.pop("orders", None)
+    brief.pop("continuity_anchor", None)
+    if not follows_history:
+        for key in ("last_session", "open_blockers", "open_questions", "pending_task",
+                    "suggested_next_action", "previous_basket"):
+            brief.pop(key, None)
+    return brief
+
+
 def application_data(state: AgentState, plan) -> dict:
     """The structured block beside the history: state as data, never as instruction.
 
     Unresolved identity is a filter, not a flag: private messages and private pending items
     are dropped before the model sees them rather than marked for it to respect.
     """
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
     identity = state["identity"]
     orchestration = state["orchestration"]
     pending = [item for item in state["pending_items"] if identity["status"] == "resolved"
@@ -136,11 +163,8 @@ def application_data(state: AgentState, plan) -> dict:
         "identity": _identity_view(identity),
         # Policy and lookup status only; the node owns that shape.
         "retrieval_context": retrieval_projection(state),
-        # Composed by the brief node after retrieval. Recomposed here only on the paths
-        # that skip retrieval entirely, such as a host-requested final continuation.
-        # Through ``prompt_brief`` so the object serialized here is the same one the
-        # budget was measured on: ``_budget_meta`` is a diagnostic, never a model input.
-        "call_brief": prompt_brief(state.get("call_brief") or compact_call_brief(state)),
+        # The full brief stays available to the application and its checkout guards.
+        "call_brief": conversation_brief(state),
         # A filtered view, not the state group: no identifier-named slot, nothing
         # belonging to a product the conversation has moved off, and size-capped.
         # What the customer said is in the history; working memory repeats it only when the
@@ -160,7 +184,7 @@ def application_data(state: AgentState, plan) -> dict:
                         else orchestration["last_result"]),
         # Derived transaction state -- what is quoted, heard and agreed -- as information.
         # The model decides; this only tells it what is still missing.
-        "checkout": checkout_projection(state),
+        "checkout": checkout_projection(state) if current_customer_message(state) else {},
         "persona": persona_projection(state),
     }
     # At the end of the data block, which is the last thing in the prompt, so a stage that
@@ -198,10 +222,10 @@ def customer_time(state: AgentState) -> dict | None:
     The calendar arithmetic is the host's (perception.datetimes): ``at`` is the moment to
     use as is; ``candidates`` means the words fit more than one, and the customer is asked.
     """
-    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
-    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot, callback_slot
+    from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_slot_for_turn
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot
 
-    reading = callback_slot(current_customer_message(state), state.get("call_date") or "")
+    reading = _callback_slot_for_turn(state)
     if isinstance(reading, Slot):
         return {"at": reading.at}
     if isinstance(reading, Ambiguous):
@@ -212,13 +236,13 @@ def customer_time(state: AgentState) -> dict | None:
 
 
 def resume_plan(state: AgentState) -> dict | None:
-    """For a returning customer: recap, focus product, dated price, blockers, next step.
-
-    Built by code from the brief so every returning call opens the same way, whatever the
-    scenario: the model is handed a plan rather than asked to find one in JSON.
-    """
+    """Show dated evidence for the specific product the customer is returning to."""
     brief = state.get("call_brief") or {}
-    if not brief.get("is_returning"):
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if not brief.get("is_returning") or not reading or reading["returning"] < YES \
+            or reading.get("order_topic") in {"tinh_trang", "thay_doi"}:
         return None
     view = checkout_view(state)
     focus = view.get("focus") or {}
@@ -226,30 +250,23 @@ def resume_plan(state: AgentState) -> dict | None:
     previous = next((q for q in brief.get("products_advised") or []
                      if isinstance(q, dict) and resolver.same_product(
                          q.get("variant_sku") or q.get("sku"), focus.get("parent_sku"))), None)
+    if not previous and not any(resolver.same_product(sku, focus.get("parent_sku"))
+                                for sku in brief.get("current_interest") or []):
+        return None
     plan = {
         "product": focus.get("name"), "sku": view.get("target_sku") or focus.get("parent_sku"),
         "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
         "quoted_on": (previous or {}).get("quoted_on"),
         "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),
-        # call_brief already carries the last session and its pending task; the plan adds
-        # only what is not there.
-        "next_step": None if brief.get("pending_task") else (
-            brief.get("suggested_next_action")
-            or ("chốt đơn nếu khách sẵn sàng" if focus else "hỏi nhu cầu hiện tại")),
     }
     return {key: value for key, value in plan.items() if value not in (None, [], "")}
 
 
-#: The turn that opens a call: the customer has connected and said nothing yet. A returning
-#: customer is greeted by what they were told before (the Call Brief), not asked again; a new one
-#: gets a greeting. The shop is an AI assistant and says so. Nothing here states a price or a
-#: promotion: those come from the brief only while it says they are still valid.
+#: A connected caller has not stated what they need, even if the shop knows them.
 OPENING_NOTE = (
     "Cuộc gọi vừa nối máy, khách chưa nói gì: bạn mở đầu cuộc gọi. Chào khách và nói ngay mình là "
-    "trợ lý ảo của shop. Nếu Call Brief cho biết khách đã liên hệ trước đây, xác nhận tiếp nối bằng "
-    "điều đã trao đổi (sản phẩm đã tư vấn, điều còn vướng, giá hoặc khuyến mãi chỉ khi brief ghi và "
-    "còn hiệu lực), rồi hỏi một câu xác nhận hoặc hỏi khách đã quyết định chưa; không hỏi lại điều "
-    "brief đã có. Nếu là khách mới thì hỏi mình có thể giúp gì. Chỉ một đến hai câu ngắn.")
+    "trợ lý ảo của shop rồi hỏi mình có thể giúp gì. Chờ khách nêu việc trước khi nhắc đơn "
+    "hoặc món cũ. Chỉ một đến hai câu ngắn.")
 #: Standing in for the customer's missing words, so a provider that needs a user turn has one.
 #: It is only in the request; it never enters the conversation history.
 OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu theo ghi chú ở trên.)"
@@ -257,13 +274,13 @@ OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu the
 #: Said when the reply will be read aloud on a phone call. How to word it, not what to claim:
 #: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
 SPEECH_NOTE = (
-    "Câu trả lời lượt này sẽ được đọc thành tiếng cho khách qua điện thoại, khách không đọc được "
-    "chữ. Nói tự nhiên như đang trò chuyện: câu đầu ngắn (khoảng tám đến mười hai từ) và vào thẳng "
-    "kết luận cho điều khách vừa hỏi, không tự mở đầu bằng câu hẹn chờ kiểu «để em kiểm tra một chút» "
-    "hay «chờ em xíu» (đường dây điện thoại đã tự đệm lúc tra cứu); tối đa hai câu, cả lượt khoảng hai mươi "
-    "lăm từ (đọc thành tiếng mất chừng mười giây, khách không chờ được lâu hơn); không liệt kê, không gạch "
-    "đầu dòng, không ký hiệu; nêu tối đa hai lựa chọn rồi hỏi khách có muốn nghe thêm không. Số tiền, số "
-    "điện thoại, ngày giờ vẫn viết bằng chữ số như thường lệ.")
+    "Câu này được đọc thành tiếng qua điện thoại. Nói như tư vấn viên đang nghe khách: câu đầu "
+    "ngắn, vào đúng điều khách vừa nói; chia ý bằng dấu phẩy hoặc dấu chấm để có nhịp nghỉ tự nhiên. "
+    "Có thể dùng một tiếng dạ hoặc vâng khi cần xác nhận; tránh lặp và tránh chèn ừm, à hay dấu "
+    "ba chấm để tạo nhịp. Khoảng hai câu ngắn là đủ cho lượt thường. Chỉ hỏi một việc còn thiếu "
+    "nếu cần để giúp khách mua. Khi khách cảm ơn, tự hẹn gọi lại hoặc chào kết thúc, đáp ngắn rồi "
+    "dừng. Khi đã tạo đơn, nói mã đơn ngay nếu có. Đi thẳng vào kết quả; phần báo chờ do tổng đài "
+    "xử lý khi thực sự tra cứu. Viết số tiền, số điện thoại và ngày giờ bằng chữ số.")
 
 
 def turn_contract(state: AgentState, context: LLMContext) -> str:
@@ -281,7 +298,7 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         parts.append(OPENING_NOTE)
     if context.final_continuation:
         parts.append(CONTINUATION_NOTE)
-    elif turn["kind"] == "opening_returning" and not resume_plan(state):
+    elif turn["kind"] == "opening_returning" and not (state.get("call_brief") or {}).get("is_returning"):
         parts.append(NO_HISTORY_OPENING_PROMPT)
     private = turn["kind"] in _PRIVATE_KINDS or turn.get("order_intent") or turn.get("returning")
     phone_given = any(
@@ -297,17 +314,43 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         note = turn_note(turn["handoff"])
         if note:
             parts.append(note)
-    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+    from ecommerce_callcenter_agent.agent.basket import historical_basket_unverified, resumed_basket
     from ecommerce_callcenter_agent.agent.checkout import tool_events, unmatched_returning_quote
 
-    if resumed_basket(state):
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.verifier import continuous_runtime_unknown
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    words = current_customer_message(state)
+    from ecommerce_callcenter_agent.agent.promotions import verified_gift_status
+
+    if gift_status := verified_gift_status(state):
+        parts.append("Trả lời tình trạng quà tặng theo báo giá của món mua chính. " + gift_status)
+    if continuous_runtime_unknown(state, words):
+        parts.append("Hiện chưa có thông tin xác minh về thời gian chạy liên tục tối đa của mẫu đang hỏi. "
+                     "Trả lời rõ phần này. Thời lượng pin không chứng minh giới hạn vận hành liên tục.")
+    folded = normalise(words)
+    if re.search(r"\b(?:tach (?:don|gio)|hai don|2 don)\b", folded):
+        parts.append("Báo giá của giỏ chung không xác minh giá từng đơn nếu tách. "
+                     "Chỉ cam kết tổng, ưu đãi và COD sau khi có báo giá cho từng giỏ cụ thể. "
+                     "Nếu khách còn hỏi giao gần nhau, trả lời riêng khả năng xác minh việc đó.")
+    if historical_basket_unverified(state):
+        parts.append("Khách chốt theo giỏ cũ nhưng chưa xác định đủ các món. "
+                     "Hỏi một câu về các mẫu và số lượng để chốt đúng, không tự điền theo một món cũ.")
+    elif resumed_basket(state):
         parts.append("Khách đang tiếp tục nguyên giỏ đã báo trong resumed_basket. Dùng đủ SKU và số lượng "
                      "từ giỏ này; câu hỏi thêm về một món chưa đổi thành phần giỏ. Lấy giá mới từ "
                      "pricing_quote_order. Nếu điều khoản khác, đọc lại giỏ và chờ xác nhận mới.")
     elif unmatched_returning_quote(state):
         parts.append("Khách nhắc giá cũ nhưng chưa xác định được mẫu khớp với lịch sử. "
                      "Hỏi một câu ngắn để xác định mẫu, rồi mới báo giá hoặc tạo đơn.")
-    for event in reversed(tool_events(state)):
+    events = tool_events(state)
+    order_just_created = any(event["name"] == "order_create" and event["ok"]
+                             and event["turn_id"] == state.get("turn_id") for event in events)
+    if order_just_created:
+        parts.append("Đơn vừa tạo thành công. Báo mã đơn, trả lời phần khách còn hỏi và chỉ xin thông tin "
+                     "thật sự thiếu để giao. Nếu đã đủ, kết thúc gọn, không mời mua, đổi hay hủy đơn.")
+    for event in reversed(events):
         if event.get("name") == "schedule_callback" and event.get("ok") \
                 and event.get("turn_id") == state.get("turn_id"):
             result = event.get("data") or {}
@@ -324,7 +367,26 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
                 )
             break
     checkout_info = checkout_projection(state)
-    if checkout_info.get("cod_allowed") is False:
+    if checkout_info.get("price_changed_before_disclosure"):
+        price = f"{checkout_info['unit_price_vnd_today']:,}đ".replace(",", ".")
+        parts.append(f"Giá của mẫu đang hỏi đã đổi. Nói rõ giá hiện tại là {price}, rồi để khách quyết định. "
+                     "Giải thích bằng trạng thái mã cũ nếu báo giá xác minh được. Khi chưa rõ nguyên nhân, "
+                     "chỉ đối chiếu hai mức giá. Báo giá mới trước khi mời chốt.")
+        from ecommerce_callcenter_agent.agent.promotions import _catalogue
+
+        sku = checkout_info.get("sku")
+        resolver = default_resolver()
+        previous_code = next((item.get("promo_code") for item in (state.get("call_brief") or {}).get("products_advised") or []
+                              if isinstance(item, dict)
+                              and resolver.same_product(item.get("variant_sku") or item.get("sku"), sku)
+                              and item.get("promo_code")), None)
+        promotion = _catalogue().get(previous_code) or {}
+        ended = promotion.get("end")
+        if promotion.get("type") in {"fixed", "percent"} and isinstance(ended, str) and ended < state["call_date"]:
+            day = ended[8:10] + "/" + ended[5:7]
+            parts.append(f"Mã {previous_code} đã hết hạn vào cuối ngày {day}. "
+                         "Nêu lý do này khi khách hỏi vì sao giá cũ không còn.")
+    if not order_just_created and checkout_info.get("cod_allowed") is False:
         parts.append(
             "Tổng giá trị đơn đang xét vượt 10.000.000đ nên theo chính sách KHÔNG hỗ trợ thanh toán COD: "
             "ngay ở bước báo giá hoặc đọc tóm tắt xác nhận đơn, phải nói rõ đơn trên 10 triệu cần chuyển "
@@ -366,40 +428,14 @@ SKILL_BLOCK_HEADER = (
 #: dozen uncached tokens and does not move the cached prefix.
 STYLE_REMINDER = (
     "Khách vừa bảo shop làm ngay (tạo, chốt, đổi, trả đơn) thì gọi order_create / order_update "
-    "trong lượt này, không hỏi lại trước khi tạo. Khách chỉ hỏi, kể một vấn đề hay nêu nhu cầu thì "
-    "trả lời và hỏi khách có muốn làm không, chưa gọi. "
-    "Cách trả lời: mở bằng \"Dạ\" và kết luận cho điều khách vừa hỏi; tối đa 3 câu (trừ khi báo "
+    "trong lượt này, không hỏi lại trước khi tạo. Khách chỉ hỏi thông tin thì trả lời trước. Nếu "
+    "khách nói chỉ xem, chưa mua hoặc chỉ hỏi riêng một món, trả lời đúng phần đó rồi dừng. "
+    "Cách trả lời: vào thẳng điều khách vừa hỏi; dùng lời xác nhận vừa đủ; tối đa 3 câu (trừ khi báo "
     "đơn vừa tạo); chỉ một hai điểm khớp nhu cầu khách, không liệt kê thông số; nếu hỏi thì câu "
     "cuối là một câu hỏi cụ thể cho bước tiếp theo, không hỏi \"cần thêm thông tin gì không\"; "
-    "chỉ mời đặt hàng khi khách đã có tín hiệu mua.")
-
-_CONCERN_LABELS = {
-    "can hoi chong": "hỏi ý chồng",
-    "can hoi vo": "hỏi ý vợ",
-    "can hoi nguoi nha": "hỏi ý người nhà",
-    "can can nhac them": "cân nhắc thêm",
-    "so sanh gia": "so sánh giá nơi khác",
-    "vuot ngan sach": "vượt ngân sách",
-    "khong muon lap lai": "không muốn nhắc lại thông tin cũ",
-    "cho kiem tra ton kho": "chờ kiểm tra lại thông tin/tồn kho",
-    "dat_qua": "băn khoăn giá cao",
-    "so_sanh_gia": "so sánh giá bên khác",
-    "cho_xac_minh": "chờ xác minh thông tin",
-    "doi_qua_han": "đổi trả quá hạn",
-    "chua_ro_bao_hanh": "băn khoăn bảo hành",
-    "chua_nhan_callback": "chưa nhận cuộc gọi hẹn trước",
-    "muon_chuyen_khoan": "ưu tiên chuyển khoản",
-}
-
-
-def _is_first_reply_of_call(state: AgentState) -> bool:
-    """True until the agent has delivered its first spoken/text reply in this call."""
-    return not any(
-        isinstance(m, AIMessage) and not m.tool_calls
-        and isinstance(m.content, str) and m.content.strip()
-        for m in (state.get("messages") or [])
-    )
-
+    "chỉ mời đặt hàng khi khách đã có tín hiệu mua. Khi khách mới chào, chào lại và hỏi cần "
+    "giúp gì, không đoán việc cũ. Khi khách nói sẽ chủ động liên hệ, ghi nhận rồi dừng, không "
+    "hỏi giờ gọi lại. Trả lời đúng món khách vừa hỏi, không gợi mua kèm món cũ.")
 
 def _multi_quote_summary(state: AgentState) -> str | None:
     """Flat verified price ledger when >= 2 distinct products or a multi-unit basket were quoted.
@@ -451,44 +487,20 @@ def _multi_quote_summary(state: AgentState) -> str | None:
         total_str = f"{total_vnd:,}đ".replace(",", ".")
         parts.append(
             f"TỔNG GIỎ ĐÃ BÁO GIÁ ({n_units} sản phẩm): {total_str}{fs_note}. "
-            "Nếu gợi ý bỏ bớt món để vừa ngân sách/COD, luôn nêu rõ tổng tiền gốc của cả giỏ trước."
+            "Khi khách hỏi tổng cho đúng số lượng này, trả lời số tiền trên từ báo giá giỏ. "
+            "Nếu khách đổi mẫu hoặc số lượng, tra giỏ mới trước khi báo tổng."
         )
     return " ".join(parts)
 
 
 def _style_reminder(state: AgentState) -> str:
-    """Final recency reminder: static style rules plus conditional high-salience hints.
-
-    Dynamic additions fire only when applicable (Turn 1 returning call with an open
-    concern, or >= 2 products quoted in this call) so non-returning single-SKU requests
-    stay byte-identical.
-    """
+    """Keep the current request and verified quotes salient at the point of reply."""
     parts = [STYLE_REMINDER]
-    brief = state.get("call_brief") or {}
-    anchor = brief.get("continuity_anchor") if isinstance(brief, dict) else None
-    concerns = anchor.get("concern") if isinstance(anchor, dict) else None
-    if (brief.get("is_returning") and state.get("identity", {}).get("status") == "resolved"
-            and _is_first_reply_of_call(state)):
-        labels = [_CONCERN_LABELS.get(c.strip(), c.strip()) for c in (concerns or [])
-                  if isinstance(c, str) and c.strip()]
-        cues = []
-        if labels:
-            cues.append(f"vướng mắc đã trao đổi ({', '.join(labels)})")
-        if isinstance(anchor, dict) and anchor.get("product"):
-            cues.append("tên sản phẩm đã trao đổi")
-        if brief.get("pending_task"):
-            cues.append("việc đang chờ xử lý")
-        if isinstance(anchor, dict) and anchor.get("order_id"):
-            cues.append("đơn hàng liên quan")
-        if not cues and brief.get("last_session"):
-            cues.append("một chi tiết cụ thể từ phiên gần nhất")
-        if cues:
-            parts.append(
-                "NỐI TIẾP LẦN TRƯỚC (lượt đầu khách quay lại): ghép một mệnh đề ngắn từ Call Brief "
-                f"vào câu trả lời hiện tại, chọn chi tiết liên quan nhất ({', '.join(cues)}). "
-                "Xác nhận nhẹ với khách nếu họ chưa nói gì; nếu khách chuyển chủ đề thì theo yêu cầu "
-                "hiện tại. Không hỏi lại điều Call Brief đã có."
-            )
+    if (state.get("identity") or {}).get("status") == "resolved" and resume_plan(state):
+        parts.append("NỐI TIẾP LẦN TRƯỚC: dùng đúng chi tiết trong resume_plan cần để trả lời. "
+                     "Nhắc một chi tiết nếu cần giải thích, ví dụ mức giá đã báo khi khách hỏi giá thay đổi. "
+                     "Dùng size, màu hoặc địa chỉ đã biết trong xử lý khi phù hợp. "
+                     "Không đọc lại hồ sơ, không tự gợi ý đổi trả hay mở lại băn khoăn khác.")
     ledger = _multi_quote_summary(state)
     if ledger:
         parts.append(ledger)

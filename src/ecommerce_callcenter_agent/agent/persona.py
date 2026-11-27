@@ -27,6 +27,27 @@ _SELF_REFERENCE = re.compile(
     r"|\bcua (anh|chi|co|chu|bac)\b|\b(?:vo|chong|con|nha) (anh|chi|co|chu|bac)\b")
 
 
+_DIRECT_SELF = re.compile(
+    r"^(?:(?:da|vang|em oi|cam on em)[\s,.!?]+)*(anh|chi|co|chu|bac)\s+"
+    r"(?:(?:chi|dang|se|vua|da|tu)\s+)*(?:hoi|muon|lay|mua|can|khong can|tham khao|goi lai|nhan lai)\b"
+)
+
+
+def explicit_self_reference(text: str) -> str | None:
+    """The speaker's own title in a first-person sentence."""
+    match = _DIRECT_SELF.match(normalise(text).lstrip())
+    return _FOLDED[match.group(1)] if match else None
+
+
+def _direct_honorific(state: dict) -> str | None:
+    for message in reversed(state.get("messages") or []):
+        if isinstance(message, HumanMessage) and isinstance(message.content, str):
+            title = explicit_self_reference(message.content)
+            if title:
+                return title
+    return None
+
+
 def crm_honorific(state: dict) -> str | None:
     identity = state.get("identity") or {}
     if identity.get("status") != "resolved":
@@ -57,12 +78,14 @@ def self_reference(state: dict) -> str | None:
 
 
 def customer_honorific(state: dict) -> str | None:
-    return crm_honorific(state) or self_reference(state)
+    return _direct_honorific(state) or crm_honorific(state) or self_reference(state)
 
 
 def persona_projection(state: dict) -> dict:
-    honorific = customer_honorific(state)
-    source = "crm" if crm_honorific(state) else ("self_reference" if honorific else "unknown")
+    direct = _direct_honorific(state)
+    crm = crm_honorific(state)
+    honorific = direct or crm or self_reference(state)
+    source = "crm" if not direct and crm else ("self_reference" if honorific else "unknown")
     projection = {"agent_self": "em", "address_customer_as": honorific or "anh/chị",
                   "source": source}
     if honorific is None:

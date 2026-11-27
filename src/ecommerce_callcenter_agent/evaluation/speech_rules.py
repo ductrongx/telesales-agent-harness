@@ -213,6 +213,25 @@ def name_digits(text: str) -> str:
     return _NAME_NUMBER.sub(digit, unicodedata.normalize("NFC", text or ""))
 
 
+@lru_cache(maxsize=1)
+def _numbered_accessories() -> tuple[tuple[tuple[str, ...], str], ...]:
+    """Model identifiers of catalog accessories, even when the brand is omitted."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    names: dict[tuple[str, ...], list[str]] = {}
+    for sku, product in default_resolver().products.items():
+        if not str(product.get("category", "")).endswith("/phu-kien"):
+            continue
+        words = re.findall(r"[a-z0-9]+", normalize(product["name"]))
+        signature = tuple(w for w in words if w not in _ACCESSORY_FILLERS)
+        if len(signature) >= 3 and signature[0] in _ACCESSORY and any(w.isdigit() for w in signature):
+            names.setdefault(signature, []).append(sku)
+    return tuple((signature, skus[0]) for signature, skus in names.items() if len(skus) == 1)
+
+
+_ACCESSORY_FILLERS = frozenset({"bo", "loc", "thay", "the"})
+
+
 def product_mentions(text: str) -> list[tuple[int, str]]:
     """``(token index, sku)`` for every catalog product the text names unambiguously."""
     normalized = normalize(name_digits(text))
@@ -268,6 +287,14 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
         decisive = runner_up is None or best[0] > runner_up[0] or best[1] > runner_up[1]
         if best[0] >= 2 or (decisive and best[0] + best[1] >= 2) or len(scored) == 1:
             found.append((index, best[3]))
+    accessory_words = [(index, word) for index, word in enumerate(words) if word not in _ACCESSORY_FILLERS]
+    accessory_tokens = tuple(word for _, word in accessory_words)
+    for signature, sku in _numbered_accessories():
+        for offset, (index, head) in enumerate(accessory_words):
+            if head == signature[0] and accessory_tokens[offset:offset + len(signature)] == signature:
+                if not any(found_sku == sku and abs(position - index) <= len(signature)
+                           for position, found_sku in found):
+                    found.append((index, sku))
     return sorted(found)
 
 

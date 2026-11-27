@@ -45,31 +45,28 @@ class NewCallerTests(unittest.IsolatedAsyncioTestCase):
         response = events[-1]["response"]
         self.assertEqual(response.status, "completed")
         self.assertIn("trợ lý ảo", response.reply)
-        # Only the model's answer: no perception call (it needs customer words).
-        self.assertEqual(len(model.requests), 1)
+        self.assertEqual(model.requests, [])
         state = await runtime.session_state("open-1")
         self.assertEqual([type(m) for m in state["messages"]], [AIMessage])
 
-    async def test_the_request_says_how_to_open_and_is_spoken(self):
-        model = Model("Dạ chào anh chị ạ.")
-        await drain(AgentRuntime(model, turn_timeout=30).open_call_stream(opening()))
-        contents = [m["content"] for m in model.requests[0]["messages"] if isinstance(m.get("content"), str)]
-        self.assertTrue(any(OPENING_NOTE in c for c in contents))
-        self.assertIn(OPENING_TRIGGER, contents)
-        self.assertTrue(any("đọc thành tiếng" in c for c in contents), "a voice opening is worded for the ear")
+    async def test_the_opening_does_not_use_a_model_round(self):
+        model = Model("  ")
+        answer = await drain(AgentRuntime(model, turn_timeout=30).open_call_stream(opening()))
+        self.assertIn("trợ lý ảo", answer[-1]["response"].reply)
+        self.assertEqual(model.requests, [])
 
     async def test_the_trigger_is_not_kept_in_the_conversation(self):
-        model = Model("Dạ chào anh chị ạ.", "Dạ em ghi nhận rồi ạ.")
+        model = Model("Dạ em ghi nhận rồi ạ.")
         runtime = AgentRuntime(model, turn_timeout=30)
         await drain(runtime.open_call_stream(opening()))
         await drain(runtime.run_stream(AgentRequest(
             session_id="open-1", turn_id="t1", message="Em tra giúp chị với", channel="hotline",
             call_date="2026-10-15", identifiers={}, output_mode="speech")))
-        second = model.requests[1]["messages"]
+        second = model.requests[0]["messages"]
         flat = json.dumps(second, ensure_ascii=False)
         self.assertNotIn(OPENING_TRIGGER, flat)
         self.assertNotIn(OPENING_NOTE, flat)
-        self.assertIn("Dạ chào anh chị ạ.", flat, "the agent's opening is part of the call's history")
+        self.assertIn("trợ lý ảo của shop", flat, "the agent's opening is part of the call's history")
         state = await runtime.session_state("open-1")
         self.assertEqual([type(m) for m in state["messages"]], [AIMessage, HumanMessage, AIMessage])
 
@@ -79,7 +76,7 @@ class NewCallerTests(unittest.IsolatedAsyncioTestCase):
         first = (await drain(runtime.open_call_stream(opening())))[-1]["response"]
         again = (await drain(runtime.open_call_stream(opening())))[-1]["response"]
         self.assertEqual(first.reply, again.reply)
-        self.assertEqual(len(model.requests), 1)
+        self.assertEqual(model.requests, [])
 
     async def test_a_chat_turn_never_sees_the_opening_machinery(self):
         model = Model("Dạ em xem ngay ạ.")
@@ -92,7 +89,7 @@ class NewCallerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ReturningCallerTests(unittest.IsolatedAsyncioTestCase):
-    async def test_the_brief_reaches_the_model_on_the_opening_turn(self):
+    async def test_opening_does_not_speak_private_brief_before_customer_request(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         store = SqliteMemoryStore(Path(tmp.name) / "memory.sqlite3")
@@ -113,8 +110,8 @@ class ReturningCallerTests(unittest.IsolatedAsyncioTestCase):
         response = events[-1]["response"]
         self.assertEqual(response.status, "completed")
         self.assertEqual(response.identity_status, "resolved")
-        # The scripted model only answers with the room area when the brief put it in the request.
-        self.assertIn("22 mét vuông", response.reply)
+        # The brief is available once it's needed, with no room recap before the customer speaks.
+        self.assertNotIn("22 mét vuông", response.reply)
         state = await runtime.session_state("call-2")
         self.assertEqual([type(m) for m in state["messages"]], [AIMessage])
         self.assertTrue(state["call_brief"].get("is_returning"))

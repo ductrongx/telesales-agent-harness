@@ -142,11 +142,11 @@ class CachedSpeechTests(unittest.IsolatedAsyncioTestCase):
 
     def test_every_first_filler_the_bridge_can_pick_is_in_the_stock(self):
         """A filler is said with the title only (address_title), so each frame, for each title, must be warmed."""
-        from ecommerce_callcenter_agent.voice.filler import APOLOGY_FRAMES, FRAMES, LONG_WAIT_FRAMES
+        from ecommerce_callcenter_agent.voice.filler import APOLOGY_FRAMES, FRAMES
         from ecommerce_callcenter_agent.voice.tts_text import to_spoken
 
         stock = set(_stock_lines())
-        frames = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+        frames = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES)
         for title in ("anh", "chị"):
             for frame in frames:
                 if "{product}" not in frame:

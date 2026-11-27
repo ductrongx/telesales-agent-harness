@@ -722,7 +722,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
 
         # Lượt đổi lịch với mốc nhập nhằng và không có chữ "dời".
-        await self.turn("Thôi 8 giờ ngày 2/1/2027 gọi chị nha.", "turn-2",
+        await self.turn("Thôi 8 giờ sáng ngày 2/1/2027 gọi chị nha.", "turn-2",
                         book_at="2027-01-02T08:00")
         moved = [row for row in self.open_rows() if row["id"] == booked_id]
         self.assertEqual(len(moved), 1)
@@ -979,6 +979,9 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         await send("last-1", "Em hẹn gọi lại cho chị lúc 14 giờ ngày 7 tháng 12 năm 2026 nhé.")
         initial = (await self.http.get("/staff/callbacks")).json()["callbacks"][0]
         await send("last-2", "Chị bận hôm đó rồi. Em dời lịch sang 09:30 ngày 1/1/2027 giúp chị nhé.")
+        unchanged = (await self.http.get(f"/staff/callbacks/{initial['id']}")).json()
+        self.assertEqual(unchanged["callback_at"], initial["callback_at"])
+        await send("last-2-confirm", "Chị đồng ý dời lịch sang 08:00 ngày 2/1/2027 nhé.")
         after_holiday = (await self.http.get(f"/staff/callbacks/{initial['id']}")).json()
         self.assertEqual(after_holiday["callback_at"], "2027-01-02T08:00")
         await send("last-3", "08:00 ngày 31/12 gọi lại hỗ trợ chị nhé")

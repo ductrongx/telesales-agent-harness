@@ -31,6 +31,7 @@ from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
 from ecommerce_callcenter_agent.agent.questions import asked_parts, completion_feedback, unanswered
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
 from ecommerce_callcenter_agent.agent.checkout import tool_events
+from ecommerce_callcenter_agent.agent.turn_kind import voice_social_reply
 from ecommerce_callcenter_agent.agent.streaming import (
     HEARD_NOTE, _writer, stream_allowed, stream_completion,
 )
@@ -264,6 +265,11 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         state = {**state, "orchestration": {**state["orchestration"], "budget_started_at": now}}
     orchestration = state["orchestration"]
     identity = state["identity"]
+    if (context.output_mode == "speech" and not context.opening_call
+            and not context.final_continuation and not orchestration["tool_outcomes"]):
+        line = voice_social_reply(state)
+        if line:
+            return final_update(state, context, line, "final")
     skill_context = skill_runtime.turn_context(state, model=context.model)
     # A later round of the turn extends the request the previous one sent, so the provider
     # reads only the new tool results; the first round builds it.

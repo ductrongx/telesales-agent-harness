@@ -73,6 +73,7 @@ class TurnConfig:
 
 @dataclass(frozen=True)
 class FillerConfig:
+    # Accept the legacy timer keys in existing configuration files.
     #: No sentence from the agent this long after the turn was committed (and no tool announced): one neutral line.
     first_after_ms: int = 850
     #: Longer wait on purely conversational / closing / acknowledgement turns before a brief "Dạ vâng ạ."

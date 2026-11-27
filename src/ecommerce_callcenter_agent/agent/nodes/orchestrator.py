@@ -46,7 +46,7 @@ def _callback_slot_for_turn(state: AgentState):
     from ecommerce_callcenter_agent.agent.turn_kind import (
         _acknowledged, previous_agent_reply, sentences,
     )
-    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot, callback_slot
     from ecommerce_callcenter_agent.perception.intent import YES, _CALLBACK, fold, read
 
     messages = state.get("messages") or []
@@ -64,7 +64,20 @@ def _callback_slot_for_turn(state: AgentState):
         return None
     said = callback_slot(text, state["call_date"])
     if said is not None:
-        return said if reading["callback_agreed"] >= YES else None
+        if reading["callback_agreed"] < YES:
+            return None
+        if isinstance(said, Ambiguous) and said.reason == "more_than_one_moment":
+            # Resolve a bare repetition ("8h gọi anh") only against a time the customer
+            # had already specified during this same call. Do not infer it from a past booking.
+            for earlier in reversed(messages[:index]):
+                if not isinstance(earlier, HumanMessage) or not isinstance(earlier.content, str):
+                    continue
+                if read("", earlier.content)["callback_agreed"] >= YES:
+                    prior = callback_slot(earlier.content, state["call_date"])
+                    if isinstance(prior, Slot) and prior.at in said.candidates:
+                        return prior
+                    break
+        return said
     offer = next(iter(reversed(sentences(previous))), "")
     if offer.endswith("?") and "?" not in text and _CALLBACK.search(fold(offer)) and _acknowledged(text) \
             and isinstance(proposed := callback_slot(offer, state["call_date"]), Slot):
@@ -73,10 +86,14 @@ def _callback_slot_for_turn(state: AgentState):
 
 
 def _callback_moment(state: AgentState) -> str | None:
-    from ecommerce_callcenter_agent.perception.datetimes import Slot
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot
 
     slot = _callback_slot_for_turn(state)
-    return slot.at if isinstance(slot, Slot) else None
+    if isinstance(slot, Slot):
+        return slot.at
+    if isinstance(slot, Ambiguous) and slot.reason == "time_window":
+        return slot.candidates[0]
+    return None
 
 
 def callback_time_authorized(state: AgentState, requested: str) -> bool:
@@ -119,23 +136,22 @@ def _host_callback(state: AgentState, context: LLMContext) -> dict | None:
     moment, an earlier booking in this call, a required transfer -- is left to the model.
     """
     from ecommerce_callcenter_agent.agent.checkout import tool_events
-    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
+    from ecommerce_callcenter_agent.perception.intent import NO, YES
 
     if context.final_continuation or context.crm_client is None:
         return None
     if state["identity"]["status"] != "resolved":
         return None
-    reading = reading_for_turn(state)
+    reading = (state.get("intents") or {}).get(state["turn_id"])
     if reading is None or reading.get("callback_agreed", 0.0) < YES \
             or reading["revokes"] >= NO:
         return None
-    if reading["asks"] >= YES and (
-            reading.get("asks_price_stock", 0.0) >= YES
-            or reading.get("order_topic") is not None):
+    if reading["asks"] >= YES:
         return None
-    from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_requested
+    from ecommerce_callcenter_agent.agent.nodes.tool import _callback_additional_text, _callback_change_requested
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
-    if not _callback_change_requested(state) and any(
+    if not (_callback_change_requested(state) or _callback_additional_text(current_customer_message(state))) and any(
             event.get("name") == "schedule_callback" and event.get("ok")
             for event in tool_events(state)):
         return None
@@ -263,8 +279,20 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                 "turn_id": state["turn_id"], "erasure_confirmation": reply == ERASURE_CONFIRMATION,
                 "privacy_response": True,
             })]}
+    from ecommerce_callcenter_agent.agent.turn_kind import opening_greeting, order_acknowledgement
+
+    if not context.final_continuation and (reply := opening_greeting(state) or order_acknowledgement(state)):
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=reply, additional_kwargs={"turn_id": state["turn_id"]})]}
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
+    if context.opening_call:
+        from ecommerce_callcenter_agent.agent.persona import customer_honorific
+
+        who = customer_honorific(state) or "mình"
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=f"Dạ, em là trợ lý ảo của shop. {who.capitalize()} cần em giúp gì ạ?",
+            additional_kwargs={"turn_id": state["turn_id"]})]}
     # Reads the stage says this turn needs, made by the host before the model is asked.
     # A tool error is not answered here with a fixed sentence: the agent node calls the
     # model with tool_choice=none and the model explains it in the shop's voice.

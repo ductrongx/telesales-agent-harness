@@ -49,6 +49,16 @@ def state(*writes, brief=None):
     return {"messages": messages, "call_brief": brief or {}, "orchestration": {}, "identity": {"status": "resolved"}}
 
 
+class PriceChangeClaimTests(unittest.TestCase):
+    def test_a_price_update_is_not_a_customer_order_update(self):
+        from ecommerce_callcenter_agent.agent.action_claims import ground_actions
+
+        text = "Giá máy đã được cập nhật theo khuyến mãi mới."
+        self.assertEqual(ground_actions(text, {}), (text, []))
+        _, missing = ground_actions("Địa chỉ trên đơn đã được cập nhật.", {})
+        self.assertEqual(missing, ["changed"])
+
+
 class ActionClaimTests(unittest.TestCase):
     def test_a_claim_without_proof_is_replaced_in_place(self):
         for kind, wordings in CLAIMS.items():

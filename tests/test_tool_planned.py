@@ -39,6 +39,12 @@ class ToolPlannedTests(unittest.IsolatedAsyncioTestCase):
         events = await self.events("Dạ chào chị ạ.")
         self.assertFalse([e for e in events if e["type"] == "tool_planned"])
 
+    async def test_a_rejected_order_does_not_announce_an_execution(self):
+        events = await self.events(
+            call("order_create", {"sku": "SKU-AP-X", "qty": 1, "price_vnd": 4890000}),
+            "Dạ, chị đang xem giá thôi ạ.")
+        self.assertNotIn("order.create", [e["name"] for e in events if e["type"] == "tool_planned"])
+
     async def test_the_reply_is_the_same_whether_or_not_anyone_listens(self):
         steps = (call("inventory_check", {"sku": "SKU-AP-X", "on": "2099-01-01"}), "Dạ còn hàng ạ.")
         streamed = await self.events(*steps)

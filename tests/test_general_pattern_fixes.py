@@ -231,26 +231,30 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertGreaterEqual(r3["acts_now"], intent_mod.YES)
 
     def test_turn1_returning_continuity_reminder_and_multi_quote_ledger(self):
-        # Turn 1 returning call with concern -> continuity hint appended.
+        # Only a relevant prior quote is given to the model as a continuation.
         state_t1 = {
             "identity": {"status": "resolved"},
             "call_brief": {
                 "is_returning": True,
+                "products_advised": [{"sku": "SKU-AP-Y", "price_quoted_vnd": 5_200_000}],
                 "continuity_anchor": {"product": "SKU-AP-Y", "concern": ["can hoi chong", "dat_qua"]},
             },
-            "messages": [HumanMessage(content="Em ơi hôm trước chị hỏi máy lọc đó")],
+            "turn_id": "t1",
+            "messages": [HumanMessage(content="Hôm trước chị hỏi AirPure Y, giá bây giờ sao em?",
+                                      additional_kwargs={"turn_id": "t1"})],
             "orchestration": {},
         }
-        rem_t1 = _style_reminder(state_t1)
-        self.assertIn("NỐI TIẾP LẦN TRƯỚC", rem_t1)
-        self.assertIn("hỏi ý chồng", rem_t1)
-        self.assertIn("băn khoăn giá cao", rem_t1)
-        self.assertIn("tên sản phẩm đã trao đổi", rem_t1)
+        reminder = _style_reminder(state_t1)
+        self.assertIn("NỐI TIẾP LẦN TRƯỚC", reminder)
+        self.assertNotIn("hỏi ý chồng", reminder)
+        self.assertNotIn("băn khoăn giá cao", reminder)
 
-        product_only = {**state_t1, "call_brief": {
-            "is_returning": True, "continuity_anchor": {"product": "SKU-AP-Y"}}}
-        self.assertIn("NỐI TIẾP LẦN TRƯỚC", _style_reminder(product_only))
-        unresolved = {**product_only, "identity": {"status": "unresolved"}}
+        for text in ("Chào em.", "Chị hỏi riêng nồi Xiaomi 4.5L, nồi cũ chị hỏi hôm qua để sau."):
+            with self.subTest(text=text):
+                state = {**state_t1, "messages": [
+                    HumanMessage(content=text, additional_kwargs={"turn_id": "t1"})]}
+                self.assertEqual(_style_reminder(state), STYLE_REMINDER)
+        unresolved = {**state_t1, "identity": {"status": "unresolved"}}
         self.assertEqual(_style_reminder(unresolved), STYLE_REMINDER)
 
         # Turn 2 (after an assistant reply) -> no longer fires Turn-1 continuity hint.
@@ -725,8 +729,8 @@ class GeneralPatternFixTests(unittest.TestCase):
 
     def test_stated_delivery_address_strips_question_and_payment_tails_and_preserves_city(self):
         cases = [
-            (["Máy này giao về Lê Chân, Hải Phòng có mất phí không em?"], "Lê Chân, Hải Phòng"),
-            (["Cho chị hỏi giao tới Bình Thạnh có tính phí không em?"], "Bình Thạnh"),
+            (["Máy này giao về Lê Chân, Hải Phòng có mất phí không em?"], None),
+            (["Cho chị hỏi giao tới Bình Thạnh có tính phí không em?"], None),
             (["Cô gọi tiếp đơn hôm trước, giao về mười hai Ngô Quyền, trả khi nhận hàng."], "12 Ngô Quyền"),
             (
                 ["Chị ghi lại giao về Cần Thơ khoảng 2–3 ngày làm việc. Phí giao tới 44 Nguyễn Văn Cừ, Ninh Kiều là bao nhiêu vậy?"],
@@ -1103,7 +1107,7 @@ class GeneralPatternFixTests(unittest.TestCase):
 
         st = {
             "turn_id": "t5", "call_date": "2026-10-16",
-            "messages": [HumanMessage(
+            "messages": [AIMessage(content="Chị tiện giờ nào để em gọi lại ạ?"), HumanMessage(
                 content="Chiều nay khoảng 3 tới 5 giờ chị tiện nghe máy nha em.",
                 additional_kwargs={"turn_id": "t5"},
             )],

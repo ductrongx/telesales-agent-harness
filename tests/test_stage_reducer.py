@@ -286,16 +286,18 @@ class SignalsFromStateTests(unittest.TestCase):
         self.assertTrue(signals_from_state(state).has_min_slots)
 
     def test_a_returning_brief_with_a_family_blocker_resumes_in_s4(self):
-        state = conversation(("c", "alo em ơi"))
+        state = conversation(("c", "Alo em, chị hỏi tiếp cái máy hôm trước."))
         state["call_brief"] = {"is_returning": True, "open_blockers": ["product:SKU-AP-X: hỏi chồng"]}
         found = signals_from_state(state)
         self.assertTrue(found.returning_with_journey)
         self.assertEqual(found.resume_hint, "S4")
 
     def test_a_returning_brief_with_only_a_product_resumes_in_s3(self):
-        state = conversation(("c", "alo em ơi"))
+        state = conversation(("c", "Alo em, chị hỏi tiếp cái máy hôm trước."))
         state["call_brief"] = {"is_returning": True, "current_interest": ["SKU-AP-X"]}
         self.assertEqual(signals_from_state(state).resume_hint, "S3")
+        state["messages"][0].content = "Alo em ơi"
+        self.assertIsNone(signals_from_state(state).resume_hint)
 
     def test_a_broken_state_never_raises(self):
         for broken in ({}, {"messages": None}, {"turn_id": "t1", "messages": [object()]},

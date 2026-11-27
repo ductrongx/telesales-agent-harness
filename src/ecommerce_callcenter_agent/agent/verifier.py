@@ -333,7 +333,8 @@ _MODIFIER_CLAUSE = re.compile(
 _POSSESSIVE_MODIFIER = re.compile(r"(?:^|[\s,(])cua\b([^,.;:!?\n]{0,45})$")
 #: Clause-level verbs/conjunctions that end a modifier phrase and introduce a new subject.
 #: Bare "va" is intentionally NOT a break so "dùng chung cho cả bản 4 Lite và 4 Pro" stays a modifier.
-_MODIFIER_BREAK = re.compile(r"\b(?:gia|con|chi con|la|thi|nhung|co gia|dang|hien)\b")
+_MODIFIER_BREAK = re.compile(
+    r"\b(?:gia|con|chi con|la|thi|nhung|co gia|dang|hien|ben em co|shop co)\b")
 #: An accessory noun right before an amount ("kèm màng lọc 590.000đ"): never overwrite with a host machine's price.
 _ACCESSORY_BEFORE = re.compile(
     r"\b(?:mang loc|loi loc|bo loc|bo loi|tui tru|phu kien)(?:\s+thay\s+the)?(?:\s+du\s+phong)?[^,.;:!?\d]{0,20}$"
@@ -366,8 +367,12 @@ def _product_marks(
         | {(m.start(), p) for p, phs in (phrases or {}).items()
            for ph in phs for m in re.finditer(r"(?<!\w)" + re.escape(ph) + r"(?!\w)", flat)}
     )
+    money_spans = [(match.start(), match.end()) for match in _FLAT_MONEY.finditer(flat)]
     kept: list[tuple[int, str]] = []
     for pos, parent in raw:
+        # A digit in a money amount is never the model number of a product.
+        if any(start <= pos < end for start, end in money_spans):
+            continue
         prefix = flat[:pos]
         mod = _MODIFIER_CLAUSE.search(prefix)
         if mod and not _MODIFIER_BREAK.search(mod.group(1)):
@@ -445,7 +450,7 @@ _NOT_A_PRICE_BEFORE = re.compile(
     r"(?:giảm|bớt|tiết kiệm|chênh|phí|ship|vận chuyển|cọc|tổng|thêm|phụ thu|hoàn|trả lại)"
     r"[^.?!\d]{0,15}$", re.IGNORECASE)
 #: The sentence is about an earlier price, which is not today's.
-_EARLIER_PRICE = re.compile(r"hôm trước|lần trước|trước đây|trước kia|giá cũ|đã báo|từng báo",
+_EARLIER_PRICE = re.compile(r"hôm trước|hôm qua|bữa trước|bữa qua|lần trước|trước đây|trước kia|giá cũ|đã báo|từng báo|được báo",
                             re.IGNORECASE)
 _PRICE_CUE_BEFORE = re.compile(r"(?:giá|còn|chỉ còn|chỉ|là|có giá)[^.?!\d]{0,12}$", re.IGNORECASE)
 
@@ -500,8 +505,7 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     out = []
     for sentence in sentences(text):
         new = sentence
-        if not (_BUDGET.search(sentence) or _EARLIER_PRICE.search(sentence)
-                or _RESPECTIVELY.search(normalise(sentence))):
+        if not (_BUDGET.search(sentence) or _RESPECTIVELY.search(normalise(sentence))):
             if len(prices) == 1:
                 sole = next(iter(prices))
                 marks: list[tuple[int, str]] = []
@@ -512,6 +516,13 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
             for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
                 amount = int(re.sub(r"[.,]", "", match[1]))
                 before = sentence[:match.start()]
+                # Time cues apply to the amount they introduce, including in a comparison.
+                local = re.split(r"[,;:]|(?<=\d)đ\s+", before)[-1]
+                history = list(_EARLIER_PRICE.finditer(local))
+                present = list(_NOW.finditer(local))
+                current_price = bool(present and (not history or present[-1].start() > history[-1].start()))
+                if _EARLIER_PRICE.search(sentence) and not current_price:
+                    continue
                 if sole is not None:
                     owner = sole
                 else:
@@ -531,12 +542,13 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
                 price = next(iter(target))
                 own = prices[owner]
                 others = set().union(*(v for p, v in prices.items() if p != owner))
-                if amount < 10 * MIN_MONEY or amount in own \
+                if amount < 10 * MIN_MONEY or amount == price \
                         or _NOT_A_PRICE_BEFORE.search(before) \
                         or not _asserted(sentence, match.start(), match.end()):
                     continue
-                wrong = amount in others or (
-                    amount not in money_sources and _PRICE_CUE_BEFORE.search(before))
+                wrong = (current_price and _PRICE_CUE_BEFORE.search(local)) or (
+                    amount not in own and (amount in others or (
+                        amount not in money_sources and _PRICE_CUE_BEFORE.search(before))))
                 if wrong:
                     new = new[:match.start()] + _format_vnd(price) + new[match.end():]
                     fixes.append((amount, price))
@@ -558,6 +570,61 @@ _NOT_WARRANTY_NUMBER_BEFORE = re.compile(
 _NOT_PRODUCT_WARRANTY = re.compile(
     r"motor|mô tơ|động cơ|máy nén|màng lọc|lõi lọc|pin|đổi mới|1 đổi 1|một đổi một|đổi trả|hoàn tiền",
     re.IGNORECASE)
+
+
+_BASKET_TOTAL = re.compile(
+    r"\b(?:tong(?: cong| tien| thanh toan)?|(?P<qty>\d+|hai|ba|bon|nam|sau|bay|tam|chin|muoi) "
+    r"(?:cai|chiec|cay|doi|bo|may|hop|mon)(?: [^\W_]+){0,8} (?:la|het|tong))"
+    r"(?: la| het)?\s*$")
+
+
+def bind_basket_total(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
+    """Bind an asserted multi-unit total to the quote for this turn's exact quantity."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import _QTY_WORDS, stated_multi_qty, tool_events
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    customer = current_customer_message(state)
+    qty = stated_multi_qty(customer, estimate=True)
+    if qty is None:
+        return text, []
+    resolver = default_resolver()
+    named = {resolver.parent_of(sku) or sku for _, sku in product_mentions(customer)}
+    quotes = {}
+    for event in tool_events(state):
+        if not event["ok"] or event["name"] != "pricing_quote_order" or event["turn_id"] != state.get("turn_id"):
+            continue
+        units = event["data"].get("units") or []
+        total = event["data"].get("total_vnd")
+        if type(total) is not int or len(units) != qty:
+            continue
+        skus = {unit.get("sku") for unit in units}
+        if len(skus) != 1 or (named and {resolver.parent_of(sku) or sku for sku in skus} != named):
+            continue
+        quotes[next(iter(skus))] = total
+    if len(quotes) != 1:
+        return text, []
+    sku, total = next(iter(quotes.items()))
+    fixes = []
+    out = []
+    for sentence in sentences(text):
+        new = sentence
+        owners = {resolver.parent_of(value) for _, value in product_mentions(sentence)}
+        if not owners or owners == {resolver.parent_of(sku)}:
+            for match in reversed(list(_MONEY_TOKEN.finditer(sentence))):
+                amount = int(re.sub(r"[.,]", "", match[1]))
+                cue = _BASKET_TOTAL.search(normalise(sentence[:match.start()]))
+                if not cue or amount == total or "?" in sentence \
+                        or not _asserted(sentence, match.start(), match.end()):
+                    continue
+                stated = cue["qty"]
+                if stated and (int(stated) if stated.isdigit() else _QTY_WORDS.get(stated)) != qty:
+                    continue
+                new = new[:match.start()] + _format_vnd(total) + new[match.end():]
+                fixes.append((amount, total))
+        out.append(new)
+    return (" ".join(out), fixes) if fixes else (text, [])
 
 
 def _catalog_warranty(state: dict, sentence: str) -> int | None:
@@ -625,6 +692,36 @@ def _source_texts(state: dict) -> list[str]:
     texts += [str(item.get("content") or "") for item in
               ((state.get("retrieval_context") or {}).get("policy") or {}).get("items") or []]
     return texts
+
+
+_CONTINUOUS_RUNTIME = re.compile(
+    r"\b(?:(?:chay|hoat dong|van hanh|su dung) lien tuc|thoi gian chay toi da)\b")
+_RUNTIME_NUMBER = re.compile(r"\b(?:\d+(?:[.,]\d+)?|mot|hai|ba|bon|nam|sau)\s*(?:gio|phut)\b")
+
+
+def continuous_runtime_unknown(state: dict, text: str) -> bool:
+    """Battery life alone is not the specified maximum uninterrupted runtime."""
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    if not _CONTINUOUS_RUNTIME.search(normalise(text)):
+        return False
+    resolver = default_resolver()
+    named = {sku for _, sku in product_mentions(text)}
+    focus = next(iter(named)) if len(named) == 1 else None
+    if not named:
+        focus = (checkout_view(state).get("focus") or {}).get("parent_sku")
+    if not focus:
+        return True
+    attrs = (resolver.product(focus) or {}).get("attributes") or {}
+    if any(type(attrs.get(name)) is int for name in ("continuous_runtime_minutes", "continuous_runtime_hours")):
+        return False
+    return not any(
+        _CONTINUOUS_RUNTIME.search(normalise(clause)) and _RUNTIME_NUMBER.search(normalise(clause))
+        and {sku for _, sku in product_mentions(clause)} == {focus}
+        for source in _source_texts(state) for clause in re.split(r"\n|;|(?<=\.)\s+", source)
+    )
 
 
 def bind_part_warranty(text: str, state: dict) -> tuple[str, list[str]]:
@@ -705,7 +802,7 @@ def bind_earlier_quote(text: str, state: dict) -> tuple[str, list[tuple[int, int
     return (" ".join(out), fixes) if fixes else (text, [])
 
 
-_NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới", re.IGNORECASE)
+_NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới|đang là", re.IGNORECASE)
 
 
 def bound_reply(text: str, state: dict) -> str:
@@ -720,12 +817,27 @@ def bound_reply(text: str, state: dict) -> str:
     bound, fixes = bind_prices(text, state)
     for old, new in fixes:
         timeline.record("price_bound", began=began, old=old, new=new)
+    bound, total_fixes = bind_basket_total(bound, state)
+    for old, new in total_fixes:
+        timeline.record("basket_total_bound", began=began, old=old, new=new)
     # A number has to be the value of the attribute the sentence states, not just any number on
     # record: the product's own warranty, the price the record says was quoted before.
     bound, warranty_fixes = bind_warranty(bound, state)
     for old, new in warranty_fixes:
         timeline.record("warranty_bound", began=began, old=old, new=new)
     bound, parts = bind_part_warranty(bound, state)
+    runtime_checked = []
+    runtime_missing = False
+    for sentence in sentences(bound):
+        if _RUNTIME_NUMBER.search(normalise(sentence)) and continuous_runtime_unknown(state, sentence):
+            if not runtime_missing:
+                runtime_checked.append("Dạ, hiện em chưa có thông tin về thời gian chạy liên tục tối đa ạ.")
+            runtime_missing = True
+        else:
+            runtime_checked.append(sentence)
+    if runtime_missing:
+        bound = " ".join(runtime_checked)
+        timeline.record("continuous_runtime_unsourced", began=began)
     for part in parts:
         timeline.record("part_warranty_unsourced", began=began, part=part)
     bound, quote_fixes = bind_earlier_quote(bound, state)
@@ -743,6 +855,22 @@ def bound_reply(text: str, state: dict) -> str:
     if dropped:
         timeline.record("repeated_offer_dropped", began=began, sentences=dropped)
     # What the reply says the shop already did must be something the call shows it did.
+    from ecommerce_callcenter_agent.agent.promotions import verified_gift_status
+
+    if gift_status := verified_gift_status(state):
+        out = []
+        replaced_gift = False
+        for sentence in sentences(bound):
+            folded = normalise(sentence)
+            if "?" not in sentence and re.search(r"\b(?:qua|tang kem)\b", folded) \
+                    and re.search(r"\b(?:ap dung|het han|ket thuc|con hieu luc|giu qua)\b", folded):
+                if not replaced_gift:
+                    out.append(gift_status)
+                replaced_gift = True
+            else:
+                out.append(sentence)
+        if replaced_gift:
+            bound = " ".join(out)
     bound, unsupported = ground_actions(bound, state)
     for kind in unsupported:
         timeline.record("action_claim_replaced", began=began, claim=kind)

@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
 from ecommerce_callcenter_agent.agent.persona import apply_persona, customer_honorific, scrub_internal
-from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
+from ecommerce_callcenter_agent.agent.turn_kind import classify_turn, voice_social_reply
 from ecommerce_callcenter_agent.agent.verifier import extract_claims, unsupported_claims
 
 POLICY = {"items": [{"content": "Bảo hành **24 tháng** cho máy lọc nước. Đổi trả trong **7 ngày**; "
@@ -61,6 +61,38 @@ class ClassifierTests(unittest.TestCase):
     def test_first_turn_of_a_returning_caller(self):
         state = conversation(("c", "Em ơi tuần trước cô có hỏi cái nồi chiên."))
         self.assertEqual(classify_turn(state)["kind"], "opening_returning")
+
+    def test_known_customer_can_start_a_new_topic_without_resuming(self):
+        from ecommerce_callcenter_agent.agent.request import conversation_brief
+        from ecommerce_callcenter_agent.agent.turn_kind import opening_greeting
+
+        for text in ("Chào em", "Alo em ơi, anh đây.", "Em ơi anh đây"):
+            with self.subTest(text=text):
+                state = conversation(("c", text), honorific="anh")
+                state["call_brief"] = {"is_returning": True, "orders": [{"order_id": "OD1099"}],
+                                       "pending_task": "đổi size"}
+                self.assertIsNotNone(opening_greeting(state))
+                self.assertNotEqual(classify_turn(state)["kind"], "opening_returning")
+                self.assertNotIn("orders", conversation_brief(state))
+                self.assertNotIn("pending_task", conversation_brief(state))
+
+        state = conversation(("c", "Alo em, đơn hôm qua giao shipper chưa?"), honorific="anh")
+        state["call_brief"] = {"is_returning": True, "orders": [{"order_id": "OD1099"}]}
+        self.assertIsNone(opening_greeting(state))
+        self.assertEqual(conversation_brief(state)["orders"], [{"order_id": "OD1099"}])
+
+    def test_receipt_uses_only_an_order_committed_in_this_turn(self):
+        from ecommerce_callcenter_agent.agent.nodes.respond import order_receipt_missing
+
+        state = conversation(("c", "Chị đồng ý lên đơn nha"))
+        state["messages"] += [
+            AIMessage(content="", additional_kwargs={"turn_id": state["turn_id"]}, tool_calls=[
+                {"id": "create", "name": "order_create", "args": {}}]),
+            ToolMessage(tool_call_id="create", content=json.dumps({"ok": True, "data": {"order_id": "OD1099"}})),
+        ]
+        self.assertIn("OD1099", order_receipt_missing("Chị để ý shipper gọi nhé.", state))
+        self.assertEqual(order_receipt_missing("Đơn OD1099 đã lên rồi.", state), "")
+        self.assertEqual(order_receipt_missing("", {**state, "turn_id": "next"}), "")
 
 
 class ReturningWithoutHistoryTests(unittest.TestCase):
@@ -185,6 +217,26 @@ class PersonaTests(unittest.TestCase):
     def test_self_reference_decides_before_identity_resolves(self):
         state = conversation(("c", "Cô muốn hỏi cái quạt"), ("a", "Dạ"), ("c", "cho cô xem mẫu khác"))
         self.assertEqual(customer_honorific(state), "cô")
+
+    def test_speaker_title_overrides_crm_for_address_only(self):
+        state = conversation(("c", "Dạ, chị hỏi giá mẫu này."), honorific="anh")
+        self.assertEqual(customer_honorific(state), "chị")
+        third_person = conversation(("c", "Em muốn mua một máy cho chị."), honorific="anh")
+        self.assertEqual(customer_honorific(third_person), "anh")
+
+    def test_voice_signoffs_shortcut_only_clear_non_transactional_turns(self):
+        for text in ("Cảm ơn em, chị không cần gì thêm. Chào em.",
+                     "Chị chỉ tham khảo, để chị hỏi gia đình rồi chị tự gọi lại nha.",
+                     "Để chị hỏi gia đình rồi gọi lại nha."):
+            with self.subTest(text=text):
+                state = conversation(("a", "Em hỗ trợ gì cho chị?"), ("c", text), honorific="chị")
+                self.assertTrue(voice_social_reply(state))
+        for text in ("Cảm ơn em, chị chốt máy này.",
+                     "Cảm ơn em, cho chị hỏi giá máy?",
+                     "Em gọi lại cho chị lúc ba giờ nhé."):
+            with self.subTest(text=text):
+                state = conversation(("a", "Em hỗ trợ gì cho chị?"), ("c", text), honorific="chị")
+                self.assertIsNone(voice_social_reply(state))
 
     def test_internal_limits_become_a_request_for_the_phone(self):
         state = conversation(("c", "Đặt cho cô nhé"))

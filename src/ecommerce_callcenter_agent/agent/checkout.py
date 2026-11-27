@@ -94,6 +94,15 @@ def _latest_entity(state: dict, name: str) -> Any:
     return value
 
 
+def current_variant_attribute(state: dict, name: str) -> Any:
+    """Prefer an unambiguous size or colour from this turn over earlier selections."""
+    turn = state.get("turn_id")
+    values = {entity["value"] for entity in (state.get("perception") or {}).get("entities", [])
+              if entity.get("name") == name and isinstance(entity.get("value"), (str, int))
+              and entity.get("source_turn_id") == turn and entity.get("polarity") != "retract"}
+    return next(iter(values)) if len(values) == 1 else None
+
+
 def _slot_value(state: dict, name: str, parent: str, resolver: ProductResolver) -> Any:
     found = None
     for ref, slot in (state.get("working_slots") or {}).items():
@@ -234,6 +243,18 @@ def _turn_message_index(state: dict, target_turn_id: object) -> int:
     return -1
 
 
+def gift_purchase_product(state: dict, named: set[str]) -> str | None:
+    from ecommerce_callcenter_agent.agent.promotions import gift_quote_focus
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    brief = state.get("call_brief") or {}
+    remembered = [str(q.get("sku")) for q in brief.get("products_advised") or [] if isinstance(q, dict)]
+    remembered.extend(str(sku) for sku in brief.get("current_interest") or [])
+    remembered.extend(str(event["data"].get("sku")) for event in tool_events(state)
+                      if event["ok"] and event["name"] == "pricing_get_quote")
+    return gift_quote_focus(current_customer_message(state), named, remembered)
+
+
 def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -> str | None:
     """The product under discussion, most recent evidence first.
 
@@ -246,8 +267,12 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     retracted = retracted_skus(state, resolver)
-    named = [(pos, sku) for pos, sku in product_mentions(current_customer_message(state))
+    text = current_customer_message(state)
+    named = [(pos, sku) for pos, sku in product_mentions(text)
              if resolver.parent_of(sku) not in retracted]
+    gift_focus = gift_purchase_product(state, {sku for _, sku in named})
+    if gift_focus and gift_focus not in retracted:
+        return gift_focus
     if named and len({resolver.parent_of(sku) for _, sku in named}) == 1:
         return named[-1][1]
     turn_id = state.get("turn_id")
@@ -311,6 +336,10 @@ def _focus_product(state: dict, events: list[dict], resolver: ProductResolver) -
     slot = (state.get("working_slots") or {}).get(PRODUCT_SLOT) or {}
     if resolver.parent_of(slot.get("value")) and resolver.parent_of(slot.get("value")) not in retracted:
         return str(slot["value"])
+    if re.search(r"\b(?:mang loc|loi loc|bo loi|phu kien)\b",
+                 _norm(current_customer_message(state))):
+        # The prior machine can identify compatibility, but its price is not the part's.
+        return None
     brief = state.get("call_brief") or {}
     advised = (brief.get("profile_facts") or {}).get("product_advised")
     advised = advised.get("value") if isinstance(advised, dict) else advised
@@ -438,7 +467,7 @@ _QTY_WORDS = {
     "mười": 10, "muoi": 10,
 }
 _STATED_MULTI_QTY = re.compile(
-    r"\b(?:chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca)"
+    r"\b(?P<verb>chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca|tạm tính|tam tinh|tính thử|tinh thu|tính trước|tinh truoc|cần|can)"
     r"(?:\s+(?:cho|giúp|giup|lại|lai|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi)){0,3}\s+"
     r"([2-9]|[1-9]\d|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\s*"
     r"(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|sản phẩm|san pham)\b",
@@ -446,12 +475,12 @@ _STATED_MULTI_QTY = re.compile(
 )
 
 
-def stated_multi_qty(text: str) -> int | None:
-    """Explicit quantity >= 2 commanded in a customer utterance (e.g. 'chốt cho anh 2 bộ')."""
+def stated_multi_qty(text: str, *, estimate: bool = False) -> int | None:
+    """Read a requested quantity, including tentative quantities for read-only quotes."""
     match = _STATED_MULTI_QTY.search(text or "")
-    if not match:
+    if not match or (not estimate and _norm(match["verb"]) in {"tam tinh", "tinh thu", "tinh truoc", "can"}):
         return None
-    raw = match.group(1).lower()
+    raw = match.group(2).lower()
     val = int(raw) if raw.isdigit() else _QTY_WORDS.get(raw)
     return val if isinstance(val, int) and val >= 2 else None
 
@@ -664,7 +693,7 @@ _BARE_STREET = re.compile(
 )
 
 
-def _address_candidates(state: dict, *, allow_bare: bool = False):
+def _address_candidates(state: dict, *, allow_bare: bool = False, for_quote: bool = False):
     """Every address the customer said in this call, latest first."""
     from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
 
@@ -677,8 +706,9 @@ def _address_candidates(state: dict, *, allow_bare: bool = False):
             cues.append(bare)
         for cue in reversed(cues):
             # A sentence/clause ends at punctuation followed by space/EOL (including ";"); "TP.HCM" stays intact.
-            address = re.split(r"[.?!;](?=\s|$)|\n", text[cue.end():cue.end() + 140])[0] \
-                .strip(" ,;:")
+            segments = re.split(r"([.?!;](?=\s|$)|\n)", text[cue.end():cue.end() + 140], maxsplit=1)
+            address = segments[0].strip(" ,;:")
+            shipping_question = len(segments) > 1 and segments[1] == "?"
             # Stop before a dash-separated payment/trailing clause ("44 Lê Lợi, Đà Nẵng - anh trả COD"),
             # while keeping hyphenated place names ("Bà Rịa - Vũng Tàu").
             address = re.split(
@@ -707,6 +737,9 @@ def _address_candidates(state: dict, *, allow_bare: bool = False):
                 r"tổng|tong|cho|có|co|không|khong|được|duoc|sđt|sdt|"
                 r"trả|tra|thanh\s+toán|thanh\s+toan|nhận\s+hàng|nhan\s+hang|cod|chuyển\s+khoản|chuyen\s+khoan|"
                 r"mất|mat|là\s+bao\s+nhiêu|la\s+bao\s+nhieu)\b)", address)[0]
+            tail = _ADDRESS_QUERY_OR_PAYMENT_TAIL.search(address)
+            if tail and not for_quote and shipping_question and not re.search(r"\d", address[:tail.start()]):
+                continue
             address = _ADDRESS_QUERY_OR_PAYMENT_TAIL.sub("", address)
             address = _PHONE_TAIL.sub("", address)
             address = _ADDRESS_TAIL.sub("", address).strip(" ,;:")
@@ -858,7 +891,11 @@ def delivery_area_text(state: dict) -> str | None:
 
 def quote_address(state: dict) -> str | None:
     """Best known address or delivery area for ``pricing_get_quote`` (regional promos/shipping)."""
-    return _delivery_address(state) or delivery_area_text(state)
+    area = next(_address_candidates(state, for_quote=True), None)
+    address = _delivery_address(state)
+    if area and address and address.casefold().startswith(area.casefold()):
+        return address
+    return area or address or delivery_area_text(state)
 
 
 _WITHDRAWN_FACT_STATUSES = frozenset({"deleted", "rejected", "superseded", "revoked", "disputed"})
@@ -932,12 +969,10 @@ def checkout_view(state: dict, resolver: ProductResolver | None = None, *,
     if focus is None:
         return view
     parent = resolver.parent_of(focus)
-    size = (_slot_value(state, "size", parent, resolver)
-            or _latest_entity(state, "size")
-            or _remembered_variant_attr(state, "size", parent, resolver))
-    color = (_slot_value(state, "color", parent, resolver)
-             or _latest_entity(state, "color")
-             or _remembered_variant_attr(state, "color", parent, resolver))
+    size = (current_variant_attribute(state, "size") or _slot_value(state, "size", parent, resolver)
+            or _latest_entity(state, "size") or _remembered_variant_attr(state, "size", parent, resolver))
+    color = (current_variant_attribute(state, "color") or _slot_value(state, "color", parent, resolver)
+             or _latest_entity(state, "color") or _remembered_variant_attr(state, "color", parent, resolver))
     chosen = resolver.variant(focus)
     if chosen is not None and (
             (size is not None and str(size).upper() != str(chosen.get("size")).upper())
@@ -1049,6 +1084,22 @@ def assemble_order_create(state: dict, args: dict) -> dict:
     Multi-line orders are returned unchanged.
     """
     lines = args.get("lines")
+    single_sku, single_qty = args.get("sku"), args.get("qty")
+    if not lines and single_sku and type(single_qty) is int and single_qty > 1:
+        # The backend requires exact quoted lines, including separate discounted units.
+        for event in reversed(tool_events(state)):
+            if not event["ok"] or event["name"] != "pricing_quote_order":
+                continue
+            units = event["data"].get("units") or []
+            if len(units) == single_qty and all(
+                u.get("sku") == single_sku and type(u.get("final_price_vnd")) is int for u in units
+            ):
+                quoted = Counter(u["final_price_vnd"] for u in units)
+                lines = [{"sku": single_sku, "qty": qty, "price_vnd": price}
+                         for price, qty in quoted.items()]
+                args = {k: v for k, v in args.items() if k not in {"sku", "qty", "price_vnd"}}
+                args["lines"] = lines
+                break
     grouped_qty = (lines[0].get("qty", 1) if isinstance(lines, list) and len(lines) == 1
                    and isinstance(lines[0], dict) else 1)
     multi_unit = isinstance(lines, list) and (
@@ -1463,6 +1514,23 @@ def _repeats_committed_lines(state: dict, args: dict) -> bool:
     return not (extra and repeated <= named)
 
 
+def _duplicates_exchange(state: dict, args: dict) -> bool:
+    """A repeat of an exchange cannot create a new sale for its replacement item."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    words = _norm(current_customer_message(state))
+    if re.search(r"\b(?:(?:mua|lay|dat) (?:them|rieng)|don (?:moi|khac|rieng))\b", words):
+        return False
+    products = order_quantities(args)
+    resolver = default_resolver()
+    return any(
+        event["ok"] and event["name"] == "order_update"
+        and event["args"].get("action") in {"exchange_product", "exchange_size"}
+        and any(resolver.same_product(event["args"].get("new_variant_sku"), item) for item in products)
+        for event in tool_events(state)
+    )
+
+
 def order_refusal(state: dict, args: dict) -> str | None:
     """Why the host refuses this order, or None. Structural checks only.
 
@@ -1477,8 +1545,14 @@ def order_refusal(state: dict, args: dict) -> str | None:
         return refusal
     if _repeats_committed_lines(state, args):
         return "order_includes_committed_items"
-    from ecommerce_callcenter_agent.agent.basket import basket_refusal, resumed_basket
+    if _duplicates_exchange(state, args):
+        return "exchange_is_not_new_purchase"
+    from ecommerce_callcenter_agent.agent.basket import (
+        basket_refusal, historical_basket_unverified, resumed_basket,
+    )
 
+    if historical_basket_unverified(state):
+        return "historical_basket_needs_confirmation"
     if unmatched_returning_quote(state) and not resumed_basket(state):
         return "historical_product_needs_confirmation"
     resolver = default_resolver()
@@ -1542,6 +1616,8 @@ def checkout_projection(state: dict) -> dict:
     if view.get("quote"):
         projection["unit_price_vnd_today"] = view["quote"]["final_price_vnd"]
         projection["price_disclosed"] = view.get("price_disclosed") or []
+        if view.get("price_changed_since_previous_call") and "this_call" not in projection["price_disclosed"]:
+            projection["price_changed_before_disclosure"] = True
     total_vnd = _basket_total_vnd(state, view)
     if total_vnd is not None and total_vnd > COD_MAX_VND:
         projection["total_vnd_today"] = total_vnd

@@ -95,12 +95,43 @@ def disclosed_basket(state: dict, *, before: int | None = None) -> dict | None:
     return None
 
 
-_REFERENCE = re.compile(r"\b(?:hom truoc|lan truoc|lan cuoi|hom qua|nhu cu|nhu da (?:bao|chot)|gio cu)\b")
+_REFERENCE = re.compile(
+    r"\b(?:(?:hom|bua) (?:truoc|qua)|lan (?:truoc|cuoi)|nhu cu|nhu da (?:bao|chot)|gio cu)\b")
 _RESUME = re.compile(r"\b(?:chot|len don|dat|mua|lay|tinh tong|gio|cac mon|"
                      r"(?:\d+|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:cai|chiec|mon|bo|hop|doi))\b")
 _CHANGE = re.compile(
     r"\b(?:bo bot|bo mon|doi sang|doi thanh|thay bang|mua them|lay them|dat them|"
-    r"chi (?:lay|mua)|don moi|tang so luong|giam so luong|doi so luong)\b")
+    r"don moi|tang so luong|giam so luong|doi so luong)\b")
+_ONLY = re.compile(r"\bchỉ (?:lấy|mua)\b", re.I)
+
+
+_SAME_BASKET = re.compile(
+    r"\b(?:nhu cu|(?:nhu|gio) (?:lan|hom|bua) (?:truoc|cuoi|qua)|nhu da (?:bao|chot)|gio cu)\b")
+_GROUP_BASKET = re.compile(
+    r"\b(?:gio (?:hang|cu|lan|hom|bua)|cac mon|ca (?:hai|ba)|"
+    r"(?:[2-9]|[1-9]\d|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:cai|chiec|cay|mon|bo|doi|may|quat))\b")
+
+
+def historical_basket_unverified(state: dict) -> bool:
+    """A multi-item reference cannot be reconstructed from one remembered SKU."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    text = normalise(current_customer_message(state))
+    if re.search(r"\b(?:don moi|don khac|gio moi)\b", text):
+        return False
+    customer_turns = [(i, normalise(message.additional_kwargs.get("canonical") or message.content))
+                      for i, message in enumerate(state.get("messages") or [])
+                      if isinstance(message, HumanMessage) and isinstance(message.content, str)]
+    if not any(_SAME_BASKET.search(words) and _GROUP_BASKET.search(words)
+               for _, words in customer_turns) or resumed_basket(state):
+        return False
+    offer = disclosed_basket(state, before=customer_turns[-1][0])
+    return offer is None or priced_lines(offer).total() < 2
+
+
+def _changes_basket(text: str) -> bool:
+    # Folding “chị lấy” and “chỉ lấy” makes an ordinary purchase sound like a cart edit.
+    return bool(_CHANGE.search(normalise(text)) or _ONLY.search(text))
 
 
 def resumed_basket(state: dict) -> dict | None:
@@ -125,11 +156,39 @@ def resumed_basket(state: dict) -> dict | None:
         named = {sku for _, sku in product_mentions(text)}
         incompatible = any(not any(resolver.same_product(value, sku) for sku, _ in lines)
                            for value in named)
-        if _CHANGE.search(flat) or (_RESUME.search(flat) and incompatible):
+        if _changes_basket(text) or (_RESUME.search(flat) and incompatible):
             active = False
         elif _REFERENCE.search(flat) and _RESUME.search(flat) and not incompatible:
             active = True
     return previous if active else None
+
+
+def _selected_offered_variant(state: dict, sku: str, price: int, before: int,
+                              offer: dict, text: str) -> bool:
+    """Accept selection from variants already quoted together at the same price."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
+    from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
+    from ecommerce_callcenter_agent.perception.intent import YES, read
+
+    variant = default_resolver().variant(sku)
+    if not variant or read("", text)["acts_now"] < YES:
+        return False
+    color = normalise(str(variant.get("color") or ""))
+    flat = normalise(text)
+    reply = previous_agent_reply(state, before)
+    price_sentence = normalise(says_amount(reply, price) or "")
+    if not color or not all(re.search(rf"\b{re.escape(color)}\b", value)
+                            for value in (flat, price_sentence)):
+        return False
+    if checkout_view(state, focus=sku).get("target_sku") != sku:
+        return False
+    return any(
+        event["index"] < before and event["ok"] and event["name"] == "pricing_get_quote"
+        and event["turn_id"] == offer["turn_ref"] and event["data"].get("sku") == sku
+        and event["data"].get("final_price_vnd") == price
+        for event in tool_events(state)
+    )
 
 
 def basket_refusal(state: dict, args: dict) -> str | None:
@@ -142,7 +201,7 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     text = current_customer_message(state)
     previous = resumed_basket(state)
     local = disclosed_basket(state, before=index)
-    if _CHANGE.search(normalise(text)) and local is not None:
+    if _changes_basket(text) and local is not None:
         return "basket_confirmation_required"
     if previous is not None and (local is None or order_quantities(local) != order_quantities(previous)):
         local = previous
@@ -151,19 +210,55 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     submitted = priced_lines(args)
     expected = priced_lines(local)
     if order_quantities(args) != order_quantities(local):
-        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+        if previous is None and _selected_after_estimate(state, submitted, expected, index, local, text):
+            expected = submitted
+        elif submitted.total() == expected.total() == 1:
+            from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 
-        resolver = default_resolver()
-        if submitted.total() != 1 or expected.total() != 1:
+            resolver = default_resolver()
+            (sku, _), = submitted
+            (original, price), = expected
+            if not resolver.same_product(original, sku):
+                return "basket_items_changed"
+            if resolver.is_variant(original) and (
+                previous is local or not _selected_offered_variant(state, sku, price, index, local, text)
+            ):
+                return "basket_items_changed"
+            expected = Counter({(sku, price): 1})
+        else:
             return "basket_items_changed"
-        (sku, _), = submitted
-        (original, price), = expected
-        if resolver.is_variant(original) or not resolver.same_product(original, sku):
-            return "basket_items_changed"
-        expected = Counter({(sku, price): 1})
     if submitted != expected:
         return "basket_confirmation_required"
     payment = payment_in(text) or local.get("payment")
     if payment and (args.get("payment") or "COD") != payment:
         return "basket_confirmation_required"
     return None
+
+
+def _selected_after_estimate(state: dict, submitted: Counter, expected: Counter, before: int,
+                             offer: dict, text: str) -> bool:
+    """A tentative, undiscounted quantity estimate need not bind a later one-unit choice."""
+    from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty, tool_events
+    from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
+    from ecommerce_callcenter_agent.perception.intent import YES, read
+
+    if submitted.total() != 1 or expected.total() <= 1 or set(submitted) != set(expected):
+        return False
+    if read("", text)["acts_now"] < YES or not re.search(
+            r"\b(?:mot|1) (?:cai|cay|chiec|may|mon|bo|doi|hop)\b", normalise(text)):
+        return False
+    messages = state.get("messages") or []
+    estimates = (m.content for m in messages[:before] if isinstance(m, HumanMessage)
+                 and isinstance(m.content, str) and m.additional_kwargs.get("turn_id") == offer["turn_ref"])
+    if not any(stated_multi_qty(words, estimate=True) and not stated_multi_qty(words)
+               for words in estimates):
+        return False
+    (sku, price), = submitted
+    if not says_amount(previous_agent_reply(state, before), price):
+        return False
+    return any(
+        event["ok"] and event["name"] == "pricing_get_quote"
+        and event["turn_id"] == offer["turn_ref"] and event["index"] < before
+        and event["data"].get("sku") == sku and event["data"].get("final_price_vnd") == price
+        for event in tool_events(state)
+    )

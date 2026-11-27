@@ -78,6 +78,12 @@ def _chat_forms(text: str) -> str:
     """Typed shorthands as words: "t7" -> "thứ 7", "cn" -> "chủ nhật", "10g" -> "10h"."""
     text = re.sub(r"(?<!\w)t\s*([2-7])(?!\w)", r"thứ \1", text, flags=re.I)
     text = re.sub(r"(?<!\w)cn(?!\w)", "chủ nhật", text, flags=re.I)
+    # Fold period words only before a clock, where they are temporal. "toi" elsewhere can mean "tôi".
+    periods = {"sang": "sáng", "chieu": "chiều", "toi": "tối", "trua": "trưa"}
+    text = re.sub(r"\b(sang|chieu|toi|trua)\s+(?=(?:(?:nay|tam|khoang|luc)\s+){0,3}"
+                  r"\d{1,2}\s*(?:h\b|h\d{2}\b|g\b|:|gio\b))",
+                  lambda m: periods[m[1].lower()] + " ", text, flags=re.I)
+    text = re.sub(r"(\d{1,2})\s+gio\b", r"\1 giờ", text, flags=re.I)
     return re.sub(r"(?<!\w)(\d{1,2})\s*g(?!\w)", r"\1h", text, flags=re.I)
 
 

@@ -149,6 +149,11 @@ class WebRtcSink:
         return self.track.played_ms
 
     @property
+    def starved(self) -> bool:
+        """The outbound track has already emitted a frame without speech."""
+        return self.track._dry_at is not None
+
+    @property
     def last_gap_ms(self) -> int:
         """How long nothing was playing just before the chunk that was sent last."""
         return self.track.last_gap_ms
@@ -278,14 +283,12 @@ def _stock_lines(*, urgent_only: bool = False) -> list[str]:
     """The lines the bot says to a customer, as spoken text, for each title it can use (``address_title``: "anh" or
     "chị"; "anh chị" before the greeting names one is also "anh"). ``urgent_only``: just the fillers, which a turn
     can begin with; the rest are the "nói lại" and failure lines."""
-    from .filler import APOLOGY_FRAMES, BRIEF_ACK_FRAMES, FAILURE_FRAMES, FRAMES, LONG_WAIT_FRAMES, REPEAT_FRAMES
+    from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, REPEAT_FRAMES
     from .tts_text import to_spoken
 
     fillers = (
         [f for group in FRAMES.values() for f in group]
         + list(APOLOGY_FRAMES)
-        + list(LONG_WAIT_FRAMES)
-        + list(BRIEF_ACK_FRAMES)
         + [
             "Dạ em chào {who}, em là trợ lý ảo của shop.",
             "Dạ chào {who}, em là trợ lý ảo của shop.",

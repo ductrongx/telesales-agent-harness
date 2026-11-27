@@ -61,18 +61,18 @@ class PlayoutBuffer:
     sentence ended before the lead was reached (a short sentence plays at once).
     """
 
-    def __init__(self, lead_ms: int) -> None:
+    def __init__(self, lead_ms: float) -> None:
         self.lead_ms = lead_ms
         self._held: list[AudioChunk] = []
         self._held_ms = 0.0
         self.started = lead_ms <= 0
 
-    def feed(self, chunk: AudioChunk) -> list[AudioChunk]:
+    def feed(self, chunk: AudioChunk, *, lead_ms: float | None = None) -> list[AudioChunk]:
         if self.started:
             return [chunk]
         self._held.append(chunk)
         self._held_ms += chunk.duration_ms
-        if self._held_ms < self.lead_ms:
+        if self._held_ms < (self.lead_ms if lead_ms is None else lead_ms):
             return []
         return self._release()
 

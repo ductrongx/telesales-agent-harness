@@ -23,14 +23,14 @@ KINDS = ("callback", "order_change", "order_create", "order_status", "search", "
 # is only used when there is one.
 FRAMES: dict[str, tuple[str, ...]] = {
     "price": (
-        "Dạ {who} chờ em kiểm tra giá một chút nhé.",
+        "Dạ, để em xem giá cho {who} nhé.",
         "Dạ để em xem giá và khuyến mãi cho {who} ạ.",
         "Dạ vâng, em xem bảng giá rồi báo {who} ngay ạ.",
         "Dạ để em kiểm tra giá của {product} cho {who} nhé.",
         "Dạ em xem giá {product} hiện tại cho {who} ngay ạ.",
     ),
     "stock": (
-        "Dạ để em kiểm tra tồn kho cho {who} ạ.",
+        "Dạ, để em xem còn hàng cho {who} nhé.",
         "Dạ em xem kho giúp {who} ngay đây ạ.",
         "Dạ {who} đợi em chút, em xem {product} còn hàng không nhé.",
         "Dạ để em kiểm tra {product} trong kho cho {who} ạ.",

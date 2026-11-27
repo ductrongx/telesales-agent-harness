@@ -126,6 +126,7 @@ class SentenceSplitter:
 def check_sentence(sentence: str, state: dict) -> str | None:
     """The kind of problem a sentence has, or None. The same checks as the whole-reply path."""
     from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
+    from ecommerce_callcenter_agent.agent.offers import offer_block_reason
     from ecommerce_callcenter_agent.agent.persona import _INTERNAL, TOOL_MARKUP
     from ecommerce_callcenter_agent.agent.verifier import drop_unsupported
     from ecommerce_callcenter_agent.guardrails.output import grounded_output
@@ -138,6 +139,8 @@ def check_sentence(sentence: str, state: dict) -> str | None:
     if missing:
         return "price_claim" if any(c.kind in ("money", "percent") for c in missing) \
             else "policy_claim"
+    if reason := offer_block_reason(sentence, state):
+        return reason
     if redundant_questions(sentence, state):
         return "ask"
     if _INTERNAL.search(sentence):
@@ -225,6 +228,7 @@ async def stream_completion(state: dict, context, messages: list[dict], kwargs: 
     reason: str | None = None
     announced = False
 
+    from ecommerce_callcenter_agent.agent.offers import offer_block_reason
     from ecommerce_callcenter_agent.agent.verifier import bound_reply
 
     def handle(sentence: str) -> None:
@@ -233,6 +237,8 @@ async def stream_completion(state: dict, context, messages: list[dict], kwargs: 
             held.append(sentence)
             return
         if mode != "stream":
+            return
+        if sent and offer_block_reason(sentence, state):
             return
         # A price stated for the wrong product is corrected before any check sees it.
         sentence = bound_reply(sentence, state)

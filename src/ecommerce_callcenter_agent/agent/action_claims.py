@@ -62,6 +62,12 @@ _CUSTOMER_DID = re.compile(r"(?:chị|anh|bạn|khách|cô|chú|mình|bác)\s+(?
 _NOT_ASSERTED = re.compile(
     r"(?<!\w)(?:chưa|không|chẳng|nếu|khi nào|sẽ|để|liệu|có thể|hay|hoặc|muốn|cần|nên|phải|"
     r"xin|vui lòng)(?!\w)", re.IGNORECASE)
+_CALLBACK_PROMISE = re.compile(
+    r"\b(?:em|shop|bên em)\s+sẽ\s+(?:gọi lại|liên hệ lại)\b.{0,64}"
+    r"\b(?:(?:lúc|vào|đúng)\s+\w+|\d{1,2}(?::\d{2}|\s*(?:h|giờ))|(?:sáng|chiều|tối) (?:nay|mai))",
+    re.I)
+_PRICE_CHANGE_SUBJECT = re.compile(r"\b(?:báo giá|mức giá|giá)\b", re.I)
+_ORDER_CHANGE_SUBJECT = re.compile(r"\b(?:đơn|địa chỉ|yêu cầu|đổi trả)\b", re.I)
 _ADDRESSED_ORDER = re.compile(
     r"\bđịa chỉ\b.{0,100}\bđã\s+(?:ghi nhận|ghi|lưu|sửa|cập nhật)\b.{0,30}"
     r"\b(?:vào|trên|trong|cho)\s+đơn\b", re.IGNORECASE)
@@ -108,7 +114,11 @@ def _claim_kind(sentence: str) -> str | None:
     # The more specific acts first: "lịch gọi lại đã được đặt hẹn" is a callback, not an order.
     for kind in ("noted", "callback", "sent", "request", "changed", "ordered"):
         for found in _CLAIM[kind].finditer(sentence):
-            if not found["passive"] and _CUSTOMER_DID.search(sentence[:found.start()]):
+            subject = re.split(r"[,;]", sentence[:found.start()])[-1]
+            if not found["passive"] and _CUSTOMER_DID.search(subject):
+                continue
+            if kind == "changed" and _PRICE_CHANGE_SUBJECT.search(subject) \
+                    and not _ORDER_CHANGE_SUBJECT.search(subject):
                 continue
             return kind
     return None
@@ -124,9 +134,16 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
                            if event["ok"] and event["name"] == "order_update"
                            and (event["data"].get("action") or event["args"].get("action"))
                            == "update_address"), None)
+    new_callback = any(event["ok"] and event["name"] == "schedule_callback"
+                       and event["turn_id"] == state.get("turn_id") for event in tool_events(state))
     out: list[str] = []
     replaced: list[str] = []
     for sentence in sentences(text):
+        if _CALLBACK_PROMISE.search(sentence) and "?" not in sentence:
+            if not new_callback:
+                out.append("Dạ, em chưa xác nhận được lịch gọi lại ạ.")
+                replaced.append("callback")
+                continue
         kind = _claim_kind(sentence)
         if ((kind == "changed" and re.search(r"\bđịa chỉ\b", sentence, re.IGNORECASE))
                 or (not sentence.endswith("?") and not _NOT_ASSERTED.search(sentence)

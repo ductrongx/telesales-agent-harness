@@ -54,8 +54,8 @@ def say(text, delay=0.0):
     return (delay, {"type": "sentence", "text": text})
 
 
-def tool(name, sku=None, delay=0.0):
-    return (delay, {"type": "tool_planned", "name": name, "sku": sku})
+def tool(name, sku=None, delay=0.0, *, origin="model"):
+    return (delay, {"type": "tool_planned", "name": name, "sku": sku, "origin": origin})
 
 
 class FakeTTS:
@@ -131,9 +131,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.store.migrate()
         self.addCleanup(self.store.close)
         base = load_voice_config()
-        self.config = dataclasses.replace(
-            base, filler=dataclasses.replace(base.filler, first_after_ms=60, repeat_every_ms=180),
-            tts=dataclasses.replace(base.tts, lead_ms=200))
+        self.config = dataclasses.replace(base, tts=dataclasses.replace(base.tts, lead_ms=200))
 
     async def make(self, *scripts, tts=None, product_name=None):
         self.runtime = ScriptRuntime(*scripts)
@@ -199,30 +197,68 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.turn("máy có ồn không")
         self.assertNotIn("filler", [e["kind"] for e in self.published("agent.sentence")])
 
-    async def test_a_slow_reply_without_a_tool_gets_one_neutral_line_that_names_no_job(self):
-        await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=0.4)])
+    async def test_a_slow_reply_without_a_tool_gets_no_filler(self):
+        await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=1.4)])
         await self.turn("máy này giá bao nhiêu")
-        fillers = [e["text"] for e in self.published("agent.sentence")
-                   if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
-        self.assertTrue(fillers)
-        self.assertNotRegex(fillers[0], r"giá|kiểm tra giá|tồn kho|tra đơn",
-                            "no tool was announced, so the line must not say what is being done")
+        self.assertEqual([e["kind"] for e in self.published("agent.sentence")
+                          if e["turn_id"].endswith("-t1")], ["content"])
 
-    async def test_a_long_wait_gets_a_still_working_line_again_and_again_without_repeating_in_a_row(self):
-        await self.opened([say("Dạ em đã xong rồi ạ.", delay=1.0)])
-        await self.turn("lên đơn giúp em")
-        fillers = [e["text"] for e in self.published("agent.sentence")
-                   if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
-        self.assertGreaterEqual(len(fillers), 3)
-        for before, after in zip(fillers, fillers[1:]):
-            self.assertNotEqual(before, after)
-        self.assertNotRegex(" ".join(fillers), r"xin lỗi|sắp xong")
+    async def test_multiple_tools_and_a_long_wait_only_get_one_filler(self):
+        await self.opened([tool("inventory.check"), tool("pricing.get_quote", delay=0.15),
+                           say("Dạ còn hàng, giá bốn triệu rưỡi ạ.", delay=0.8)])
+        await self.turn("máy này còn hàng và giá bao nhiêu")
+        self.assertEqual([e["kind"] for e in self.published("agent.sentence")
+                          if e["turn_id"].endswith("-t1")], ["filler", "content"])
+
+    async def test_prefetch_unknown_and_transfer_tools_do_not_fill(self):
+        await self.opened([tool("pricing.get_quote", origin="prefetch"), tool("internal.search"),
+                           tool("handoff.transfer"), say("Dạ, em đã gửi yêu cầu chuyển nhân viên.", delay=0.25)])
+        await self.turn("cho chị gặp nhân viên")
+        self.assertEqual([e["kind"] for e in self.published("agent.sentence")
+                          if e["turn_id"].endswith("-t1")], ["content"])
 
     async def test_an_order_tool_is_named_by_its_own_line(self):
         await self.opened([tool("order.create"), say("Dạ em đã ghi đơn ạ.", delay=0.2)])
         await self.turn("lên đơn cho mình đi")
         filler = [e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"][0]
         self.assertRegex(filler, r"ghi đơn|lên đơn")
+
+    async def test_playout_waits_for_slow_synthesis_but_streams_fast_synthesis(self):
+        sentence = "Mẫu máy lọc này còn hàng và được tặng kèm một màng lọc thay thế."
+        await self.opened([say(sentence)], [say(sentence)], [say(sentence)])
+        for delay, expect_complete, starve in ((0.15, True, False), (0.015, False, False), (0.015, False, True)):
+            with self.subTest(delay=delay, starve=starve):
+                made = 0
+                started_after = []
+                original_send = self.sink.send
+
+                class TimedTTS:
+                    async def speak(self, text, *, role="bot", cancel=None):
+                        nonlocal made
+                        for i in range(8):
+                            await asyncio.sleep(delay)
+                            made += 1
+                            yield AudioChunk(pcm=bytes(RATE // 5), sample_rate=RATE,
+                                             offset_ms=100 * i)
+
+                async def send(chunk):
+                    started_after.append(made)
+                    if starve:
+                        self.sink.starved = made < 8
+                    await original_send(chunk)
+
+                self.bridge.tts = TimedTTS()
+                self.sink.starved = False
+                self.sink.send = send
+                try:
+                    await self.turn("mẫu này còn hàng không")
+                finally:
+                    self.sink.send = original_send
+                self.assertEqual(len(started_after), 8)
+                self.assertEqual(started_after[0] == 8, expect_complete)
+                if starve:
+                    first = started_after[0]
+                    self.assertEqual(started_after, [first] * first + [8] * (8 - first))
 
     async def test_numbers_reach_tts_as_words(self):
         await self.opened([say("Dạ giá 4.890.000đ, giao 2 ngày, gọi 0901234567 ạ.")])
@@ -275,11 +311,12 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.bridge._play_sentence(self.call, None, turn, None, None)
 
     async def test_two_fillers_in_a_call_differ(self):
-        await self.opened([say("Dạ còn ạ.", delay=0.3)], [say("Dạ có ạ.", delay=0.3)])
+        await self.opened([tool("inventory.check"), say("Dạ còn ạ.", delay=0.3)],
+                          [tool("inventory.check"), say("Dạ có ạ.", delay=0.3)])
         await self.turn("còn hàng không em")
         await self.turn("còn màu đỏ không")
         fillers = [e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"]
-        self.assertGreaterEqual(len(fillers), 3)
+        self.assertEqual(len(fillers), 2)
         self.assertEqual(len(fillers), len(set(fillers)))
 
     async def test_garbage_never_reaches_the_agent(self):
@@ -337,37 +374,17 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertLess(ready["latency_ms"], 250, ready)
         self.assertEqual(ready["brief"]["identity"]["customer_ref"], "C001")
 
-    async def test_conversational_goodbye_never_claims_to_be_checking_or_loops_fillers(self):
-        cfg = dataclasses.replace(
-            self.config,
-            filler=dataclasses.replace(
-                self.config.filler, first_after_ms=50, conversational_after_ms=90, repeat_every_ms=120, max_per_turn=3
-            ),
-        )
-        await self.make([say("Dạ em chào chị Hoa ạ.")], [say("Dạ vâng, chị cứ bàn với anh rồi gọi em sau ạ.", delay=0.45)])
-        self.bridge.config = cfg
-        await self.bridge.open(self.call)
-        await self.turn("dạ chị nắm rồi để chị hỏi chồng rồi chị gọi lại em sau nha")
-        fillers = [e["text"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
-        self.assertEqual(len(fillers), 1, fillers)
-        self.assertNotRegex(fillers[0], r"kiểm tra|đang xem|chờ em")
+    async def test_goodbye_gets_only_the_agent_reply(self):
+        await self.opened([say("Dạ, em cảm ơn chị. Chào chị ạ.", delay=1.4)])
+        await self.turn("dạ chị không cần gì thêm, chào em")
+        self.assertEqual([e["kind"] for e in self.published("agent.sentence")
+                          if e["turn_id"].endswith("-t1")], ["content"])
 
-    async def test_repeat_filler_waits_for_previous_filler_playout_and_caps_at_max_per_turn(self):
-        cfg = dataclasses.replace(
-            self.config,
-            filler=dataclasses.replace(
-                self.config.filler, first_after_ms=40, conversational_after_ms=40, repeat_every_ms=220, max_per_turn=2
-            ),
-        )
-        await self.make([say("Dạ em chào chị Hoa ạ.")], [say("Dạ giá máy là bốn triệu ạ.", delay=0.35)], tts=FakeTTS(delay=0.01))
-        self.sink = PacedSink(speed=1.0)
-        self.bridge.config = cfg
-        self.bridge.attach(self.call, self.sink)
-        await self.bridge.open(self.call)
+    async def test_ready_content_supersedes_an_unplayed_filler(self):
+        await self.opened([tool("pricing.get_quote"), say("Dạ giá máy là bốn triệu ạ.")], tts=FakeTTS(delay=0.025))
         await self.turn("máy lọc này giá bao nhiêu")
-        fillers = [e["text"] for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1") and e["kind"] == "filler"]
-        # Filler 1 plays ~400 ms on a real-time sink, so at t=350 ms content arrives BEFORE post-playout silence even starts!
-        self.assertEqual(len(fillers), 1, fillers)
+        self.assertEqual([e["kind"] for e in self.published("agent.sentence")
+                          if e["turn_id"].endswith("-t1")], ["content"])
 
     async def test_barge_in_cancels_safe_inflight_agent_turn_immediately(self):
         cancelled = asyncio.Event()

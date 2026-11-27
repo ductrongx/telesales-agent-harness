@@ -278,8 +278,10 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
             text, re.I):
         if not re.search(r"không\s+(?:được\s+)?miễn phí|giao hàng|vận chuyển", match.group(), re.I):
             add("exchange_fee_vnd", 0, match.group(), match.start())
-    # color: "màu đen" -> den (canonical).
-    for match in re.finditer(r"(?<![\w])(?:màu|mầu)\s+([a-zA-Zà-ỹ]+)(?!\w)", text, re.I):
+    # Customers also put the color directly after the size: "size 40 xám".
+    for match in re.finditer(
+            r"(?<!\w)(?:màu|mầu|(?:size|sz|cỡ)\s+(?:\d{1,3}|[XSML]{1,4}))\s+((?!(?:màu|mầu)\b)[a-zA-Zà-ỹ]+)(?!\w)",
+            text, re.I):
         color = normalize_color(match[1])
         if color:
             add("color", color, match.group(), match.start())

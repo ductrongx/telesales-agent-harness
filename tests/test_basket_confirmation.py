@@ -56,6 +56,50 @@ class BasketConfirmationTests(unittest.TestCase):
         changed = [{**shown["lines"][0], "price_vnd": 4_900_000}, shown["lines"][1]]
         self.assertEqual(basket_refusal(state, {**args, "lines": changed}), "basket_confirmation_required")
 
+    def test_normal_purchase_address_is_not_a_cart_change(self):
+        state = {"turn_id": "buyer", "messages": [
+            *quote_messages(), buyer("Chị lấy cả giỏ, chuyển khoản, lên đơn giúp chị.")]}
+        shown = disclosed_basket(state)
+        self.assertIsNone(basket_refusal(state, {"lines": shown["lines"], "payment": "bank"}))
+        state["messages"][-1] = buyer("Chỉ lấy AirPure X thôi em.")
+        self.assertEqual(basket_refusal(state, {"lines": shown["lines"][:1], "payment": "bank"}),
+                         "basket_confirmation_required")
+
+    def test_short_assent_applies_to_the_current_order_question_only(self):
+        self.assertGreaterEqual(read("Anh chốt giúp em hai máy giao COD đúng không ạ?", "Ừ em.")["acts_now"], YES)
+        self.assertGreaterEqual(read("Anh chốt thì em lên đơn giao đến nhà anh luôn ạ.",
+                                     "Ừ em.")["acts_now"], YES)
+        self.assertLess(read("Em lên đơn khi anh chốt. Anh xác nhận địa chỉ giúp em ạ?", "Ừ em.")["acts_now"], YES)
+        self.assertGreaterEqual(read("Hai quạt tổng 1.180.000đ. Anh chốt đơn giao tới địa chỉ cũ",
+                                     "Ừ em.")["acts_now"], YES)
+        for question in ("Chị muốn em giữ màu nào để lên đơn, hay chị cân nhắc thêm?",
+                         "Chị xác nhận địa chỉ giúp em để em lên đơn?",
+                         "Em lên đơn nhé, chị cho em địa chỉ giao ở đâu?"):
+            self.assertLess(read(question, "Ừ em.")["acts_now"], YES, question)
+        self.assertLess(read("Anh chốt giúp em hai máy giao COD đúng không ạ?",
+                             "Ok để anh hỏi vợ rồi tính.")["acts_now"], YES)
+
+    def test_purchase_interest_can_reserve_creation_until_confirmation(self):
+        intent = "Em muốn lấy một nồi, COD tới nhà em. Báo tổng và hỏi em một câu chốt rồi hẵng lên."
+        self.assertLess(read("", intent)["acts_now"], YES)
+        self.assertGreaterEqual(read("Tổng là 1.890.000đ. Chị muốn em lên đơn luôn không?",
+                                     "Okie em.")["acts_now"], YES)
+
+    def test_cannot_recreate_an_unverified_old_basket_from_one_remembered_product(self):
+        from ecommerce_callcenter_agent.agent.checkout import order_refusal
+        from ecommerce_callcenter_agent.agent.basket import historical_basket_unverified
+
+        state = {"turn_id": "buyer", "messages": [
+            buyer("Hôm trước chị hỏi hai cái quạt. Chị chốt như lần cuối nha.")],
+            "call_brief": {"is_returning": True, "profile_facts": {"product_advised": "SKU-FAN-SEN"}}}
+        args = {"lines": [{"sku": "SKU-FAN-SEN", "qty": 2, "price_vnd": 590_000}], "payment": "COD"}
+        self.assertEqual(order_refusal(state, args), "historical_basket_needs_confirmation")
+        state["messages"].extend([AIMessage(content="Chị xác nhận giúp em các mẫu đã chọn nhé."),
+                                  buyer("Ừ, lên đơn giúp chị.")])
+        self.assertEqual(order_refusal(state, args), "historical_basket_needs_confirmation")
+        state["messages"] = [buyer("Chị lên đơn Xiaomi 4 Lite như lần trước nhé.")]
+        self.assertFalse(historical_basket_unverified(state))
+
     def test_stored_basket_is_requoted_as_a_group_and_survives_questions_about_one_item(self):
         basket = disclosed_basket({"call_date": "2026-10-15", "messages": quote_messages()})
         state = {"call_date": "2026-10-18", "turn_id": "buyer", "identity": {"status": "resolved"},

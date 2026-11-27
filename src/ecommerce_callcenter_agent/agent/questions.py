@@ -33,7 +33,10 @@ SUBJECTS: dict[str, tuple[str, ...]] = {
     "don_hang": ("don", "ma don", "trang thai", "tinh trang"),
     "hoa_don": ("hoa don", "vat", "xuat"),
     "thong_so": ("chong nuoc", "chat lieu", "vai", "on", "do on", "cong suat", "dien tich", "kich thuoc",
-                 "trong luong", "chung nhan", "kiem dinh", "thong so", "chi so", "tieu chuan"),
+                 "trong luong", "chung nhan", "kiem dinh", "thong so", "chi so", "tieu chuan",
+                 "chay lien tuc", "hoat dong lien tuc", "van hanh lien tuc"),
+    "lich_giao": ("giao gan nhau", "giao cung ngay", "giao cung luc", "ghi chu giao"),
+    "co_giay": ("size", "co giay", "bang size", "bang co", "chan dai", "chieu dai ban chan"),
     "giu": ("giu gia", "giu hang", "giu muc", "giu cho", "giu nguyen"),
     "goi_lai": ("goi lai", "hen", "lien he lai"),
 }
@@ -78,7 +81,21 @@ def unanswered(parts: list[dict], reply: str) -> list[dict]:
     says_unknown = bool(_UNKNOWN_SAID.search(folded))
     missing = []
     for part in parts:
-        if set(part["subjects"]) & covered:
+        subjects = set(part["subjects"])
+        if {"gia", "ton_kho"} <= subjects:
+            # Unit price and inventory are independent facts, even in one spoken clause.
+            labels = {"gia": "giá", "ton_kho": "còn hàng hay hết hàng"}
+            pending = [label for subject, label in labels.items() if subject not in covered]
+            if pending:
+                missing.append({**part, "pending_topics": pending})
+            continue
+        if "lich_giao" in subjects and "lich_giao" not in covered:
+            missing.append({**part, "pending_topics": ["khả năng phối hợp thời điểm giao các đơn"]})
+            continue
+        if "co_giay" in subjects and "co_giay" not in covered:
+            missing.append({**part, "pending_topics": ["size phù hợp và căn cứ trong bảng cỡ"]})
+            continue
+        if subjects & covered:
             continue
         if says_unknown and len(parts) == 1:
             continue
@@ -94,4 +111,8 @@ COMPLETE_FEEDBACK = (
 
 
 def completion_feedback(missing: list[dict]) -> str:
-    return COMPLETE_FEEDBACK.format(parts="; ".join(f"«{part['text']}»" for part in missing))
+    parts = []
+    for part in missing:
+        label = ", ".join(part.get("pending_topics", ()))
+        parts.append(f"«{part['text']}» (còn thiếu: {label})" if label else f"«{part['text']}»")
+    return COMPLETE_FEEDBACK.format(parts="; ".join(parts))
