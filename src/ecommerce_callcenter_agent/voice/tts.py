@@ -33,6 +33,11 @@ def zerotts_installed(model_dir: Path) -> bool:
     return any(Path(model_dir).glob("models--*/snapshots/*/onnx/text_encoder.onnx"))
 
 
+def configured_zerotts_installed(config: TtsConfig) -> bool:
+    """Whether the selected local checkpoint or the Hugging Face cache is installed."""
+    return isinstance(config.model_source, Path) or zerotts_installed(config.model_dir)
+
+
 @dataclass(frozen=True)
 class AudioChunk:
     pcm: bytes              # 16-bit little-endian mono
@@ -178,6 +183,7 @@ class ZeroTTSProvider:
 
     def __init__(self, config: TtsConfig, *, model: Any = None, providers: Iterable[str] | None = None):
         self.config = config
+        self.model_source = config.model_source
         self._model = model
         self._providers = list(providers) if providers else ["CPUExecutionProvider"]
         self._voices: dict[str, Any] = {}
@@ -199,14 +205,20 @@ class ZeroTTSProvider:
     def _load_model(self):
         from zerotts import ZeroTTS
 
+        if self.config.checkpoint_dir is not None and self.model_source == self.config.repo_id:
+            LOGGER.warning("ZeroTTS checkpoint missing or incomplete at %s; using %s",
+                           self.config.checkpoint_dir, self.model_source)
+        LOGGER.info("Loading ZeroTTS from %s", self.model_source)
         model = ZeroTTS.from_pretrained(
-            self.config.repo_id, cache_dir=str(self.config.model_dir), providers=self._providers,
+            self.model_source, cache_dir=str(self.config.model_dir), providers=self._providers,
             intra_op_num_threads=self.config.num_threads)
         if Path(self.config.voices_dir).is_dir():                 # supplied voice packs, if the machine has them
             with _utf8_text_files():
                 model.add_voices(self.config.voices_dir)
         # Warm-up: the first synthesis pays for graph setup; the first customer must not.
-        list(model.synthesize_stream("Dạ.", voice=model.load_voice(self.config.voices["bot"])))
+        with _utf8_text_files():
+            voice = model.load_voice(self.config.voices["bot"])
+        list(model.synthesize_stream("Dạ.", voice=voice))
         return model
 
     async def speak(self, text: str, *, role: str = "bot",

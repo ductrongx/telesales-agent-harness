@@ -16,6 +16,7 @@ tts:
   provider: zerotts
   repo_id: zeroweight-ai/ZeroTTS
   model_dir: models/zerotts
+  checkpoint_dir: models/zerotts/voice-int8  # prefer INT8 when installed; otherwise use the FP32 repo
   voices_dir: models/zerotts/custom_voices
   # 2 threads measured best on the hybrid P/E-core CPU (design Appendix B); more is slower.
   num_threads: 2

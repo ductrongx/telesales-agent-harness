@@ -43,6 +43,19 @@ class TtsConfig:
     max_chunk_frames: int = 16
     #: Optional folder (relative to repo root) to persist pre-synthesized stock filler clips across restarts.
     cache_dir: str = ".cache/voice_stock"
+    #: Prefer a local checkpoint when its inference graphs are installed.
+    checkpoint_dir: Path | None = None
+
+    @property
+    def model_source(self) -> str | Path:
+        checkpoint = self.checkpoint_dir
+        if checkpoint is not None and all(
+            (checkpoint / name).is_file()
+            for name in ("config.json", "tokenizer.json", "null_voice_emb.npy", "onnx/text_encoder.onnx",
+                         "onnx/prefix_step.onnx", "onnx/local_frame_decode.onnx")
+        ):
+            return checkpoint
+        return self.repo_id
 
 
 @dataclass(frozen=True)
@@ -126,7 +139,9 @@ def _build(cls, raw: dict[str, Any] | None, section: str):
     if unknown:
         raise ValueError(f"Unknown key(s) in voice config [{section}]: {', '.join(sorted(unknown))}")
     for f in fields(cls):
-        if f.name in raw and f.type in ("Path", Path):
+        if f.name not in raw:
+            continue
+        if f.type in ("Path", Path) or (f.type in ("Path | None", Path | None) and raw[f.name] is not None):
             raw[f.name] = _resolve(raw[f.name])
     return cls(**raw)
 

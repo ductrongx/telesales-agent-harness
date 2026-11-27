@@ -23,6 +23,7 @@ from typing import Any
 
 from ecommerce_callcenter_agent.evaluation.speech_rules import (
     _ATTRIBUTES,
+    extract_claims,
     normalize,
     numeric_values,
 )
@@ -100,7 +101,15 @@ class AgentTurn:
 
     @property
     def prices(self) -> list[tuple[str | None, int]]:
-        return [(claim.get("sku"), int(claim["value"])) for claim in self.claims
+        claims = self.claims
+        if self.explains_price_change and not any(c.get("field") in _PRICE_FIELDS for c in claims):
+            # In "quà tặng hết hạn nên giá hiện tại là ...", the new price belongs to the
+            # offer, even when the trace extractor associates it with the earlier gift.
+            clauses = re.split(r"\b(?:nên|vì vậy|do đó)\s+(?=giá (?:hiện tại|hôm nay|bây giờ)\b)",
+                               self.text, flags=re.IGNORECASE)
+            if len(clauses) > 1:
+                claims = extract_claims(clauses[-1])
+        return [(claim.get("sku"), int(claim["value"])) for claim in claims
                 if claim.get("field") in _PRICE_FIELDS
                 and isinstance(claim.get("value"), (int, float))
                 and not isinstance(claim.get("value"), bool)]

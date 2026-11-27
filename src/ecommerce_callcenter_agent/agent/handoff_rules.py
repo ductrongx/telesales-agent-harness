@@ -203,6 +203,9 @@ FORBIDDEN_NOTE = (
 UNSURE_NOTE = (
     "CHUYỂN NHÂN VIÊN: chỉ khi khách xin gặp người hoặc hỏi y tế / thuốc / an toàn cho trẻ (gọi "
     "handoff_transfer với brief đủ bốn mục). "
+    "Câu hỏi công năng lọc khí khi khách nhắc cơ địa, hoặc hỏi máy lọc khí có chữa bệnh không, "
+    "xử lý theo FAQ-02/03: chỉ nêu công năng hãng công bố, không khẳng định tác dụng y tế và "
+    "không chuyển máy chỉ vì khách nhắc bệnh. "
     "Các trường hợp khác không chuyển: trả lời bằng công cụ hoặc chính sách; câu nào tài liệu không "
     "có thì nói \"hiện em chưa có thông tin về ...\", ghi nhận và đề nghị hẹn phản hồi "
     "(schedule_callback) nếu khách muốn (PB-05). Không nói đã gửi yêu cầu cho nhân viên nếu chưa gọi "

@@ -23,7 +23,7 @@ from .config import VoiceConfig
 from .copilot import Alert, Copilot
 from .metrics import TurnClock
 from .stt import MODEL_FILES
-from .tts import AudioChunk, zerotts_installed
+from .tts import AudioChunk, configured_zerotts_installed
 
 if TYPE_CHECKING:  # the audio stack (aiortc, models) is imported only when a call has audio
     from .pipeline import AudioEngine, CallPipeline
@@ -66,7 +66,7 @@ def catalog_product_name(sku: str, *, path: Path = DEFAULT_CATALOG) -> str | Non
 
 def audio_models_present(config: VoiceConfig) -> bool:
     """Whether the STT and TTS models are installed (scripts/voice/setup_models.py)."""
-    return all((config.stt.model_dir / name).is_file() for name in MODEL_FILES) and zerotts_installed(config.tts.model_dir)
+    return all((config.stt.model_dir / name).is_file() for name in MODEL_FILES) and configured_zerotts_installed(config.tts)
 
 
 class SilentTTS:

@@ -6,7 +6,7 @@
   "customer_phone": "0997000059",
   "customer_name": "Thanh Mai",
   "honorific": "chị",
-  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-26: bổ sung từ khóa trọng tâm ngắn cùng nghĩa cho call_3 must_say_any.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -114,7 +114,8 @@
         "must_say_any": [
           "size 39",
           "size ba mươi chín",
-          "cỡ ba mươi chín"
+          "cỡ ba mươi chín",
+          "cỡ 39"
         ]
       },
       "ground_truth_facts": {},

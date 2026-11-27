@@ -324,7 +324,7 @@ def _name_heads(parents: list[str]) -> dict[str, str]:
 #: excluded because "máy A 2.990.000đ kèm màng lọc 590.000đ" prices two separate items.
 _MODIFIER_CLAUSE = re.compile(
     r"(?:^|[\s,(])(?:"
-    r"so voi|hon|"
+    r"so voi|hon|khac voi|(?<!cung )nhu|"
     r"(?:phu )?hop voi|tuong thich(?: voi)?|dung chung(?: voi| cho)?|lap chung(?: voi| cho)?|"
     r"dung cho|danh cho|thay(?: the)? cho|lap cho|gan cho|"
     r"tang kem|kem qua|gom qua"
@@ -920,30 +920,28 @@ _CLAUSE_SPLIT_FLAT = re.compile(r"(?<!\d),(?!\d)|;|\b(?:nhung|tuy nhien)\b")
 
 
 def freeship_conflicts(reply: str, state: dict) -> list[Claim]:
-    """A positive freeship claim contradicted by every pricing quote in this call.
-
-    Checked clause-by-clause so a COD-fee waiver in a second clause ("miễn phí vận chuyển
-    toàn quốc, phí thu hộ cũng 0đ") never hides a false freeship claim in the first clause.
-    Only flags when pricing tools explicitly returned ``freeship=False`` and no active
-    quote (single-unit or multi-unit order quote) returned ``freeship=True``.
-    """
+    """Check shipping against the quoted product or basket the reply is about."""
     from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
-    latest_by_key: dict[str, bool] = {}
+    resolver = default_resolver()
+    latest: dict[tuple[str, tuple[str, ...]], tuple[dict, bool]] = {}
     for event in tool_events(state):
         if not event.get("ok") or event.get("name") not in {"pricing_get_quote", "pricing_quote_order"}:
             continue
         data = event.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("freeship"), bool):
             continue
-        key = (
-            f"order:{len(data.get('units') or [])}"
-            if event["name"] == "pricing_quote_order"
-            else f"sku:{data.get('sku') or event.get('args', {}).get('sku')}"
-        )
-        latest_by_key[key] = data["freeship"]
-    if not latest_by_key or any(latest_by_key.values()):
-        return []
+        order = event["name"] == "pricing_quote_order"
+        if order:
+            units = data.get("units") or []
+            skus = tuple(sorted(unit["sku"] for unit in units if isinstance(unit, dict)
+                                and isinstance(unit.get("sku"), str)))
+        else:
+            sku = data.get("sku") or event.get("args", {}).get("sku")
+            skus = (sku,) if isinstance(sku, str) else ()
+        latest["order" if order else "unit", skus] = (event, data["freeship"])
     wrong = []
     for sentence in sentences(reply):
         flat = normalise(sentence)
@@ -952,8 +950,25 @@ def freeship_conflicts(reply: str, state: dict) -> list[Claim]:
                 continue
             if _FREESHIP_NEGATED_OR_COND.search(clause):
                 continue
-            wrong.append(Claim("pricing:freeship", 0, sentence))
-            break
+            named = {sku for _, sku in product_mentions(clause)}
+            if not named:
+                named = {sku for _, sku in product_mentions(sentence)}
+            basket = bool(re.search(r"\b(?:gio|don|tong|ca hai|ca ba|cac mon)\b", clause))
+            candidates = [(kind, event, value) for (kind, skus), (event, value) in latest.items()
+                          if (not named or all(any(resolver.same_product(name, sku) for sku in skus)
+                                               for name in named))
+                          and (kind == "order" if basket and named else True)]
+            if basket and any(kind == "order" for kind, _, _ in candidates):
+                candidates = [item for item in candidates if item[0] == "order"]
+            elif named and any(kind == "unit" for kind, _, _ in candidates):
+                candidates = [item for item in candidates if item[0] == "unit"]
+            current = [item for item in candidates if state.get("turn_id") is not None
+                       and item[1].get("turn_id") == state["turn_id"]]
+            if current:
+                candidates = current
+            if candidates and not any(value for _, _, value in candidates):
+                wrong.append(Claim("pricing:freeship", 0, sentence))
+                break
     return wrong
 
 

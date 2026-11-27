@@ -30,7 +30,8 @@ class ModelsPresentTests(unittest.TestCase):
         base = load_voice_config()
         self.config = dataclasses.replace(
             base, stt=dataclasses.replace(base.stt, model_dir=self.root / "asr"),
-            tts=dataclasses.replace(base.tts, model_dir=self.root / "tts"))
+            tts=dataclasses.replace(base.tts, model_dir=self.root / "tts",
+                                    checkpoint_dir=self.root / "int8"))
 
     def test_nothing_installed(self):
         self.assertFalse(zerotts_installed(self.root / "tts"))
@@ -60,6 +61,22 @@ class ModelsPresentTests(unittest.TestCase):
         put_stt(self.root / "asr")
         put_tts(self.root / "tts")
         self.assertTrue(audio_models_present(self.config))
+        self.assertEqual(self.config.tts.model_source, self.config.tts.repo_id)
+
+    def test_a_complete_local_checkpoint_can_run_without_the_hub_cache(self):
+        put_stt(self.root / "asr")
+        checkpoint = self.root / "int8"
+        (checkpoint / "onnx").mkdir(parents=True)
+        for name in ("config.json", "tokenizer.json", "null_voice_emb.npy", "onnx/text_encoder.onnx",
+                     "onnx/prefix_step.onnx", "onnx/local_frame_decode.onnx"):
+            (checkpoint / name).write_bytes(b"x")
+
+        self.assertEqual(self.config.tts.model_source, checkpoint)
+        self.assertTrue(audio_models_present(self.config))
+
+        (checkpoint / "onnx/local_frame_decode.onnx").unlink()
+        self.assertEqual(self.config.tts.model_source, self.config.tts.repo_id)
+        self.assertFalse(audio_models_present(self.config))
 
     def test_the_token_table_is_the_repository_file_name(self):
         """hynt/Zipformer-30M-RNNT-6000h ships its token list as config.json; looking for tokens.txt broke a clean install."""

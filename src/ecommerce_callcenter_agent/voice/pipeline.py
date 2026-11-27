@@ -261,6 +261,8 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     cache_dir = (Path(raw_cache_dir) if Path(raw_cache_dir).is_absolute() else REPO_ROOT / raw_cache_dir) if raw_cache_dir else None
     cache_tag = (f"{config.tts.voices.get('bot', 'bot')}_sr{tts.sample_rate}"
                  f"_f{config.tts.first_chunk_frames}_m{config.tts.max_chunk_frames}")
+    if isinstance(tts.model_source, Path):
+        cache_tag += f"_{tts.model_source.name}"
     speech = CachedSpeech(tts, cache_dir=cache_dir, cache_tag=cache_tag)
     # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
     # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.

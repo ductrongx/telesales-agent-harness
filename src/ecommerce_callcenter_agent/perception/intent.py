@@ -232,7 +232,8 @@ def _short_yes(text: str) -> bool:
     # "Đúng rồi, em kiểm tra giúp anh tồn kho nhé": the yes answers one thing and the rest asks for
     # another, so it is that request that the customer made, not a go-ahead to the offer.
     rest = _words(fold(" ".join(clauses[1:])))
-    if _OWN_REQUEST.search(rest) or _SELF_ID.search(rest) or _CLOSING.search(rest):
+    if (_OWN_REQUEST.search(flat) or _SELF_ID.search(flat) or _CLOSING.search(rest)
+            or re.search(r"\b(?:kiem lai|nhan lai|nhan (?:anh|chi|em|tin|cho))\b", flat)):
         return False
     return is_affirmation(clauses[0]) or (
         len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))
@@ -304,8 +305,12 @@ def _acts_now(text: str, previous: str) -> bool:
     if any(_act_in_clause([fold(t) for t in tokens], tokens, asked, still_asking, eligibility)
            for tokens, asked in clauses):
         return True
+    from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged
+
     prompt = fold(previous)
-    return "?" in previous and bool(_CONFIRM_PROMPT.search(prompt)) and _short_yes(text)
+    return ("?" in previous and "?" not in text and not _SELF_ID.search(flat)
+            and bool(_CONFIRM_PROMPT.search(prompt))
+            and (_acknowledged(text) or _short_yes(text) or flat == "dong y"))
 
 
 def _order_topic(flat: str, acts: bool, revoked: bool) -> str | None:

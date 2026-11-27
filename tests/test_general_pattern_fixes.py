@@ -233,6 +233,7 @@ class GeneralPatternFixTests(unittest.TestCase):
     def test_turn1_returning_continuity_reminder_and_multi_quote_ledger(self):
         # Turn 1 returning call with concern -> continuity hint appended.
         state_t1 = {
+            "identity": {"status": "resolved"},
             "call_brief": {
                 "is_returning": True,
                 "continuity_anchor": {"product": "SKU-AP-Y", "concern": ["can hoi chong", "dat_qua"]},
@@ -244,6 +245,13 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertIn("NỐI TIẾP LẦN TRƯỚC", rem_t1)
         self.assertIn("hỏi ý chồng", rem_t1)
         self.assertIn("băn khoăn giá cao", rem_t1)
+        self.assertIn("tên sản phẩm đã trao đổi", rem_t1)
+
+        product_only = {**state_t1, "call_brief": {
+            "is_returning": True, "continuity_anchor": {"product": "SKU-AP-Y"}}}
+        self.assertIn("NỐI TIẾP LẦN TRƯỚC", _style_reminder(product_only))
+        unresolved = {**product_only, "identity": {"status": "unresolved"}}
+        self.assertEqual(_style_reminder(unresolved), STYLE_REMINDER)
 
         # Turn 2 (after an assistant reply) -> no longer fires Turn-1 continuity hint.
         state_t2 = {

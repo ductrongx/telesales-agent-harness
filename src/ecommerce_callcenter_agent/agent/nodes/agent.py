@@ -173,6 +173,7 @@ def _model_tool_schema(spec) -> dict:
     schema = json.loads(json.dumps(spec.input_schema))
     properties = schema.get("properties", {})
     properties.pop("customer_phone", None)
+    properties.pop("exact_time", None)
     schema["required"] = [key for key in schema.get("required", [])
                           if key != "customer_phone"]
     if spec.mcp_name == "handoff_transfer":

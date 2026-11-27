@@ -317,14 +317,13 @@ class ScenarioRunner:
         self._trace_vault.token(plan.customer_phone, "PHONE")
         prior_facts = self._recalled_before(plan, call, services)
         history: list[dict] = []
-        brief_latency = self._brief_latency(plan, call, services)
         for index, customer_text in enumerate(call.turns, start=1):
             self._notify_turn(plan, call, index, "running", writer, report)
             row = await self._run_turn(
                 plan, call, index, customer_text, runtime, services, report,
                 prior_customer=prior_customer, prior_facts=prior_facts, history=history)
-            if index == 1:
-                row.call_brief_latency_ms = brief_latency
+            if index == 1 and services is not None and call.call != "call_1" and self._customer_ref:
+                row.call_brief_latency_ms = self._brief_latency(runtime.turn_timeline(call.session_id))
             writer.write(row)
             self._notify_turn(plan, call, index, "written", writer, report)
         continuation_turn = len(call.turns) + 1
@@ -347,24 +346,17 @@ class ScenarioRunner:
                 completed=writer.rows, total=self._total_turns,
                 turns_failed=report.turns_failed))
 
-    def _brief_latency(self, plan: ScenarioPlan, call: CallPlan,
-                       services: MemoryServices | None) -> int | None:
-        """Build the brief and time it, for a returning caller only.
-
-        Measured from before the first database read, which is the closest this harness gets
-        to "from the identification event": the phone arrives with the request, so recognition
-        is the moment the call starts. ``None`` for the baseline and for a first call, because
-        the schema's field is about a brief that was actually produced.
-        """
-        if services is None or call.call == "call_1" or self._customer_ref is None:
-            return None
-        started = time.perf_counter_ns()
-        recall = services.recall_engine(call.call_date)
-        if recall.profile_view(self._customer_ref).facts:
-            brief = recall.call_brief(
-                customer_ref=self._customer_ref, customer_phone=plan.customer_phone,
-                customer_name=plan.customer_name, started_at_ns=started)
-            return brief["latency_ms"]
+    @staticmethod
+    def _brief_latency(events: list[dict]) -> int | None:
+        """Measure the brief actually sent, including retrieval and commerce freshness."""
+        identity_end = 0
+        for event in events:
+            if event.get("kind") != "node":
+                continue
+            if event.get("name") == "identity":
+                identity_end = event["at_ms"] + event["ms"]
+            elif event.get("name") == "brief":
+                return max(0, event["at_ms"] + event["ms"] - identity_end)
         return None
 
     async def _run_turn(self, plan: ScenarioPlan, call: CallPlan, index: int,

@@ -1,6 +1,7 @@
 """Real MCP mutations preserve BTC state transitions and rejected-write atomicity."""
 import copy
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastmcp import Client
@@ -54,6 +55,44 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         crm = await self.call("crm_get_customer", phone=self.phone)
         self.assertEqual(crm["orders"], self.oracle.crm_get_customer(phone=self.phone)["orders"])
         self.assertIn(created["order_id"], [item["order_id"] for item in crm["orders"]])
+
+    async def test_preview_does_not_reserve_a_shifted_callback(self):
+        requested = "2026-10-25T07:30"
+        preview = await self.call("callback_preview", callback_at=requested)
+        self.assertEqual(self.btc._CALLBACKS, [])
+        expected = self.oracle.schedule_callback(self.phone, requested)
+        self.assertEqual(preview["callback_at"], expected["callback_at"])
+
+    async def test_address_request_contains_the_address_without_changing_the_order(self):
+        order = await self.create()
+        address = "12 đường Hoa Mai, phường 5"
+        updated = await self.call("order_update", order_id=order["order_id"], action="update_address",
+                                  on=self.on, reason=address)
+        self.assertEqual(updated["status"], "requested")
+        self.assertEqual(self.btc._TICKETS[-1]["address"], address)
+        self.assertIsNone(self.btc._ORDERS[order["order_id"]]["address"])
+
+    async def test_brief_refresh_observes_a_once_per_customer_promo_being_consumed(self):
+        from ecommerce_callcenter_agent.agent.nodes.retrieval import _refresh_commerce_quotes
+
+        sku = "SKU-SN-RUN2-42-XAM"
+        quotes = {"quotes_history": [{"sku": sku, "promo_code": "RUN-10"}]}
+
+        async def read(name, args, **_):
+            return SimpleNamespace(ok=True, data=await self.call(name, **args))
+
+        def bind(state, context, name, args):
+            return ({**args, "customer_phone": self.phone} if name == "pricing_get_quote"
+                    else args), None
+
+        context = SimpleNamespace(crm_client=SimpleNamespace(call_tool=read))
+        with patch("ecommerce_callcenter_agent.agent.nodes.tool._prepare_arguments", side_effect=bind):
+            before = await _refresh_commerce_quotes({"call_date": self.on}, context, quotes)
+            await self.create(sku)
+            after = await _refresh_commerce_quotes({"call_date": self.on}, context, quotes)
+        self.assertTrue(before["quotes_history"][0]["promo_still_active"])
+        self.assertFalse(after["quotes_history"][0]["promo_still_active"])
+        self.assertNotIn("promo_still_active", quotes["quotes_history"][0])
 
 
     async def test_real_order_quote_preserves_same_sku_unit_prices_and_creates_matching_lines(self):

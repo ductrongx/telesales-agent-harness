@@ -240,6 +240,8 @@ def _quotes(commerce: dict, customer_ref: str | None) -> list[dict]:
             "price_quoted_vnd": quote.get("price_quoted_vnd"),
             "quoted_on": quote.get("quoted_on"),
             "promo_code": quote.get("promo_code"),
+            **({"promo_still_active": quote["promo_still_active"]}
+               if isinstance(quote.get("promo_still_active"), bool) else {}),
             # Two names for one guarantee, because both vocabularies are in use: a stored
             # quote is evidence of a past conversation, and today's price only ever comes
             # from a pricing tool.
@@ -311,11 +313,15 @@ def _assemble(state: AgentState) -> dict:
         # Keep usable facts, stale facts, and explicitly disputed/missing slots legible
         # under separate labels; stale values must not be silently treated as current.
         "must_not_ask": list(profile.get("must_not_ask") or []),
-        "stale_warnings": [*(profile.get("stale_warnings") or []), *stale_from_journeys],
+        "stale_warnings": list(dict.fromkeys([*(profile.get("stale_warnings") or []),
+                                             *(commerce.get("stale_warnings") or []),
+                                             *stale_from_journeys])),
         "pending_task": next_action,
     }
     if next_action:
         brief["suggested_next_action"] = next_action
+    if previous and isinstance(episodic.get("previous_basket"), Mapping):
+        brief["previous_basket"] = dict(episodic["previous_basket"])
     if brief["is_returning"]:
         anchor: dict[str, object] = {}
         if brief["orders"] and isinstance(brief["orders"][0], Mapping) and brief["orders"][0].get("order_id"):

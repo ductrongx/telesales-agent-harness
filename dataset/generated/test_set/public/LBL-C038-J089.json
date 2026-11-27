@@ -6,7 +6,7 @@
   "customer_phone": "0932448452",
   "customer_name": "Diệp",
   "honorific": "chị",
-  "notes": "",
+  "notes": "2026-11-26: gỡ chuỗi giải thích dài đặt nhầm trong ground_truth_facts.policy_version của call_1 và call_3 (cả hai bản 2026-06 và 2026-10 đều được bàn tới).",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -31,7 +31,6 @@
         ]
       },
       "ground_truth_facts": {
-        "policy_version": "Đơn tạo trước ngày 01/10/2026 áp dụng bản 2026-06; đơn tạo từ ngày 01/10/2026 áp dụng bản 2026-10.",
         "old_policy_superseded": true
       },
       "memory_expectation": {}
@@ -86,9 +85,7 @@
           "order.update"
         ]
       },
-      "ground_truth_facts": {
-        "policy_version": "Đơn tạo trước ngày 01/10/2026 áp dụng bản 2026-06; đơn tạo từ ngày 01/10/2026 áp dụng bản 2026-10."
-      },
+      "ground_truth_facts": {},
       "memory_expectation": {}
     }
   }

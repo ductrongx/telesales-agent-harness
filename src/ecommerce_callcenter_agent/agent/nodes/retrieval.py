@@ -1,6 +1,7 @@
 """Refresh turn policy and identity-scoped memory without adding a reasoning call."""
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import time
@@ -412,6 +413,45 @@ def _address_as_token(profile: dict, runtime_context) -> dict:
     return {**profile, "data": data}
 
 
+async def _refresh_commerce_quotes(state: AgentState, context, commerce: dict) -> dict:
+    """Check past quotes against the same commerce session that owns current orders."""
+    from ecommerce_callcenter_agent.agent.brief import MAX_QUOTES
+    from ecommerce_callcenter_agent.agent.nodes.tool import _prepare_arguments
+    from ecommerce_callcenter_agent.memory.freshness import check_products_freshness
+
+    client = getattr(context, "crm_client", None)
+    if client is None or not commerce.get("quotes_history"):
+        return commerce
+    quotes = [dict(quote) for quote in commerce["quotes_history"] if isinstance(quote, dict)]
+    for quote in quotes:
+        quote["promo_still_active"] = None
+    skus = list(dict.fromkeys(quote.get("sku") for quote in quotes if isinstance(quote.get("sku"), str)))
+    skus = skus[:MAX_QUOTES]
+    promo_skus = {quote.get("sku") for quote in quotes if quote.get("promo_code")}
+
+    async def read(name: str, sku: str) -> tuple[tuple[str, str], dict]:
+        args, trusted = _prepare_arguments(state, context, name, {"sku": sku, "on": state["call_date"]})
+        if name == "pricing_get_quote" and not args.get("customer_phone"):
+            return (name, sku), {}
+        result = await client.call_tool(name, args, trusted_context=trusted, timeout=0.4)
+        return (name, sku), result.data if result.ok and isinstance(result.data, dict) else {}
+
+    requests = [read("inventory_check", sku) for sku in skus]
+    requests.extend(read("pricing_get_quote", sku) for sku in skus if sku in promo_skus)
+    try:
+        results = await asyncio.wait_for(asyncio.gather(*requests, return_exceptions=True), timeout=0.5)
+    except TimeoutError:
+        results = []
+    observed = dict(result for result in results if isinstance(result, tuple))
+    warnings = check_products_freshness(
+        quotes, call_date=state["call_date"], max_skus=MAX_QUOTES,
+        inventory_fn=lambda sku, **_: observed.get(("inventory_check", sku), {}),
+        quote_fn=lambda sku, **_: observed.get(("pricing_get_quote", sku), {}),
+    )
+    return {**commerce, "quotes_history": quotes,
+            "stale_warnings": list(dict.fromkeys([*(commerce.get("stale_warnings") or []), *warnings]))}
+
+
 async def retrieval_node(state: AgentState) -> dict:
     """Run policy search and independent memory branches; never call an LLM here."""
     runtime = get_runtime()
@@ -536,7 +576,8 @@ async def retrieval_node(state: AgentState) -> dict:
                     retrieval["profile"] = _address_as_token(
                         normalized["profile"], runtime_context)
                     if "commerce" in normalized:
-                        retrieval["commerce"] = normalized["commerce"]
+                        retrieval["commerce"] = await _refresh_commerce_quotes(
+                            state, runtime_context, normalized["commerce"])
                     branch_results["profile"] = {
                         "status": "refreshed", "source": source or "memory",
                         "version": normalized["profile"].get("version")}

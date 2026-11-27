@@ -9,7 +9,7 @@ call. Nothing in this module builds a prompt or talks to a provider.
 import asyncio
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.runtime import Runtime
 
 from ecommerce_callcenter_agent.agent.state import AgentState
@@ -41,22 +41,57 @@ def _required_transfer(state: AgentState, context: LLMContext) -> dict | None:
             "args": {"brief": build_required_brief(state, verdict)}}
 
 
-def _callback_moment(state: AgentState) -> str | None:
-    """The one moment this turn agrees to: named by the customer, or by the agent and accepted."""
+def _callback_slot_for_turn(state: AgentState):
+    """Use the current request, or the immediately preceding offer it accepts."""
     from ecommerce_callcenter_agent.agent.turn_kind import (
-        current_customer_message, previous_agent_reply,
+        _acknowledged, previous_agent_reply, sentences,
     )
     from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.intent import YES, _CALLBACK, fold, read
 
-    said = callback_slot(current_customer_message(state), state["call_date"])
-    if isinstance(said, Slot):
-        return said.at
-    if said is None:
-        # "Ok em" to "em gọi lại chị lúc 10h mai nhé?": the moment is the agent's proposal.
-        proposed = callback_slot(previous_agent_reply(state), state["call_date"])
-        if isinstance(proposed, Slot):
-            return proposed.at
+    messages = state.get("messages") or []
+    index = next((i for i in range(len(messages) - 1, -1, -1)
+                  if isinstance(messages[i], HumanMessage) and isinstance(messages[i].content, str)
+                  and messages[i].additional_kwargs.get("turn_id") == state.get("turn_id")), None)
+    if index is None:
+        return None
+    # Canonical speech can drop "sáng/tối" when rendering HH:MM. Keep the customer's
+    # original masked utterance so 7:30 in the morning does not become 19:30.
+    text = messages[index].content
+    previous = previous_agent_reply(state, before_index=index)
+    reading = read(previous, text)
+    if reading["revokes"] >= YES:
+        return None
+    said = callback_slot(text, state["call_date"])
+    if said is not None:
+        return said if reading["callback_agreed"] >= YES else None
+    offer = next(iter(reversed(sentences(previous))), "")
+    if offer.endswith("?") and "?" not in text and _CALLBACK.search(fold(offer)) and _acknowledged(text) \
+            and isinstance(proposed := callback_slot(offer, state["call_date"]), Slot):
+        return proposed
     return None
+
+
+def _callback_moment(state: AgentState) -> str | None:
+    from ecommerce_callcenter_agent.perception.datetimes import Slot
+
+    slot = _callback_slot_for_turn(state)
+    return slot.at if isinstance(slot, Slot) else None
+
+
+def callback_time_authorized(state: AgentState, requested: str) -> bool:
+    """A write must be for a named minute or inside an explicit customer window."""
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot
+
+    slot = _callback_slot_for_turn(state)
+    if isinstance(slot, Slot):
+        return requested == slot.at
+    if isinstance(slot, Ambiguous) and slot.reason == "time_window":
+        start, end = slot.candidates
+        return start <= requested <= end
+    if isinstance(slot, Ambiguous) and slot.reason == "outside_callback_hours":
+        return requested in slot.candidates  # the provider must still reject an unavailable slot
+    return False
 
 
 def _callback_note(state: AgentState) -> str:
@@ -220,6 +255,14 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     identity = state["identity"]
     if _identity_needed(state):
         return _route(state, "identity")
+    from ecommerce_callcenter_agent.agent.privacy_request import ERASURE_CONFIRMATION, erasure_reply
+
+    if reply := erasure_reply(state, continuation=context.final_continuation):
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=reply, id=f"privacy-{state['turn_id']}", additional_kwargs={
+                "turn_id": state["turn_id"], "erasure_confirmation": reply == ERASURE_CONFIRMATION,
+                "privacy_response": True,
+            })]}
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
     # Reads the stage says this turn needs, made by the host before the model is asked.
@@ -254,7 +297,17 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                     "turn_id": state["turn_id"], "origin": "harness_handoff",
                     "visibility": "private" if identity["status"] == "resolved"
                     else "conversation"})]}
-    write = _host_callback(state, context) or _host_order(state, context)
+    from ecommerce_callcenter_agent.agent.checkout import pending_address_update
+
+    host_already_wrote = any(isinstance(message, AIMessage)
+                             and message.additional_kwargs.get("origin") == HOST_WRITE
+                             and message.additional_kwargs.get("turn_id") == state["turn_id"]
+                             for message in state["messages"])
+    address_update = (pending_address_update(state) if context.crm_client is not None
+                      and identity["status"] == "resolved" and not context.final_continuation
+                      and not host_already_wrote else None)
+    write = ({"id": f"call_{uuid4().hex}", "name": "order_update", "args": address_update}
+             if address_update else _host_callback(state, context) or _host_order(state, context))
     if write:
         # A write whose content is already decided (a callback at the one moment the customer
         # agreed to; an order the customer told the shop to place, complete in code): the

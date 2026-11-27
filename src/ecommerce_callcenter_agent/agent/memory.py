@@ -19,7 +19,7 @@ from ecommerce_callcenter_agent.memory.extraction import (
 )
 from ecommerce_callcenter_agent.memory.identity import normalized_value
 from ecommerce_callcenter_agent.memory.models import (
-    CloseMode, ConfirmationStatus, EpisodeOutcome, JourneyStatus, MemoryCandidate,
+    CloseMode, ConfirmationStatus, EpisodeOutcome, EventKind, JourneyStatus, MemoryCandidate,
     ToolOutcome,
 )
 from ecommerce_callcenter_agent.memory.recall import RecallEngine
@@ -198,6 +198,9 @@ def candidates_for_turn(state: dict, source: TurnSource) -> tuple[MemoryCandidat
             proposals.append(candidate)
             seen.add(_call_key(candidate.payload["tool"], candidate.payload["args"]))
     proposals.extend(quote_candidates(state, source))
+    basket = _basket_candidate(state, source)
+    if basket is not None:
+        proposals.append(basket)
     proposals.extend(commerce_ref_candidates(state, source))
     proposals.extend(catalog_advice_candidates(state, source))
     proposals.extend(advised_candidates(state, source))
@@ -345,6 +348,28 @@ def commerce_ref_candidates(state: dict, source: TurnSource) -> list[MemoryCandi
                 actor_kind="tool",
                 payload=payload)
     return list(found.values())
+
+
+def _basket_candidate(state: dict, source: TurnSource) -> MemoryCandidate | None:
+    from ecommerce_callcenter_agent.agent.basket import disclosed_basket
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.working import says_amount
+
+    basket = disclosed_basket(state)
+    if not basket or basket["turn_ref"] != state["turn_id"] or sum(line["qty"] for line in basket["lines"]) < 2:
+        return None
+    if any(event["name"] == "order_create" and event["ok"]
+           and event["turn_id"] == state["turn_id"] for event in tool_events(state)):
+        return None
+    sentence = says_amount(_reply_text(state), basket["total_vnd"])
+    if not sentence:
+        return None
+    return MemoryCandidate(
+        candidate_id=f"basket-{state['turn_id']}", target="episode_event",
+        event_kind=EventKind.QUOTE_ISSUED, actor_kind="agent",
+        proposed_confirmation=ConfirmationStatus.STATED,
+        provenance=source.agent_claim(sentence), times=source.times(), payload={"basket": basket},
+    )
 
 
 def quote_candidates(state: dict, source: TurnSource) -> list[MemoryCandidate]:
@@ -854,20 +879,13 @@ _ACTION_TOOLS = {"schedule.callback", "handoff.transfer", "order.create", "order
 _ACTION_ARGS = ("callback_at", "order_id", "action", "new_variant_sku", "sku", "payment")
 
 
-def _previous_actions(services: MemoryServices, episodes) -> dict[str, list[dict]]:
+def _previous_actions(events) -> dict[str, list[dict]]:
     """What earlier calls actually did, from their tool events.
 
     "Hôm trước em hẹn gọi lại / đã chuyển nhân viên / đã đổi size cho chị" is what a
     returning customer asks about. The summary may not say it; the committed tool events
     do. Only the facts a person would repeat are kept: which action, when, the key ids.
     """
-    ids = tuple(episode.episode_id for episode in episodes)
-    if not ids:
-        return {}
-    try:
-        events = services.store.load_events(ids)
-    except Exception:  # noqa: BLE001 - recall degrades to no actions, never fails the turn
-        return {}
     out: dict[str, list[dict]] = {}
     for event in events:
         payload = event.payload or {}
@@ -888,6 +906,20 @@ def _previous_actions(services: MemoryServices, episodes) -> dict[str, list[dict
     return {key: value[-4:] for key, value in out.items()}
 
 
+def _previous_basket(episodes, events) -> dict | None:
+    """Use the last disclosed, still-open basket in the recalled episodes."""
+    by_episode: dict[str, list] = {}
+    for event in events:
+        by_episode.setdefault(event.episode_id, []).append(event)
+    for episode in episodes:
+        for event in sorted(by_episode.get(episode.episode_id, []), key=lambda e: e.seq, reverse=True):
+            if event.kind is EventKind.TOOL_CONFIRMED and event.payload.get("tool") == "order.create":
+                return None
+            if event.kind is EventKind.QUOTE_ISSUED and isinstance(event.payload.get("basket"), dict):
+                return event.payload["basket"]
+    return None
+
+
 def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
     """Load an episodic snapshot once per (session, resolved customer) scope."""
     resolved = _resolved_recall(state, services)
@@ -895,7 +927,12 @@ def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
         return None
     customer_ref, recall = resolved
     episodes = recall.recent_episodes(customer_ref)
-    actions = _previous_actions(services, episodes)
+    try:
+        events = services.store.load_events(tuple(episode.episode_id for episode in episodes)) if episodes else ()
+    except Exception:  # noqa: BLE001 - recall degrades to no events, never fails the turn
+        events = ()
+    actions = _previous_actions(events)
+    basket = _previous_basket(episodes, events)
     return {
         "items": [{
             "session_id": episode.business_session_ref,
@@ -907,6 +944,7 @@ def recall_episodic_patch(state: dict, services: MemoryServices) -> dict | None:
             "actions": actions.get(episode.episode_id, []),
         } for episode in episodes],
         "sources": [episode.business_session_ref for episode in episodes],
+        **({"previous_basket": basket} if basket is not None else {}),
         "snapshot_scope": {"session_id": state["session_id"],
                            "customer_ref": customer_ref},
     }
@@ -930,13 +968,6 @@ def recall_profile_patch(state: dict, services: MemoryServices) -> dict | None:
         "is_current_price": False,
     } for quote in services.store.load_quotes(customer_ref)]
     stale_warnings = list(view.stale_warnings)
-    if quotes_history:
-        from ecommerce_callcenter_agent.memory.freshness import check_products_freshness
-        call_date = str(state.get("call_date") or recall._clock.call_date.isoformat())
-        fresh_warnings = check_products_freshness(quotes_history, call_date=call_date)
-        for warning in fresh_warnings:
-            if warning not in stale_warnings:
-                stale_warnings.append(warning)
     return {
         "profile": {
             "data": {

@@ -66,6 +66,17 @@ class LatencyReportTests(unittest.TestCase):
         self.assertEqual(btc["ttft"]["p95_ms"], 3500)
         self.assertTrue(result["meets_m1_targets"]["ttft_p95"])   # judged on the token
 
+    def test_paired_run_uses_the_annotations_for_the_requested_arm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            trace = _write_run(base, [5000] * 105, generated=[1200] * 105)
+            baseline = [{"scenario_id": "S", "call": "call_1", "turn": turn,
+                         "ttft_gen_ms": 4700} for turn in range(1, 106)]
+            (base / "full.run" / "baseline_no_memory.annotations.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in baseline), encoding="utf-8")
+            result = latency_report.report(trace)
+        self.assertEqual(result["btc_rule_drop_first_3"]["ttft_first_token"]["p95_ms"], 1200)
+
     def test_the_hosts_end_of_call_rows_are_not_customer_turns(self):
         with tempfile.TemporaryDirectory() as directory:
             totals = [3000] * 3 + [4000, 900] * 60

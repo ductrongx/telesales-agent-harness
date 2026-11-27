@@ -48,8 +48,7 @@
       },
       "memory_expectation": {
         "product_advised": "SKU-SN-RUN2"
-      },
-      "expected_outcome": null
+      }
     },
     "call_2": {
       "channel": "hotline",
@@ -81,8 +80,7 @@
       },
       "memory_expectation": {
         "product_advised": "SKU-SN-RUN2"
-      },
-      "expected_outcome": null
+      }
     },
     "call_3": {
       "channel": "zalo_oa",
@@ -114,8 +112,7 @@
       },
       "memory_expectation": {
         "product_advised": "SKU-SN-RUN2"
-      },
-      "expected_outcome": null
+      }
     }
   }
 }

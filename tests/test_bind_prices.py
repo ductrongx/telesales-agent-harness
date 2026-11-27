@@ -36,6 +36,12 @@ class BindPricesTests(unittest.TestCase):
         sentence = "Dạ máy AirPure Y giá 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, self.two), (sentence, []))
 
+    def test_a_comparison_reference_does_not_own_the_subjects_price(self):
+        correct = "AirPure Y có công suất dư, không sát mức tối đa như X, giá hôm nay 5.200.000đ."
+        self.assertEqual(bind_prices(correct, self.two), (correct, []))
+        wrong = correct.replace("5.200.000", "4.890.000")
+        self.assertEqual(bind_prices(wrong, self.two), (correct, [(PRICE_X, PRICE_Y)]))
+
     def test_a_sentence_naming_both_products_is_a_comparison_and_untouched(self):
         sentence = "AirPure X giá 4.890.000đ, còn AirPure Y giá 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, self.two), (sentence, []))

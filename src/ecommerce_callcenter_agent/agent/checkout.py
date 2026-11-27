@@ -183,6 +183,26 @@ def _disambiguate_from_turn_clues(
     return None
 
 
+def unmatched_returning_quote(state: dict) -> bool:
+    """An unnamed historical quote conflicts with the product the brief would supply."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import canonical, product_mentions
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    brief = state.get("call_brief") or {}
+    if not brief.get("is_returning") or not brief.get("products_advised"):
+        return False
+    text = current_customer_message(state)
+    flat = _norm(text)
+    if not re.search(r"\b(?:hom truoc|lan truoc|hom qua)\b", flat) \
+            or not re.search(r"\b(?:em bao|bao gia|tu van|gia)\b", flat) \
+            or re.search(r"\b(?:ben kia|noi khac|shop khac|doi thu|ngan sach)\b", flat) \
+            or product_mentions(text) or not any(value >= 100_000 for value in money_values(canonical(text))):
+        return False
+    resolver = default_resolver()
+    return not _disambiguate_from_turn_clues(state, resolver, retracted_skus(state, resolver))
+
+
 def _last_customer_named_product(
     state: dict, resolver: ProductResolver, retracted: set[str],
 ) -> tuple[int, str] | None:
@@ -565,11 +585,17 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
 
 #: "giao về 14 Lê Duẩn, Hải Châu", "giao ve 25 Nguyen Hue", "địa chỉ giao là ...": the address follows the verb.
 _ADDRESS_CUE = re.compile(
-    r"\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+|giúp\s+\w+\s+|giup\s+\w+\s+)?(?:về|ve|tới|toi|đến|den|qua)\s+(?:địa chỉ\s+|dia chi\s+)?"
+    r"\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"(?:(?:giúp|giup|cho)\s+(?:anh|chị|chi|em|tôi|toi|mình|minh|cô|co|chú|chu)\s+"
+    r"(?:(?:về|ve|tới|toi|đến|den|qua)\s+|(?=\d|\[\[))|(?:về|ve|tới|toi|đến|den|qua)\s+)"
+    r"(?:địa chỉ\s+|dia chi\s+)?"
     r"|\b(?:địa chỉ|dia chi)(?:\s+(?:giao|nhận|nhan)(?:\s+(?:hàng|hang))?)?(?:\s+(?:hiện tại|hien tai))?(?:\s+(?:của|cua)\s+\w+)?"
     r"(?:\s+(?:vẫn là|van la|hiện là|hien la|đang là|dang la|vẫn|van|là|la|mới là|moi la|mới|moi))?\s*:?\s+"
     # "giao 66 Nguyễn Văn Linh" or masked "giao [[ADDR_1]]": no "về", address starts right after the verb.
-    r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)(?-i:[A-ZĐÀ-Ỹ]))",
+    r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+"
+    r"(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)"
+    r"(?:(?:ngõ|ngo|hẻm|hem|đường|duong|phố|pho)\b|(?-i:[A-ZĐÀ-Ỹ])))",
     re.IGNORECASE)
 #: "địa chỉ này", "địa chỉ đó", "địa chỉ trong hồ sơ", "gửi địa chỉ sau": a reference or deferral, not an address.
 _POINTER = re.compile(
@@ -631,7 +657,14 @@ _ADDRESS_DATE_OR_NONPLACE = re.compile(
 )
 
 
-def _address_candidates(state: dict):
+_BARE_STREET = re.compile(
+    r"^\s*(?=(?:số\s+)?\d{1,5}[a-z]?(?:/\d+)*\s+[^.!?;\n]{3,100}"
+    r"(?:,|\b(?:quận|phường|huyện|xã|tỉnh|đường|phố|ngõ|hẻm)\b))",
+    re.IGNORECASE,
+)
+
+
+def _address_candidates(state: dict, *, allow_bare: bool = False):
     """Every address the customer said in this call, latest first."""
     from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
 
@@ -639,7 +672,10 @@ def _address_candidates(state: dict):
         if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
             continue
         text = message.content
-        for cue in reversed(list(_ADDRESS_CUE.finditer(text))):
+        cues = list(_ADDRESS_CUE.finditer(text))
+        if allow_bare and not cues and (bare := _BARE_STREET.match(text)):
+            cues.append(bare)
+        for cue in reversed(cues):
             # A sentence/clause ends at punctuation followed by space/EOL (including ";"); "TP.HCM" stays intact.
             address = re.split(r"[.?!;](?=\s|$)|\n", text[cue.end():cue.end() + 140])[0] \
                 .strip(" ,;:")
@@ -732,6 +768,41 @@ def stated_delivery_address(state: dict) -> str | None:
             if 1 <= len(earlier.split()) <= 3 and earlier.lower() not in latest.lower():
                 return f"{latest}, {earlier}"
     return latest
+
+
+def pending_address_update(state: dict) -> dict | None:
+    """A unique pending order and a delivery address volunteered after its creation."""
+    events = tool_events(state)
+    handled = {(event.get("data") or {}).get("order_id") or event["args"].get("order_id")
+               for event in events if event["ok"] and event["name"] == "order_update"
+               and ((event.get("data") or {}).get("action") or event["args"].get("action"))
+               == "update_address"}
+    pending = [event for event in events if event["ok"] and event["name"] == "order_create"
+               and (event.get("data") or {}).get("address_pending")
+               and (event.get("data") or {}).get("order_id") not in handled]
+    if len(pending) != 1:
+        return None
+    messages = state.get("messages") or []
+    current = next((message for message in reversed(messages) if isinstance(message, HumanMessage)), None)
+    if current is None or current.additional_kwargs.get("turn_id") != state.get("turn_id") \
+            or current not in messages[pending[0]["index"] + 1:]:
+        return None
+    from ecommerce_callcenter_agent.agent.turn_kind import sentences
+    from ecommerce_callcenter_agent.perception.intent import NO, reading_for_turn
+
+    text = current.content
+    if not isinstance(text, str) or (reading_for_turn(state) or {}).get("revokes", 0) >= NO:
+        return None
+    address = next((candidate for sentence in reversed(sentences(text))
+                    if not sentence.endswith("?") and not re.search(
+                        r"\b(?:nếu|neu|đừng|dung|không|khong|có thể|co the)\s+(?:\w+\s+){0,2}"
+                        r"(?:giao|gửi|gui|ship|đổi|doi|cập nhật|cap nhat)\b", sentence, re.I)
+                    for candidate in _address_candidates(
+                        {"messages": [HumanMessage(content=sentence)]}, allow_bare=True)), None)
+    order_id = (pending[0]["data"] or {}).get("order_id")
+    if not order_id or not address:
+        return None
+    return {"order_id": order_id, "action": "update_address", "reason": address}
 
 
 def _delivery_address(state: dict) -> str | None:
@@ -1360,6 +1431,38 @@ def retracted_skus(state: dict, resolver: ProductResolver | None = None) -> set[
     return retracted
 
 
+def order_quantities(args: dict) -> Counter:
+    lines = args["lines"] if isinstance(args.get("lines"), list) else [args]
+    quantities = Counter()
+    for line in lines:
+        if isinstance(line, dict):
+            sku, qty = line.get("sku"), line.get("qty", 1)
+            if isinstance(sku, str) and isinstance(qty, int) and not isinstance(qty, bool):
+                quantities[sku] += qty
+    return quantities
+
+
+def _repeats_committed_lines(state: dict, args: dict) -> bool:
+    """An ambiguous continuation cannot put committed items into a changed basket."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    submitted = order_quantities(args)
+    repeated = set()
+    for event in tool_events(state):
+        if event["name"] != "order_create" or not event["ok"] or not event["data"].get("order_id"):
+            continue
+        prior = order_quantities(event["args"])
+        if prior != submitted:
+            repeated.update(prior.keys() & submitted.keys())
+    if not repeated:
+        return False
+    text = current_customer_message(state)
+    extra = re.match(r"^(?:\w+ ){0,5}(?:mua|lay|dat|chot) them\b", _norm(text))
+    named = {sku for _, sku in product_mentions(text or "")}
+    return not (extra and repeated <= named)
+
+
 def order_refusal(state: dict, args: dict) -> str | None:
     """Why the host refuses this order, or None. Structural checks only.
 
@@ -1372,6 +1475,12 @@ def order_refusal(state: dict, args: dict) -> str | None:
     refusal = consent_refusal(state)
     if refusal:
         return refusal
+    if _repeats_committed_lines(state, args):
+        return "order_includes_committed_items"
+    from ecommerce_callcenter_agent.agent.basket import basket_refusal, resumed_basket
+
+    if unmatched_returning_quote(state) and not resumed_basket(state):
+        return "historical_product_needs_confirmation"
     resolver = default_resolver()
     submitted_lines = args["lines"] if isinstance(args.get("lines"), list) and args["lines"] else [args]
     retracted = retracted_skus(state, resolver)
@@ -1393,7 +1502,7 @@ def order_refusal(state: dict, args: dict) -> str | None:
                                       for line in args["lines"]))) \
         or (isinstance(args.get("qty"), int) and args["qty"] > 1)
     if multi:
-        return None
+        return basket_refusal(state, args)
     line = args["lines"][0] if isinstance(args.get("lines"), list) and args["lines"] else args
     if isinstance(line, dict) and unstated_attributes(state, line.get("sku")):
         return "variant_not_chosen"
@@ -1402,7 +1511,7 @@ def order_refusal(state: dict, args: dict) -> str | None:
     view = checkout_view(state, focus=line.get("sku") if isinstance(line, dict) else None)
     if view.get("quote") and view.get("price_changed_since_heard"):
         return "price_not_disclosed"
-    return None
+    return basket_refusal(state, assemble_order_create(state, args))
 
 
 def _basket_total_vnd(state: dict, view: dict) -> int | None:

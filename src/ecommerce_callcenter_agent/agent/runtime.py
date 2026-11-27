@@ -547,7 +547,11 @@ class AgentRuntime:
             # extractor and writing memory change nothing the customer is told this turn, so
             # the reply does not wait for them. Scheduled at the end of this method, after the
             # turn's own checkpoint update, so the two never interleave.
-            remember_later = (result, extraction)
+            if result["messages"][-1].additional_kwargs.get("privacy_response"):
+                if extraction is not None:
+                    extraction.cancel()
+            else:
+                remember_later = (result, extraction)
             self._link_channels(request.session_id, trust)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,

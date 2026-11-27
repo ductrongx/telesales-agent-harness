@@ -43,7 +43,8 @@ def state(*writes, brief=None):
     for index, name in enumerate(writes):
         call_id = f"c{index}"
         messages.append(AIMessage(content="", tool_calls=[{"id": call_id, "name": name, "args": {}}]))
-        messages.append(ToolMessage(content=json.dumps({"ok": True, "data": {"status": "ok"}}),
+        data = {"action": "update_address", "status": "updated"} if name == "order_update" else {"status": "ok"}
+        messages.append(ToolMessage(content=json.dumps({"ok": True, "data": data}),
                                     tool_call_id=call_id, name=name))
     return {"messages": messages, "call_brief": brief or {}, "orchestration": {}, "identity": {"status": "resolved"}}
 

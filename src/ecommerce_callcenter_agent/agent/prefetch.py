@@ -65,7 +65,7 @@ def _focus_sku(state: dict) -> str | None:
     A product the customer explicitly dropped/retracted is never prefetched as the focus.
     """
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
-    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus, unmatched_returning_quote
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     resolver = default_resolver()
@@ -74,6 +74,8 @@ def _focus_sku(state: dict) -> str | None:
                       if resolver.parent_of(sku) not in retracted]
     named = {resolver.parent_of(sku) or sku for _, sku in named_mentions}
     if len(named) > 1:
+        return None
+    if not named and unmatched_returning_quote(state):
         return None
     said = _this_turn(state, "sku")
     if len(named) == 1:
@@ -317,12 +319,25 @@ def prefetch_plan(state: dict) -> list[dict]:
         if order_id:
             plan += _exchange_stock(state, order_id, call_date)
         return [call for call in plan if not _already_read(state, call)]
+    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities, quote_address, tool_events
+
+    basket = resumed_basket(state)
+    if basket is not None:
+        quantities = order_quantities(basket)
+        if not any(event["ok"] and event["name"] == "order_create"
+                   and order_quantities(event["args"]) == quantities for event in tool_events(state)):
+            args = {"lines": [{"sku": sku, "qty": qty} for sku, qty in quantities.items()], "on": call_date}
+            if address := quote_address(state):
+                args["address"] = address
+            plan.append(_call("pricing_quote_order", args))
+        return [call for call in plan if not _already_read(state, call)]
     if checkout_view(state).get("order") is not None:
         # An order for the current product is already created in this call: do not re-quote it
         # as a brand-new order (which would trigger once-per-customer promo exhaustion).
         return [call for call in plan if not _already_read(state, call)]
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
-    from ecommerce_callcenter_agent.agent.checkout import quote_address, retracted_skus
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
 
     resolver = default_resolver()
     retracted = retracted_skus(state, resolver)

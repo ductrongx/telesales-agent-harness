@@ -194,8 +194,6 @@ class SimulationRunner(ScenarioRunner):
         self._trace_vault.token(plan.customer_phone, "PHONE")
         prior = self._recalled_before(plan, call, services)
         history: list[dict] = []
-        brief_latency = self._brief_latency(plan, call, services)
-
         text = await sim.opening()
         index = 1
         while text is not None:
@@ -204,8 +202,8 @@ class SimulationRunner(ScenarioRunner):
             row = await self._run_turn(
                 plan, call, index, text, runtime, services, report,
                 prior_customer=prior_customer, prior_facts=prior, history=history)
-            if index == 1:
-                row.call_brief_latency_ms = brief_latency
+            if index == 1 and services is not None and call.call != "call_1" and self._customer_ref:
+                row.call_brief_latency_ms = self._brief_latency(runtime.turn_timeline(call.session_id))
             writer.write(row)
             self._notify_turn(plan, call, index, "written", writer, report)
             text = await sim.respond(row.to_json(), failed=report.turns_failed > failures_before)

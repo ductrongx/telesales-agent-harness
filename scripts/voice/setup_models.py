@@ -16,6 +16,7 @@ typing still work.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 import time
 from pathlib import Path
@@ -25,7 +26,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ecommerce_callcenter_agent.voice.config import DEFAULT_CONFIG_PATH, load_voice_config  # noqa: E402
 from ecommerce_callcenter_agent.voice.stt import MODEL_FILES  # noqa: E402
-from ecommerce_callcenter_agent.voice.tts import zerotts_installed  # noqa: E402
+from ecommerce_callcenter_agent.voice.tts import configured_zerotts_installed, zerotts_installed  # noqa: E402
 
 
 def stt_installed(model_dir: Path) -> bool:
@@ -91,23 +92,19 @@ def check_tts(config) -> bool:
     """Load the voice model and every voice the config names (built-in ones come with the model)."""
     from ecommerce_callcenter_agent.voice.tts import ZeroTTSProvider
 
-    if not zerotts_installed(config.tts.model_dir):
+    if not configured_zerotts_installed(config.tts):
         print(f"[FAIL] ZeroTTS model missing at {config.tts.model_dir}; run without --check")
         return False
     try:
-        model = ZeroTTSProvider(config.tts)._load_model()
+        provider = ZeroTTSProvider(config.tts)
+        asyncio.run(provider.load())
     except Exception as exc:  # noqa: BLE001
         print(f"[FAIL] ZeroTTS model: {exc}")
         return False
-    ok = True
+    print(f"[OK]   TTS model: {provider.model_source}")
     for role, voice in config.tts.voices.items():
-        try:
-            model.load_voice(voice)
-            print(f"[OK]   TTS voice {role}: {voice}")
-        except Exception as exc:  # noqa: BLE001
-            print(f"[FAIL] TTS voice {role}: {voice} ({exc})")
-            ok = False
-    return ok
+        print(f"[OK]   TTS voice {role}: {voice}")
+    return True
 
 
 def main() -> int:
@@ -119,7 +116,7 @@ def main() -> int:
     if not args.check:
         if not stt_installed(config.stt.model_dir):
             download_stt(config.stt.source_repo, config.stt.model_dir)
-        if not zerotts_installed(config.tts.model_dir):
+        if not configured_zerotts_installed(config.tts):
             download_tts(config.tts.repo_id, config.tts.model_dir)
     ok = check_stt(config) & check_tts(config)
     print("Voice models ready." if ok else "Voice models NOT ready.")

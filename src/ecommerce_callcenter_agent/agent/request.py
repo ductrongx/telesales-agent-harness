@@ -172,6 +172,10 @@ def application_data(state: AgentState, plan) -> dict:
     resume = resume_plan(state)
     if resume:
         data["resume_plan"] = resume
+    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+
+    if identity["status"] == "resolved" and (basket := resumed_basket(state)):
+        data["resumed_basket"] = basket
     moment = customer_time(state)
     if moment:
         data["customer_time"] = moment
@@ -293,13 +297,26 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         note = turn_note(turn["handoff"])
         if note:
             parts.append(note)
-    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+    from ecommerce_callcenter_agent.agent.checkout import tool_events, unmatched_returning_quote
 
+    if resumed_basket(state):
+        parts.append("Khách đang tiếp tục nguyên giỏ đã báo trong resumed_basket. Dùng đủ SKU và số lượng "
+                     "từ giỏ này; câu hỏi thêm về một món chưa đổi thành phần giỏ. Lấy giá mới từ "
+                     "pricing_quote_order. Nếu điều khoản khác, đọc lại giỏ và chờ xác nhận mới.")
+    elif unmatched_returning_quote(state):
+        parts.append("Khách nhắc giá cũ nhưng chưa xác định được mẫu khớp với lịch sử. "
+                     "Hỏi một câu ngắn để xác định mẫu, rồi mới báo giá hoặc tạo đơn.")
     for event in reversed(tool_events(state)):
         if event.get("name") == "schedule_callback" and event.get("ok") \
                 and event.get("turn_id") == state.get("turn_id"):
-            cb_at = (event.get("data") or {}).get("callback_at")
-            if cb_at:
+            result = event.get("data") or {}
+            cb_at = result.get("callback_at")
+            if cb_at and result.get("moved_from"):
+                parts.append(
+                    f"Nhà cung cấp đã dời lịch từ {result['moved_from']} sang {cb_at}. "
+                    "Báo rõ giờ thay thế và hỏi khách có đồng ý. Khách chưa xác nhận giờ mới.")
+            elif cb_at:
                 parts.append(
                     f"Shop vừa đặt lịch hẹn gọi lại thành công trong lượt này (callback_at={cb_at}): "
                     f"bắt buộc xác nhận rõ giờ và ngày hẹn gọi lại ({cb_at}) với khách để giữ lịch chăm sóc, "
@@ -450,14 +467,27 @@ def _style_reminder(state: AgentState) -> str:
     brief = state.get("call_brief") or {}
     anchor = brief.get("continuity_anchor") if isinstance(brief, dict) else None
     concerns = anchor.get("concern") if isinstance(anchor, dict) else None
-    if brief.get("is_returning") and _is_first_reply_of_call(state) and isinstance(concerns, list) and concerns:
-        labels = [_CONCERN_LABELS.get(c.strip(), c.strip()) for c in concerns
+    if (brief.get("is_returning") and state.get("identity", {}).get("status") == "resolved"
+            and _is_first_reply_of_call(state)):
+        labels = [_CONCERN_LABELS.get(c.strip(), c.strip()) for c in (concerns or [])
                   if isinstance(c, str) and c.strip()]
+        cues = []
         if labels:
+            cues.append(f"vướng mắc đã trao đổi ({', '.join(labels)})")
+        if isinstance(anchor, dict) and anchor.get("product"):
+            cues.append("tên sản phẩm đã trao đổi")
+        if brief.get("pending_task"):
+            cues.append("việc đang chờ xử lý")
+        if isinstance(anchor, dict) and anchor.get("order_id"):
+            cues.append("đơn hàng liên quan")
+        if not cues and brief.get("last_session"):
+            cues.append("một chi tiết cụ thể từ phiên gần nhất")
+        if cues:
             parts.append(
-                f"NỐI TIẾP LẦN TRƯỚC (lượt đầu khách quay lại): nhắc khéo trong 1 mệnh đề ngắn "
-                f"rằng em nhớ vướng mắc/băn khoăn cũ ({', '.join(labels)}) cùng với câu trả lời "
-                f"hiện tại; không hỏi lại điều Call Brief đã có."
+                "NỐI TIẾP LẦN TRƯỚC (lượt đầu khách quay lại): ghép một mệnh đề ngắn từ Call Brief "
+                f"vào câu trả lời hiện tại, chọn chi tiết liên quan nhất ({', '.join(cues)}). "
+                "Xác nhận nhẹ với khách nếu họ chưa nói gì; nếu khách chuyển chủ đề thì theo yêu cầu "
+                "hiện tại. Không hỏi lại điều Call Brief đã có."
             )
     ledger = _multi_quote_summary(state)
     if ledger:

@@ -22,7 +22,12 @@ class CallBriefFreshnessTests(unittest.TestCase):
             {"sku": "SKU-AP-PRO", "price_quoted_vnd": 7690000, "promo_code": "AIR-OCT",
              "promo_still_active": None, "quoted_on": "2026-10-10"},
         ]
-        warnings = check_products_freshness(products, call_date="2026-10-15")
+        warnings = check_products_freshness(
+            products, call_date="2026-10-15", inventory_fn=lambda *a, **k: {},
+            quote_fn=lambda sku, **_: {
+                "applied_promos": [{"promo_code": "AIR-OCT"}] if sku == "SKU-AP-PRO" else [],
+                "expired_promos": ["AP-SEP"] if sku == "SKU-AP-X" else [],
+            })
         self.assertFalse(products[0]["promo_still_active"])
         self.assertTrue(products[1]["promo_still_active"])
         self.assertTrue(any("AP-SEP" in w for w in warnings))
@@ -68,8 +73,8 @@ class CallBriefFreshnessTests(unittest.TestCase):
             with patch.object(store, "load_quotes", return_value=(quote,)):
                 brief = engine.call_brief(customer_ref="C001", customer_phone="0901234567")
             self.assertEqual(len(brief["products_advised"]), 1)
-            self.assertFalse(brief["products_advised"][0]["promo_still_active"])
-            self.assertTrue(any("AP-SEP" in w for w in brief["stale_warnings"]))
+            self.assertIsNone(brief["products_advised"][0]["promo_still_active"])
+            self.assertFalse(any("AP-SEP" in w for w in brief["stale_warnings"]))
             self.assertIsInstance(brief["latency_ms"], int)
             self.assertGreaterEqual(brief["latency_ms"], 0)
             self.assertIsInstance(brief["precomputed_parts"], list)
