@@ -631,13 +631,16 @@ def order_update(
     meta={"visibility": "trusted", "business_name": "callback.preview"},
     tags={"trusted", "callbacks"},
 )
-def callback_preview(callback_at: str) -> dict[str, str]:
+def callback_preview(callback_at: str) -> dict[str, str | None]:
     """Mirror the BTC scheduling calendar without creating a callback."""
     if not EVAL_FIXTURES:
-        from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+        from ecommerce_callcenter_agent.callback_rules import check_callback_time
 
-        scheduled_at, _, _ = shift_into_hours(callback_at)
-        return {"callback_at": scheduled_at}
+        try:
+            decision = check_callback_time(callback_at)
+        except ValueError:
+            raise ToolError("invalid_argument: callback_at must be a local YYYY-MM-DDTHH:MM moment") from None
+        return {"callback_at": decision.callback_at, "reason_code": decision.reason_code, "reason": decision.reason}
     scheduled = datetime.fromisoformat(callback_at)
     while scheduled.date().isoformat() in BTC.HOLIDAYS or (
             scheduled.weekday() == 6 and not 9 <= scheduled.hour < 18):
@@ -664,11 +667,17 @@ def schedule_callback(
     exact_time: Annotated[bool, Field(description="Reject instead of moving an unavailable time")] = False,
 ) -> dict[str, Any]:
     try:
-        requested = datetime.fromisoformat(callback_at).isoformat(timespec="minutes")
+        if EVAL_FIXTURES:
+            requested = datetime.fromisoformat(callback_at).isoformat(timespec="minutes")
+        else:
+            from ecommerce_callcenter_agent.callback_rules import parse, stamp
+
+            requested = stamp(parse(callback_at))
     except (TypeError, ValueError):
         raise ToolError("invalid_argument: callback_at must be an ISO datetime") from None
     if exact_time and (preview := callback_preview(requested))["callback_at"] != requested:
-        return {"error": "callback_time_requires_confirmation", "proposed_callback_at": preview["callback_at"]}
+        return {"error": "callback_time_requires_confirmation", "proposed_callback_at": preview["callback_at"],
+                **{key: preview[key] for key in ("reason_code", "reason") if key in preview}}
     phone = non_blank(customer_phone, "customer_phone")
     if EVAL_FIXTURES:
         return public(BTC.schedule_callback(

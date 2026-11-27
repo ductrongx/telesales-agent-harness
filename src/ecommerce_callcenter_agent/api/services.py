@@ -92,7 +92,9 @@ async def open_services(settings: Settings):
             chat_store = resources.enter_context(ChatStore(settings.chat_db))
             chat_store.migrate()
             chat_store.recover_interrupted()
-            chat = ChatService(chat_store, runtime, memory=memory)
+            from ecommerce_callcenter_agent.callback_rules import business_now
+
+            chat = ChatService(chat_store, runtime, memory=memory, callback_clock=business_now)
         voice = None
         if chat is not None:
             # Text calls work without any voice model; audio endpoints check audio_ready.

@@ -242,6 +242,8 @@ class WordingTests(unittest.TestCase):
     def test_a_callback_is_agreed_not_asked_about(self):
         self.check(CALLBACKS, lambda r: self.assertGreaterEqual(r["callback_agreed"], intent.YES))
         self.assertLess(say("Gọi lại được không em?")["callback_agreed"], intent.YES)
+        self.assertLess(
+            say("Chị gọi lại vụ đổi màu, em xem có kết quả chưa?")["callback_agreed"], intent.YES)
 
     def test_the_topic_of_an_order(self):
         self.check(STATUS, lambda r: self.assertEqual(r["order_topic"], "tinh_trang"))

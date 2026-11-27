@@ -23,13 +23,11 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from ecommerce_callcenter_agent.callback_rules import OPEN_HOUR, CLOSE_HOUR
 from ecommerce_callcenter_agent.perception.audio_dates import (
     _CLOCK, _NUMERIC_DATE, _SPOKEN_DATE,
 )
 from ecommerce_callcenter_agent.perception.numbers import parse_spoken_number
-
-#: Callback hours, inclusive of the start, exclusive of the end hour + 1.
-OPEN_HOUR, CLOSE_HOUR = 8, 21
 
 _WEEKDAYS = {"hai": 0, "ba": 1, "tư": 2, "tu": 2, "năm": 3, "nam": 3, "sáu": 4, "sau": 4,
              "bảy": 5, "bay": 5, "2": 0, "3": 1, "4": 2, "5": 3, "6": 4, "7": 5}
@@ -97,6 +95,7 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
     ambiguous = False
 
     def calendar(match) -> None:
+        nonlocal ambiguous
         if not match[0].lower().startswith("ngày") and not match["year"] and re.match(
                 r"\s*(?:ngày|tuần|tháng|năm|giờ|phút)\b", match.string[match.end():], re.I):
             return  # "1-2 ngày" is a duration, not February 1
@@ -106,10 +105,11 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
         year = parse_spoken_number(match["year"]) if match["year"] else today.year
         try:
             value = date(year, month, day)
+            if not match["year"] and value < today:
+                value = value.replace(year=today.year + 1)
         except (TypeError, ValueError):
+            ambiguous = True
             return
-        if not match["year"] and value < today:
-            value = value.replace(year=today.year + 1)
         found.add(value)
 
     for pattern in (_SPOKEN_DATE, _NUMERIC_DATE):
@@ -119,7 +119,7 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
         try:
             found.add(date(int(match[1]), int(match[2]), int(match[3])))
         except ValueError:
-            pass
+            ambiguous = True
     for match in _RELATIVE_DAY.finditer(text):
         phrase = match["phrase"].lower()
         if phrase == "mai" and _NAME_BEFORE.search(text[:match.start()]):
@@ -248,6 +248,8 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
     today = date.fromisoformat(call_date)
     words = _chat_forms(text)
     days, day_ambiguous = _dates(words, today)
+    if day_ambiguous and not days:
+        return Ambiguous((), "invalid_or_ambiguous_date")
     times, window = _times(words)
     if times is None or not times:
         return None
@@ -278,6 +280,12 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
 def names_a_moment(text: str) -> bool:
     """Does the text name a day or a time of day ("chiều mai", "sau hai ngày", "lúc 3 giờ")?"""
     words = _chat_forms(text or "")
-    days, _ = _dates(words, date(2026, 1, 1))
+    days, day_ambiguous = _dates(words, date(2026, 1, 1))
     times, _ = _times(words)
-    return bool(days) or bool(times) or bool(_PERIOD.search(words))
+    return bool(days) or day_ambiguous or bool(times) or bool(_PERIOD.search(words))
+
+
+def callback_date_hint(text: str, call_date: str) -> str | None:
+    """The single day stated independently of a clock time."""
+    days, ambiguous = _dates(_chat_forms(text), date.fromisoformat(call_date))
+    return next(iter(days)).isoformat() if len(days) == 1 and not ambiguous else None

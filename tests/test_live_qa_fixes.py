@@ -185,6 +185,11 @@ class LiveQaSyncFixesTests(unittest.TestCase):
             "call_brief": {},
         }
         ctx = type("Ctx", (), {"final_continuation": False, "crm_client": object(), "output_mode": "text", "opening_call": False})()
+        # The classifier recognizes the topic, but a question does not trigger a host write.
+        self.assertIsNone(_host_callback(cb_state, ctx))
+        confirmed = "Em gọi lại cho chị lúc 15:00 ngày 26/11 nhé."
+        cb_state["messages"] = [HumanMessage(content=confirmed, additional_kwargs={"turn_id": "t3"})]
+        cb_state["intents"] = {"t3": read_intent("", confirmed)}
         call = _host_callback(cb_state, ctx)
         self.assertIsNotNone(call)
         self.assertEqual(call["args"]["callback_at"], "2026-11-26T15:00")

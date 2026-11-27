@@ -429,6 +429,7 @@ class AgentRuntime:
                 })],
             "tool_calls": [],
             "final_response": None,
+            "callback_observed": trust.open_callbacks is not None,
             "orchestration": initial_orchestration(),
             "version": state["version"] + 1,
         }
@@ -719,6 +720,11 @@ class AgentRuntime:
         if vault is not None and getattr(vault, "backed", lambda: False)()                 and not trust.vault.backed():
             trust.vault = vault
         return trust.vault
+
+    def bind_callback_reader(self, session_id: str, reader, *, clock=None):
+        trust = self._trust.setdefault(session_id, SessionTrust())
+        trust.open_callbacks = reader
+        trust.callback_clock = clock
 
     def forget_session(self, session_id: str) -> None:
         """Drop every trace of a session from this process (used by customer erasure)."""

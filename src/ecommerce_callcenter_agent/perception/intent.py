@@ -179,12 +179,12 @@ _RETURNING = _f(
     r"da hoi|da nhan|da goi|hoi .{0,20} roi|nhu lan truoc|goi lai (?:ve|vu|hoi|viec))\b")
 _PRICE_OR_STOCK = _f(r"\b(?:gia(?! (?:dinh|dung)\b)|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
 _CALLBACK = _f(
-    r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
+    r"\b(?:goi lai|goi them|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
     r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
     r"(?:goi|alo|dien|lien he) (?:giup |lai )?(?:cho )?(?:anh|chi|em|minh|toi|co|chu|a|c)\b|"
     r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
 _EXPLICIT_CALLBACK_VERB = _f(
-    r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
+    r"\b(?:goi lai|goi them|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
     r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
     r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
 _CALLBACK_AVAILABILITY = _f(
@@ -197,6 +197,9 @@ _CALLBACK_TIME_PROMPT = _f(
     r"\b(?:goi|lien he|hen)\b.*\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao|gio cu the)\b"
     r"|\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao)\b.*\b(?:goi|lien he|nghe may|hen)\b")
 _PAST_CALLBACK_REPORT = _f(r"\b(?:da|vua)\s+(?:goi|alo|dien|lien he)\b")
+_CUSTOMER_FOLLOWUP = _f(
+    r"^(?:anh|chi|co|chu|bac|minh|toi) (?:goi|alo|dien|lien he) lai "
+    r"(?:vu|ve|de hoi|hoi tiep)\b")
 _QUESTION_WORD = _f(
     r"\b(?:bao nhieu|bao lau|bao gio|khi nao|the nao|nhu nao|o dau|ai|sao|gi|nao|"
     r"(?:co |con |duoc |phai |dung |roi )?(?:khong|chua|hong|ko)|duoc khong|phai khong|dung khong)(?: (?:em|anh|chi|a|ak|ah|ha|vay|nhe|nha|shop|ban))?\s*[?.!]*$"
@@ -264,7 +267,7 @@ def _asks_for_callback(text: str) -> bool:
             return True
         if not _CALLBACK.search(words):
             continue
-        if _PAST_CALLBACK_REPORT.search(words):
+        if _PAST_CALLBACK_REPORT.search(words) or _CUSTOMER_FOLLOWUP.search(words):
             continue
         has_moment = names_a_moment(said)
         if not _EXPLICIT_CALLBACK_VERB.search(words) and not has_moment:

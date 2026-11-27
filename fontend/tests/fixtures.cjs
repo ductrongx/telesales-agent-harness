@@ -359,7 +359,9 @@ function makeServer(state = {}) {
       const want = q.get('status') || 'open';
       const open = (c) => c.status === 'scheduled' || c.status === 'noanswer';
       const rows = db.callbacks.filter(c => want === 'all' ? true : want === 'open' ? open(c) : c.status === want)
-        .sort((a, b) => String(a.callback_at).localeCompare(String(b.callback_at)));
+        .filter(c => !q.has('conversation_id') || c.conversation_id === q.get('conversation_id'))
+        .sort((a, b) => String(a.callback_at).localeCompare(String(b.callback_at)))
+        .slice(0, Number(q.get('limit') || 100));
       return json({ callbacks: rows, rules: CALLBACK_RULES });
     }
     if (parts[0] === 'staff' && parts[1] === 'callbacks' && parts[2] && !parts[3] && m === 'GET') {
@@ -419,6 +421,7 @@ function makeServer(state = {}) {
     if (parts[0] === 'voice' && parts[1] === 'calls' && parts[2]) {
       const call = (db.voiceCalls || []).find(c => c.call_id === parts[2]);
       if (!call) return err('call_not_found', 404);
+      if (m === 'GET' && !parts[3]) return json({ call });
       if (m === 'POST' && parts[3] === 'utterance') {
         if (call.state === 'ended') return err('call_ended', 409);
         if (!parsed.body || typeof parsed.body.text !== 'string' || !parsed.body.text.trim()) return err('validation_error', 422);

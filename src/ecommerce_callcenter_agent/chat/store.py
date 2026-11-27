@@ -13,7 +13,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 4
+SUPPORTED_SCHEMA_VERSION = 5
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -585,6 +585,14 @@ class ChatStore:
         ).fetchall()
         return [self._event(row) for row in rows]
 
+    def list_callback_events(self, *, after_id=0, limit=100):
+        """Committed callback changes across conversations, without message content."""
+        rows = self._conn.execute(
+            "SELECT * FROM events WHERE type IN ('callback.scheduled','callback.updated') "
+            "AND id>? ORDER BY id LIMIT ?", (after_id, _limit(limit, 500)),
+        ).fetchall()
+        return [self._event(row) for row in rows]
+
     def recover_interrupted(self):
         with self._tx():
             now = _now()
@@ -834,7 +842,8 @@ class ChatStore:
 
     def record_callback(self, conversation_id, *, turn_id, callback_at, moved_from=None,
                         move_reason=None, note="", external_callback_id=None, source="agent",
-                        replaces_external_id=None, additional=False):
+                        replaces_external_id=None, additional=False, target_id=None,
+                        expected_at=None, customer_ref=None):
         """Ghi lịch hẹn Agent vừa chốt. Gọi lại với cùng dữ liệu trả về đúng hàng cũ.
 
         Một hội thoại có **một** lịch đang mở, trừ khi khách nói rõ muốn thêm một cuộc nữa.
@@ -849,18 +858,38 @@ class ChatStore:
         và một giờ khác khi đã có lịch mở là một lần dời, không phải một việc mới.
         """
         with self._tx():
+            if customer_ref is not None:
+                self._check_callback_customer(conversation_id, customer_ref)
             existing = self._conn.execute(
                 "SELECT * FROM callbacks WHERE conversation_id=? AND turn_id=? AND callback_at=?",
                 (conversation_id, turn_id, callback_at),
             ).fetchone()
             if existing is not None:
+                if customer_ref is not None and existing["customer_ref"] != customer_ref:
+                    raise ChatError("callback_change_unidentified")
                 return self._callback(existing)
             open_rows = self._conn.execute(
                 "SELECT * FROM callbacks WHERE conversation_id=? "
                 f"AND status IN {self.CALLBACK_OPEN} ORDER BY cursor",
                 (conversation_id,)).fetchall()
+            if customer_ref is not None:
+                if any(row["customer_ref"] != customer_ref and row["callback_at"] == callback_at
+                       for row in open_rows):
+                    raise ChatError("callback_already_scheduled")
+                open_rows = [row for row in open_rows if row["customer_ref"] == customer_ref]
             open_same_moment = next(
                 (row for row in open_rows if row["callback_at"] == callback_at), None)
+            if target_id:
+                target = next((row for row in open_rows if row["id"] == target_id), None)
+                if target is None or target["callback_at"] != expected_at:
+                    raise ChatError("callback_change_unidentified")
+                if open_same_moment is not None:
+                    if open_same_moment["id"] != target_id:
+                        raise ChatError("callback_already_scheduled")
+                    return self._callback(target)
+                return self._move_callback(self._callback(target), callback_at,
+                                           turn_id=turn_id, move_reason=move_reason,
+                                           external_callback_id=external_callback_id)
             if open_same_moment is not None:
                 return self._callback(open_same_moment)
             if replaces_external_id:
@@ -873,23 +902,22 @@ class ChatStore:
                 # Khách chốt một giờ khác mà hệ thống chưa nhận ra là đổi lịch. Với đúng một
                 # lịch đang mở thì không có gì phải đoán. Với nhiều lịch thì có đoán cũng
                 # sai: dừng lại để người làm rõ, thay vì cập nhật nhầm cuộc hẹn.
-                if len(open_rows) != 1:
+                if customer_ref is not None or len(open_rows) != 1:
                     raise ChatError("callback_change_unidentified")
                 return self._move_callback(self._callback(open_rows[0]), callback_at,
                                            turn_id=turn_id, move_reason=move_reason,
                                            external_callback_id=external_callback_id)
-            if self._conn.execute("SELECT 1 FROM conversations WHERE id=?",
-                                  (conversation_id,)).fetchone() is None:
-                raise ChatError("conversation_not_found")
+            conversation = self.get_conversation(conversation_id)
             protected, _ = self.protect(conversation_id, note or "")
             cursor = self._conn.execute("INSERT INTO callback_cursors DEFAULT VALUES").lastrowid
             callback_id, now = str(uuid4()), _now()
             self._conn.execute(
                 "INSERT INTO callbacks(id,conversation_id,turn_id,external_callback_id,callback_at,"
                 "moved_from,move_reason,note,status,attempts,outcome,assigned_staff_id,source,"
-                "created_at,updated_at,cursor) VALUES(?,?,?,?,?,?,?,?,'scheduled',0,NULL,NULL,?,?,?,?)",
+                "created_at,updated_at,cursor,customer_ref) VALUES(?,?,?,?,?,?,?,?,'scheduled',0,NULL,NULL,?,?,?,?,?)",
                 (callback_id, conversation_id, turn_id, external_callback_id, callback_at,
-                 moved_from, move_reason, protected, source, now, now, cursor),
+                 moved_from, move_reason, protected, source, now, now, cursor,
+                 customer_ref or conversation["customer_ref"]),
             )
             row = self._conn.execute("SELECT * FROM callbacks WHERE id=?", (callback_id,)).fetchone()
             callback = self._callback(row)
@@ -921,7 +949,40 @@ class ChatStore:
         return self._callback(self._conn.execute(
             "SELECT * FROM callbacks WHERE id=?", (callback_id,)).fetchone())
 
-    def list_callbacks(self, *, status="open", after=0, limit=50):
+    def _check_callback_customer(self, conversation_id, customer_ref):
+        conversation = self.get_conversation(conversation_id)
+        if (conversation["identity_status"] != "resolved"
+                or conversation["customer_ref"] != customer_ref or self._erased(customer_ref)):
+            raise ChatError("callback_change_unidentified")
+
+    def open_callbacks(self, conversation_id, customer_ref):
+        conversation = self.get_conversation(conversation_id)
+        if conversation["customer_ref"] != customer_ref or self._erased(customer_ref):
+            return []
+        return [dict(row) for row in self._conn.execute(
+            "SELECT id, callback_at FROM callbacks WHERE conversation_id=? AND customer_ref=? "
+            f"AND status IN {self.CALLBACK_OPEN} ORDER BY cursor", (conversation_id, customer_ref))]
+
+    def cancel_customer_callback(self, conversation_id, *, customer_ref, target_id, expected_at):
+        with self._tx():
+            self._check_callback_customer(conversation_id, customer_ref)
+            current = self.get_callback(target_id)
+            if (current["conversation_id"] != conversation_id or current["customer_ref"] != customer_ref
+                    or current["callback_at"] != expected_at):
+                raise ChatError("callback_change_unidentified")
+            if current["status"] == "cancelled":
+                return current
+            if current["status"] not in self.CALLBACK_OPEN:
+                raise ChatError("callback_change_unidentified")
+            return self.resolve_callback(target_id, outcome="cancelled")
+
+    def has_open_callback(self, conversation_id):
+        return self._conn.execute(
+            f"SELECT 1 FROM callbacks WHERE conversation_id=? AND status IN {self.CALLBACK_OPEN} LIMIT 1",
+            (conversation_id,),
+        ).fetchone() is not None
+
+    def list_callbacks(self, *, status="open", after=0, limit=50, conversation_id=None):
         if status not in ("open", "scheduled", "noanswer", "done", "cancelled", "all"):
             raise ChatError("invalid_callback_status")
         parameters = []
@@ -931,6 +992,9 @@ class ChatStore:
             condition = f"status IN {self.CALLBACK_OPEN}"
         else:
             condition, parameters = "status=?", [status]
+        if conversation_id is not None:
+            condition += " AND conversation_id=?"
+            parameters.append(conversation_id)
         parameters.append(after)
         parameters.append(_limit(limit, 200))
         rows = self._conn.execute(
@@ -1027,6 +1091,11 @@ class ChatStore:
                 self._conn.execute("DELETE FROM pii_tokens WHERE subject_id=?", (conversation_id,))
                 self._conn.execute("DELETE FROM pii_subjects WHERE subject_id=?", (conversation_id,))
                 self._conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+            self._conn.execute(
+                "DELETE FROM events WHERE type IN ('callback.scheduled','callback.updated') "
+                "AND json_extract(data, '$.callback.id') IN (SELECT id FROM callbacks WHERE customer_ref=?)",
+                (customer_ref,))
+            self._conn.execute("DELETE FROM callbacks WHERE customer_ref=?", (customer_ref,))
             self._conn.execute("DELETE FROM pii_tokens WHERE subject_id IN "
                                "(SELECT subject_id FROM pii_subjects WHERE customer_ref=?)",
                                (customer_ref,))
@@ -1037,9 +1106,9 @@ class ChatStore:
                 "(SELECT COUNT(*) FROM pii_subjects WHERE customer_ref=?) + "
                 # Một hàng callbacks còn sót sẽ trỏ tới hội thoại vừa bị xóa, nên đếm theo
                 # chính danh sách hội thoại của khách: xác minh xóa phải thấy nó.
-                f"(SELECT COUNT(*) FROM callbacks WHERE conversation_id IN ({placeholders})) "
+                f"(SELECT COUNT(*) FROM callbacks WHERE customer_ref=? OR conversation_id IN ({placeholders})) "
                 "AS left_over",
-                (customer_ref, customer_ref, *conversations)).fetchone()["left_over"]
+                (customer_ref, customer_ref, customer_ref, *conversations)).fetchone()["left_over"]
             detail = {"verified_by": verified_by, "conversations": conversations,
                       "remaining": remaining}
             state = "verified_complete" if remaining == 0 else "blocked"

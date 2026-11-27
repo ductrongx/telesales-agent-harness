@@ -159,9 +159,20 @@ module.exports = async function run() {
   await sleep(250);
   polling.click({appAction:'cb-select', value:'cb-1'});
   rows.find(c=>c.id==='cb-1').callback_at = '2026-12-03T15:00';
-  await sleep(4300);
-  s.assert('polling cập nhật giờ mới trong danh sách và chi tiết',
+  const feed = polling.sse.find(x => x.url.includes('/staff/callback-events'));
+  s.assert('workspace kết nối feed callback', !!feed);
+  polling.emitSse('callback.updated', {id:'cb-1'}, 42);
+  await sleep(250);
+  s.assert('sự kiện cập nhật giờ mới trong danh sách và chi tiết',
     polling.region('cb-list').includes('15:00') && polling.region('cb-detail').includes('15:00'));
+  rows.find(c=>c.id==='cb-1').callback_at = '2026-12-03T16:00';
+  await sleep(15300);
+  s.assert('polling dự phòng 15 giây cập nhật lịch',
+    polling.region('cb-list').includes('16:00') && polling.region('cb-detail').includes('16:00'));
+  rows.find(c=>c.id==='cb-1').callback_at = '2026-12-03T17:00';
+  feed.drop(false); feed.open(); await sleep(250);
+  s.assert('SSE nối lại đồng bộ lịch từ máy chủ',
+    polling.region('cb-list').includes('17:00') && polling.region('cb-detail').includes('17:00'));
   polling.restore();
 
   return s.report();

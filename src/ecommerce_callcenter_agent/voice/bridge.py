@@ -520,6 +520,17 @@ class HarnessBridge:
         return _Synth(stream)
 
     async def _play_sentence(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, item, synth: "_Synth | None") -> None:
+        if item is not None and getattr(audio.tts or self.tts, "text_only", False) is True:
+            if synth is not None:
+                synth.cancel()
+            if item in turn.upcoming:
+                turn.upcoming.remove(item)
+            seq, text, kind = item
+            if not turn.cancel.is_set() and (kind != "filler" or not turn.content_text):
+                turn.clock.sentence(kind)
+                call.bus.publish("agent.sentence", turn_id=turn.turn_id, seq=seq,
+                                 speaker="bot", kind=kind, text=text)
+            return
         if synth is None and item is not None:
             if turn.cancel.is_set():
                 return

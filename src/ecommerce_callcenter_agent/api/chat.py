@@ -301,15 +301,49 @@ async def list_callbacks(request: Request,
                          status: str = Query(default="open",
                                              pattern=r"^(open|scheduled|noanswer|done|cancelled|all)$"),
                          after: int = Query(default=0, ge=0),
-                         limit: int = Query(default=50, ge=1, le=100)):
+                         limit: int = Query(default=50, ge=1, le=100),
+                         conversation_id: OpaqueId | None = None):
     """Việc cần gọi lại, sớm nhất trước. Mỗi dòng render bằng vault của hội thoại của nó."""
     from ecommerce_callcenter_agent.callback_rules import rules_summary
 
     service = _service(request)
     return {"callbacks": await _invoke_scoped(service, service.list_callbacks,
                                               key="conversation_id", status=status,
-                                              after=after, limit=limit),
+                                              after=after, limit=limit, conversation_id=conversation_id),
             "rules": rules_summary()}
+
+
+@router.get("/staff/callback-events")
+async def callback_events(request: Request,
+                          last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+                          after_id: int | None = Query(default=None, ge=0)):
+    """Staff callback invalidations from the committed event store."""
+    try:
+        cursor = event_cursor(after_id, last_event_id)
+    except ValueError:
+        raise ApiError(422, "validation_error", "Yêu cầu không hợp lệ.") from None
+    service = _service(request)
+
+    async def stream():
+        nonlocal cursor
+        heartbeat = asyncio.get_running_loop().time()
+        while not await request.is_disconnected():
+            batch = await service.list_callback_events(after_id=cursor)
+            for event in batch:
+                cursor = event["id"]
+                # Opaque IDs let each staff view invalidate only its own conversation.
+                callback = (event.get("data") or {}).get("callback") or {}
+                data = json.dumps({"id": callback.get("id"), "conversation_id": event["conversation_id"]},
+                                  separators=(",", ":"))
+                yield f"id: {cursor}\nevent: {event['type']}\ndata: {data}\n\n"
+            now = asyncio.get_running_loop().time()
+            if now - heartbeat >= 15:
+                yield ": heartbeat\n\n"
+                heartbeat = now
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/staff/callbacks/{callback_id}")

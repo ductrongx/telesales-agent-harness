@@ -1,6 +1,7 @@
 """Turn-local services passed through LangGraph Runtime, not checkpointed state."""
 from dataclasses import dataclass, field
 from collections.abc import Callable
+from datetime import datetime
 
 from ecommerce_callcenter_agent.agent.contracts import IdentityResult
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
@@ -24,6 +25,8 @@ class SessionTrust:
     # The phone the request itself carried (the number that called in), as opposed to one the
     # customer typed in chat. Decides whether a new caller counts as verified.
     request_phone: str | None = field(default=None, repr=False)
+    open_callbacks: Callable[[str], list[dict]] | None = field(default=None, repr=False)
+    callback_clock: Callable[[], datetime] | None = field(default=None, repr=False)
 
 
 @dataclass

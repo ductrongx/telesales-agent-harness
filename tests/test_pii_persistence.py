@@ -186,7 +186,7 @@ class VaultLifecycleTests(_Fixture):
         # A new process over the same files: new store, new runtime, no session state.
         reopened = ChatStore(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.migrate(), 4)
+        self.assertEqual(reopened.migrate(), 5)
         restarted = ChatService(reopened, AgentRuntime(ScriptedClient()))
         content = next(message["content"] for message in await restarted.list_messages(cid)
                        if message["sender_type"] == "customer")

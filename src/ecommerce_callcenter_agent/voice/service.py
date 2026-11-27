@@ -72,6 +72,8 @@ def audio_models_present(config: VoiceConfig) -> bool:
 class SilentTTS:
     """Text-only calls: sentences are published as events, no audio is made."""
 
+    text_only = True
+
     async def speak(self, text: str, *, role: str = "bot", cancel=None) -> AsyncIterator[AudioChunk]:
         return
         yield  # pragma: no cover - makes this an async generator

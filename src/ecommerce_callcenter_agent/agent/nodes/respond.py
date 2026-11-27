@@ -98,6 +98,10 @@ def _ensure_callback_acknowledged(reply: str, state: AgentState, *, continuation
     """Guarantee a callback booked this turn is explicitly confirmed back to the customer."""
     if continuation or not reply.strip():
         return reply
+    if state.get("callback_observed") and not any(
+            notice.get("turn_id") == state.get("turn_id") and notice.get("action") != "cancel"
+            for notice in state.get("callback_notices") or []):
+        return reply
     booked_at = None
     for event in reversed(tool_events(state)):
         if event.get("name") == "schedule_callback" and event.get("ok") \

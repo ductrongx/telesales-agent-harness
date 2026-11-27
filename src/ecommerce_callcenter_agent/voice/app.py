@@ -143,6 +143,12 @@ async def list_calls(request: Request):
                       for call in _service(request).active()]}
 
 
+@router.get("/calls/{call_id}", responses=_ERRORS, summary="Read a hotline call")
+async def get_call(call_id: CallId, request: Request):
+    call = _call(_service(request), call_id)
+    return {"call": _public(call, _vault(request, call))}
+
+
 @router.get("/calls/{call_id}/events", responses=_ERRORS, summary="Server-sent events of a call")
 async def call_events(call_id: CallId, request: Request,
                       last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),

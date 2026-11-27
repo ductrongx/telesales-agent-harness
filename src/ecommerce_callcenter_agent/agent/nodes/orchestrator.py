@@ -7,6 +7,7 @@ or ``agent``, the node that holds the model
 call. Nothing in this module builds a prompt or talks to a provider.
 """
 import asyncio
+import re
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -22,6 +23,87 @@ from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
 #: Origin of a write the host makes itself, because what to write is already decided.
 HOST_WRITE = "host_write"
+
+_CANCEL_CALLBACK = re.compile(r"\b(?:huy|bo)\s+(?:lich(?: hen)?|cuoc hen|hen)\b")
+_CONDITIONAL_CANCEL = re.compile(r"\b(?:khong|dung|chua|khoi can|neu|co nen|co the)\b")
+
+
+def callback_cancel_requested(text: str) -> bool:
+    from ecommerce_callcenter_agent.perception.intent import fold
+
+    words = fold(text)
+    return bool(_CANCEL_CALLBACK.search(words) and not _CONDITIONAL_CANCEL.search(words)
+                and "?" not in text)
+
+
+def callback_move_parts(text: str) -> tuple[str, str] | None:
+    """Separate the old and new times in 'dời lịch ... sang ...'."""
+    from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text
+
+    if not _callback_change_text(text):
+        return None
+    parts = re.split(r"\b(?:sang|thành)\b", text, maxsplit=1, flags=re.IGNORECASE)
+    return (parts[0], parts[1]) if len(parts) == 2 else None
+
+
+def callback_move_confirmation(text: str) -> tuple[str, str] | None:
+    """Read a verb with an omitted object. Callers must supply callback context."""
+    from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged
+    from ecommerce_callcenter_agent.agent.working import normalise
+    from ecommerce_callcenter_agent.perception.datetimes import names_a_moment
+
+    if "?" in text:
+        return None
+    parts = re.split(r"\b(?:đổi|dời|chuyển)(?:\s+hẳn)?\s+sang\s+", text, maxsplit=1, flags=re.I)
+    if len(parts) == 2 and not re.search(r"\bneu\b", normalise(parts[1])) and names_a_moment(parts[1]):
+        prefix = re.sub(r"\bxac nhan\b", "duoc", normalise(parts[0])).strip()
+        if not prefix or _acknowledged(prefix):
+            return parts[0], parts[1]
+    return None
+
+
+def _callback_cancel(state: AgentState, context: LLMContext) -> dict | None:
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot, names_a_moment
+
+    reader = getattr(getattr(context, "trust", None), "open_callbacks", None)
+    if not reader or context.final_continuation:
+        return None
+    text = current_customer_message(state)
+    previous = next((message for message in reversed(state["messages"])
+                     if isinstance(message, AIMessage) and message.content), None)
+    from ecommerce_callcenter_agent.perception.intent import fold
+
+    clarification = (
+        previous is not None and previous.additional_kwargs.get("callback_cancel_clarification")
+        and re.match(r"^\s*(?:(?:lịch|lúc|ngày|vào)\b|\d)", text, re.IGNORECASE)
+        and "?" not in text and not _CONDITIONAL_CANCEL.search(fold(text)) and names_a_moment(text))
+    if not callback_cancel_requested(text) and not clarification:
+        return None
+    if classify_turn(state)["handoff"]["verdict"] == "required":
+        return None
+    ref = state["identity"].get("customer_ref") if state["identity"]["status"] == "resolved" else None
+    candidates = reader(ref) if ref else []
+    if names_a_moment(text):
+        slot = callback_slot(text, state["call_date"])
+        candidates = [row for row in candidates if isinstance(slot, Slot) and row["callback_at"] == slot.at]
+    notice = None
+    if len(candidates) == 1:
+        target = candidates[0]
+        notice = {"action": "cancel", "turn_id": state["turn_id"], "customer_ref": ref,
+                  "target_id": target["id"], "expected_at": target["callback_at"],
+                  "callback_at": target["callback_at"]}
+        reply = "Dạ, em đã hủy lịch hẹn gọi lại theo yêu cầu ạ."
+    elif ref:
+        reply = "Dạ, chị cho em xin ngày và giờ của lịch gọi lại cần hủy để em kiểm tra ạ?"
+    else:
+        reply = "Dạ, em cần xác minh thông tin khách hàng trước khi hủy lịch gọi lại ạ."
+    patch = {**_route(state, "respond"), "callback_plan": None, "messages": [AIMessage(
+        content=reply, additional_kwargs={"turn_id": state["turn_id"],
+                                         "callback_cancel_clarification": bool(ref and not notice)})]}
+    if notice:
+        patch["callback_notices"] = [*(state.get("callback_notices") or []), notice]
+    return patch
 
 def _required_transfer(state: AgentState, context: LLMContext) -> dict | None:
     """The ``handoff_transfer`` call the host makes this turn, or None.
@@ -62,7 +144,8 @@ def _callback_slot_for_turn(state: AgentState):
     reading = read(previous, text)
     if reading["revokes"] >= YES:
         return None
-    said = callback_slot(text, state["call_date"])
+    move = callback_move_parts(text)
+    said = callback_slot(move[1] if move else text, state["call_date"])
     if said is not None:
         if reading["callback_agreed"] < YES:
             return None
@@ -137,21 +220,22 @@ def _host_callback(state: AgentState, context: LLMContext) -> dict | None:
     """
     from ecommerce_callcenter_agent.agent.checkout import tool_events
     from ecommerce_callcenter_agent.perception.intent import NO, YES
+    from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged, current_customer_message
 
     if context.final_continuation or context.crm_client is None:
         return None
     if state["identity"]["status"] != "resolved":
         return None
     reading = (state.get("intents") or {}).get(state["turn_id"])
-    if reading is None or reading.get("callback_agreed", 0.0) < YES \
-            or reading["revokes"] >= NO:
+    if reading is None or reading["revokes"] >= NO:
+        return None
+    if reading.get("callback_agreed", 0.0) < YES and not (
+            _acknowledged(current_customer_message(state)) and _callback_moment(state)):
         return None
     if reading["asks"] >= YES:
         return None
     from ecommerce_callcenter_agent.agent.nodes.tool import _callback_additional_text, _callback_change_requested
-    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
-
-    if not (_callback_change_requested(state) or _callback_additional_text(current_customer_message(state))) and any(
+    if not _callback_change_requested(state) and not _callback_additional_text(current_customer_message(state) or "") and any(
             event.get("name") == "schedule_callback" and event.get("ok")
             for event in tool_events(state)):
         return None
@@ -240,7 +324,8 @@ def _identity_needed(state: AgentState) -> bool:
     # node each turn costs no CRM call (the lookup is cached) and lets a name said in any
     # later turn select the caller, so what they say is remembered against them.
     return (supplied or identity["checked_revision"] != identity["input_revision"]
-            or identity["status"] == "ambiguous")
+            or identity["status"] == "ambiguous"
+            or (identity["status"] == "error" and bool((state.get("callback_plan") or {}).get("confirmed_at"))))
 
 
 def _route(state: AgentState, target: str) -> dict:
@@ -249,6 +334,199 @@ def _route(state: AgentState, target: str) -> dict:
         "step_count": state["orchestration"]["step_count"] + 1,
     }}
 
+
+async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | None:
+    """Advance the operational callback without asking the model to reconstruct consent."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.nodes.respond import _format_callback_vi
+    from ecommerce_callcenter_agent.agent.nodes.tool import (
+        _callback_additional_text, _callback_change_text, _identity_record,
+    )
+    from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged
+    from ecommerce_callcenter_agent.agent.working import normalise
+    from ecommerce_callcenter_agent.callback_rules import check_callback_time
+    from ecommerce_callcenter_agent.perception.datetimes import (
+        Ambiguous, Slot, callback_date_hint, callback_slot, names_a_moment,
+    )
+    from ecommerce_callcenter_agent.perception.intent import YES, read
+    from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
+
+    trust = getattr(context, "trust", None)
+    if not getattr(trust, "open_callbacks", None) or context.final_continuation or context.crm_client is None:
+        return None
+    if classify_turn(state)["handoff"]["verdict"] == "required":
+        return None
+    turn_id = state["turn_id"]
+    text = next((m.content for m in reversed(state["messages"]) if isinstance(m, HumanMessage)
+                 and isinstance(m.content, str) and m.additional_kwargs.get("turn_id") == turn_id), "")
+    plan = dict(state.get("callback_plan") or {})
+    previous_plan = plan.copy()
+    clock = _callback_clock(state, context)
+    business_date = clock.date().isoformat()
+
+    def reply(content, status, **fields):
+        updated = {**plan, **fields, "status": status}
+        return {**_route(state, "respond"), "callback_plan": updated,
+                "messages": [AIMessage(content=content, additional_kwargs={"turn_id": turn_id})]}
+
+    def propose(at, reason):
+        when = f"{_format_callback_vi(at)}/{at[:4]}"
+        return reply(f"Dạ, {reason}. Chị có đồng ý để em gọi lại lúc {when} không ạ?",
+                     "awaiting_confirmation", confirmed_at=None, proposed_at=at,
+                     proposal_turn=turn_id, attempt_turn=None)
+
+    if plan.get("attempt_turn") == turn_id:
+        events = [e for e in tool_events(state) if e["name"] == "schedule_callback" and e["turn_id"] == turn_id]
+        if any(n.get("turn_id") == turn_id for n in state.get("callback_notices") or []):
+            action = "dời lịch" if plan["operation"] == "reschedule" else "đặt lịch"
+            when = _format_callback_vi(plan["confirmed_at"])
+            return reply(f"Dạ, em đã {action} gọi lại vào {when} ạ.", "awaiting_commit")
+        error = (events[-1].get("error") or {}) if events else {}
+        if error.get("code") == "callback_change_unidentified":
+            return reply("Dạ em chưa xác định được lịch cần đổi. Chị cho em xin cả ngày giờ cũ và ngày giờ mới ạ?",
+                         "awaiting_target", confirmed_at=None)
+        proposed = error.get("proposed_callback_at")
+        if proposed:
+            return propose(proposed, error.get("reason") or "khung giờ làm việc đã thay đổi")
+        return reply("Dạ em chưa lưu được lịch. Chị có thể yêu cầu em thử lại ạ.", "error")
+
+    reading = read("", text)
+    # Reuse the closed acknowledgement vocabulary for a callback-specific acceptance.
+    assent = re.sub(r"\bnhan cuoc goi\b", "duoc", normalise(text))
+    ack = "?" not in text and _acknowledged(assent)
+    active = plan.get("status") not in (None, "stored", "declined")
+    move = callback_move_parts(text)
+    contextual_move = False
+    if (not move and reading["revokes"] < YES and reading["acts_now"] < YES
+            and (parts := callback_move_confirmation(text))):
+        # A confirmation can omit the object ("xác nhận đổi hẳn sang ...").
+        # Resolve it as a callback only in this verified conversation's callback context.
+        ref = state["identity"].get("customer_ref") if state["identity"]["status"] == "resolved" else None
+        if (active and plan.get("operation") == "reschedule") or (ref and trust.open_callbacks(ref)):
+            move, contextual_move = parts, True
+    time_text = move[1] if move else text
+    mentions_time = names_a_moment(time_text)
+    retry = "?" not in text and bool(re.search(r"\bthử lại\b", text, re.I))
+    retry_preview = (retry and plan.get("status") == "error"
+                     and not plan.get("confirmed_at") and plan.get("requested_at"))
+    named = contextual_move or reading["callback_agreed"] >= YES or (active and mentions_time and not ack
+            and not reading["order_topic"] and reading["asks"] < YES)
+    if active and (reading["revokes"] >= YES or (
+            not named and re.match(r"^(?:dạ[, ]+)?(?:không được|không tiện|thôi khỏi|không cần)\b", text, re.I))):
+        return reply("Dạ, em sẽ để nguyên lịch hiện tại ạ.", "declined", confirmed_at=None)
+    if named and not mentions_time and not active:
+        operation = "reschedule" if _callback_change_text(text) else "add" if _callback_additional_text(text) else "create"
+        plan = {"operation": operation}
+        return reply("Dạ, chị muốn em gọi lại vào ngày nào, lúc mấy giờ ạ?", "awaiting_time")
+    if (named and mentions_time) or retry_preview:
+        day = callback_date_hint(time_text, business_date)
+        if not day and plan.get("status") == "awaiting_time" and plan.get("date_hint"):
+            time_text = f"{time_text} {plan['date_hint']}"
+        slot = Slot(plan["requested_at"]) if retry_preview else callback_slot(time_text, business_date)
+        if isinstance(slot, Slot):
+            requested = slot.at
+        elif isinstance(slot, Ambiguous) and slot.reason in ("outside_callback_hours", "time_window"):
+            requested = slot.candidates[0]
+        else:
+            if slot is None and day:
+                return reply("Dạ, chị muốn em gọi lại lúc mấy giờ ạ?", "awaiting_time",
+                             confirmed_at=None, proposed_at=None, date_hint=day)
+            return reply("Dạ, chị cho em một ngày và giờ gọi lại cụ thể ạ?", "awaiting_time",
+                         confirmed_at=None, proposed_at=None, date_hint=None)
+        old = callback_slot(move[0], business_date) if move else None
+        kind = "reschedule" if contextual_move or _callback_change_text(text) else "add" if _callback_additional_text(text) else "create"
+        if active and kind == "create":
+            kind = plan.get("operation", "create")
+        plan = {"requested_at": requested, "operation": kind,
+                "target_at": old.at if isinstance(old, Slot) else plan.get("target_at") if active else None,
+                "target_id": plan.get("target_id") if active and not isinstance(old, Slot) else None}
+        if kind == "reschedule" and not plan["target_id"] and state["identity"]["status"] == "resolved":
+            candidates = [row for row in trust.open_callbacks(state["identity"]["customer_ref"])
+                          if not plan["target_at"] or row["callback_at"] == plan["target_at"]]
+            if len(candidates) == 1:
+                plan.update(target_id=candidates[0]["id"], target_at=candidates[0]["callback_at"])
+        decision = check_callback_time(requested, now=clock)
+        same_agreement = (previous_plan.get("requested_at") == requested
+                          and previous_plan.get("confirmed_at") == decision.callback_at
+                          and previous_plan.get("operation") == kind
+                          and previous_plan.get("target_at") == plan.get("target_at"))
+        if same_agreement:
+            plan = previous_plan
+        elif decision.reason_code:
+            name = getattr(context.crm_client, "resolve", lambda _: None)("callback_preview")
+            if isinstance(name, str) and decision.reason_code != "callback_in_past":
+                preview = await context.crm_client.call_tool(
+                    name, {"callback_at": requested}, trusted_context=TrustedContext("preview callback hours"))
+                if not preview.ok or not isinstance(preview.data, dict) \
+                        or preview.data.get("callback_at") != decision.callback_at:
+                    return reply("Dạ em chưa kiểm tra được giờ hẹn. Chị có thể yêu cầu em thử lại ạ.", "error")
+            return propose(decision.callback_at, decision.reason)
+        elif reading["asks"] >= YES and not active:
+            when = f"{_format_callback_vi(requested)}/{requested[:4]}"
+            return reply(f"Dạ, chị có muốn em đặt lịch gọi lại lúc {when} không ạ?",
+                         "awaiting_confirmation", proposed_at=requested, proposal_turn=turn_id)
+        else:
+            plan["confirmed_at"] = requested
+    elif ack and plan.get("status") == "awaiting_confirmation":
+        previous = next((m for m in reversed(state["messages"])
+                         if isinstance(m, AIMessage) and m.content), None)
+        if previous is None or previous.additional_kwargs.get("turn_id") != plan.get("proposal_turn"):
+            return None
+        plan["confirmed_at"] = plan.get("proposed_at")
+    elif not plan.get("confirmed_at") or plan.get("status") not in ("awaiting_contact", "error"):
+        return None
+    elif not (ack or any(e.get("source_turn_id") == turn_id and e.get("name") in
+                         ("phone_ref", "customer_name", "name_ref")
+                         for e in (state.get("perception") or {}).get("entities", []))
+              or retry):
+        return None
+
+    confirmed = plan["confirmed_at"]
+    decision = check_callback_time(confirmed, now=clock)
+    if decision.reason_code:
+        return propose(decision.callback_at, decision.reason)
+    record = _identity_record(state, context) or {}
+    phone = record.get("phone") or (record.get("customer") or {}).get("phone")
+    if not phone:
+        if state["identity"]["status"] == "error":
+            return reply("Dạ em chưa kiểm tra được thông tin liên hệ. Chị có thể yêu cầu em thử lại ạ?", "error")
+        if state["identity"]["status"] == "ambiguous":
+            return reply("Dạ, chị cho em xin tên để xác định đúng hồ sơ ạ?", "awaiting_contact")
+        return reply("Dạ, chị cho em xin số điện thoại để gọi lại ạ?", "awaiting_contact")
+    ref = state["identity"]["customer_ref"]
+    rows = trust.open_callbacks(ref)
+    operation = plan["operation"]
+    if (plan.get("target_id") and any(r["id"] == plan["target_id"] and r["callback_at"] == confirmed for r in rows)):
+        return reply(f"Dạ, lịch gọi lại hiện là {_format_callback_vi(confirmed)} ạ.", "stored")
+    if (operation == "create" and not rows and previous_plan.get("status") == "stored"
+            and previous_plan.get("customer_ref") == ref
+            and previous_plan.get("confirmed_at") == confirmed):
+        return reply("Dạ, giờ hẹn này đã được ghi nhận rồi ạ.", "stored", customer_ref=ref)
+    if operation == "create" and rows:
+        operation = "reschedule"
+    if operation == "reschedule":
+        candidates = [r for r in rows if (not plan.get("target_at") or r["callback_at"] == plan["target_at"])
+                      and (not plan.get("target_id") or r["id"] == plan["target_id"])]
+        if len(candidates) != 1:
+            return reply("Dạ em chưa xác định được lịch cần đổi. Chị cho em xin cả ngày giờ cũ và ngày giờ mới ạ?",
+                         "awaiting_target", confirmed_at=None)
+        plan.update(target_id=candidates[0]["id"], target_at=candidates[0]["callback_at"])
+    if any(r["callback_at"] == confirmed and (operation != "reschedule" or r["id"] == plan["target_id"])
+           for r in rows):
+        return reply(f"Dạ, lịch gọi lại hiện là {_format_callback_vi(confirmed)} ạ.", "stored")
+    plan.update(operation=operation, customer_ref=ref, status="executing", attempt_turn=turn_id)
+    call = {"id": f"call_{uuid4().hex}", "name": "schedule_callback",
+            "args": {"callback_at": confirmed, "note": _callback_note(state)}}
+    return {**_route(state, "tools"), "callback_plan": plan, "messages": [AIMessage(
+        content="", tool_calls=[call], additional_kwargs={
+            "turn_id": turn_id, "origin": HOST_WRITE, "visibility": "private"})]}
+
+
+def _callback_clock(state, context):
+    from datetime import datetime
+
+    clock = getattr(getattr(context, "trust", None), "callback_clock", None)
+    return clock().replace(second=0, microsecond=0) if clock else datetime.fromisoformat(state["call_date"])
 
 
 
@@ -279,6 +557,28 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                 "turn_id": state["turn_id"], "erasure_confirmation": reply == ERASURE_CONFIRMATION,
                 "privacy_response": True,
             })]}
+    if cancel := _callback_cancel(state, context):
+        return cancel
+    if callback := await _callback_workflow(state, context):
+        return callback
+    if not context.final_continuation and getattr(getattr(context, "trust", None), "open_callbacks", None):
+        from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+        errors = [item.get("error") or {} for item in tool_events(state)
+                  if item["name"] == "schedule_callback" and item["turn_id"] == state["turn_id"]]
+        reply = None
+        if errors and errors[-1].get("code") == "callback_change_unidentified":
+            reply = "Dạ em chưa xác định được lịch cần đổi. Chị cho em xin cả ngày giờ cũ và ngày giờ mới ạ?"
+        if errors and errors[-1].get("proposed_callback_at"):
+            from ecommerce_callcenter_agent.agent.nodes.respond import _format_callback_vi
+
+            proposed = errors[-1]["proposed_callback_at"]
+            when = f"{_format_callback_vi(proposed)}/{proposed[:4]}"
+            reason = errors[-1].get("reason") or "khung giờ đó nằm ngoài lịch của tổng đài"
+            reply = f"Dạ, {reason}. Chị có đồng ý để em gọi lại lúc {when} không ạ?"
+        if reply:
+            return {**_route(state, "respond"), "messages": [AIMessage(
+                content=reply, additional_kwargs={"turn_id": state["turn_id"]})]}
     from ecommerce_callcenter_agent.agent.turn_kind import opening_greeting, order_acknowledgement
 
     if not context.final_continuation and (reply := opening_greeting(state) or order_acknowledgement(state)):

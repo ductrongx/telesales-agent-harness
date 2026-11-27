@@ -42,6 +42,10 @@ class _CallbackNotice(BaseModel):
     #: lịch đang mở, nên một giờ mới là một lần dời chứ không phải một việc thứ hai.
     additional: bool = False
     note: str = ""
+    action: Literal["create", "reschedule", "add", "cancel"] | None = None
+    target_id: str | None = None
+    expected_at: str | None = None
+    customer_ref: str | None = None
 
     @model_validator(mode="after")
     def bookable(self):
@@ -52,6 +56,9 @@ class _CallbackNotice(BaseModel):
 
         if stamp(parse(self.callback_at)) != self.callback_at:
             raise ValueError("callback_at must be a local YYYY-MM-DDTHH:MM moment")
+        if self.action in ("reschedule", "cancel") and not (
+                self.target_id and self.expected_at and self.customer_ref):
+            raise ValueError("A callback change requires a scoped target")
         return self
 
 
@@ -104,30 +111,38 @@ class ConversationCoordinator:
             handoff["id"], status=notice.status, external_ticket_id=notice.ticket_id,
             error_code={"failed": "handoff_rejected", "unknown": "handoff_outcome_unknown"}.get(notice.status))
 
-    def _consume_callbacks(self, conversation_id: str, state: dict) -> None:
-        """Đưa lịch hẹn Agent vừa chốt vào sổ gọi lại, một lần cho một thời điểm.
-
-        Giống handoff: state là nguồn duy nhất, không đọc trace đánh giá. Khác handoff ở
-        một điểm — một hội thoại có thể có nhiều cuộc hẹn, nên không có "một cái đang mở"
-        nào bị tranh chấp; việc chống trùng do hai chỉ mục của bảng lo.
-        """
+    def _consume_callbacks(self, conversation_id: str, state: dict) -> list[dict]:
+        """Apply notices from this turn. SQLite owns the appointment and its events."""
         notices = state.get("callback_notices") or []
         if not isinstance(notices, list):
             raise ChatError("invalid_callback_state")
-        for raw in notices:
-            try:
-                notice = _CallbackNotice.model_validate(raw)
-            except (ValidationError, ValueError):
-                raise ChatError("invalid_callback_state") from None
-            if notice.turn_id != state.get("turn_id"):
-                # Lịch của lượt trước đã được lưu khi lượt đó kết thúc.
-                continue
-            self.store.record_callback(
-                conversation_id, turn_id=notice.turn_id, callback_at=notice.callback_at,
-                moved_from=notice.moved_from, move_reason=notice.move_reason,
-                note=notice.note, external_callback_id=notice.external_callback_id,
-                source="agent", replaces_external_id=notice.replaces_external_id,
-                additional=notice.additional)
+        committed = []
+        with self.store.transaction():
+            for raw in notices:
+                try:
+                    notice = _CallbackNotice.model_validate(raw)
+                except (ValidationError, ValueError):
+                    raise ChatError("invalid_callback_state") from None
+                if notice.turn_id != state.get("turn_id"):
+                    continue
+                if notice.customer_ref and notice.customer_ref != (
+                        state.get("identity") or {}).get("customer_ref"):
+                    continue
+                if notice.action == "cancel":
+                    self.store.cancel_customer_callback(
+                        conversation_id, customer_ref=notice.customer_ref,
+                        target_id=notice.target_id, expected_at=notice.expected_at)
+                    committed.append(raw)
+                    continue
+                self.store.record_callback(
+                    conversation_id, turn_id=notice.turn_id, callback_at=notice.callback_at,
+                    moved_from=notice.moved_from, move_reason=notice.move_reason,
+                    note=notice.note, external_callback_id=notice.external_callback_id,
+                    source="agent", replaces_external_id=notice.replaces_external_id,
+                    additional=notice.additional, target_id=notice.target_id,
+                    expected_at=notice.expected_at, customer_ref=notice.customer_ref)
+                committed.append(raw)
+        return committed
 
     async def _write_ram(self, conversation: dict, state: dict, *, force_owner=False) -> None:
         owner = "closed" if conversation["status"] == "closed" else conversation["owner_type"]
@@ -154,7 +169,7 @@ class ConversationCoordinator:
                 {"configurable": {"thread_id": conversation["id"]}},
                 patch, as_node="orchestrator")
 
-    async def refresh(self, conversation_id: str) -> dict:
+    async def refresh(self, conversation_id: str, *, consume_callbacks=True) -> dict:
         async with self._lock(conversation_id):
             conversation = self.store.get_conversation(conversation_id)
             state = await self.runtime.session_state(conversation_id)
@@ -164,15 +179,19 @@ class ConversationCoordinator:
                     conversation_id, identity_status=identity.get("status", "unresolved"),
                     customer_ref=identity.get("customer_ref"))
                 self._consume_notice(conversation_id, state)
-                try:
-                    self._consume_callbacks(conversation_id, state)
-                except ChatError as error:
-                    if error.code == "callback_change_unidentified":
-                        # Do not replay an ambiguous, uncommitted change on later reads.
-                        await self.runtime.graph.aupdate_state(
-                            {"configurable": {"thread_id": conversation_id}},
-                            {"callback_notices": []}, as_node="orchestrator")
-                    raise
+                pending = state.get("callback_notices") or []
+                committed = (self._consume_callbacks(conversation_id, state)
+                             if consume_callbacks and state.get("final_response") else [])
+                if committed:
+                    # Clear only after SQLite commits; replay after a checkpoint failure
+                    # is safe because the store deduplicates committed notices.
+                    patch = {"callback_notices": [n for n in pending if n not in committed]}
+                    plan = state.get("callback_plan") or {}
+                    if any(n["turn_id"] == plan.get("attempt_turn") for n in committed):
+                        patch["callback_plan"] = {**plan, "status": "stored"}
+                    await self.runtime.graph.aupdate_state(
+                        {"configurable": {"thread_id": conversation_id}},
+                        patch, as_node="orchestrator")
                 conversation = self.store.get_conversation(conversation_id)
                 await self._write_ram(conversation, state)
             return conversation

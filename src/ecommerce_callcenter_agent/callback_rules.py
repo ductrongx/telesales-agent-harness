@@ -12,7 +12,9 @@ SQLite, nên không có chỗ nào phải quy đổi.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 #: LN-01: khung giờ gọi theo ngày trong tuần, [giờ mở, giờ đóng).
 WEEK_HOURS = (8, 21)
@@ -46,22 +48,47 @@ def within_hours(moment: datetime) -> bool:
 def parse(moment: str) -> datetime:
     """Đọc ``YYYY-MM-DDTHH:MM``; sai dạng thì ``ValueError``, không đoán."""
     parsed = datetime.fromisoformat(str(moment))
-    if parsed.tzinfo is not None:
-        raise ValueError("callback_at is a local shop time; it carries no timezone")
-    return parsed.replace(second=0, microsecond=0)
+    if parsed.tzinfo is not None or stamp(parsed) != moment:
+        raise ValueError("callback_at must be a local YYYY-MM-DDTHH:MM moment")
+    return parsed
 
 
 def stamp(moment: datetime) -> str:
     return moment.isoformat(timespec="minutes")
 
 
+def business_now() -> datetime:
+    return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).replace(tzinfo=None)
+
+
+@dataclass(frozen=True)
+class CallbackTime:
+    callback_at: str
+    reason_code: str | None = None
+    reason: str | None = None
+
+
+def check_callback_time(moment: str, *, now: datetime | None = None) -> CallbackTime:
+    """Return the eligible moment and the reason a requested time must change."""
+    original = parse(moment)
+    if now is not None and original < now.replace(second=0, microsecond=0):
+        at, _, _ = shift_into_hours(stamp(now))
+        return CallbackTime(at, "callback_in_past", "giờ chị chọn đã qua")
+    at, _, reasons = shift_into_hours(moment)
+    if not reasons:
+        return CallbackTime(at)
+    day = original.date()
+    code = ("callback_holiday" if is_holiday(day) else
+            "callback_special_hours" if day.isoformat() in SPECIAL_HOURS else "callback_outside_hours")
+    return CallbackTime(at, code, reasons[0])
+
+
 def shift_into_hours(moment: str) -> tuple[str, str | None, list[str]]:
     """``(giờ hẹn hợp lệ, giờ khách đã hẹn nếu bị dời, lý do dời)``.
 
     Ba phép dời, theo đúng thứ tự khách nghe được giải thích: ngày nghỉ thì sang ngày kế
-    tiếp, trước giờ mở thì lên giờ mở của chính ngày đó, quá giờ đóng thì sang 08:00 ngày
-    hôm sau. Không bao giờ dời về quá khứ — một lịch hẹn ở quá khứ là một lịch hẹn không ai
-    gọi được.
+    tiếp, trước giờ mở thì lên giờ mở của chính ngày đó, từ giờ đóng thì sang giờ mở của
+    ngày làm việc kế tiếp.
     """
     original = parse(moment)
     current, reasons = original, []
@@ -73,8 +100,11 @@ def shift_into_hours(moment: str) -> tuple[str, str | None, list[str]]:
         open_hour, close_hour = window_for(current.date())
         clock = current.hour + current.minute / 60
         why = f"ngoài giờ làm việc ({open_hour:02d}:00–{close_hour:02d}:00)"
-        if current.date().weekday() == 6:
-            why = "Chủ nhật chỉ làm việc 09:00–18:00"
+        if current.date().isoformat() in SPECIAL_HOURS:
+            why = f"ngoài giờ làm việc đặc biệt ({open_hour:02d}:00–{close_hour:02d}:00)"
+        elif current.date().weekday() == 6:
+            why = (f"Chủ nhật tổng đài mở cửa lúc {open_hour:02d}:00" if clock < open_hour
+                   else f"Chủ nhật tổng đài đóng cửa lúc {close_hour:02d}:00")
         if clock < open_hour:
             reasons.append(why)
             current = current.replace(hour=open_hour, minute=0)

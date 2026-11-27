@@ -219,12 +219,14 @@ function createApp(options = {}) {
 
   try {
     if (demoCode) eval(demoCode);
-    eval(code);
+    const end = code.lastIndexOf('})();');
+    eval(code.slice(0, end) + '\n sandbox.disposeCallbackFeed = () => { cbStopEvents(); clearTimeout(cbPollTimer); };\n' + code.slice(end));
   } catch (e) {
     errors.push('LOAD: ' + e.message + '\n' + String(e.stack).split('\n').slice(0, 4).join('\n'));
   }
 
   function restore() {
+    sandbox.disposeCallbackFeed?.();
     for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete global[key]; else setGlobal(key, saved[key]); }
     global.URL.createObjectURL = savedCreate; global.URL.revokeObjectURL = savedRevoke;
   }

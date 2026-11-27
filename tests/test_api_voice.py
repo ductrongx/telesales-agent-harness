@@ -97,6 +97,9 @@ class VoiceApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("0901234567", json.dumps(call))
         listed = (await self.http.get("/voice/calls")).json()["calls"]
         self.assertEqual([c["call_id"] for c in listed], [call["call_id"]])
+        detail = await self.http.get(f"/voice/calls/{call['call_id']}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["call"]["conversation_id"], call["conversation_id"])
 
         response = await self.http.post(f"/voice/calls/{call['call_id']}/utterance",
                                          json={"text": "máy này giá bao nhiêu, số chị 0901234567"})
@@ -191,7 +194,9 @@ class RealRuntimeCallTests(unittest.IsolatedAsyncioTestCase):
         store = ChatStore(Path(tmp.name) / "chat.sqlite3")
         store.migrate()
         self.addCleanup(store.close)
-        runtime = AgentRuntime(ScriptedClient("Dạ em chào chị ạ.", "Dạ máy chạy êm lắm ạ.", "Dạ máy chạy êm lắm ạ."), turn_timeout=30)
+        greeting = "Dạ, em là trợ lý ảo của shop. Mình cần em giúp gì ạ?"
+        answer = "Dạ máy chạy êm lắm ạ."
+        runtime = AgentRuntime(ScriptedClient(greeting, answer, answer), turn_timeout=30)
         voice = VoiceService(ChatService(store, runtime), load_voice_config(), audio_ready=False)
         call = await voice.start_call(call_date="2026-10-20")
         await voice.idle(call.call_id)
@@ -200,7 +205,7 @@ class RealRuntimeCallTests(unittest.IsolatedAsyncioTestCase):
         await voice.hangup(call.call_id)
         said = [e["text"] for e in call.bus.history()
                 if e["type"] == "agent.sentence" and e["kind"] == "content"]
-        self.assertEqual(said, ["Dạ em chào chị ạ.", "Dạ máy chạy êm lắm ạ."])
+        self.assertEqual(said, ["Dạ, em là trợ lý ảo của shop.", "Mình cần em giúp gì ạ?", answer])
         self.assertIn("brief.ready", [e["type"] for e in call.bus.history()])
         self.assertEqual([m["sender_type"] for m in store.list_messages(call.conversation_id)],
                          ["system", "agent", "customer", "agent"])

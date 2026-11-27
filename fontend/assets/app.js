@@ -294,6 +294,11 @@ function connectStream(id,base,messages,gen,attempt,viewer){
     };
     /* Tên sự kiện lấy từ chat/store.py:_event_add — không đoán theo quy ước. */
     SSE_EVENTS.forEach(t=>es.addEventListener(t,h));
+    if(!viewer){
+      const callbackChanged=e=>{seen(e);if(conv.id===id)cbScopeLoad()};
+      es.addEventListener('callback.scheduled',callbackChanged);
+      es.addEventListener('callback.updated',callbackChanged);
+    }
     es.addEventListener('message_delta',e=>{seen(e);if(messages&&draftAdd(id,messages(),parse(e)))render()});
     es.onmessage=()=>refresh&&refresh();
     es.onopen=()=>{
@@ -346,8 +351,9 @@ async function openConversation(id){
   activeConversation=id;
   conv.id=id;conv.data=null;conv.messages=[];conv.context=null;conv.error=null;conv.draft='';conv.closeConfirm=false;conv.loading=true;
   renderConversation();
+  cbStartPolling();cbScopeLoad();
   await reloadConversation(id,true);
-  startStream(id,()=>reloadConversation(id,false),()=>conv.messages);
+  if(conv.id===id)startStream(id,()=>{cbScopeLoad();return reloadConversation(id,false)},()=>conv.messages);
 }
 async function reloadConversation(id,fresh){
   if(conv.id!==id)return;
@@ -356,6 +362,7 @@ async function reloadConversation(id,fresh){
     api('/conversations/'+encodeURIComponent(id)),
     fetchMessages(id,after),
     api('/staff/conversations/'+encodeURIComponent(id)+'/context')]);
+  if(conv.id!==id)return;
   conv.loading=false;
   if(!c.ok){conv.error=c.message;renderConversation();return}
   conv.error=null;
@@ -563,9 +570,9 @@ function applyPrefs(){document.body.dataset.theme=settings.theme;document.body.d
 const isLocal=()=>!/^https?:$/.test(location.protocol);
 const getPath=()=>location.hash.startsWith('#/')?location.hash.slice(1).split('?')[0]:isLocal()?'/workspace':(location.pathname==='/'?'/workspace':decodeURI(location.pathname));
 let route=getPath();
-function go(path){if(path==='/workspace/overview')path='/workspace';if(path==='/workspace/knowledge')path='/workspace/knowledge/documents';sidebarOpen=false;if(isLocal()){location.hash='#'+path}else{history.pushState({},'',path+(demoMode?'?demo=1':''));route=path;render()} }
-window.addEventListener('popstate',()=>{route=getPath();render()});
-window.addEventListener('hashchange',()=>{if(isLocal()){route=getPath();render()}});
+function go(path){if(path==='/workspace/overview')path='/workspace';if(path==='/workspace/knowledge')path='/workspace/knowledge/documents';if(path!=='/workspace/callbacks')cbStopEvents();sidebarOpen=false;if(isLocal()){location.hash='#'+path}else{history.pushState({},'',path+(demoMode?'?demo=1':''));route=path;render()} }
+window.addEventListener('popstate',()=>{route=getPath();if(route!=='/workspace/callbacks')cbStopEvents();render()});
+window.addEventListener('hashchange',()=>{if(isLocal()){route=getPath();if(route!=='/workspace/callbacks')cbStopEvents();render()}});
 function toast(s){toastEl.textContent=s;toastEl.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>toastEl.classList.remove('show'),3600)}
 const ROUTES=[
 {path:'/workspace',label:'Hội thoại',icon:'inbox',title:'Hội thoại',sub:'Xử lý cuộc trao đổi với khách hàng'},
@@ -653,6 +660,7 @@ function contextCard(){
       <div class="chattabs"><button data-context-tab="handoff" class="${ctxTab==='handoff'?'active':''}">Bàn giao</button>
         <button data-context-tab="profile" class="${ctxTab==='profile'?'active':''}">Hồ sơ</button>
         <button data-context-tab="history" class="${ctxTab==='history'?'active':''}">Lịch sử</button></div>
+      <div id="staff-next-callback">${cbScopeHtml(conv.id)}</div>
       <div class="ws-body" id="context-body">${contextBody()}</div>
       ${c&&c.status==='active'?`<div style="padding:11px 15px;border-top:1px solid var(--edge)">
         <label class="hstack" style="cursor:pointer;font-size:11px"><input type="checkbox" data-app-change="close-confirm" ${conv.closeConfirm?'checked':''} /> Xác nhận đã trao đổi xong với khách</label>
@@ -992,13 +1000,58 @@ const cbDM=d=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1);
 const cbKey=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const cb={items:null,rules:null,loading:false,error:null,filter:'open',search:'',
   selected:null,form:null,busy:false,info1:true,info2:true,more:false,modal:null};
-let cbPollTimer=null;
+let cbPollTimer=null,cbStream=null,cbReloadPending=false,cbRevision=0,cbCursor=0;
+const cbScope={id:null,item:null,revision:0};
+function cbScopedId(){
+  if(route==='/workspace')return conv.id;
+  if(route.startsWith('/workspace/calls/'))return vc.call?.conversation_id||null;
+  return null;
+}
+function cbScopeHtml(id){
+  const row=id&&cbScope.id===id?cbScope.item:null;
+  return row?'<div class="ops-status-row"><span>Lịch gọi lại tiếp theo</span><b>'+
+    esc(dayTime(row.callback_at))+' · '+esc(row.status==='noanswer'?'Không nghe máy':'Đã hẹn')+'</b></div>':'';
+}
+async function cbScopeLoad(){
+  const id=cbScopedId(),revision=++cbScope.revision;
+  if(!id||demoMode)return;
+  if(cbScope.id!==id){cbScope.id=id;cbScope.item=null}
+  const res=await api('/staff/callbacks?status=open&limit=1&conversation_id='+encodeURIComponent(id));
+  if(revision!==cbScope.revision||id!==cbScopedId()||!res.ok)return;
+  cbScope.item=(res.data?.callbacks||[]).find(row=>row.conversation_id===id)||null;
+  const node=document.querySelector('#staff-next-callback');
+  if(node)node.innerHTML=cbScopeHtml(id);
+}
+function cbStaffRoute(){return route==='/workspace/callbacks'||route==='/workspace'||route.startsWith('/workspace/calls/')}
+function cbStartEvents(){
+  if(cbStream||demoMode||!window.EventSource||!apiBaseUrl())return;
+  const es=new EventSource(apiBaseUrl()+'/staff/callback-events'+(cbCursor?'?after_id='+cbCursor:''));
+  cbStream=es;
+  const changed=event=>{
+    if(es!==cbStream)return;
+    const next=Number(event.lastEventId);
+    if(next&&next<=cbCursor)return;
+    if(next)cbCursor=next;
+    if(route==='/workspace/callbacks'){cbRevision++;cbLoad();return}
+    let data={};try{data=JSON.parse(event.data)||{}}catch{return}
+    if(cbScopedId()&&(!data.conversation_id||data.conversation_id===cbScopedId()))cbScopeLoad();
+  };
+  es.addEventListener('callback.scheduled',changed);
+  es.addEventListener('callback.updated',changed);
+  es.onopen=()=>{if(es===cbStream){if(route==='/workspace/callbacks'){cbRevision++;cbLoad()}else cbScopeLoad()}};
+  es.onerror=()=>{if(es===cbStream&&es.readyState===2){es.close();cbStream=null}};
+}
+function cbStopEvents(){if(cbStream){cbStream.close();cbStream=null}cbCursor=0}
 function cbStartPolling(){
   if(cbPollTimer)return;
   cbPollTimer=setTimeout(()=>{
     cbPollTimer=null;
-    if(route==='/workspace/callbacks'){cbLoad();cbStartPolling()}
-  },4000);
+    if(cbStaffRoute()){
+      if(route!=='/workspace')cbStartEvents();
+      if(route==='/workspace/callbacks')cbLoad();else cbScopeLoad();
+      cbStartPolling();
+    }
+  },15000);
   cbPollTimer?.unref?.();
 }
 const CB_TABS=[['open','Cần gọi'],['today','Hôm nay'],['overdue','Quá hạn'],['moved','Đã dời'],
@@ -1008,6 +1061,7 @@ const cbAt=c=>cbMoment(c.callback_at);
 const cbOverdue=c=>{const at=cbAt(c);return cbIsOpen(c)&&!!at&&at<new Date()};
 const cbSelected=()=>(cb.items||[]).find(c=>c.id===cb.selected)||null;
 const cbPhone=c=>{const v=(c.identifiers||{});return v.phone||v.zalo_id||v.fb_id||'Chưa có số'};
+const cbContactLabel=c=>c.identifiers?.phone?'Số điện thoại':c.identifiers?.zalo_id?'Zalo ID':c.identifiers?.fb_id?'Facebook ID':'Liên hệ';
 const cbWho=c=>displayText(c.customer_ref,'Khách chưa xác minh');
 function cbRel(at){
   if(!at)return '';
@@ -1016,16 +1070,19 @@ function cbRel(at){
   return diff<0?'quá hạn '+t:'còn '+t;
 }
 async function cbLoad(){
-  if(cb.loading)return;
+  if(cb.loading){cbReloadPending=true;return}
+  const revision=cbRevision;
   cb.loading=true;cb.error=null;cbPaint();
   const res=await api('/staff/callbacks?status=all&limit=100');
   cb.loading=false;
-  if(!res.ok){cb.error=res.message||'Không tải được lịch hẹn.';cb.items=cb.items||[];cbPaint();return}
+  if(revision!==cbRevision){cbReloadPending=false;return cbLoad()}
+  if(!res.ok){cb.error=res.message||'Không tải được lịch hẹn.';cb.items=cb.items||[];cbPaint();if(cbReloadPending){cbReloadPending=false;cbLoad()}return}
   const body=res.data||{};
   cb.items=Array.isArray(body.callbacks)?body.callbacks:[];
   cb.rules=body.rules||cb.rules;
   if(!cb.items.some(c=>c.id===cb.selected))cb.selected=cbFiltered()[0]?.id||null;
   cbPaint();
+  if(cbReloadPending){cbReloadPending=false;cbLoad()}
 }
 function cbMatches(c,filter){
   const at=cbAt(c),endToday=new Date();endToday.setHours(23,59,59,999);
@@ -1113,7 +1170,7 @@ function cbInfoHtml(c){
         ${kv('Tạo lúc',dayTime(c.created_at))}${kv('Cập nhật',dayTime(c.updated_at))}</dl></details>
     <details class="cb-info" ${cb.info2?'open':''}><summary data-app-action="cb-info" data-value="2">${ic('user',15)}
       Khách hàng<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
-      <dl class="cb-kv">${kv('Mã khách',c.customer_ref)}${kv('Số điện thoại',cbPhone(c))}
+      <dl class="cb-kv">${kv('Mã khách',c.customer_ref)}${kv(cbContactLabel(c),cbPhone(c))}
         ${kv('Kênh',chLabel(c.channel))}${kv('Ngày nghiệp vụ',c.call_date)}
         ${kv('Nhận dạng',displayLabel(c.identity_status))}
         ${kv('Hội thoại',displayLabel(c.conversation_status))}</dl></details></div>`;
@@ -1184,11 +1241,18 @@ Máy chủ áp luật này cho cả lịch do Agent chốt và lịch nhân viê
     <div class="cb-modal-actions"><button class="btn cb-secondary" data-app-action="cb-modal-close">Đóng</button></div></div></div>`;
 }
 function cbPaint(){
+  const listTop=document.querySelector('#cb-list')?.scrollTop;
+  const detailTop=document.querySelector('.cb-detail-scroll')?.scrollTop;
   const set=(id,html)=>{const n=document.querySelector('#'+id);if(n)n.innerHTML=html};
   set('cb-next',cbNextHtml());set('cb-tabs',cbTabsHtml());set('cb-list',cbListHtml());
   set('cb-detail',cbDetailHtml());set('cb-hours',cbHoursHtml());
+  const count=document.querySelector('#cb-count');
+  if(count)count.textContent=(cb.items||[]).length+' cuộc đã tải';
+  if(listTop!==undefined&&document.querySelector('#cb-list'))document.querySelector('#cb-list').scrollTop=listTop;
+  if(detailTop!==undefined&&document.querySelector('.cb-detail-scroll'))document.querySelector('.cb-detail-scroll').scrollTop=detailTop;
 }
 function renderCallbacks(){
+  cbStartEvents();
   cbStartPolling();
   if(cb.items===null&&!cb.loading)cbLoad();
   return `${opsHead('CUSTOMER OPERATIONS','Lịch hẹn gọi lại','Các cuộc Agent đã hẹn gọi lại khách, lưu trên máy chủ. Nhân viên gọi rồi ghi kết quả tại đây.',
@@ -1197,7 +1261,7 @@ function renderCallbacks(){
   <section class="cb-layout">
     <div class="ws-card cb-list-card">
       <div class="ws-head cb-panel-heading"><h2 class="cb-panel-title">Danh sách cuộc hẹn</h2>
-        <span class="tiny muted">${(cb.items||[]).length} cuộc đã tải</span></div>
+        <span class="tiny muted" id="cb-count">${(cb.items||[]).length} cuộc đã tải</span></div>
       <div class="cb-list-controls">
         <label class="cb-search">${ic('search',16)}<input id="cb-search" placeholder="Tìm mã khách, số điện thoại, lý do..." value="${esc(cb.search)}" autocomplete="off" aria-label="Tìm cuộc hẹn" /></label>
         <div class="cb-filters" id="cb-tabs">${cbTabsHtml()}</div></div>
@@ -1210,6 +1274,7 @@ async function cbOutcome(outcome,extra){
   const c=cbSelected();
   if(!c||cb.busy)return;
   if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi ghi kết quả.');go('/workspace/settings');return}
+  const revision=cbRevision;
   cb.busy=true;cb.more=false;cbPaint();
   const res=await api('/staff/callbacks/'+encodeURIComponent(c.id)+'/outcome',
     {method:'POST',body:Object.assign({staff_id:settings.staffId,outcome},extra||{})});
@@ -1221,10 +1286,14 @@ async function cbOutcome(outcome,extra){
   }
   cb.form=null;
   const saved=res.data||{};
-  cb.items=(cb.items||[]).map(x=>x.id===saved.id?Object.assign({},x,saved):x);
+  if(revision===cbRevision){
+    cb.items=(cb.items||[]).map(x=>x.id===saved.id?Object.assign({},x,saved):x);
+  }
+  cbRevision++;
   toast({done:'Đã ghi nhận đã gọi xong.',noanswer:'Đã ghi nhận không nghe máy.',
     cancelled:'Đã hủy lịch hẹn.',rescheduled:'Đã dời lịch sang giờ máy chủ xác nhận.'}[outcome]||'Đã lưu.');
   cbPaint();
+  cbLoad();
 }
 function cbAct(act,el){
   const val=el.dataset.value,c=cbSelected();
@@ -2057,6 +2126,7 @@ function vcBrief(m){
 function vcSide(m){
   return `<div class="ops-context-block"><div class="ops-subhead">TRẠNG THÁI</div>
     <div class="ops-status-row"><span>Cuộc gọi</span>${vcStateTag(m.state)}</div>
+    <div id="staff-next-callback">${cbScopeHtml(vc.call?.conversation_id)}</div>
     ${m.handoff?`<div class="ops-status-row"><span>Bàn giao</span><b>${esc(displayReason(m.handoff.reason))}</b></div>`:''}</div>
   <div class="ops-context-block"><div class="ops-subhead">HỖ TRỢ NHÂN VIÊN</div>${m.alerts.length?m.alerts.map(a=>`<div class="notice warning">${ic('alert')}<span>Có thông tin cần kiểm tra lại.${a.expected?' Giá trị đối chiếu: '+esc(displayText(a.expected))+'.':''}</span></div>`).join(''):'<p>Không có cảnh báo.</p>'}</div>`;
 }
@@ -2136,8 +2206,24 @@ async function vcLoadList(){
 function vcEnterRoute(){
   vc.routeKey=route;
   if(route.startsWith('/chat/call/')){vcFollow(route.slice('/chat/call/'.length));vcaConnect()}
-  else if(route.startsWith('/workspace/calls/')){vcaStop();vcFollow(route.slice('/workspace/calls/'.length))}
-  else{vcStop();vcaStop();vcsStopMic();if(route==='/workspace/calls')vcLoadList()}
+  else if(route.startsWith('/workspace/calls/')){
+    vcaStop();
+    const id=route.slice('/workspace/calls/'.length);
+    vcFollow(id);
+    if(!demoMode){
+      cbStartEvents();cbStartPolling();
+      api('/voice/calls/'+encodeURIComponent(id)).then(res=>{
+        if(!res.ok||route!=='/workspace/calls/'+id||vc.callId!==id)return;
+        vc.call=res.data?.call||vc.call;
+        cbScopeLoad();
+      });
+    }
+  }
+  else{
+    vcStop();vcaStop();vcsStopMic();
+    if(route==='/workspace/calls')vcLoadList();
+    if(route==='/workspace'&&conv.id){cbStartPolling();cbScopeLoad()}
+  }
 }
 function renderSoftphone(){
   const m=vcModel(),ended=m.state==='ended';

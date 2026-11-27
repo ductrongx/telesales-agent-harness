@@ -109,7 +109,8 @@ module.exports = async function run() {
     /^\/staff\/handoffs\/[^/]+\/accept$/, /^\/audio\/recordings$/, /^\/improvement\/(status|proposals)/,
     /^\/policy\/documents(\?|$)/, /^\/policy\/documents\/[^/]+$/,
     /^\/policy\/documents\/[^/]+\/chunks/, /^\/policy\/chunks\/[^/]+$/,
-    /^\/voice\/calls$/, /^\/voice\/calls\/call-[0-9a-f]{12}\/(utterance|hangup)$/
+    /^\/staff\/callbacks(?:\?|$)/, /^\/voice\/calls$/,
+    /^\/voice\/calls\/call-[0-9a-f]{12}(?:\/(utterance|hangup))?$/
   ];
   const unknown = app.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));
   s.assert('không gọi endpoint lạ' + (unknown.length ? ' (' + unknown.slice(0, 3).join(', ') + ')' : ''), unknown.length === 0);

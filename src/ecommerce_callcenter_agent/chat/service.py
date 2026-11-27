@@ -5,7 +5,6 @@ import asyncio
 import inspect
 import re
 from collections.abc import Callable
-from datetime import datetime
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, CallOpeningRequest
 from ecommerce_callcenter_agent.agent.memory import recall_patch
@@ -26,6 +25,23 @@ _PUBLIC_CONVERSATION = (
     "id", "channel", "call_date", "status", "owner_type", "assigned_staff_id",
     "version", "created_at", "updated_at", "identity_status", "customer_ref",
 )
+
+
+def _standalone_callback(text: str, *, has_open_callback=False) -> bool:
+    """A fresh runtime can process explicit callback instructions against SQLite."""
+    from ecommerce_callcenter_agent.agent.nodes.orchestrator import (
+        callback_cancel_requested, callback_move_confirmation,
+    )
+    from ecommerce_callcenter_agent.perception.datetimes import names_a_moment
+    from ecommerce_callcenter_agent.perception.intent import _asks_for_callback
+
+    return (callback_cancel_requested(text) or (_asks_for_callback(text) and names_a_moment(text))
+            or (has_open_callback and callback_move_confirmation(text) is not None))
+
+
+def _callback_in_progress(state: dict | None) -> bool:
+    plan = (state or {}).get("callback_plan") or {}
+    return plan.get("status") not in (None, "stored", "declined")
 
 
 def _public_handoff(handoff: dict | None) -> dict | None:
@@ -90,8 +106,9 @@ def _resolve_context_product_names(memory_data: dict) -> dict:
 class ChatService:
     """Persist chat around the runtime; coordinate from explicit handoff state only."""
 
-    def __init__(self, store: ChatStore, runtime, *, memory=None):
+    def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None):
         self.store = store
+        self.callback_clock = callback_clock
         self.runtime = runtime
         self.memory = memory
         self.coordinator = ConversationCoordinator(store, runtime)
@@ -126,6 +143,10 @@ class ChatService:
         vault = getattr(self.store, "vault", None)
         if bind is not None and vault is not None:
             bind(conversation_id, vault(conversation_id))
+        callback_reader = getattr(self.runtime, "bind_callback_reader", None)
+        if callback_reader is not None:
+            callback_reader(conversation_id, lambda ref: self.store.open_callbacks(conversation_id, ref),
+                            clock=self.callback_clock)
 
     def _protected(self, conversation_id: str, content: str):
         """``content`` with this conversation's tokens in place of personal data."""
@@ -265,7 +286,8 @@ class ChatService:
                 if conversation_id not in self._started:
                     history = self.store.list_messages(
                         conversation_id, before_sequence=message["sequence"], limit=1)
-                    if history and not await self.runtime.session_state(conversation_id):
+                    if history and not await self.runtime.session_state(conversation_id) \
+                            and not _standalone_callback(content, has_open_callback=self.store.has_open_callback(conversation_id)):
                         return self.store.finish_message(
                             conversation_id, message["id"], error_code="runtime_session_unavailable")
                     self._started.add(conversation_id)
@@ -279,7 +301,14 @@ class ChatService:
                 response = None
                 from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text
                 from ecommerce_callcenter_agent.perception.intent import fold
-                hold_reply = _callback_change_text(content) or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content)))
+                state = await self.runtime.session_state(conversation_id)
+                from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
+                previous = previous_agent_reply(state or {})
+                hold_reply = (_callback_in_progress(state)
+                              or self.store.has_open_callback(conversation_id)
+                              or _callback_change_text(content)
+                              or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content)))
+                              or bool(re.search(r"\b(?:goi lai|lich hen)\b", fold(previous))))
                 sentences = []
                 async for event in self.runtime.run_stream(agent_request):
                     if event["type"] == "sentence":
@@ -291,7 +320,11 @@ class ChatService:
                                 "text": self._protected(conversation_id, event["text"])})
                     elif event["type"] == "final":
                         response = event["response"]
-                await self.coordinator.refresh(conversation_id)
+                await self.coordinator.refresh(
+                    conversation_id, consume_callbacks=response is not None and response.status == "completed")
+                if response is None:
+                    return self.store.finish_message(
+                        conversation_id, message["id"], error_code="execution_error")
                 if response.status == "completed":
                     for sentence in sentences:
                         self.store.add_event(conversation_id, "message_delta", {
@@ -358,10 +391,18 @@ class ChatService:
 
         from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text
         from ecommerce_callcenter_agent.perception.intent import fold
-        return await self._voice_drive(conversation_id, incoming, stream, on_event,
-                                       hold_reply=_callback_change_text(content) or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content))))
+        state = await self.runtime.session_state(conversation_id)
+        from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
+        previous = previous_agent_reply(state or {})
+        return await self._voice_drive(conversation_id, incoming, stream, on_event, content=content,
+                                       hold_reply=(_callback_in_progress(state)
+                                                   or self.store.has_open_callback(conversation_id)
+                                                   or _callback_change_text(content)
+                                                   or bool(re.search(r"\b(?:goi|hen|lien he)\b", fold(content)))
+                                                   or bool(re.search(r"\b(?:goi lai|lich hen)\b", fold(previous)))) )
 
-    async def _voice_drive(self, conversation_id, incoming, stream, on_event, *, hold_reply=False) -> dict:
+    async def _voice_drive(self, conversation_id, incoming, stream, on_event, *,
+                           hold_reply=False, content="") -> dict:
         receipt = incoming["receipt"]
         if not incoming["is_new"]:
             conversation = self.store.get_conversation(conversation_id)
@@ -381,7 +422,8 @@ class ChatService:
                 if conversation_id not in self._started:
                     history = self.store.list_messages(
                         conversation_id, before_sequence=message["sequence"], limit=1)
-                    if history and not await self.runtime.session_state(conversation_id):
+                    if history and not await self.runtime.session_state(conversation_id) \
+                            and not _standalone_callback(content, has_open_callback=self.store.has_open_callback(conversation_id)):
                         return self.store.finish_message(
                             conversation_id, message["id"], error_code="runtime_session_unavailable")
                     self._started.add(conversation_id)
@@ -401,7 +443,8 @@ class ChatService:
                         result = on_event(event)
                         if inspect.isawaitable(result):
                             await result
-                await self.coordinator.refresh(conversation_id)
+                await self.coordinator.refresh(
+                    conversation_id, consume_callbacks=response is not None and response.status == "completed")
                 if response is None:
                     return self.store.finish_message(
                         conversation_id, message["id"], error_code="execution_error")
@@ -455,20 +498,27 @@ class ChatService:
     def _public_callback(self, callback: dict) -> dict:
         """Một việc cần gọi, kèm đúng những gì người gọi cần biết về khách."""
         conversation = self.store.get_conversation(callback["conversation_id"])
+        ref = callback["customer_ref"]
+        same_customer = not ref or ref == conversation["customer_ref"]
         result = {key: callback[key] for key in _PUBLIC_CALLBACK}
         result.update(
             channel=conversation["channel"],
             call_date=conversation["call_date"],
-            customer_ref=conversation["customer_ref"],
-            identity_status=conversation["identity_status"],
+            customer_ref=ref or conversation["customer_ref"],
+            identity_status=conversation["identity_status"] if same_customer else "unresolved",
             conversation_status=conversation["status"],
-            identifiers=conversation["identifiers"],
+            identifiers=conversation["identifiers"] if same_customer else {},
         )
         return result
 
-    async def list_callbacks(self, *, status: str = "open", after: int = 0, limit: int = 50):
+    async def list_callbacks(self, *, status: str = "open", after: int = 0, limit: int = 50,
+                             conversation_id: str | None = None):
         return [self._public_callback(callback) for callback in
-                self.store.list_callbacks(status=status, after=after, limit=limit)]
+                self.store.list_callbacks(status=status, after=after, limit=limit,
+                                          conversation_id=conversation_id)]
+
+    async def list_callback_events(self, *, after_id: int = 0, limit: int = 100):
+        return self.store.list_callback_events(after_id=after_id, limit=limit)
 
     async def get_callback(self, callback_id: str) -> dict:
         callback = self.store.get_callback(callback_id)
@@ -484,19 +534,18 @@ class ChatService:
         """
         shifted = move_reason = None
         if outcome == "rescheduled":
-            from ecommerce_callcenter_agent.callback_rules import parse, shift_into_hours
+            from ecommerce_callcenter_agent.callback_rules import business_now, check_callback_time
 
             if not callback_at:
                 raise ChatError("callback_time_required")
             try:
-                shifted, requested, reasons = shift_into_hours(callback_at)
+                decision = check_callback_time(callback_at, now=(self.callback_clock or business_now)())
             except ValueError:
                 raise ChatError("invalid_callback_time") from None
-            if parse(shifted) < datetime.now():
+            if decision.reason_code == "callback_in_past":
                 raise ChatError("callback_in_past")
-            move_reason = "; ".join(reasons) or None
-            callback_at = shifted
-            del requested
+            move_reason = decision.reason
+            callback_at = decision.callback_at
         callback = self.store.resolve_callback(
             callback_id, outcome=outcome, staff_id=staff_id, callback_at=callback_at,
             move_reason=move_reason, note=note)

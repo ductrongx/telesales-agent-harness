@@ -66,6 +66,9 @@ _CALLBACK_PROMISE = re.compile(
     r"\b(?:em|shop|bên em)\s+sẽ\s+(?:gọi lại|liên hệ lại)\b.{0,64}"
     r"\b(?:(?:lúc|vào|đúng)\s+\w+|\d{1,2}(?::\d{2}|\s*(?:h|giờ))|(?:sáng|chiều|tối) (?:nay|mai))",
     re.I)
+_CALLBACK_CHANGE_CLAIM = re.compile(
+    r"\b(?:đã (?:dời|đổi|hủy|huỷ|cập nhật) (?:lịch|cuộc hẹn)|"
+    r"(?:lịch(?: hẹn)?|cuộc hẹn) đã (?:được )?(?:dời|đổi|hủy|huỷ|cập nhật))\b", re.I)
 _PRICE_CHANGE_SUBJECT = re.compile(r"\b(?:báo giá|mức giá|giá)\b", re.I)
 _ORDER_CHANGE_SUBJECT = re.compile(r"\b(?:đơn|địa chỉ|yêu cầu|đổi trả)\b", re.I)
 _ADDRESSED_ORDER = re.compile(
@@ -142,6 +145,8 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
                            == "update_address"), None)
     new_callback = any(event["ok"] and event["name"] == "schedule_callback"
                        and event["turn_id"] == state.get("turn_id") for event in tool_events(state))
+    pending = next((notice for notice in reversed(state.get("callback_notices") or [])
+                    if notice.get("turn_id") == state.get("turn_id") and notice.get("action")), None)
     out: list[str] = []
     replaced: list[str] = []
     for sentence in sentences(text):
@@ -150,12 +155,26 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
             out.append(f"Khi {honorific} quyết, em kiểm tra lại giá và ưu đãi lúc đó nhé.")
             replaced.append("offer_hold")
             continue
-        if _CALLBACK_PROMISE.search(sentence) and "?" not in sentence:
+        kind = _claim_kind(sentence)
+        changing = _CALLBACK_CHANGE_CLAIM.search(sentence) and "?" not in sentence
+        promise = _CALLBACK_PROMISE.search(sentence) and "?" not in sentence
+        if pending and pending["action"] != "cancel" and (changing or promise or kind == "callback"):
+            from ecommerce_callcenter_agent.agent.nodes.respond import _format_callback_vi
+
+            action = "dời lịch" if pending["action"] == "reschedule" else "đặt lịch"
+            out.append(f"Dạ, em đã {action} gọi lại vào {_format_callback_vi(pending['callback_at'])} ạ.")
+            replaced.append("callback")
+            continue
+        if changing:
+            if not (pending and pending["action"] == "cancel"):
+                out.append("Dạ, em chưa xác nhận được thay đổi lịch gọi lại ạ.")
+                replaced.append("callback")
+                continue
+        if promise:
             if not new_callback:
                 out.append("Dạ, em chưa xác nhận được lịch gọi lại ạ.")
                 replaced.append("callback")
                 continue
-        kind = _claim_kind(sentence)
         if ((kind == "changed" and re.search(r"\bđịa chỉ\b", sentence, re.IGNORECASE))
                 or (not sentence.endswith("?") and not _NOT_ASSERTED.search(sentence)
                     and _ADDRESSED_ORDER.search(sentence))):
@@ -167,7 +186,7 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
                 out.append("Dạ, em đã gửi yêu cầu cập nhật địa chỉ cho đơn này ạ.")
             else:
                 out.append("Dạ, hiện em chưa có thông tin về việc cập nhật địa chỉ cho đơn này ạ.")
-        elif kind is None or _proved(kind, state):
+        elif kind is None or (kind != "callback" or not state.get("callback_observed")) and _proved(kind, state):
             out.append(sentence)
         else:
             replaced.append(kind)

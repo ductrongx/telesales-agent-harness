@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 from ecommerce_callcenter_agent.mcp_servers import commerce_server as cs
 
 
@@ -56,12 +57,17 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(crm["orders"], self.oracle.crm_get_customer(phone=self.phone)["orders"])
         self.assertIn(created["order_id"], [item["order_id"] for item in crm["orders"]])
 
-    async def test_preview_does_not_reserve_a_shifted_callback(self):
+    async def test_preview_keeps_each_calendar_without_reserving_a_callback(self):
         requested = "2026-10-25T07:30"
-        preview = await self.call("callback_preview", callback_at=requested)
+        with patch.object(cs, "EVAL_FIXTURES", True):
+            evaluation = await self.call("callback_preview", callback_at=requested)
+        with patch.object(cs, "EVAL_FIXTURES", False):
+            live = await self.call("callback_preview", callback_at=requested)
         self.assertEqual(self.btc._CALLBACKS, [])
         expected = self.oracle.schedule_callback(self.phone, requested)
-        self.assertEqual(preview["callback_at"], expected["callback_at"])
+        self.assertEqual(evaluation["callback_at"], expected["callback_at"])
+        self.assertEqual(live["callback_at"], "2026-10-25T09:00")
+        self.assertEqual(live["reason_code"], "callback_outside_hours")
 
     async def test_address_request_contains_the_address_without_changing_the_order(self):
         order = await self.create()
@@ -178,9 +184,11 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_callback_has_btc_shape_and_a_unique_id(self):
         """Ngoai danh gia: cung hinh dang, luat gio cua tong dai, va khong cham BTC."""
-        args = {"customer_phone": self.phone, "callback_at": "2026-10-25T07:30:00",
+        args = {"customer_phone": self.phone, "callback_at": "2026-10-25T07:30",
                 "note": "Goi lai tu van"}
         with patch.object(cs, "EVAL_FIXTURES", False):
+            with self.assertRaises(ToolError):
+                await self.call("schedule_callback", **{**args, "callback_at": "2026-10-25T07:30:30"})
             first = await self.call("schedule_callback", **args)
             second = await self.call("schedule_callback", **args)
         self.assertEqual(set(first), set(self.oracle.schedule_callback(**args)) | {"move_reason"})

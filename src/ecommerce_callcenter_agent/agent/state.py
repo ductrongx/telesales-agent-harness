@@ -260,6 +260,8 @@ class AgentState(TypedDict):
     # sau một schedule_callback thành công, host đọc rồi lưu vào sổ lịch của nó. Không
     # thuộc model context. Chỉ của lượt hiện tại — host tiêu thụ xong thì lượt sau ghi lại.
     callback_notices: NotRequired[list[dict[str, JsonValue]] | None]
+    callback_observed: NotRequired[bool]
+    callback_plan: NotRequired[dict[str, JsonValue] | None]
     assigned_staff_id: NotRequired[str | None]
 
 

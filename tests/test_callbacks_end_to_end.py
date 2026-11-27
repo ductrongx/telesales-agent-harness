@@ -7,6 +7,7 @@ công bố vào checkpoint rồi để host tiêu thụ.
 """
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
@@ -21,7 +22,7 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.app import create_app
 from ecommerce_callcenter_agent.api.services import Services
 from ecommerce_callcenter_agent.api.settings import Settings
-from ecommerce_callcenter_agent.callback_rules import rules_summary, shift_into_hours
+from ecommerce_callcenter_agent.callback_rules import check_callback_time, rules_summary, shift_into_hours
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.mcp_servers import commerce_server as cs
@@ -73,6 +74,48 @@ class CallHoursTests(unittest.TestCase):
         self.assertEqual(shift_into_hours("2026-11-11T07:30")[0], "2026-11-11T07:30")
         self.assertEqual(shift_into_hours("2026-11-11T22:00")[0], "2026-11-11T22:00")
         self.assertEqual(shift_into_hours("2026-11-10T22:00")[0], "2026-11-11T07:00")
+
+    def test_exact_boundaries_invalid_dates_and_year_rollover(self):
+        cases = {
+            "2026-12-02T08:00": "2026-12-02T08:00",
+            "2026-12-02T21:00": "2026-12-03T08:00",
+            "2026-11-29T18:00": "2026-11-30T08:00",
+            "2026-11-11T07:00": "2026-11-11T07:00",
+            "2026-11-11T23:00": "2026-11-12T08:00",
+            "2026-12-31T21:00": "2027-01-02T08:00",
+        }
+        for requested, expected in cases.items():
+            with self.subTest(requested=requested):
+                self.assertEqual(shift_into_hours(requested)[0], expected)
+        for invalid in ("2027-02-29T10:00", "2026-12-02", "2026-12-02T08:00:30"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                shift_into_hours(invalid)
+
+    def test_callback_time_decision_preserves_the_reason_and_next_opening(self):
+        cases = (
+            ("2026-11-29T08:00", "2026-11-29T09:00", "callback_outside_hours"),
+            ("2026-11-29T09:00", "2026-11-29T09:00", None),
+            ("2026-11-29T17:59", "2026-11-29T17:59", None),
+            ("2026-11-29T18:00", "2026-11-30T08:00", "callback_outside_hours"),
+            ("2026-11-29T18:01", "2026-11-30T08:00", "callback_outside_hours"),
+            ("2026-12-02T07:59", "2026-12-02T08:00", "callback_outside_hours"),
+            ("2026-12-02T08:00", "2026-12-02T08:00", None),
+            ("2026-12-02T08:01", "2026-12-02T08:01", None),
+            ("2026-12-02T20:59", "2026-12-02T20:59", None),
+            ("2026-12-02T21:00", "2026-12-03T08:00", "callback_outside_hours"),
+            ("2026-12-02T21:01", "2026-12-03T08:00", "callback_outside_hours"),
+            ("2027-01-01T10:00", "2027-01-02T08:00", "callback_holiday"),
+            ("2026-11-11T06:59", "2026-11-11T07:00", "callback_special_hours"),
+            ("2026-11-11T22:59", "2026-11-11T22:59", None),
+            ("2026-11-11T23:00", "2026-11-12T08:00", "callback_special_hours"),
+        )
+        for requested, expected, code in cases:
+            with self.subTest(requested=requested):
+                decision = check_callback_time(requested)
+                self.assertEqual((decision.callback_at, decision.reason_code), (expected, code))
+                self.assertEqual(bool(decision.reason), bool(code))
+        past = check_callback_time("2026-11-29T17:59", now=datetime(2026, 11, 29, 18, 1))
+        self.assertEqual((past.callback_at, past.reason_code), ("2026-11-30T08:00", "callback_in_past"))
 
 
 class ProductionToolTests(unittest.TestCase):
@@ -513,7 +556,7 @@ class RestartAndRetryTests(CallbackFlowTests):
         before = (await self.listed())["callbacks"][0]
         self.store.close()
         reopened = ChatStore(self.path)
-        self.assertEqual(reopened.migrate(), 4)
+        self.assertEqual(reopened.migrate(), 5)
         rows = reopened.list_callbacks()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["callback_at"], before["callback_at"])
@@ -698,6 +741,162 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         return [event for event in self.store.list_events(conversation_id)
                 if event["type"] == kind]
 
+    async def test_confirmed_opening_time_survives_contact_collection(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-11-27", "identifiers": {}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        proposed = await self.turn(
+            "Cho chị hẹn gọi lại lúc 7 giờ sáng ngày 2 tháng 12 năm 2026 nhé.", "contact-proposal")
+        self.assertIn("08:00", proposed["agent_message"]["content"])
+        plan = (await self.runtime.session_state(self.conversation_id))["callback_plan"]
+        self.assertEqual((plan["status"], plan["requested_at"], plan["proposed_at"]),
+                         ("awaiting_confirmation", "2026-12-02T07:00", "2026-12-02T08:00"))
+        self.assertEqual(self.open_rows(), [])
+        agreed = await self.turn("Oke được nhé.", "contact-agreement")
+        self.assertIn("số điện thoại", agreed["agent_message"]["content"])
+        self.assertNotIn("08:00", agreed["agent_message"]["content"])
+        plan = (await self.runtime.session_state(self.conversation_id))["callback_plan"]
+        self.assertEqual((plan["status"], plan["confirmed_at"]), ("awaiting_contact", "2026-12-02T08:00"))
+        self.assertEqual(self.open_rows(), [])
+        booked = await self.turn(self.phone, "contact-phone")
+        self.assertEqual(booked["status"], "completed", booked)
+        self.assertIn("08:00", booked["agent_message"]["content"])
+        rows = self.open_rows()
+        self.assertEqual([row["callback_at"] for row in rows], ["2026-12-02T08:00"])
+        detail = (await self.http.get(f"/staff/callbacks/{rows[0]['id']}")).json()
+        self.assertEqual(detail["callback_at"], "2026-12-02T08:00")
+        state = await self.runtime.session_state(self.conversation_id)
+        self.assertEqual(state["callback_plan"]["status"], "stored")
+        self.assertNotIn(self.phone, json.dumps(state["callback_plan"]))
+        calls = [call for call in state["tool_calls"] if call["name"] == "schedule.callback"]
+        self.assertEqual([call["args"]["callback_at"] for call in calls], ["2026-12-02T08:00"])
+        self.assertNotIn(self.phone, json.dumps(calls))
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
+
+    async def test_sunday_closing_proposal_is_accepted_without_repeating_either_time(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-11-27", "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        offered = await self.turn(
+            "Chị xác nhận lịch gọi lại lúc 18:00 ngày 29/11/2026 nhé.", "sunday-at-close")
+        self.assertIn("08:00 ngày 30/11/2026", offered["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+        booked = await self.turn("Chị nhận cuộc gọi nhé.", "sunday-agreement")
+        self.assertIn("08:00 ngày 30/11", booked["agent_message"]["content"])
+        plan = (await self.runtime.session_state(self.conversation_id))["callback_plan"]
+        self.assertEqual((plan["status"], plan["confirmed_at"]), ("stored", "2026-11-30T08:00"))
+        calls = [call for call in (await self.runtime.session_state(self.conversation_id))["tool_calls"]
+                 if call["name"] == "schedule.callback"]
+        self.assertEqual([call["args"]["callback_at"] for call in calls], ["2026-11-30T08:00"])
+        self.assertNotIn(self.phone, json.dumps(calls))
+        self.assertIn("Chủ nhật tổng đài đóng cửa lúc 18:00", offered["agent_message"]["content"])
+        rows = self.open_rows()
+        self.assertEqual([r["callback_at"] for r in rows], ["2026-11-30T08:00"])
+        detail = await self.http.get(f"/staff/callbacks/{rows[0]['id']}")
+        self.assertEqual(detail.json()["callback_at"], "2026-11-30T08:00")
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
+        await self.turn("Chị nhận cuộc gọi nhé.", "sunday-agreement")
+        repeated = await self.turn(
+            "Chị xác nhận lịch gọi lại lúc 18:00 ngày 29/11/2026 nhé.", "sunday-repeat")
+        self.assertIn("08:00 ngày 30/11", repeated["agent_message"]["content"])
+        self.assertNotIn("đồng ý", repeated["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), rows)
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
+
+    async def test_callback_change_and_refusal_clear_stale_confirmation(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-11-27", "identifiers": {}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        await self.turn("Em gọi lại lúc 07:00 ngày 02/12/2026 nhé.", "change-proposal")
+        await self.turn("Oke được nhé.", "change-agreement")
+        unclear = await self.turn("Em gọi lại lúc 10:00 hoặc 15:00 ngày 02/12/2026 nhé.", "change-unclear")
+        self.assertIn("cụ thể", unclear["agent_message"]["content"])
+        state = await self.runtime.session_state(self.conversation_id)
+        self.assertIsNone(state["callback_plan"]["confirmed_at"])
+        missing_time = await self.turn("Em gọi lại ngày 03/12/2026 nhé.", "change-day")
+        self.assertIn("mấy giờ", missing_time["agent_message"]["content"])
+        replacement = await self.turn("07:00 nhé.", "change-next")
+        self.assertIn("08:00 ngày 03/12/2026", replacement["agent_message"]["content"])
+        await self.turn("Dạ không được.", "change-refusal")
+        await self.turn(self.phone, "change-phone")
+        self.assertEqual(self.open_rows(), [])
+        state = await self.runtime.session_state(self.conversation_id)
+        self.assertEqual(state["callback_plan"]["status"], "declined")
+
+    async def test_callback_tool_failure_retries_confirmed_time_with_known_contact(self):
+        from ecommerce_callcenter_agent.tools.mcp_client import ToolFailure, ToolResult
+
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-11-27", "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        self.chat.callback_clock = lambda: datetime(2026, 11, 27, 9, 0)
+        elapsed = await self.turn("Em hẹn gọi lại lúc 08:00 hôm nay nhé.", "past-time")
+        self.assertIn("đã qua", elapsed["agent_message"]["content"])
+        invalid = await self.turn(
+            "Em hẹn gọi lại lúc 10 giờ sáng ngày 31 tháng 2 năm 2027 nhé.", "invalid-time")
+        self.assertIn("cụ thể", invalid["agent_message"]["content"])
+        call_tool = self.commerce.call_tool
+
+        async def fail_write(name, arguments, **kwargs):
+            if name == "schedule_callback":
+                return ToolResult("schedule.callback", name, {}, "error", 0, True,
+                                  error=ToolFailure("timeout", "timeout", "temporary failure"))
+            return await call_tool(name, arguments, **kwargs)
+
+        with patch.object(self.commerce, "call_tool", side_effect=fail_write):
+            failed = await self.turn("Em hẹn gọi lại lúc 10:00 ngày 02/12/2026 nhé.", "failing-tool")
+        self.assertIn("chưa lưu", failed["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+        plan = (await self.runtime.session_state(self.conversation_id))["callback_plan"]
+        self.assertEqual((plan["status"], plan["confirmed_at"]), ("error", "2026-12-02T10:00"))
+        done = await self.turn("Em thử lại giúp chị nhé.", "retry-tool")
+        self.assertIn("10:00", done["agent_message"]["content"])
+        self.assertNotIn("số điện thoại", done["agent_message"]["content"])
+        self.assertEqual([r["callback_at"] for r in self.open_rows()], ["2026-12-02T10:00"])
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
+
+    async def test_customer_cancels_one_of_two_callbacks_from_hotline(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "hotline", "call_date": self.DAY,
+            "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        await self.turn("Em gọi lại cho chị lúc 10:00 ngày 31/12 nhé.", "cancel-book")
+        await self.turn("Đặt thêm một lịch gọi lại cho chị lúc 14:00 ngày 31/12 nhé.", "cancel-add")
+        before = self.open_rows()
+        self.assertEqual(len(before), 2)
+        await self.turn("Em hủy lịch gọi lại giúp chị nhé.", "cancel-unclear")
+        self.assertEqual(self.open_rows(), before)
+        published = []
+        target = before[0]
+
+        def observe(event):
+            if event["type"] in ("sentence", "final"):
+                self.assertEqual(self.store.get_callback(target["id"])["status"], "cancelled")
+            published.append(event["type"])
+
+        result = await self.chat.voice_turn(
+            self.conversation_id, client_message_id="cancel-specific",
+            content="Lịch lúc 10:00 ngày 31/12 em nhé.", on_event=observe)
+        self.assertEqual(result["status"], "completed", result)
+        self.assertIn("hủy lịch", result["agent_message"]["content"])
+        self.assertIn("final", published)
+        self.assertEqual(self.open_rows(), before[1:])
+        detail = (await self.http.get(f"/staff/callbacks/{target['id']}")).json()
+        self.assertEqual(detail["status"], "cancelled")
+        updates = self.events_of(self.conversation_id, "callback.updated")
+        self.assertEqual([item["data"]["callback"]["id"] for item in updates], [target["id"]])
+
+        # A fresh runtime has no tool receipts for the surviving appointment.
+        restarted = ChatService(self.store, AgentRuntime(
+            self.model, crm_client=self.commerce, policy_search=self.runtime.context.policy_search))
+        surviving = before[1]
+        receipt = await restarted.send_message(
+            self.conversation_id, client_message_id="cancel-after-restart",
+            content="Em hủy lịch gọi lại còn lại giúp chị nhé.")
+        self.assertEqual(receipt["status"], "completed", receipt)
+        self.assertEqual(self.store.get_callback(surviving["id"])["status"], "cancelled")
+        self.assertEqual(self.open_rows(), [])
+
     async def test_a_customer_moving_their_appointment_updates_the_one_row(self):
         """Lỗi thật: khách đổi giờ trong chat, Workspace hiện hai cuộc cùng chờ gọi.
 
@@ -722,7 +921,13 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
 
         # Lượt đổi lịch với mốc nhập nhằng và không có chữ "dời".
-        await self.turn("Thôi 8 giờ sáng ngày 2/1/2027 gọi chị nha.", "turn-2",
+        await self.turn("Thôi 8 giờ ngày 2/1/2027 gọi chị nha.", "turn-2",
+                        book_at="2027-01-02T08:00")
+        # 8 giờ có thể là 08:00 hoặc 20:00; không được tự chọn trước khi khách làm rõ.
+        unchanged = [row for row in self.open_rows() if row["id"] == booked_id]
+        self.assertEqual(unchanged[0]["callback_at"], "2026-12-31T10:00")
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 0)
+        await self.turn("Dời lịch sang 08:00 ngày 2/1/2027 nha.", "turn-2-confirm",
                         book_at="2027-01-02T08:00")
         moved = [row for row in self.open_rows() if row["id"] == booked_id]
         self.assertEqual(len(moved), 1)
@@ -758,7 +963,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.store.close()
         reopened = ChatStore(self.path)
         try:
-            self.assertEqual(reopened.migrate(), 4)
+            self.assertEqual(reopened.migrate(), 5)
             survived = [row for row in reopened.list_callbacks()
                         if row["conversation_id"] == self.conversation_id]
             self.assertEqual(len(survived), 1)
@@ -843,6 +1048,37 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
             "client_message_id": "turn-2", "content": "Ok em, 3 giờ chiều mai gọi lại chị nhé."})
         self.assertIn(again.status_code, {200, 202})
         self.assertEqual(len((await self.http.get("/staff/callbacks?status=all")).json()["callbacks"]), 1)
+
+    async def test_facebook_customer_confirms_a_move_without_repeating_the_object(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "chat_fanpage", "call_date": "2026-11-27",
+            "identifiers": {"fb_id": "fb.phúc.321"}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        await self.turn("Em gọi lại cho anh lúc 09:00 ngày 29/11/2026 nhé.", "fb-book")
+        old = self.open_rows()[0]
+        utterance = "oke anh xác nhận đổi hẳn sang 09:00 ngày 30/11 nhé"
+        receipt = await self.turn(utterance, "fb-move")
+        self.assertIn("09:00 ngày 30/11", receipt["agent_message"]["content"])
+        self.assertNotIn("xác nhận lại", receipt["agent_message"]["content"])
+        moved = self.open_rows()
+        self.assertEqual([(r["id"], r["callback_at"], r["moved_from"]) for r in moved],
+                         [(old["id"], "2026-11-30T09:00", "2026-11-29T09:00")])
+        scoped = await self.http.get("/staff/callbacks", params={"conversation_id": self.conversation_id})
+        self.assertEqual([r["id"] for r in scoped.json()["callbacks"]], [old["id"]])
+        self.assertEqual(scoped.json()["callbacks"][0]["customer_ref"], "C016")
+        self.assertEqual(set(scoped.json()["callbacks"][0]["identifiers"]), {"fb_id"})
+        state = await self.runtime.session_state(self.conversation_id)
+        plan = state["callback_plan"]
+        self.assertEqual((plan["operation"], plan["confirmed_at"], plan["target_id"], plan["status"]),
+                         ("reschedule", "2026-11-30T09:00", old["id"], "stored"))
+        trace = [call for call in state["tool_calls"] if call["name"] == "schedule.callback"]
+        self.assertEqual([call["args"]["callback_at"] for call in trace], ["2026-11-30T09:00"])
+        self.assertNotIn("fb.phúc.321", json.dumps(trace, ensure_ascii=False))
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 1)
+        await self.turn(utterance, "fb-repeat")
+        await self.turn("Oke anh xác nhận đổi hẳn sang màu đỏ lúc 09:00 ngày 01/12 nhé.", "fb-order")
+        self.assertEqual(self.open_rows(), moved)
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 1)
 
     async def test_customer_changes_the_existing_callback(self):
         created = await self.http.post("/conversations", json={
@@ -942,7 +1178,8 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         state = await self.runtime.session_state(cid)
         call = [c for c in state.get("tool_calls", []) if c["name"] == "schedule.callback"][-1]
         self.assertEqual(call["result"]["callback_at"], "2027-01-02T08:00")
-        self.assertTrue(any(n.get("replaces_external_id") for n in state.get("callback_notices", [])))
+        # The coordinator consumes a notice only after its SQLite transaction commits.
+        self.assertFalse(state.get("callback_notices"))
         second = (await self.http.get(f"/staff/callbacks/{callback_id}")).json()
         self.assertEqual((second["callback_at"], second["moved_from"]),
                          ("2027-01-02T08:00", "2026-12-31T10:00"))
@@ -976,14 +1213,19 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
             response = await self.http.post(f"/conversations/{cid}/messages", json={
                 "client_message_id": mid, "content": content})
             self.assertEqual(response.json()["status"], "completed", response.text)
+            return response.json()
         await send("last-1", "Em hẹn gọi lại cho chị lúc 14 giờ ngày 7 tháng 12 năm 2026 nhé.")
         initial = (await self.http.get("/staff/callbacks")).json()["callbacks"][0]
-        await send("last-2", "Chị bận hôm đó rồi. Em dời lịch sang 09:30 ngày 1/1/2027 giúp chị nhé.")
+        proposal = await send(
+            "last-2", "Chị bận hôm đó rồi. Em dời lịch sang 09:30 ngày 1/1/2027 giúp chị nhé.")
+        self.assertIn("08:00 ngày 02/01", proposal["agent_message"]["content"])
         unchanged = (await self.http.get(f"/staff/callbacks/{initial['id']}")).json()
         self.assertEqual(unchanged["callback_at"], initial["callback_at"])
-        await send("last-2-confirm", "Chị đồng ý dời lịch sang 08:00 ngày 2/1/2027 nhé.")
-        after_holiday = (await self.http.get(f"/staff/callbacks/{initial['id']}")).json()
-        self.assertEqual(after_holiday["callback_at"], "2027-01-02T08:00")
+        await send("last-2-confirm", "Dạ được em.")
+        after_confirmation = (await self.http.get(f"/staff/callbacks/{initial['id']}")).json()
+        self.assertEqual(after_confirmation["callback_at"], "2027-01-02T08:00")
+        await send("last-2-confirm", "Dạ được em.")
+        self.assertEqual(len(self.events_of(cid, "callback.updated")), 1)
         await send("last-3", "08:00 ngày 31/12 gọi lại hỗ trợ chị nhé")
         await send("last-4", "oke chốt nhé")
         rows = (await self.http.get("/staff/callbacks?status=all")).json()["callbacks"]

@@ -51,6 +51,7 @@ _GUARD_FEEDBACK = {
     "callback_already_scheduled":"This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
     "callback_change_unidentified": "The existing callback to change cannot be identified in this conversation. Do not claim it was changed or create another callback; ask the customer for clarification or offer staff assistance.",
     "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
+    "invalid_callback_time": "The callback time is invalid. Ask for a valid day and time in the business calendar.",
     "callback_time_not_agreed": "Use the time the customer actually agreed to. A different time needs a proposal and a new customer confirmation before scheduling.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
@@ -388,7 +389,9 @@ def _callback_additional_text(text: str) -> bool:
 
     from ecommerce_callcenter_agent.perception.intent import fold
 
-    return bool(re.search(r"\b(?:them|mot lich khac|mot cuoc hen khac|ngoai lich)\b", fold(text)))
+    return bool(re.search(
+        r"\b(?:(?:goi|hen|dat|lien he) them|them (?:mot )?(?:lich|cuoc hen)|"
+        r"mot lich khac|mot cuoc hen khac|ngoai lich)\b", fold(text)))
 
 
 def _callback_change_requested(state) -> bool:
@@ -900,7 +903,50 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
-        if name == "schedule_callback" and _callback_change_requested(state) and not any(
+        callback_scope = None
+        callback_plan = state.get("callback_plan") or {}
+        planned_callback = (name == "schedule_callback" and origin == "host_write"
+                            and callback_plan.get("status") == "executing"
+                            and callback_plan.get("attempt_turn") == state["turn_id"]
+                            and callback_plan.get("customer_ref") == state["identity"].get("customer_ref"))
+        reader = getattr(getattr(context, "trust", None), "open_callbacks", None)
+        if planned_callback:
+            operation = callback_plan["operation"]
+            callback_scope = {"customer_ref": callback_plan["customer_ref"], "action": operation}
+            if operation == "reschedule":
+                callback_scope.update(target_id=callback_plan["target_id"], expected_at=callback_plan["target_at"])
+        elif name == "schedule_callback" and reader:
+            from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged, current_customer_message
+
+            ref = state["identity"].get("customer_ref")
+            rows = reader(ref) if ref else []
+            text = current_customer_message(state)
+            if _acknowledged(text):
+                # Keep the requested operation when accepting the counteroffer.
+                text = next((message.content for message in reversed(state["messages"])
+                             if isinstance(message, HumanMessage) and isinstance(message.content, str)
+                             and message.additional_kwargs.get("turn_id") != state["turn_id"]), text)
+            additional = _callback_additional_text(text)
+            changing = _callback_change_text(text) or (bool(rows) and not additional)
+            if changing:
+                from ecommerce_callcenter_agent.agent.nodes.orchestrator import callback_move_parts
+                from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot, names_a_moment
+
+                move = callback_move_parts(text)
+                if move and names_a_moment(move[0]):
+                    old = callback_slot(move[0], state["call_date"])
+                    rows = [row for row in rows if isinstance(old, Slot) and row["callback_at"] == old.at]
+            if changing and len(rows) != 1:
+                refuse(specs[name].business_name, args, "callback_target", "callback_change_unidentified")
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": "callback_change_unidentified",
+                    "message": _guard_feedback("callback_change_unidentified", state, context)}}})
+                continue
+            callback_scope = {"customer_ref": ref, "action": "add" if additional else "create"}
+            if changing:
+                callback_scope.update(action="reschedule", target_id=rows[0]["id"],
+                                      expected_at=rows[0]["callback_at"])
+        if name == "schedule_callback" and not reader and _callback_change_requested(state) and not any(
                 event.get("name") == "schedule_callback" and event.get("ok")
                 and event.get("turn_id") != state.get("turn_id")
                 and (event.get("data") or {}).get("callback_id") for event in tool_events(state)):
@@ -909,7 +955,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 "ok": False, "error": {"kind": "validation", "code": "callback_change_unidentified",
                 "message": _guard_feedback("callback_change_unidentified", state, context)}}})
             continue
-        if name == "schedule_callback" and _callback_change_requested(state):
+        if name == "schedule_callback" and not reader and _callback_change_requested(state):
             from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_moment
             moment = _callback_moment(state)
             if not moment or moment != str(args.get("callback_at") or "")[:16]:
@@ -918,15 +964,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "ok": False, "error": {"kind": "validation", "code": "callback_change_unidentified",
                     "message": _guard_feedback("callback_change_unidentified", state, context)}}})
                 continue
-        if name == "schedule_callback" and str(args.get("callback_at") or "")[:10] \
-                < str(state.get("call_date") or "")[:10]:
-            # A day before the call cannot be the day the customer asked for.
-            refuse(specs[name].business_name, args, "callback_time", "callback_in_past")
-            outcomes.append({"id": call["id"], "name": name, "payload": {
-                "ok": False, "error": {"kind": "validation", "code": "callback_in_past",
-                "message": _guard_feedback("callback_in_past", state, context)}}})
-            continue
-        if name == "schedule_callback" and any(
+        if name == "schedule_callback" and not planned_callback and any(
                 event.get("name") == "schedule_callback" and event.get("ok")
                 and str((event.get("args") or {}).get("callback_at") or "")[:16]
                 == str(args.get("callback_at") or "")[:16]
@@ -939,7 +977,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 "message": _guard_feedback("callback_already_scheduled", state, context)}}})
             continue
         if name == "schedule_callback":
-            from ecommerce_callcenter_agent.agent.nodes.orchestrator import callback_time_authorized
+            from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_clock, callback_time_authorized
+            from ecommerce_callcenter_agent.callback_rules import check_callback_time, parse
 
             requested = str(args.get("callback_at") or "")
             preview_name = getattr(client, "resolve", lambda _: None)("callback_preview")
@@ -947,29 +986,52 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # available and let the response distinguish a shifted receipt.
             code = None
             proposed = None
-            if context.final_continuation or len(requested) != 16 or not callback_time_authorized(state, requested):
+            reason = None
+            authorized = (requested == callback_plan.get("confirmed_at") if planned_callback
+                          else not callback_plan or callback_plan.get("status") in ("stored", "declined"))
+            if not planned_callback:
+                authorized = authorized and callback_time_authorized(state, requested)
+            try:
+                decision = check_callback_time(requested, now=_callback_clock(state, context))
+            except (TypeError, ValueError):
+                decision = None
+            if decision is None:
+                code = "invalid_callback_time"
+            elif context.final_continuation or not authorized:
                 code = "callback_time_not_agreed" if _callback_wanted(state) else "callback_not_requested"
+            elif decision.reason_code == "callback_in_past" or (reader and decision.reason_code):
+                code = "callback_time_requires_confirmation"
+                proposed, reason = decision.callback_at, decision.reason
             elif isinstance(preview_name, str):
                 preview = await client.call_tool(
                     preview_name, {"callback_at": requested},
                     trusted_context=TrustedContext("check callback availability before booking"),
                     timeout=T_READ_S)
-                proposed = (preview.data or {}).get("callback_at") if preview.ok else None
-                if not isinstance(proposed, str):
+                result = preview.data if preview.ok and isinstance(preview.data, dict) else {}
+                proposed = result.get("callback_at")
+                try:
+                    if proposed is not None:
+                        parse(proposed)
+                except (TypeError, ValueError):
+                    proposed = None
+                if proposed is None or (reader and proposed != decision.callback_at):
                     code = "callback_availability_unknown"
+                    proposed = None
                 elif proposed != requested:
                     code = "callback_time_requires_confirmation"
+                    reason = result.get("reason") or decision.reason
             if code:
                 message_text = _guard_feedback(code, state, context)
                 if code == "callback_time_requires_confirmation":
-                    message_text = (f"Chưa đặt lịch. Giờ khách chọn không khả dụng. Hỏi khách có đồng ý "
+                    message_text = (f"Chưa đặt lịch: {reason or 'giờ khách chọn nằm ngoài lịch của tổng đài'}. Hỏi khách có đồng ý "
                                     f"giờ thay thế {proposed} không; chờ khách trả lời ở lượt sau.")
                 elif code == "callback_availability_unknown":
                     message_text = "Chưa kiểm tra được giờ hẹn. Báo khách chưa đặt lịch."
                 refuse(specs[name].business_name, args, "callback_time", code)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation", "code": code,
-                                           "message": message_text}}})
+                                           "message": message_text,
+                                           "proposed_callback_at": proposed, "reason": reason}}})
                 continue
         if name in {"order_update", "order_create"} and context.final_continuation \
             and asked_after_customer(state):
@@ -1069,6 +1131,11 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             handoff_notice = _handoff_notice(state, args.get("brief"), result) or handoff_notice
         if name == "schedule_callback":
             booked = _callback_notice(state, args, result)
+            if planned_callback and booked is not None and booked["callback_at"] != callback_plan["confirmed_at"]:
+                booked = None
+            if booked is not None and callback_scope is not None:
+                booked.pop("replaces_external_id", None)
+                booked.update(callback_scope)
             if booked is not None and not any(
                     notice["callback_at"] == booked["callback_at"] for notice in callback_notices):
                 callback_notices.append(booked)

@@ -26,6 +26,7 @@ def invalidate_private_context(state: dict, turn_id: str) -> dict:
         "call_brief": None,
         "profile_update": None,
         "final_response": None,
+        "callback_plan": None,
         # Working slots are what this session heard from whoever was speaking, so a new
         # speaker keeps none of them. Fail-closed by scope, like the groups below it.
         "working_slots": {k: v for k, v in state.get("working_slots", {}).items()

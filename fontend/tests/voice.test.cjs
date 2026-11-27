@@ -76,7 +76,9 @@ module.exports = async function run() {
   remote.restore();
 
   /* ── Nhân viên theo dõi /workspace/calls ── */
-  const server = makeServer();
+  const callbacks = [{id:'voice-callback', conversation_id:'c-call-0', status:'scheduled',
+    callback_at:'2026-11-29T09:00'}];
+  const server = makeServer({callbacks});
   await server('http://127.0.0.1:8000/voice/calls', {}, { method: 'POST', body: { call_date: '2026-11-24', phone: '0901234567' } });
   const staff = createApp({ fetchImpl: server, pathname: '/workspace/calls' });
   await sleep(200);
@@ -91,6 +93,17 @@ module.exports = async function run() {
     && staff.region('vc-brief').includes('25 m²') && staff.region('vc-brief').includes('Hỏi máy lọc AirPure X'));
   staff.emitSse('agent.sentence', ev('agent.sentence', { turn_id: sid + '-open', seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị, hôm qua chị hỏi máy lọc AirPure X ạ.' }));
   s.assert('câu mở đầu tiếp nối hiện trên màn nhân viên', staff.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
+  s.assert('chi tiết cuộc gọi đọc lịch theo mã hội thoại',
+    staff.region('staff-next-callback').includes('29/11/2026'));
+  callbacks[0].callback_at='2026-11-30T09:00';
+  staff.emitSse('callback.updated', {id:'other', conversation_id:'c-other'}, 41);
+  await sleep(30);
+  s.assert('bỏ qua lịch của hội thoại khác', staff.region('staff-next-callback').includes('29/11/2026'));
+  staff.emitSse('callback.updated', {id:'voice-callback', conversation_id:'c-call-0'}, 42);
+  await sleep(60);
+  s.assert('SSE cập nhật lịch mà vẫn giữ transcript',
+    staff.region('staff-next-callback').includes('30/11/2026') &&
+    staff.region('vc-transcript').includes('hôm qua chị hỏi máy lọc AirPure X'));
   staff.emitSse('tool.call', ev('tool.call', { turn_id: sid + '-t1', name: 'pricing.get_quote', status: 'planned' }));
   staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-t1', speaker: 'staff', rule: 'Giá sai', expected: '4.890.000 ₫' }));
   s.assert('cảnh báo giữ giá đối chiếu, ẩn tên kỹ thuật', !staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
@@ -244,7 +257,7 @@ module.exports = async function run() {
   demo.setField('#vc-input', 'máy này giá bao nhiêu');
   demo.click({ appAction: 'vc-say' }); await sleep(1800);
   s.assert('demo: câu đệm rồi câu trả lời', demo.region('vc-transcript').includes('Câu đệm') && demo.region('vc-transcript').includes('bốn triệu tám trăm'));
-  s.assert('demo không gọi mạng', demo.calls.length === 0);
+  s.assert('demo không gọi mạng', demo.calls.length === 0, demo.lastCalls(5).join(' | '));
   s.collectErrors(demo);
   demo.restore();
 
