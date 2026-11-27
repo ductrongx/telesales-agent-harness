@@ -41,6 +41,7 @@ class Settings(BaseModel):
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
+    asr_sku_reading_mode: Literal["both", "spelled", "joined"] = "both"
     diarization_backend: Literal["sherpa-onnx", "pyannote"] = "sherpa-onnx"
     diarization_model_dir: Path | None = None
     diarization_device: str = "cpu"
@@ -135,6 +136,7 @@ class Settings(BaseModel):
             ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
+            ("asr_sku_reading_mode", "API_ASR_SKU_READING_MODE"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
             ("policy_dir", "API_POLICY_DIR"), ("rag_index", "API_RAG_INDEX"),
             ("skills_dir", "API_SKILLS_DIR"),

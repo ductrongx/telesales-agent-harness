@@ -1,0 +1,198 @@
+# SUDO CODE 2026 — final Audio/ASR evaluation plan (M1/M2).
+# This is a declarative execution contract for Codex, not a native --config
+# accepted by scripts/run_asr_eval.py. Resolve paths and freeze IDs first;
+# invoke the existing runner with the CLI flags described below.
+version: 1
+name: sudo_asr_final_benchmark
+branch_to_verify: main
+output_root: runs/asr-final-submission
+
+scope:
+  team_expected_files: 220
+  old_expected_files: 100
+  new_expected_files: 120
+  btc_is_separate_from_team: true  # Verify against actual inventory.
+  require_ground_truth_for_every_evaluated_file: true
+  deduplicate_by_audio_id_and_hash: true
+  require_distinct_audio_ids: true
+  verify_audio_duration_seconds_from_wav: true
+  m2_min_total_duration_seconds: 10800
+  m2_min_noisy_fraction: 0.20
+  m2_min_noisy_files_if_total_220: 44
+  noise_source: existing_verified_noisy_labels  # Do not guess from filenames.
+  generate_noise_during_evaluation: false
+
+paths:
+  btc_ground_truth: dataset/btc/asr/ground_truth.json
+  btc_audio_dir: dataset/btc/asr/audio
+  team_ground_truth: dataset/generated/asr_final/ground_truth.json
+  team_audio_dirs: [dataset/generated/asr_final/audio]
+  team_segment_labels_dir: dataset/generated/asr_final/audio
+  team_noise_manifest: dataset/generated/asr_final/noise_manifest.json
+  selected_ids_manifest: runs/asr-final-submission/selection.json
+
+selection:
+  seed: 20261126
+  strategy: stratified_random_without_replacement
+  full_team_count: 100
+  old_full_count: 40
+  new_full_count: 60
+  target_noisy_full_count: 20
+  target_clean_full_count: 80
+  new_full_require_valid_segment_ground_truth: true
+  stratify_within_groups: [noisy, accent]
+  ensure_phone_and_money_labels_in_full_sample: true
+  selection_constraints:
+    - Select using metadata and GT entity presence only, never ASR outputs or scores.
+    - Prefer unseen audio; record previous tuning overlap and exact selected IDs.
+    - Verify segment ground truth belongs to the exact evaluated WAV.
+    - If target quotas are impossible, log actual counts and reasons; do not invent labels.
+    - If fewer than 100 valid eligible files exist, stop and report missing assets.
+    - All other valid team files go to asr-only; no overlapping inference IDs.
+    - Freeze one manifest before any inference; no reselection after seeing metrics.
+
+runtime:
+  runner: scripts/run_asr_eval.py
+  # Use actual deployed, frozen production settings; do not tune on final set.
+  asr_model: hynt/Zipformer-30M-RNNT-6000h
+  asr_model_revision: null
+  rules_profile: null  # Resolve legacy/v2 from installed runner and production config.
+  device: null
+  compute_type: null
+  decoder_config: null  # Freeze language, temperature, VAD, chunking, previous-text settings.
+  extraction_model_alias: null  # Resolve from production model config.
+  extraction_model_config: configs/model.yaml
+  extraction_batch_size: null  # Keep deployed value; no tuning.
+  diarization_backend: null  # Resolve production backend/model/device.
+  workers: 1  # Conservative default; can set based on RAM/GPU before freeze.
+  local_asr_required: true
+  llm_transcript_correction: false
+  retries: failed_stage_only_if_supported
+  cache_key: [audio_sha256, asr_revision, decoder_config_hash, rules_config_hash]
+  prohibit_ground_truth_as_inference_input: true
+
+jobs:
+  - id: btc_full
+    mode: full-pipeline
+    selection: all_btc_wavs_with_ground_truth
+    llm_extraction: true
+    diarization: true
+    output: runs/asr-final-submission/btc_full
+  - id: team_full_100
+    mode: full-pipeline
+    selection: frozen_full_team_ids
+    llm_extraction: true
+    diarization: true
+    output: runs/asr-final-submission/team_full_100
+  - id: team_asr_only_remaining
+    enabled: true  # Set false only if reporting WER/CER on 100, not 220.
+    mode: asr-only
+    selection: all_valid_team_ids_minus_frozen_full_team_ids
+    expected_count_if_inventory_valid: 120
+    llm_extraction: false
+    diarization: false
+    output: runs/asr-final-submission/team_asr_only_remaining
+
+execution:
+  verify_runner_help_before_launch: true
+  runner_required_flags:
+    - --ground-truth
+    - --audio-dir
+    - --out
+    - --mode
+    - --ids
+    - --voice-config
+    - --replay-asr
+    - --model
+    - --model-config
+    - --extraction-batch-size
+    - --workers
+  # Example: python -X utf8 scripts/run_asr_eval.py --ground-truth <GT>
+  # --audio-dir <WAV_DIR> --out <NEW_DIR> --mode full-pipeline --ids <ID...>
+  # For the remaining team IDs use --mode asr-only instead.
+  # If GT/audio files are split across dirs, use a read-only staging directory
+  # with uniquely named WAV links/copies and a merged validated GT subset,
+  # or invoke once per real directory; never overwrite source data.
+  # --turn-labels-dir is for <ID>.turns.json, not arbitrary .segments.json.
+  # For BTC scoring, stage original <ID>.segments.json under output/audio/.
+  check_same_asr_transcript_stage_across_modes: true
+  if_modes_differ_in_transcript_semantics: report_separately_do_not_pool
+  if_runner_lacks_required_modes: stop_and_report_no_silent_fallback
+  save_each_completed_prediction: true  # If unsupported, use small nonoverlapping batches/checkpoints.
+  do_not_rerun_successful_audio: true
+  no_new_model_comparisons: true
+  no_extra_ablation_runs: true
+
+scoring:
+  official_scorer: dataset/btc/eval/reference_eval.py
+  official_function: wer_cer
+  normalization:
+    unicode: NFC
+    lowercase: true
+    punctuation_to_space: true
+    collapse_whitespace: true
+    retain_vietnamese_diacritics: true
+    number_representation: consistent_spoken_form_for_wer_cer
+    entity_representation: canonical_exact_match_after_ITN
+  btc_and_team_separate_reports: true
+  metric_scopes:
+    wer_cer_team:
+      ids: all_actually_recognized_team_ids_from_both_jobs
+      pool_only_if_same_recognition_and_normalization_pipeline: true
+      aggregate: total_edit_errors_divided_by_total_reference_units
+    wer_clean_noisy:
+      ids: same_as_wer_cer_scope_with_verified_noise_labels
+      aggregate: arithmetic_mean_of_per_dialogue_WER_as_in_BTC_scorer
+    entity_accuracy_team:
+      ids: frozen_full_team_ids_only
+      metrics: [entity_accuracy, money_exact_match, phone_exact_match]
+      denominator: actual_reference_entities_in_selected_ids
+      missing_prediction: incorrect_if_extraction_expected
+      report_failed_extraction_and_denominators: true
+      report_zero_reference_count_as: not_applicable
+      multi_value_policy: report_BTC_scorer_and_explicit_runner_policy_separately_if_different
+    diarization_team:
+      ids: frozen_full_team_ids_with_valid_segments_only
+      expected_at_least_if_selection_valid: 60
+      metric: diarization_turn_accuracy
+      method: BTC_reference_segment_midpoint_and_predicted_role_match
+      require_predicted_agent_customer_roles: true
+      forbid_oracle_role_mapping_from_evaluation_labels: true
+      if_roles_not_available: not_measured_until_runtime_role_assignment_is_available
+    btc:
+      ids: all_actual_btc_files
+      metrics: [WER, CER, entity_accuracy, money_exact_match, phone_exact_match, wer_clean, wer_noisy, diarization_turn_accuracy]
+    asr_timing:
+      ids: all_actual_asr_jobs
+      metrics: [asr_seconds_per_audio_minute]
+      exclude_llm_extraction_and_diarization_from_asr_seconds: true
+  verify_no_missing_prediction_ids: true
+  report_missing_or_failed_files_explicitly: true
+  never_count_unexecuted_ids_as_completed: true
+  never_score_entity_or_diarization_for_asr_only_ids: true
+  keep_offline_and_streaming_metrics_separate: true
+
+reporting:
+  artifacts:
+    - selection.json
+    - manifest.json
+    - ground_truth.json
+    - hypotheses.json
+    - run.json
+    - report.json
+    - final_asr_summary.md
+  tables:
+    - BTC_full_metrics_and_actual_n
+    - team_WER_CER_all_recognized_and_actual_n
+    - team_WER_clean_noisy_with_group_counts
+    - team_full_entity_accuracy_with_actual_n_and_entity_denominators
+    - team_diarization_accuracy_with_actual_file_and_turn_counts
+    - dataset_inventory_vs_measured_coverage
+  # No report should say all 220 received entity extraction or diarization.
+  expected_if_all_jobs_succeed:
+    team_dataset_files: 220
+    team_asr_files: 220
+    team_entity_files: 100
+    team_segment_labeled_full_files: 60
+  source: dataset/btc/DIEU-CHINH-DE.md
+  note: Streaming voice TTFA is a separate M2 harness benchmark; not run in this config.

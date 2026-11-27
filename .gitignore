@@ -4,6 +4,7 @@
 !.env.sample
 .venv/
 .venv-rag-cpu/
+dataset/genaration/tts/vieneu_env/.venv/
 __pycache__/
 *-cache/
 *.py[cod]
@@ -73,3 +74,8 @@ runs/
 
 # Team private holdout set (not shared)
 dataset/generated/test_set/private_v2/
+
+/archive/
+/dataset/generated/audio_vieneu/
+/models/vieneu/
+/reports/tts_vieneu/

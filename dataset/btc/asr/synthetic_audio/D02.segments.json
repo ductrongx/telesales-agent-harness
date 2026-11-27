@@ -1,0 +1,70 @@
+{
+  "dialogue_id": "D02",
+  "sample_rate": 48000,
+  "segments": [
+    {
+      "idx": 1,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "alo, hôm trước chị có gọi hỏi máy lọc không khí bên em đó",
+      "start": 0.0,
+      "end": 3.2
+    },
+    {
+      "idx": 2,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ em chào chị, hôm mười lăm bên em có tư vấn chị mẫu e pia y cho phòng ngủ hai mươi lăm mét, giá năm triệu hai trăm nghìn, chị đã trao đổi với anh nhà chưa ạ",
+      "start": 3.5,
+      "end": 12.94
+    },
+    {
+      "idx": 3,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "rồi, ông xã chị đồng ý rồi, giá vẫn vậy đúng không em",
+      "start": 13.24,
+      "end": 16.28
+    },
+    {
+      "idx": 4,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ vẫn năm triệu hai trăm nghìn, còn tặng màng lọc, giao nội thành một đến hai ngày làm việc ạ",
+      "start": 16.58,
+      "end": 22.1
+    },
+    {
+      "idx": 5,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ừ lên đơn cho chị đi, giao về địa chỉ cũ, thanh toán khi nhận hàng",
+      "start": 22.4,
+      "end": 26.0
+    },
+    {
+      "idx": 6,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ em xác nhận lại, một máy e pia y, năm triệu hai trăm nghìn, giao về số mười hai ngõ ba mươi tám phố hoàng cầu quận đống đa, thanh toán cê ô đê, đúng không ạ",
+      "start": 26.3,
+      "end": 35.18
+    },
+    {
+      "idx": 7,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "đúng rồi em",
+      "start": 35.48,
+      "end": 36.36
+    },
+    {
+      "idx": 8,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ mã đơn của chị là ô đê ba trăm mười hai nghìn bốn trăm năm mươi sáu, em cảm ơn chị ạ",
+      "start": 36.66,
+      "end": 42.1
+    }
+  ]
+}

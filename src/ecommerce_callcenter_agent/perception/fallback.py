@@ -8,7 +8,10 @@ from ecommerce_callcenter_agent.perception.audio_dates import normalize_audio_da
 from ecommerce_callcenter_agent.perception.entity_schema import (
     normalize_color, normalize_payment, normalize_size,
 )
-from ecommerce_callcenter_agent.perception.numbers import money_values, parse_spoken_number
+from ecommerce_callcenter_agent.perception.numbers import (
+    money_values, parse_spoken_number, spoken_budget_shorthand,
+)
+from ecommerce_callcenter_agent.perception.sku_reading import find_spoken_sku_mentions
 
 _TOKEN_NAMES = {
     "PHONE": "phone_ref", "ADDR": "address_ref", "NAME": "name_ref",
@@ -56,13 +59,26 @@ def _money_slot(prefix: str) -> str | None:
         r"(?P<price>giá(?: bán)?|bán với giá|tổng\s+cod|tổng\s+tiền)", prefix))
     if not cues:
         return None
+    usable = []
+    for cue in cues:
+        if cue.lastgroup in {"delivery", "payment", "exchange"}:
+            left = prefix[max(0, cue.start() - 16):cue.start()]
+            right = prefix[cue.end():]
+            if re.search(r"mi\u1ec5n\s*$", left, re.I):
+                continue
+            if re.search(r"(?:c\u0169ng\s+)?mi\u1ec5n\s+ph\u00ed", right, re.I):
+                continue
+        usable.append(cue)
+    if not usable:
+        return None
     return {"budget": "budget_vnd", "exchange": "exchange_fee_vnd",
             "delivery": "delivery_fee_vnd", "payment": "payment_fee_vnd",
-            "price": "price_vnd"}[cues[-1].lastgroup]
+            "price": "price_vnd"}[usable[-1].lastgroup]
 
 
 def fallback_entities(text: str, turn_id: str, call_date: str, *,
-                      recording_context: bool = False) -> list[Entity]:
+                      recording_context: bool = False,
+                      sku_reading_mode: str = "both") -> list[Entity]:
     """Recover explicit facts only; never concatenate turns or guess missing units."""
     found: list[tuple[int, Entity]] = []
 
@@ -77,7 +93,18 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         add(_TOKEN_NAMES[token[2:].split("_", 1)[0]], token, token, match.start())
     for match in re.finditer(r"(?<![\w-])(?:SKU|ORDER)-[A-Z0-9]+(?:-[A-Z0-9]+)*(?![\w-])", text, re.I):
         key = "sku" if match.group().upper().startswith("SKU-") else "order_id"
-        add(key, match.group(), match.group(), match.start())
+        if key == "sku":
+            from ecommerce_callcenter_agent.perception.sku_reading import normalize_sku_value
+            value = normalize_sku_value(match.group(), sku_reading_mode) or match.group()
+        else:
+            value = match.group()
+        add(key, value, match.group(), match.start())
+    if recording_context:
+        for start, end, sku in find_spoken_sku_mentions(text, sku_reading_mode):
+            add("sku", sku, text[start:end], start)
+    if recording_context:
+        for match in re.finditer(r"(?<![\w-])(?:OD\d{4,}|SRC-OD-[A-Z0-9]+-[A-Z0-9]+)(?![\w-])", text, re.I):
+            add("order_id", match.group().upper(), match.group(), match.start())
     for match in re.finditer(
             r"(?P<label>SKU|mã\s+SKU|mã\s+đơn(?: hàng)?|order\s+id|mã\s+(?:khuyến mãi|promo|KM))"
             r"(?:\s*[:：#]\s*|\s+)(?P<code>[A-Z0-9][A-Z0-9_-]{2,})(?![\w-])", text, re.I):
@@ -85,6 +112,68 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         key = "sku" if "sku" in label else "order_id" if re.search(r"đơn|order", label) else "promo_code"
         if recording_context or key != "promo_code":
             add(key, match["code"], match.group(), match.start())
+    if recording_context:
+        for match, amount in spoken_budget_shorthand(text):
+            add("budget_vnd", amount, match.group(), match.start())
+        for match in re.finditer(
+                r"(?<!\w)đừng\s+bắt\s+(?:em|anh|chị|tôi)\s+(?:khai|nói|kể)\s+lại\s+từ\s+đầu(?!\w)",
+                text, re.I):
+            add("blocker", "khong muon lap lai", match.group(), match.start())
+        for match in re.finditer(
+                rf"(?<!\w)(?:chính sách\s+)?(?:đổi trả|đổi hàng|đổi mẫu|đổi màu|đổi size|đổi cỡ|trả hàng)\s+"
+                rf"(?:áp dụng\s+)?(?:trong\s+(?:(?:vòng|thời hạn)\s+)?|tối đa\s+)"
+                rf"({_CARDINAL})\s+ngày(?!\w|\s+tháng)", text, re.I):
+            days = parse_spoken_number(match[1])
+            if days is not None and days > 0:
+                add("return_days", days, match.group(), match.start())
+        for match in re.finditer(
+                rf"(?<!\w)(?:đổi trả|đổi hàng|đổi mẫu|đổi màu|đổi size|đổi cỡ|trả hàng)"
+                rf"[^;.!?\n]{{0,35}}?trong\s+(?:(?:vòng|thời hạn)\s+)?({_CARDINAL})\s+ngày"
+                rf"(?!\w|\s+tháng)", text, re.I):
+            days = parse_spoken_number(match[1])
+            if days is not None and days > 0:
+                add("return_days", days, match.group(), match.start())
+        for match in re.finditer(
+                rf"(?<!\w)(?:giao(?:\s+hàng)?(?:\s+dự kiến)?|dự kiến)\s+"
+                rf"(?:trong\s+|khoảng\s+)?(?P<low>{_CARDINAL})\s*(?:đến|tới|[-–])\s*"
+                rf"(?P<high>{_CARDINAL})\s+ngày(?!\w|\s+tháng)", text, re.I):
+            low, high = (parse_spoken_number(match[key]) for key in ("low", "high"))
+            if low is not None and high is not None and 0 < low <= high:
+                add("delivery_days", high, match.group(), match.start())
+        for match in re.finditer(r"(?<!\w)(?:cao hơn|vượt|vượt quá)\s+ngân sách(?!\w)", text, re.I):
+            if not re.search(r"\b(?:không|chưa|nếu)\s*$", text[max(0, match.start() - 16):match.start()], re.I):
+                add("blocker", "vuot ngan sach", match.group(), match.start())
+        blocker_patterns = (
+            (r"(?<!\w)(?:cần|phải)\s+hỏi\s+(?:ý kiến\s+)?(?:chồng|ông xã|vợ|bà xã|người nhà|gia đình)(?!\w)",
+             {"chồng": "can hoi chong", "ông xã": "can hoi chong", "vợ": "can hoi vo",
+              "bà xã": "can hoi vo", "người nhà": "can hoi nguoi nha", "gia đình": "can hoi nguoi nha"}),
+            (r"(?<!\w)(?:để|cho)\s+(?:em|anh|chị|tôi)\s+hỏi\s+(?:chồng|ông xã|vợ|bà xã|người nhà|gia đình)(?!\w)",
+             {"chồng": "can hoi chong", "ông xã": "can hoi chong", "vợ": "can hoi vo",
+              "bà xã": "can hoi vo", "người nhà": "can hoi nguoi nha", "gia đình": "can hoi nguoi nha"}),
+        )
+        for pattern, mapping in blocker_patterns:
+            for match in re.finditer(pattern, text, re.I):
+                clause = match.group().casefold()
+                value = next((code for cue, code in mapping.items() if cue in clause), None)
+                if value:
+                    add("blocker", value, match.group(), match.start())
+        for match in re.finditer(
+                r"(?<!\w)(?:cân nhắc thêm|để suy nghĩ thêm|xem xét lại|chưa quyết định)(?!\w)", text, re.I):
+            add("blocker", "can can nhac them", match.group(), match.start())
+        for match in re.finditer(r"(?<!\w)(?:so sánh giá|so giá nơi khác|bên kia rẻ hơn)(?!\w)", text, re.I):
+            add("blocker", "so sanh gia", match.group(), match.start())
+        for match in re.finditer(
+                r"(?<!\w)(?:không (?:có )?bảo hành|không được bảo hành)(?!\w)"
+                r"(?!\s+(?:à|sao|hả|phải không|đúng không|nếu|khi)\b|\s*\?)", text, re.I):
+            if not re.search(r"\b(?:có|phải|nếu)\s*$", text[max(0, match.start() - 16):match.start()], re.I):
+                add("warranty_months", 0, match.group(), match.start())
+        for match in re.finditer(
+                rf"(?<!\w)b\u1ea3o h\u00e0nh(?:\s+(?:ch\u00ednh h\u00e3ng|t\u1eeb))?\s+({_CARDINAL})\s+(th\u00e1ng|n\u0103m)(?!\w)",
+                text, re.I):
+            amount = parse_spoken_number(match[1])
+            if amount is not None and amount >= 0:
+                months = amount * (12 if match[2].casefold() == "n\u0103m" else 1)
+                add("warranty_months", months, match.group(), match.start())
     for match in _MONEY.finditer(text):
         span = match.group().strip()
         values = money_values(span)
@@ -134,9 +223,19 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
                 add("callback_date", canonical, match.group(), clause.start() + match.start())
         for match in re.finditer(r"(?<!\w)(sáng|chiều|trưa|tối)(?!\w)", clause.group(), re.I):
             add("callback_period", match.group().lower(), match.group(), clause.start() + match.start())
-    # promo_expiry: "đến hết ngày 22 tháng 10" / "hết 22/10" -> YYYY-MM-DD.
+    # promo_expiry: Spoken Vietnamese day/month dates attached to a promotion end cue.
     for match in re.finditer(
-            r"(?:đến\s+hết\s+|hết\s+)(?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})(?!\w)", text, re.I):
+            rf"(?<!\w)(?:đến\s+hết|hết|đến|tới|áp\s+dụng\s+đến|chương\s+trình\s+"
+            rf"(?:áp\s+dụng|kéo\s+dài)\s+đến)\s+(?:ngày\s+)?"
+            rf"({_CARDINAL})\s+tháng\s+({_CARDINAL})(?!\w)", text, re.I):
+        canonical = normalize_audio_dates(f"ngày {match[1]} tháng {match[2]}", call_date)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", canonical):
+            add("promo_expiry", canonical, match.group(), match.start())
+    for match in re.finditer(
+            rf"(?<!\w)(?:ngày\s+)?({_CARDINAL})\s+tháng\s+({_CARDINAL})"
+            rf"(?=\s+(?:là\s+)?(?:ngày\s+)?(?:cuối|chót)\s+(?:cùng\s+)?"
+            rf"(?:của\s+)?(?:chương\s+trình|khuyến\s+mãi|ưu\s+đãi))",
+            text, re.I):
         canonical = normalize_audio_dates(f"ngày {match[1]} tháng {match[2]}", call_date)
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", canonical):
             add("promo_expiry", canonical, match.group(), match.start())
@@ -148,11 +247,24 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         if re.search(r"áp dụng|mã\b|khuyến mãi|ưu đãi|chương trình|giảm giá", clause_prefix + match.group(), re.I):
             add("promo_expiry", match[1], match.group(), match.start())
     # in_stock: "hết hàng" -> false, "còn hàng"/"còn N máy/cái/đôi" -> true.
+    if recording_context:
+        for match in re.finditer(
+                r"(?<!\w)(?:tạo|đặt|chốt)\s+đơn\s+(?:trước|đến|tới)\s+(?:hết\s+)?"
+                r"(?:ngày\s+)?(\d{4}-\d{2}-\d{2})(?![\w-])"
+                r"[^;.!?\n]{0,50}?(?:được\s+tặng|tặng\s+kèm|được\s+giảm)(?!\w)",
+                text, re.I):
+            add("promo_expiry", match[1], match.group(), match.start())
     for match in re.finditer(r"(?<![\w])(?:hết\s+hàng|đã\s+hết|hết\s+rồi)(?!\w)", text, re.I):
         add("in_stock", False, match.group(), match.start())
     for match in re.finditer(
             r"(?<![\w])còn\s+(?:hàng|\d+\s*(?:máy|cái|đôi|chiếc|sản\s+phẩm))(?!\w)", text, re.I):
         add("in_stock", True, match.group(), match.start())
+    if recording_context:
+        for match in re.finditer(
+                r"(?<!\w)còn\s+(?P<count>" + _CARDINAL
+                + r")\s+(?:máy|cái|đôi|chiếc|sản\s+phẩm)(?!\w)", text, re.I):
+            if (parse_spoken_number(match["count"]) or 0) > 0:
+                add("in_stock", True, match.group(), match.start())
     for match in re.finditer(
             r"(?<!\w)hiện\s+còn\s+màu\s+[^;.!?\n]{1,60}?\s+mỗi\s+màu\s+(\d+)\s+đôi(?!\w)",
             text, re.I):
@@ -170,6 +282,10 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         if color:
             add("color", color, match.group(), match.start())
     # payment: "COD" / "chuyển khoản" / "momo" -> canonical.
+    if recording_context:
+        for match in re.finditer(
+                r"(?<!\w)thanh toán\s+c\s+o\s+d(?!\w)", text, re.I):
+            add("payment", "COD", match.group(), match.start())
     for match in re.finditer(
             r"(?<![\w])(COD|chuyển\s+khoản|momo|mô\s+mô|zalopay|zalo\s+pay|cê\s+ô\s+đê|thanh\s+toán\s+khi\s+nhận\s+hàng)(?!\w)", text, re.I):
         payment = normalize_payment(match[1])
@@ -184,6 +300,24 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
     # size: "sai 42" / "size M" -> int shoe size or canonical clothing code.
     # Extract both ends of an explicit exchange-size relation.
     relation_spans = []
+    if recording_context:
+        for match in re.finditer(
+                rf"(?<!\w)(?:(?:muốn|xin)\s+đổi|yêu\s+cầu\s+đổi(?:\s+đôi(?:\s+[^\W\d_]+){{1,4}})?)"
+                rf"\s+sang\s+(?:sai|xai|size|cỡ)\s+"
+                rf"({_CARDINAL})(?!\w|\s+(?:ngày|tháng|năm|giờ)\b)", text, re.I):
+            new = parse_spoken_number(match[1])
+            if new is not None and 0 < new < 100:
+                add("size_new", new, match.group(), match.start())
+                relation_spans.append(match.span())
+        for match in re.finditer(
+                rf"(?<!\w)đổi\s+(?:sai|xai|size|cỡ)\s+({_CARDINAL})\s+(?:sang|lên|xuống)\s+"
+                rf"(?:(?:sai|xai|size|cỡ)\s+)?({_CARDINAL})(?!\w|\s+(?:ngày|tháng|năm|giờ)\b)",
+                text, re.I):
+            old, new = (parse_spoken_number(match[n]) for n in (1, 2))
+            if old is not None and new is not None and 0 < old < 100 and 0 < new < 100 and old != new:
+                add("size_old", old, match.group(), match.start())
+                add("size_new", new, match.group(), match.start())
+                relation_spans.append(match.span())
     for match in re.finditer(
             r"(?<!\w)đổi\s+(?:sai|xai)\s+(em|mờ|eo|e\s+lờ|[SML]|XL|XXL)\s+sang\s+(em|mờ|eo|e\s+lờ|[SML]|XL|XXL)(?!\w)",
             text, re.I):

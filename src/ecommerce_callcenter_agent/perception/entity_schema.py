@@ -279,13 +279,17 @@ def normalize_promo_expiry(value: Any) -> str | None:
     return value
 
 
-def normalize_identifier(name: str, value: Any) -> str | None:
+def normalize_identifier(name: str, value: Any, *, sku_reading_mode: str = "both") -> str | None:
+    if name == "sku":
+        from ecommerce_callcenter_agent.perception.sku_reading import normalize_sku_value
+        return normalize_sku_value(value, sku_reading_mode)
     if not isinstance(value, str) or not _ID_PATTERN.fullmatch(value):
         return None
     return value
 
 
-def coerce_entity_value(name: str, value: Any) -> tuple[Any | None, str | None]:
+def coerce_entity_value(name: str, value: Any, *,
+                        sku_reading_mode: str = "both") -> tuple[Any | None, str | None]:
     """Canonicalize a slot value. Returns ``(value, None)`` on success, else
     ``(None, reason)``. Never mutates the caller's value."""
     if name in _BOOL_SLOTS:
@@ -323,7 +327,7 @@ def coerce_entity_value(name: str, value: Any) -> tuple[Any | None, str | None]:
         return (normalized, None) if normalized is not None else (
             None, "promo_expiry phải là YYYY-MM-DD")
     if name in _ID_SLOTS:
-        normalized = normalize_identifier(name, value)
+        normalized = normalize_identifier(name, value, sku_reading_mode=sku_reading_mode)
         return (normalized, None) if normalized is not None else (
             None, f"{name} phải là định danh, không phải mô tả")
     # Free-form slots (product_name, callback_at, decision_maker, ...) keep strings.
