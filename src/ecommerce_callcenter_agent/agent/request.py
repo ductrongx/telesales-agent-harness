@@ -124,6 +124,7 @@ def calendar_view(call_date: str) -> list[str]:
 def conversation_brief(state: AgentState) -> dict:
     """Expose historical workflow details when the customer brings that workflow up."""
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import room_area_matches_topic
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
 
     brief = prompt_brief(state.get("call_brief") or compact_call_brief(state))
@@ -138,6 +139,11 @@ def conversation_brief(state: AgentState) -> dict:
     if not (order_request or order_followup):
         brief.pop("orders", None)
     brief.pop("continuity_anchor", None)
+    if not room_area_matches_topic(state):
+        if "profile_facts" in brief:
+            brief["profile_facts"] = {k: v for k, v in brief["profile_facts"].items() if k != "room_area_m2"}
+        if "must_not_ask" in brief:
+            brief["must_not_ask"] = [slot for slot in brief["must_not_ask"] if slot != "room_area_m2"]
     if not follows_history:
         for key in ("last_session", "open_blockers", "open_questions", "pending_task",
                     "suggested_next_action", "previous_basket"):
@@ -152,6 +158,7 @@ def application_data(state: AgentState, plan) -> dict:
     are dropped before the model sees them rather than marked for it to respect.
     """
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import room_area_matches_topic
 
     identity = state["identity"]
     orchestration = state["orchestration"]
@@ -187,6 +194,9 @@ def application_data(state: AgentState, plan) -> dict:
         "checkout": checkout_projection(state) if current_customer_message(state) else {},
         "persona": persona_projection(state),
     }
+    if not room_area_matches_topic(state):
+        for group in ("stated", "confirmed"):
+            data["working"].get(group, {}).pop("room_area_m2", None)
     # At the end of the data block, which is the last thing in the prompt, so a stage that
     # changes every turn costs the cached prefix nothing.
     decision = with_resume(decision_from_state(state), state)
@@ -235,26 +245,39 @@ def customer_time(state: AgentState) -> dict | None:
     return None
 
 
+_QUOTE_REFERENCE = re.compile(
+    r"\b(?:van gia (?:do|cu)|gia (?:do|cu) (?:con|van)|gia van nhu|nhu gia da bao"
+    r"|(?:muc|gia) (?:em|shop) (?:da|tung) bao)\b")
+
+
 def resume_plan(state: AgentState) -> dict | None:
     """Show dated evidence for the specific product the customer is returning to."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import normalise
     brief = state.get("call_brief") or {}
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
 
     reading = reading_for_turn(state)
-    if not brief.get("is_returning") or not reading or reading["returning"] < YES \
+    if not brief.get("is_returning") or not reading \
             or reading.get("order_topic") in {"tinh_trang", "thay_doi"}:
+        return None
+    if reading["returning"] < YES and not _QUOTE_REFERENCE.search(
+            normalise(current_customer_message(state))):
         return None
     view = checkout_view(state)
     focus = view.get("focus") or {}
     resolver = default_resolver()
+    target = view.get("target_sku") or focus.get("parent_sku")
     previous = next((q for q in brief.get("products_advised") or []
                      if isinstance(q, dict) and resolver.same_product(
-                         q.get("variant_sku") or q.get("sku"), focus.get("parent_sku"))), None)
+                         q.get("variant_sku") or q.get("sku"), target)
+                     and (not resolver.is_variant(target)
+                          or (q.get("variant_sku") or q.get("sku")) == target)), None)
     if not previous and not any(resolver.same_product(sku, focus.get("parent_sku"))
                                 for sku in brief.get("current_interest") or []):
         return None
     plan = {
-        "product": focus.get("name"), "sku": view.get("target_sku") or focus.get("parent_sku"),
+        "product": focus.get("name"), "sku": target,
         "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
         "quoted_on": (previous or {}).get("quoted_on"),
         "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),
@@ -264,12 +287,19 @@ def resume_plan(state: AgentState) -> dict | None:
 
 #: A connected caller has not stated what they need, even if the shop knows them.
 OPENING_NOTE = (
-    "Cuộc gọi vừa nối máy, khách chưa nói gì: bạn mở đầu cuộc gọi. Chào khách và nói ngay mình là "
-    "trợ lý ảo của shop rồi hỏi mình có thể giúp gì. Chờ khách nêu việc trước khi nhắc đơn "
-    "hoặc món cũ. Chỉ một đến hai câu ngắn.")
+    "Bạn là tư vấn viên bán hàng. Cuộc gọi vừa nối máy, khách chưa nói gì. Mở lời bằng tiếng Việt "
+    "như khi gặp khách qua điện thoại: thân thiện, ngắn, tự nhiên. Chào và giới thiệu em là trợ lý ảo "
+    "của shop. Xưng em và gọi khách theo honorific. Nếu dữ kiện có name, đó là tên dùng để chào khách: "
+    "viết nguyên giá trị name vào lời chào, kể cả cặp ngoặc vuông. Với khách quay lại (returning), "
+    "hỏi thăm tiến triển về mẫu và điểm còn vướng như một việc đang nói dở. Nếu thiếu một ý thì dùng ý có sẵn; "
+    "khi thiếu cả hai thì mời khách nói việc cần hỗ trợ. Với số dùng chung (shared), chỉ hỏi tên. "
+    "Với khách mới (new), mời khách nói việc cần hỗ trợ. Mỗi lời mở đầu chỉ hỏi một việc. "
+    "Chỉ viết lời nói thành tiếng, dùng đúng dữ kiện được cung cấp. Đừng tự đoán thông tin, báo chờ, "
+    "hứa tra cứu hay mời chốt đơn ở lời chào.")
 #: Standing in for the customer's missing words, so a provider that needs a user turn has one.
 #: It is only in the request; it never enters the conversation history.
 OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu theo ghi chú ở trên.)"
+
 
 #: Said when the reply will be read aloud on a phone call. How to word it, not what to claim:
 #: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
@@ -294,8 +324,6 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
     """
     turn = classify_turn(state, continuation=context.final_continuation)
     parts = []
-    if getattr(context, "opening_call", False):
-        parts.append(OPENING_NOTE)
     if context.final_continuation:
         parts.append(CONTINUATION_NOTE)
     elif turn["kind"] == "opening_returning" and not (state.get("call_brief") or {}).get("is_returning"):
@@ -314,7 +342,9 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         note = turn_note(turn["handoff"])
         if note:
             parts.append(note)
-    from ecommerce_callcenter_agent.agent.basket import historical_basket_unverified, resumed_basket
+    from ecommerce_callcenter_agent.agent.basket import (
+        historical_basket_unverified, pending_counted_quote, resumed_basket,
+    )
     from ecommerce_callcenter_agent.agent.checkout import tool_events, unmatched_returning_quote
 
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
@@ -330,11 +360,32 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
         parts.append("Hiện chưa có thông tin xác minh về thời gian chạy liên tục tối đa của mẫu đang hỏi. "
                      "Trả lời rõ phần này. Thời lượng pin không chứng minh giới hạn vận hành liên tục.")
     folded = normalise(words)
+    if re.search(r"\b(?:huong dan|chi giup|chi cach|buoc nao)\b.{0,60}"
+                 r"\b(?:xac nhan|dat hang|thanh toan|len don)\b", folded):
+        parts.append("Khách đang hỏi cách xác nhận hoặc thanh toán. Chỉ dẫn bước tiếp theo ngắn gọn, "
+                     "dùng đúng mẫu và thông tin khách vừa nêu. Chỉ hỏi dữ kiện còn thiếu để thực hiện "
+                     "bước đó. Không bắt khách lặp lại thông tin trong câu hỏi hướng dẫn.")
+    if re.search(r"\b(?:don cu|don hom truoc|don .{0,65}ma (?:don |od))\b", folded):
+        from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+        if len({sku for _, sku in product_mentions(words)}) > 1:
+            parts.append("Khách nhắc nhiều mẫu và một đơn cũ trong cùng lượt. Tách mẫu của đơn cũ "
+                         "khỏi mẫu đang hỏi mua. Nếu khách đã gọi tên mẫu mới, giữ đúng tên đó khi "
+                         "báo giá hoặc hướng dẫn, không hỏi chọn lại giữa hai mẫu.")
     if re.search(r"\b(?:tach (?:don|gio)|hai don|2 don)\b", folded):
         parts.append("Báo giá của giỏ chung không xác minh giá từng đơn nếu tách. "
                      "Chỉ cam kết tổng, ưu đãi và COD sau khi có báo giá cho từng giỏ cụ thể. "
                      "Nếu khách còn hỏi giao gần nhau, trả lời riêng khả năng xác minh việc đó.")
-    if historical_basket_unverified(state):
+    if basket := pending_counted_quote(state):
+        known = ", ".join(f"{sku} × {qty}" for sku, qty in basket.quantities.items())
+        parts.append("Khách yêu cầu nhiều dòng sản phẩm. Giữ số lượng theo đúng từng món. "
+                     f"Dòng đã xác định: {known or 'chưa có'}.")
+        if basket.missing:
+            parts.append("Chưa rõ mẫu của " + ", ".join(f"{qty} × {item}" for item, qty in basket.missing) + ". "
+                         "Chỉ hỏi mẫu còn thiếu. Chưa báo tổng, phí giao hoặc mời chốt giỏ này.")
+        else:
+            parts.append("Tra pricing_quote_order đúng toàn bộ các dòng trước khi báo tổng, phí giao hoặc mời chốt.")
+    elif historical_basket_unverified(state):
         parts.append("Khách chốt theo giỏ cũ nhưng chưa xác định đủ các món. "
                      "Hỏi một câu về các mẫu và số lượng để chốt đúng, không tự điền theo một món cũ.")
     elif resumed_basket(state):
@@ -367,6 +418,13 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
                 )
             break
     checkout_info = checkout_projection(state)
+    from ecommerce_callcenter_agent.agent.advisor import advice_check
+
+    if not context.final_continuation and (mismatch := advice_check(state, checkout_info.get("sku"))):
+        parts.append(f"Mẫu {mismatch['product']} đang được nhắc nhưng thiếu điều kiện khách đã nêu. "
+                     "Nếu khách hỏi riêng mẫu này, trả lời đúng câu hỏi và nói rõ điểm chưa phù hợp. "
+                     "Chỉ mời chốt mẫu này khi khách đã chọn đích danh hoặc xác nhận rõ rằng vẫn muốn "
+                     "lấy mẫu đó dù thiếu điều kiện. Khi tư vấn mẫu khác, báo giá của chính mẫu đó.")
     if checkout_info.get("price_changed_before_disclosure"):
         price = f"{checkout_info['unit_price_vnd_today']:,}đ".replace(",", ".")
         parts.append(f"Giá của mẫu đang hỏi đã đổi. Nói rõ giá hiện tại là {price}, rồi để khách quyết định. "
@@ -508,13 +566,20 @@ def _style_reminder(state: AgentState) -> str:
 
 
 def build_request(state: AgentState, context: LLMContext,
-                  skill_context: str | None = None) -> list[dict]:
+                  skill_context: str | None = None, *, opening_facts: dict | None = None) -> list[dict]:
     """The provider-shaped message list for one orchestrator step.
 
     ``skill_context`` is the rendered procedure for this turn, or None. Defaulting to
     None keeps every existing caller -- and every run with skills off -- producing the
     same request it produced before.
     """
+    if opening_facts is not None:
+        facts = {key: value for key, value in opening_facts.items()
+                 if key not in {"product_sku", "blocker_code"}}
+        return [
+            {"role": "system", "content": OPENING_NOTE + "\n" + json.dumps(facts, ensure_ascii=False)},
+            {"role": "user", "content": OPENING_TRIGGER},
+        ]
     allowed = _allowed(state)
     # Keep whole history blocks within budget, with superseded prices withheld.
     # The checkpoint keeps the full history; this narrows one request.
@@ -534,8 +599,6 @@ def build_request(state: AgentState, context: LLMContext,
         # budgets meaningless. (The final-continuation note is already one of the
         # situational notes above, so it is not appended a second time here.)
         history.append(SystemMessage(content=SKILL_BLOCK_HEADER + skill_context))
-    if getattr(context, "opening_call", False):
-        history.append(HumanMessage(content=OPENING_TRIGGER))
     history.append(SystemMessage(content=_style_reminder(state)))
     return convert_to_openai_messages(_repair_invalid_tool_calls(history))
 

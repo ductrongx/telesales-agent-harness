@@ -39,6 +39,8 @@ ADDRESS_PENDING_NOTE = (
 _GUARD_FEEDBACK = {
     "quote_required": "No current quote is available. Quote the selected basket before creating an order.",
     "order_level_quote_required": "This order has multiple units; obtain a pricing_quote_order quote and use its exact lines and per-unit prices.",
+    "basket_product_unresolved": "Ask which model the customer wants for the unresolved item. Keep the other quantities. Do not quote a basket total or place an order yet.",
+    "quote_items_changed": "Bind each requested quantity to its own product line. Repeat the quote using the exact requested quantities and products, without guessing a substitution.",
     "quote_price_mismatch": "The order lines do not match the current quote. Use the quoted SKU, quantities, and exact per-unit prices; do not substitute a variant SKU.",
     "order_not_owned": "That order ID is not in the resolved customer's CRM orders. Look up an order from the customer's CRM record; do not use a customer ID or guess.",
     "trusted_identity_required": "This needs the customer's record. Ask the customer, in shop language, for the phone number they order with; never mention systems, identity checks or internal limits.",
@@ -52,7 +54,7 @@ _GUARD_FEEDBACK = {
     "callback_time_not_agreed": "Use the time the customer actually agreed to. A different time needs a proposal and a new customer confirmation before scheduling.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
-    "product_misses_stated_need": "This product misses a need the customer stated (by its catalog attributes), and the customer has not chosen it by name. Ask once which product they want, naming it and the one that meets every need; do not create the order yet.",
+    "product_misses_stated_need": "This product misses a stated need. Explain the tradeoff and say which verified alternative fits, if there is one. Ask which model the customer wants. An old recommendation or a generic go-ahead does not select this model. Do not retry or switch the order without a new customer choice.",
     "product_retracted": "This order includes a product the customer explicitly dropped or declined in this conversation. Remove the dropped product, quote the remaining items with pricing_quote_order if needed, and retry order_create with only the items the customer wants.",
     "out_of_stock": "inventory_check showed this SKU is currently out of stock (or has fewer units available than requested). Do NOT call order_create; tell the customer clearly that the item is out of stock (mentioning restock_expected or successor_sku if returned) and offer an alternative or restock follow-up.",
     "cod_over_limit": "Orders exceeding 10,000,000 VND cannot use COD under shop policy. Do NOT call order_create with payment=COD; explain the 10,000,000 VND COD limit clearly and ask whether the customer prefers bank transfer/prepayment or adjusting the order.",
@@ -797,6 +799,15 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         decision = check_tool_call(call, specs)
         if decision.allowed:
             decision = check_order_quote(call, state)
+        if decision.allowed and name == "pricing_quote_order":
+            from ecommerce_callcenter_agent.agent.basket import counted_basket_refusal
+
+            if refusal := counted_basket_refusal(state, args, quote=True):
+                refuse(specs[name].business_name, args, "action_guard", refusal)
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": refusal,
+                                           "message": _guard_feedback(refusal, state, context)}}})
+                continue
         if not decision.allowed:
             refuse(specs[name].business_name if name in specs else name, args,
                    "action_guard", decision.code)

@@ -55,13 +55,16 @@ def normalize_style(reply: str) -> str:
     return re.sub(r"\s{2,}", " ", text).strip()
 
 
-def finalize_reply(text: str, state: AgentState, *, continuation: bool = False) -> str:
+def finalize_reply(text: str, state: AgentState, *, continuation: bool = False, prior_reply: str = "") -> str:
     text = strip_internal_notes(text)
     text = strip_unsent_transfer_claim(text, state)
     if not text.strip():
         # The model's whole answer was a host note: say the neutral line, never the note.
         return closing_line(state) if continuation else checking_line(state)
-    reply = validate_output(bound_reply(normalize_style(text), state), state)
+    from ecommerce_callcenter_agent.agent.ask_guard import drop_redundant_questions
+
+    text = drop_redundant_questions(normalize_style(text), state)
+    reply = validate_output(bound_reply(text, state, prior_reply=prior_reply), state)
     checked, missing = drop_unsupported(reply, state)
     if missing:
         if not checked.strip():

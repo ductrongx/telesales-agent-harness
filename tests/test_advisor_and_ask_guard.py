@@ -88,6 +88,45 @@ class AskGuardTests(unittest.TestCase):
         self.assertEqual(redundant_questions("Nhà mình có bé nhỏ không ạ?", state), [])
         self.assertEqual(redundant_questions("Phòng mình vẫn khoảng 20 mét vuông đúng không ạ?", state), [])
 
+    def test_final_reply_keeps_the_answer_and_removes_the_known_question(self):
+        from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
+
+        state = state_with({"room_area_m2": 20})
+        text = "Dạ, mẫu này có chế độ ngủ ạ. Phòng nhà mình rộng bao nhiêu mét vuông ạ?"
+        self.assertEqual(finalize_reply(text, state), "Dạ, mẫu này có chế độ ngủ ạ.")
+
+    def test_a_shipping_district_does_not_supply_the_full_delivery_address(self):
+        state = state_with({}, brief={"profile_facts": {"delivery_area": "Đống Đa, Hà Nội"}})
+        self.assertEqual(redundant_questions("Chị cho em xin địa chỉ giao hàng cụ thể ở đâu ạ?", state), [])
+
+    def test_stale_fact_does_not_block_an_open_question(self):
+        state = state_with({}, brief={"profile_facts": {"room_area_m2": 20},
+                                      "must_not_ask": ["room_area_m2"],
+                                      "stale_warnings": ["room_area_m2"]})
+        self.assertEqual(redundant_questions("Phòng nhà mình rộng bao nhiêu mét vuông ạ?", state), [])
+
+    def test_a_different_room_does_not_reuse_the_old_measurement(self):
+        from ecommerce_callcenter_agent.agent.advisor import _needs
+        from ecommerce_callcenter_agent.agent.request import conversation_brief
+
+        state = state_with({}, brief={"profile_facts": {"room_area_m2": 12},
+                                      "is_returning": True, "must_not_ask": ["room_area_m2"]})
+        earlier = HumanMessage(content="Phòng ngủ 12m2 em nhé.",
+                               additional_kwargs={"turn_id": "earlier"})
+        current = HumanMessage(content="Giờ chị muốn để máy ở phòng khách.",
+                               additional_kwargs={"turn_id": "t1"})
+        state["messages"] = [earlier, current]
+        question = "Phòng khách nhà chị rộng bao nhiêu mét vuông ạ?"
+        self.assertNotIn("room_area_m2", _needs(state))
+        self.assertNotIn("room_area_m2", conversation_brief(state).get("profile_facts", {}))
+        self.assertEqual(redundant_questions(question, state), [])
+        next_turn = {**state, "turn_id": "t2", "messages": [
+            *state["messages"], HumanMessage(content="Giá sao em?", additional_kwargs={"turn_id": "t2"})]}
+        self.assertNotIn("room_area_m2", _needs(next_turn))
+
+        current.content = "Giờ chị muốn để lại máy ở phòng ngủ."
+        self.assertEqual(_needs(state)["room_area_m2"], 12)
+
 
 if __name__ == "__main__":
     unittest.main()

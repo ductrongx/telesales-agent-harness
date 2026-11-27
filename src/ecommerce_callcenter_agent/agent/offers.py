@@ -80,6 +80,20 @@ def _ordered_this_call(state: dict) -> bool:
     return any(event["name"] == "order_create" and event.get("ok") for event in tool_events(state))
 
 
+def _unsuitable_purchase_offer(sentence: str, state: dict) -> bool:
+    """An invitation must not present an incompatible product as the default choice."""
+    from ecommerce_callcenter_agent.agent.checkout import _chosen_despite_unmet_need, checkout_view
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    products = {sku for _, sku in product_mentions(sentence)}
+    if len(products) > 1:
+        return False  # A choice between named models is a clarification.
+    sku = next(iter(products), None)
+    if not sku:
+        sku = (checkout_view(state).get("focus") or {}).get("parent_sku")
+    return bool(sku and not _chosen_despite_unmet_need(state, sku))
+
+
 def offer_block_reason(sentence: str, state: dict) -> str | None:
     """Use the same turn scope for a complete reply and for speech before it is played."""
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
@@ -88,9 +102,17 @@ def offer_block_reason(sentence: str, state: dict) -> str | None:
         return "unsolicited_sale"
     words = normalise(sentence)
     purchase_offer = is_offer(sentence)
+    if purchase_offer or ("?" in sentence and re.match(
+            r"^(?:da )?(?:anh|chi|minh) chot (?:luon|mau|don)\b", words)):
+        from ecommerce_callcenter_agent.agent.basket import pending_counted_quote
+
+        if pending_counted_quote(state):
+            return "unquoted_basket_offer"
     after_sale_offer = "?" in sentence and _AFTER_SALE_INVITATION.search(words)
     if not (purchase_offer or after_sale_offer):
         return None
+    if purchase_offer and _unsuitable_purchase_offer(sentence, state):
+        return "unsuitable_purchase_offer"
     reading = reading_for_turn(state) or {}
     if purchase_offer and reading.get("order_topic") == "dat_moi" and reading.get("acts_now", 0) >= YES:
         return None

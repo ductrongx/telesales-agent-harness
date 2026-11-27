@@ -241,7 +241,7 @@ async def stream_completion(state: dict, context, messages: list[dict], kwargs: 
         if sent and offer_block_reason(sentence, state):
             return
         # A price stated for the wrong product is corrected before any check sees it.
-        sentence = bound_reply(sentence, state)
+        sentence = bound_reply(sentence, state, prior_reply=sent[-1] if sent else "")
         kind = check_sentence(sentence, state)
         if kind is None:
             line = render_sentence(sentence, state)

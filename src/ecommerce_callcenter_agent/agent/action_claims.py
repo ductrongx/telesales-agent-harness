@@ -124,6 +124,12 @@ def _claim_kind(sentence: str) -> str | None:
     return None
 
 
+_UNVERIFIED_HOLD = re.compile(
+    r"\b(?:em|shop|bên em|bên shop)\s+(?:(?:sẽ|vẫn|có thể|cam kết)\s+)?"
+    r"(?:giữ|bảo lưu|khóa)\s+(?:(?:đúng|nguyên|mức|mã)\s+){0,3}"
+    r"(?:giá|khuyến mãi|ưu đãi|mã giảm)\b", re.I)
+
+
 def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
     """The reply with each unsupported "the shop did it" sentence replaced; the kinds replaced."""
     from ecommerce_callcenter_agent.agent.persona import customer_honorific
@@ -139,6 +145,11 @@ def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
     out: list[str] = []
     replaced: list[str] = []
     for sentence in sentences(text):
+        if _UNVERIFIED_HOLD.search(sentence) and "?" not in sentence \
+                and not re.search(r"\b(?:tạm|chưa chắc|nếu còn hiệu lực)\b", sentence, re.I):
+            out.append(f"Khi {honorific} quyết, em kiểm tra lại giá và ưu đãi lúc đó nhé.")
+            replaced.append("offer_hold")
+            continue
         if _CALLBACK_PROMISE.search(sentence) and "?" not in sentence:
             if not new_callback:
                 out.append("Dạ, em chưa xác nhận được lịch gọi lại ạ.")

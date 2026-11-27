@@ -480,7 +480,7 @@ def _format_vnd(value: int) -> str:
     return f"{value:,}".replace(",", ".") + "đ"
 
 
-def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
+def bind_prices(text: str, state: dict, *, prior_reply: str = "") -> tuple[str, list[tuple[int, int]]]:
     """Put the right product's price into a sentence that stated another one.
 
     A sentence that names exactly one product priced in this call (or any sentence, when
@@ -503,8 +503,22 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     money_sources = source_values(state).get("money", set())
     fixes: list[tuple[int, int]] = []
     out = []
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    resolver = default_resolver()
+    def parents(words: str) -> set[str]:
+        return {resolver.parent_of(sku) or sku for _, sku in product_mentions(words)}
+
+    tail = next(iter(reversed(sentences(prior_reply))), "")
+    prior_names = parents(tail)
+    customer_names = parents(current_customer_message(state))
+    prior_owner = next(iter(prior_names)) if len(prior_names) == 1 else None
+    customer_owner = next(iter(customer_names)) if len(customer_names) == 1 else None
     for sentence in sentences(text):
         new = sentence
+        named = parents(sentence)
         if not (_BUDGET.search(sentence) or _RESPECTIVELY.search(normalise(sentence))):
             if len(prices) == 1:
                 sole = next(iter(prices))
@@ -530,6 +544,11 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
                     before_marks = [p for at, p in marks if at < flat_pos]
                     if before_marks:
                         owner = before_marks[-1]
+                    elif (prior_owner or customer_owner) in finals and current_price \
+                            and _PRICE_CUE_BEFORE.search(local):
+                        # A bare current-price clause resumes the preceding subject.
+                        # A different product named after the amount is a new subject.
+                        owner = prior_owner or customer_owner
                     elif len({p for _, p in marks}) == 1:
                         owner = marks[0][1]
                     else:
@@ -553,6 +572,10 @@ def bind_prices(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
                     new = new[:match.start()] + _format_vnd(price) + new[match.end():]
                     fixes.append((amount, price))
         out.append(new)
+        if len(named) == 1:
+            prior_owner = next(iter(named))
+        elif len(named) > 1:
+            prior_owner = None
     if not fixes:
         return text, []
     return " ".join(out), fixes
@@ -581,11 +604,14 @@ _BASKET_TOTAL = re.compile(
 def bind_basket_total(text: str, state: dict) -> tuple[str, list[tuple[int, int]]]:
     """Bind an asserted multi-unit total to the quote for this turn's exact quantity."""
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.basket import counted_basket
     from ecommerce_callcenter_agent.agent.checkout import _QTY_WORDS, stated_multi_qty, tool_events
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     customer = current_customer_message(state)
+    if counted_basket(state):
+        return text, []  # A mixed basket never takes the total of a single-focus estimate.
     qty = stated_multi_qty(customer, estimate=True)
     if qty is None:
         return text, []
@@ -805,16 +831,28 @@ def bind_earlier_quote(text: str, state: dict) -> tuple[str, list[tuple[int, int
 _NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới|đang là", re.IGNORECASE)
 
 
-def bound_reply(text: str, state: dict) -> str:
+def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
     """``bind_prices`` for a reply path, with each fix written to the turn's timeline."""
     import time
 
     from ecommerce_callcenter_agent.agent import timeline
 
     from ecommerce_callcenter_agent.agent.action_claims import ground_actions
+    from ecommerce_callcenter_agent.agent.basket import pending_counted_quote
 
     began = time.perf_counter()
-    bound, fixes = bind_prices(text, state)
+    if basket := pending_counted_quote(state):
+        parts = sentences(text)
+        kept = [sentence for sentence in parts if not re.search(
+            r"\b(?:tong|het|cong lai|mien phi (?:ship|giao|van chuyen))\b",
+            normalise(sentence)) or not _MONEY_TOKEN.search(sentence)
+            and not re.search(r"\bmien phi (?:ship|giao|van chuyen)\b", normalise(sentence))]
+        if len(kept) < len(parts):
+            if not kept:
+                kept = ["Mình cho em xin mẫu của món còn lại để em tính đúng tổng nhé."
+                        if basket.missing else "Dạ, em cần kiểm tra lại tổng đúng các món mình chọn ạ."]
+            text = " ".join(kept)
+    bound, fixes = bind_prices(text, state, prior_reply=prior_reply)
     for old, new in fixes:
         timeline.record("price_bound", began=began, old=old, new=new)
     bound, total_fixes = bind_basket_total(bound, state)

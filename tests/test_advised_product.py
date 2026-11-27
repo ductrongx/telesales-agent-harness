@@ -6,6 +6,7 @@ was priced by a tool that turn; the next call then ordered X on "lên đơn đi"
 """
 from datetime import date
 import json
+from pathlib import Path
 import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -13,7 +14,10 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 from ecommerce_callcenter_agent.agent.checkout import _chosen_despite_unmet_need, order_refusal
 from ecommerce_callcenter_agent.agent.memory import advised_candidates, quote_candidates
+from ecommerce_callcenter_agent.agent.offers import drop_repeated_offer
+from ecommerce_callcenter_agent.agent.prefetch import prefetch_plan
 from ecommerce_callcenter_agent.memory.sources import TurnSource
+from ecommerce_callcenter_agent.perception.fallback import fallback_entities
 
 X, Y = "SKU-AP-X", "SKU-AP-Y"
 RESOLVER = default_resolver()
@@ -21,7 +25,8 @@ RESOLVER = default_resolver()
 
 def _item(sku: str) -> dict:
     product = RESOLVER.product(sku)
-    return {"sku": sku, "name": product["name"], "list_price_vnd": product["list_price_vnd"],
+    return {"sku": sku, "name": product["name"], "category": product["category"],
+            "list_price_vnd": product["list_price_vnd"],
             "attributes": product.get("attributes") or {}}
 
 
@@ -34,7 +39,7 @@ def _base_state(messages: list, **extra) -> dict:
             **extra}
 
 
-def _catalog_turn() -> list:
+def _catalog_turn(skus=(X, Y)) -> list:
     """Turn 1 of the call: a catalog search that returned both machines."""
     return [
         HumanMessage(content="Chị muốn hỏi máy lọc không khí cho phòng 25 mét vuông.",
@@ -42,7 +47,7 @@ def _catalog_turn() -> list:
         AIMessage(content="", tool_calls=[{"name": "catalog_search", "id": "c1",
                                            "args": {"query": "máy lọc không khí"}}],
                   additional_kwargs={"turn_id": "turn-1"}),
-        ToolMessage(content=json.dumps({"ok": True, "data": {"items": [_item(X), _item(Y)]}}),
+        ToolMessage(content=json.dumps({"ok": True, "data": {"items": [_item(sku) for sku in skus]}}),
                     tool_call_id="c1"),
     ]
 
@@ -113,6 +118,8 @@ class OrderNeedsAChoiceTests(unittest.TestCase):
         state = self.state("Dạ AirPure X không có khoá an toàn cho bé, chị vẫn lấy AirPure X ạ?",
                            "Ừ chị vẫn lấy.")
         self.assertTrue(_chosen_despite_unmet_need(state, X))
+        state["messages"][-1].content = "Okie em."
+        self.assertTrue(_chosen_despite_unmet_need(state, X))
 
     def test_naming_it_chooses_it(self):
         state = self.state("Chị lấy mẫu nào ạ?", "Chị lấy AirPure X.")
@@ -121,6 +128,44 @@ class OrderNeedsAChoiceTests(unittest.TestCase):
     def test_a_machine_meeting_every_need_needs_no_choice(self):
         state = self.state("Chị muốn em lên đơn không ạ?", "Ừ em lên đơn đi.")
         self.assertTrue(_chosen_despite_unmet_need(state, Y))
+        self.assertIsNone(order_refusal(state, {"sku": Y}))
+
+    def test_mismatched_product_does_not_get_a_purchase_invitation(self):
+        state = _base_state([
+            HumanMessage(content="AirPure X có khóa trẻ em không em?",
+                         additional_kwargs={"turn_id": "turn-2"})])
+        warning = "AirPure X không có khóa trẻ em ạ."
+        offer = "Chị có muốn em đặt hàng AirPure X luôn không ạ?"
+        self.assertEqual(drop_repeated_offer(f"{warning} {offer}", state), (warning, 1))
+
+
+class NeedsChangePrefetchTests(unittest.TestCase):
+    def test_btc_sample_reconsiders_the_earlier_recommendation_after_learning_about_children(self):
+        path = Path(__file__).resolve().parents[1] / "dataset/btc/test_set/public_sample/SAMPLE-01.json"
+        words = json.loads(path.read_text(encoding="utf-8"))["calls"]["call_1"]["customer_turns"][1]
+        state = _base_state([
+            *_catalog_turn(),
+            AIMessage(content="Với phòng 25 mét vuông, em gợi ý AirPure X ạ.",
+                      additional_kwargs={"turn_id": "turn-1"}),
+            HumanMessage(content=words, additional_kwargs={"turn_id": "turn-2"}),
+        ], stage="S3", product_focus={"sku": X, "recommended": X, "turn_id": "turn-1"},
+            perception={"entities": [item.model_dump() for item in fallback_entities(words, "turn-2", "2026-10-15")]},
+            call_brief={"profile_facts": {"room_area_m2": 25}})
+        plan = prefetch_plan(state)
+        self.assertEqual([(call["name"], call["args"]["sku"]) for call in plan],
+                         [("pricing_get_quote", Y), ("inventory_check", Y)])
+
+    def test_no_seen_fit_searches_the_category_and_an_explicit_question_still_reads_its_model(self):
+        customer = HumanMessage(content="Nhà chị có bé nhỏ.", additional_kwargs={"turn_id": "turn-2"})
+        state = _base_state([*_catalog_turn((X,)), customer], stage="S3",
+                            product_focus={"sku": X, "recommended": X})
+        plan = prefetch_plan(state)
+        self.assertEqual([call["name"] for call in plan], ["catalog_search"])
+        self.assertEqual(plan[0]["args"]["category"], _item(X)["category"])
+        customer.content = "AirPure X còn hàng không em?"
+        self.assertEqual({call["args"]["sku"] for call in prefetch_plan(state)}, {X})
+        customer.content = "Mẫu này còn hàng không em?"
+        self.assertEqual({call["args"]["sku"] for call in prefetch_plan(state)}, {X})
 
 
 if __name__ == "__main__":

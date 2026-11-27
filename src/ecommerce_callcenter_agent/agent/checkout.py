@@ -1294,96 +1294,38 @@ COD_MAX_VND = 10_000_000
 
 
 def _chosen_despite_unmet_need(state: dict, sku: object) -> bool:
-    """False when the product misses a stated need and the customer never chose it.
-
-    A bare go-ahead, after the agent itself said the product misses something the
-    customer needs and offered to look for another model, does not choose that product.
-    However:
-    * once ``product_misses_stated_need`` has already warned/blocked once in an earlier turn
-      of this session and the customer confirms ordering again, do not block a second time;
-    * if the product was already remembered as ``product_advised`` (or ``product_focus``)
-      from an earlier session/turn and the agent did not just ask to switch to another model,
-      the customer's confirmation closes the deal on that advised product;
-    * naming the product (or uniquely naming its brand among products discussed) chooses it.
-    """
+    """An incompatible product needs a current, unambiguous customer choice."""
     from ecommerce_callcenter_agent.agent.advisor import advice_check
+    from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply, sentences
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
 
     resolver = default_resolver()
     parent = resolver.parent_of(sku) if isinstance(sku, str) else None
     if parent is None or advice_check(state, parent) is None:
         return True
 
-    turn_id = state.get("turn_id")
-    if any(isinstance(item, dict) and item.get("reason_code") == "product_misses_stated_need"
-           and item.get("turn_id") != turn_id
-           for item in (state.get("rejected_calls") or [])):
-        return True
-
-    def names(text: object) -> bool:
-        return isinstance(text, str) and any(
-            resolver.parent_of(found) == parent for _, found in product_mentions(text))
-
-    product_info = resolver.product(parent) or {}
-    brand = _norm(product_info.get("brand") or "")
-
-    def names_unique_brand(text: object) -> bool:
-        if not brand or not isinstance(text, str):
-            return False
-        norm_text = _norm(text)
-        if not re.search(rf"(?<!\w){re.escape(brand)}(?!\w)", norm_text):
-            return False
-        events = tool_events(state)
-        discussed = {resolver.parent_of(e.get("args", {}).get("sku") or (e.get("data") or {}).get("sku"))
-                     for e in events if e.get("name") in {"pricing_get_quote", "inventory_check"}}
-        for q in ((state.get("call_brief") or {}).get("products_advised") or []):
-            if isinstance(q, dict):
-                discussed.add(resolver.parent_of(q.get("variant_sku") or q.get("sku")))
-        same_brand = {p for p in discussed if p and _norm((resolver.product(p) or {}).get("brand")) == brand}
-        return same_brand <= {parent}
-
     messages = state.get("messages") or []
-    if any(isinstance(m, HumanMessage) and (names(m.content) or names_unique_brand(m.content))
-           for m in messages):
-        return True
-    last_human = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
-                     default=None)
-    prev_reply = ""
-    if last_human is not None:
-        for message in reversed(messages[:last_human]):
-            if isinstance(message, AIMessage) and isinstance(message.content, str) \
-                    and message.content.strip():
-                prev_reply = message.content
-                break
-
-    # Check if this product was already the remembered product_advised / recommended focus.
-    brief_facts = ((state.get("call_brief") or {}).get("profile_facts") or {})
-    advised = brief_facts.get("product_advised")
-    advised = advised.get("value") if isinstance(advised, dict) else advised
-    focus = state.get("product_focus") or {}
-    prior_focus = (focus.get("customer_chose") or focus.get("recommended")
-                   if isinstance(focus, dict) and focus.get("turn_id") != turn_id else None)
-    already_advised = any(
-        isinstance(candidate, str) and resolver.same_product(candidate, parent)
-        for candidate in (advised, prior_focus)
-    )
-    if already_advised:
-        steered_away = bool(
-            prev_reply
-            and re.search(r"(?:tìm|xem|đổi\s+sang)\s+mẫu\s+khác", prev_reply, re.I)
-            and not re.search(r"lên\s+đơn|chốt|giữ\s+mẫu", prev_reply, re.I)
-        )
-        if not steered_away:
-            return True
-
-    if not prev_reply:
+    latest = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)),
+                 default=None)
+    if latest is None:
         return False
-    questions = re.findall(r"[^.!?]*\?", prev_reply)
-    if questions and (names(questions[-1]) or names_unique_brand(questions[-1])):
-        # Do not treat an "A hay B?" alternative question as choosing A on a bare "ok" unless A was already advised.
-        if not re.search(r"\bhay\b", questions[-1], re.I) or already_advised:
-            return True
-    return False
+    reading = reading_at(state, latest) or {}
+    if reading.get("acts_now", 0) < YES:
+        return False
+
+    def named(text: str) -> set[str]:
+        return {resolver.parent_of(found) or found for _, found in product_mentions(text)}
+
+    customer = messages[latest].content
+    if isinstance(customer, str) and (chosen := named(customer)):
+        return chosen == {parent}
+
+    previous = previous_agent_reply(state, before_index=latest)
+    offer = next(iter(reversed(sentences(previous))), "")
+    if "?" not in offer or named(previous) != {parent} or " hay " in _norm(offer):
+        return False
+    return bool(re.search(r"\bvan (?:muon )?(?:lay|mua|dat|chot|len don)\b", _norm(offer)))
 
 
 #: Unambiguous drop/retraction verbs on folded text. Bare "bo", "tru", and "loai" are
@@ -1566,6 +1508,9 @@ def order_refusal(state: dict, args: dict) -> str | None:
     stock_err = _stock_refusal(state, submitted_lines, resolver)
     if stock_err:
         return stock_err
+    products = {resolver.parent_of(sku) or sku for sku in order_quantities(args)}
+    if len(products) == 1 and not _chosen_despite_unmet_need(state, next(iter(products))):
+        return "product_misses_stated_need"
     payment = args.get("payment") if args.get("payment") in PAYMENTS else _payment(state)
     if payment == "COD":
         total = _order_total_vnd(state, submitted_lines)
@@ -1580,8 +1525,6 @@ def order_refusal(state: dict, args: dict) -> str | None:
     line = args["lines"][0] if isinstance(args.get("lines"), list) and args["lines"] else args
     if isinstance(line, dict) and unstated_attributes(state, line.get("sku")):
         return "variant_not_chosen"
-    if isinstance(line, dict) and not _chosen_despite_unmet_need(state, line.get("sku")):
-        return "product_misses_stated_need"
     view = checkout_view(state, focus=line.get("sku") if isinstance(line, dict) else None)
     if view.get("quote") and view.get("price_changed_since_heard"):
         return "price_not_disclosed"

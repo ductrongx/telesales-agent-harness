@@ -159,6 +159,110 @@ def opening_greeting(state: dict) -> str | None:
     return f"Dạ, em chào {who}. {who.capitalize()} cần em giúp gì ạ?"
 
 
+def call_opening_facts(state: dict) -> dict:
+    """Project only the facts PB-01 permits sharing before the caller speaks."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.persona import customer_honorific
+    from ecommerce_callcenter_agent.perception.entity_schema import BLOCKER_LABELS, CODE_SPEECH, OBJECTION_LABELS
+
+    identity = state["identity"]
+    who = customer_honorific(state) or "mình"
+    if identity["status"] == "ambiguous":
+        return {"kind": "shared", "honorific": "mình"}
+    brief = state.get("call_brief") or {}
+    if identity["status"] != "resolved" or not brief.get("is_returning"):
+        return {"kind": "new", "honorific": who}
+
+    customer = next((item.get("customer_data") or {} for item in identity.get("matches") or []
+                     if item.get("customer_ref") == identity.get("customer_ref")), {})
+    nested = customer.get("customer")
+    if isinstance(nested, dict) and nested.get("customer_id") == identity.get("customer_ref"):
+        customer = {**nested, **customer}
+    if who == "mình" and customer.get("honorific") in {"anh", "chị", "cô", "chú", "bác", "em"}:
+        who = customer["honorific"]
+    name = customer.get("name") or customer.get("customer_name")
+    facts = {"kind": "returning", "honorific": who}
+    if isinstance(name, str) and re.fullmatch(r"\[\[NAME_\d+\]\]", name):
+        facts["name"] = name
+
+    anchor = brief.get("continuity_anchor") or {}
+    product = default_resolver().product(anchor.get("product")) or {}
+    if product.get("name"):
+        facts.update(product=product["name"], product_sku=product["sku"])
+    labels = {**BLOCKER_LABELS, **OBJECTION_LABELS}
+    for value in anchor.get("concern") or []:
+        folded = normalise(value) if isinstance(value, str) else ""
+        code = next((code for code, label in labels.items()
+                     if folded in (normalise(code.replace("_", " ")), normalise(label))
+                     or (code in CODE_SPEECH and re.search(CODE_SPEECH[code], folded))), None)
+        if code:
+            facts.update(blocker=labels[code], blocker_code=code)
+            break
+    return facts
+
+
+def valid_call_opening(reply: str, facts: dict) -> bool:
+    """Check continuity and identity without prescribing the spoken phrasing."""
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+    from ecommerce_callcenter_agent.perception.entity_schema import CODE_SPEECH
+
+    folded = normalise(reply)
+    if reply.count("?") != 1 or not reply.endswith("?") or len(reply.split()) > 65:
+        return False
+    if not any(title in folded for title in ("tro ly ao", "tro ly ai")):
+        return False
+    name = facts.get("name")
+    if set(TOKEN.findall(reply)) != ({name} if name else set()):
+        return False
+    without_name = TOKEN.sub("", reply)
+    product = facts.get("product", "")
+    sku = facts.get("product_sku")
+    mentioned = {sku_ for _, sku_ in product_mentions(without_name)}
+    if mentioned - {sku} or (sku and sku not in mentioned and normalise(product) not in folded):
+        return False
+    if "[[" in without_name or re.search(r"\bsku-", folded):
+        return False
+    if set(re.findall(r"\d+", without_name)) - set(re.findall(r"\d+", product)):
+        return False
+    if facts["kind"] != "returning" and re.search(r"\b(?:lan truoc|goi truoc|hom truoc)\b", folded):
+        return False
+    if facts["kind"] == "shared" and not re.search(r"\bten\b", folded):
+        return False
+    if blocker := facts.get("blocker"):
+        pattern = CODE_SPEECH.get(facts["blocker_code"])
+        return normalise(blocker) in folded or bool(pattern and re.search(pattern, folded))
+    return True
+
+
+def connected_greeting(facts: dict) -> str:
+    """Keep the caller connected if an opening draft fails or arrives too late."""
+    opening = "Dạ, em là trợ lý ảo của shop."
+    who = facts["honorific"]
+    if facts["kind"] == "shared":
+        return f"{opening} Mình cho em xin tên để em hỗ trợ đúng người nhé?"
+    if facts["kind"] == "new":
+        return f"{opening} {who.capitalize()} cần em giúp gì ạ?"
+    if name := facts.get("name"):
+        address = f"{who} {name}" if who != "mình" else name
+        opening = f"Dạ, em chào {address}. Em là trợ lý ảo của shop."
+
+    product_name = facts.get("product")
+    concern = facts.get("blocker")
+    if concern:
+        if concern.startswith("cần hỏi "):
+            concern = f"muốn {concern.removeprefix('cần ')} trước khi quyết định"
+        elif concern == "đắt quá":
+            concern = "còn băn khoăn vì giá hơi cao"
+        else:
+            concern = f"còn vướng chuyện {concern}"
+        context = f"xem {product_name} và " if product_name else ""
+        return f"{opening} Lần trước {who} {context}{concern}, đúng không ạ?"
+    if product_name:
+        return f"{opening} {who.capitalize()} muốn xem tiếp {product_name} mình đã trao đổi lần trước, đúng không ạ?"
+    return f"{opening} {who.capitalize()} muốn em hỗ trợ tiếp việc lần trước hay có việc mới ạ?"
+
+
 _DELIVERY_ACK = re.compile(
     r"(?:(?:da|vang|u|ok|oke|okie|okay) )?(?:(?:anh|chi|minh|toi) )?"
     r"(?:doi|cho) (?:nhan )?(?:hang|don)(?: (?:nha|nhe|a|em))*"

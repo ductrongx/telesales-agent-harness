@@ -51,6 +51,15 @@ class BindPricesTests(unittest.TestCase):
         sentence = "Dạ giá hôm nay là 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, self.two), (sentence, []))
 
+    def test_current_price_resumes_previous_product_until_an_accessory_is_named(self):
+        quotes = state((X, PRICE_X), ("SKU-AP-FLT-X", 690_000))
+        intro = "Dạ, quà tặng của máy AirPure X đã hết hạn rồi ạ."
+        answer = "Giá hôm nay vẫn là 690.000đ, màng lọc AirPure X thay riêng giá 690.000đ."
+        expected = "Giá hôm nay vẫn là 4.890.000đ, màng lọc AirPure X thay riêng giá 690.000đ."
+        self.assertEqual(bind_prices(answer, quotes, prior_reply=intro),
+                         (expected, [(690_000, PRICE_X)]))
+        self.assertEqual(bind_prices(f"{intro} {answer}", quotes)[0], f"{intro} {expected}")
+
     def test_amounts_that_are_not_the_price_are_untouched(self):
         for sentence in ("Máy AirPure X được giảm 310.000đ so với niêm yết ạ.",
                          "Máy AirPure X giao hàng phí 30.000đ nhé.",

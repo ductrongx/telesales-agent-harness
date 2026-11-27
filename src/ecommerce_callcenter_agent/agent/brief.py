@@ -332,9 +332,20 @@ def _assemble(state: AgentState) -> dict:
             sku = brief["products_advised"][0].get("sku")
             if sku:
                 anchor["product"] = sku
+        if not anchor.get("product"):
+            for key in ("product_advised", "product_interest"):
+                fact = facts.get(key)
+                sku = fact.get("value") if isinstance(fact, Mapping) else fact
+                if isinstance(sku, str) and sku:
+                    anchor["product"] = sku
+                    break
         concerns: list[str] = []
         for journey in (commerce.get("journeys") or [])[:MAX_BLOCKERS]:
             if isinstance(journey, Mapping):
+                scope = str(journey.get("need_scope") or "")
+                if scope.startswith("product:") and anchor.get("product") \
+                        and scope.split(":", 1)[1] != anchor["product"]:
+                    continue
                 raw_b = journey.get("blocker")
                 label = (raw_b.get("label") or raw_b.get("key")) if isinstance(raw_b, Mapping) else raw_b
                 if isinstance(label, str) and label.strip() and label.strip() not in concerns:

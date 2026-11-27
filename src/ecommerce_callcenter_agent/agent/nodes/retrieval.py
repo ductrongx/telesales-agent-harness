@@ -209,7 +209,7 @@ def retrieval_needed(state: AgentState) -> bool:
 def _explicit_perception_dates(state: AgentState, current_message: str) -> dict[str, date]:
     """Accept a perceived date only when its exact absolute date appears in sourced text."""
     allowed = {
-        "order_created_at": re.compile(r"\b(?:don|dat|tao|mua)\b"),
+        "order_created_at": re.compile(r"\b(?:dat|tao|mua|don (?:ngay|hom))\b"),
         "received_at": re.compile(r"\b(?:nhan|giao)\b"),
         "requested_at": re.compile(r"\b(?:yeu cau|de nghi|bao doi|gui yeu cau)\b"),
     }
@@ -222,6 +222,8 @@ def _explicit_perception_dates(state: AgentState, current_message: str) -> dict[
                 or not isinstance(source_text, str) or source_text not in current_message
                 or not allowed[name].search(_fold(source_text))
                 or not isinstance(value, str)):
+            continue
+        if name == "order_created_at" and re.search(r"\b(?:nhan|giao)\b", _fold(source_text)):
             continue
         match = re.search(r"(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})(?!\d)",
                           source_text)
@@ -241,8 +243,9 @@ def _explicit_perception_dates(state: AgentState, current_message: str) -> dict[
 
 #: "đơn tạo ngày 30/9", "nhận hàng hôm 2/10": the event word, then a day/month the customer
 #: said (after spoken numbers are written as digits). The event word decides which date it is.
+_DATE_EVENT = r"don|dat|tao|mua|nhan|giao|yeu cau|bao doi|gui yeu cau"
 _STATED_DATE = re.compile(
-    r"\b(?P<event>don|dat|tao|mua|nhan|giao|yeu cau|bao doi|gui yeu cau)\b[^,.;?]{0,25}?"
+    rf"\b(?P<event>{_DATE_EVENT})\b(?:(?!\b(?:{_DATE_EVENT})\b)[^,.;?]){{0,25}}?"
     r"(?:ngay|hom|mung|vao)?\s*(?P<d>\d{1,2})/(?P<m>\d{1,2})(?:/(?P<y>\d{4}))?(?!\d)")
 _EVENT_FIELD = {"don": "order_created_at", "dat": "order_created_at", "tao": "order_created_at",
                 "mua": "order_created_at", "nhan": "received_at", "giao": "received_at",

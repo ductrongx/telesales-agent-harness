@@ -85,12 +85,24 @@ def stated_dates(text: str, today: date) -> dict[str, date]:
 
 
 def _order_record(state: dict, text: str) -> dict:
-    """The order the customer is talking about: the one named, else their only one."""
-    orders = [o for o in (state.get("call_brief") or {}).get("orders") or [] if isinstance(o, dict)]
-    flat = text.lower()
-    named = [o for o in orders if str(o.get("order_id") or "").lower() and str(o["order_id"]).lower() in flat]
-    chosen = named or (orders if len(orders) == 1 else [])
-    return chosen[0] if len(chosen) == 1 else {}
+    """Resolve only the requested order, using the latest successful status if available."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.prefetch import _ORDER_ID
+
+    orders = {o["order_id"]: o for o in (state.get("call_brief") or {}).get("orders") or []
+              if isinstance(o, dict) and o.get("order_id")}
+    for event in tool_events(state):
+        if event["ok"] and event["name"] == "order_status":
+            for record in event["data"].get("orders") or []:
+                if isinstance(record, dict) and (order_id := record.get("order_id")):
+                    orders[order_id] = {**orders.get(order_id, {}), **record}
+    codes = {code.casefold() for code in _ORDER_ID.findall(text)}
+    if codes:
+        matched = [record for code, record in orders.items() if code.casefold() in codes]
+        return matched[0] if len(matched) == 1 else {}
+    if len(orders) == 1:
+        return next(iter(orders.values()))
+    return {}
 
 
 def _as_date(value: object) -> date | None:
@@ -100,22 +112,39 @@ def _as_date(value: object) -> date | None:
         return None
 
 
-def return_window(state: dict) -> dict | None:
-    """``{"received_on", "days_since_received", "window_days", "policy", "within_window", ...}``
-    for the order under discussion, or None when its received date is not known."""
+def _order_dates(state: dict, today: date) -> tuple[dict, date | None, date | None]:
     from langchain_core.messages import HumanMessage
+    from ecommerce_callcenter_agent.agent.prefetch import _ORDER_ID
 
-    today = _as_date(state.get("call_date"))
-    if today is None:
-        return None
-    text = " ".join(
-        str((m.additional_kwargs or {}).get("canonical") or m.content)
-        for m in state.get("messages") or [] if isinstance(m, HumanMessage) and isinstance(m.content, str))
+    turns = [str(m.additional_kwargs.get("canonical") or m.content)
+             for m in state.get("messages") or [] if isinstance(m, HumanMessage) and isinstance(m.content, str)]
+    # A newly named order starts a fresh date scope. An earlier order's received date
+    # must not carry over to it, even if the caller changes only the order code.
+    active_codes: set[str] = set()
+    scoped: list[str] = []
+    for turn in turns:
+        named = {code.casefold() for code in _ORDER_ID.findall(turn)}
+        if named and named != active_codes:
+            scoped = []
+            active_codes = named
+        scoped.append(turn)
+    text = " ".join(scoped)
     said = stated_dates(text, today)
     record = _order_record(state, text)
     created = said.get("created") or _as_date(record.get("date"))
     received = said.get("received") or _as_date(
         record.get("received_on") or record.get("delivered_on") or record.get("delivered_at"))
+    if created is not None and (created > today or (received is not None and created > received)):
+        created = None
+    return record, created, received
+
+
+def return_window(state: dict) -> dict | None:
+    """The applicable return window, or None when the receipt date is unavailable."""
+    today = _as_date(state.get("call_date"))
+    if today is None:
+        return None
+    record, created, received = _order_dates(state, today)
     if received is None or received > today or (today - received).days > MAX_AGE_DAYS:
         return None
     days = (today - received).days
@@ -127,8 +156,7 @@ def return_window(state: dict) -> dict | None:
         # Received on or after the cut-over, created date unknown: the order may still be an old one.
         # The answer is only certain where both versions agree.
         if days <= WINDOW_DAYS["2026-10"] or days > WINDOW_DAYS["2026-06"]:
-            window = WINDOW_DAYS["2026-10"] if days <= WINDOW_DAYS["2026-10"] else WINDOW_DAYS["2026-06"]
-            return {**answer, "window_days": window, "within_window": days <= WINDOW_DAYS["2026-10"]}
+            return {**answer, "within_window": days <= WINDOW_DAYS["2026-10"]}
         return {**answer, "within_window": None,
                 "note": "Đơn tạo trước 01/10/2026 thì hạn 14 ngày, từ 01/10 thì 7 ngày: hỏi khách ngày tạo đơn."}
     policy = "2026-06" if created < CUTOVER else "2026-10"
@@ -156,6 +184,14 @@ _DOES_EXCHANGE = re.compile(
     r"|em\s+(?:sẽ\s+)?(?:đổi|hoàn)\s+[^.?!]{0,30}\bcho\s+(?:anh|chị|em|mình|cô|chú|bác)", re.I)
 #: A defect is its own rule, not the ordinary window.
 _DEFECT = re.compile(r"\b(?:lỗi|hỏng|hư|bảo hành)\b", re.I)
+_VERSION_ASSERTION = re.compile(
+    r"\b(?:đơn (?:này |của [^.!?,]{0,36}?)?(?:đã |được )?(?:tạo|đặt) (?:vào |ngày |trước |sau |từ )"
+    r"|(?:đơn|trường hợp) [^.!?,]{0,48}?áp dụng (?:theo )?chính sách (?:cũ|mới)"
+    r"|áp dụng (?:theo )?chính sách cũ)\b", re.I)
+_CONDITIONAL_POLICY = re.compile(r"\b(?:nếu|trường hợp|tùy)\b", re.I)
+_EXACT_WINDOW = re.compile(r"(?:hạn đổi trả|đổi trả trong|thời hạn đổi)\s+(\d+)\s*ngày", re.I)
+_APPLIED_VERSION = re.compile(r"áp dụng (?:theo )?chính sách (cũ|mới)\b", re.I)
+_RETURN_TOPIC = re.compile(r"\b(?:đổi|trả hàng|chính sách cũ|chính sách mới)\b", re.I)
 
 
 def _statement(window: dict) -> str:
@@ -178,22 +214,49 @@ def bind_return_window(text: str, state: dict) -> tuple[str, int]:
     says the opposite is replaced by the computed statement, and outside the window the agent
     does not offer to carry the exchange out. Returns the text and how many sentences changed.
     """
-    from ecommerce_callcenter_agent.agent.turn_kind import sentences
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, sentences
 
-    if not text or not (_SAYS_WITHIN.search(text) or _SAYS_PAST.search(text)
-                        or _DOES_EXCHANGE.search(text)):
+    if not text or not any(pattern.search(text) for pattern in (
+            _SAYS_WITHIN, _SAYS_PAST, _DOES_EXCHANGE, _VERSION_ASSERTION, _EXACT_WINDOW)):
         return text, 0
     window = return_window(state)
-    if not window or window.get("within_window") is None or "window_days" not in window:
-        return text, 0
-    within = window["within_window"]
+    within = (window or {}).get("within_window")
+    version = (window or {}).get("policy_version")
+    if not version and _VERSION_ASSERTION.search(text) and (today := _as_date(state.get("call_date"))):
+        _, created, _ = _order_dates(state, today)
+        if created is not None:
+            version = "2026-06" if created < CUTOVER else "2026-10"
+    limit = WINDOW_DAYS.get(version)
+    return_topic = _RETURN_TOPIC.search(text) or _RETURN_TOPIC.search(current_customer_message(state))
     agrees = _SAYS_WITHIN if within else _SAYS_PAST
     parts = sentences(text)
     # The reply already says it right: what is left is only to drop what contradicts it.
     stated = any(agrees.search(part) and not _DEFECT.search(part) for part in parts)
     out, changed = [], 0
+    uncertainty_said = False
     for sentence in parts:
+        assertion = _VERSION_ASSERTION.search(sentence)
+        if assertion and return_topic and not version \
+                and not _CONDITIONAL_POLICY.search(sentence) and "?" not in sentence:
+            if not uncertainty_said:
+                out.append("Dạ, em cần kiểm tra ngày tạo đơn để xác định thời hạn đổi trả áp dụng ạ.")
+                uncertainty_said = True
+            changed += 1
+            continue
+        if (limit is not None and (applied := _APPLIED_VERSION.search(sentence))
+                and (applied[1].lower() == "cũ") != (version == "2026-06")
+                and not _CONDITIONAL_POLICY.search(sentence) and "?" not in sentence):
+            out.append(f"Dạ, theo ngày tạo đơn, thời hạn đổi trả áp dụng là {limit} ngày kể từ khi nhận hàng ạ.")
+            changed += 1
+            continue
         if _DEFECT.search(sentence):
+            out.append(sentence)
+            continue
+        if limit is not None and (match := _EXACT_WINDOW.search(sentence)) and int(match[1]) != limit \
+                and not _CONDITIONAL_POLICY.search(sentence):
+            sentence = sentence[:match.start(1)] + str(limit) + sentence[match.end(1):]
+            changed += 1
+        if within is None:
             out.append(sentence)
             continue
         contradicts = bool(_SAYS_PAST.search(sentence)) if within else bool(_SAYS_WITHIN.search(sentence))

@@ -124,7 +124,7 @@ _WAIT_TO_ORDER = _f(
 _ASK_FAMILY = _f(r"\b(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)\b")
 _CONFIRM_PROMPT = _f(
     r"\b(?:xac nhan|dong y|len don|chot don|dat hang|dat don|tao don|lam don|em dat|chot nhe|"
-    r"chot (?:giup|gium|ho|luon|ngay)|(?:anh|chi|minh) chot)\b")
+    r"chot (?:giup|gium|ho|luon|ngay)|(?:anh|chi|minh) (?:chot|van (?:muon )?(?:lay|mua|dat)))\b")
 _CHANGE_OFFER = _f(r"\b(?:co muon|dong y|xac nhan|de)\b.{0,40}\bem\b")
 _ORDER_TOTAL_CONFIRM = _f(
     r"\b(?:tong (?:tien )?don|tong (?:gia tri|thanh toan)(?: don)?) "
@@ -192,7 +192,7 @@ _CALLBACK_AVAILABILITY = _f(
 _CALLBACK_INVITATION = _f(
     r"\b(?:anh|chi|em|minh|toi|a|c) (?:tien|ranh) nghe may (?:nha|nhe|a|nhe em|do)\b")
 _CALLBACK_DECLINED = _f(
-    r"\b(?:khong|chua|khong co|chang|khoi|dung) (?:tien nghe may|ranh nghe may|nghe may|goi|hen)\b")
+    r"\b(?:khong|chua|khong co|chang|khoi|dung) (?:tien nghe may|ranh nghe may|nghe may|goi|hen|nhac)\b")
 _CALLBACK_TIME_PROMPT = _f(
     r"\b(?:goi|lien he|hen)\b.*\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao|gio cu the)\b"
     r"|\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao)\b.*\b(?:goi|lien he|nghe may|hen)\b")
@@ -224,6 +224,7 @@ def _words(folded: str) -> str:
 _SELF_ID = _f(r"\b(?:anh|chi|em|toi|minh|co|chu|bac|ba|ong) \w+ (?:day|nay)\b|\b(?:toi|minh|em|anh|chi) (?:la|ten la)\b")
 #: Next to a callback, these make a question a request ("chị xin hẹn ... được không em?").
 _CALLBACK_REQUEST = _f(r"\b(?:xin|nho|giup|nhe|nha|muon|can|hen)\b")
+_REMINDER_REQUEST = _f(r"\bnhac (?:cho )?(?:anh|chi|minh|toi|co|chu|bac)\b")
 
 
 _CUSTOMER_WILL_RETURN = _f(
@@ -248,11 +249,17 @@ def _asks_for_callback(text: str) -> bool:
     for said in re.findall(r"[^.!?;\n]+[.!?]*", text or ""):
         clause = fold(said)
         words = _words(clause)
+        if _CALLBACK_DECLINED.search(words):
+            continue
         if re.search(r"\b(?:doi|chuyen|dieu chinh)\s+(?:gio|lich|cuoc hen|hen)\b", words) \
                 and not re.search(r"\b(?:khong|dung|chua)\s+(?:doi|chuyen|dieu chinh)\b", words) \
                 and names_a_moment(said):
             return True
         words = _CUSTOMER_WILL_RETURN.sub("", words)
+        if _REMINDER_REQUEST.search(words) and names_a_moment(said) and (
+            _CALLBACK_REQUEST.search(words) or re.search(r"\bem nhac\b", words)
+        ):
+            return True
         if re.search(r"\b(?:goi|lien he) them\b", words) and names_a_moment(said):
             return True
         if not _CALLBACK.search(words):

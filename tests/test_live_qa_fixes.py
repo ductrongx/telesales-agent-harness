@@ -1,7 +1,7 @@
 """Regression tests for live browser QA fixes (2026-11-25):
 - Split-brain prevention on streaming / handoff timeout
 - Jina v3 local snapshot check & RAG startup warmup
-- Relaxed product_misses_stated_need (remembered product_advised & warn-once) + Turn 1 has_children rule
+- A stale recommendation or a previous refusal does not replace product choice
 - Delivery address extraction (unaccented, with trailing phone, vault token, remembered)
 - Callback phrasing detection + guaranteed callback_at confirmation + COD > 10M proactive warning
 """
@@ -72,8 +72,7 @@ class LiveQaSyncFixesTests(unittest.TestCase):
         advice = suggestion(state)
         self.assertEqual((advice or {}).get("best", {}).get("sku"), "SKU-AP-Y")
 
-    def test_product_misses_stated_need_allows_remembered_advised_and_warn_once(self):
-        # 1. Remembered product_advised from Session 1 + agent offered to place order -> allowed immediately.
+    def test_product_misses_stated_need_requires_a_choice_even_after_prior_advice(self):
         state_advised = {
             "session_id": "s2", "turn_id": "t2", "call_date": "2026-10-17",
             "messages": [
@@ -96,10 +95,10 @@ class LiveQaSyncFixesTests(unittest.TestCase):
                 "products_advised": [{"sku": "SKU-XM-4L", "price_quoted_vnd": 2990000}],
             },
         }
-        self.assertTrue(_chosen_despite_unmet_need(state_advised, "SKU-XM-4L"))
-        self.assertIsNone(order_refusal(state_advised, {"sku": "SKU-XM-4L"}))
+        self.assertFalse(_chosen_despite_unmet_need(state_advised, "SKU-XM-4L"))
+        self.assertEqual(order_refusal(state_advised, {"sku": "SKU-XM-4L"}), "product_misses_stated_need")
 
-        # 2. Not previously advised, warned once in t2 -> allowed in t3 without blocking a second time.
+        # A generic go-ahead after a two-model question still leaves the model unresolved.
         state_warned_once = {
             "session_id": "s2", "turn_id": "t3", "call_date": "2026-10-17",
             "messages": [
@@ -115,8 +114,9 @@ class LiveQaSyncFixesTests(unittest.TestCase):
                                 "reason_code": "product_misses_stated_need"}],
             "call_brief": {"profile_facts": {"has_children": True, "room_area_m2": 25}},
         }
-        self.assertTrue(_chosen_despite_unmet_need(state_warned_once, "SKU-XM-4L"))
-        self.assertIsNone(order_refusal(state_warned_once, {"sku": "SKU-XM-4L"}))
+        self.assertFalse(_chosen_despite_unmet_need(state_warned_once, "SKU-XM-4L"))
+        self.assertEqual(order_refusal(state_warned_once, {"sku": "SKU-XM-4L", "qty": 2}),
+                         "product_misses_stated_need")
 
     def test_delivery_address_unaccented_trailing_phone_vault_and_memory(self):
         # Unaccented "giao ve ... , sdt ..." strips trailing phone cleanly.

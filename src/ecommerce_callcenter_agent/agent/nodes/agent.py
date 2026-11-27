@@ -24,6 +24,10 @@ from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.agent.request import (
     DATA_BLOCK_HEADER, build_request, cache_key, continue_request, remember_request,
 )
+from ecommerce_callcenter_agent.agent.turn_kind import (
+    call_opening_facts, connected_greeting, valid_call_opening, voice_social_reply,
+)
+from ecommerce_callcenter_agent.llm.client import hard_timeout
 from ecommerce_callcenter_agent.skills import runtime as skill_runtime
 from ecommerce_callcenter_agent.guardrails.output import grounded_output
 from ecommerce_callcenter_agent.agent.verifier import bound_reply, retry_feedback, unsupported_claims
@@ -31,7 +35,6 @@ from ecommerce_callcenter_agent.agent.ask_guard import redundant_questions
 from ecommerce_callcenter_agent.agent.questions import asked_parts, completion_feedback, unanswered
 from ecommerce_callcenter_agent.agent.ask_guard import retry_feedback as ask_retry_feedback
 from ecommerce_callcenter_agent.agent.checkout import tool_events
-from ecommerce_callcenter_agent.agent.turn_kind import voice_social_reply
 from ecommerce_callcenter_agent.agent.streaming import (
     HEARD_NOTE, _writer, stream_allowed, stream_completion,
 )
@@ -68,7 +71,7 @@ def _heard_update(state: AgentState, context: LLMContext, heard: str, rest: str 
     after the whole-reply checks. Marked streamed so ``respond`` does not filter it again."""
     from ecommerce_callcenter_agent.agent.nodes.respond import finalize_reply
 
-    checked = finalize_reply(rest, state) if rest and rest.strip() else ""
+    checked = finalize_reply(rest, state, prior_reply=heard) if rest and rest.strip() else ""
     if checked:
         _writer()({"type": "sentence", "text": checked})
     update = final_update(state, context, _join(heard, checked), reason)
@@ -239,7 +242,6 @@ def final_update(state: AgentState, context: LLMContext, text: str, reason: str)
             "visibility": "private" if state["identity"]["status"] == "resolved" else "conversation"})]}
 
 
-
 def exemplar_query(state: AgentState) -> str:
     """Keep retrieval anchored to the current customer turn across tool rounds."""
     for message in reversed(state["messages"]):
@@ -259,34 +261,36 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     something known. This node issues no tool call of its own.
     """
     context = runtime.context
+    opening = context.opening_call
+    opening_facts = call_opening_facts(state) if opening else None
     now = asyncio.get_running_loop().time()
     if state["orchestration"].get("budget_started_at") is None:
         # The controller starts the clock; this only covers a node entered on its own.
         state = {**state, "orchestration": {**state["orchestration"], "budget_started_at": now}}
     orchestration = state["orchestration"]
     identity = state["identity"]
-    if (context.output_mode == "speech" and not context.opening_call
-            and not context.final_continuation and not orchestration["tool_outcomes"]):
+    if (context.output_mode == "speech" and not opening and not context.final_continuation
+            and not orchestration["tool_outcomes"]):
         line = voice_social_reply(state)
         if line:
             return final_update(state, context, line, "final")
-    skill_context = skill_runtime.turn_context(state, model=context.model)
     # A later round of the turn extends the request the previous one sent, so the provider
     # reads only the new tool results; the first round builds it.
-    messages = continue_request(state, context)
+    messages = None if opening else continue_request(state, context)
     if messages is None:
-        messages = build_request(state, context, skill_context)
-        if context.improvement_service is not None:
+        skill_context = None if opening else skill_runtime.turn_context(state, model=context.model)
+        messages = build_request(state, context, skill_context, opening_facts=opening_facts)
+        if not opening and context.improvement_service is not None:
             exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
                 exemplar_query(state))
             context.used_exemplar_ids[:] = exemplar_ids
             if exemplar_block:
                 _insert_before_data_block(messages, {"role": "system", "content": exemplar_block})
-    tools = control_tools()
-    if context.crm_client is not None:
+    tools = [] if opening else control_tools()
+    if not opening and context.crm_client is not None:
         tools.extend(_model_tool_schema(spec)
                      for spec in await context.crm_client.list_tools())
-    if context.rag_client is not None:
+    if not opening and context.rag_client is not None:
         for spec in await context.rag_client.list_tools():
             if spec.mcp_name == "policy_search":
                 tools.append({"type": "function", "function": {
@@ -298,7 +302,7 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     tool_failed = orchestration["stop_reason"] == "tool_error"
     rounds_out = orchestration["tool_rounds"] >= MAX_TOOL_ROUNDS
     time_out = not may_start_round(orchestration, now)
-    if time_out and not tool_failed and not rounds_out:
+    if not opening and time_out and not tool_failed and not rounds_out:
         # Out of time, not out of rounds: no more lookups. The tools that complete an agreed
         # action stay available, so a slow model cannot cost the customer their order.
         finishing = [tool for tool in tools
@@ -318,20 +322,38 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     earlier = _heard_earlier(state)
     if earlier:
         messages.append({"role": "system", "content": HEARD_NOTE.format(heard=earlier)})
-    remember_request(state, context, messages)
+    if not opening:
+        remember_request(state, context, messages)
     delivered = None
     try:
-        if stream_allowed(state, context):
+        if not opening and stream_allowed(state, context):
             # Sentences go out as they complete, each past the guards first. ``delivered`` is
             # None when nothing was sent (a tool call, or a bad first sentence): then the
             # response is handled exactly as if it had not been streamed.
             response, delivered = await stream_completion(state, context, messages, kwargs)
         else:
-            response = await context.client.acompletion(model=context.model, messages=messages,
-                                                        **kwargs)
-    except Exception:
-        _log_request_shape(messages)
-        raise
+            wait = 4.0
+            if opening and context.deadline is not None:
+                wait = min(wait, context.deadline - asyncio.get_running_loop().time() - 0.2)
+            if opening and wait <= 0:
+                raise TimeoutError("Call opening budget exhausted")
+            completion = context.client.acompletion(model=context.model, messages=messages, **kwargs)
+            response = await (hard_timeout(completion, wait) if opening else completion)
+    except Exception as exc:
+        if opening_facts is None:
+            _log_request_shape(messages)
+            raise
+        LOGGER.info("Call opening fallback: %s", type(exc).__name__)
+        return final_update(state, context, connected_greeting(opening_facts), "final")
+    if opening_facts is not None:
+        message = (response.choices[0].message
+                   if isinstance(response, ModelResponse) and response.choices else None)
+        if message and not message.tool_calls and isinstance(message.content, str):
+            reply = message.content.strip()
+            if valid_call_opening(reply, opening_facts) and grounded_output(reply, state) == reply:
+                return final_update(state, context, reply, "final")
+        LOGGER.info("Call opening fallback: invalid_draft")
+        return final_update(state, context, connected_greeting(opening_facts), "final")
     if not isinstance(response, ModelResponse):
         raise TypeError("Orchestrator yêu cầu phản hồi không streaming.")
     message = response.choices[0].message
@@ -369,7 +391,7 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     if isinstance(draft, str) and draft.strip():
         # A price stated for the wrong product is corrected first, so the rewrite decision
         # below sees what the customer would hear.
-        draft = bound_reply(draft, state)
+        draft = bound_reply(draft, state, prior_reply=heard)
     rest = draft
     if not message.tool_calls and isinstance(draft, str) and draft.strip():
         # The final guards would replace an ungrounded live claim with a bare refusal, or

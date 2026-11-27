@@ -29,7 +29,7 @@ MAX_LISTED = 5            # products listed as missing a need: enough to be hone
 
 
 def _needs(state: dict) -> dict[str, Any]:
-    from ecommerce_callcenter_agent.agent.working import working_projection
+    from ecommerce_callcenter_agent.agent.working import room_area_matches_topic, working_projection
 
     needs: dict[str, Any] = {}
     facts = ((state.get("call_brief") or {}).get("profile_facts") or {})
@@ -44,6 +44,8 @@ def _needs(state: dict) -> dict[str, Any]:
         for name, value in (projection.get(group) or {}).items():
             if name in NEED_TABLE or name == "budget_vnd":
                 needs[name] = value
+    if not room_area_matches_topic(state):
+        needs.pop("room_area_m2", None)
     # This turn's own words, as read (the model's extraction once merged in): a need said
     # now is not in working memory until the turn ends.
     turn_id = state.get("turn_id")
@@ -120,7 +122,7 @@ def _fit(item: dict, needs: dict[str, Any]) -> tuple[list[str], list[str]]:
     return matched, unmet
 
 
-def suggestion(state: dict) -> dict | None:
+def suggestion(state: dict, *, category: str | None = None) -> dict | None:
     """What the catalog check says fits the customer's stated needs, as data for the model.
 
     The host compares the products looked up in this call with the stated needs on the
@@ -132,6 +134,8 @@ def suggestion(state: dict) -> dict | None:
     """
     needs = _needs(state)
     items = _catalog_items(state)
+    if category:
+        items = [item for item in items if item.get("category") == category]
     if not needs or not items:
         return None
     rows = [(item, *_fit(item, needs)) for item in items]

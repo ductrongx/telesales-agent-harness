@@ -3,10 +3,150 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 
 from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.working import normalise, says_amount
+
+
+_COUNT = r"\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi"
+_UNIT = r"cai|chiec|cay|doi|bo|may|hop|mon|tui|goi"
+_ITEM_START = rf"(?:(?:{_UNIT}) |(?=(?:quat|noi|giay|may|binh|xe|mang loc|loi loc|ao)\b))"
+_FIRST_LINE = re.compile(
+    rf"\b(?:lay|mua|dat|chot|can|tinh|gom|bao gia|len don) "
+    rf"(?:(?:cho|giup|lai|ho|gium|anh|chi|em|minh|toi|thu|tong|tien) ){{0,4}}"
+    rf"(?P<qty>{_COUNT}) {_ITEM_START}(?P<item>[^.!?;]+)"
+)
+_NEXT_LINE = re.compile(
+    rf"\b(?:va|voi|cong|them|kem(?= (?:{_COUNT}) )) "
+    rf"(?:(?P<qty>{_COUNT}) {_ITEM_START}|(?:{_UNIT}) )(?=\w)"
+)
+_CONTEXT_ITEM = re.compile(r"^(?P<item>[a-z]+(?: [a-z]+){0,3}?)(?: (?:do|nay|cu|luc truoc|thoi))?$")
+_END_ITEM = re.compile(r",|\b(?:roi|thoi|nhe|nha|nua|giup|cho em|ve dia chi|thanh toan|tong)\b")
+
+
+@dataclass(frozen=True)
+class CountedBasket:
+    """A customer's counted list, with model choices that are still open."""
+
+    quantities: Counter[str]
+    missing: tuple[tuple[str, int], ...]
+
+
+def counted_basket(state: dict) -> CountedBasket | None:
+    """Bind a quantity to the item in its own clause before asking for a basket price."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, previous_agent_reply
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    text = current_customer_message(state)
+    reading = reading_for_turn(state) or {}
+    if reading.get("order_topic") in {"thay_doi", "tinh_trang"}:
+        return None
+    if basket := _parse_counted_basket(state, text):
+        return basket
+    if any(reading.get(key, 0) >= YES for key in ("asks", "revokes", "callback_agreed")):
+        return None
+    if not re.search(r"\b(?:mau nao|loai nao|xin mau|chon mau|chon loai)\b",
+                     normalise(previous_agent_reply(state))):
+        return None
+    named = {sku for _, sku in product_mentions(text)}
+    earlier = [m for m in state.get("messages") or [] if isinstance(m, HumanMessage)
+               and m.additional_kwargs.get("turn_id") != state.get("turn_id") and isinstance(m.content, str)]
+    if len(named) != 1 or not earlier or not (basket := _parse_counted_basket(state, earlier[-1].content)) \
+            or len(basket.missing) != 1:
+        return None
+    sku, = named
+    (item, qty), = basket.missing
+    product = default_resolver().product(sku) or {}
+    noun = item.split(maxsplit=1)[0]
+    if not re.match(rf"{re.escape(noun)}\b", normalise(product.get("name", ""))):
+        return None
+    return CountedBasket(basket.quantities + Counter({sku: qty}), ())
+
+
+def _parse_counted_basket(state: dict, text: str) -> CountedBasket | None:
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import _QTY_WORDS, order_quantities, tool_events
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    match = _FIRST_LINE.search(normalise(text))
+    if not match or not (separators := list(_NEXT_LINE.finditer(match["item"]))):
+        return None
+    item_text = match["item"]
+    resolver = default_resolver()
+    preceding = next((order_quantities(event["args"]) for event in reversed(tool_events(state))
+                      if event["name"] == "pricing_quote_order" and event["ok"]
+                      and event["turn_id"] != state.get("turn_id")), None)
+    if preceding is None:
+        preceding = order_quantities((state.get("call_brief") or {}).get("previous_basket") or {})
+    boundaries = [0, *(part.end() for part in separators)]
+    ends = [*(part.start() for part in separators), len(item_text)]
+    counts = [match["qty"], *(part["qty"] or "mot" for part in separators)]
+    quantities: Counter[str] = Counter()
+    missing = []
+    for start, end, count in zip(boundaries, ends, counts):
+        item = _END_ITEM.split(item_text[start:end], maxsplit=1)[0].strip()
+        value = int(count) if count.isdigit() else _QTY_WORDS.get(count, 1)
+        if value <= 0:
+            return None
+        named = {sku for _, sku in product_mentions(item)}
+        if not named and (reference := _CONTEXT_ITEM.fullmatch(item)):
+            noun = reference["item"]
+            named = {
+                sku for sku in preceding
+                if (product := resolver.product(sku))
+                and (normalise(product.get("name", "")).startswith(noun + " ")
+                     or normalise(product.get("category", "").rsplit("/", 1)[-1].replace("-", " ")) == noun)
+            }
+        if len(named) != 1 or not item:
+            missing.append((item or "món còn lại", value))
+            continue
+        sku, = named
+        quantities[sku] += value
+    return CountedBasket(quantities, tuple(missing))
+
+
+def counted_basket_refusal(state: dict, args: dict, *, quote: bool = False) -> str | None:
+    """A quote or write must respect each product's requested count."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities
+
+    basket = counted_basket(state)
+    if basket is None:
+        return None
+    if basket.missing:
+        return "basket_product_unresolved"
+    resolver = default_resolver()
+
+    def by_parent(lines: Counter) -> Counter:
+        counts = Counter()
+        for sku, qty in lines.items():
+            counts[resolver.parent_of(sku) or sku] += qty
+        return counts
+
+    if by_parent(order_quantities(args)) != by_parent(basket.quantities):
+        return "quote_items_changed" if quote else "basket_items_changed"
+    return None
+
+
+def pending_counted_quote(state: dict) -> CountedBasket | None:
+    """A requested list that does not yet have a verified complete quote this turn."""
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+    basket = counted_basket(state)
+    if basket is None:
+        return None
+    if not basket.missing and any(
+        event["ok"] and event["name"] == "pricing_quote_order"
+        and event["turn_id"] == state.get("turn_id")
+        and not counted_basket_refusal(state, event["args"], quote=True)
+        for event in tool_events(state)
+    ):
+        return None
+    return basket
 
 
 def payment_in(text: str) -> str | None:
@@ -196,6 +336,8 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     from ecommerce_callcenter_agent.agent.checkout import order_quantities
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
+    if refusal := counted_basket_refusal(state, args):
+        return refusal
     messages = state.get("messages") or []
     index = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
     text = current_customer_message(state)

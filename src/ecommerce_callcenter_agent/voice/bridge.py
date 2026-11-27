@@ -422,7 +422,9 @@ class HarnessBridge:
         """A reply that did not stream (fallback model) or stopped mid-way, and failures."""
         response = turn.response
         reply = (receipt or {}).get("agent_message") or {}
-        text = reply.get("content") or (response.reply if response is not None else None)
+        # The runtime has already rendered the reply for the customer. The stored receipt
+        # can still contain vault tokens, which must not be read out by TTS.
+        text = (response.reply if response is not None else None) or reply.get("content")
         status = (receipt or {}).get("status")
         if text:
             said = " ".join(turn.content_text)

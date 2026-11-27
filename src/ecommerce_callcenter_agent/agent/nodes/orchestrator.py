@@ -287,12 +287,7 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     if not context.final_continuation and retrieval_needed(state):
         return _route(state, "retrieval")
     if context.opening_call:
-        from ecommerce_callcenter_agent.agent.persona import customer_honorific
-
-        who = customer_honorific(state) or "mình"
-        return {**_route(state, "respond"), "messages": [AIMessage(
-            content=f"Dạ, em là trợ lý ảo của shop. {who.capitalize()} cần em giúp gì ạ?",
-            additional_kwargs={"turn_id": state["turn_id"]})]}
+        return _route(state, "agent")
     # Reads the stage says this turn needs, made by the host before the model is asked.
     # A tool error is not answered here with a fixed sentence: the agent node calls the
     # model with tool_choice=none and the model explains it in the shop's voice.

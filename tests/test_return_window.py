@@ -55,6 +55,11 @@ class ReturnWindowTests(unittest.TestCase):
         self.assertIsNone(return_window(state("Chị muốn đổi size đôi giày hôm trước")))
         self.assertIsNone(return_window(state("Nhận ngày 30/10", call_date="2026-10-27")))
 
+    def test_a_new_order_id_cannot_inherit_an_earlier_orders_dates(self):
+        orders = [{"order_id": "OD1234", "date": "2026-09-19"}]
+        self.assertIsNone(return_window(state("Đơn OD1234 anh nhận ngày 15/10.",
+                                             "Đơn OD1240 đổi size được không?", orders=orders)))
+
     def test_a_received_date_before_the_cut_over_needs_no_created_date(self):
         window = return_window(state("Chị nhận hàng ngày 20/09"))
         self.assertEqual((window["policy_version"], window["window_days"], window["within_window"]),
@@ -97,6 +102,30 @@ class BindReturnWindowTests(unittest.TestCase):
     def test_without_a_known_received_date_nothing_is_bound(self):
         reply = "Dạ anh vẫn còn trong thời gian đổi size ạ."
         self.assertEqual(bind_return_window(reply, state("Anh muốn đổi size áo")), (reply, 0))
+
+    def test_the_agent_cannot_assign_an_old_policy_from_the_received_date(self):
+        request = state("Anh nhận ngày 15/10, đổi trả còn được không em?")
+        reply = "Đơn của anh tạo trước 01/10/2026 nên được áp dụng chính sách cũ, hạn đổi trả 14 ngày."
+        text, changed = bind_return_window(reply, request)
+        self.assertEqual(changed, 1)
+        self.assertIn("kiểm tra ngày tạo đơn", text)
+        self.assertNotIn("14 ngày", text)
+
+    def test_verified_creation_selects_the_policy_without_a_receipt_date(self):
+        request = state("Đơn OD1234 đổi trả theo chính sách nào?", orders=[
+            {"order_id": "OD1234", "date": "2026-10-16"}])
+        reply = "Đơn này áp dụng chính sách cũ, hạn đổi trả 14 ngày."
+        text, changed = bind_return_window(reply, request)
+        self.assertEqual(changed, 1)
+        self.assertIn("7 ngày", text)
+        self.assertNotIn("14 ngày", text)
+
+    def test_retrieval_treats_receipt_as_receipt_even_if_order_is_mentioned_first(self):
+        from ecommerce_callcenter_agent.agent.nodes.retrieval import _stated_dates
+
+        parsed = _stated_dates("Đơn anh nhận ngày 15/10.", "2026-10-27")
+        self.assertNotIn("order_created_at", parsed)
+        self.assertEqual(parsed["received_at"].isoformat(), "2026-10-15")
 
 
 if __name__ == "__main__":

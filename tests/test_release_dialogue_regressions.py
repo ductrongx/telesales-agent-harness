@@ -52,6 +52,30 @@ class ReleaseDialogueTests(unittest.TestCase):
         reply = "Em sẽ gọi lại lúc 20:00 hôm nay ạ."
         self.assertEqual(ground_actions(reply, state("Gọi anh lúc tám giờ nhé."))[1], ["callback"])
 
+    def test_explicit_reminder_is_a_callback_but_self_return_and_decline_are_not(self):
+        self.assertEqual(_callback_moment(state("Ok em, để mai 10h nhắc anh nha.")), "2026-10-24T10:00")
+        self.assertIsNone(_callback_moment(state("Mai 10h anh tự gọi lại nha.")))
+        self.assertIsNone(_callback_moment(state("mai 10h dung nhac anh nha.")))
+        self.assertIsNone(_callback_moment(state("Nhắc lại giá trước cho anh nha.")))
+
+    def test_deferral_does_not_reserve_a_price_or_a_promotion(self):
+        reply, kinds = ground_actions("Mai chị chốt thì em giữ nguyên giá và ưu đãi cho chị nhé.",
+                                     state("Để chị cân nhắc rồi báo em nha."))
+        self.assertEqual(kinds, ["offer_hold"])
+        self.assertIn("kiểm tra lại giá và ưu đãi", reply)
+
+    def test_bare_price_followup_recalls_only_the_quote_for_the_current_product(self):
+        from ecommerce_callcenter_agent.agent.request import resume_plan
+
+        brief = {"is_returning": True, "products_advised": [
+            {"sku": "SKU-AP-X", "price_quoted_vnd": 4_390_000, "quoted_on": "2026-10-12"}]}
+        followup = state("Vẫn giá đó không em?")
+        followup["call_brief"] = brief
+        self.assertEqual(resume_plan(followup)["price_quoted_before_vnd"], 4_390_000)
+        new_product = state("AirPure Y vẫn giá đó không em?")
+        new_product["call_brief"] = brief
+        self.assertIsNone(resume_plan(new_product))
+
     def test_purchase_for_two_rooms_still_needs_confirmation_when_customer_asks_quote_first(self):
         command = "Chị mua cho hai phòng, tính trước hai cái quạt Senko TS16 nha."
         self.assertLess(read("", command)["acts_now"], YES)
@@ -179,6 +203,41 @@ class ReleaseDialogueTests(unittest.TestCase):
         quote = next(r for r in read_calls if r["name"] == "pricing_quote_order")
         self.assertEqual(quote["args"]["lines"], [{"sku":"SKU-FAN-SEN","qty":1},
                                                  {"sku":"SKU-FAN-DC1","qty":1}])
+
+    def test_each_count_comes_from_its_own_item_even_when_two_models_are_named(self):
+        from ecommerce_callcenter_agent.agent.basket import counted_basket_refusal
+
+        request = state("Tính giúp chị 2 quạt Panasonic F-409 và 3 cái Lock&Lock 4L, hết bao nhiêu?")
+        quote = next(call for call in prefetch_plan(request) if call["name"] == "pricing_quote_order")
+        self.assertEqual(quote["args"]["lines"], [{"sku": "SKU-FAN-DC1", "qty": 2},
+                                                 {"sku": "SKU-AF-4L", "qty": 3}])
+        reversed_counts = {"lines": [{"sku": "SKU-FAN-DC1", "qty": 3}, {"sku": "SKU-AF-4L", "qty": 2}]}
+        self.assertEqual(counted_basket_refusal(request, reversed_counts, quote=True), "quote_items_changed")
+        self.assertIsNone(counted_basket_refusal(request, quote["args"], quote=True))
+
+    def test_an_unresolved_item_keeps_the_other_quantity_and_blocks_a_guessed_total(self):
+        from ecommerce_callcenter_agent.agent.basket import counted_basket, counted_basket_refusal
+
+        previous = result("pricing_quote_order", {"lines": [{"sku": "SKU-FAN-SEN", "qty": 4},
+                                                            {"sku": "SKU-AF-XM", "qty": 1}]}, {})
+        words = "Alo chị lấy 3 cái quạt thôi với cái nồi chiên 4L. Thế là bao nhiêu tất cả?"
+        request = state(words, *previous)
+        self.assertEqual(counted_basket(request).quantities, {"SKU-FAN-SEN": 3})
+        self.assertEqual(counted_basket(request).missing, (("noi chien 4l", 1),))
+        self.assertNotIn("pricing_quote_order", {call["name"] for call in prefetch_plan(request)})
+        wrong = {"lines": [{"sku": "SKU-AF-XM", "qty": 3}]}
+        self.assertEqual(counted_basket_refusal(request, wrong, quote=True), "basket_product_unresolved")
+        line = "Tổng là 4.770.000đ, giao miễn phí ạ. Chị chốt luôn đơn này nhé?"
+        self.assertNotIn("4.770.000đ", bound_reply(line, request))
+        self.assertEqual(check_sentence("Chị chốt luôn đơn này nhé?", request), "unquoted_basket_offer")
+
+        earlier = HumanMessage(content=words, additional_kwargs={"turn_id": "prior"})
+        ask = AIMessage(content="Chị muốn chọn mẫu nồi chiên nào ạ?", additional_kwargs={"turn_id": "prior"})
+        # The question asks for the missing model. The next turn only supplies that model.
+        clarified = state("Nồi Lock&Lock 4L nha em.", *previous, earlier, ask)
+        quote = next(call for call in prefetch_plan(clarified) if call["name"] == "pricing_quote_order")
+        self.assertEqual(quote["args"]["lines"], [{"sku": "SKU-FAN-SEN", "qty": 3},
+                                                 {"sku": "SKU-AF-4L", "qty": 1}])
 
 
 class OrderAcknowledgementFlowTests(unittest.IsolatedAsyncioTestCase):

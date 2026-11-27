@@ -24,7 +24,7 @@ from uuid import uuid4
 from ecommerce_callcenter_agent.agent.advisor import BUDGET_TOLERANCE
 from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
-from ecommerce_callcenter_agent.agent.working import SESSION_SCOPE, normalise, quote_status
+from ecommerce_callcenter_agent.agent.working import SESSION_SCOPE, normalise, quote_status, room_area_matches_topic
 
 MAX_ORDER_SKUS = 3
 #: Stages at which the customer is choosing a product.
@@ -49,6 +49,8 @@ def _known(state: dict, name: str):
     value = _this_turn(state, name)
     if value is not None:
         return value
+    if name == "room_area_m2" and not room_area_matches_topic(state):
+        return None
     for slots in (state.get("working_slots") or {}, state.get("confirmed_slots") or {}):
         slot = slots.get(f"{SESSION_SCOPE}/{name}") or {}
         if slot.get("value") is not None:
@@ -344,6 +346,35 @@ def _product_reads(state: dict, sku: str, call_date: str) -> list[dict]:
     return [_call("catalog_search", {"sku": sku}), *_read_pair(sku, call_date, state)]
 
 
+def _reconsider_focus(state: dict, sku: str) -> list[dict] | None:
+    """Refresh a provisional recommendation when it conflicts with the customer's needs."""
+    from ecommerce_callcenter_agent.agent.advisor import advice_check, suggestion
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    text = current_customer_message(state)
+    reading = reading_for_turn(state) or {}
+    if (state.get("stage") not in _CHOOSING or state.get("cart")
+            or (state.get("product_focus") or {}).get("customer_chose")
+            or reading.get("acts_now", 0) >= YES
+            or product_mentions(text) or _this_turn(state, "sku")
+            or re.search(r"\b(?:may|mau|mon|san pham|cai) (?:nay|do|kia|hom truoc|vua bao)\b",
+                         normalise(text))
+            or not advice_check(state, sku)):
+        return None
+    resolver = default_resolver()
+    category = (resolver.product(resolver.parent_of(sku)) or {}).get("category")
+    if not category:
+        return None
+    best = ((suggestion(state, category=category) or {}).get("best") or {}).get("sku")
+    if best and resolver.parent_of(best) not in retracted_skus(state, resolver):
+        return _read_pair(best, state["call_date"], state)
+    search = _alternatives_search(state, sku)
+    return [search] if search else []
+
+
 def _quote_edited_basket(state: dict) -> list[dict] | None:
     """Requote a one-unit substitution when the customer also names what stays."""
     from ecommerce_callcenter_agent.agent.checkout import order_quantities, tool_events
@@ -388,9 +419,19 @@ def prefetch_plan(state: dict) -> list[dict]:
         if order_id:
             plan += _exchange_stock(state, order_id, call_date)
         return [call for call in plan if not _already_read(state, call)]
-    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+    from ecommerce_callcenter_agent.agent.basket import counted_basket, resumed_basket
     from ecommerce_callcenter_agent.agent.checkout import order_quantities, quote_address, tool_events
 
+    if counted := counted_basket(state):
+        if not counted.missing and len(counted.quantities) <= MAX_ORDER_SKUS:
+            lines = [{"sku": _priced_sku(state, sku), "qty": qty}
+                     for sku, qty in counted.quantities.items()]
+            args = {"lines": lines, "on": call_date}
+            if address := quote_address(state):
+                args["address"] = address
+            plan.append(_call("pricing_quote_order", args))
+            plan.extend(_call("inventory_check", {"sku": line["sku"], "on": call_date}) for line in lines)
+        return [call for call in plan if call["name"] == "pricing_quote_order" or not _already_read(state, call)]
     basket = resumed_basket(state)
     if basket is not None:
         quantities = order_quantities(basket)
@@ -434,6 +475,9 @@ def prefetch_plan(state: dict) -> list[dict]:
     else:
         sku = _focus_sku(state)
         if sku:
+            alternatives = _reconsider_focus(state, sku)
+            if alternatives is not None:
+                return [call for call in [*plan, *alternatives] if not _already_read(state, call)]
             plan += _product_reads(state, sku, call_date)
             from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty
             from ecommerce_callcenter_agent.perception.intent import reading_for_turn

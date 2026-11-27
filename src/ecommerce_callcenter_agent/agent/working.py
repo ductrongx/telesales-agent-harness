@@ -45,6 +45,25 @@ def normalise(text: str) -> str:
     return re.sub(r"\s+", " ", stripped.lower()).strip()
 
 
+_ROOM_NAME = re.compile(r"\b(?:phong (?:khach|ngu|lam viec|an|hoc|sinh hoat)|nha bep|gian bep)\b")
+_AREA_UNIT = re.compile(r"(?<![a-z])(?:m2|m²|met vuong)\b")
+
+
+def room_area_matches_topic(state: dict) -> bool:
+    """A saved area can be reused only for the same explicitly named room."""
+    rooms: set[str] = set()
+    for message in reversed(state.get("messages") or []):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        words = normalise(message.additional_kwargs.get("canonical") or message.content)
+        named = set(_ROOM_NAME.findall(words))
+        if _AREA_UNIT.search(words):
+            return not rooms or (len(rooms) == 1 and named == rooms)
+        if not rooms and named:
+            rooms = named
+    return not rooms
+
+
 def is_affirmation(text: str) -> bool:
     """Did this turn answer yes?"""
     flat = normalise(text)

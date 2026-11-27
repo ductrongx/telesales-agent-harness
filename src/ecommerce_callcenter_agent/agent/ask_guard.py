@@ -11,7 +11,10 @@ grader counts are one definition, not two that can drift apart.
 """
 from __future__ import annotations
 
+import re
+
 from ecommerce_callcenter_agent.evaluation.speech_rules import extract_questions
+from ecommerce_callcenter_agent.agent.working import normalise, room_area_matches_topic
 
 #: Perception/profile names that are the same slot as a question slot.
 _ALIASES = {"product": "product_advised", "sku": "product_advised", "variant_sku": "product_advised",
@@ -23,15 +26,19 @@ def known_slots(state: dict) -> dict[str, object]:
     """Slot -> known value (or True when only its presence is known)."""
     known: dict[str, object] = {}
     brief = state.get("call_brief") or {}
+    stale = {_ALIASES.get(slot, slot) for slot in brief.get("stale_warnings") or []}
     for slot in brief.get("must_not_ask") or []:
-        known[_ALIASES.get(slot, slot)] = True
+        canonical = _ALIASES.get(slot, slot)
+        if canonical not in stale:
+            known[canonical] = True
     for slot, value in (brief.get("profile_facts") or {}).items():
-        if slot not in (brief.get("stale_warnings") or []):
-            known.setdefault(_ALIASES.get(slot, slot), value)
+        canonical = _ALIASES.get(slot, slot)
+        if canonical not in stale:
+            known[canonical] = value
+    order_ids = set()
     for order in brief.get("orders") or []:
         if isinstance(order, dict) and order.get("order_id"):
-            known.setdefault("order_id", order["order_id"])
-            break
+            order_ids.add(order["order_id"])
     # Working memory as the model sees it: product-scoped values (size, colour) only for the
     # product under discussion, so a size stated for one pair is never "known" for another.
     from ecommerce_callcenter_agent.agent.working import working_projection
@@ -48,17 +55,22 @@ def known_slots(state: dict) -> dict[str, object]:
         data = event.get("data") or {}
         if isinstance(data, dict):
             if data.get("order_id"):
-                known.setdefault("order_id", data["order_id"])
+                order_ids.add(data["order_id"])
             elif isinstance(data.get("orders"), list):
                 for row in data["orders"]:
                     if isinstance(row, dict) and row.get("order_id"):
-                        known.setdefault("order_id", row["order_id"])
-                        break
+                        order_ids.add(row["order_id"])
+    if len(order_ids) == 1:
+        known.setdefault("order_id", next(iter(order_ids)))
+    elif len(order_ids) > 1 and known.get("order_id") is True:
+        known.pop("order_id")
     focus = (checkout_view(state).get("focus") or {})
     if focus.get("name"):
         known["product_advised"] = focus["name"]
     if (state.get("identity") or {}).get("status") == "resolved":
         known["phone"] = True
+    if not room_area_matches_topic(state):
+        known.pop("room_area_m2", None)
     return known
 
 
@@ -82,6 +94,14 @@ def redundant_questions(reply: str, state: dict) -> list[dict]:
     found: list[dict] = []
     for question in extract_questions(reply or ""):
         slot = question["slot"]
+        words = normalise(question["text"])
+        if (slot == "delivery_area" and question["type"] == "open"
+                and re.search(r"\b(?:dia chi|so nha|ten duong)\b", words)):
+            from ecommerce_callcenter_agent.agent.checkout import checkout_view, stated_delivery_address
+
+            address = stated_delivery_address(state) or checkout_view(state).get("address")
+            if not address:
+                continue
         if question["type"] == "open" and slot in known:
             found.append({**question, "known": known[slot]})
         elif question["type"] == "confirm" and slot in known and slot in already_confirmed:
@@ -104,6 +124,6 @@ def drop_redundant_questions(reply: str, state: dict) -> str:
     redundant = redundant_questions(reply, state)
     if not redundant:
         return reply
-    texts = [q["text"] for q in redundant]
-    kept = [s for s in sentences(reply) if not any(text in s or s in text for text in texts)]
-    return " ".join(kept)
+    texts = {q["text"].strip(" .?!") for q in redundant}
+    kept = [sentence for sentence in sentences(reply) if sentence.strip(" .?!") not in texts]
+    return " ".join(kept) if kept else reply
