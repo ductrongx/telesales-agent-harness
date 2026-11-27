@@ -27,6 +27,9 @@ class SessionTrust:
     request_phone: str | None = field(default=None, repr=False)
     open_callbacks: Callable[[str], list[dict]] | None = field(default=None, repr=False)
     callback_clock: Callable[[], datetime] | None = field(default=None, repr=False)
+    # Cross-turn append-only request snapshot for this session, enabling prompt-cache hits
+    # across turns of the same call (cleared on speaker/identity boundary or failure).
+    session_request: dict | None = field(default=None, repr=False)
 
 
 @dataclass

@@ -23,6 +23,11 @@ logger = logging.getLogger(__name__)
 _RECOMMENDATION = re.compile(
     r"\b(?:khuyen|de xuat|goi y|nen chon|nen lay|nen dung|nen uu tien|phu hop (?:hon|nhat))\b")
 _CUSTOMER_CHOICE = re.compile(r"\b(?:chon|chot|lay|dat|mua)\b")
+_CHOICE_NEGATION = re.compile(
+    r"\b(?:khong|chua|dung|thoi|khoi|de xem|can nhac|hoi them|chua chac)\b[^.?!,]{0,20}\b(?:chon|chot|lay|dat|mua)\b"
+    r"|\b(?:chua|khong) (?:mua|dat|chot|lay|chon)\b")
+_SINGLE_AMBIGUOUS = re.compile(
+    r"\b(?:khong phu hop|chua phu hop|khong dap ung|thieu dieu kien|vuot ngan sach|ngung ban|het hang|bo mau|khong lay)\b")
 
 ADVICE_PROMPT = """Bạn đọc một lượt hội thoại bán hàng: câu của khách và câu trả lời của nhân viên.
 Chỉ dùng các sản phẩm trong "candidates" (đã được nhắc trong hai câu). Trả về JSON:
@@ -72,12 +77,17 @@ async def read_advice(client, model: str, *, customer_text: str, reply: str,
     from ecommerce_callcenter_agent.perception.accents import fold
 
     discussed = next(iter(named)) if len(named) == 1 and candidates(customer_text, "") == named else None
-    if discussed and not (_RECOMMENDATION.search(fold(reply).lower())
-                          or _CUSTOMER_CHOICE.search(fold(customer_text).lower())):
-        # An ordinary question on one model only establishes a topic. Explicit advice
-        # and selection still need to be read when both sides name the same model.
-        return {"recommended": None, "discussed": discussed, "alternatives": [],
-                "customer_chose": None, "turn_id": turn_id}
+    cust_folded = fold(customer_text).lower()
+    reply_folded = fold(reply).lower()
+    if len(named) == 1 and not (_SINGLE_AMBIGUOUS.search(cust_folded) or _SINGLE_AMBIGUOUS.search(reply_folded)):
+        only_sku = next(iter(named))
+        cust_chose = (only_sku if _CUSTOMER_CHOICE.search(cust_folded)
+                      and not _CHOICE_NEGATION.search(cust_folded) and "?" not in customer_text
+                      else None)
+        agent_rec = (only_sku if (_RECOMMENDATION.search(reply_folded) or discussed is None) else None)
+        if discussed or cust_chose or agent_rec:
+            return {"recommended": agent_rec, "discussed": discussed, "alternatives": [],
+                    "customer_chose": cust_chose, "turn_id": turn_id}
     payload = {"customer": customer_text, "agent_reply": reply,
                "candidates": [{"sku": sku, "name": name} for sku, name in named.items()]}
     try:

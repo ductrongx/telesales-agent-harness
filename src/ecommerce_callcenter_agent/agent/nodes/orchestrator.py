@@ -601,6 +601,42 @@ def _callback_clock(state, context):
 
 
 
+def _noop_continuation_reply(state: AgentState, context: LLMContext) -> str | None:
+    """Short-circuit end-of-call host continuations that have no permitted pending write.
+
+    A host continuation has no new customer words; ``tool.py`` already blocks
+    ``schedule_callback`` and blocks ``order_create``/``order_update`` without prior
+    consent or when an agent question went unanswered. Skipping the LLM call when no
+    executable write is pending avoids a full uncached turn just to say goodbye.
+    """
+    if not context.final_continuation or context.crm_client is None:
+        return None
+    orchestration = state.get("orchestration") or {}
+    if orchestration.get("tool_rounds", 0) > 0:
+        return None
+    from ecommerce_callcenter_agent.agent.checkout import (
+        asked_after_customer, checkout_view, consent_refusal, tool_events,
+    )
+    from ecommerce_callcenter_agent.agent.persona import persona_projection
+
+    events = tool_events(state)
+    if any(ev.get("turn_id") == state.get("turn_id") for ev in events):
+        return None
+    honorific = persona_projection(state).get("address_customer_as") or "anh/chị"
+    closing = f"Dạ vâng, em cảm ơn {honorific} đã liên hệ, cần hỗ trợ thêm {honorific} cứ gọi lại shop nhé ạ."
+    if handoff_sent(state):
+        return closing
+    if any(ev.get("name") in {"order_create", "order_update"} and ev.get("ok") for ev in events):
+        return closing
+    # Let the model run whenever an unexecuted order/update has consent, or when an
+    # active quoted checkout ended with an unanswered confirmation question.
+    if consent_refusal(state) is None or consent_refusal(state, changing=True) is None:
+        return None
+    if asked_after_customer(state) and checkout_view(state).get("quote") is not None:
+        return None
+    return closing
+
+
 async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     """Pick the next node for this turn. Pure routing: no prompt, no model call.
 
@@ -628,6 +664,9 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                 "turn_id": state["turn_id"], "erasure_confirmation": reply == ERASURE_CONFIRMATION,
                 "privacy_response": True,
             })]}
+    if reply := _noop_continuation_reply(state, context):
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=reply, additional_kwargs={"turn_id": state["turn_id"]})]}
     if cancel := _callback_cancel(state, context):
         return cancel
     if callback := _callback_status(state, context):

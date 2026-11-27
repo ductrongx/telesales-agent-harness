@@ -88,7 +88,7 @@ def alternative_promotion_answer(state: dict) -> str | None:
     return no_alternative
 
 
-def bind_promotion_answer(reply: str, state: dict) -> str:
+def bind_promotion_answer(reply: str, state: dict, *, prior_reply: str = "") -> str:
     """Ground the current status, keeping past eligibility separate from today's quote."""
     from ecommerce_callcenter_agent.agent.checkout import tool_events
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, sentences
@@ -98,11 +98,14 @@ def bind_promotion_answer(reply: str, state: dict) -> str:
     purchase = existing_order_promotion(asked)
     if purchase and not any(e["ok"] and e["name"] in {"order_status", "order_create"} for e in events) \
             and not (state.get("call_brief") or {}).get("orders"):
-        return ("Dạ, hiện em chưa có thông tin xác nhận đơn mình nhắc tới. "
-                "Mình cho em xin mã đơn để em kiểm tra ưu đãi theo ngày tạo đơn nhé.")
+        msg = ("Dạ, hiện em chưa có thông tin xác nhận đơn mình nhắc tới. "
+               "Mình cho em xin mã đơn để em kiểm tra ưu đãi theo ngày tạo đơn nhé.")
+        return "" if prior_reply and normalise(msg) in normalise(prior_reply) else msg
     if any(e["ok"] and e["name"] == "order_create" and e["turn_id"] == state.get("turn_id") for e in events):
         return reply
     if answer := alternative_promotion_answer(state):
+        if prior_reply and normalise(answer) in normalise(prior_reply):
+            return ""
         gift = verified_gift_status(state)
         extra = ""
         if re.search(r"\b(?:gia bao nhieu|bao gia|gia hien tai|gia hom nay)\b", normalise(asked)):

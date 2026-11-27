@@ -304,6 +304,20 @@ def commerce_ref_candidates(state: dict, source: TurnSource) -> list[MemoryCandi
     for index, trace in enumerate(state.get("tool_calls") or []):
         rows.append((trace.get("name"), trace.get("args") or {}, trace.get("result"),
                      f"{state['turn_id']}#{index}"))
+    # Orders loaded during identity lookup live on the resolved match record rather than in
+    # tool_calls; record them as commerce refs so later calls recall the order_id.
+    identity = state.get("identity") or {}
+    if identity.get("status") == "resolved":
+        ref_id = identity.get("customer_ref")
+        for match in identity.get("matches") or []:
+            if not isinstance(match, dict):
+                continue
+            if ref_id and match.get("customer_ref") and match.get("customer_ref") != ref_id:
+                continue
+            cdata = match.get("customer_data") or {}
+            if isinstance(cdata.get("orders"), list) and cdata["orders"]:
+                rows.append(("crm_get_customer", {}, {"orders": cdata["orders"]},
+                             f"{state['turn_id']}#identity"))
     for name, args, data, call_ref in rows:
         if not isinstance(data, dict) or data.get("error"):
             continue

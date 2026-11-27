@@ -542,6 +542,13 @@ def bind_prices(text: str, state: dict, *, prior_reply: str = "") -> tuple[str, 
                 else:
                     flat_pos = len(normalise(before))
                     before_marks = [p for at, p in marks if at < flat_pos]
+                    after_pos = len(normalise(sentence[:match.end()]))
+                    same_clause_after = [
+                        p for at, p in marks
+                        if at >= after_pos
+                        and "," not in flat[after_pos:at] and ";" not in flat[after_pos:at]
+                        and not re.search(r"\b(?:khong kem|tang kem|kem theo)\b", flat[after_pos:at])
+                    ]
                     if before_marks:
                         owner = before_marks[-1]
                     elif (prior_owner or customer_owner) in finals and current_price \
@@ -549,10 +556,19 @@ def bind_prices(text: str, state: dict, *, prior_reply: str = "") -> tuple[str, 
                         # A bare current-price clause resumes the preceding subject.
                         # A different product named after the amount is a new subject.
                         owner = prior_owner or customer_owner
-                    elif len({p for _, p in marks}) == 1:
-                        owner = marks[0][1]
+                    elif len(set(same_clause_after)) == 1:
+                        owner = same_clause_after[0]
+                    elif len(finals) == 1 and current_price and _PRICE_CUE_BEFORE.search(local) \
+                            and not _ACCESSORY_BEFORE.search(normalise(before)):
+                        owner = next(iter(finals))
                     else:
-                        continue
+                        non_acc = [p for p in finals if not _is_accessory_sku(p)]
+                        if (len(non_acc) == 1 and not _ACCESSORY_BEFORE.search(normalise(before))
+                                and _PRICE_CUE_BEFORE.search(local)
+                                and re.search(r"\b(?:may|doi|chiec|ao|noi|quat|ghe)\b", normalise(local))):
+                            owner = non_acc[0]
+                        else:
+                            continue
                 if _ACCESSORY_BEFORE.search(normalise(before)) and not _is_accessory_sku(owner):
                     continue
                 target = finals.get(owner)
@@ -1024,7 +1040,7 @@ def bound_reply(text: str, state: dict, *, prior_reply: str = "") -> str:
                 out.append(sentence)
         if replaced_gift:
             bound = " ".join(out)
-    bound = bind_promotion_answer(bound, state)
+    bound = bind_promotion_answer(bound, state, prior_reply=prior_reply)
     bound, unsupported = ground_actions(bound, state)
     for kind in unsupported:
         timeline.record("action_claim_replaced", began=began, claim=kind)

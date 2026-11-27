@@ -92,12 +92,16 @@ async def _complete_reply(context: LLMContext, messages: list[dict], kwargs: dic
     """One more pass that answers only what was left out, after what the customer already heard."""
     from ecommerce_callcenter_agent.agent.streaming import HEARD_NOTE
 
-    plain = {key: value for key, value in kwargs.items() if key not in {"tools", "tool_choice"}}
+    # Keep ``tools`` and ``tool_choice`` identical to the first pass: on DeepSeek, switching
+    # ``tool_choice`` to ``"none"`` omits the ~3k-token tool schema block from the serialized
+    # prompt and invalidates the entire KV prefix cache from token 0.
+    plain = dict(kwargs)
     try:
         response = await context.client.acompletion(
             model=context.model,
             messages=[*messages, {"role": "assistant", "content": heard},
-                      {"role": "system", "content": completion_feedback(missing) + " "
+                      {"role": "system", "content": completion_feedback(missing)
+                       + " Không gọi công cụ nào, chỉ viết 1–2 câu bổ sung ngắn gọn cho phần còn thiếu. "
                        + HEARD_NOTE.format(heard=heard)}],
             **plain)
     except Exception:  # noqa: BLE001 - the reply already sent stands on its own
@@ -105,7 +109,10 @@ async def _complete_reply(context: LLMContext, messages: list[dict], kwargs: dic
         return None
     if not isinstance(response, ModelResponse):
         return None
-    content = response.choices[0].message.content
+    msg = response.choices[0].message
+    if getattr(msg, "tool_calls", None):
+        return None
+    content = msg.content
     return content if isinstance(content, str) and content.strip() else None
 
 
@@ -275,11 +282,12 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         line = voice_social_reply(state)
         if line:
             return final_update(state, context, line, "final")
-    # A later round of the turn extends the request the previous one sent, so the provider
-    # reads only the new tool results; the first round builds it.
-    messages = None if opening else continue_request(state, context)
+    # A later round or subsequent turn of the same session extends the request the previous
+    # call sent (append-only prefix + delta data update), so the provider's KV cache stays
+    # warm across turns instead of re-reading the history and data block uncached every turn.
+    skill_context = None if opening else skill_runtime.turn_context(state, model=context.model)
+    messages = None if opening else continue_request(state, context, skill_context=skill_context)
     if messages is None:
-        skill_context = None if opening else skill_runtime.turn_context(state, model=context.model)
         messages = build_request(state, context, skill_context, opening_facts=opening_facts)
         if not opening and context.improvement_service is not None:
             exemplar_block, exemplar_ids = context.improvement_service.retrieve_for_turn(
@@ -324,7 +332,11 @@ async def agent_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     if earlier:
         messages.append({"role": "system", "content": HEARD_NOTE.format(heard=earlier)})
     if not opening:
-        remember_request(state, context, messages)
+        remember_request(
+            state, context, messages, skill_context=skill_context,
+            cross_turn_ok=(not exhausted and not earlier and not context.final_continuation
+                           and context.improvement_service is None),
+        )
     delivered = None
     try:
         if not opening and stream_allowed(state, context):

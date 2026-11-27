@@ -36,6 +36,25 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 
 logger = logging.getLogger("uvicorn.error")
 
+#: Pure social/greeting/farewell utterances that carry no slots, blockers or objections.
+_TRIVIAL_SOCIAL_PERCEPTION = re.compile(
+    r"^(?:da|vang|ok|oke|okay|u|um|roi|thoi|chao|alo|cam on|tks|thanks|tam biet|bye)"
+    r"(?:\s+(?:anh|chi|em|shop|ban|co|chu|bac|minh|nha|nhe|a|nhieu|lam|nua|thoi|cam on|"
+    r"chao|tam biet|hen|nhen|luon|di|nhi|ha|nhe))*$"
+)
+
+
+def _needs_llm_perception(text: str | None) -> bool:
+    """Skip background LLM extraction only for bare social greetings/farewells."""
+    if not text or "?" in text or any(ch.isdigit() for ch in text) or "[[" in text:
+        return True
+    from ecommerce_callcenter_agent.perception.accents import fold
+
+    folded = " ".join(re.findall(r"[a-z]+", fold(text).lower()))
+    if not folded or len(folded.split()) > 8:
+        return True
+    return _TRIVIAL_SOCIAL_PERCEPTION.fullmatch(folded) is None
+
 
 def _recovered_turn_reply(streamed_sentences: list[str], executed_calls: list[dict]) -> str | None:
     """Truthful customer reply when a turn fails late after streaming or a committed write."""
@@ -358,6 +377,7 @@ class AgentRuntime:
             masked_identifiers != previous_identity["identifiers"])
         if boundary:
             trust.lookup_key = None
+            trust.session_request = None
             if snapshot.values:
                 update = invalidate_private_context(state, request.turn_id)
                 update["stage"] = "S1"
@@ -455,7 +475,8 @@ class AgentRuntime:
                              output_mode=getattr(request, "output_mode", "text"),
                              opening_call=opening,
                              approved_quote_snapshot=(
-                                 state.get("quote_snapshot") if continuation else None))
+                                 state.get("quote_snapshot") if continuation else None),
+                             turn_request=(None if opening else trust.session_request))
         # Bound before the try: the failure path below reaches the same update, and a
         # failed turn has nothing to remember.
         remember_later: tuple[dict, asyncio.Task | None] | None = None
@@ -469,14 +490,15 @@ class AgentRuntime:
                 if execution_allowed(turn, context) and not no_input:
                     remaining_time(context)
                     history = add_messages(state["messages"], turn["messages"])
-                    extraction = asyncio.create_task(run_pipeline(
-                        history, request.turn_id, request.call_date,
-                        channel=request.channel, spoken=request.spoken(), vault=trust.vault,
-                        client=context.client, model=self._extract_model(context),
-                        mode="llm"))
-                    # Read so a failure is never reported as "exception never retrieved".
-                    extraction.add_done_callback(
-                        lambda task: None if task.cancelled() else task.exception())
+                    if _needs_llm_perception(masked):
+                        extraction = asyncio.create_task(run_pipeline(
+                            history, request.turn_id, request.call_date,
+                            channel=request.channel, spoken=request.spoken(), vault=trust.vault,
+                            client=context.client, model=self._extract_model(context),
+                            mode="llm"))
+                        # Read so a failure is never reported as "exception never retrieved".
+                        extraction.add_done_callback(
+                            lambda task: None if task.cancelled() else task.exception())
                     perception = await run_pipeline(
                         history, request.turn_id, request.call_date,
                         channel=request.channel, spoken=request.spoken(), vault=trust.vault,
@@ -681,6 +703,10 @@ class AgentRuntime:
                     ),
                 )
         self.context.used_exemplar_ids[:] = context.used_exemplar_ids
+        if response.status == "completed" and not opening and not result["messages"][-1].additional_kwargs.get("privacy_response"):
+            trust.session_request = context.turn_request
+        else:
+            trust.session_request = None
         internal_response = response.model_dump(mode="json")
         if response.status == "completed":
             # Replay state is model-adjacent. Never checkpoint the restored customer view.
