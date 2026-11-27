@@ -1,27 +1,82 @@
-# Zipformer ASR benchmark
+# Báo cáo benchmark ASR Zipformer
 
-## What is scored
+## Kết quả theo chỉ số M1 và M2
 
-- WER and CER compare the hypothesis and reference after the same NFC,
-  lowercase, punctuation, whitespace, and Vietnamese spoken-number
-  normalization. Raw and lexically corrected ASR use the same scoring rules.
-- The extractor receives lexically corrected ASR and locally prepared text,
-  including inverse text normalization (ITN) for business values. DeepSeek
-  reviews the locally extracted candidates and adds or rejects entities
-  using transcript evidence. Entity Accuracy measures this combined output.
-- BTC Entity Accuracy is exact match after ITN. A reference field contributes
-  one point if any predicted value matches any accepted reference value.
-  This metric does not penalize additional predicted fields. Turn-level
-  entity accuracy additionally requires the field to appear on the aligned
-  reference turn.
+WER, CER, entity tổng, entity tiền, entity số điện thoại và thời gian xử lý ASR áp dụng cho M1 và M2. WER sạch và nhiễu được trình bày theo từng nhóm dữ liệu. Độ chính xác phân vai theo lượt áp dụng cho M2.
 
-The upload API and benchmark runner use Zipformer through the voice configuration.
-Install the project with `uv sync` and place the Zipformer ONNX files from
-`hynt/Zipformer-30M-RNNT-6000h` in `models/asr/zipformer-30m-rnnt-6000h`.
-Download the four filenames listed in `MODEL_FILES` in the voice STT module.
+| Chỉ số | Team sạch (220) | Team nhiễu (55) | Team hybrid (100) | BTC tổng hợp (4) |
+| --- | ---: | ---: | ---: | ---: |
+| WER | 10,5% | 11,6% | 10,7% | 8,8% |
+| CER | 5,3% | 6,4% | 5,4% | 5,4% |
+| Độ chính xác entity tổng | — | — | **77,0% (228/296)** | 48,3% (14/29) |
+| Độ chính xác entity tiền | — | — | **83,1% (49/59)** | 75,0% (6/8) |
+| Độ chính xác entity số điện thoại | — | — | **100% (1/1)** | 100% (1/1) |
+| Thời gian ASR trên mỗi phút audio | 1,55 giây | 1,16 giây | 1,58 giây | 1,48 giây |
+| WER sạch (`wer_clean`) | 10,9% | — | 11,1% | 8,8% |
+| WER nhiễu (`wer_noisy`) | — | 12,1% | — | 9,0% |
+| Độ chính xác phân vai theo lượt | — | — | **92,1% (394/428)** | 61,8% (21/34) |
 
-Download the [private Kaggle benchmark dataset](https://www.kaggle.com/datasets/phuongthao205/sudo-asr-final-zipformer-input) with an account that has access, or use an existing local copy. From the dataset, copy only `dataset/generated/asr_final/`, `selection.json`, and `manifest.json` into the repository root. Use the code from this branch.
-Use a new output directory per batch. In PowerShell:
+Hai lượt Team sạch và Team nhiễu chỉ chạy nhận dạng. Dấu — chỉ ô chưa đo hoặc không có nhóm dữ liệu tương ứng. Bộ nhiễu gồm 55 bản ghép cặp với bản sạch. D01–D04 là WAV tổng hợp theo kịch bản công khai. Điểm chính thức cần audio chấm riêng của BTC.
+
+## Cách tính và phạm vi đo
+
+- **WER/CER.** Chuẩn hoá NFC, chữ thường, dấu câu, khoảng trắng và cách biểu diễn số giống nhau cho transcript và bản tham chiếu. WER/CER tổng gộp số lỗi trên tổng số từ/ký tự. `wer_clean` và `wer_noisy` là trung bình WER từng bản ghi.
+- **Entity.** Extractor nhận transcript đã hiệu chỉnh từ vựng và chuẩn hoá giá trị nghiệp vụ. Điểm cấp hội thoại tính khớp chính xác sau ITN, mỗi trường có nhãn tính một lần. Nếu trường có nhiều giá trị tham chiếu, khớp một giá trị là đủ. Điểm này không trừ trường dự đoán thêm. Entity tiền gộp các trường `*_vnd`, entity số điện thoại dùng trường `phone`. Mỗi tập có chấm entity chỉ có một trường số điện thoại có nhãn.
+- **Thời gian ASR.** Lấy 60 nhân tổng số giây nhận dạng chia tổng số giây audio. Trên 220 bản sạch, ASR xử lý 11.715,42 giây audio trong 301,86 giây, RTF 0,0258, p95 là 3,90 giây mỗi bản. Số đo chỉ tính nhận dạng và cho thấy tốc độ nhanh hơn thời gian thực trong lượt offline. Các mốc TTFT, TTFA và độ trễ toàn phản hồi của BTC cần đo tại ranh giới ứng dụng.
+- **Phân vai.** Ánh xạ cụm người nói sang vai A/C theo thời gian chồng lấn trong từng bản, rồi kiểm tra vai tại điểm giữa mỗi lượt có nhãn. Có 72 cuộc gọi Team với 428 lượt tham chiếu, trong đó gán được 421 lượt và đúng vai 394 lượt. Bộ D01–D04 gán được 33/34 lượt và đúng vai 21 lượt.
+
+Trước hiệu chỉnh từ vựng, WER/CER trên Team sạch là 11,1%/5,5%, trên Team nhiễu là 12,2%/6,6% và trên D01–D04 là 9,7%/5,6%. Trong 55 cặp sạch và nhiễu, WER trung bình tăng 0,75 điểm phần trăm khi thêm nhiễu.
+
+## Phân tích entity trên 100 cuộc gọi
+
+Gemini 3.5 Flash-Lite xử lý đủ 100 bản ghi dựa trên checkpoint ASR và diarization. Lượt đầu có 20 bản gặp giới hạn tốc độ. Sau khi gửi lại riêng 20 bản với khoảng nghỉ, kết quả cuối có đủ 100 bản và không còn bản nào dùng fallback do lỗi nhà cung cấp. Điểm cấp hội thoại tăng từ 34,1% (101/296) ở lượt cũ lên 77,0% (228/296). Lượt chỉ dùng quy tắc cục bộ đạt 53,4% (158/296).
+
+| Trường | Khớp / có nhãn |
+| --- | ---: |
+| Giá bán (`price_vnd`) | 38/42 |
+| Ngân sách (`budget_vnd`) | 6/8 |
+| Phí đổi trả (`exchange_fee_vnd`) | 3/4 |
+| Ngưỡng miễn phí vận chuyển (`min_free_ship_vnd`) | 2/4 |
+| Phụ phí hàng cồng kềnh (`bulky_fee_vnd`) | 0/1 |
+| SKU | 56/92 |
+| Hạn khuyến mãi | 32/34 |
+| Phương thức thanh toán | 16/20 |
+| Bảo hành | 9/10 |
+| Trở ngại mua hàng (`blocker`) | 18/23 |
+
+Bộ chuẩn hoá SKU hỗ trợ đọc liền hoặc đánh vần theo catalog, với các chế độ `both`, `spelled` và `joined`. Việc tăng danh sách ứng viên từ 6 lên 10 nâng độ bao phủ SKU tham chiếu từ 103/122 lên 112/122 trên transcript đã lưu. Quy tắc cục bộ nhận thời hạn bảo hành theo tháng hoặc năm và phân biệt ngưỡng miễn phí vận chuyển với cước vận chuyển.
+
+Điểm audit entity theo lượt của Team là **39,3% (220/560)**. Lượt dự đoán được gán vào lượt tham chiếu có thời lượng chồng lấn lớn nhất. Trong 340 trường không khớp, 162 trường thiếu hoặc sai ngay ở cấp hội thoại, 124 trường có giá trị đúng trong hội thoại nhưng lệch lượt, và 54 trường thuộc lượt tham chiếu không có lượt dự đoán được gán. D01–D04 đạt 25,7% (9/35) theo cách này. Scorer BTC chấm bổ sung theo `idx` khi dự đoán có `turns[]`.
+
+## Dữ liệu WAV và nhiễu
+
+Bộ Team gồm 100 bản từ đợt trước và 120 bản VieNeu. Đặt `dataset.input_file` trỏ đến ground truth tương ứng và truyền một `--dialogue-id` cho mỗi hội thoại cần sinh. Cấu hình mặc định chọn hội thoại khách miền Trung. Tool sinh WAV mono 48 kHz và file thời gian theo lượt.
+
+```powershell
+uv sync --project dataset/genaration/tts/vieneu_env
+uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --dialogues-only
+```
+
+Giữ WAV sạch và file thời gian cùng nhau. Tool thêm nhiễu giữ nguyên số mẫu và ghi SHA-256, loại nhiễu, SNR vào manifest. Có thể dùng lại mốc thời gian bản sạch cho bản nhiễu tương ứng.
+
+```powershell
+python scripts/dataset/noise_batch_augment.py --clean-dir archive/clean --noise-dir archive/final_input/noise --dialogue-ids archive/noise_ids.txt --metadata archive/final_input/noise_preview_manifest.json --output-dir runs/team-noisy
+```
+
+D01, D02 và D04 dùng Trúc Ly cho vai khách nữ miền Bắc. D03 dùng Quang Sơn cho vai khách nam miền Trung theo nhãn BTC. Vai nhân viên dùng Đoan Trang cho D01 và D03, Thục Đoan cho D02 và D04. D02 có nhiễu quán cà phê, SNR mục tiêu 15 dB. Bốn WAV và file thời gian nằm trong `dataset/btc/asr/synthetic_audio/`.
+
+```powershell
+uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --config dataset/genaration/tts/vieneu_btc_smoke.yml --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 --dialogues-only
+uv run --with av --with soundfile python scripts/dataset/prepare_btc_audio.py --clean runs/btc-vieneu-regional/clean --noise archive/final_input/noise/cafe.wav --out runs/btc-vieneu-regional/audio
+```
+
+## Tái lập benchmark
+
+Cài bằng `uv sync`. Đặt bốn file ONNX được liệt kê trong `MODEL_FILES` của module STT vào `models/asr/zipformer-30m-rnnt-6000h`. Model nguồn là `hynt/Zipformer-30M-RNNT-6000h`. API upload và runner dùng Zipformer qua cấu hình voice.
+
+Trên Windows, Silero VAD qua faster-whisper có thể xung đột DLL ONNX Runtime với Sherpa. Runner dùng bộ lọc năng lượng RMS theo khung 30 ms, nối khoảng ngắt ngắn, đệm rìa đoạn nói và kéo đoạn quá ngắn lên ít nhất 1,5 giây trước khi giải mã. Trình chạy nạp DLL từ gói Sherpa tương ứng.
+
+Dùng bản dataset cục bộ hoặc tải [dataset Kaggle riêng](https://www.kaggle.com/datasets/phuongthao205/sudo-asr-final-zipformer-input) bằng tài khoản có quyền. Chép `dataset/generated/asr_final/`, `selection.json` và `manifest.json` vào repo. Dùng thư mục đầu ra mới cho mỗi lượt.
 
 ```powershell
 $selection = Get-Content selection.json -Raw | ConvertFrom-Json
@@ -32,152 +87,12 @@ foreach ($batch in @('team_asr_only_remaining', 'team_full_100')) {
 }
 ```
 
-Each successful item saves a recognition checkpoint for local extraction.
-Use the same WAV files and pass the batch's predictions directory to
-`--replay-asr` with `--mode full-pipeline` to reuse recognition. The Team
-dataset has 220 WAVs. Official BTC WAVs remain separate and unavailable here;
-the local D01-D04 proxy-voice check below is synthetic and not comparable to
-official BTC benchmark scores.
-
-## Dataset generation
-
-The Team archive contains 100 legacy and 120 VieNeu clean recordings. Run
-VieNeu from this repository root. Set `dataset.input_file` in the VieNeu
-configuration to the corresponding Team ground truth and pass one
-`--dialogue-id` per selected VieNeu dialogue. The default generator selects
-Central customer dialogues. It writes 48 kHz WAVs and timing sidecars locally.
-
-```powershell
-uv sync --project dataset/genaration/tts/vieneu_env
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --dialogues-only
-```
-
-Keep the clean files and sidecars together. For the archive's 55 noisy variants,
-use the noise WAVs, selected IDs and preflight metadata from that archive.
-The mixer keeps the sample count and writes hashes, noise type and SNR to its
-manifest. The same segment timestamps can be used for a sample-aligned noisy variant.
-
-```powershell
-python scripts/dataset/noise_batch_augment.py --clean-dir archive/clean --noise-dir archive/final_input/noise --dialogue-ids archive/noise_ids.txt --metadata archive/final_input/noise_preview_manifest.json --output-dir runs/team-noisy
-```
-
-### Synthetic BTC smoke check
-
-```powershell
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --config dataset/genaration/tts/vieneu_btc_smoke.yml --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 --dialogues-only
-uv run --with av --with soundfile python scripts/dataset/prepare_btc_audio.py --clean runs/btc-vieneu-regional/clean --noise archive/final_input/noise/cafe.wav --out runs/btc-vieneu-regional/audio
-```
-
-The synthetic WAVs follow the published voice metadata. D01 and D02 share
-Trúc Ly (Northern female). D03 uses Quang Sơn (Central male), and D04 uses
-Trúc Ly. Đoan Trang (Northern female) is the agent for D01 and D03, and
-Thục Đoan (Southern female) for D02 and D04. The D02 noise flag is reproduced
-with café noise at a target SNR of 15 dB. Official scores require BTC WAVs.
-
-## Windows inference and completed local run
-
-On Windows, loading Silero VAD through faster-whisper into the same process as
-Sherpa can collide with Sherpa's bundled ONNX Runtime DLL. The Zipformer
-recognizer therefore uses a local 30 ms RMS-energy speech gate, bridges short
-gaps, pads speech edges, and expands very short spans to at least 1.5 seconds
-before Sherpa decoding. The benchmark launcher preloads the Sherpa DLL from the
-matched Sherpa package. This keeps recognition and diarization on Sherpa without
-loading the VieNeu environment's ONNX Runtime into the ASR process.
-
-Results on the current local archive (audio and model files remain local):
-
-For Team clean, the recognition checkpoints record 301.86 s of recognition
-over 11,715.42 s of audio (aggregate RTF 0.0258, p95 3.90 s per recording).
-The metric excludes audio decoding, diarization and extractor calls. This
-measurement shows faster than real time offline recognition. The BTC
-TTFT, total response latency and TTFA targets refer to application events
-and cannot be verified from ASR recognition time alone.
-
-| Run | Coverage | WER | CER | Notes |
-| --- | ---: | ---: | ---: | --- |
-| Team clean | 220/220 | 10.5% | 5.3% | Raw ASR baseline 11.1% WER and 5.5% CER |
-| Team noisy | 55/55 | 11.6% | 6.4% | Raw ASR baseline 12.2% WER and 6.6% CER. Paired mean WER rose 0.75 points over the clean originals. |
-| Team extractor + diarization | 100/100 | 10.7% | 5.4% | Gemini 3.5 Flash-Lite; entity exact match 77.0% (228/296 expected fields) |
-| BTC D01-D04 synthetic | 4/4 | 8.8% | 5.4% | 14/29 entity fields matched (48.3%); 21/34 reference turns correct (61.8%) |
-
-The BTC synthetic run uses the four WAVs and segment sidecars in
-`dataset/btc/asr/synthetic_audio/`. Clean macro WER is 8.8% across three
-recordings and D02 noisy WER is 9.0%. The baseline before lexical corrections
-has corpus WER 9.7% and CER 5.6%. The midpoint speaker score uses the
-best per-recording speaker mapping and assigns 33 of 34 labeled turns.
-Turn-level entity exact match is 25.7% (9/35). Each predicted turn maps to
-the labeled turn with the greatest positive time overlap.
-
-The 100-call diarization pass produced speaker turns for all 100 calls. For the
-72 selected calls with local A/C segment labels (428 reference turns), speaker
-IDs were mapped to A/C by maximum overlap per file before scoring: 394/428
-turns were correct (92.1%), 421/428 were assigned. This is turn-midpoint role
-accuracy, not DER. The final entity replay matched 228/296 fields (77.0%) and 220/560
-labeled turn fields (39.3%).
-
-The detailed artifacts are under `runs/zipformer-team220-current/`,
-`runs/zipformer-team55-current/`, `runs/zipformer-team100-extractor-diarization/`,
-and `runs/btc-vieneu-regional/final/`. These are local run outputs and
-are not included in Git.
-
-## Audit of the saved 100-call entity run
-
-The saved 100-call result remains the entity baseline: 101/296 fields matched
-(34.1%). Re-scoring the saved hypotheses with SKU reading mode `both` leaves
-the aggregate score unchanged. Using the local reference-turn sidecars also
-gives 105/560 turn-level entity matches (18.8%). The saved diarization result
-remains 394/428 labeled turns correct (92.1%).
-
-The largest baseline gaps are SKU (20 matched, 1 wrong, 71 missing),
-`promo_expiry` (34 missing), `blocker` (23 missing), `payment` (10 missing,
-1 wrong), and `warranty_months` (10 missing). The audit surfaced a casing bug
-in the general SKU letter-name matcher. It now accepts joined codes and
-letter-by-letter readings, maps only to catalog SKUs, and exposes `both`,
-`spelled`, and `joined` modes in the extractor and scorer. On the saved
-turn-level transcripts, expanding the candidate shortlist from 6 to 10
-improves catalog candidate recall for reference SKUs from 84.4% (103/122) to
-91.8% (112/122). The deterministic extractor also now handles explicit
-warranty durations in months/years and avoids assigning a free-shipping
-threshold as a positive delivery fee.
-
-The Gemini 3.5 Flash-Lite hybrid replay completed all 100 recordings with
-zero remaining provider fallbacks. The first pass had 20 fallback recordings
-under rate limiting. A paced retry replaced those 20 predictions and the
-runner scored the complete set. SKU matched 56/92 fields, promotion expiry
-32/34, warranty 9/10, blocker 18/23, and payment 16/20. The final local
-artifacts are in `runs/zipformer-team100-entity-gemini35lite-retry/`.
-
-## BTC voice and noise requirements
-
-The public D01-D04 scripts specify the speakers' regions and genders. D03's
-Central male customer voice is intentional; the other regional/gender labels
-follow the scripts. D02 is marked noisy, so the four-file synthetic set adds
-cafe noise at the documented 15 dB target SNR. The four synthetic WAVs and
-their segment sidecars are the only audio artifacts intended for Git; the
-larger Team audio archive remains local.
-
-### Local replay of all 100 recordings
-
-Deterministic extraction over the saved ASR and diarization turns completed
-100/100 with zero failed recordings. Entity exact match reached 53.4%
-(158/296), with 31.4% on labeled turns (176/560). The replay matched 31/34
-promotion expiry fields, 11/23 blocker fields, and 10/10 warranty fields.
-SKU fell from 20/92 in the archived run to 15/92 in the deterministic replay.
-The replay uses a different extraction mode from the archived run. The
-updated hybrid extractor still requires a full run before its score can be
-reported. Replay artifacts are in runs/zipformer-team100-entity-local/.
-
-## Replay with Gemini 3.5 Flash-Lite
-
-Use the configured fast-fallback-gemini alias to extract entities from saved
-turns while retaining the ASR and diarization inputs. The source run must
-contain the same dialogue IDs as the reference. Run from the benchmark
-worktree with the workspace provider configuration loaded.
+Mỗi bản chạy thành công lưu lại checkpoint nhận dạng. Có thể dùng cùng WAV và truyền thư mục `predictions` vào `--replay-asr` với `--mode full-pipeline`. Để chỉ chạy lại extractor trên cả transcript và lượt nói đã lưu, dùng lệnh dưới đây từ worktree benchmark.
 
 ```powershell
 python scripts/reextract_entities_checkpoint.py --source-run runs/zipformer-team100-extractor-diarization --ground-truth runs/zipformer-team100-extractor-diarization/ground_truth.json --audio-dir ../../archive/clean --out runs/zipformer-team100-entity-gemini35lite --env-file ../../.env --model fast-fallback-gemini --sku-reading-mode both
 ```
 
-A replay with provider failures is marked degraded. Pass its directory via
---retry-from and use a new output directory to retry only the affected
-recordings and recompute the score over the entire set.
+Nếu lượt chạy có lỗi nhà cung cấp, runner ghi trạng thái `degraded`. Dùng `--retry-from` trỏ tới lượt đó, một thư mục đầu ra mới và `--delay-seconds` nếu cần giãn cách. Runner chỉ gọi lại extractor cho những bản bị fallback rồi chấm lại toàn bộ tập.
+
+Các artifact cục bộ nằm trong `runs/zipformer-team220-current/`, `runs/zipformer-team55-current/`, `runs/zipformer-team100-entity-gemini35lite-retry/` và `runs/btc-vieneu-regional/final/`.
