@@ -225,15 +225,50 @@ class ZipformerRecognizer(LocalRecognizer):
         return " ".join(segment.text for segment in segments)
 
     def _decode(self, backend, audio):
-        # Reuse the packaged Silero VAD only. Zipformer performs every speech decode.
-        from faster_whisper.vad import VadOptions, get_speech_timestamps
-
+        # Use a lightweight RMS gate here. Loading faster-whisper's Silero VAD
+        # imports a second ONNX Runtime DLL, which conflicts with Sherpa's
+        # bundled ONNX Runtime on Windows. Keep the whole ASR path on Sherpa.
         rate = 16000
         cap = int(self.config.stt.max_utterance_s * rate)
-        spans = get_speech_timestamps(audio, VadOptions(
-            min_silence_duration_ms=self.config.turn.vad_min_silence_ms,
-            max_speech_duration_s=self.config.stt.max_utterance_s,
-        ))
+        frame = int(0.03 * rate)
+        samples = audio[:len(audio) - (len(audio) % frame)]
+        if not len(samples):
+            return (), [], "vi"
+        import numpy as np
+
+        energies = np.sqrt(np.mean(samples.reshape(-1, frame) ** 2, axis=1) + 1e-12)
+        floor = float(np.percentile(energies, 20))
+        peak = float(np.percentile(energies, 95))
+        threshold = max(0.008, floor * 2.8, peak * 0.035)
+        active = energies >= threshold
+        # Bridge short pauses, then pad speech edges to protect quiet first/last words.
+        bridge = max(1, int(0.24 / 0.03))
+        starts = np.flatnonzero(active & ~np.r_[False, active[:-1]])
+        ends = np.flatnonzero(active & ~np.r_[active[1:], False]) + 1
+        merged = []
+        for start, end in zip(starts.tolist(), ends.tolist()):
+            if merged and start - merged[-1][1] <= bridge:
+                merged[-1][1] = end
+            else:
+                merged.append([start, end])
+        pad = int(0.15 / 0.03)
+        spans = []
+        for start, end in merged:
+            start = max(0, start - pad) * frame
+            end = min(len(samples) // frame, end + pad) * frame
+            # Split long runs at the model's supported utterance duration.
+            for pos in range(start, end, cap):
+                chunk_start, chunk_end = pos, min(pos + cap, end)
+                # The streaming encoder rejects very short inputs. Include nearby
+                # silence/context so a brief word still reaches the model safely.
+                minimum = int(1.5 * rate)
+                if chunk_end - chunk_start < minimum:
+                    missing = minimum - (chunk_end - chunk_start)
+                    chunk_start = max(0, chunk_start - missing // 2)
+                    chunk_end = min(len(audio), chunk_end + missing - (pos - chunk_start))
+                    if chunk_end - chunk_start < minimum:
+                        chunk_start = max(0, chunk_end - minimum)
+                spans.append({"start": chunk_start, "end": chunk_end})
         segments = []
         units = []
         for span in spans:

@@ -25,7 +25,9 @@ from ecommerce_callcenter_agent.perception.entity_schema import (
 )
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
 from ecommerce_callcenter_agent.perception.fallback import fallback_entities
-from ecommerce_callcenter_agent.perception.numbers import money_values
+from ecommerce_callcenter_agent.perception.numbers import (
+    money_values, normalize_spoken_codes, spoken_budget_shorthand,
+)
 
 
 #: Slots the agent produces, not the customer. A price the agent quoted, the promo the
@@ -65,6 +67,8 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
             return "tiền và số lượng phải là số nguyên không âm"
         if entity.name.endswith("_vnd"):
             supported = money_values(entity.source_text)
+            if recording_context and entity.name == "budget_vnd":
+                supported.update(value for _, value in spoken_budget_shorthand(entity.source_text))
             free = any(term in entity.source_text.lower()
                        for term in ("miễn phí", "không mất phí", "tặng không"))
             if entity.value not in supported and not (entity.value == 0 and free):
@@ -74,8 +78,10 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
     if entity.name in {"return_days", "warranty_months", "delivery_days"} and (
             type(entity.value) is not int or entity.value < 0):
         return "số ngày/tháng phải là integer không âm"
+    no_warranty = (recording_context and entity.name == "warranty_months" and entity.value == 0
+                   and re.fullmatch(r"không (?:(?:có|được) )?bảo hành", entity.source_text, re.I))
     if entity.name in {"return_days", "warranty_months", "delivery_days"} and (
-            entity.value not in _duration_values(entity.name, entity.source_text)):
+            not no_warranty and entity.value not in _duration_values(entity.name, entity.source_text)):
         return "số ngày/tháng không được bằng chứng và đơn vị thời gian hỗ trợ"
     if entity.name == "return_days":
         reason = return_days_reject(entity.source_text)
@@ -123,7 +129,10 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
         if _ambiguous_brand_only(entity.value, entity.source_text):
             return "thiếu model để phân biệt các variant cùng brand"
     if entity.name in {"order_id", "promo_code", "product_code", "code"}:
-        if not isinstance(entity.value, str) or not _literal_value(entity.value, entity.source_text):
+        evidence = entity.source_text
+        if recording_context and entity.name == "order_id":
+            evidence = normalize_spoken_codes(evidence)
+        if not isinstance(entity.value, str) or not _literal_value(entity.value, evidence):
             return "mã/tên không xuất hiện nguyên văn trong bằng chứng"
     # product_name is a semantic name the model may canonicalize from catalog
     # candidates ("Pison" -> "Pigeon"). Verbatim evidence grounds the source_text
@@ -207,6 +216,9 @@ def _resolve_catalog_sku(sku: str, evidence: str) -> str | None:
     if not by_sku:
         return None
     target = by_sku[0]
+    bundle_name = _bundle_label(target, catalog)
+    if bundle_name and f" {_fold_alias(bundle_name)} " in f" {source} ":
+        return target["sku"]
     aliases = {target["name"]}
     import re
     brand_match = re.search(re.escape(target["brand"]), target["name"], re.I)
@@ -226,6 +238,19 @@ def _resolve_catalog_sku(sku: str, evidence: str) -> str | None:
             matches.add(product["sku"])
     return target["sku"] if matches == {target["sku"]} and any(
         f" {_fold_alias(alias)} " in f" {source} " for alias in aliases) else None
+
+
+def _bundle_label(product, catalog) -> str | None:
+    """Recognize a bundle by an explicit, unique ‘combo + main model’ label."""
+    if not product.get("attributes", {}).get("bundle_of"):
+        return None
+    label, separator, _ = product["name"].partition(" + ")
+    if not separator or not label.casefold().startswith("combo "):
+        return None
+    folded = _fold_alias(label)
+    competing = [entry for entry in catalog if entry.get("attributes", {}).get("bundle_of")
+                 and _fold_alias(entry["name"].partition(" + ")[0]) == folded]
+    return label if len(competing) == 1 else None
 
 
 def _ambiguous_brand_only(sku: str, evidence: str) -> bool:
@@ -346,31 +371,58 @@ def _response_format(sources: list[str]) -> dict:
     }}
 
 
-def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, canonical=None):
+def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, canonical=None,
+                    sku_reading_mode="both"):
     """Compute the evidence-backed local draft before asking the model."""
-    draft = fallback_entities(text, turn_id, call_date, recording_context=recording_context)
+    draft = fallback_entities(text, turn_id, call_date, recording_context=recording_context,
+                              sku_reading_mode=sku_reading_mode)
     if canonical is not None and canonical != text:
         index = EvidenceIndex(text, canonical)
         for entity in fallback_entities(canonical, turn_id, call_date,
-                                        recording_context=recording_context):
+                                        recording_context=recording_context,
+                                        sku_reading_mode=sku_reading_mode):
             evidence = index.restore(entity.source_text)
             if evidence is not None:
                 draft.append(entity.model_copy(update={"source_text": evidence}))
     if recording_context:
-        from ecommerce_callcenter_agent.catalog.search import default_search
-        for product in default_search().products:
-            if product["name"].casefold().startswith("combo"):
+        from ecommerce_callcenter_agent.catalog.search import default_search, tokens
+        catalog_text = canonical or text
+        evidence_index = EvidenceIndex(text, catalog_text) if catalog_text != text else None
+        words = [(match, token) for match in re.finditer(r"[^\W_]+", catalog_text)
+                 for token in tokens(match.group())]
+        spoken = [token for _, token in words]
+        mentions = set()
+        bundles = set()
+        catalog = default_search().products
+        for product in catalog:
+            bundle_label = _bundle_label(product, catalog)
+            if bundle_label:
+                bundles.add(product["sku"])
+            if product["name"].casefold().startswith("combo") and not bundle_label:
                 continue
-            aliases = {product["name"]}
+            aliases = {bundle_label} if bundle_label else {product["name"]}
             brand = re.search(re.escape(product["brand"]), product["name"], re.I)
-            if brand and product["name"][brand.end():].strip():
+            if not bundle_label and brand and product["name"][brand.end():].strip():
                 aliases.add(product["name"][brand.start():])
             for alias in aliases:
-                match = re.search(r"(?<![\w-])" + re.escape(alias) + r"(?![\w-])", text, re.I)
-                if match and resolve_product_name_to_sku(alias) == product["sku"]:
-                    draft.append(Entity(name="sku", value=product["sku"], source_turn_id=turn_id,
-                                        source_text=match.group()))
-                    break
+                expected = tokens(alias)
+                if not expected or (not bundle_label and resolve_product_name_to_sku(alias) != product["sku"]):
+                    continue
+                for i in range(len(spoken) - len(expected) + 1):
+                    if spoken[i:i + len(expected)] != expected:
+                        continue
+                    mentions.add((i, i + len(expected), product["sku"]))
+        for start, end, sku in sorted(mentions):
+            if any(a <= start and end <= b and (a, b) != (start, end) and other not in bundles
+                   for a, b, other in mentions):
+                continue
+            evidence = catalog_text[words[start][0].start():words[end - 1][0].end()]
+            if evidence_index is not None:
+                evidence = evidence_index.restore(evidence)
+                if evidence is None:
+                    continue
+            draft.append(Entity(name="sku", value=sku, source_turn_id=turn_id,
+                                source_text=evidence))
     sources = {turn_id: [(text, "unknown" if recording_context else "customer")]}
     unique = {}
     for entity in draft:
@@ -461,6 +513,11 @@ def _review_drafts(raw, drafts, indexes):
         if quote is None or draft.source_text not in quote:
             notes[draft.source_turn_id].append(f"hybrid: unsupported draft review {index}")
             continue
+        if (draft.name == "sku" and review["reason"] == "not_asserted"
+                and (_literal_value(str(draft.value), draft.source_text)
+                     or _resolve_catalog_sku(str(draft.value), draft.source_text))):
+            # SKU records an explicit mention, including questions and negations.
+            continue
         rejected.add(draft_id)
         notes[draft.source_turn_id].append(f"hybrid: draft {draft_id} rejected ({review['reason']})")
     return raw, [draft for i, draft in enumerate(drafts) if i not in rejected], notes
@@ -469,7 +526,8 @@ def _review_drafts(raw, drafts, indexes):
 def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
                     recording_context: bool, failure: str | None = None,
                     catalog_candidates: list[dict] | None = None,
-                    drafts: list[Entity] | None = None) -> PerceptionResult:
+                    drafts: list[Entity] | None = None,
+                    sku_reading_mode: str = "both") -> PerceptionResult:
     """Keep valid siblings and recover only source-supported facts on degraded output."""
     notes, kept = [], []
     if failure:
@@ -507,7 +565,8 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
             entity = Entity.model_validate(item)
             if type(entity.value) not in (str, int, float, bool):
                 raise ValueError("Entity values must be scalar")
-            coerced, coerce_reason = coerce_entity_value(entity.name, entity.value)
+            coerced, coerce_reason = coerce_entity_value(
+                entity.name, entity.value, sku_reading_mode=sku_reading_mode)
             if coerced is None:
                 reason = coerce_reason
             else:
@@ -540,7 +599,8 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
                 name="sku", value=sku, source_turn_id=entity.source_turn_id,
                 source_text=entity.source_text))
     if drafts is None:
-        drafts = _draft_entities(text, turn_id, call_date, recording_context, catalog_candidates)
+        drafts = _draft_entities(text, turn_id, call_date, recording_context,
+                                 catalog_candidates, sku_reading_mode=sku_reading_mode)
     kept = _merge_drafts(kept, drafts, sources, text, recording_context, catalog_candidates, notes)
     if degraded:
         if not any(note.startswith("regex fallback:") for note in notes):
@@ -549,7 +609,7 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
 
 
 async def extract_recording_batch(turns, call_date: str, *, client, model: str,
-                                  vault, context=()):
+                                  vault, context=(), sku_reading_mode="both"):
     """Extract a chunk, isolating invalid rows and recovering facts without another model call."""
     from ecommerce_callcenter_agent.perception.audio_text import prepare_audio_text
     # Imported here: audio.recording imports this module at the top, so a top-level import would be circular.
@@ -575,12 +635,14 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
     # Deterministic catalog candidates per turn feed the model a grounded SKU
     # shortlist so mis-heard mentions resolve without inventing identifiers.
     candidates = {
-        turn.turn_id: catalog_candidates(prepared_text[turn.turn_id][1])
+        turn.turn_id: catalog_candidates(prepared_text[turn.turn_id][1], top_k=10)
         for turn in turns
     }
     drafts = {
         turn.turn_id: _draft_entities(prepared_text[turn.turn_id][0], turn.turn_id,
-                                     call_date, True, candidates[turn.turn_id])
+                                     call_date, True, candidates[turn.turn_id],
+                                     canonical=prepared_text[turn.turn_id][1],
+                                     sku_reading_mode=sku_reading_mode)
         for turn in turns
     }
     indexes = {turn_id: EvidenceIndex(*prepared) for turn_id, prepared in prepared_text.items()}
@@ -597,6 +659,11 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
     ordered = [turn.turn_id for turn in turns]
     full_source = "\n".join(prepared_text[turn_id][0] for turn_id in ordered)
     full_canonical = "\n".join(prepared_text[turn_id][1] for turn_id in ordered)
+    turn_roles = []
+    offset = 0
+    for turn in turns:
+        turn_roles.append({"start": offset, "role": turn.role})
+        offset += len(prepared_text[turn.turn_id][0]) + 1
     full_candidates = _dedup_candidates([candidates[turn_id] for turn_id in ordered])
     flat_drafts = [entity for turn_id in ordered for entity in drafts[turn_id]]
     failure = None
@@ -614,6 +681,7 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
                 {"role": "user", "content": json.dumps({
                     "call_date": call_date, "context": ctx,
                     "text": full_source, "cleaned_text": full_canonical,
+                    "turn_roles": turn_roles,
                     "catalog_candidates": full_candidates,
                     "deterministic_entities": [
                         {"draft_id": i, **entity.model_dump(exclude={"source_turn_id"})}
@@ -671,6 +739,7 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
             raw, {turn.turn_id: sources[turn.turn_id]}, turn.turn_id, source, call_date,
             recording_context=True, failure=failure,
             catalog_candidates=candidates[turn.turn_id], drafts=drafts[turn.turn_id],
+            sku_reading_mode=sku_reading_mode,
         )
         result[turn.turn_id] = PreparedTurn(source, canonical, perception, vault)
     return result

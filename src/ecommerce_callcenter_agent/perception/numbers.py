@@ -281,3 +281,15 @@ def money_values(text: str) -> set[int]:
     """Canonical amounts supported by explicit units in the evidence span."""
     canonical = normalize_money(text)
     return {int(match[1]) for match in re.finditer(r"(?<![\d.,])([0-9]+)\s+đồng\b", canonical)}
+
+
+def spoken_budget_shorthand(text: str):
+    """Yield evidence for forms like ‘ngân sách tầm một triệu hai’ (1.2M)."""
+    digit = r"[1-9]|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín"
+    for match in re.finditer(
+            r"(?<!\w)ngân\s+sách\s+(?:(?:của|anh|chị|trị|em|tôi|mình|là|t[ầâ]m|khoảng|tối đa)\s+){0,4}"
+            rf"(?P<millions>{digit})\s+triệu\s+(?P<tenths>{digit})(?!\w)"
+            rf"(?!\s+(?:{digit}|\d+|trăm|nghìn|ngàn|mươi|mười|triệu|đồng|vnd)\b)",
+            text, re.I):
+        yield match, (parse_spoken_number(match["millions"]) * 1_000_000
+                      + parse_spoken_number(match["tenths"]) * 100_000)

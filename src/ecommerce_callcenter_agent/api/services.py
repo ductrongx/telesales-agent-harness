@@ -52,6 +52,7 @@ async def open_services(settings: Settings):
             corrections_path=settings.asr_corrections_path,
             diarization_config=settings.audio_diarization_config(),
             extraction_batch_size=settings.extraction_batch_size,
+            sku_reading_mode=settings.asr_sku_reading_mode,
         ))
         crm = CommerceMCPClient.from_config(settings.mcp_config_path)
         # Register before entering: discovery can fail after the subprocess connects.

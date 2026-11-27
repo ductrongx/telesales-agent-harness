@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import re
 from pathlib import Path
 import threading
 from uuid import UUID, NAMESPACE_URL, uuid5
@@ -147,6 +148,42 @@ class LocalDiarizer:
             raise DiarizationError("Local speaker diarization failed") from None
 
 
+_AGENT_CUE = re.compile(
+    r"(?:để em |em (?:xin phép |sẽ |chưa |đã ))"
+    r"(?:kiểm tra|tra cứu|ghi nhận|xác nhận|xác minh|gửi lại|hỗ trợ)\b|"
+    r"em xin chuyển máy\b|"
+    r"em sẽ chuyển (?:máy|cuộc gọi)\b|"
+    r"em chuyển (?:anh|chị|trị|cô|chú|bác) (?:qua|sang) (?:nhân viên|người thật)\b|"
+    r"anh chị cần hỗ trợ"
+)
+_CUSTOMER_CUE = re.compile(
+    r"tư vấn giúp (?:anh|chị|tôi|mình)\b|"
+    r"(?:anh|chị|tôi|mình) (?:đang tìm|muốn mua|muốn đổi|muốn trả|muốn lấy)\b|"
+    r"(?:đơn hàng|mã đơn|địa chỉ) của (?:anh|chị|tôi|mình) (?:là|đây)\b"
+)
+
+
+def infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
+    """Infer roles from transcript cues and abstain on conflicting speaker evidence."""
+    cues: dict[str, set[str]] = {}
+    for speaker, text in turns:
+        if speaker == "unknown":
+            continue
+        seen = cues.setdefault(speaker, set())
+        text = text.casefold()
+        if _AGENT_CUE.search(text):
+            seen.add("agent")
+        if _CUSTOMER_CUE.search(text):
+            seen.add("customer")
+    if len(cues) != 2 or any(len(seen) > 1 for seen in cues.values()):
+        return {}
+    roles = {speaker: next(iter(seen)) for speaker, seen in cues.items() if seen}
+    if len(roles) == 1:
+        other = next(iter(cues.keys() - roles.keys()))
+        roles[other] = "customer" if "agent" in roles.values() else "agent"
+    return roles if len(set(roles.values())) == 2 else {}
+
+
 def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_id: str,
                 gap_seconds: float = 1.0) -> tuple[DiarizedWord, ...]:
     """Assign only unambiguous temporal overlaps; preserve unknown for gaps/overlap."""
@@ -173,9 +210,13 @@ def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_
                     overlap_speakers.add(interval.speaker_id)
             ranked = sorted(overlaps.items(), key=lambda item: item[1], reverse=True)
             covered = sum(overlaps.values())
-            speaker = (ranked[0][0] if len(overlap_speakers) == 1
-                       and ranked[0][1] >= (end-start)*0.5 and covered <= end-start+1e-6
-                       else "unknown")
+            duration = end - start
+            single_speaker = len(overlap_speakers) == 1 and ranked[0][1] >= duration * 0.5
+            # ASR timestamps may cover phrases that extend slightly across a speaker boundary.
+            minor_boundary_overlap = (len(ranked) == 2 and ranked[0][1] >= duration * 0.75
+                                      and ranked[1][1] <= duration * 0.2)
+            speaker = (ranked[0][0] if (single_speaker or minor_boundary_overlap)
+                       and covered <= duration + 1e-6 else "unknown")
         if speaker != previous_speaker or start - previous_end > gap_seconds:
             turn += 1
         turn_id = str(uuid5(namespace, f"turn-{turn}"))
