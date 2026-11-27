@@ -8,13 +8,13 @@ WER, CER, entity tổng, entity tiền, entity số điện thoại và thời g
 | --- | ---: | ---: | ---: | ---: |
 | WER | 10,5% | 11,6% | 10,7% | 8,8% |
 | CER | 5,3% | 6,4% | 5,4% | 5,4% |
-| Độ chính xác entity tổng | — | — | **77,0% (228/296)** | 48,3% (14/29) |
-| Độ chính xác entity tiền | — | — | **83,1% (49/59)** | 75,0% (6/8) |
-| Độ chính xác entity số điện thoại | — | — | **100% (1/1)** | 100% (1/1) |
-| Thời gian ASR trên mỗi phút audio | 1,55 giây | 1,16 giây | 1,58 giây | 1,48 giây |
-| WER sạch (`wer_clean`) | 10,9% | — | 11,1% | 8,8% |
-| WER nhiễu (`wer_noisy`) | — | 12,1% | — | 9,0% |
-| Độ chính xác phân vai theo lượt | — | — | **92,1% (394/428)** | 61,8% (21/34) |
+| Entity Accuracy (Overall) | — | — | **77,0% (228/296)** | 48,3% (14/29) |
+| Money Entity Accuracy | — | — | **83,1% (49/59)** | 75,0% (6/8) |
+| Phone Entity Accuracy | — | — | **100% (1/1)** | 100% (1/1) |
+| ASR Processing Time per Audio Minute | 1,55 giây | 1,16 giây | 1,58 giây | 1,48 giây |
+| WER Clean (`wer_clean`) | 10,9% | — | 11,1% | 8,8% |
+| WER Noisy (`wer_noisy`) | — | 12,1% | — | 9,0% |
+| Diarization Turn Accuracy | — | — | **92,1% (394/428)** | 61,8% (21/34) |
 
 Hai lượt Team sạch và Team nhiễu chỉ chạy nhận dạng. Dấu — chỉ ô chưa đo hoặc không có nhóm dữ liệu tương ứng. Bộ nhiễu gồm 55 bản ghép cặp với bản sạch. D01–D04 là WAV tổng hợp theo kịch bản công khai. Điểm chính thức cần audio chấm riêng của BTC.
 
