@@ -27,6 +27,12 @@ def _download(url: str, destination: Path) -> None:
 
 def download_sherpa(destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
+    segmentation = destination / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
+    embedding = destination / "nemo_en_titanet_small.onnx"
+    if not embedding.is_file():
+        _download(EMBEDDING_URL, embedding)
+    if segmentation.is_file():
+        return
     with tempfile.TemporaryDirectory(prefix="diarization-") as temporary:
         temp = Path(temporary)
         archive = temp / "segmentation.tar.bz2"
@@ -44,9 +50,6 @@ def download_sherpa(destination: Path) -> None:
         if not model.is_file():
             raise RuntimeError("Sherpa segmentation archive did not contain model.onnx")
         shutil.copytree(model.parent, destination / model.parent.name, dirs_exist_ok=True)
-        embedding = destination / "nemo_en_titanet_small.onnx"
-        if not embedding.is_file():
-            _download(EMBEDDING_URL, embedding)
 
 
 def download_pyannote(destination: Path) -> None:

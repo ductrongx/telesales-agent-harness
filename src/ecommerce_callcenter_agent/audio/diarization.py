@@ -198,7 +198,43 @@ def _cluster_speech_windows(extractor, audio, rate, speech_segments, speaker_cou
         if intervals and intervals[-1].speaker_id == speaker and intervals[-1].end == start:
             start = intervals.pop().start
         intervals.append(DiarizationInterval(start, end, speaker))
-    return tuple(intervals)
+    return _refine_window_boundaries(intervals, speech_segments)
+
+
+def _refine_window_boundaries(intervals, speech_segments):
+    """Move coarse window boundaries to nearby pauses found by the ASR speech gate."""
+    if not intervals or not speech_segments:
+        return tuple(intervals)
+    segments = sorted(speech_segments, key=lambda segment: segment.start)
+    pauses = []
+    speech_end = segments[0].end
+    for segment in segments[1:]:
+        if segment.start - speech_end >= 0.025:
+            pauses.append((speech_end + segment.start) / 2)
+        speech_end = max(speech_end, segment.end)
+
+    starts = [interval.start for interval in intervals]
+    ends = [interval.end for interval in intervals]
+    if 0 < starts[0] - segments[0].start <= 0.25:
+        starts[0] = segments[0].start
+    if 0 < speech_end - ends[-1] <= 0.25:
+        ends[-1] = speech_end
+
+    for index, (left, right) in enumerate(zip(intervals, intervals[1:])):
+        if not 0 <= right.start - left.end <= 0.55:
+            continue
+        if left.speaker_id == right.speaker_id:
+            ends[index] = right.start
+            continue
+        boundary = (left.end + right.start) / 2
+        left_center = (left.start + left.end) / 2
+        right_center = (right.start + right.end) / 2
+        nearby = [pause for pause in pauses if left_center < pause < right_center
+                  and abs(pause - boundary) <= 0.5]
+        if nearby:
+            ends[index] = starts[index + 1] = min(nearby, key=lambda pause: abs(pause - boundary))
+    return tuple(DiarizationInterval(start, end, interval.speaker_id)
+                 for start, end, interval in zip(starts, ends, intervals))
 
 
 _AGENT_CUE = re.compile(

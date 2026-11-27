@@ -12,8 +12,8 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 - **Chưa hoàn thiện:** tổng đài / thoại thời gian thực; API xuất bản tài liệu Policy, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
 - **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách có hồ sơ trong CRM và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
 - **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
-- **Audio đã chạy trọn pipeline (2026-11-22):** cài `sherpa-onnx==1.13.8` và chạy `scripts/download_diarization_models.py` là đủ — một bản ghi 61 giây hai người nói đi qua Upload → ASR (`small`, `vi`) → Diarization → Alignment → Perception → 200 `completed` trong 50,3 giây, UI hiện số người nói, 17 lượt kèm `speaker_id` và bảng thời gian. Cách bật và hai chỗ chặn gặp phải: [INTEGRATION_REPORT.md §5b](INTEGRATION_REPORT.md).
-- **Giới hạn còn lại:** độ chính xác ASR/Perception trên tiếng Việt **chưa kiểm chứng** (bản ghi kiểm thử là TTS giọng tiếng Anh, transcript sai nặng nên không trích được dữ kiện); Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint.
+- **Audio:** trang Bản ghi dùng pipeline ASR local của benchmark. Xem [Phân tích bản ghi](#phân-tích-bản-ghi) để cài model và chạy.
+- **Giới hạn còn lại:** Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint.
 - **Bộ kiểm thử:** `node fontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
@@ -56,6 +56,17 @@ viên vẫn phải tự khai: theo phạm vi đã chốt, hệ thống không c�
 Phần phục vụ tĩnh nằm trong `api/app.py` (`mount_ui`): route nghiệp vụ đăng ký trước nên giao diện
 không che endpoint nào, `/openapi.json` vẫn đúng 20 operation, và đường dẫn asset không tồn tại
 trả 404 chứ không trả HTML.
+
+## Phân tích bản ghi
+
+Tại thư mục gốc, cài model upload bằng PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\voice\setup_models.py --stt-only
+.\.venv\Scripts\python.exe scripts\download_diarization_models.py
+```
+
+Khởi động lại backend và mở `/workspace/recordings`. Chọn tệp, kênh và ngày cuộc gọi rồi gửi để xem transcript, người nói và mốc thời gian từng lượt, cùng các entity đã trích. Mặc định dùng Zipformer, Sherpa adaptive và luật trích xuất cục bộ như benchmark `--local-extractor`. Biến `API_AUDIO_EXTRACTOR=llm` bật trích xuất qua model đã cấu hình.
 
 ## Xem UI không cần backend
 

@@ -40,15 +40,14 @@ async def open_services(settings: Settings):
     async with AsyncExitStack() as resources:
         resources.push_async_callback(litellm.close_litellm_async_clients)
         client = LLMClient(settings.model_config_path)
-        from ecommerce_callcenter_agent.voice.config import load_voice_config
-
         recognizer = ZipformerRecognizer(
             load_voice_config(),
             max_duration_seconds=settings.audio_max_duration_seconds,
         )
         resources.callback(recognizer.close)
         audio = AudioService(AudioPipeline(
-            recognizer, client=client, model=settings.model,
+            recognizer, client=client if settings.audio_extractor == "llm" else None,
+            model=settings.model,
             corrections_path=settings.asr_corrections_path,
             diarization_config=settings.audio_diarization_config(),
             extraction_batch_size=settings.extraction_batch_size,

@@ -85,7 +85,7 @@ module.exports = async function run() {
   app.click({ appAction: 'audio-tab', value: 'entities' }); await sleep(40);
   s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['Diện tích phòng', 'phòng hai mươi lăm mét'], ['room_area_m2']);
   s.check('audio · giá trị khách đã bỏ không hiện như khẳng định', app, ['khách đã bỏ']);
-  s.check('audio · nêu đúng giới hạn 20 MiB', app, ['Tối đa 20 MiB']);
+  s.check('audio · nêu đúng giới hạn 50 MiB', app, ['Tối đa 50 MiB']);
   /* Thanh tiến trình: upload đo thật, xử lý là indeterminate, xong mới hiện kết quả */
   const slowServer = makeServer();
   const prog = createApp({ xhrSteps: [0.4, 1], xhrStepDelay: 60,
@@ -137,14 +137,14 @@ module.exports = async function run() {
   s.check('audio · thất bại thì nêu lỗi và mời gửi lại', bad, ['Thất bại', 'tách người nói chưa sẵn sàng', 'chọn lại tệp']);
   bad.restore();
   const sentBefore = app.callsMatching('/audio/recordings').length;
-  app.input({ __id: 'audio-upload', __files: [{ name: 'qua-lon.wav', size: 20 * 1048576 + 1 }] }); await sleep(40);
+  app.input({ __id: 'audio-upload', __files: [{ name: 'qua-lon.wav', size: 50 * 1048576 + 1 }] }); await sleep(40);
   app.click({ appAction: 'audio-run' }); await sleep(120);
-  s.check('audio · tệp vượt 20 MiB bị chặn ngay tại trình duyệt', app, ['vượt giới hạn 20 MiB']);
+  s.check('audio · tệp vượt 50 MiB bị chặn ngay tại trình duyệt', app, ['vượt giới hạn 50 MiB']);
   s.assert('audio · tệp quá lớn không được gửi lên máy chủ',
     app.callsMatching('/audio/recordings').length === sentBefore);
-  app.input({ __id: 'audio-upload', __files: [{ name: 'vua-du.wav', size: 20 * 1048576 }] }); await sleep(40);
+  app.input({ __id: 'audio-upload', __files: [{ name: 'vua-du.wav', size: 50 * 1048576 }] }); await sleep(40);
   app.click({ appAction: 'audio-run' }); await sleep(250);
-  s.assert('audio · tệp đúng 20 MiB vẫn được gửi',
+  s.assert('audio · tệp đúng 50 MiB vẫn được gửi',
     app.callsMatching('/audio/recordings').length === sentBefore + 1);
 
   /* 24–26 · Tri thức và cải tiến */
