@@ -21,7 +21,7 @@ class DiarizationConfig:
         if self.model_dir is not None:
             return Path(self.model_dir)
         root = Path(__file__).resolve().parents[3] / "models" / "diarization"
-        return root / ("sherpa-onnx" if self.backend == "sherpa-onnx" else "pyannote")
+        return root / ("pyannote" if self.backend == "pyannote" else "sherpa-onnx")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,25 +57,34 @@ class LocalDiarizer:
         if self._backend is not None:
             return self._backend
         directory = self.config.resolved_model_dir()
-        if self.config.backend == "sherpa-onnx":
+        if self.config.backend in {"sherpa-onnx", "sherpa-onnx-windowed"}:
             segmentation = directory / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
             embedding = directory / "nemo_en_titanet_small.onnx"
-            if not segmentation.is_file() or not embedding.is_file():
+            windowed = self.config.backend == "sherpa-onnx-windowed"
+            if not embedding.is_file() or (not windowed and not segmentation.is_file()):
                 raise DiarizationError(
                     f"Diarization models are missing in {directory}; run scripts/download_diarization_models.py"
                 )
             try:
+                # Replay and offline callers may reach diarization before loading STT.
+                from ecommerce_callcenter_agent.voice.stt import preload_sherpa_dlls
+
+                preload_sherpa_dlls()
                 import sherpa_onnx
             except ImportError:
                 raise DiarizationError("Install the optional dependency with: pip install .[audio-diarization]") from None
             try:
+                embedding_config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+                    model=str(embedding), num_threads=self.config.num_threads,
+                    provider=self.config.device)
+                if windowed:
+                    self._backend = sherpa_onnx.SpeakerEmbeddingExtractor(embedding_config)
+                    return self._backend
                 config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
                     segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
                         pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
                             model=str(segmentation), window_shift_ratio=0.1)),
-                    embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(
-                        model=str(embedding), num_threads=self.config.num_threads,
-                        provider=self.config.device),
+                    embedding=embedding_config,
                     clustering=sherpa_onnx.FastClusteringConfig(
                         num_clusters=self.config.num_speakers or -1),
                     min_duration_on=0.3, min_duration_off=0.5)
@@ -117,11 +126,11 @@ class LocalDiarizer:
             raise DiarizationError("Unknown diarization backend; choose sherpa-onnx or pyannote")
         return self._backend
 
-    def diarize(self, audio, sample_rate: int) -> tuple[DiarizationInterval, ...]:
+    def diarize(self, audio, sample_rate: int, speech_segments=()) -> tuple[DiarizationInterval, ...]:
         with self._lock:
             if sample_rate != 16000:
                 raise DiarizationError("Diarization requires decoded 16 kHz audio")
-            intervals = self._diarize_unlocked(audio, sample_rate)
+            intervals = self._diarize_unlocked(audio, sample_rate, speech_segments)
             duration = len(audio) / sample_rate
             for interval in intervals:
                 if (not math.isfinite(interval.start) or not math.isfinite(interval.end)
@@ -130,9 +139,12 @@ class LocalDiarizer:
                     raise DiarizationError("Local diarization returned invalid timestamps")
             return intervals
 
-    def _diarize_unlocked(self, audio, sample_rate: int) -> tuple[DiarizationInterval, ...]:
+    def _diarize_unlocked(self, audio, sample_rate: int, speech_segments) -> tuple[DiarizationInterval, ...]:
         backend = self._load()
         try:
+            if self.config.backend == "sherpa-onnx-windowed":
+                return _cluster_speech_windows(backend, audio, sample_rate, speech_segments,
+                                               self.config.num_speakers or 2)
             if self.config.backend == "sherpa-onnx":
                 result = backend.process(audio).sort_by_start_time()
                 return tuple(DiarizationInterval(float(s.start), float(s.end), f"speaker_{int(s.speaker)}")
@@ -148,6 +160,47 @@ class LocalDiarizer:
             raise DiarizationError("Local speaker diarization failed") from None
 
 
+def _cluster_speech_windows(extractor, audio, rate, speech_segments, speaker_count):
+    """Cluster speaker embeddings from speech windows and join neighboring labels."""
+    import numpy as np
+    from sklearn.cluster import AgglomerativeClustering
+
+    hop = rate // 2
+    radius = round(0.8 * rate)
+    centers = np.arange(hop // 2, len(audio), hop)
+    active = np.zeros(centers.size, dtype=bool)
+    for segment in speech_segments:
+        left, right = np.searchsorted(centers, [segment.start * rate, segment.end * rate])
+        active[left:right] = True
+
+    kept_centers, embeddings = [], []
+    for center in centers[active]:
+        window = audio[max(0, center - radius):center + radius]
+        stream = extractor.create_stream()
+        stream.accept_waveform(rate, window)
+        stream.input_finished()
+        if extractor.is_ready(stream):
+            vector = extractor.compute(stream)
+            if np.isfinite(vector).all() and np.linalg.norm(vector) > 0:
+                kept_centers.append(center)
+                embeddings.append(vector)
+    if not embeddings:
+        return ()
+    count = min(speaker_count, len(embeddings))
+    labels = (np.zeros(len(embeddings), dtype=int) if count == 1 else
+              AgglomerativeClustering(n_clusters=count, metric="cosine", linkage="average")
+              .fit_predict(embeddings))
+
+    intervals = []
+    for center, label in zip(kept_centers, labels):
+        start, end = (center - hop // 2) / rate, min(len(audio), center + hop // 2) / rate
+        speaker = f"speaker_{label}"
+        if intervals and intervals[-1].speaker_id == speaker and intervals[-1].end == start:
+            start = intervals.pop().start
+        intervals.append(DiarizationInterval(start, end, speaker))
+    return tuple(intervals)
+
+
 _AGENT_CUE = re.compile(
     r"(?:để em |em (?:xin phép |sẽ |chưa |đã ))"
     r"(?:kiểm tra|tra cứu|ghi nhận|xác nhận|xác minh|gửi lại|hỗ trợ)\b|"
@@ -161,21 +214,35 @@ _CUSTOMER_CUE = re.compile(
     r"(?:anh|chị|tôi|mình) (?:đang tìm|muốn mua|muốn đổi|muốn trả|muốn lấy)\b|"
     r"(?:đơn hàng|mã đơn|địa chỉ) của (?:anh|chị|tôi|mình) (?:là|đây)\b"
 )
+_AGENT_GREETING = re.compile(
+    r"\bem (?:xin )?chào (?:anh|chị|cô|chú|bác)\b|"
+    r"\b(?:shop|cửa hàng|tổng đài)(?:\s+\w+){0,4}\s+xin nghe\b"
+)
 
 
 def infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
     """Infer roles from transcript cues and abstain on conflicting speaker evidence."""
     cues: dict[str, set[str]] = {}
+    greetings = set()
     for speaker, text in turns:
         if speaker == "unknown":
             continue
         seen = cues.setdefault(speaker, set())
         text = text.casefold()
+        if _AGENT_GREETING.search(text):
+            greetings.add(speaker)
         if _AGENT_CUE.search(text):
             seen.add("agent")
         if _CUSTOMER_CUE.search(text):
             seen.add("customer")
-    if len(cues) != 2 or any(len(seen) > 1 for seen in cues.values()):
+    if len(cues) != 2:
+        return {}
+    # Staff often repeat a customer's request as a question. An explicit shop
+    # greeting is stronger evidence than those bare first-person phrases.
+    if len(greetings) == 1:
+        agent = next(iter(greetings))
+        return {speaker: "agent" if speaker == agent else "customer" for speaker in cues}
+    if any(len(seen) > 1 for seen in cues.values()):
         return {}
     roles = {speaker: next(iter(seen)) for speaker, seen in cues.items() if seen}
     if len(roles) == 1:
@@ -185,17 +252,10 @@ def infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
 
 
 def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_id: str,
-                gap_seconds: float = 1.0) -> tuple[DiarizedWord, ...]:
+                gap_seconds: float = 1.0, bridge_short_gaps: bool = False) -> tuple[DiarizedWord, ...]:
     """Assign only unambiguous temporal overlaps; preserve unknown for gaps/overlap."""
     ordered = sorted(words, key=lambda w: (float(w.start), float(w.end)))
-    aligned: list[DiarizedWord] = []
-    previous_speaker = None
-    previous_end = -1.0
-    turn = 0
-    try:
-        namespace = UUID(recording_id)
-    except ValueError:
-        namespace = uuid5(NAMESPACE_URL, f"audio-recording:{recording_id}")
+    speakers = []
     for word in ordered:
         start, end = float(word.start), float(word.end)
         if end <= start:
@@ -217,6 +277,29 @@ def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_
                                       and ranked[1][1] <= duration * 0.2)
             speaker = (ranked[0][0] if (single_speaker or minor_boundary_overlap)
                        and covered <= duration + 1e-6 else "unknown")
+        speakers.append(speaker)
+
+    if bridge_short_gaps:
+        for index in range(1, len(ordered) - 1):
+            previous, current, following = ordered[index - 1:index + 2]
+            neighbor = speakers[index - 1]
+            if (speakers[index] == "unknown" and neighbor != "unknown" and neighbor == speakers[index + 1]
+                    and 0 < current.end - current.start <= 0.35
+                    and 0 <= following.start - previous.end <= 0.8
+                    and not any(interval.speaker_id != neighbor and interval.end > current.start
+                                and interval.start < current.end for interval in intervals)):
+                speakers[index] = neighbor
+
+    aligned: list[DiarizedWord] = []
+    previous_speaker = None
+    previous_end = -1.0
+    turn = 0
+    try:
+        namespace = UUID(recording_id)
+    except ValueError:
+        namespace = uuid5(NAMESPACE_URL, f"audio-recording:{recording_id}")
+    for word, speaker in zip(ordered, speakers):
+        start, end = float(word.start), float(word.end)
         if speaker != previous_speaker or start - previous_end > gap_seconds:
             turn += 1
         turn_id = str(uuid5(namespace, f"turn-{turn}"))

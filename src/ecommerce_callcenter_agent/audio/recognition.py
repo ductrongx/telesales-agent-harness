@@ -224,6 +224,33 @@ class ZipformerRecognizer(LocalRecognizer):
     def _join_segments(segments):
         return " ".join(segment.text for segment in segments)
 
+    @staticmethod
+    def _alignment_units(result, text, start, end):
+        tokens = getattr(result, "tokens", ())
+        times = getattr(result, "timestamps", ())
+        if len(tokens) != len(times) or not tokens:
+            return [RecognitionWord(start, end, text)]
+
+        pieces = []
+        for token, timestamp in zip(tokens, times):
+            if not pieces or token.startswith((" ", "▁")):
+                pieces.append([token.lstrip(" ▁"), timestamp, timestamp])
+            else:
+                pieces[-1][0] += token
+                pieces[-1][2] = timestamp
+        if " ".join(piece[0] for piece in pieces).lower() != text:
+            return [RecognitionWord(start, end, text)]
+
+        units = []
+        for i, (word, first, last) in enumerate(pieces):
+            next_start = pieces[i + 1][1] if i + 1 < len(pieces) else end - start
+            # A silence before the next token does not belong to this word.
+            finish = min(end, start + min(next_start, last + 0.25))
+            if not start <= start + first < finish:
+                return [RecognitionWord(start, end, text)]
+            units.append(RecognitionWord(start + first, finish, word.lower()))
+        return units
+
     def _decode(self, backend, audio):
         # Use a lightweight RMS gate here. Loading faster-whisper's Silero VAD
         # imports a second ONNX Runtime DLL, which conflicts with Sherpa's
@@ -277,11 +304,11 @@ class ZipformerRecognizer(LocalRecognizer):
                 stream = backend.create_stream()
                 stream.accept_waveform(rate, audio[start:end])
                 backend.decode_stream(stream)
-                text = " ".join(stream.result.text.lower().split())
+                result = stream.result
+                text = " ".join(result.text.lower().split())
                 if text:
                     segments.append(RecognitionSegment(start / rate, end / rate, text))
-                    # Each span is one alignment unit. Do not invent word timestamps.
-                    units.append(RecognitionWord(start / rate, end / rate, text))
+                    units.extend(self._alignment_units(result, text, start / rate, end / rate))
         return tuple(segments), units, "vi"
 
 

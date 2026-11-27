@@ -83,6 +83,13 @@ class AudioPostprocessingTests(unittest.TestCase):
         with self.assertRaises(ValueError):  # a real phone after a time is still caught
             safe_text("9 giờ gọi 0912 345 678")
 
+    def test_adjacent_dates_are_not_read_as_a_phone(self):
+        vault = PIIVault()
+        _, canonical = prepare_audio_text(
+            "giao miễn phí đến hết ngày năm tháng mười một hôm nay đặt vẫn được",
+            vault, "2026-10-15")
+        self.assertIn("2026-11-05 2026-10-15", canonical)
+
     def test_incomplete_phone_is_private_not_padded_into_an_entity(self):
         vault = PIIVault()
         source, canonical = prepare_audio_text("SĐT không chín tám", vault, "2026-10-15")

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
+from dataclasses import replace
 import json
 import time
 from pathlib import Path
@@ -18,14 +20,14 @@ from ecommerce_callcenter_agent.audio.diarization import (
     DiarizationConfig, DiarizationError, LocalDiarizer, align_words, infer_speaker_roles,
 )
 from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
-from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer, RecognitionError
+from ecommerce_callcenter_agent.audio.recognition import LocalRecognizer, RecognitionError, ZipformerRecognizer
 from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
 from ecommerce_callcenter_agent.audio.recording import RecordingTurn, prepare_recording
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from ecommerce_callcenter_agent.perception.audio_text import (
     _phone_digits, _phone_token, protect_audio_text,
 )
-from ecommerce_callcenter_agent.perception.numbers import normalize_spoken_codes
+from ecommerce_callcenter_agent.perception.numbers import normalize_spoken_codes, parse_spoken_number
 _DIGIT_WORDS = "không|zero|oh|o|một|hai|ba|bốn|bon|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|[0-9]+"
 
 _SPOKEN_NUMBER_RUN = re.compile(
@@ -67,6 +69,22 @@ def _protect_turn_number_runs(text: str, vault: PIIVault) -> str:
     return _SPOKEN_NUMBER_RUN.sub(protect, text)
 
 
+def _local_order_ids(text: str) -> list[str]:
+    label = r"(?<!\w)đơn(?:\s+hàng)?(?:\s+của\s+(?:anh|chị|em|tôi|mình))?(?:\s+là)?\s+"
+    normalized = normalize_spoken_codes(text)
+    codes = re.findall(label + r"(OD\d{6})(?![\w-])", normalized, re.I)
+    # The numeric part may be read as one cardinal instead of six digits.
+    word = rf"(?:{_DIGIT_WORDS}|mốt|tư|lăm|mười|mươi|trăm|nghìn|ngàn|linh|lẻ)"
+    for match in re.finditer(
+        label + rf"(?:o|ô)\s+(?:d|đê|dê)\s+(?P<number>{word}(?:\s+{word})*)(?!\w)",
+        text, re.I,
+    ):
+        number = parse_spoken_number(match["number"])
+        if number is not None and 100_000 <= number < 1_000_000:
+            codes.append(f"OD{number}")
+    return list(dict.fromkeys(code.upper() for code in codes))
+
+
 async def _wait_worker(function, *args):
     """Wait for native work to finish on cancellation before releasing its buffers."""
     worker = asyncio.create_task(asyncio.to_thread(function, *args))
@@ -89,9 +107,9 @@ def _join_word_texts(words: list[str]) -> str:
     return " ".join(text.split())
 
 
-def prepare_speaker_turns(words, intervals, recording_id, corrector):
+def prepare_speaker_turns(words, intervals, recording_id, corrector, *, bridge_short_gaps=False):
     """Align and label turns using audio intervals and transcript evidence only."""
-    aligned = align_words(words, intervals, recording_id=recording_id)
+    aligned = align_words(words, intervals, recording_id=recording_id, bridge_short_gaps=bridge_short_gaps)
     if not aligned:
         raise RecognitionError("alignment_failed", "No timestamped words were available for speaker alignment")
     # Keep acoustic speaker identity separate from transcript-based business roles.
@@ -119,6 +137,15 @@ def prepare_speaker_turns(words, intervals, recording_id, corrector):
         if recovered is not None:
             return recovered
     return _recover_agent_question(groups, raw_turn_texts, corrector)
+
+
+def _has_two_substantial_speakers(groups):
+    durations = Counter()
+    for group in groups:
+        if group["speaker_id"] != "unknown":
+            durations[group["speaker_id"]] += group["end"] - group["start"]
+    minimum = 0.15 * sum(durations.values())
+    return sum(duration >= minimum for duration in durations.values()) == 2
 
 
 def _recover_collapsed_dialogue(group, corrector):
@@ -284,6 +311,10 @@ class AudioPipeline:
                  diarizer: LocalDiarizer | None = None, extraction_batch_size: int = 12,
                  recover_roles_with_llm: bool = False, sku_reading_mode: str = "both"):
         self.recognizer = recognizer
+        self.windowed_fallback = None
+        if diarizer is None and diarization_config is not None and diarization_config.backend == "sherpa-onnx-adaptive":
+            self.windowed_fallback = LocalDiarizer(replace(diarization_config, backend="sherpa-onnx-windowed"))
+            diarization_config = replace(diarization_config, backend="sherpa-onnx")
         self.diarizer = diarizer or LocalDiarizer(diarization_config)
         self.client = client
         self.model = model
@@ -307,12 +338,15 @@ class AudioPipeline:
                        metadata: AudioMetadata) -> AudioProcessingResult:
         """Diarize origin timestamps, align words, then extract all turns in batches."""
         recognition = transcript.recognition
+        windowed = isinstance(self.diarizer, LocalDiarizer) and self.diarizer.config.backend == "sherpa-onnx-windowed"
         diarization_started = time.perf_counter()
         try:
             if recognition.audio is None:
                 raise DiarizationError("Decoded audio buffer is unavailable for diarization")
-            intervals = await _wait_worker(
-                self.diarizer.diarize, recognition.audio, recognition.audio_sample_rate)
+            diarization_args = (recognition.audio, recognition.audio_sample_rate)
+            if windowed:
+                diarization_args += (recognition.segments,)
+            intervals = await _wait_worker(self.diarizer.diarize, *diarization_args)
         except DiarizationError as exc:
             raise RecognitionError("diarization_unavailable" if "missing" in str(exc).lower() or "install" in str(exc).lower()
                                    else "diarization_failed", str(exc)) from None
@@ -323,9 +357,28 @@ class AudioPipeline:
         alignment_started = time.perf_counter()
         if not recognition.words:
             raise RecognitionError("alignment_failed", "Word timestamps are unavailable for speaker alignment")
+        words = (recognition.segments if self.windowed_fallback is not None
+                 and isinstance(self.recognizer, ZipformerRecognizer) else recognition.words)
         groups, raw_turn_texts = prepare_speaker_turns(
-            recognition.words, intervals, metadata.recording_id, self.corrector,
+            words, intervals, metadata.recording_id, self.corrector, bridge_short_gaps=windowed,
         )
+        if self.windowed_fallback is not None and not _has_two_substantial_speakers(groups):
+            fallback_started = time.perf_counter()
+            try:
+                fallback_intervals = await _wait_worker(
+                    self.windowed_fallback.diarize, recognition.audio, recognition.audio_sample_rate,
+                    recognition.segments,
+                )
+            except DiarizationError:
+                fallback_intervals = ()
+            fallback_seconds = time.perf_counter() - fallback_started
+            diarization_seconds += fallback_seconds
+            alignment_started += fallback_seconds
+            if fallback_intervals:
+                groups, raw_turn_texts = prepare_speaker_turns(
+                    recognition.words, fallback_intervals, metadata.recording_id, self.corrector,
+                    bridge_short_gaps=True,
+                )
         vault = PIIVault()
         if (self.recover_roles_with_llm and all(group["role"] == "unknown" for group in groups)
                 and self.client is not None):
@@ -377,12 +430,8 @@ class AudioPipeline:
             per_turn_entities = project_entities(result.perception.entities, vault)
             # The privacy guard masks short digit runs before provider calls.
             # Recover explicit order codes locally, only in the trusted hypothesis.
-            local_orders = re.findall(
-                r"(?<!\w)đơn(?:\s+hàng)?\s+(OD\d{6})(?![\w-])",
-                normalize_spoken_codes(raw_turn_texts[group["turn_id"]]), re.I,
-            )
-            if local_orders and "order_id" not in per_turn_entities:
-                order_ids = list(dict.fromkeys(code.upper() for code in local_orders))
+            order_ids = _local_order_ids(raw_turn_texts[group["turn_id"]])
+            if order_ids and "order_id" not in per_turn_entities:
                 per_turn_entities["order_id"] = order_ids[0] if len(order_ids) == 1 else order_ids
             projected_turn_entities.append(per_turn_entities)
             trusted_turns.append({

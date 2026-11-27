@@ -251,6 +251,7 @@ async def run(args: argparse.Namespace) -> dict:
     workers = max(1, int(getattr(args, "workers", 1) or 1))
     voice_config = load_voice_config(args.voice_config) if args.voice_config else load_voice_config()
     asr_only = args.mode == "asr-only"
+    local_extractor = getattr(args, "local_extractor", False)
     if workers != 1:
         raise ValueError("Use one worker for the frozen benchmark")
     # Never overwrite a previous run or the source ground truth.
@@ -268,9 +269,12 @@ async def run(args: argparse.Namespace) -> dict:
         "mode": args.mode, "asr_model": voice_config.stt.source_repo,
         "device": voice_config.stt.provider,
         "workers": workers,
-        "model": None if asr_only else args.model or settings.model,
+        "model": None if asr_only or local_extractor else args.model or settings.model,
+        "extractor": None if asr_only else "local-rules" if local_extractor else "llm",
         "asr_timing": {},
         "completed": 0, "asr_completed": 0, "failed": 0, "errors": [],
+        "extractor_fallback_ids": [],
+        "asr_reused_ids": [], "asr_inferred_ids": [],
         "diarization": {
             "backend": settings.diarization_backend,
             "model_dir": str(settings.audio_diarization_config().resolved_model_dir()),
@@ -284,7 +288,8 @@ async def run(args: argparse.Namespace) -> dict:
     recognizer = ZipformerRecognizer(
         voice_config, max_duration_seconds=settings.audio_max_duration_seconds)
     try:
-        client = None if asr_only else LLMClient(args.model_config or settings.model_config_path)
+        client = None if asr_only or local_extractor else LLMClient(
+            args.model_config or settings.model_config_path)
         pipeline = AudioPipeline(
             recognizer, client=client, model=args.model or settings.model,
             corrections_path=settings.asr_corrections_path,
@@ -313,24 +318,34 @@ async def run(args: argparse.Namespace) -> dict:
                     with audio_files[dialogue_id].open("rb") as stream:
                         audio_hash = hashlib.file_digest(stream, "sha256").hexdigest()
                         stream.seek(0)
+                        replayed = False
                         if args.replay_asr:
-                            prior = json.loads((args.replay_asr / f"{dialogue_id}.json").read_text(encoding="utf-8"))
-                            if prior.get("audio_sha256") != audio_hash:
-                                raise ValueError("Replay WAV hash differs from checkpoint")
-                            cached = prior["recognition"]
-                            if not cached:
-                                raise ValueError("Missing recognition checkpoint")
-                            audio, duration, _, _ = recognizer.decode_file(stream)
-                            if abs(duration - cached["duration_seconds"]) > 0.001:
-                                raise ValueError("Replay audio duration differs")
-                            recognition = RecognitionResult(**{
-                                **cached, "audio": audio,
-                                "words": tuple(RecognitionWord(**item) for item in cached["words"]),
-                                "segments": tuple(RecognitionSegment(**item) for item in cached["segments"]),
-                            })
-                            corrected = postprocess_transcript(recognition.text, corrector=pipeline.corrector)
-                            transcript = AudioTranscription(recognition, corrected, 0.0)
-                        else:
+                            checkpoint_path = args.replay_asr / f"{dialogue_id}.json"
+                            prior = (json.loads(checkpoint_path.read_text(encoding="utf-8"))
+                                     if checkpoint_path.is_file() else None)
+                            cache_matches = (prior is not None
+                                             and prior.get("audio_sha256") == audio_hash
+                                             and isinstance(prior.get("recognition"), dict))
+                            if cache_matches:
+                                cached = prior["recognition"]
+                                audio, duration, _, _ = recognizer.decode_file(stream)
+                                if abs(duration - cached["duration_seconds"]) <= 0.001:
+                                    recognition = RecognitionResult(**{
+                                        **cached, "audio": audio,
+                                        "words": tuple(RecognitionWord(**item) for item in cached["words"]),
+                                        "segments": tuple(RecognitionSegment(**item) for item in cached["segments"]),
+                                    })
+                                    corrected = postprocess_transcript(
+                                        recognition.text, corrector=pipeline.corrector)
+                                    transcript = AudioTranscription(recognition, corrected, 0.0)
+                                    replayed = True
+                            if not replayed and not args.replay_asr_if_matching:
+                                if prior is None:
+                                    raise FileNotFoundError("Missing replay checkpoint")
+                                if prior.get("audio_sha256") != audio_hash:
+                                    raise ValueError("Replay WAV hash differs from checkpoint")
+                                raise ValueError("Missing or incompatible recognition checkpoint")
+                        if not replayed:
                             transcript = await pipeline.transcribe(stream, metadata)
                             recognition = transcript.recognition
                             cached = {
@@ -339,6 +354,9 @@ async def run(args: argparse.Namespace) -> dict:
                             }
                             cached["words"] = [asdict(item) for item in recognition.words]
                             cached["segments"] = [asdict(item) for item in recognition.segments]
+                            manifest["asr_inferred_ids"].append(dialogue_id)
+                        else:
+                            manifest["asr_reused_ids"].append(dialogue_id)
                     write_json(args.out / "predictions" / f"{dialogue_id}.json", {
                         "audio_sha256": audio_hash, "recognition": cached, "asr_text": transcript.text,
                     })
@@ -386,6 +404,13 @@ async def run(args: argparse.Namespace) -> dict:
                 manifest["completed"] += 1
             if perception_dump is not None:
                 perceptions[dialogue_id] = perception_dump
+                notes = perception_dump.get("perception", {}).get("uncertainties", [])
+                if pipeline.client is not None and any(note.startswith((
+                    "regex fallback: model/JSON failure",
+                    "regex fallback: invalid flat envelope",
+                    "regex fallback: invalid entity list",
+                )) for note in notes):
+                    manifest["extractor_fallback_ids"].append(dialogue_id)
             raw[dialogue_id] = raw_prediction
             postprocessed[dialogue_id] = prediction
             hypotheses[dialogue_id] = {
@@ -432,7 +457,9 @@ async def run(args: argparse.Namespace) -> dict:
         }
         report["coverage"] = {"expected": len(hypotheses), "completed": manifest["completed"],
                               "asr_completed": manifest["asr_completed"], "failed": manifest["failed"]}
-        report["status"] = "completed" if not manifest["failed"] else "failed"
+        report["extractor_fallback_ids"] = manifest["extractor_fallback_ids"]
+        report["status"] = ("failed" if manifest["failed"] else
+                            "degraded" if manifest["extractor_fallback_ids"] else "completed")
         write_json(args.out / "report.json", report)
         manifest["status"] = report["status"]
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -457,12 +484,17 @@ def main() -> int:
     parser.add_argument("--call-date", help="Business date YYYY-MM-DD; defaults to reference_date, then BTC date 2026-10-15")
     parser.add_argument("--mode", choices=("full-pipeline", "asr-only"), default="full-pipeline")
     parser.add_argument("--replay-asr", type=Path, help="Read prior predictions and run extraction without ASR inference")
+    parser.add_argument("--replay-asr-if-matching", action="store_true",
+                        help="Reuse replay checkpoints when their audio hashes match; run ASR for missing/mismatched IDs")
     parser.add_argument("--voice-config", type=Path, help="Voice config (default configs/voice.yaml)")
     parser.add_argument("--workers", type=int, default=1,
                         help="Concurrent ASR/diarization workers; each loads its own model (default: 1)")
     parser.add_argument("--model", help="Extraction model alias (default: API_MODEL or fast)")
+    parser.add_argument("--local-extractor", action="store_true",
+                        help="Run full pipeline with local extraction rules and no model calls")
     parser.add_argument("--model-config", type=Path, help="Extraction model configuration YAML")
-    parser.add_argument("--diarization-backend", choices=("sherpa-onnx", "pyannote"))
+    parser.add_argument("--diarization-backend",
+                        choices=("sherpa-onnx", "sherpa-onnx-windowed", "sherpa-onnx-adaptive", "pyannote"))
     parser.add_argument("--diarization-model-dir", type=Path, help="Prepared local model directory")
     parser.add_argument("--diarization-device", help="Diarization device, e.g. cpu or cuda")
     parser.add_argument("--diarization-num-speakers", type=int, help="Known speaker count; omit to infer")

@@ -434,7 +434,10 @@ def protect_for_storage(vault, text: str) -> str:
 def safe_text(text: str) -> str:
     """Reject obvious raw identifiers at model-facing module boundaries."""
     scrubbed = TOKEN.sub("", text)
-    if (PHONE.search(scrubbed) or NATIONAL_ID.search(scrubbed) or EMAIL.search(scrubbed)
+    # Adjacent ISO dates can look like a phone because PHONE permits separators
+    # and may span from the final day digits of one date into the next date.
+    phone_scan = re.sub(r"(?<!\w)\d{4}-\d{2}-\d{2}(?!\w)", " ", scrubbed)
+    if (PHONE.search(phone_scan) or NATIONAL_ID.search(scrubbed) or EMAIL.search(scrubbed)
             or re.search(r"(?i)(?:số tài khoản|stk|tài khoản)\s*[:：]?\s*\d(?:[\d .-]*\d)?",
                          scrubbed)):
         raise ValueError("Model input contains an unfiltered identifier")
