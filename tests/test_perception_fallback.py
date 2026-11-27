@@ -26,6 +26,11 @@ class FallbackEntityTests(unittest.TestCase):
             ("budget_vnd", 8000000), ("competitor_price_vnd", 7000000),
         ])
 
+    def test_recovers_regional_delivery_and_contextual_competitor_price(self):
+        self.assertIn(("delivery_days", 3), self.recover("Giao ngoại thành hai đến ba ngày làm việc"))
+        self.assertIn(("competitor_price_vnd", 4300000), self.recover("Shop khác chị thấy bán bốn triệu ba"))
+        self.assertNotIn(("competitor_price_vnd", 4300000), self.recover("Shop khác không bán bốn triệu ba"))
+
     def test_compound_money_is_one_amount_and_fees_do_not_reclassify_price(self):
         self.assertEqual(self.recover("Giá năm triệu hai trăm nghìn; phí vận chuyển 30 nghìn"), [
             ("price_vnd", 5200000), ("delivery_fee_vnd", 30000),

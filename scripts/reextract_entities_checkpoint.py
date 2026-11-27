@@ -18,6 +18,7 @@ from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
 from ecommerce_callcenter_agent.audio.recording import RecordingTurn, prepare_recording
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from evals.reference_eval import wer_cer
 from scripts.run_asr_eval import score, write_json
 
 
@@ -36,11 +37,19 @@ async def run(args: argparse.Namespace) -> dict:
     reference = json.loads(args.ground_truth.read_text(encoding="utf-8"))
     old_hypotheses = json.loads((args.source_run / "hypotheses.json").read_text(encoding="utf-8"))
     old_run = json.loads((args.source_run / "run.json").read_text(encoding="utf-8"))
-    ids = [row["id"] for row in reference.get("dialogues", [])]
-    if not ids or set(ids) != set(old_hypotheses):
+    all_rows = reference.get("dialogues", [])
+    all_ids = [row["id"] for row in all_rows]
+    if not all_ids or len(set(all_ids)) != len(all_ids) or set(all_ids) != set(old_hypotheses):
         raise ValueError("Ground truth and checkpoint IDs do not match")
-    if old_run.get("status") != "completed" or old_run.get("completed") != len(ids):
+    if old_run.get("status") != "completed" or old_run.get("completed") != len(all_ids):
         raise ValueError("Source checkpoint is not a completed full run")
+    if args.ids is not None:
+        if len(set(args.ids)) != len(args.ids) or not set(args.ids) <= set(all_ids):
+            raise ValueError("--ids must be unique IDs present in ground truth")
+        selected = set(args.ids)
+        reference = {**reference, "dialogues": [row for row in all_rows if row["id"] in selected]}
+    ids = [row["id"] for row in reference["dialogues"]]
+    old_hypotheses = {identity: old_hypotheses[identity] for identity in ids}
     if args.out.exists():
         raise ValueError("Output directory already exists")
     args.out.mkdir(parents=True)
@@ -157,9 +166,24 @@ async def run(args: argparse.Namespace) -> dict:
         raise
     write_json(args.out / "hypotheses.json", hypotheses)
     write_json(args.out / "perception.json", perceptions)
-    old_baseline = args.source_run / "baseline" / "report.json"
-    if old_baseline.is_file():
-        (args.out / "baseline" / "report.json").write_bytes(old_baseline.read_bytes())
+    baseline_root = args.source_run / "baseline"
+    baseline_ground_truth_path = baseline_root / "ground_truth.json"
+    baseline_hypotheses_path = baseline_root / "hypotheses.json"
+    baseline_report = None
+    if baseline_ground_truth_path.is_file() and baseline_hypotheses_path.is_file():
+        baseline_ground_truth = json.loads(baseline_ground_truth_path.read_text(encoding="utf-8"))
+        baseline_hypotheses = json.loads(baseline_hypotheses_path.read_text(encoding="utf-8"))
+        baseline_ground_truth["dialogues"] = [
+            row for row in baseline_ground_truth["dialogues"] if row["id"] in set(ids)
+        ]
+        baseline_hypotheses = {identity: baseline_hypotheses[identity] for identity in ids}
+        write_json(args.out / "baseline" / "ground_truth.json", baseline_ground_truth)
+        write_json(args.out / "baseline" / "hypotheses.json", baseline_hypotheses)
+        baseline_report = wer_cer(str(args.out / "baseline"))
+        if baseline_report is not None:
+            baseline_report = {key: baseline_report[key] for key in
+                               ("WER", "CER", "n_dialogues", "wer_noisy", "wer_clean", "per_dialogue")}
+            write_json(args.out / "baseline" / "report.json", baseline_report)
     result = score(args.out, reference, hypotheses, args.audio_dir,
                    settings.asr_sku_reading_mode)
     result["extraction_mode"] = manifest["extraction_mode"]
@@ -169,9 +193,15 @@ async def run(args: argparse.Namespace) -> dict:
     result["asr_reused"] = True
     result["diarization_reused"] = True
     old_report = json.loads((args.source_run / "report.json").read_text(encoding="utf-8"))
-    result["asr_timing"] = old_report.get("asr_timing", old_run.get("asr_timing"))
-    result["raw_asr_baseline"] = old_report.get("raw_asr_baseline")
-    result["comparison"] = old_report.get("comparison")
+    source_timing = old_report.get("asr_timing", old_run.get("asr_timing", {}))
+    result["asr_timing"] = {identity: source_timing[identity] for identity in ids
+                             if identity in source_timing}
+    result["raw_asr_baseline"] = baseline_report
+    result["comparison"] = ({
+        "WER_delta_points": round(result["WER"] - baseline_report["WER"], 1),
+        "CER_delta_points": round(result["CER"] - baseline_report["CER"], 1),
+        "policy": "Same scoring normalization and ID coverage; negative delta is better.",
+    } if baseline_report is not None else None)
     result["coverage"] = {
         "expected": len(ids), "completed": manifest["completed"],
         "asr_completed": old_run.get("asr_completed"), "failed": 0,
@@ -198,6 +228,7 @@ def main() -> int:
     parser.add_argument("--audio-dir", required=True, type=Path,
                         help="Directory containing local BTC role sidecars")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--ids", nargs="+", help="Optional subset of checkpoint IDs to re-extract")
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--delay-seconds", type=float, default=0,
                         help="Pause before each extraction to respect provider limits")

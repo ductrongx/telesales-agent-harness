@@ -84,17 +84,19 @@ class ProductSearch:
 
 
 @lru_cache(maxsize=1)
-def _load_products(path: str) -> tuple[tuple[str, str, str], ...]:
+def _load_products(path: str) -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
     with Path(path).open(encoding="utf-8") as stream:
         data = json.load(stream)
     rows = []
     for p in data["products"]:
         if p.get("attributes", {}).get("discontinued"):
             continue
-        rows.append((p["sku"], p["name"], p["brand"]))
+        rows.append((p["sku"], p["name"], p["brand"], tuple(p.get("attributes", {}).get("bundle_of", ()))))
     return tuple(rows)
 
 
 def default_search() -> ProductSearch:
-    return ProductSearch([{"sku": s, "name": n, "brand": b, "category": ""}
-                          for s, n, b in _load_products(str(DEFAULT_CATALOG))])
+    return ProductSearch([
+        {"sku": sku, "name": name, "brand": brand, "category": "", "attributes": {"bundle_of": bundle}}
+        for sku, name, brand, bundle in _load_products(str(DEFAULT_CATALOG))
+    ])

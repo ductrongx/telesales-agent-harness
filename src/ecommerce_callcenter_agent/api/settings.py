@@ -42,7 +42,7 @@ class Settings(BaseModel):
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
     asr_sku_reading_mode: Literal["both", "spelled", "joined"] = "both"
-    diarization_backend: Literal["sherpa-onnx", "pyannote"] = "sherpa-onnx"
+    diarization_backend: Literal["sherpa-onnx", "sherpa-onnx-windowed", "sherpa-onnx-adaptive", "pyannote"] = "sherpa-onnx"
     diarization_model_dir: Path | None = None
     diarization_device: str = "cpu"
     diarization_num_speakers: int | None = Field(default=None, gt=0)

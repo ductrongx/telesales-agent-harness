@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import deepcopy
 from datetime import date
 
@@ -26,7 +26,7 @@ from ecommerce_callcenter_agent.perception.entity_schema import (
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
 from ecommerce_callcenter_agent.perception.fallback import fallback_entities
 from ecommerce_callcenter_agent.perception.numbers import (
-    money_values, normalize_spoken_codes, spoken_budget_shorthand,
+    money_values, normalize_spoken_codes, spoken_budget_shorthand, spoken_competitor_price_shorthand,
 )
 
 
@@ -69,6 +69,8 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
             supported = money_values(entity.source_text)
             if recording_context and entity.name == "budget_vnd":
                 supported.update(value for _, value in spoken_budget_shorthand(entity.source_text))
+            if recording_context and entity.name == "competitor_price_vnd":
+                supported.update(value for _, value in spoken_competitor_price_shorthand(entity.source_text))
             free = any(term in entity.source_text.lower()
                        for term in ("miễn phí", "không mất phí", "tặng không"))
             if entity.value not in supported and not (entity.value == 0 and free):
@@ -394,6 +396,8 @@ def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, 
         mentions = set()
         bundles = set()
         catalog = default_search().products
+        brand_counts = Counter(_fold_alias(product["brand"]) for product in catalog
+                               if not product["name"].casefold().startswith("combo"))
         for product in catalog:
             bundle_label = _bundle_label(product, catalog)
             if bundle_label:
@@ -404,6 +408,8 @@ def _draft_entities(text, turn_id, call_date, recording_context, candidates, *, 
             brand = re.search(re.escape(product["brand"]), product["name"], re.I)
             if not bundle_label and brand and product["name"][brand.end():].strip():
                 aliases.add(product["name"][brand.start():])
+            elif not bundle_label and brand and len(brand.group()) >= 5 and brand_counts[_fold_alias(brand.group())] == 1:
+                aliases.add(brand.group())
             for alias in aliases:
                 expected = tokens(alias)
                 if not expected or (not bundle_label and resolve_product_name_to_sku(alias) != product["sku"]):
@@ -645,6 +651,16 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
                                      sku_reading_mode=sku_reading_mode)
         for turn in turns
     }
+    if client is None:
+        return {
+            turn_id: PreparedTurn(source, canonical, _checked_result(
+                {"intent": "recording", "entities": [], "uncertainties": []},
+                {turn_id: sources[turn_id]}, turn_id, source, call_date,
+                recording_context=True, catalog_candidates=candidates[turn_id],
+                drafts=drafts[turn_id], sku_reading_mode=sku_reading_mode,
+            ), vault)
+            for turn_id, (source, canonical) in prepared_text.items()
+        }
     indexes = {turn_id: EvidenceIndex(*prepared) for turn_id, prepared in prepared_text.items()}
     ctx = []
     for turn in context:

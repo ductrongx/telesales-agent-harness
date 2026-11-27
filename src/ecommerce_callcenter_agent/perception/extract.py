@@ -389,6 +389,31 @@ def _catalog_alias_skus(text: str, turn_id: str) -> list[Entity]:
                 found.append(Entity(name="sku", value=product["sku"], source_turn_id=turn_id,
                                     source_text=match.group()))
                 break
+    # ASR frequently collapses or substitutes short Vietnamese model names.
+    # Keep these aliases explicit and model-specific so a bare brand stays ambiguous.
+    spoken_aliases = {
+        "SKU-AP-X": (r"\b(?:e\s*pi\s*a|epia|eps?)\s+(?:x|ích)\b",),
+        "SKU-AP-Y": (r"\b(?:e\s*pi\s*a|epia|epa|ep)\s+(?:y|ý|thế\s*pi)\b",),
+        "SKU-AP-MINI": (r"\b(?:e\s*pi\s*a|epia|ep)\s+mini\b",),
+        "SKU-AP-PRO": (r"\b(?:e\s*pi\s*a|epia|ep)\s+pr[oô]\b",),
+        "SKU-XM-4L": (r"\b(?:xi\s*ao\s*mi|xiaomi|cmart|ciam)\s+(?:smart|s\s*m[aá]t)\s+(?:4|bốn|b[ơo]n)\s+(?:lite|lai|like)\b",),
+        "SKU-XM-4P": (r"\b(?:xi\s*ao\s*mi|xiaomi)\s+(?:smart|s\s*m[aá]t)\s+(?:4|bốn|b[ơo]n)\s+(?:pro|pr[oô]|pr[oô]?)\b",),
+        "SKU-SS-AX40": (r"\b(?:sam\s*sung|samsung)\s+a\s*(?:x|ích)\s*(?:40|bốn\s*mươi)\b",),
+        "SKU-WF-RO9": (r"\b(?:a\s*r[oô]|ro)\s+(?:chín|9)\s+lõi\b|\bkar[oô]fi\s+(?:chín|9)\s+lõi\b",),
+        "SKU-WF-RO10": (r"\b(?:ken\s*gu\s*ru|kangaroo)\s+(?:r[oô]\s*)?(?:mười|10)\s+lõi\b",),
+        "SKU-WF-UF": (r"\b(?:u\s*ép|uf)\s+(?:sân|xân|sun|hao|thao)\b",),
+        "SKU-WF-CORE": (r"\b(?:bộ\s*)?lõi\s+(?:lọc\s+)?(?:ro\s*)?(?:một|1)\s*(?:đến|-)?\s*(?:ba|3)\b",),
+        "SKU-FAN-DC1": (r"\bpanasonic\s+f\s*(?:bốn|4)\s*(?:không|0)\s*(?:chín|9)\b",),
+        "SKU-FAN-SEN": (r"\b(?:sen\s*c[oô]|senko|cent?s?)\s+(?:ts\s*)?(?:một\s*sáu|1\s*6|mười\s*sáu)\b|\b(?:sen\s*c[oô]|senko|central)\b",),
+        "SKU-SN-RUN1": (r"\b(?:run\s*lite|run\s*lai|rung\s*lite|rung\s*lai)\s+(?:1|một|lên\s+một)\b",),
+    }
+    for sku, patterns in spoken_aliases.items():
+        for pattern in patterns:
+            match = re.search(pattern, text, re.I)
+            if match:
+                found.append(Entity(name="sku", value=sku, source_turn_id=turn_id,
+                                    source_text=match.group()))
+                break
     return found
 
 

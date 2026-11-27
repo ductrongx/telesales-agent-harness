@@ -417,3 +417,18 @@ def spoken_budget_shorthand(text: str):
             text, re.I):
         yield match, (parse_spoken_number(match["millions"]) * 1_000_000
                       + parse_spoken_number(match["tenths"]) * 100_000)
+
+
+def spoken_competitor_price_shorthand(text: str):
+    """Read a spoken decimal million in an explicit competitor quote."""
+    digit = r"[1-9]|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín"
+    for match in re.finditer(
+        r"(?<!\w)(?:bên kia|đối thủ|shop khác|cửa hàng khác)\s+"
+        r"(?:(?:anh|chị|em|tôi|mình|họ|thấy|đang)\s+){0,5}"
+        r"(?:bán(?:\s+giá)?|giá)\s+(?:(?:có|chỉ|là|khoảng)\s+){0,2}"
+        rf"(?P<millions>{digit})\s+triệu\s+(?P<tenths>{digit})(?!\w)"
+        rf"(?!\s+(?:{digit}|\d+|trăm|nghìn|ngàn|mươi|mười|triệu|đồng|vnd)\b)",
+        text, re.I,
+    ):
+        yield match, (parse_spoken_number(match["millions"]) * 1_000_000
+                      + parse_spoken_number(match["tenths"]) * 100_000)
