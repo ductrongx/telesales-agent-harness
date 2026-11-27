@@ -1,5 +1,33 @@
 # Policy RAG: cài đặt, tích hợp và kết quả BTC
 
+> Đây là tài liệu nguồn chính cho cài đặt, kiến trúc, hướng dẫn đánh giá và kết quả RAG. Các số dưới đây có ngày chạy và giới hạn kiểm chứng ghi rõ.
+
+## Trạng thái hiện tại (27/11/2026)
+
+Audit BTC chạy lại ngày 27/11/2026 trên Jina v3 Hybrid, CPU, top-k 5, `call_date=2026-10-15`; BTC 60/60 câu hoàn tất. Recall@5 là 100%, `by_type_recall@5` là 100% cho cả sáu loại, abstain accuracy là 13/13, false abstain 0%, version accuracy rà tay là 6/6. Multi-hop full Recall@5 còn 10/12 = 83,3%. Restricted Recall được tính từ ID trong audit ranking phía host, gồm metadata đã làm sạch; các ID restricted này không phải public evidence hay nội dung đưa vào câu trả lời. Đây là benchmark extractive, không phải đánh giá câu trả lời production của agent/LLM. Dev không chạy được trong lượt audit này vì thiếu `outputs/rag/generalization/development.json`; các metric dev ghi ở báo cáo cũ không phải kết quả chạy lại.
+
+Raw artifact của lượt BTC mới có trong `outputs/rag/eval/btc-audit-20261126T170320Z/btc/`. Kết quả dev của lượt cũ không được xác nhận lại; wrapper audit dừng ở dev do thiếu file dev input. Xem bảng metric và giới hạn ở cuối tài liệu này.
+
+### Luồng RAG hiện tại
+
+```mermaid
+flowchart LR
+  A[Policy files] --> B[Ingest and derive governance metadata]
+  B --> C[Index: public text plus restricted metadata only]
+  Q[Query and trusted dates] --> D[Resolve context and disclosure request]
+  C --> D
+  D --> E[Applicability and access filters]
+  E --> F[Public ranking: original query, Jina Hybrid]
+  E --> G[Optional audit ranking: expanded query, sanitized metadata]
+  F --> H[Evidence sufficiency checks]
+  H --> I{Eligible to answer?}
+  I -->|No| J[Ask for context, no result, or policy refusal]
+  I -->|Yes| K[Extractive answer or grounded LLM with public evidence]
+  G --> L[Host/evaluator retrieved IDs only]
+```
+
+Agent retrieval supplies public access and top 5; audit evidence is a separate evaluator/host channel. Restricted bodies are blank in the index. Audit concept expansion never changes public ranking and its identifiers/metadata are not model evidence. Applicability and evidence checks still run after ranking; unsupported or missing entities cause a no-result/context request. `PolicyPipeline.answerability_gate` is an optional additional pipeline gate (default off), distinct from the evidence-sufficiency check applied by search. For implementation details see `rag/search.py`, `rag/ingestion.py`, `rag/answerability.py`, and `rag/pipeline.py`.
+
 ## Bắt đầu: tải ZIP và chạy trên Windows CPU
 
 1. Nếu lấy được từ Drive của nhóm, tải `sudo-jina-v3-cpu.zip` và `sudo-bge-m3-cpu.zip`. Repo hiện không có link Drive công khai để ghi vào tài liệu. Không cần tải `SHA256SUMS.txt`.
@@ -135,15 +163,55 @@ python -X utf8 evals/reference_eval.py `
 
 Đây là bước độc lập, không chạy trong export runner và không nạp lại model. Reference gốc tự đọc `rag/qa_labeled.json` tại root; labels này phải khớp bộ QA dùng để sinh results (có thể truyền `--qa rag/qa_labeled.json` khi export). Không sửa file reference hoặc thêm tham số labels. `--scenarios` và `--trace` vẫn bắt buộc, `--baseline` tùy chọn. Trong report, `rag` chấm results RAG mới; `system` và `baseline` chấm trace hội thoại được truyền, không phải agent được chạy lại.
 
-BTC `recall@k` là tỷ lệ câu có ít nhất một relevant ID trong top-k, không phải tỷ lệ số relevant chunks lấy được. Full-recall multi-hop yêu cầu đủ tất cả relevant IDs. Scorer đọc cờ từ chối từ pipeline; điểm này chưa chứng minh chất lượng câu trả lời LLM, version accuracy hay khả năng chống hallucination của agent.
+BTC `recall@k` là tỷ lệ câu có ít nhất một relevant ID trong top-k, không phải tỷ lệ số relevant chunks lấy được. Full-recall multi-hop yêu cầu đủ tất cả relevant IDs. Scorer đọc cờ từ chối từ pipeline; riêng điểm retrieval/abstain không đánh giá chất lượng câu trả lời LLM hay khả năng chống hallucination của agent. Version accuracy cần chấm riêng; lượt BTC hiện tại đã rà tay sáu câu version-conflict như ghi trong bảng metric.
 
 `run_eval.py` ở root vẫn dành cho eval hội thoại baseline/full và xuất trace; nó không có cờ `--rag-*` dư. Kết nối `rag_client_factory` được giữ vì agent cần policy MCP trong lúc chạy hội thoại, không phải để tạo file kết quả QA này.
 
-### Kiểm chứng export
+### Kiểm chứng export (lần chạy cũ; không phải kết quả hiện tại)
 
 Đã chạy Jina Hybrid với public ranking, ngày 2026-10-15, ingest 99 chunks và hoàn tất 60/60 QA không lỗi tại `outputs/rag/eval/jina-console-scores/` (ignored). Runner in điểm reference ra terminal: Recall@5 91,5%, multi-hop full@5 83,3%, restricted abstain 100%. Đã kiểm tra output chỉ chứa labels, results, run manifest; không có report điểm hoặc trường metrics trong manifest. Labels giữ nguyên byte so với `rag/qa_labeled.json`. Bộ 4 regression test về completeness, từ chối/lỗi, duplicate QID và audit IDs đã qua; file `evals/reference_eval.py` không bị chỉnh sửa.
 
-## BTC eval CPU local, lần chạy 07/11/2026
+## Generalization độc lập (26/11/2026; cấu hình lịch sử)
+
+Đợt generalization trước đó so sánh 5 cấu hình trên BTC/dev và một held-out độc lập 60 câu. Cấu hình metadata-only được chọn dựa trên dev rồi đóng băng trước khi chạy held-out. Kết quả held-out metadata-only: Recall@5 89,3%; multi-hop full Recall@5 88,9%; restricted Recall@5 75%; unanswerable abstention 40%; restricted abstention 16,7%; false abstention 12,1%; extractive source coverage 81,8%; latency p50/p95 270/311 ms. Đây là bằng chứng của cấu hình và code tại thời điểm đó, không xác nhận code hiện tại.
+
+Kết quả này giải thích vì sao trước đây expansion audit được tắt mặc định: expansion cải thiện restricted recall trên BTC nhưng không thêm retrieval gain trên dev; answerability gate tăng false abstention trên dev. Audit BTC sau đó khôi phục expansion **chỉ trong host-side audit ranking**, độc lập với public ranking, và cập nhật các kiểm tra governance/evidence. Không gộp số held-out cũ với số BTC hiện tại. Dataset generalization có 100 câu (40 dev, 60 held-out), split theo family; raw artifacts lịch sử có thể không còn trong checkout này.
+
+## Kết quả audit BTC hiện tại (27/11/2026)
+
+Chạy Jina v3 Hybrid trên CPU, top-k 5, `call_date=2026-10-15`, scorer không đổi `evals/reference_eval.py::rag_eval`. BTC: 60/60 câu hoàn tất, 0 lỗi pipeline, 0 câu trong `failures.json`. Run folder: `outputs/rag/eval/btc-audit-20261126T170320Z/btc/` (tên timestamp UTC; chạy lúc 27/11 theo giờ Việt Nam). Manifest ghi index SHA256 `6934e78dc1d089862ca9e15c76ac3b408683c7e58afb253e646820e17f82f8e8`.
+
+Lệnh chạy riêng BTC (không phụ thuộc bộ dev):
+
+```powershell
+.venv-rag-cpu/Scripts/python.exe -X utf8 scripts/run_rag_eval.py --qa dataset/btc/rag/qa_labeled.json --audit-evidence
+```
+
+Runner tự ingest policy và tạo/dùng embedding cache theo index/model signature; không cần tự embed trước. Nếu chưa có model/cache, lần đầu cần tải model và dependencies theo hướng dẫn cài ở trên. Mỗi lần chạy ghi một thư mục timestamp mới trong `outputs/rag/eval/`. `scripts/audit_rag_btc.py` còn chạy dev và dev-no-expansion; trong checkout này nó đã hoàn tất BTC nhưng dừng ở dev vì file `outputs/rag/generalization/development.json` không tồn tại.
+
+| Metric theo bộ BTC | BTC mới chạy | Dev cũ (26/11, không chạy lại) |
+|---|---:|---:|
+| Recall@3 / Recall@5 (59 câu có relevant IDs) | 93,2% / 100% | 97,1% / 97,1% |
+| Multi-hop full Recall@3 / @5 | 58,3% / 83,3% | 83,3% / 100% |
+| `by_type_recall@5`: single / multi-hop / version / numeric / unanswerable / restricted | 100% / 100% / 100% / 100% / 100% / 100% | Không đo lại |
+| Abstain accuracy (restricted + unanswerable) | 13/13 = 100% | Báo cáo cũ: 100% |
+| Unanswerable abstention / restricted abstention | 8/8 = 100% / 5/5 = 100% | Báo cáo cũ: 100% / 100% |
+| False abstention (câu trả lời được) | 0/47 = 0% | Báo cáo cũ: 0% |
+| Version accuracy (6 câu, rà tay trên answer trích xuất) | 6/6 = 100% | Không đo lại |
+| p50 / p95 search mỗi câu sau warm-up (nearest-rank p95) | 344,8 / 635,3 ms | Báo cáo cũ: 270 / 311 ms |
+| Nạp model/index; warm-up passage/query | 121,3 s; 45,5 s | Không đối chiếu |
+
+BTC `rag_eval()` tính Recall@3/@5 trên 59 câu có relevant IDs, multi-hop full recall trên 12 câu, abstention riêng cho unanswerable/restricted, false abstain, và `by_type_recall@5` cho sáu loại (25 single, 12 multi-hop, 6 version-conflict, 4 numeric, 8 unanswerable, 5 restricted). Abstain accuracy gộp được tính từ nhãn và kết quả: cả 8 unanswerable và 5 restricted đều abstain. Reference scorer không tự tính `version_accuracy`; mình đã rà thủ công 6 câu Q38–Q43 bằng `expected_answer` và phần trả lời trích xuất, kết quả 6/6 theo đúng ngày/phiên bản áp dụng. Chấm này chỉ đánh giá output extractive của benchmark, không phải câu trả lời LLM/agent production. Lượt này không chạy agent hội thoại để chấm phần `agent_text`.
+
+Restricted Recall dùng ID trong host-only audit ranking, theo yêu cầu ghi nhận retrieved IDs kể cả khi abstain. Ranking đó có thể chứa ID restricted được biểu diễn bằng metadata đã làm sạch; đây không phải public answer evidence. Public ranking dùng query gốc, restricted body bị bỏ khỏi index, và chỉ chunk public có thể đi vào câu trả lời. Hai câu BTC còn thiếu một trong các chunk multi-hop ở top 5: Q26 thiếu `VC-02`, Q37 thiếu `FAQ-18`; vì vậy Recall@5 tổng thể 100% không đồng nghĩa multi-hop full recall hoàn hảo.
+
+So với phép đo BTC trước đó cùng audit mode nhưng không expansion (Recall@5 93,2%, restricted Recall@5 20%, unanswerable abstention 87,5%, false abstention 6,4%), BTC mới chạy cải thiện các chỉ số nêu trên. Kết quả mới có 60 retrieved-ID lists kể cả abstain, 8/8 mục restricted trong index có body rỗng, không có restricted ID trong public chunk IDs và 0 miss theo tiêu chí failure list của runner. Phần dev expansion/no-expansion bằng nhau là số từ báo cáo cũ, chưa tái chạy do thiếu dev dataset.
+
+Thay đổi trong lượt RAG này: khôi phục expansion khái niệm cho audit-only, sửa false entity detection (category/conversation/duration/gift), nhận ra entity sản phẩm không hỗ trợ kể cả khi diễn đạt gián tiếp, yêu cầu bằng chứng cho integration/delivery/certification/color/lifetime/silence claims, xử lý “không kinh doanh” như abstention ở extractive mode, từ chối yêu cầu nội bộ thuộc recording/compensation/performance, và yêu cầu đúng category sản phẩm trong bằng chứng bảo hành.
+
+Lần chạy mới ghi metrics và raw results tại `outputs/rag/eval/btc-audit-20261126T170320Z/btc/`; p50/p95 đo trên 60 câu sau warm-up, không gồm ingest/model load/warm-up. Dev và dev-no-expansion không có raw artifact trong lượt này vì dataset dev vắng mặt. Các lượt eval dùng extractive answer, không gọi generation LLM; chưa đánh giá chất lượng ngữ nghĩa câu trả lời production hoặc tổng quát hóa sang policy families mới.
+
+## Benchmark retriever CPU, lần chạy 07/11/2026 (lịch sử)
 
 Cùng 99 policy chunks, 60 câu hỏi BTC, scorer gốc, `call_date=2026-10-15`, một worker, không sinh câu trả lời bằng LLM. Có 59 câu có relevant chunks và 12 câu multi-hop. Cả 7 cấu hình hoàn tất 60/60 câu không có pipeline error. Môi trường: Windows 11 x64, 12 logical CPUs, RAM 15.67 GiB, Python trong `.venv-rag-cpu`, PyTorch `2.6.0+cpu`, 2 Torch threads. Index SHA256: `5f63cd051e8e96e4ac9b8f1bd1256ea581a7ab9da4517c3aeaa39ba51e861026`.
 

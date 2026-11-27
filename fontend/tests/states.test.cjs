@@ -190,6 +190,15 @@ module.exports = async function run() {
   s.assert('không hiện công cụ nội bộ ở trang khách', !deep.html().includes('Playground') && !deep.html().includes('Handoff Brief'));
   deep.restore();
 
+  const missing = createApp({ fetchImpl: makeServer(), pathname: '/chat/missing-conversation',
+    localStorage: { 'sudo.customer.session.v1': JSON.stringify({convId:'missing-conversation',pending:{id:'old'}}) } });
+  await sleep(250);
+  s.assert('phiên không còn thì về trang bắt đầu, không giữ URL cũ', missing.path() === '/chat');
+  s.assert('phiên không còn thì không hiện cảnh báo cũ', !missing.html().includes('Không tìm thấy cuộc trò chuyện này'));
+  s.assert('phiên không còn thì xóa cả phiên và tin đang chờ trong bộ nhớ trình duyệt',
+    (() => { const saved = JSON.parse(missing.globals.localStorage.getItem('sudo.customer.session.v1')); return saved.convId === null && saved.pending === null; })());
+  missing.restore();
+
   /* 11 · Responsive: bố cục hẹp vẫn render đủ */
   const mobile = createApp({ fetchImpl: makeServer(), innerWidth: 420 });
   await sleep(150);
@@ -242,7 +251,7 @@ module.exports = async function run() {
   s.assert('phiên con nằm trong khung riêng của nhóm, không phải dòng rời rạc',
     inbox().includes('inbox-group-sessions') && (inbox().match(/class="convo-session /g) || []).length === 2);
   s.assert('phiên con không lặp lại tên khách, dùng chip kênh',
-    (inbox().match(/Khách C77/g) || []).length === 1 && inbox().includes('convo-session-channel'));
+    !inbox().includes('Khách C77') && inbox().includes('Khách đã xác minh') && inbox().includes('convo-session-channel'));
   s.assert('khách đã xác minh khác customer_ref ⇒ không gom chung',
     !inbox().includes('data-inbox-group="cus:C88"'));
   s.assert('hai phiên chưa xác minh dù thông tin giống nhau ⇒ không gom',

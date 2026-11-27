@@ -91,78 +91,74 @@ class LocalRecognizer:
                 raise RecognitionError("asr_unavailable", "Local speech model is unavailable") from None
         return self._backend
 
-    def transcribe(self, file: BinaryIO) -> RecognitionResult:
-        with self._lock:
-            try:
-                import av
-                import numpy as np
-            except ImportError:
-                raise RecognitionError("asr_unavailable", "Audio recognition dependencies are unavailable") from None
-            container = None
-            started = time.perf_counter()
-            try:
-                if hasattr(file, "seek"):
-                    file.seek(0)
-                container = av.open(file, mode="r")
-                stream = next((s for s in container.streams if s.type == "audio"), None)
-                if stream is None:
+    def decode_file(self, file: BinaryIO):
+        try:
+            import av
+            import numpy as np
+        except ImportError:
+            raise RecognitionError("asr_unavailable", "Audio recognition dependencies are unavailable") from None
+        container = None
+        started = time.perf_counter()
+        try:
+            if hasattr(file, "seek"):
+                file.seek(0)
+            container = av.open(file, mode="r")
+            stream = next((s for s in container.streams if s.type == "audio"), None)
+            if stream is None:
+                raise ValueError
+            sample_rate = int(stream.codec_context.sample_rate or 0)
+            if sample_rate <= 0:
+                raise ValueError
+            resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+            chunks = []
+            duration = 0.0
+            for frame in container.decode(stream):
+                if frame.sample_rate <= 0:
                     raise ValueError
-                sample_rate = int(stream.codec_context.sample_rate or 0)
-                if sample_rate <= 0:
+                duration += frame.samples / frame.sample_rate
+                if not math.isfinite(duration):
                     raise ValueError
-                resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
-                chunks = []
-                duration = 0.0
-                for frame in container.decode(stream):
-                    if frame.sample_rate <= 0:
-                        raise ValueError
-                    duration += frame.samples / frame.sample_rate
-                    if not math.isfinite(duration):
-                        raise ValueError
-                    if duration > self.max_duration_seconds:
-                        raise RecognitionError("audio_too_long", "Audio exceeds the allowed duration")
-                    for converted in resampler.resample(frame):
-                        data = converted.to_ndarray().reshape(-1)
-                        if data.size == 0 or not np.isfinite(data).all():
-                            raise ValueError
-                        chunks.append(data.astype(np.float32, copy=False))
-                for converted in resampler.resample(None):
+                if duration > self.max_duration_seconds:
+                    raise RecognitionError("audio_too_long", "Audio exceeds the allowed duration")
+                for converted in resampler.resample(frame):
                     data = converted.to_ndarray().reshape(-1)
                     if data.size == 0 or not np.isfinite(data).all():
                         raise ValueError
                     chunks.append(data.astype(np.float32, copy=False))
-                if duration <= 0 or not chunks:
+            for converted in resampler.resample(None):
+                data = converted.to_ndarray().reshape(-1)
+                if data.size == 0 or not np.isfinite(data).all():
                     raise ValueError
-                audio = np.concatenate(chunks)
-                if audio.size == 0 or not np.isfinite(audio).all():
-                    raise ValueError
-            except RecognitionError:
-                raise
-            except Exception:
-                raise RecognitionError("invalid_audio", "Audio file is corrupt or contains no audio") from None
-            finally:
-                if container is not None:
-                    try:
-                        container.close()
-                    except Exception:
-                        pass
-            decode_seconds = time.perf_counter() - started
+                chunks.append(data.astype(np.float32, copy=False))
+            if duration <= 0 or not chunks:
+                raise ValueError
+            audio = np.concatenate(chunks)
+            if audio.size == 0 or not np.isfinite(audio).all():
+                raise ValueError
+        except RecognitionError:
+            raise
+        except Exception:
+            raise RecognitionError("invalid_audio", "Audio file is corrupt or contains no audio") from None
+        finally:
+            if container is not None:
+                try:
+                    container.close()
+                except Exception:
+                    pass
+        decode_seconds = time.perf_counter() - started
+        return audio, duration, sample_rate, decode_seconds
+
+    def transcribe(self, file: BinaryIO) -> RecognitionResult:
+        import numpy as np
+
+        with self._lock:
+            audio, duration, sample_rate, decode_seconds = self.decode_file(file)
             if not np.any(audio):
                 raise RecognitionError("no_speech", "No speech was recognized")
             asr_started = time.perf_counter()
             try:
                 backend = self._load()
-                # Speech gating reduces silence/noise hallucinations; it is not diarization.
-                segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True,
-                                                         word_timestamps=True)
-                segment_list = []
-                words = []
-                for segment in segments_iter:
-                    segment_list.append(RecognitionSegment(float(segment.start), float(segment.end), str(segment.text)))
-                    for word in (getattr(segment, "words", None) or ()):
-                        if word.start is not None and word.end is not None:
-                            words.append(RecognitionWord(float(word.start), float(word.end), str(word.word)))
-                segments = tuple(segment_list)
+                segments, words, language = self._decode(backend, audio)
                 for segment in segments:
                     if (not math.isfinite(segment.start) or not math.isfinite(segment.end)
                             or segment.start < 0 or segment.end < segment.start
@@ -174,17 +170,119 @@ class LocalRecognizer:
             except Exception:
                 raise RecognitionError("asr_unavailable", "Local speech recognition failed") from None
             asr_seconds = time.perf_counter() - asr_started
-            text = "".join(s.text for s in segments).strip()
+            text = self._join_segments(segments)
             if not text:
                 raise RecognitionError("no_speech", "No speech was recognized")
             return RecognitionResult(text, segments, float(duration), sample_rate, self.model,
-                                     str(info.language or "vi"), decode_seconds, asr_seconds,
+                                     language, decode_seconds, asr_seconds,
                                      tuple(words), audio)
+
+    @staticmethod
+    def _join_segments(segments):
+        return "".join(segment.text for segment in segments).strip()
+
+    def _decode(self, backend, audio):
+        # Speech gating reduces silence/noise hallucinations; it is not diarization.
+        segments_iter, info = backend.transcribe(audio, language="vi", vad_filter=True,
+                                                 word_timestamps=True)
+        segment_list = []
+        words = []
+        for segment in segments_iter:
+            segment_list.append(RecognitionSegment(float(segment.start), float(segment.end), str(segment.text)))
+            for word in (getattr(segment, "words", None) or ()):
+                if word.start is not None and word.end is not None:
+                    words.append(RecognitionWord(float(word.start), float(word.end), str(word.word)))
+        segments = tuple(segment_list)
+        return segments, words, str(info.language or "vi")
 
     def close(self) -> None:
         with self._lock:
             self._backend = None
             self._closed = True
+
+
+class ZipformerRecognizer(LocalRecognizer):
+    """Decode speech spans with the same Zipformer checkpoint as the hotline."""
+
+    def __init__(self, config, *, max_duration_seconds=1800):
+        super().__init__(model=config.stt.source_repo, max_duration_seconds=max_duration_seconds)
+        self.config = config
+        self.active_provider = None
+
+    def _load(self):
+        if self._closed:
+            raise RecognitionError("asr_unavailable", "Recognizer is closed")
+        if self._backend is None:
+            from ecommerce_callcenter_agent.voice.stt import MODEL_FILES, _load_zipformer
+
+            if not all((self.config.stt.model_dir / name).is_file() for name in MODEL_FILES):
+                raise RecognitionError("asr_unavailable", "Zipformer weights are missing")
+            self._backend, self.active_provider = _load_zipformer(self.config.stt)
+        return self._backend
+
+    @staticmethod
+    def _join_segments(segments):
+        return " ".join(segment.text for segment in segments)
+
+    def _decode(self, backend, audio):
+        # Use a lightweight RMS gate here. Loading faster-whisper's Silero VAD
+        # imports a second ONNX Runtime DLL, which conflicts with Sherpa's
+        # bundled ONNX Runtime on Windows. Keep the whole ASR path on Sherpa.
+        rate = 16000
+        cap = int(self.config.stt.max_utterance_s * rate)
+        frame = int(0.03 * rate)
+        samples = audio[:len(audio) - (len(audio) % frame)]
+        if not len(samples):
+            return (), [], "vi"
+        import numpy as np
+
+        energies = np.sqrt(np.mean(samples.reshape(-1, frame) ** 2, axis=1) + 1e-12)
+        floor = float(np.percentile(energies, 20))
+        peak = float(np.percentile(energies, 95))
+        threshold = max(0.008, floor * 2.8, peak * 0.035)
+        active = energies >= threshold
+        # Bridge short pauses, then pad speech edges to protect quiet first/last words.
+        bridge = max(1, int(0.24 / 0.03))
+        starts = np.flatnonzero(active & ~np.r_[False, active[:-1]])
+        ends = np.flatnonzero(active & ~np.r_[active[1:], False]) + 1
+        merged = []
+        for start, end in zip(starts.tolist(), ends.tolist()):
+            if merged and start - merged[-1][1] <= bridge:
+                merged[-1][1] = end
+            else:
+                merged.append([start, end])
+        pad = int(0.15 / 0.03)
+        spans = []
+        for start, end in merged:
+            start = max(0, start - pad) * frame
+            end = min(len(samples) // frame, end + pad) * frame
+            # Split long runs at the model's supported utterance duration.
+            for pos in range(start, end, cap):
+                chunk_start, chunk_end = pos, min(pos + cap, end)
+                # The streaming encoder rejects very short inputs. Include nearby
+                # silence/context so a brief word still reaches the model safely.
+                minimum = int(1.5 * rate)
+                if chunk_end - chunk_start < minimum:
+                    missing = minimum - (chunk_end - chunk_start)
+                    chunk_start = max(0, chunk_start - missing // 2)
+                    chunk_end = min(len(audio), chunk_end + missing - (pos - chunk_start))
+                    if chunk_end - chunk_start < minimum:
+                        chunk_start = max(0, chunk_end - minimum)
+                spans.append({"start": chunk_start, "end": chunk_end})
+        segments = []
+        units = []
+        for span in spans:
+            for start in range(span["start"], span["end"], cap):
+                end = min(start + cap, span["end"])
+                stream = backend.create_stream()
+                stream.accept_waveform(rate, audio[start:end])
+                backend.decode_stream(stream)
+                text = " ".join(stream.result.text.lower().split())
+                if text:
+                    segments.append(RecognitionSegment(start / rate, end / rate, text))
+                    # Each span is one alignment unit. Do not invent word timestamps.
+                    units.append(RecognitionWord(start / rate, end / rate, text))
+        return tuple(segments), units, "vi"
 
 
 if __name__ == "__main__":

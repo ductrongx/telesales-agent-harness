@@ -98,8 +98,11 @@ def _host_callback(state: AgentState, context: LLMContext) -> dict | None:
             reading.get("asks_price_stock", 0.0) >= YES
             or reading.get("order_topic") is not None):
         return None
-    if any(event.get("name") == "schedule_callback" and event.get("ok")
-           for event in tool_events(state)):
+    from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_requested
+
+    if not _callback_change_requested(state) and any(
+            event.get("name") == "schedule_callback" and event.get("ok")
+            for event in tool_events(state)):
         return None
     if any(isinstance(m, AIMessage) and m.additional_kwargs.get("origin") == HOST_WRITE
            and m.additional_kwargs.get("turn_id") == state["turn_id"] for m in state["messages"]):

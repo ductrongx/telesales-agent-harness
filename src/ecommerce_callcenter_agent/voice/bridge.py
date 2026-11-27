@@ -555,6 +555,7 @@ class HarnessBridge:
                 await self._play_sentence(call, audio, turn, item, synth)
                 item = await getter
             finally:
+                getter.remove_done_callback(on_next)
                 getter.cancel()
             if not claimed:
                 claimed = True
@@ -582,9 +583,12 @@ class HarnessBridge:
         return _Synth(stream)
 
     async def _play_sentence(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, item, synth: "_Synth | None") -> None:
-        if synth is None:
+        if synth is None and item is not None:
+            if turn.cancel.is_set():
+                return
             synth = self._begin(audio, turn, item)
         if synth is None:
+            LOGGER.error("missing TTS synthesizer for sentence in %s", turn.turn_id)
             return
         seq, text, kind = item
         turn.playing_now = True

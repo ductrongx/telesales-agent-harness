@@ -1,0 +1,78 @@
+{
+  "dialogue_id": "D03",
+  "sample_rate": 48000,
+  "segments": [
+    {
+      "idx": 1,
+      "speaker": "C",
+      "voice_id": "Quang Sơn",
+      "text": "em ơi máy lọc nước ka rô phi chín lõi bên em giá bao nhiêu",
+      "start": 0.0,
+      "end": 4.0
+    },
+    {
+      "idx": 2,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ máy ka rô phi chín lõi bên em giá năm triệu chín trăm chín mươi nghìn, bảo hành ba mươi sáu tháng ạ",
+      "start": 4.3,
+      "end": 10.3
+    },
+    {
+      "idx": 3,
+      "speaker": "C",
+      "voice_id": "Quang Sơn",
+      "text": "bên kia anh thấy bán có năm triệu bảy thôi, sao bên em đắt hơn",
+      "start": 10.6,
+      "end": 14.44
+    },
+    {
+      "idx": 4,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ bên em bảo hành ba năm thân máy, giao lắp tận nơi và đổi trả trong bảy ngày ạ, em không so được giá bên khác nhưng giá bên em là giá niêm yết chính hãng",
+      "start": 14.74,
+      "end": 23.78
+    },
+    {
+      "idx": 5,
+      "speaker": "C",
+      "voice_id": "Quang Sơn",
+      "text": "thế lắp đặt có mất phí không",
+      "start": 24.08,
+      "end": 25.92
+    },
+    {
+      "idx": 6,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ đơn từ hai triệu được miễn phí vận chuyển, hàng cồng kềnh ngoài nội thành phụ thu ba mươi nghìn thôi ạ",
+      "start": 26.22,
+      "end": 32.06
+    },
+    {
+      "idx": 7,
+      "speaker": "C",
+      "voice_id": "Quang Sơn",
+      "text": "để anh cân nhắc thêm rồi báo lại",
+      "start": 32.36,
+      "end": 34.6
+    },
+    {
+      "idx": 8,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ vâng, số của anh là không chín một bảy hai hai ba bốn năm sáu đúng không ạ, em lưu lại để gọi lại anh",
+      "start": 34.9,
+      "end": 41.14
+    },
+    {
+      "idx": 9,
+      "speaker": "C",
+      "voice_id": "Quang Sơn",
+      "text": "đúng rồi",
+      "start": 41.44,
+      "end": 42.24
+    }
+  ]
+}

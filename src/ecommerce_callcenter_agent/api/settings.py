@@ -31,6 +31,7 @@ class Settings(BaseModel):
     mcp_config_path: Path = DEFAULT_MCP_CONFIG_PATH
     memory_db: Path | None = None
     improvement_db: Path | None = None
+    default_reviewer: str = ""
     c5_demo_enabled: bool = False
     chat_db: Path | None = None
     agent_timeout: float = 120.0
@@ -40,6 +41,7 @@ class Settings(BaseModel):
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
+    asr_sku_reading_mode: Literal["both", "spelled", "joined"] = "both"
     diarization_backend: Literal["sherpa-onnx", "pyannote"] = "sherpa-onnx"
     diarization_model_dir: Path | None = None
     diarization_device: str = "cpu"
@@ -127,12 +129,14 @@ class Settings(BaseModel):
             ("model_config_path", "API_MODEL_CONFIG"), ("mcp_config_path", "API_MCP_CONFIG"),
             ("memory_db", "API_MEMORY_DB"),
             ("improvement_db", "API_IMPROVEMENT_DB"),
+            ("default_reviewer", "API_DEFAULT_REVIEWER"),
             ("c5_demo_enabled", "API_C5_DEMO_ENABLED"),
             ("chat_db", "API_CHAT_DB"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
             ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
+            ("asr_sku_reading_mode", "API_ASR_SKU_READING_MODE"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
             ("policy_dir", "API_POLICY_DIR"), ("rag_index", "API_RAG_INDEX"),
             ("skills_dir", "API_SKILLS_DIR"),

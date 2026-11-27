@@ -30,7 +30,7 @@ Mức độ: **Nặng** (sai nghiệp vụ hoặc lộ dữ liệu), **Vừa**, 
 | B3 | Vừa | **Validate lỏng.** `call_date` 2031-01-01 được nhận; `identifiers.phone` = `"abc"` được nhận. | `POST /conversations` với hai giá trị trên → 201. |
 | B4 | Vừa | **Giới hạn upload 10MB lệch với giới hạn audio 1800 giây.** Cuộc gọi dài vượt 10MB sẽ bị từ chối. | Cấu hình `upload_max_bytes=10_485_760` và `audio_max_duration_seconds=1800`. |
 | B5 | Nhỏ | Mã lỗi 413 không nhất quán: file 11MB trả `request_too_large` (JSON có khoảng trắng), trong khi lỗi upload khác dùng `upload_too_large`. | `POST /audio/recordings` với file 11MB. |
-| B6 | Nhỏ | Handoff đã `accepted` nhưng `provider_status` vẫn là `queued`. | `POST /staff/handoffs/{id}/accept` rồi `GET` lại. |
+| B6 | Nhỏ | Khác biệt ngữ nghĩa: `status` là xử lý nội bộ, `provider_status` ghi nhận kết quả gửi; không chứng minh lỗi đồng bộ provider. | Sau khi nhận, API chỉ trả trạng thái nội bộ; kết quả provider vẫn được giữ nội bộ. Xem `fontend/README.md` mục Trạng thái bàn giao. |
 
 ## C. Chưa kiểm tra (cần bổ sung)
 

@@ -1,0 +1,62 @@
+{
+  "dialogue_id": "D04",
+  "sample_rate": 48000,
+  "segments": [
+    {
+      "idx": 1,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "alo, chị mới nhận giày hôm qua mà size bốn mươi hơi chật em ạ",
+      "start": 0.0,
+      "end": 3.2
+    },
+    {
+      "idx": 2,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ em chào chị, em thấy đơn ô đê năm trăm hai mươi mốt nghìn ba trăm ba mươi tám giày run lai hai pro size bốn mươi màu đen, chị muốn đổi lên size bốn mươi mốt ạ",
+      "start": 3.5,
+      "end": 12.14
+    },
+    {
+      "idx": 3,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ừ, đổi lên bốn mươi mốt, có mất phí gì không",
+      "start": 12.44,
+      "end": 15.08
+    },
+    {
+      "idx": 4,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ đổi size lần đầu bên em miễn phí hoàn toàn, shop chịu phí ship hai chiều ạ, em kiểm tra tồn kho size bốn mươi mốt màu đen chị chờ em chút",
+      "start": 15.38,
+      "end": 23.46
+    },
+    {
+      "idx": 5,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ừ",
+      "start": 23.76,
+      "end": 24.32
+    },
+    {
+      "idx": 6,
+      "speaker": "A",
+      "voice_id": "Thục Đoan",
+      "text": "dạ còn hàng ạ, bên vận chuyển sẽ qua lấy đôi cũ trong một đến hai ngày làm việc và giao đôi mới, chị giữ nguyên hộp và tem giúp em nhé",
+      "start": 24.62,
+      "end": 32.86
+    },
+    {
+      "idx": 7,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ok em, cảm ơn em nhé",
+      "start": 33.16,
+      "end": 34.6
+    }
+  ]
+}

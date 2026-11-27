@@ -191,6 +191,10 @@ def _asks_for_callback(text: str) -> bool:
     for said in re.findall(r"[^.!?;\n]+[.!?]*", text or ""):
         clause = fold(said)
         words = _words(clause)
+        if re.search(r"\b(?:doi|chuyen|dieu chinh)\s+(?:gio|lich|cuoc hen|hen)\b", words) \
+                and not re.search(r"\b(?:khong|dung|chua)\s+(?:doi|chuyen|dieu chinh)\b", words) \
+                and names_a_moment(said):
+            return True
         if not _CALLBACK.search(words):
             continue
         if _PAST_CALLBACK_REPORT.search(words):

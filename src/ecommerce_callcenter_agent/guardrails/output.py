@@ -4,7 +4,53 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from ecommerce_callcenter_agent.guardrails.pii import PIIVault, mask_sensitive_identifiers
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault, TOKEN
+
+
+#: What a surface shows in place of a token nothing in scope can turn back into a value.
+HIDDEN = "[thông tin đã ẩn]"
+
+#: Keys a person reads. ``content`` is handled apart from these, behind ``sender_type``.
+_DISPLAY_KEYS = ("brief_snapshot", "memory", "customer_ref", "assigned_staff_id",
+                 "external_ticket_id", "transcript", "preview", "text",
+                 # Lịch hẹn gọi lại: lý do hẹn, kết quả nhân viên ghi, và số điện thoại
+                 # của hội thoại — đều đi qua đúng chính sách hiển thị này.
+                 "note", "outcome", "identifiers")
+
+
+def _hide_unrestorable(text: str, vault) -> str:
+    """Blank the tokens this vault cannot resolve, before anything new is minted.
+
+    Token numbers come from one counter per vault, so a token carried in from another
+    conversation (or from a process that has since restarted) can wear the same number
+    as one minted here a moment later. Hiding first is what stops a stale ``[[NAME_1]]``
+    from resolving to the person standing next to it in this message.
+    """
+    def hide(match: re.Match) -> str:
+        token = match.group()
+        kind = token[2:].split("_", 1)[0]
+        return token if vault.resolve(token, kind) is not None else HIDDEN
+
+    return TOKEN.sub(hide, str(text))
+
+
+def display_text(text, vault, *, owner=False) -> str:
+    """One display policy for every chat surface, customer page and workspace alike.
+
+    A name or an address comes back from *this* conversation's vault; a phone, ID or
+    bank account stops at its last four digits; anything unresolvable reads as
+    :data:`HIDDEN`. Internal token syntax never survives this function.
+
+    What is resolvable is decided against ``vault`` as it stands, while the minting that
+    rendering raw text does happens in a copy thrown away per string. Sharing one copy
+    across a payload was enough to leak: a stale ``[[PHONE_1]]`` in one field resolved
+    to the number minted a field earlier, so two different people read as one.
+    """
+    # Resolution first, against the vault as given (it may read a stored mapping);
+    # then rendering, in a throwaway copy that cannot write anywhere.
+    hidden = _hide_unrestorable(text, vault)
+    projection = vault.copy()
+    return projection.render_owner(hidden) if owner else projection.render_customer(hidden)
 
 
 def _redact_display_data(value, vault, *, money=False):
@@ -18,28 +64,59 @@ def _redact_display_data(value, vault, *, money=False):
         if money and isinstance(value, int):
             return value
         text = str(value)
-        redacted = vault.redact(text)
-        return redacted if redacted != text else value
+        shown = display_text(text, vault)
+        return shown if shown != text else value
     return value
 
 
-def render_chat_payload(value):
-    """Protect chat display projections, never storage, IDs or rendered agent replies."""
+def render_chat_payload(value, vault=None, *, owner=False):
+    """Protect chat display projections, never storage, IDs or the vault itself.
+
+    ``vault`` is the conversation's own vault, which is what makes a token readable;
+    without one every token reads as :data:`HIDDEN`, because a projection must never
+    guess at a mapping it does not hold. One payload is rendered with one vault: a
+    caller handling several conversations renders each of them separately, so a token
+    is never resolved against another customer's data.
+
+    The vault passed in is only read: rendering mints into throwaway copies, so a
+    projection can never write a value into trusted state.
+
+    A message written by the customer is rendered as they typed it, on every chat
+    surface. That is a property of the author, not of the reader: the customer page and
+    the staff workspace show the same sentence, because a number the customer just typed
+    is not protected by hiding it from the person reading their words back. Everything
+    else keeps its masking -- the agent's and staff's replies, briefs, memory, previews
+    and identifiers -- so a value repeated by the shop still comes back as four digits.
+
+    ``owner`` is kept for callers that still pass it; it no longer changes the customer's
+    own content, which is now unconditional.
+    """
+    return _render(value, vault if vault is not None else PIIVault(), owner)
+
+
+#: Tin nhắn lồng bên trong một bản tóm tắt hội thoại là một dòng xem trước, không phải
+#: khung chat. Hộp thư là màn nhìn nhiều khách cùng lúc, nên ở đó lời của khách vẫn che.
+_PREVIEW_KEYS = frozenset({"last_message", "preview"})
+
+
+def _render(value, vault, owner=False, preview=False):
     if isinstance(value, list):
-        return [render_chat_payload(item) for item in value]
+        return [_render(item, vault, owner, preview) for item in value]
     if not isinstance(value, dict):
         return value
-    result = {key: render_chat_payload(item) for key, item in value.items()}
-    vault = PIIVault()
-    for key in ("brief_snapshot", "memory", "customer_ref", "assigned_staff_id",
-                "external_ticket_id"):
+    result = {key: _render(item, vault, owner, preview or key in _PREVIEW_KEYS)
+              for key, item in value.items()}
+    for key in _DISPLAY_KEYS:
         if key in value:
             result[key] = _redact_display_data(value[key], vault)
-    if value.get("sender_type") in {"customer", "staff"} and "content" in value:
-        # Readable, as the agent's own replies are: a phone keeps its last four digits, an ID or
-        # account number likewise. Tokens such as [[PHONE_1]] meant nothing to the person
-        # reading them, and a fresh vault here could not turn them back into anything.
-        result["content"] = mask_sensitive_identifiers(str(value["content"]))
+    if value.get("sender_type") in {"customer", "staff", "agent"} and "content" in value:
+        # Lời của chính khách hiện đúng như họ đã gõ, trên mọi bề mặt chat và không phụ
+        # thuộc ai đang xem: che số của khách trong chính câu họ vừa viết không bảo vệ được
+        # ai — họ vừa gõ nó — mà chỉ làm người đọc tưởng hệ thống nghe sai. Câu của trợ lý
+        # và của nhân viên vẫn che: ở đó một con số là thông tin được nhắc lại, không phải
+        # lời của người sở hữu nó.
+        result["content"] = display_text(
+            value["content"], vault, owner=value["sender_type"] == "customer" and not preview)
     return result
 
 

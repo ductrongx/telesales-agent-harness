@@ -1,0 +1,22 @@
+model:
+  version: "vieneu==3.8.5 / VieNeu-TTS-v3-Turbo"
+  repo_id: "pnnbao-ump/VieNeu-TTS-v3-Turbo"
+  backend: onnx
+  device: cpu
+  precision: fp32
+  threads: 4
+
+dataset:
+  input_file: dataset/generated/asr/ground_truth.json
+  output_dir: dataset/generated/audio_vieneu/v3turbo
+
+voices:
+  customer_trung_male: Quang Sơn
+  customer_trung_female: Ngọc Trân
+  agent_nam_female: Thục Đoan
+  agent_nam_female_alternate: Thùy Dung
+
+generation:
+  pause_ms: 300
+  resume: true
+  target_sample_rate: 48000

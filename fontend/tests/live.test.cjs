@@ -59,6 +59,36 @@ module.exports = async function run() {
     console.log('  (bỏ qua nhận phiên: chưa đặt SUDO_TEST_HANDOFF / SUDO_TEST_HANDOFF_CONV)');
   }
 
+  /* Lich hen goi lai: so lich that tu SQLite cua may chu */
+  app.nav('/workspace/callbacks'); await sleep(1500);
+  s.assert('GET /staff/callbacks tu trang Lich hen', app.called('GET', '/staff/callbacks'));
+  s.check('trang Lich hen goi lai hoat dong voi backend that', app,
+    ['Lich hen goi lai'.replace('Lich hen goi lai', 'Lịch hẹn gọi lại'), 'Danh sách cuộc hẹn']);
+  const book = app.region('cb-list');
+  s.assert('gio goi hop le lay tu may chu',
+    app.region('cb-hours').includes('T2–T7') && app.region('cb-hours').includes('LN-01'),
+    app.region('cb-hours').slice(0, 120));
+  const seeded = process.env.SUDO_TEST_CALLBACK;
+  if (seeded) {
+    s.assert('lich hen da gieo hien trong danh sach', book.includes(seeded), book.slice(0, 200));
+    app.click({ appAction: 'cb-select', value: seeded }); await sleep(600);
+    const detail = app.region('cb-detail');
+    s.assert('chi tiet doc tu may chu', detail.includes('Lý do khách hẹn gọi lại')
+      && detail.includes('Thông tin cuộc hẹn'), detail.slice(0, 200));
+    s.assert('so dien thoai chi con 4 so cuoi', !/0\d{9}/.test(detail), detail.slice(0, 300));
+    app.click({ appAction: 'cb-noanswer' }); await sleep(1500);
+    s.assert('POST outcome=noanswer len may chu that',
+      app.called('POST', '/staff/callbacks/' + seeded + '/outcome'));
+    s.assert('may chu tra ve so lan goi moi', app.region('cb-detail').includes('1 lần'),
+      app.region('cb-detail').slice(0, 300));
+    app.click({ appAction: 'cb-done' }); await sleep(1500);
+    app.click({ appAction: 'cb-filter', value: 'open' }); await sleep(300);
+    s.assert('da goi xong thi roi khoi danh sach can goi',
+      !app.region('cb-list').includes(seeded));
+  } else {
+    console.log('  (bo qua chi tiet lich hen: chua dat SUDO_TEST_CALLBACK)');
+  }
+
   /* C.5 */
   app.nav('/workspace/learning'); await sleep(400);
   app.click({ v10Action: 'c5-load' }); await sleep(1500);

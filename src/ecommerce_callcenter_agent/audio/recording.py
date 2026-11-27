@@ -38,7 +38,7 @@ class PreparedRecording:
 
 async def prepare_recording(turns: list[RecordingTurn], recording_id: str, call_date: str, *,
                             client, model: str = "fast", vault: PIIVault,
-                            batch_size: int = 12) -> PreparedRecording:
+                            batch_size: int = 12, sku_reading_mode: str = "both") -> PreparedRecording:
     if batch_size < 1 or not recording_id.strip():
         raise ValueError("Invalid recording metadata")
     safe_source_id(recording_id)
@@ -49,7 +49,8 @@ async def prepare_recording(turns: list[RecordingTurn], recording_id: str, call_
         batch = turns[start:start + batch_size]
         prepared.update(await extract_recording_batch(
             batch, call_date, client=client, model=model, vault=vault,
-            context=turns[max(0, start - 3):start]))
+            context=turns[max(0, start - 3):start],
+            sku_reading_mode=sku_reading_mode))
     combined_source = "\n".join(item.source_text for item in prepared.values())
     combined_canonical = "\n".join(item.canonical_text for item in prepared.values())
     entities = [entity for item in prepared.values() for entity in item.perception.entities]

@@ -127,14 +127,32 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(returned["status"], "pickup_scheduled")
         self.assertEqual(self.btc._TICKETS, self.oracle._TICKETS)
 
-    async def test_callback_returns_shifted_time_not_the_requested_out_of_hours_time(self):
+    async def test_evaluation_callback_is_the_btc_reference_booking(self):
         args = {"customer_phone": self.phone, "callback_at": "2026-10-25T07:30:00",
                 "note": "Goi lai tu van"}
-        result = await self.call("schedule_callback", **args)
+        with patch.object(cs, "EVAL_FIXTURES", True):
+            result = await self.call("schedule_callback", **args)
         self.assertEqual(result, self.oracle.schedule_callback(**args))
         self.assertNotEqual(result["callback_at"], args["callback_at"])
         self.assertIsNotNone(result["moved_from"])
         self.assertEqual(self.btc._CALLBACKS, self.oracle._CALLBACKS)
+
+    async def test_live_callback_has_btc_shape_and_a_unique_id(self):
+        """Ngoai danh gia: cung hinh dang, luat gio cua tong dai, va khong cham BTC."""
+        args = {"customer_phone": self.phone, "callback_at": "2026-10-25T07:30:00",
+                "note": "Goi lai tu van"}
+        with patch.object(cs, "EVAL_FIXTURES", False):
+            first = await self.call("schedule_callback", **args)
+            second = await self.call("schedule_callback", **args)
+        self.assertEqual(set(first), set(self.oracle.schedule_callback(**args)) | {"move_reason"})
+        # 25/10/2026 la Chu nhat: khung gio la 09:00-18:00 (LN-01), nen 07:30 len 09:00.
+        self.assertEqual(first["callback_at"], "2026-10-25T09:00")
+        self.assertEqual(first["moved_from"], "2026-10-25T07:30")
+        self.assertIn("Chủ nhật", first["move_reason"])
+        self.assertTrue(first["callback_id"].startswith("CB-"))
+        self.assertNotEqual(first["callback_id"], second["callback_id"])
+        self.assertEqual(self.btc._CALLBACKS, [],
+                         "a live booking never touches the reference module")
 
     def brief(self):
         return {"customer_phone": self.phone, "customer_name": None,

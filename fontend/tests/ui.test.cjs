@@ -1,6 +1,6 @@
 /* Kiểm thử giao diện: điều hướng, dữ liệu, trạng thái rỗng/lỗi, và các luồng nghiệp vụ. */
 const { createApp, suite, sleep } = require('./harness.cjs');
-const { makeServer } = require('./fixtures.cjs');
+const { makeServer, HANDOFF } = require('./fixtures.cjs');
 
 module.exports = async function run() {
   const s = suite('UI');
@@ -12,18 +12,24 @@ module.exports = async function run() {
   s.assert('gọi GET /conversations khi khởi động', app.called('GET', '/conversations\\?'));
   app.click({ conversation: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(150);
   s.check('mở phiên · tin nhắn thật', app, ['Cho em hỏi giá máy lọc', 'Dạ em kiểm tra ngay']);
-  s.check('ngữ cảnh · bàn giao (schema brief thật)', app, ['Handoff Brief', 'Lý do bàn giao', 'khach_yeu_cau_gap_nguoi',
-    'Câu hỏi còn treo', 'Bước tiếp theo', 'Giá đã báo', '4.890.000 ₫', 'Nhận phiên'], ['[object Object]']);
+  s.check('ngữ cảnh · bàn giao (schema brief thật)', app, ['Thông tin bàn giao', 'Lý do bàn giao', 'Khách yêu cầu gặp nhân viên',
+    'Yêu cầu chưa giải quyết', 'Bước tiếp theo', 'Giá đã báo', '4.890.000 ₫', 'Tiếp nhận'], ['[object Object]', 'khach_yeu_cau_gap_nguoi', 'customer_asked']);
   s.assert('gọi staff_context khi mở phiên', app.called('GET', '/staff/conversations/.*/context'));
 
   /* 6–8 · Ba tab ngữ cảnh */
   app.click({ contextTab: 'profile' }); await sleep(40);
   s.check('ngữ cảnh · hồ sơ', app, ['Diện tích phòng', '25 m²', '5.000.000 ₫', 'Khách đã phủ nhận', 'Ngân sách cần xác nhận lại',
-    'Sản phẩm khách quan tâm'], ['product interest']);
+    'Sản phẩm khách quan tâm', 'Sản phẩm đã tư vấn', 'Máy lọc không khí AirPure Y', 'Máy lọc không khí AirPure X'], ['product interest', 'SKU-AP-Y', 'SKU-AP-X']);
   app.click({ contextTab: 'history' }); await sleep(40);
-  s.check('ngữ cảnh · lịch sử', app, ['Giá đã báo', 'không phải giá hiện hành', 'ORD-1']);
+  s.check('ngữ cảnh · lịch sử giữ đúng tên theo từng báo giá, kể cả cùng giá', app,
+    ['Giá đã báo', 'không phải giá hiện hành', 'Máy lọc không khí AirPure Y', 'Máy lọc không khí AirPure X', '5.200.000 ₫', 'Đã báo 2 lần', 'Sản phẩm chưa có tên hiển thị', 'Đơn hàng'],
+    ['SKU-AP-Y', 'SKU-AP-X', 'SKU-UNKNOWN', 'ORD-1']);
+  s.assert('ngữ cảnh · chỉ gộp khi khớp sản phẩm, giá và ngày',
+    (app.html().match(/<b>Máy lọc không khí AirPure Y<\/b>/g)||[]).length===1 &&
+    (app.html().match(/<b>Máy lọc không khí AirPure X<\/b>/g)||[]).length===1 &&
+    app.html().includes('Đã báo 2 lần'));
   app.click({ contextTab: 'handoff' }); await sleep(40);
-  s.check('quay lại tab bàn giao', app, ['Handoff Brief']);
+  s.check('quay lại tab bàn giao', app, ['Thông tin bàn giao']);
 
   /* 9–11 · Nhận phiên → trả lời */
   app.click({ appAction: 'accept', handoff: 'h-1', cid: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(250);
@@ -46,10 +52,16 @@ module.exports = async function run() {
   s.check('/workspace/queue · hết yêu cầu chờ sau khi đã nhận', app, ['Hàng đợi bàn giao', 'Chưa có yêu cầu nào']);
   app.click({ appAction: 'queue-status', value: 'all' }); await sleep(250);
   s.assert('đổi tab hàng đợi gọi lại API với status=all', app.called('GET', 'status=all'));
-  s.check('tab Tất cả hiển thị yêu cầu', app, ['Nguyễn A', 'khach_yeu_cau_gap_nguoi']);
+  s.check('tab Tất cả hiển thị yêu cầu', app, ['Nguyễn A', 'Khách yêu cầu gặp nhân viên', 'Mở hội thoại'], ['khach_yeu_cau_gap_nguoi']);
   app.click({ appAction: 'handoff-detail', handoff: 'h-1' }); await sleep(200);
   s.assert('GET chi tiết handoff', app.called('GET', '/staff/handoffs/h-1$'));
-  s.check('chi tiết handoff hiển thị', app, ['turn_id', 'provider / ticket']);
+  s.check('chi tiết handoff hiển thị', app, ['Lý do bàn giao', 'Bước tiếp theo', 'Yêu cầu chưa giải quyết'], ['turn_id', 'provider / ticket', 'customer_asked']);
+  const visible=app.html().replace(/<[^>]*>/g, ' ');
+  s.assert('không hiện mã nội bộ', !visible.includes('8f3a91c4-0000-4000-8000-000000000001') && !visible.includes('h-1'));
+  s.assert('không lặp lý do và bước tiếp theo', (visible.match(/Khách yêu cầu gặp nhân viên/g)||[]).length===1 && (visible.match(/Bước tiếp theo/g)||[]).length===1);
+  s.assert('ngày giờ đầy đủ', /\d{2}:\d{2} · 22\/11\/2026/.test(visible));
+  app.click({appAction:'open-conv',cid:'8f3a91c4-0000-4000-8000-000000000001'}); await sleep(200);
+  s.assert('mở hội thoại từ hàng đợi vẫn gọi API', app.called('GET','/conversations/8f3a91c4-0000-4000-8000-000000000001'));
 
   /* 18–20 · Cuộc gọi, kênh, liên hệ */
   app.nav('/workspace/calls'); await sleep(120);
@@ -57,7 +69,7 @@ module.exports = async function run() {
   app.nav('/workspace/channels'); await sleep(120);
   s.check('/workspace/channels', app, ['Kênh tương tác', 'Zalo OA']);
   app.nav('/workspace/contacts'); await sleep(120);
-  s.check('/workspace/contacts', app, ['Liên hệ', 'cus-77']);
+  s.check('/workspace/contacts', app, ['Liên hệ', 'Khách hàng'], ['cus-77']);
 
   /* 21–23 · Audio */
   app.nav('/workspace/recordings'); await sleep(120);
@@ -69,9 +81,9 @@ module.exports = async function run() {
   s.check('kết quả audio', app, ['dạ em nghe ạ', 'Tổng thời gian', 'Lượt nói']);
   s.check('audio · hiện số người nói từ diarization', app, ['2 người', '2 lượt']);
   app.click({ appAction: 'audio-tab', value: 'turns' }); await sleep(40);
-  s.check('audio · lượt nói giữ vai trò unknown', app, ['speaker_0', 'speaker_1', 'unknown']);
+  s.check('audio · không suy ra vai trò', app, ['Người nói 1', 'Người nói 2', 'Vai trò chưa xác định'], ['speaker_0', 'speaker_1']);
   app.click({ appAction: 'audio-tab', value: 'entities' }); await sleep(40);
-  s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['room_area_m2', 'phòng hai mươi lăm mét']);
+  s.check('audio · thực thể kèm trích dẫn bằng chứng', app, ['Diện tích phòng', 'phòng hai mươi lăm mét'], ['room_area_m2']);
   s.check('audio · giá trị khách đã bỏ không hiện như khẳng định', app, ['khách đã bỏ']);
   s.check('audio · nêu đúng giới hạn 20 MiB', app, ['Tối đa 20 MiB']);
   /* Thanh tiến trình: upload đo thật, xử lý là indeterminate, xong mới hiện kết quả */
@@ -141,7 +153,7 @@ module.exports = async function run() {
   /* Policy nguồn đọc từ API chỉ đọc; tách khỏi bản nháp; chunk lấy từ chỉ mục RAG thật */
   s.assert('policy · gọi GET /policy/documents', app.called('GET', '/policy/documents'));
   s.check('policy · liệt kê tài liệu nguồn kèm số chunk', app,
-    ['POLICY CỦA HỆ THỐNG', 'chinh-sach-doi-tra.md', '2 chunk', 'CHỈ ĐỌC'],
+    ['POLICY CỦA HỆ THỐNG', 'chinh-sach-doi-tra.md', '2 đoạn', 'CHỈ ĐỌC'],
     ['BẢN NHÁP TRÊN TRÌNH DUYỆT', 'Chưa có bản nháp Policy.']);
   app.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(300);
   s.assert('policy · mặc định mở Xem trước', /class="ops-tab selected" data-v10-view="doc:preview"/.test(app.html()));
@@ -149,21 +161,24 @@ module.exports = async function run() {
     app.called('GET', '/policy/documents/chinh-sach-doi-tra.md$') &&
     app.called('GET', '/policy/documents/chinh-sach-doi-tra.md/chunks'));
   s.check('policy · hiện nguyên văn tài liệu ở chế độ chỉ đọc', app,
-    ['Nội dung Policy', 'Thời hạn đổi trả', 'POLICY NGUỒN', '2 chunk đã index', 'Không có thao tác ghi lên tài liệu nguồn']);
+    ['Nội dung Policy', 'Thời hạn đổi trả', '2 đoạn đã lập chỉ mục']);
   s.assert('policy · Xem trước đứng trước Nội dung gốc', app.html().indexOf('data-v10-view="doc:preview"') < app.html().indexOf('data-v10-view="doc:source"'));
-  s.check('policy · inspector nêu metadata nguồn thật', app,
-    ['TÀI LIỆU NGUỒN', 'Hash trong chỉ mục', 'khớp', '2026-10-01', 'chỉ đọc']);
-  s.check('policy · inspector nêu số liệu chỉ mục thật', app, ['CHỈ MỤC RAG', 'btc-sections-public-v2']);
+  s.check('policy · inspector nêu thông tin và hiệu lực', app,
+    ['THÔNG TIN TÀI LIỆU', '01/10/2026'], ['Hash trong chỉ mục', 'SHA-256']);
+  s.check('policy · inspector nêu trạng thái chỉ mục', app, ['TRẠNG THÁI CHỈ MỤC', 'Đã đồng bộ'], ['btc-sections-public-v2']);
+  s.check('policy · inspector trả lại số liệu vận hành, không lộ hash', app,
+    ['Tổng số đoạn trong chỉ mục', 'Tài liệu đã lập chỉ mục', 'Tài liệu đồng bộ'],
+    ['987d633af2798393', 'f85e6ef46009c32e', 'parser_version']);
   app.click({ v10View: 'doc:chunks' }); await sleep(250);
   s.check('policy · tab Chunks đã index đọc từ chỉ mục', app,
-    ['Chunks đã index', 'DT-01', 'DT-02', 'vị trí 1'], ['đã lập chỉ mục cho tài liệu này']);
+    ['Đoạn đã lập chỉ mục', 'DT-01', 'DT-02', 'Đoạn 1'], ['đã lập chỉ mục cho tài liệu này']);
   s.assert('policy · không còn tab ước tính chunk ở trình duyệt', !app.html().includes('Ước tính Chunks'));
   app.cache['.ops-editor-content'].scrollTop = 350;
   const policyCalls = app.calls.length;
-  app.click({ v10Action: 'policy-chunk', id: 'DT-02' }); await sleep(150);
+  app.click({ v10Action: 'policy-chunk', id: 'DT-01' }); await sleep(150);
   s.assert('policy · chọn chunk giữ vị trí cuộn và không tải lại dữ liệu', app.cache['.ops-editor-content'].scrollTop === 350 && app.calls.length === policyCalls);
   s.check('policy · chọn chunk thì inspector hiện chi tiết chunk', app,
-    ['CHUNK ĐÃ LẬP CHỈ MỤC', 'DT-02', 'Điều kiện đổi trả', 'effective_from', '2026-10-01']);
+    ['ĐOẠN ĐÃ LẬP CHỈ MỤC', 'DT-01', 'Thời hạn đổi trả', 'Phiên bản', 'Căn cứ áp dụng', 'Ngày gọi'], ['effective_from', 'source_sha256']);
   app.click({ v10Action: 'policy-src-open', id: 'chinh-sach-doi-tra.md' }); await sleep(250);
   s.assert('policy · chọn lại sau tab chunks trở về Xem trước', /class="ops-tab selected" data-v10-view="doc:preview"/.test(app.html()));
   app.click({ v10Action: 'policy-open', id: 'policy-test-add-v1' }); await sleep(200);
@@ -175,7 +190,7 @@ module.exports = async function run() {
   internalDoc.nav('/workspace/knowledge/documents'); await sleep(250);
   internalDoc.click({ v10Action: 'policy-src-open', id: 'noi-quy-nhan-vien.md' }); await sleep(300);
   s.check('policy · tài liệu nội bộ không phát nội dung', internalDoc,
-    ['chỉ mục cố tình không lưu nội dung thô']);
+    ['Nội dung tài liệu này không được cung cấp.']);
   s.assert('policy · không có thao tác ghi lên tài liệu nguồn',
     !internalDoc.calls.some(c => c.method !== 'GET' && /\/policy\//.test(c.url)));
   internalDoc.restore();
@@ -237,16 +252,19 @@ module.exports = async function run() {
   s.check('/skills', app, ['Skills']);
   /* Skill gốc đọc từ API chỉ đọc; bản nháp tách riêng; không có thao tác ghi */
   s.assert('skills · gọi GET /skills', app.called('GET', '/skills$'));
-  s.check('skills · liệt kê skill gốc kèm ưu tiên', app,
-    ['SKILL CỦA AGENT', 'handoff/SKILL.md', 'ưu tiên 1', 'order-completion']);
+  s.check('skills · liệt kê kỹ năng theo tên hiển thị', app,
+    ['SKILL CỦA AGENT', 'Bàn giao', 'Hoàn tất đơn hàng'], ['handoff/SKILL.md']);
   app.click({ v10Action: 'skill-src-open', id: 'handoff' }); await sleep(300);
   s.assert('skills · đọc đúng tệp của skill đã chọn', app.called('GET', '/skills/handoff$'));
-  s.check('skills · mặc định xem trước', app, ['Nội dung Skill', 'ops-markdown-preview', 'name: handoff', 'Không có thao tác ghi lên skill gốc']);
+  s.check('skills · mặc định xem trước', app, ['Nội dung Skill', 'ops-markdown-preview'], ['name: handoff']);
   app.click({ v10View: 'skill:source' }); await sleep(100);
   s.check('skills · hiện nguyên văn SKILL.md kèm frontmatter', app, ['name: handoff', '# Handoff']);
-  s.check('skills · inspector nêu metadata thật', app,
-    ['SKILL TRONG REPOSITORY', 'Digest registry', '1a8bc36286ce', '23', '892', 'chỉ đọc']);
-  s.check('skills · không khẳng định đã áp dụng cho agent', app, ['ÁP DỤNG CHO AGENT', 'chưa xác định']);
+  s.check('skills · inspector ẩn metadata kỹ thuật', app,
+    ['THÔNG TIN SKILL', 'Trạng thái nạp'], ['Digest registry', '1a8bc36286ce']);
+  s.check('skills · inspector khôi phục công dụng và thứ tự chạy', app,
+    ['Công dụng', 'Dùng khi cần chuyển yêu cầu sang nhân viên.', 'Thứ tự ưu tiên', 'Kỹ năng trong thứ tự', 'Thay đổi giá'],
+    ['src/ecommerce_callcenter_agent/skills', '431982fca273af17']);
+  s.check('skills · không khẳng định đã áp dụng cho agent', app, ['ÁP DỤNG CHO AGENT', 'Kỹ năng được chọn']);
   app.click({ v10View: 'skill:preview' }); await sleep(150);
   s.check('skills · xem trước render Markdown', app, ['ops-markdown-preview']);
   s.assert('skills · xem trước không sửa nội dung nguồn', !app.html().includes('contenteditable'));
@@ -261,7 +279,7 @@ module.exports = async function run() {
     app.html().includes('data-v10-action="skill-add"') && app.html().includes('data-v10-action="skill-save-changes"'));
   app.nav('/workspace/learning'); await sleep(80);
   app.click({ v10Action: 'c5-load' }); await sleep(250);
-  s.check('/learning · danh sách đề xuất', app, ['order_confirmation', 'Chờ duyệt', 'Người duyệt mặc định']);
+  s.check('/learning · danh sách đề xuất', app, ['Xác nhận đặt hàng', 'Chờ xử lý', 'Trạng thái kho đề xuất'], ['order_confirmation']);
 
   /* 27–29 · Chi tiết + duyệt đề xuất */
   app.click({ appAction: 'c5-select', pid: 'EX-1' }); await sleep(200);
@@ -302,5 +320,12 @@ module.exports = async function run() {
 
   s.collectErrors(app);
   app.restore();
+  const unknown=createApp({fetchImpl:makeServer({handoff:{...HANDOFF,brief_snapshot:{...HANDOFF.brief_snapshot,escalation_reason:'new_unknown_code',conversation_summary:'Thông tin [[PHONE_1]] cần hỗ trợ',next_action:'Liên hệ theo lịch hẹn.'}}})});
+  await sleep(150); unknown.nav('/workspace/queue'); await sleep(200);
+  unknown.click({appAction:'handoff-detail',handoff:'h-1'}); await sleep(150);
+  const safe=unknown.html().replace(/<[^>]*>/g,' ');
+  s.assert('fallback an toàn',safe.includes('Chưa xác định')&&safe.includes('[thông tin đã ẩn]')&&!safe.includes('new_unknown_code')&&!safe.includes('[[PHONE_1]]'));
+  s.assert('giữ nội dung lịch hẹn',safe.includes('Liên hệ theo lịch hẹn.'));
+  s.collectErrors(unknown); unknown.restore();
   return s.report();
 };

@@ -6,7 +6,7 @@ import json
 import math
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
-from ecommerce_callcenter_agent.guardrails.pii import TOKEN
+from ecommerce_callcenter_agent.guardrails.pii import protect_for_storage, TOKEN
 
 
 def validate_turn_timeout(turn_timeout: float) -> None:
@@ -28,12 +28,11 @@ def prepare_request(request: AgentRequest) -> tuple[AgentRequest, str]:
 
 def mask_input(vault, message: str, *, spoken: bool = False) -> str:
     """Only the host may mint resolvable tokens, including spoken phone numbers."""
-    text = TOKEN.sub("[thông tin đã ẩn]", message)
     if spoken:
         from ecommerce_callcenter_agent.perception.audio_text import protect_audio_text
 
-        return protect_audio_text(text, vault)
-    return vault.redact(text)
+        return protect_audio_text(TOKEN.sub("[thông tin đã ẩn]", message), vault)
+    return protect_for_storage(vault, message)
 
 
 def turn_conflicts(state: dict, turn_id: str, fingerprint: str) -> bool:

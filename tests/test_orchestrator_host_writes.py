@@ -79,13 +79,24 @@ class HostCallbackTests(unittest.TestCase):
         self.assertIsNone(self.call(state("3 giờ chiều mai gọi chị nhé"), continuation=True))
 
     def test_once_per_call_and_once_per_turn(self):
-        booked = AIMessage(content="", tool_calls=[{"id": "c9", "name": "schedule_callback",
-                                                     "args": {"callback_at": f"{TOMORROW}T09:00"}}],
-                           additional_kwargs={"turn_id": "t1"})
-        result = ToolMessage(content=json.dumps({"ok": True, "data": {"callback_id": "CB1"}}),
-                             tool_call_id="c9", name="schedule_callback")
+        def already(at):
+            booked = AIMessage(content="", tool_calls=[{"id": "c9", "name": "schedule_callback",
+                                                         "args": {"callback_at": at}}],
+                               additional_kwargs={"turn_id": "t1"})
+            return (booked, ToolMessage(
+                content=json.dumps({"ok": True, "data": {"callback_id": "CB1", "callback_at": at}}),
+                tool_call_id="c9", name="schedule_callback"))
+
+        # Khách nhắc lại đúng giờ đã hẹn: không đặt lần nữa.
         self.assertIsNone(self.call(state("3 giờ chiều mai gọi chị nhé",
-                                          extra_messages=(booked, result))))
+                                          extra_messages=already(f"{TOMORROW}T15:00"))))
+        # Khách chốt một giờ khác: host phát lệnh lần nữa, và đó là một lần DỜI lịch —
+        # ChatStore cập nhật đúng hàng đang mở thay vì ghi thêm (xem
+        # test_callbacks_end_to_end::RealToolFlowTests).
+        moved = self.call(state("3 giờ chiều mai gọi chị nhé",
+                                extra_messages=already(f"{TOMORROW}T09:00")))
+        self.assertIsNotNone(moved)
+        self.assertEqual(moved["args"]["callback_at"], f"{TOMORROW}T15:00")
         s = state("3 giờ chiều mai gọi chị nhé")
         s["messages"].append(AIMessage(content="", tool_calls=[{"id": "c1", "name": "schedule_callback",
                                                                  "args": {}}],

@@ -34,6 +34,70 @@ class FeedbackEvent(BaseModel):
     created_at: str
 
 
+class OperatorFeedback(BaseModel):
+    """Một phản hồi do người vận hành (hoặc khách) tạo ra, trỏ vào hội thoại thật.
+
+    Khác ``FeedbackEvent``: tín hiệu kia đến từ một lần chạy bộ đánh giá và luôn có
+    ``run_id``/``scenario_id``. Phản hồi này đến từ vận hành, nên bằng chứng của nó là
+    một hội thoại. Mọi văn bản tự do ở đây PHẢI đã đi qua PII masking trước khi tạo
+    object: store không bao giờ là chỗ đầu tiên dữ liệu cá nhân bị chặn.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    source_type: Literal["staff", "customer", "system"]
+    kind: Literal["answer_rating", "knowledge_gap", "wrong_answer",
+                  "repeat_question", "handoff_reason"]
+    rating: Literal["up", "down"] | None = None
+    severity: Literal["low", "medium", "high"] = "medium"
+    conversation_id: str | None = None
+    turn_ref: str | None = None
+    intent: str | None = None
+    question: str | None = None
+    description: str = Field(min_length=1, max_length=2000)
+    expected_behavior: str | None = Field(default=None, max_length=2000)
+    #: Nhãn ghi nhận, không phải danh tính đã xác thực.
+    reporter_id: str = Field(min_length=1, max_length=128)
+    status: Literal["pending", "triaged", "linked", "dismissed"] = "pending"
+    evidence_ref: str = Field(min_length=1)
+    payload: dict = Field(default_factory=dict)
+    dedupe_key: str = Field(min_length=1)
+    created_at: str
+    updated_at: str
+
+    @field_validator("description", "expected_behavior", "question")
+    @classmethod
+    def no_raw_token_syntax(cls, value):
+        """Cú pháp token nội bộ không được đi vào kho cải tiến dưới dạng chữ."""
+        if isinstance(value, str) and "[[" in value:
+            raise ValueError("text must be masked before it reaches the improvement store")
+        return value
+
+
+class KnowledgeGap(BaseModel):
+    """Một nhóm câu hỏi mà Agent chưa trả lời được, kèm bằng chứng và trạng thái."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    question_key: str = Field(min_length=1)
+    question_pattern: str = Field(min_length=1, max_length=500)
+    category: str = Field(min_length=1)
+    root_cause: Literal["missing_knowledge", "retrieval_failure", "outdated_knowledge",
+                        "conflicting_policy", "reasoning_failure", "unclassified"]
+    severity: Literal["low", "medium", "high"]
+    occurrence_count: int = Field(default=1, ge=1)
+    status: Literal["open", "sourcing", "resolved", "dismissed"] = "open"
+    policy_source_refs: list[str] = Field(default_factory=list)
+    resolution_note: str | None = None
+    resolved_by: str | None = None
+    regression_case: dict | None = None
+    first_seen_at: str
+    last_seen_at: str
+    updated_at: str
+
+
 class ExampleTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

@@ -405,3 +405,15 @@ def order_quantity_supported(value: int, source_text: str, full_texts: list[str]
                 if is_valid_order_qty_span(full, pos + match.start(), pos + match.end(), value):
                     return True
     return False
+
+
+def spoken_budget_shorthand(text: str):
+    """Yield evidence for forms like ‘ngân sách tầm một triệu hai’ (1.2M)."""
+    digit = r"[1-9]|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín"
+    for match in re.finditer(
+            r"(?<!\w)ngân\s+sách\s+(?:(?:của|anh|chị|trị|em|tôi|mình|là|t[ầâ]m|khoảng|tối đa)\s+){0,4}"
+            rf"(?P<millions>{digit})\s+triệu\s+(?P<tenths>{digit})(?!\w)"
+            rf"(?!\s+(?:{digit}|\d+|trăm|nghìn|ngàn|mươi|mười|triệu|đồng|vnd)\b)",
+            text, re.I):
+        yield match, (parse_spoken_number(match["millions"]) * 1_000_000
+                      + parse_spoken_number(match["tenths"]) * 100_000)

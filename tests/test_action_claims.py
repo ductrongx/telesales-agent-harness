@@ -17,13 +17,18 @@ CLAIMS = {
     "sent": ["Em đã gửi yêu cầu cho nhân viên phụ trách.", "Yêu cầu của chị đã được chuyển cho bộ phận kỹ thuật.",
              "Em đã chuyển yêu cầu sang chuyên viên rồi."],
     "ordered": ["Em đã tạo đơn cho chị rồi ạ.", "Đơn hàng đã được đặt thành công.", "Em đã lên đơn giúp anh."],
-    "callback": ["Em đã hẹn gọi lại cho chị lúc chín giờ.", "Lịch gọi lại đã được đặt hẹn vào chiều mai."],
+    "callback": ["Em đã hẹn gọi lại cho chị lúc chín giờ.", "Lịch gọi lại đã được đặt hẹn vào chiều mai.",
+                 # Giờ hẹn chen giữa hành động và tân ngữ là cách câu xác nhận lịch thường
+                 # được viết; thiếu nó, một lịch chưa hề đặt vẫn được khẳng định với khách.
+                 "Em đã đặt lịch 15:00 ngày 27/11 gọi lại hỗ trợ chị nhé ạ.",
+                 "Em đã đặt lịch vào ba giờ chiều mai gọi lại cho chị ạ."],
     "changed": ["Em đã đổi size cho đơn của chị.", "Đơn của anh đã được hủy.", "Em đã cập nhật địa chỉ giao hàng."],
 }
 WRITE_FOR = {"request": "order_update", "sent": "handoff_transfer", "ordered": "order_create",
              "callback": "schedule_callback", "changed": "order_update"}
 STAYS = [
     "Chị đã đặt hàng hôm qua đúng không ạ.",             # the customer's own act
+    "Em đã hẹn với anh Minh, gọi cho shop giúp em nhé.",  # dấu phẩy là biên mệnh đề
     "Em chưa thể xác nhận yêu cầu đã được ghi nhận.",    # a refusal
     "Nếu đơn đã được tạo thì em báo chị ngay.",          # a condition
     "Yêu cầu đã được ghi nhận chưa em?",                 # a question

@@ -640,13 +640,36 @@ def schedule_callback(
         datetime.fromisoformat(callback_at)
     except (TypeError, ValueError):
         raise ToolError("invalid_argument: callback_at must be an ISO datetime") from None
-    return public(
-        BTC.schedule_callback(
-            customer_phone=non_blank(customer_phone, "customer_phone"),
-            callback_at=callback_at,
-            note=note,
-        )
-    )
+    phone = non_blank(customer_phone, "customer_phone")
+    if EVAL_FIXTURES:
+        return public(BTC.schedule_callback(
+            customer_phone=phone, callback_at=callback_at, note=note))
+    return public(callback_live(customer_phone=phone, callback_at=callback_at, note=note))
+
+
+def callback_live(*, customer_phone: str, callback_at: str, note: str | None) -> dict[str, Any]:
+    """Lịch hẹn ngoài môi trường đánh giá: cùng đầu vào và đầu ra với bản của BTC.
+
+    Sổ lịch là của chat host, hệt như hàng đợi nhân viên: host đọc kết quả này từ state của
+    Agent rồi lưu vào database của chính nó, nên ở đây không cần biết tới host. Việc duy
+    nhất phải làm cho đúng là giờ hẹn: luật giờ gọi (LN-01/LN-02) nằm ở một chỗ dùng chung,
+    không chép lại, và ``moved_from`` phải nói đúng giờ khách đã hẹn để Agent báo lại.
+    """
+    from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+
+    try:
+        at, moved_from, reasons = shift_into_hours(callback_at)
+    except ValueError as error:
+        raise ToolError(f"invalid_argument: callback_at {error}") from None
+    return {
+        # Duy nhất qua các lần khởi động lại: host từ chối hai mã cho cùng một cuộc hẹn.
+        "callback_id": f"CB-{uuid4().hex[:12]}",
+        "customer_phone": customer_phone,
+        "callback_at": at,
+        "moved_from": moved_from,
+        "move_reason": "; ".join(reasons) or None,
+        "note": note,
+    }
 
 
 @mcp.tool(

@@ -29,6 +29,32 @@ class _HandoffNotice(BaseModel):
         return self
 
 
+class _CallbackNotice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    turn_id: str
+    callback_at: str
+    moved_from: str | None = None
+    move_reason: str | None = None
+    external_callback_id: str | None = None
+    replaces_external_id: str | None = None
+    #: Khách nói rõ muốn thêm một cuộc hẹn nữa. Mặc định là không: một hội thoại có một
+    #: lịch đang mở, nên một giờ mới là một lần dời chứ không phải một việc thứ hai.
+    additional: bool = False
+    note: str = ""
+
+    @model_validator(mode="after")
+    def bookable(self):
+        if not self.turn_id.strip():
+            raise ValueError("A callback requires its originating turn")
+        # Giờ hẹn phải là giờ địa phương dạng YYYY-MM-DDTHH:MM, đúng như cột trong SQLite.
+        from ecommerce_callcenter_agent.callback_rules import parse, stamp
+
+        if stamp(parse(self.callback_at)) != self.callback_at:
+            raise ValueError("callback_at must be a local YYYY-MM-DDTHH:MM moment")
+        return self
+
+
 class ConversationCoordinator:
     """Serializes short coordination changes, never holds this lock during inference.
 
@@ -78,6 +104,31 @@ class ConversationCoordinator:
             handoff["id"], status=notice.status, external_ticket_id=notice.ticket_id,
             error_code={"failed": "handoff_rejected", "unknown": "handoff_outcome_unknown"}.get(notice.status))
 
+    def _consume_callbacks(self, conversation_id: str, state: dict) -> None:
+        """Đưa lịch hẹn Agent vừa chốt vào sổ gọi lại, một lần cho một thời điểm.
+
+        Giống handoff: state là nguồn duy nhất, không đọc trace đánh giá. Khác handoff ở
+        một điểm — một hội thoại có thể có nhiều cuộc hẹn, nên không có "một cái đang mở"
+        nào bị tranh chấp; việc chống trùng do hai chỉ mục của bảng lo.
+        """
+        notices = state.get("callback_notices") or []
+        if not isinstance(notices, list):
+            raise ChatError("invalid_callback_state")
+        for raw in notices:
+            try:
+                notice = _CallbackNotice.model_validate(raw)
+            except (ValidationError, ValueError):
+                raise ChatError("invalid_callback_state") from None
+            if notice.turn_id != state.get("turn_id"):
+                # Lịch của lượt trước đã được lưu khi lượt đó kết thúc.
+                continue
+            self.store.record_callback(
+                conversation_id, turn_id=notice.turn_id, callback_at=notice.callback_at,
+                moved_from=notice.moved_from, move_reason=notice.move_reason,
+                note=notice.note, external_callback_id=notice.external_callback_id,
+                source="agent", replaces_external_id=notice.replaces_external_id,
+                additional=notice.additional)
+
     async def _write_ram(self, conversation: dict, state: dict, *, force_owner=False) -> None:
         owner = "closed" if conversation["status"] == "closed" else conversation["owner_type"]
         if (state and state.get("owner") != owner) or (not state and force_owner):
@@ -113,6 +164,15 @@ class ConversationCoordinator:
                     conversation_id, identity_status=identity.get("status", "unresolved"),
                     customer_ref=identity.get("customer_ref"))
                 self._consume_notice(conversation_id, state)
+                try:
+                    self._consume_callbacks(conversation_id, state)
+                except ChatError as error:
+                    if error.code == "callback_change_unidentified":
+                        # Do not replay an ambiguous, uncommitted change on later reads.
+                        await self.runtime.graph.aupdate_state(
+                            {"configurable": {"thread_id": conversation_id}},
+                            {"callback_notices": []}, as_node="orchestrator")
+                    raise
                 conversation = self.store.get_conversation(conversation_id)
                 await self._write_ram(conversation, state)
             return conversation

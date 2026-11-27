@@ -317,8 +317,22 @@ Chi tiết schema: [tool_contract.md](tool_contract.md) và `dataset/btc/schemas
 
 ### 6.2. `mcp-rag` — `policy.search`
 
-Tìm chính sách/FAQ theo câu hỏi; host tự bổ sung câu gốc và ngày nghiệp vụ, lọc tài liệu hết hiệu
-lực và tài liệu nội bộ. Chi tiết: [RAG.md](RAG.md).
+Tìm chính sách/FAQ theo câu hỏi; host bổ sung câu gốc và ngày nghiệp vụ đáng tin cậy. Luồng tìm kiếm áp dụng ngữ cảnh và quyền truy cập, xếp hạng public evidence riêng, rồi kiểm tra độ đủ bằng chứng trước khi trả câu trả lời. Kênh audit tùy chọn xếp hạng metadata đã làm sạch để ghi ID chunk cho evaluator; không gửi nội dung restricted hoặc metadata quản trị vào prompt. Sơ đồ, hướng dẫn và kết quả được tổng hợp trong [RAG.md](RAG.md).
+
+```mermaid
+flowchart LR
+  P[Policy sources] --> I[Ingest and governance metadata]
+  I --> X[Versioned index; restricted body omitted]
+  Q[Query plus trusted dates] --> F[Context, disclosure and applicability filters]
+  X --> F
+  F --> R[Public Jina Hybrid ranking]
+  F -. evaluator only .-> A[Audit ranking over sanitized metadata]
+  R --> S[Evidence sufficiency]
+  S --> D{Sufficient and allowed?}
+  D -->|No| N[Request context, no result, or refuse]
+  D -->|Yes| E[Public evidence to extractive answer or grounded LLM]
+  A --> L[Host-side retrieved IDs]
+```
 
 ### 6.3. `mcp-memory` — 8 tool, tất cả `trusted`
 
@@ -448,7 +462,7 @@ loa ◄─ WebRTC ◄─ BotVoiceTrack ◄─ ZeroTTS (+ cache câu đệm) ◄�
 | SQLite cho Profile/Episodic, vector chỉ cho recall phụ | Đọc chính xác theo ID, transaction cho supersede | Lưu hồ sơ trong vector DB |
 | Ask guard dùng cùng bộ trích câu hỏi với bộ chấm | Một định nghĩa "câu hỏi thừa", không trôi giữa hai nơi | Regex riêng |
 | Baseline = cùng runtime, chỉ tắt memory | Đề yêu cầu chỉ khác ở việc nạp bộ nhớ | Viết agent baseline riêng |
-| RAG: BM25 tự động mỗi lượt + Jina v3 Hybrid khi agent cần tìm sâu; lọc phiên bản trước khi xếp hạng | Truy hồi mỗi lượt phải nhanh và không phụ thuộc model; tìm sâu dùng model tốt nhất đo được. Bộ BTC có tài liệu chính sách cũ hết hiệu lực | ChromaDB + e5 (kế hoạch ban đầu) |
+| RAG: Jina v3 Hybrid cho public retrieval; audit metadata-only là kênh riêng; lọc applicability và kiểm tra độ đủ bằng chứng trước khi trả lời | Public evidence không bị nhiễu bởi ranking audit; nội dung restricted không vào prompt; ngày/phiên bản được xử lý trước khi trả lời | ChromaDB + e5 (kế hoạch ban đầu) |
 | Policy budget giữ nguyên cụm điều kiện | Cắt mất điều kiện = chính sách sai | Cắt theo token thuần |
 
 ---

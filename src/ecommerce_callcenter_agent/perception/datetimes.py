@@ -223,7 +223,8 @@ def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int
             if not 0 <= hour <= 23:
                 continue
             period = sole_period
-            readings = _resolve_hour(hour, period) if hour <= 12 else (hour,)
+            # HH:MM is an explicit 24-hour clock; "08:00" is not "20:00".
+            readings = (hour,) if pattern is _HHMM and not period else _resolve_hour(hour, period)
             if len(readings) != 1:
                 unplaced = True
             for reading in readings:

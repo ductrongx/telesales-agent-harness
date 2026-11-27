@@ -1,0 +1,86 @@
+{
+  "dialogue_id": "D01",
+  "sample_rate": 48000,
+  "segments": [
+    {
+      "idx": 1,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ shop bê tê xê xin nghe, em có thể giúp gì cho mình ạ",
+      "start": 0.0,
+      "end": 3.68
+    },
+    {
+      "idx": 2,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "alo, chị muốn hỏi máy lọc không khí cho phòng ngủ, phòng chị khoảng hai mươi lăm mét vuông",
+      "start": 3.98,
+      "end": 8.14
+    },
+    {
+      "idx": 3,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ phòng hai mươi lăm mét thì bên em có hai mẫu phù hợp là e pia x và e pia y ạ, nhà mình có bé nhỏ không chị",
+      "start": 8.44,
+      "end": 15.16
+    },
+    {
+      "idx": 4,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "có, nhà chị có bé hai tuổi, ngân sách tầm năm triệu thôi em",
+      "start": 15.46,
+      "end": 18.42
+    },
+    {
+      "idx": 5,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ vậy em gợi ý mẫu e pia y có khóa trẻ em, giá năm triệu hai trăm nghìn, đang có khuyến mãi tặng một màng lọc đến hết ngày hai mươi hai tháng mười ạ",
+      "start": 18.72,
+      "end": 27.52
+    },
+    {
+      "idx": 6,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "hơi vượt ngân sách chị chút, còn mẫu x thì bao nhiêu",
+      "start": 27.82,
+      "end": 30.7
+    },
+    {
+      "idx": 7,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ mẫu x là bốn triệu tám trăm chín mươi nghìn, cũng được tặng màng lọc, nhưng không có khóa trẻ em chị ạ",
+      "start": 31.0,
+      "end": 36.92
+    },
+    {
+      "idx": 8,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ừ để chị hỏi ông xã rồi gọi lại em nhé",
+      "start": 37.22,
+      "end": 39.3
+    },
+    {
+      "idx": 9,
+      "speaker": "A",
+      "voice_id": "Đoan Trang",
+      "text": "dạ vâng, em ghi nhận, mai hoặc ngày kia em gọi lại chị được không ạ",
+      "start": 39.6,
+      "end": 43.84
+    },
+    {
+      "idx": 10,
+      "speaker": "C",
+      "voice_id": "Trúc Ly",
+      "text": "ừ chiều mai gọi chị, số này luôn nhé",
+      "start": 44.14,
+      "end": 46.22
+    }
+  ]
+}

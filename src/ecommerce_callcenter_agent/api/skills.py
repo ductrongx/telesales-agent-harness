@@ -38,7 +38,7 @@ class SkillView(ContractModel):
     skill_id: str
     name: str
     description: str
-    path: str
+    path: str = Field(description="Đường dẫn tương đối từ thư mục skills đã cấu hình.")
     exists: bool
     loadable: bool
     load_error: str | None
@@ -49,6 +49,9 @@ class SkillView(ContractModel):
     modified_at: str | None
     #: Thứ tự ưu tiên trong selector; None nghĩa là skill không nằm trong vòng chọn theo stage.
     stage_priority: int | None
+    #: Có tên trong registry.ALLOWED hay không. Chỉ là một sự thật đọc được, không đổi allowlist:
+    #: giao diện cần phân biệt "chưa đăng ký" với "lỗi nạp" mà không phải đọc chuỗi load_error.
+    registered: bool
     has_frontmatter: bool
     source: str = "repository"
 
@@ -58,7 +61,7 @@ class SkillDetail(SkillView):
 
 
 class SkillsResponse(ContractModel):
-    root: str
+    root: str = Field(description="Nhãn thư mục skills; không tiết lộ đường dẫn máy chủ.")
     total: int
     loadable: int
     stage_order: list[str]
@@ -80,10 +83,11 @@ def _file(root: Path, skill_id: str) -> Path:
 def _view(root: Path, skill_id: str, *, with_content: bool = False) -> SkillView | SkillDetail:
     path = _file(root, skill_id)
     if not path.is_file() or root.resolve() not in path.resolve().parents:
-        return SkillView(skill_id=skill_id, name=skill_id, description="", path=path.as_posix(),
+        return SkillView(skill_id=skill_id, name=skill_id, description="", path=f"{skill_id}/SKILL.md",
                          exists=False, loadable=False, load_error="Thiếu tệp SKILL.md",
                          size_bytes=0, line_count=0, sha256="", digest_version=None,
-                         modified_at=None, stage_priority=_priority(skill_id), has_frontmatter=False)
+                         modified_at=None, stage_priority=_priority(skill_id),
+                         registered=skill_id in registry.ALLOWED, has_frontmatter=False)
     raw = path.read_bytes()
     text = raw.decode("utf-8", errors="replace")
     name, description, digest, error = skill_id, "", None, None
@@ -93,20 +97,20 @@ def _view(root: Path, skill_id: str, *, with_content: bool = False) -> SkillView
             error = "Registry không nạp được skill này"
         else:
             name, description, digest = parsed.name, parsed.description, parsed.version
-    except registry.SkillError as exc:
-        # Thông điệp của registry chỉ chứa đường dẫn và lý do, không chứa dữ liệu khách hàng.
-        error = str(exc)
+    except registry.SkillError:
+        # SkillError includes the server-side SKILL.md path.
+        error = "Skill không hợp lệ theo registry."
     except (OSError, ValueError):
         error = "Không đọc được thư mục skills"
     if skill_id not in registry.ALLOWED and error is None:
         error = "Chưa đăng ký trong registry; Agent chưa sử dụng Skill này."
     common = dict(
-        skill_id=skill_id, name=name, description=description, path=path.as_posix(), exists=True,
+        skill_id=skill_id, name=name, description=description, path=f"{skill_id}/SKILL.md", exists=True,
         loadable=error is None, load_error=error, size_bytes=len(raw),
         line_count=text.count("\n") + (0 if text.endswith("\n") or not text else 1),
         sha256=hashlib.sha256(raw).hexdigest(), digest_version=digest,
         modified_at=datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(),
-        stage_priority=_priority(skill_id),
+        stage_priority=_priority(skill_id), registered=skill_id in registry.ALLOWED,
         # Các tệp trong repo đang dùng CRLF, nên không so sánh cứng với "---\n".
         has_frontmatter=bool(re.match(r"\A---\r?\n", text)),
     )
@@ -125,7 +129,7 @@ async def list_skills(request: Request) -> SkillsResponse:
                   and (p / "SKILL.md").is_file()} if root.is_dir() else set()
     views = [_view(root, skill_id) for skill_id in sorted(set(registry.ALLOWED) | discovered)]
     return SkillsResponse(
-        root=root.as_posix(), total=len(views),
+        root="skills", total=len(views),
         loadable=len([v for v in views if v.loadable]),
         stage_order=list(STAGE_SKILL_ORDER),
         missing=[v.skill_id for v in views if not v.exists],

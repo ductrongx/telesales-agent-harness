@@ -648,12 +648,20 @@ class AgentRuntime:
                              "handoff_brief": state.get("handoff_brief"),
                              "handoff_ticket_id": state.get("handoff_ticket_id"),
                              "handoff_turn_id": state.get("handoff_turn_id"),
+                             # Cùng lý do: một lượt lỗi không được để lại lịch hẹn mồ côi
+                             # mà khách chưa bao giờ nghe xác nhận.
+                             "callback_notices": state.get("callback_notices"),
                              "orchestration": {
                                  **initial_orchestration(), "stop_reason": "error",
                              }}, as_node="orchestrator",
                 )
-                logger.exception("turn %s failed: %s: %s", request.turn_id,
-                                 type(exc).__name__, exc)
+                # The type and the frames, never the message or the traceback: a
+                # provider puts the request in its error text, so that string can carry
+                # the customer's number and the API key straight into the log file.
+                logger.error("turn %s failed: %s; frames=%s", request.turn_id,
+                             type(exc).__name__,
+                             [(frame.name, frame.lineno)
+                              for frame in traceback.extract_tb(exc.__traceback__)])
                 response = AgentResponse(
                     session_id=request.session_id, turn_id=request.turn_id,
                     status="failed", reply=None,
@@ -694,6 +702,34 @@ class AgentRuntime:
             return
         for kind, value in self._session_channels.get(session_id, {}).items():
             self._channel_links[(kind, value)] = (phone, trust.identity.customer_ref)
+
+    def bind_vault(self, session_id: str, vault):
+        """Give a session a durable vault before its first turn, if it has none yet.
+
+        The host owns persistence; the runtime only needs its tokens to keep meaning
+        something afterwards. An in-memory vault already in use is left alone, so a
+        caller without a store (the eval runner, a unit test) is unaffected.
+        """
+        trust = self._trust.setdefault(session_id, SessionTrust())
+        if vault is not None and getattr(vault, "backed", lambda: False)()                 and not trust.vault.backed():
+            trust.vault = vault
+        return trust.vault
+
+    def forget_session(self, session_id: str) -> None:
+        """Drop every trace of a session from this process (used by customer erasure)."""
+        self._trust.pop(session_id, None)
+        self._session_channels.pop(session_id, None)
+        self._owner_updates.pop(session_id, None)
+
+    def display_vault(self, session_id: str):
+        """A detached copy of this session's vault, for rendering what a person sees.
+
+        ``None`` when this process holds no session for that conversation (it restarted,
+        or the conversation belongs to another worker): the caller then renders every
+        token as hidden rather than resolving it against someone else's mapping.
+        """
+        trust = self._trust.get(session_id)
+        return trust.vault.copy() if trust is not None else None
 
     def redact_for_trace(self, session_id: str, text: str) -> str:
         """Project text to a human-readable BTC trace without restoring PII."""
