@@ -83,6 +83,19 @@ class ReadAdviceTests(unittest.TestCase):
         previous = {"sku": Y, "turn_id": "t2"}
         self.assertIs(focus_from(None, previous), previous)
 
+    def test_explicit_advice_about_the_same_product_is_saved_when_grounded(self):
+        model = FakeModel({"recommended_sku": Y, "alternative_skus": [], "customer_chose_sku": None})
+        advice = self.read(model, f"Nhà có trẻ nhỏ thì dùng {name(Y)} được không?",
+                           f"Em khuyên chị dùng {name(Y)} vì có khóa trẻ em.")
+        self.assertEqual(advice["recommended"], Y)
+        state = _state(focus=focus_from(advice, None))
+        state["turn_id"] = "t2"
+        source = TurnSource("s", "t2", date(2026, 10, 15))
+        self.assertEqual(advised_candidates(state, source), [])
+        state["tool_calls"] = [{"id": "catalog", "name": "catalog.search",
+                                "result": {"items": [{"sku": Y}]}}]
+        self.assertEqual([candidate.value for candidate in advised_candidates(state, source)], [Y])
+
 
 def _state(*, focus=None, quoted_now=None):
     """Turn 3 of a call: turn 2 priced X (the alternative), the reply recommended Y."""

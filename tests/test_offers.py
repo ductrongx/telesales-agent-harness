@@ -49,6 +49,16 @@ class OfferTests(unittest.TestCase):
         reply = "Anh có muốn em tạo đơn ngay không ạ?"
         self.assertEqual(drop_repeated_offer(reply, state("Anh có muốn đặt hàng không ạ?")), (reply, 0))
 
+    def test_answering_a_separate_price_stops_before_the_upsell(self):
+        from ecommerce_callcenter_agent.agent.streaming import check_sentence
+
+        history = state("Máy bên em có kèm màng lọc.")
+        history["messages"][-1].content = "Anh hỏi riêng giá bộ lõi thôi, giá máy anh biết rồi."
+        price = "Bộ lõi bên em còn hàng."
+        invite = "Anh lấy riêng bộ lõi này hay lấy kèm máy luôn ạ?"
+        self.assertEqual(drop_repeated_offer(f"{price} {invite}", history), (price, 1))
+        self.assertEqual(check_sentence(invite, history), "unsolicited_sale")
+
 
 if __name__ == "__main__":
     unittest.main()

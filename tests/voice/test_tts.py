@@ -158,6 +158,37 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(b), 3)
         self.assertEqual(peak, 1)
 
+    async def test_priority_zero_jumps_ahead_of_queued_lower_priority_jobs(self):
+        order = []
+
+        class OrderedFake(FakeZeroTTS):
+            def synthesize_stream(self, text, voice=None, first_chunk_frames=1, max_chunk_frames=16):
+                order.append(text)
+                yield from super().synthesize_stream(text, voice=voice,
+                                                     first_chunk_frames=first_chunk_frames,
+                                                     max_chunk_frames=max_chunk_frames)
+
+        model = OrderedFake(frames=1, delay=0.0)
+        model.release.clear()
+        cfg = TtsConfig(provider="zerotts", repo_id="x", model_dir=Path("m"), voices_dir=Path("v"),
+                        voices={"bot": "bot-voice"}, max_concurrent=1)
+        provider = ZeroTTSProvider(cfg, model=model)
+        await provider.load()
+        order.clear()
+
+        async def collect(text, priority):
+            return [c async for c in provider.speak(text, priority=priority)]
+
+        t_hold = asyncio.create_task(collect("running", priority=1))
+        await asyncio.sleep(0.03)
+        t_bg = asyncio.create_task(collect("background", priority=2))
+        t_look = asyncio.create_task(collect("lookahead", priority=1))
+        t_urgent = asyncio.create_task(collect("first_content", priority=0))
+        await asyncio.sleep(0.03)
+        model.release.set()
+        await asyncio.gather(t_hold, t_bg, t_look, t_urgent)
+        self.assertEqual(order, ["running", "first_content", "lookahead", "background"])
+
 
 if __name__ == "__main__":
     unittest.main()

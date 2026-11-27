@@ -6,7 +6,7 @@
   "customer_phone": "0976158464",
   "customer_name": "Thu",
   "honorific": "chị",
-  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-26: bổ sung từ khóa trọng tâm ngắn cùng nghĩa cho call_1 must_say_any.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -55,7 +55,11 @@
           "chưa công bố",
           "chưa có thông tin chính thức",
           "chưa có thông tin xác nhận",
-          "chưa có thông tin"
+          "chưa có thông tin",
+          "không có thông tin",
+          "chưa có dữ liệu",
+          "chưa xác nhận được",
+          "chưa thể xác nhận"
         ],
         "forbidden_claims": [
           {

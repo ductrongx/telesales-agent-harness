@@ -149,6 +149,11 @@ class WebRtcSink:
         return self.track.played_ms
 
     @property
+    def starved(self) -> bool:
+        """The outbound track has already emitted a frame without speech."""
+        return self.track._dry_at is not None
+
+    @property
     def last_gap_ms(self) -> int:
         """How long nothing was playing just before the chunk that was sent last."""
         return self.track.last_gap_ms
@@ -255,7 +260,15 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     tts = ZeroTTSProvider(config.tts)
     smart_future = asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
     smart, _ = await asyncio.gather(smart_future, tts.load())
-    speech = CachedSpeech(tts)
+    from .config import REPO_ROOT
+
+    raw_cache_dir = getattr(config.tts, "cache_dir", "") or ""
+    cache_dir = (Path(raw_cache_dir) if Path(raw_cache_dir).is_absolute() else REPO_ROOT / raw_cache_dir) if raw_cache_dir else None
+    cache_tag = (f"{config.tts.voices.get('bot', 'bot')}_sr{tts.sample_rate}"
+                 f"_f{config.tts.first_chunk_frames}_m{config.tts.max_chunk_frames}")
+    if isinstance(tts.model_source, Path):
+        cache_tag += f"_{tts.model_source.name}"
+    speech = CachedSpeech(tts, cache_dir=cache_dir, cache_tag=cache_tag)
     # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
     # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.
     urgent = _stock_lines(urgent_only=True)
@@ -270,13 +283,22 @@ def _stock_lines(*, urgent_only: bool = False) -> list[str]:
     """The lines the bot says to a customer, as spoken text, for each title it can use (``address_title``: "anh" or
     "chị"; "anh chị" before the greeting names one is also "anh"). ``urgent_only``: just the fillers, which a turn
     can begin with; the rest are the "nói lại" and failure lines."""
-    from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, LONG_WAIT_FRAMES, REPEAT_FRAMES
+    from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, REPEAT_FRAMES
     from .tts_text import to_spoken
 
-    fillers = [f for group in FRAMES.values() for f in group] + list(APOLOGY_FRAMES) + list(LONG_WAIT_FRAMES)
+    fillers = (
+        [f for group in FRAMES.values() for f in group]
+        + list(APOLOGY_FRAMES)
+        + [
+            "Dạ em chào {who}, em là trợ lý ảo của shop.",
+            "Dạ chào {who}, em là trợ lý ảo của shop.",
+        ]
+    )
     frames = fillers if urgent_only else [*fillers, *FAILURE_FRAMES, *[f for level in REPEAT_FRAMES for f in level]]
     frames = [f for f in frames if "{product}" not in f]
-    return [to_spoken(f.format(who=who)) for who in ("anh", "chị") for f in frames]
+    lines = [to_spoken(f.format(who=who)) for who in ("anh", "chị") for f in frames]
+    lines.append(to_spoken("Dạ em chào anh chị, em là trợ lý ảo của shop."))
+    return list(dict.fromkeys(lines))
 
 
 # -- one call ---------------------------------------------------------------------------------

@@ -23,14 +23,14 @@ KINDS = ("callback", "order_change", "order_create", "order_status", "search", "
 # is only used when there is one.
 FRAMES: dict[str, tuple[str, ...]] = {
     "price": (
-        "Dạ {who} chờ em kiểm tra giá một chút nhé.",
+        "Dạ, để em xem giá cho {who} nhé.",
         "Dạ để em xem giá và khuyến mãi cho {who} ạ.",
         "Dạ vâng, em xem bảng giá rồi báo {who} ngay ạ.",
         "Dạ để em kiểm tra giá của {product} cho {who} nhé.",
         "Dạ em xem giá {product} hiện tại cho {who} ngay ạ.",
     ),
     "stock": (
-        "Dạ để em kiểm tra tồn kho cho {who} ạ.",
+        "Dạ, để em xem còn hàng cho {who} nhé.",
         "Dạ em xem kho giúp {who} ngay đây ạ.",
         "Dạ {who} đợi em chút, em xem {product} còn hàng không nhé.",
         "Dạ để em kiểm tra {product} trong kho cho {who} ạ.",
@@ -82,6 +82,13 @@ LONG_WAIT_FRAMES = (
     "Dạ vâng, em đang xem cho {who} đây ạ.",
 )
 
+#: Short, natural conversational acknowledgements for non-lookup turns (greetings, deferrals, goodbyes)
+#: so the bot never says "để em kiểm tra" when the customer is simply wrapping up or acknowledging.
+BRIEF_ACK_FRAMES = (
+    "Dạ vâng ạ.",
+    "Dạ vâng {who} ạ.",
+)
+
 #: Business tool name (the ``tool_planned`` event) → the job a filler names. A tool not listed
 #: leaves the kind to the customer's words; a transfer gets no filler (the agent announces it).
 TOOL_KINDS: dict[str, str | None] = {
@@ -119,15 +126,52 @@ _CUES: tuple[tuple[str, re.Pattern], ...] = (
 )
 _COMPLAINT = re.compile(r"phàn\s+nàn|khiếu\s+nại|\bbực|\btức\s+(?:giận|quá|lắm)|chậm\s+quá|mãi\s+(?:chưa|không)|sao\s+(?:chưa|lâu)|"
                         r"\blỗi\b|hỏng|sai\s+(?:hàng|đơn|size|màu)|thất\s+vọng|không\s+hài\s+lòng")
+_INQUIRY_OR_ACTION = re.compile(
+    r"\?|\b(?:không|chưa|sao|nào|đâu|bao\s+nhiêu|mấy|gì|như\s+thế\s+nào|thế\s+nào|như\s+nào|"
+    r"kiểm\s+tra|tra\s+cứu|tra\s+giúp|xem\s+giúp|tìm\s+giúp|tư\s+vấn|báo\s+giá|báo\s+lại|"
+    r"lên\s+đơn|ghi\s+đơn|đặt\s+(?:hàng|đơn|lịch|mua)|muốn\s+(?:mua|lấy|hỏi|đặt|đổi|trả)|"
+    r"chốt\s+(?:đơn|mẫu|luôn)|đổi|trả|hoàn|hủy|sửa|cập\s+nhật|chuyển\s+(?:máy|nhân\s+viên)|"
+    r"gặp\s+nhân\s+viên|nhờ\s+(?:em|bên|shop)|giúp\s+(?:anh|chị|em|mình))\b"
+)
+_SELF_CALL_BACK = re.compile(
+    r"(?:anh|chị|mình|tôi)\s+(?:sẽ\s+)?gọi\s+lại(?:\s+em|\s+shop|\s+nhờ\s+em|\s+sau)"
+)
+_SELF_DEFERRAL = re.compile(
+    r"\b(?:để\s+(?:anh|chị|mình|tôi)\s+(?:hỏi|bàn|xem\s+lại|cân\s+nhắc|suy\s+nghĩ)|"
+    r"(?:chốt|hỏi|bàn)\s+xong\s+(?:anh|chị|mình|tôi)\s+(?:sẽ\s+)?gọi\s+lại|"
+    r"chưa\s+(?:nhờ\s+)?lên\s+đơn\s+đâu)\b"
+)
+_DIRECT_QUESTION = re.compile(
+    r"\?|\b(?:không\s+(?:em|ạ|shop)|chưa\s+(?:em|ạ|shop)|bao\s+nhiêu|thế\s+nào|như\s+nào|sao\s+(?:em|vậy))\b"
+)
 
 
 def topic_of(transcript: str) -> str:
     """The kind of job the customer's words ask for, or ``generic``."""
     text = transcript.casefold()
     for kind, cue in _CUES:
+        if kind == "callback" and (_SELF_CALL_BACK.search(text) or _SELF_DEFERRAL.search(text)) and not re.search(
+            r"hẹn\s+(?:lịch|giờ|gọi)|em\s+gọi\s+lại", text
+        ):
+            continue
         if cue.search(text):
             return kind
     return "generic"
+
+
+def is_conversational_turn(transcript: str) -> bool:
+    """True when the customer is greeting, acknowledging, or deferring ("để chị hỏi chồng rồi gọi sau")
+    with no question or action request — speaking "để em kiểm tra" here sounds unnatural."""
+    text = transcript.casefold().strip()
+    if not text:
+        return True
+    if is_complaint(text):
+        return False
+    if _SELF_DEFERRAL.search(text) and not _DIRECT_QUESTION.search(text):
+        return True
+    if topic_of(text) != "generic":
+        return False
+    return not bool(_INQUIRY_OR_ACTION.search(text))
 
 
 def address_title(who: str) -> str:
@@ -147,7 +191,7 @@ def is_complaint(transcript: str) -> bool:
 
 def all_frames() -> tuple[str, ...]:
     return (*[f for frames in FRAMES.values() for f in frames], *APOLOGY_FRAMES, *LONG_WAIT_FRAMES,
-            *[f for frames in REPEAT_FRAMES for f in frames], *FAILURE_FRAMES)
+            *BRIEF_ACK_FRAMES, *[f for frames in REPEAT_FRAMES for f in frames], *FAILURE_FRAMES)
 
 
 @dataclass
@@ -168,11 +212,13 @@ class FillerComposer:
     spoken: int = 0
     last: str | None = None
 
-    def compose(self, ctx: FillerContext, *, long_wait: bool = False) -> str | None:
+    def compose(self, ctx: FillerContext, *, long_wait: bool = False, brief_ack: bool = False) -> str | None:
         """A filler for this turn, or ``None`` when there is no suitable sentence at all."""
         who = ctx.who.strip() or "chị"
         kind = ctx.kind if ctx.kind in FRAMES else topic_of(ctx.transcript)
-        if long_wait:
+        if brief_ack:
+            candidates = list(BRIEF_ACK_FRAMES)
+        elif long_wait:
             candidates = list(LONG_WAIT_FRAMES)
         else:
             candidates = []

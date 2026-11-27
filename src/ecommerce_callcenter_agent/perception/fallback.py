@@ -9,7 +9,8 @@ from ecommerce_callcenter_agent.perception.entity_schema import (
     normalize_color, normalize_payment, normalize_size,
 )
 from ecommerce_callcenter_agent.perception.numbers import (
-    money_values, parse_spoken_number, spoken_budget_shorthand, spoken_competitor_price_shorthand,
+    is_valid_order_qty_span, money_values, parse_spoken_number,
+    spoken_budget_shorthand, spoken_competitor_price_shorthand,
 )
 from ecommerce_callcenter_agent.perception.sku_reading import find_spoken_sku_mentions
 
@@ -223,6 +224,8 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
         for match in re.finditer(pattern, text, re.I):
             value = parse_spoken_number(match[1])
             if value is not None and value > 0:
+                if name == "qty" and not is_valid_order_qty_span(text, match.start(1), match.end(1), value):
+                    continue
                 add(name, value, match.group(), match.start())
     if recording_context:
         # With an explicit room cue, speakers often abbreviate square metres to "mét".
@@ -312,8 +315,10 @@ def fallback_entities(text: str, turn_id: str, call_date: str, *,
             text, re.I):
         if not re.search(r"không\s+(?:được\s+)?miễn phí|giao hàng|vận chuyển", match.group(), re.I):
             add("exchange_fee_vnd", 0, match.group(), match.start())
-    # color: "màu đen" -> den (canonical).
-    for match in re.finditer(r"(?<![\w])(?:màu|mầu)\s+([a-zA-Zà-ỹ]+)(?!\w)", text, re.I):
+    # Customers also put the color directly after the size: "size 40 xám".
+    for match in re.finditer(
+            r"(?<!\w)(?:màu|mầu|(?:size|sz|cỡ)\s+(?:\d{1,3}|[XSML]{1,4}))\s+((?!(?:màu|mầu)\b)[a-zA-Zà-ỹ]+)(?!\w)",
+            text, re.I):
         color = normalize_color(match[1])
         if color:
             add("color", color, match.group(), match.start())

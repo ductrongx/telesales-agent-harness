@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import heapq
+import itertools
 import logging
+import os
+import struct
 import threading
 from pathlib import Path
 from dataclasses import dataclass
@@ -26,6 +31,11 @@ _DONE = object()
 def zerotts_installed(model_dir: Path) -> bool:
     """Whether the ZeroTTS model was downloaded into ``model_dir`` (a Hugging Face cache folder, see setup_models.py)."""
     return any(Path(model_dir).glob("models--*/snapshots/*/onnx/text_encoder.onnx"))
+
+
+def configured_zerotts_installed(config: TtsConfig) -> bool:
+    """Whether the selected local checkpoint or the Hugging Face cache is installed."""
+    return isinstance(config.model_source, Path) or zerotts_installed(config.model_dir)
 
 
 @dataclass(frozen=True)
@@ -51,18 +61,18 @@ class PlayoutBuffer:
     sentence ended before the lead was reached (a short sentence plays at once).
     """
 
-    def __init__(self, lead_ms: int) -> None:
+    def __init__(self, lead_ms: float) -> None:
         self.lead_ms = lead_ms
         self._held: list[AudioChunk] = []
         self._held_ms = 0.0
         self.started = lead_ms <= 0
 
-    def feed(self, chunk: AudioChunk) -> list[AudioChunk]:
+    def feed(self, chunk: AudioChunk, *, lead_ms: float | None = None) -> list[AudioChunk]:
         if self.started:
             return [chunk]
         self._held.append(chunk)
         self._held_ms += chunk.duration_ms
-        if self._held_ms < self.lead_ms:
+        if self._held_ms < (self.lead_ms if lead_ms is None else lead_ms):
             return []
         return self._release()
 
@@ -91,16 +101,94 @@ def _utf8_text_files():
         Path.read_text = original
 
 
+class _PriorityGate:
+    """Bounded concurrency gate that wakes waiting synthesis jobs in strict ``(priority, seq)`` order.
+
+    Priority 0 = first unheard content sentence of a live call; Priority 1 = lookahead sentences;
+    Priority 2 = background cache warming or offline preparation. A cancelled waiter leaves the queue
+    immediately without ever touching the ONNX session.
+    """
+
+    def __init__(self, capacity: int = 1) -> None:
+        self._capacity = max(1, int(capacity))
+        self._active = 0
+        self._seq = itertools.count()
+        self._waiters: list[list[Any]] = []
+        self._lock = threading.Lock()
+
+    def acquire(self, priority: int, stop: threading.Event) -> bool:
+        if stop.is_set():
+            return False
+        granted = threading.Event()
+        with self._lock:
+            if self._active < self._capacity and not self._waiters:
+                self._active += 1
+                return True
+            entry: list[Any] = [int(priority), next(self._seq), granted, False]
+            heapq.heappush(self._waiters, entry)
+        while not stop.is_set():
+            if granted.wait(timeout=0.04):
+                return True
+        with self._lock:
+            if not granted.is_set():
+                entry[3] = True
+                return False
+        self.release()
+        return False
+
+    def release(self) -> None:
+        with self._lock:
+            while self._waiters:
+                entry = heapq.heappop(self._waiters)
+                if not entry[3]:
+                    entry[2].set()
+                    return
+            self._active = max(0, self._active - 1)
+
+
+_CACHE_MAGIC = b"ZTTS1\n"
+
+
+def _encode_chunks(chunks: list[AudioChunk]) -> bytes:
+    parts = [_CACHE_MAGIC, struct.pack("<I", len(chunks))]
+    for chunk in chunks:
+        parts.append(struct.pack("<IiI", int(chunk.sample_rate), int(chunk.offset_ms), len(chunk.pcm)))
+        parts.append(chunk.pcm)
+    return b"".join(parts)
+
+
+def _decode_chunks(raw: bytes) -> list[AudioChunk] | None:
+    if not raw.startswith(_CACHE_MAGIC) or len(raw) < len(_CACHE_MAGIC) + 4:
+        return None
+    pos = len(_CACHE_MAGIC)
+    (count,) = struct.unpack_from("<I", raw, pos)
+    pos += 4
+    out: list[AudioChunk] = []
+    for _ in range(count):
+        if pos + 12 > len(raw):
+            return None
+        rate, offset_ms, size = struct.unpack_from("<IiI", raw, pos)
+        pos += 12
+        if pos + size > len(raw):
+            return None
+        out.append(AudioChunk(pcm=raw[pos:pos + size], sample_rate=rate, offset_ms=offset_ms))
+        pos += size
+    return out
+
+
 class ZeroTTSProvider:
-    """One model for every call; synthesis concurrency is bounded by ``config.max_concurrent``."""
+    """One model for every call; synthesis concurrency is bounded and prioritized by ``_PriorityGate``."""
+
+    supports_priority = True
 
     def __init__(self, config: TtsConfig, *, model: Any = None, providers: Iterable[str] | None = None):
         self.config = config
+        self.model_source = config.model_source
         self._model = model
         self._providers = list(providers) if providers else ["CPUExecutionProvider"]
         self._voices: dict[str, Any] = {}
         self.sample_rate = 48000
-        self._sem = threading.Semaphore(max(1, int(getattr(config, "max_concurrent", 1))))
+        self._gate = _PriorityGate(max(1, int(getattr(config, "max_concurrent", 1))))
 
     async def load(self) -> None:
         if self._model is None:
@@ -117,18 +205,24 @@ class ZeroTTSProvider:
     def _load_model(self):
         from zerotts import ZeroTTS
 
+        if self.config.checkpoint_dir is not None and self.model_source == self.config.repo_id:
+            LOGGER.warning("ZeroTTS checkpoint missing or incomplete at %s; using %s",
+                           self.config.checkpoint_dir, self.model_source)
+        LOGGER.info("Loading ZeroTTS from %s", self.model_source)
         model = ZeroTTS.from_pretrained(
-            self.config.repo_id, cache_dir=str(self.config.model_dir), providers=self._providers,
+            self.model_source, cache_dir=str(self.config.model_dir), providers=self._providers,
             intra_op_num_threads=self.config.num_threads)
         if Path(self.config.voices_dir).is_dir():                 # supplied voice packs, if the machine has them
             with _utf8_text_files():
                 model.add_voices(self.config.voices_dir)
         # Warm-up: the first synthesis pays for graph setup; the first customer must not.
-        list(model.synthesize_stream("Dạ.", voice=model.load_voice(self.config.voices["bot"])))
+        with _utf8_text_files():
+            voice = model.load_voice(self.config.voices["bot"])
+        list(model.synthesize_stream("Dạ.", voice=voice))
         return model
 
     async def speak(self, text: str, *, role: str = "bot",
-                    cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
+                    cancel: asyncio.Event | None = None, priority: int = 1) -> AsyncIterator[AudioChunk]:
         """Audio chunks for ``text`` as they are made. Setting ``cancel`` stops the synthesis."""
         voice = self._voices.get(role)
         if voice is None:
@@ -140,10 +234,7 @@ class ZeroTTSProvider:
         def work() -> None:
             acquired = False
             try:
-                while not stop.is_set():
-                    if self._sem.acquire(timeout=0.05):
-                        acquired = True
-                        break
+                acquired = self._gate.acquire(priority, stop)
                 if not acquired or stop.is_set():
                     return
                 sent = 0
@@ -161,7 +252,7 @@ class ZeroTTSProvider:
                 loop.call_soon_threadsafe(out.put_nowait, exc)
             finally:
                 if acquired:
-                    self._sem.release()
+                    self._gate.release()
                 loop.call_soon_threadsafe(out.put_nowait, _DONE)
 
         thread = threading.Thread(target=work, name="tts-worker", daemon=True)
@@ -193,12 +284,16 @@ class CachedSpeech:
 
     A pinned line plays from its first chunk with no synthesis, which is what makes a filler start the moment
     its timer fires (design §7.5, bench_lead). Only ``warm`` pins a line; whatever else is spoken is passed
-    through untouched and not kept. (An earlier version kept the most recent lines instead: the agent's own
-    sentences, each said once, pushed the fillers out and 11% of first fillers had to be synthesized.)
+    through untouched and not kept. When ``cache_dir`` is provided, warmed stock clips are persisted to disk so
+    restarts load all stock clips in milliseconds instead of burning minutes of CPU.
     """
 
-    def __init__(self, inner) -> None:
+    supports_priority = True
+
+    def __init__(self, inner, *, cache_dir: Path | None = None, cache_tag: str = "") -> None:
         self.inner = inner
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else None
+        self.cache_tag = cache_tag
         self._clips: dict[tuple[str, str], list[AudioChunk]] = {}
         #: Set once the lines a call needs at once are made (see ``warm``), and once every line is.
         self.warmed = asyncio.Event()
@@ -213,13 +308,45 @@ class CachedSpeech:
     def __contains__(self, key: tuple[str, str]) -> bool:
         return key in self._clips
 
+    def _disk_path(self, role: str, text: str) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        digest = hashlib.sha256(f"{self.cache_tag}|{role}|{text}".encode("utf-8")).hexdigest()[:28]
+        return self.cache_dir / f"{digest}.ztts"
+
+    def _load_disk(self, role: str, text: str) -> list[AudioChunk] | None:
+        path = self._disk_path(role, text)
+        if path is None or not path.is_file():
+            return None
+        try:
+            return _decode_chunks(path.read_bytes())
+        except OSError:
+            return None
+
+    def _save_disk(self, role: str, text: str, chunks: list[AudioChunk]) -> None:
+        path = self._disk_path(role, text)
+        if path is None or not chunks:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{os.getpid()}.tmp")
+            tmp.write_bytes(_encode_chunks(chunks))
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def _inner_speak(self, text: str, *, role: str, cancel: asyncio.Event | None, priority: int):
+        if getattr(self.inner, "supports_priority", False):
+            return self.inner.speak(text, role=role, cancel=cancel, priority=priority)
+        return self.inner.speak(text, role=role, cancel=cancel)
+
     async def speak(self, text: str, *, role: str = "bot",
-                    cancel: asyncio.Event | None = None) -> AsyncIterator[AudioChunk]:
+                    cancel: asyncio.Event | None = None, priority: int = 1) -> AsyncIterator[AudioChunk]:
         clip = self._clips.get((role, text))
         if clip is None:
             self._live += 1
             try:
-                async for chunk in self.inner.speak(text, role=role, cancel=cancel):
+                async for chunk in self._inner_speak(text, role=role, cancel=cancel, priority=priority):
                     yield chunk
             finally:
                 self._live -= 1
@@ -239,12 +366,18 @@ class CachedSpeech:
         try:
             for text in texts:
                 if (role, text) not in self._clips:
-                    while self._live:                  # a call is being spoken to: its voice first
-                        await asyncio.sleep(0.2)
-                    chunks = [chunk async for chunk in self.inner.speak(text, role=role)]
-                    if chunks:
-                        self._clips[(role, text)] = chunks
+                    cached = self._load_disk(role, text)
+                    if cached:
+                        self._clips[(role, text)] = cached
                         done += 1
+                    else:
+                        while self._live:                  # a call is being spoken to: its voice first
+                            await asyncio.sleep(0.2)
+                        chunks = [chunk async for chunk in self._inner_speak(text, role=role, cancel=None, priority=2)]
+                        if chunks:
+                            self._clips[(role, text)] = chunks
+                            self._save_disk(role, text, chunks)
+                            done += 1
                 seen += 1
                 if ready_after is not None and seen >= ready_after:
                     self.warmed.set()

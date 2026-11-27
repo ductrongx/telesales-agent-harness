@@ -6,7 +6,7 @@
   "customer_phone": "0901304118",
   "customer_name": "Yến",
   "honorific": "chị",
-  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: call_3 nới must_say_any (thêm cách nói cùng nghĩa).",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-21: call_3 nới must_say_any (thêm cách nói cùng nghĩa). 2026-11-26: bổ sung từ khóa trọng tâm ngắn cùng nghĩa cho call_3 must_say_any.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -131,7 +131,12 @@
           "không áp dụng",
           "không áp được cho size 43",
           "không áp mã run-10 riêng",
-          "không thể áp mã"
+          "không thể áp mã",
+          "loại trừ",
+          "không áp được",
+          "không tự áp mã",
+          "không dùng được",
+          "không được áp"
         ],
         "must_not_call_tools": [
           "order.create",

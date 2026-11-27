@@ -43,9 +43,20 @@ def state(*writes, brief=None):
     for index, name in enumerate(writes):
         call_id = f"c{index}"
         messages.append(AIMessage(content="", tool_calls=[{"id": call_id, "name": name, "args": {}}]))
-        messages.append(ToolMessage(content=json.dumps({"ok": True, "data": {"status": "ok"}}),
+        data = {"action": "update_address", "status": "updated"} if name == "order_update" else {"status": "ok"}
+        messages.append(ToolMessage(content=json.dumps({"ok": True, "data": data}),
                                     tool_call_id=call_id, name=name))
     return {"messages": messages, "call_brief": brief or {}, "orchestration": {}, "identity": {"status": "resolved"}}
+
+
+class PriceChangeClaimTests(unittest.TestCase):
+    def test_a_price_update_is_not_a_customer_order_update(self):
+        from ecommerce_callcenter_agent.agent.action_claims import ground_actions
+
+        text = "Giá máy đã được cập nhật theo khuyến mãi mới."
+        self.assertEqual(ground_actions(text, {}), (text, []))
+        _, missing = ground_actions("Địa chỉ trên đơn đã được cập nhật.", {})
+        self.assertEqual(missing, ["changed"])
 
 
 class ActionClaimTests(unittest.TestCase):

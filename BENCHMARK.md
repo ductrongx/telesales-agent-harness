@@ -781,3 +781,28 @@ Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+c
 | **ASR end-to-end WER / CER (`n=103`)** | **WER 8,03 %** | **CER 4,83 %** | — | — |
 
 *(Chi tiết từng chặng waterfall, phân tách sạch/nhiễu, Bắc/Trung/Nam và phân tích đánh đổi xem tại [BENCHMARK_VOICE.md §10](BENCHMARK_VOICE.md#10-đưa-zipformer-stt-lên-gpu-cuda-tinh-chỉnh-ttfa-sửa-mốc-call-brief-và-đo-kèm-wercer-2026-11-26)).*
+
+### B.3. Khắc phục lỗi lặp câu đệm, đứt tiếng & đo lại trên nửa bộ test đại diện (2026-11-26)
+
+Kiểm thử hội thoại thực tế và rà soát log sự kiện của `v2` cho thấy tuy đạt ngưỡng chấm tự động của BTC, trải nghiệm đàm thoại thật còn bị **lặp câu đệm liên tiếp gây rối** (`38,9 %` lượt bắn 2–14 câu đệm nối đuôi do `repeat_every_ms: 2500` đếm trước khi câu đệm trước phát xong và `first_after_ms: 500` bắn câu *"để em kiểm tra"* cả ở câu chào/hoãn/tạm biệt), **đứt tiếng giữa câu** (`261` khoảng lặng server ≥ 600 ms do `max_lead_ms: 1000` thiếu hụt so với `RTF ≈ 1,85–2,10` của ZeroTTS CPU), và **nghẽn hàng đợi TTS không phân quyền ưu tiên** (`TTFA nội dung p95 = 35.972 ms`, `max = 49.875 ms`).
+
+Nhóm đã thực hiện bộ nâng cấp kiến trúc lớp voice (`configs/voice.yaml`, `voice/filler.py`, `voice/tts.py`, `voice/bridge.py`, `voice/pipeline.py`, `voice/loopback.py`, `agent/runtime.py`, `agent/request.py`; **210/210 unit test `tests/voice` PASS**):
+
+1. **Điều tiết câu đệm tự nhiên:** tách lượt đàm thoại/xác nhận/hoãn/tạm biệt (`is_conversational_turn` → chỉ đáp ngắn *"Dạ vâng ạ."*, không lặp); nâng `first_after_ms: 850` (kẹp trần theo `speech_end` ở `2.050 ms` để bảo toàn `TTFA ≤ 2,5 s`); bộ đếm `repeat_every_ms: 6500` chỉ tính **sau khi câu đệm trước đã phát xong trên sink**, tự hủy câu đệm chưa phát khi câu nội dung tới, chặn trần `max_per_turn: 3`, và bỏ câu xin chờ trùng lặp trong `SPEECH_NOTE` (chỉ áp dụng cho voice, giữ nguyên kênh chat M1).
+2. **Cổng ưu tiên `_PriorityGate` + tổng hợp nguyên câu + cache bền `.cache/voice_stock`:** ưu tiên `prio=0` cho câu nội dung đầu tiên của mỗi lượt vượt lên trước câu nhìn trước (`prio=1`) và tác vụ nền (`prio=2`); giữ mỗi câu là một lần tổng hợp nguyên khối kèm `lead` thích ứng `D × (1 − 1/RTF)` (tối đa `1.800 ms` cho câu nội dung đầu, `3.200 ms` cho câu kế tiếp); lưu bền 73 câu mẫu trên đĩa (khởi động lại nạp < 30 ms); khóa race `claimed` ở `_speak_loop`.
+3. **Hủy an toàn lượt khi khách cắt ngang (`barge-in`), đồng bộ `brief_ack` & tiền tổng hợp loopback:** hủy ngay `agent_task` khi chưa lên kế hoạch tool ghi/chuyển máy; đồng bộ `brief_ack` để phát `brief.ready` (~5 ms) trước khi `agent_node` dựng prompt đồng bộ; tiền tổng hợp lời khách giả lập trước khi mở WebRTC song song.
+
+Kết quả đo lại trên **một nửa bộ test công khai** (`--total-turns 55`, coi xấp xỉ toàn bộ bộ test do thời gian chạy dài; `n = 52` lượt dùng / `55`, `concurrency = 2`, `25 %` nhiễu, `Zipformer CUDA`, `runs/voice/zipformer-cuda-v4-20261126` + kiểm chứng `Call Brief` sau `brief_ack` tại `runs/voice/zipformer-cuda-v4-brief-verify`):
+
+| Chỉ số | Trước sửa (`v2`, `n=103`) | **Sau sửa (`v4`, nửa bộ `n=52`)** | Mục tiêu BTC |
+|---|---:|---:|---:|
+| **TTFA server p50 / p95 (max)** | 1.203 / 1.843 (2.244) ms | **1.935 / 2.163 (2.245) ms** | p95 ≤ 2.500 ms (**ĐẠT**) |
+| TTFA phía client p50 / p95 (max) | 1.312 / 3.235 (5.484) ms | **3.219 / 4.250 (4.453) ms** | — |
+| **TTFA nội dung p50 / p95 (max)** | 10.750 / 35.972 (49.875) ms | **15.329 / 21.488 (28.625) ms** *(p95 −40,3 %)* | — |
+| **Call Brief p50 / p95 (max)** | 44 / 2.009 (2.101) ms | **1.915 / 2.043 (2.043) ms** *(đơn cuộc: 43–48 ms)* | ≤ 3.000 ms (**ĐẠT**) |
+| **Tỷ lệ câu đệm / lượt (`≤1` / `2` / `≥3` câu)** | 61,1 % / 18,6 % / **20,4 % (max 14)** | **91,4 % / 8,6 % / 0,0 % (max 2)** | — |
+| **Khoảng lặng server ≥ 600 ms** | 261 chỗ / 98 lượt | **89 chỗ / 52 lượt** *(`0,71` chỗ giữa các câu nội dung)* | — |
+| **Lỗi kết nối / phản hồi** | 3 lỗi (`2 no_media`, `1 no_reply`) | **0 lỗi (`0 / 55` lượt)** | — |
+| ASR end-to-end WER / CER | 8,03 % / 4,83 % (`n=103`) | **10,44 % / 6,24 %** (`n=52`; sạch `8,33 % / 4,84 %`) | — |
+
+*(Phân tích chi tiết nguyên nhân, bài học kỹ thuật và bảng phân tách theo nhiễu/miền xem tại [BENCHMARK_VOICE.md §11](BENCHMARK_VOICE.md#11-khắc-phục-lỗi-lặp-câu-đệm-đứt-tiếng--nghẽn-hàng-đợi-tts-thực-tế-2026-11-26--đo-xấp-xỉ-nửa-bộ-test)).*

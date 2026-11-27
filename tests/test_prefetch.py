@@ -207,6 +207,12 @@ class NeedsSearchTests(unittest.TestCase):
     def test_no_category_means_the_model_decides_what_to_search(self):
         self.assertEqual(prefetch_plan(state("Có mẫu nào rẻ hơn không em?", stage="S3")), [])
 
+    def test_price_of_a_part_does_not_prefetch_the_remembered_machine(self):
+        base = state("Màng lọc con này thay bao lâu, giá màng lọc bao nhiêu?", stage="S3")
+        base["call_brief"] = {"is_returning": True, "profile_facts": {"product_advised": "SKU-AP-X"}}
+        calls = prefetch_plan(base)
+        self.assertTrue(all(call["args"].get("sku") != "SKU-AP-X" for call in calls))
+
     def test_the_customers_only_order_is_looked_up_when_they_refer_to_it(self):
         base = state("Em kiểm tra giúp chị đơn hôm trước nhé", stage="H1")
         base["call_brief"] = {"orders": [{"order_id": "OD1001", "sku": "SKU-SN-RUN2"}]}

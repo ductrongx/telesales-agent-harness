@@ -36,11 +36,26 @@ class TtsConfig:
     max_concurrent: int = 1
     lead_ms: int = 300
     #: Upper bound of the adaptive head start (``lead_ms`` is its floor): what a long sentence may be held back.
-    max_lead_ms: int = 1000
+    max_lead_ms: int = 3200
     #: ZeroTTS chunk schedule in 80 ms frames: the first chunk, then doubling up to the cap. A small cap
     #: delivers audio steadily (little lead needed); a large one saves codec overhead (design Appendix B).
     first_chunk_frames: int = 1
     max_chunk_frames: int = 16
+    #: Optional folder (relative to repo root) to persist pre-synthesized stock filler clips across restarts.
+    cache_dir: str = ".cache/voice_stock"
+    #: Prefer a local checkpoint when its inference graphs are installed.
+    checkpoint_dir: Path | None = None
+
+    @property
+    def model_source(self) -> str | Path:
+        checkpoint = self.checkpoint_dir
+        if checkpoint is not None and all(
+            (checkpoint / name).is_file()
+            for name in ("config.json", "tokenizer.json", "null_voice_emb.npy", "onnx/text_encoder.onnx",
+                         "onnx/prefix_step.onnx", "onnx/local_frame_decode.onnx")
+        ):
+            return checkpoint
+        return self.repo_id
 
 
 @dataclass(frozen=True)
@@ -58,10 +73,15 @@ class TurnConfig:
 
 @dataclass(frozen=True)
 class FillerConfig:
+    # Accept the legacy timer keys in existing configuration files.
     #: No sentence from the agent this long after the turn was committed (and no tool announced): one neutral line.
-    first_after_ms: int = 2000
-    #: Then, while there is still nothing to say, a "still working" line every this many ms.
-    repeat_every_ms: int = 4000
+    first_after_ms: int = 850
+    #: Longer wait on purely conversational / closing / acknowledgement turns before a brief "Dạ vâng ạ."
+    conversational_after_ms: int = 1300
+    #: Post-playout silence (ms after the previous filler finished playing) before saying a "still working" line.
+    repeat_every_ms: int = 6500
+    #: Hard cap on fillers spoken in a single customer turn so a slow turn never babbles endlessly.
+    max_per_turn: int = 3
 
 
 @dataclass(frozen=True)
@@ -120,7 +140,9 @@ def _build(cls, raw: dict[str, Any] | None, section: str):
     if unknown:
         raise ValueError(f"Unknown key(s) in voice config [{section}]: {', '.join(sorted(unknown))}")
     for f in fields(cls):
-        if f.name in raw and f.type in ("Path", Path):
+        if f.name not in raw:
+            continue
+        if f.type in ("Path", Path) or (f.type in ("Path | None", Path | None) and raw[f.name] is not None):
             raw[f.name] = _resolve(raw[f.name])
     return cls(**raw)
 

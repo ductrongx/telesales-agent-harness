@@ -55,6 +55,17 @@ class RequiredTests(unittest.TestCase):
                 self.assertNotEqual(verdict("Hỏi chút", text, agent_before_last=offer),
                                     "required")
 
+    def test_a_farewell_after_a_transfer_status_does_not_trigger_a_tool(self):
+        result = state("Địa chỉ đã được cập nhật chưa?", "Dạ vâng, vậy thôi ạ.",
+                       agent_before_last="Em chưa rõ yêu cầu đã chuyển cho nhân viên chưa, "
+                                         "em có thể hẹn gọi lại nếu chị muốn ạ.")
+        self.assertEqual(handoff_verdict(result)["verdict"], "forbidden")
+
+    def test_air_filtration_with_an_allergy_is_not_a_required_transfer(self):
+        result = handoff_verdict(state("Máy lọc này khử mùi được không, nhà có người dị ứng phấn hoa?"))
+        self.assertNotEqual(result["verdict"], "required")
+        self.assertIn("FAQ-02/03", turn_note(result))
+
     def test_medical_and_child_safety_questions_PB06(self):
         for text in ("Bé nhà chị bị dị ứng thì dùng loại nào?",
                      "Ghế này đã qua crash test chưa em?",

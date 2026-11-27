@@ -228,13 +228,14 @@ class AgentRuntime:
             {"kind": "call_opening", **request.model_dump(mode="json")},
             sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
         queue: asyncio.Queue = asyncio.Queue()
+        brief_ack = asyncio.Event()
 
         async def work() -> None:
             try:
                 lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
                 async with lock:
                     response = await self._run_turn(request, fingerprint, opening=True,
-                                                    emit=queue.put)
+                                                    emit=queue.put, brief_ack=brief_ack)
                 await queue.put({"type": "final", "response": response})
             except BaseException as exc:   # handed to the consumer, which re-raises it
                 await queue.put({"type": "error", "error": exc})
@@ -245,17 +246,24 @@ class AgentRuntime:
                 event = await queue.get()
                 if event["type"] == "error":
                     raise event["error"]
-                yield event
+                if event["type"] == "brief_ready":
+                    try:
+                        yield event
+                    finally:
+                        brief_ack.set()
+                else:
+                    yield event
                 if event["type"] == "final":
                     break
         finally:
+            brief_ack.set()
             if not task.done():
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
     async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                         fingerprint: str, *, continuation: bool = False, opening: bool = False,
-                        emit=None) -> AgentResponse:
+                        emit=None, brief_ack: asyncio.Event | None = None) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
         # Every model and tool call of this turn, timed (read back with turn_timeline).
@@ -265,13 +273,13 @@ class AgentRuntime:
         watcher = asyncio.create_task(timeline.watch_loop())
         try:
             return await self._run_turn_body(request, fingerprint, continuation=continuation,
-                                             opening=opening, emit=emit)
+                                             opening=opening, emit=emit, brief_ack=brief_ack)
         finally:
             watcher.cancel()
 
     async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                              fingerprint: str, *, continuation: bool = False, opening: bool = False,
-                             emit=None) -> AgentResponse:
+                             emit=None, brief_ack: asyncio.Event | None = None) -> AgentResponse:
         from ecommerce_callcenter_agent.agent import timeline
 
         # A continuation and a call opening both have no customer words this turn.
@@ -503,7 +511,13 @@ class AgentRuntime:
                                 if nxt and nxt not in ("identity", "retrieval"):
                                     brief_signalled = True
                                     await emit({"type": "brief_ready"})
-                                    await asyncio.sleep(0)
+                                    if brief_ack is not None:
+                                        try:
+                                            await asyncio.wait_for(brief_ack.wait(), timeout=0.5)
+                                        except TimeoutError:
+                                            pass
+                                    else:
+                                        await asyncio.sleep(0)
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
@@ -533,7 +547,11 @@ class AgentRuntime:
             # extractor and writing memory change nothing the customer is told this turn, so
             # the reply does not wait for them. Scheduled at the end of this method, after the
             # turn's own checkpoint update, so the two never interleave.
-            remember_later = (result, extraction)
+            if result["messages"][-1].additional_kwargs.get("privacy_response"):
+                if extraction is not None:
+                    extraction.cancel()
+            else:
+                remember_later = (result, extraction)
             self._link_channels(request.session_id, trust)
             response = AgentResponse(
                 session_id=request.session_id, turn_id=request.turn_id,

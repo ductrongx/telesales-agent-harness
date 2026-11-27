@@ -13,7 +13,8 @@ import re
 
 from langchain_core.messages import AIMessage
 
-from ecommerce_callcenter_agent.agent.turn_kind import sentences
+from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, sentences
+from ecommerce_callcenter_agent.agent.working import normalise
 
 _OFFER = re.compile(
     r"(?:có muốn|muốn|cần|để) em (?:tạo|lên|đặt|chốt|tiến hành tạo|hỗ trợ (?:tạo|lên|đặt))(?: \w+){0,6}? (?:đơn|hàng)"
@@ -24,6 +25,44 @@ _OFFER = re.compile(
 
 def is_offer(sentence: str) -> bool:
     return bool(_OFFER.search(sentence)) and ("?" in sentence or re.search(r"\b(?:nhé|nha)\s*[.!]?$", sentence))
+
+
+_INFORMATION_ONLY = re.compile(
+    r"\b(?:(?:hoi|xem|coi) (?:thong tin )?(?:truoc|thoi)|(?:hoi|bao) [^.,;!?]{0,70}?\brieng|"
+    r"chua (?:mua|lay|chot|dat)|chua muon (?:mua|lay|chot|dat)|"
+    r"(?:dung|khoi) (?:tao|len|dat|chot) (?:don|gi))\b"
+)
+_ONLY_INFORMATION = re.compile(r"\bchỉ (?:hỏi|xem|coi|cần biết|cần báo giá)\b", re.I)
+_BUNDLE_INVITATION = re.compile(r"\b(?:lay|mua|dat|bao) (?:them|kem|chung|ca)\b")
+_PURCHASE_INVITATION = re.compile(
+    r"\b(?:anh|chi|minh) (?:lay|mua|chot|dat)\b.*\b(?:luon|khong|hay|nhe)\b"
+)
+_CALLBACK_INVITATION = re.compile(
+    r"\b(?:muon|co can|hen|de em)\b[^.?!]{0,42}\b(?:goi lai|lien he lai)\b")
+_AFTER_SALE_INVITATION = re.compile(
+    r"\b(?:co muon|muon|co can|can)\b[^.?!]{0,34}\b"
+    r"(?:doi tra|doi(?: hang| mau| size| co| sang| hay)|tra hang|huy don|hoan tien)\b")
+_INVITATION_END = re.compile(r"\b(?:nha|nhe)(?: a)?[.!]?$")
+
+
+def asks_for_unsolicited_sale(sentence: str, state: dict) -> bool:
+    """Respect an explicit request for information only, including a separate item quote."""
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    customer = current_customer_message(state)
+    reading = reading_for_turn(state) or {}
+    if reading.get("acts_now", 0) >= YES:
+        return False
+    folded = normalise(customer)
+    info_only = bool(_ONLY_INFORMATION.search(customer) or _INFORMATION_ONLY.search(folded))
+    if not (info_only or reading.get("deferral") or reading.get("revokes", 0) >= YES):
+        return False
+    words = normalise(sentence)
+    return is_offer(sentence) or (("?" in sentence or _INVITATION_END.search(words)) and bool(
+        _PURCHASE_INVITATION.search(words) or _BUNDLE_INVITATION.search(words)
+        or (info_only and reading.get("callback_agreed", 0) < YES
+            and _CALLBACK_INVITATION.search(words))
+    ))
 
 
 def _previous_reply(state: dict) -> str:
@@ -41,16 +80,36 @@ def _ordered_this_call(state: dict) -> bool:
     return any(event["name"] == "order_create" and event.get("ok") for event in tool_events(state))
 
 
+def offer_block_reason(sentence: str, state: dict) -> str | None:
+    """Use the same turn scope for a complete reply and for speech before it is played."""
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    if asks_for_unsolicited_sale(sentence, state):
+        return "unsolicited_sale"
+    words = normalise(sentence)
+    purchase_offer = is_offer(sentence)
+    after_sale_offer = "?" in sentence and _AFTER_SALE_INVITATION.search(words)
+    if not (purchase_offer or after_sale_offer):
+        return None
+    reading = reading_for_turn(state) or {}
+    if purchase_offer and reading.get("order_topic") == "dat_moi" and reading.get("acts_now", 0) >= YES:
+        return None
+    if after_sale_offer and reading.get("order_topic") == "thay_doi":
+        return None
+    if reading.get("order_topic") == "tinh_trang" or _ordered_this_call(state):
+        return "unneeded_order_offer"
+    if purchase_offer and any(is_offer(part) for part in sentences(_previous_reply(state))):
+        return "repeated_order_offer"
+    return None
+
+
 def drop_repeated_offer(text: str, state: dict) -> tuple[str, int]:
-    """The reply without an invitation to order that the previous reply already made."""
+    """Drop prompts to act that do not follow from the customer's current turn."""
     parts = sentences(text)
-    if not any(is_offer(part) for part in parts):
-        return text, 0
-    repeated = any(is_offer(part) for part in sentences(_previous_reply(state))) or _ordered_this_call(state)
-    if not repeated:
-        return text, 0
-    kept = [part for part in parts if not is_offer(part)]
+    reasons = [offer_block_reason(part, state) for part in parts]
+    kept = [part for part, reason in zip(parts, reasons) if reason is None]
     if not kept:
-        # The whole reply was the invitation: keep it rather than say nothing.
+        kept = [part for part, reason in zip(parts, reasons) if reason == "repeated_order_offer"]
+    if len(kept) == len(parts):
         return text, 0
     return " ".join(kept), len(parts) - len(kept)

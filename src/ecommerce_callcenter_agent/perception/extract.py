@@ -15,7 +15,7 @@ from langchain_core.messages import BaseMessage
 from ecommerce_callcenter_agent.agent.contracts import Entity, PerceptionResult
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id, safe_text
 from ecommerce_callcenter_agent.prompts.perception import PERCEPTION_PROMPT
-from ecommerce_callcenter_agent.perception.numbers import money_values
+from ecommerce_callcenter_agent.perception.numbers import money_values, order_quantity_supported
 from ecommerce_callcenter_agent.perception.fallback import fallback_entities
 from ecommerce_callcenter_agent.perception.evidence import EvidenceIndex
 from ecommerce_callcenter_agent.perception.entity_schema import (
@@ -65,7 +65,7 @@ def _unusable(entity, sources: dict[str, list[tuple[str, str]]],
                        for term in ("miễn phí", "không mất phí", "tặng không"))
             if entity.value not in supported and not (entity.value == 0 and free):
                 return "giá trị tiền chưa được bằng chứng và đơn vị rõ ràng hỗ trợ"
-        elif entity.value not in _quantity_values(entity.source_text):
+        elif not order_quantity_supported(entity.value, entity.source_text, [t for t, _ in matches]):
             return "số lượng không được bằng chứng hỗ trợ"
     if entity.name in {"return_days", "warranty_months", "delivery_days"} and (
             type(entity.value) is not int or entity.value < 0):

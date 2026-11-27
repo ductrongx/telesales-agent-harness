@@ -15,9 +15,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+_RECOMMENDATION = re.compile(
+    r"\b(?:khuyen|de xuat|goi y|nen chon|nen lay|nen dung|nen uu tien|phu hop (?:hon|nhat))\b")
+_CUSTOMER_CHOICE = re.compile(r"\b(?:chon|chot|lay|dat|mua)\b")
 
 ADVICE_PROMPT = """Bạn đọc một lượt hội thoại bán hàng: câu của khách và câu trả lời của nhân viên.
 Chỉ dùng các sản phẩm trong "candidates" (đã được nhắc trong hai câu). Trả về JSON:
@@ -64,13 +69,14 @@ async def read_advice(client, model: str, *, customer_text: str, reply: str,
     named = candidates(customer_text, reply)
     if not named:
         return None
-    if len(named) == 1 and candidates(customer_text, "") == named:
-        # The customer asked about one product and the reply is about that same one: it is
-        # the product under discussion, not one the agent advised ("RunLite 2 Pro có rẻ hơn
-        # không?" is a comparison). A reply naming one product on its own may be turning it
-        # down ("X has no child lock"), so that case is read like the rest.
-        (only,) = named
-        return {"recommended": None, "discussed": only, "alternatives": [],
+    from ecommerce_callcenter_agent.perception.accents import fold
+
+    discussed = next(iter(named)) if len(named) == 1 and candidates(customer_text, "") == named else None
+    if discussed and not (_RECOMMENDATION.search(fold(reply).lower())
+                          or _CUSTOMER_CHOICE.search(fold(customer_text).lower())):
+        # An ordinary question on one model only establishes a topic. Explicit advice
+        # and selection still need to be read when both sides name the same model.
+        return {"recommended": None, "discussed": discussed, "alternatives": [],
                 "customer_chose": None, "turn_id": turn_id}
     payload = {"customer": customer_text, "agent_reply": reply,
                "candidates": [{"sku": sku, "name": name} for sku, name in named.items()]}
@@ -95,10 +101,10 @@ async def read_advice(client, model: str, *, customer_text: str, reply: str,
     chose = valid(data.get("customer_chose_sku"))
     alternatives = [sku for sku in data.get("alternative_skus") or []
                     if valid(sku) and sku not in {recommended, chose}]
-    if recommended is None and chose is None:
+    if recommended is None and chose is None and discussed is None:
         return None
     return {"recommended": recommended, "alternatives": alternatives,
-            "customer_chose": chose, "turn_id": turn_id}
+            "customer_chose": chose, "discussed": discussed, "turn_id": turn_id}
 
 
 def focus_from(advice: dict[str, Any] | None, previous: dict | None) -> dict | None:

@@ -36,6 +36,12 @@ class UnansweredTests(unittest.TestCase):
         self.assertIn("giao_hang", subjects)
         self.assertNotIn("gia", subjects)
 
+    def test_a_price_reply_does_not_answer_stock_in_the_same_clause(self):
+        asked = asked_parts("Máy này giá bao nhiêu và còn hàng không em?")
+        missing = unanswered(asked, "Máy này giá 4.890.000đ ạ.")
+        self.assertEqual(missing[0]["pending_topics"], ["còn hàng hay hết hàng"])
+        self.assertFalse(unanswered(asked, "Máy giá 4.890.000đ và còn hàng ạ."))
+
     def test_saying_it_is_unknown_answers_a_single_question(self):
         asked = asked_parts("Bảo hành tính từ ngày nào vậy em?")
         self.assertEqual(unanswered(asked, "Dạ hiện em chưa có thông tin về mốc bắt đầu ạ."), [])

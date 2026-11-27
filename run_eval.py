@@ -345,7 +345,7 @@ def main(argv=None) -> int:
         "limitations": [
             "Rule extraction is not exhaustive natural-language understanding; audit evidence manually.",
             "Non-streaming: ttft_ms equals measured total_ms; ttfa_ms is not measured.",
-            "Call brief timing measures separate brief construction, not full identity-to-UI latency.",
+            "Call brief timing measures the runtime from identity resolution to a constructed brief; UI rendering is excluded.",
         ],
     }
     if sample is not None:

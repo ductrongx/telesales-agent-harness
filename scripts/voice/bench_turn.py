@@ -139,7 +139,7 @@ def load_tts():
 
     cfg = load_voice_config().tts
     prepare_cuda()
-    model = ZeroTTS.from_pretrained(cfg.repo_id, cache_dir=str(cfg.model_dir),
+    model = ZeroTTS.from_pretrained(cfg.model_source, cache_dir=str(cfg.model_dir),
                                     providers=["CPUExecutionProvider"], intra_op_num_threads=cfg.num_threads)
     model.add_voices(cfg.voices_dir)
     return model, {r: model.load_voice(v) for r, v in REGION_VOICE.items()}

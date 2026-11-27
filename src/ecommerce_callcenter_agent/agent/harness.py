@@ -38,7 +38,7 @@ def _after_orchestrator(state: AgentState):
     action = state["orchestration"]["next_action"]
     # The controller only routes: to a gate, to the host's own tool calls, or to the agent.
     return {"identity": "identity", "retrieval": "retrieval",
-            "tools": "dispatch", "agent": "agent"}.get(action, END)
+            "tools": "dispatch", "agent": "agent", "respond": "respond"}.get(action, END)
 
 
 def _after_agent(state: AgentState):

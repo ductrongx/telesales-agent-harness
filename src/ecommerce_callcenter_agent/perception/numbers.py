@@ -283,6 +283,130 @@ def money_values(text: str) -> set[int]:
     return {int(match[1]) for match in re.finditer(r"(?<![\d.,])([0-9]+)\s+đồng\b", canonical)}
 
 
+# -- catalog-aware order quantity validation -----------------------------------------
+
+_QTY_WORD_SPAN = r"(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|mươi|trăm|linh|lẻ)"
+_QTY_CANDIDATE = re.compile(
+    r"(?<!\w)(\d{1,4}|(?:" + _QTY_WORD_SPAN + r")(?:\s+" + _QTY_WORD_SPAN + r"){0,3})(?!\w)",
+    re.IGNORECASE,
+)
+#: Left-context cues proving a number is a bundle component, stock count, spec, date, or address — NOT an order qty.
+_QTY_DISQUALIFY_BEFORE = re.compile(
+    r"(?:"
+    r"(?:đi\s+|tặng\s+)?kèm|bao\s+gồm|gồm|tặng|cộng|\+|"
+    r"còn|hết|"
+    r"size|cỡ|số|bản|đời|thứ|ngày|tháng|năm|lúc|tầm|từ|"
+    r"quận|q\.|phường|p\.|huyện|xã|ngõ|hẻm|ngách|tổ|tầng|lầu|phòng|căn|"
+    r"giao(?:\s+(?:về|tới|đến|qua))?|địa\s+chỉ"
+    r")\s*$",
+    re.IGNORECASE,
+)
+#: Right-context cues proving a number is a duration, measurement, spec, model suffix, currency, or range.
+_QTY_DISQUALIFY_AFTER = re.compile(
+    r"^\s*(?:"
+    r"ngày|tháng|năm|tuần|giờ|h\b|g\b|tiếng|phút|giây|tuổi|"
+    r"m2|m²|mét|met|cm|mm|kg|gr|gam|ml|lít|lit|l\b|w\b|v\b|db|inch|%|phần\s+trăm|độ|"
+    r"triệu|tr\b|nghìn|ngàn|k\b|tỷ|tỉ|đồng|vnđ|vnd|đ\b|"
+    r"lõi|chức\s+năng|chiều|chế\s+độ|cấp\s+độ|tốc\s+độ|ngăn|tầng|màu|size|cỡ|lite|pro|max|plus|ultra|"
+    r"[-–]\s*\d|tới\s+\d|đến\s+\d|/"
+    r")(?!\w)",
+    re.IGNORECASE,
+)
+_ORDER_VERB_BEFORE = re.compile(
+    r"\b(?:mua|lấy|lay|đặt|dat|chốt|chot|thêm|them|cần|can|muốn|muon|cho|lên\s+đơn|len\s+don|"
+    r"tạo\s+đơn|tao\s+don|order|cả|ca)"
+    r"(?:\s+(?:cho|giúp|giup|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi|thêm|them|cả|ca)){0,3}\s*$",
+    re.IGNORECASE,
+)
+
+
+def _fold_token(text: str) -> str:
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFKD", (text or "").casefold().replace("đ", "d"))
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+from functools import lru_cache as _lru_cache
+
+
+@_lru_cache(maxsize=1)
+def _catalog_qty_metadata() -> tuple[frozenset[str], frozenset[tuple[int, str]]]:
+    """Brand tokens and embedded (number, next_word) specs read dynamically from the catalog.
+
+    Examples derived automatically from catalog names: ``(2, "mang")`` from
+    "Combo AirPure Y + 2 màng lọc", ``(50, "tui")`` from "Túi trữ sữa Sunmum 50 túi",
+    ``(3, "doi")`` from "Tất thể thao RunLite (3 đôi)", ``(9, "loi")`` from "RO Karofi 9 lõi".
+    """
+    brands: set[str] = {"smart", "ro"}
+    pack_specs: set[tuple[int, str]] = set()
+    try:
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+        for product in default_resolver().products.values():
+            brand = _fold_token(product.get("brand") or "")
+            for tok in re.findall(r"[a-z0-9]+", brand):
+                if len(tok) >= 2:
+                    brands.add(tok)
+            name = _fold_token(product.get("name") or "")
+            for m in re.finditer(r"(?<![a-z0-9])(\d{1,3})\s+([a-z]+)", name):
+                num, word = int(m.group(1)), m.group(2)
+                if num > 0 and len(word) >= 2:
+                    pack_specs.add((num, word))
+    except Exception:  # noqa: BLE001 - safe fallback if catalog is absent in minimal unit tests
+        pass
+    return frozenset(brands), frozenset(pack_specs)
+
+
+def is_valid_order_qty_span(text: str, start: int, end: int, value: int) -> bool:
+    """Whether the number at ``text[start:end]`` can represent an order quantity (not a spec/combo/address)."""
+    if value <= 0:
+        return False
+    left_clause = re.split(r"[.!?;,\n]", text[:start])[-1]
+    right_clause = re.split(r"[.!?;,\n]", text[end:])[0]
+    if _QTY_DISQUALIFY_BEFORE.search(left_clause):
+        return False
+    if _QTY_DISQUALIFY_AFTER.search(right_clause):
+        return False
+    brands, pack_specs = _catalog_qty_metadata()
+    left_words = re.findall(r"[a-z0-9]+", _fold_token(left_clause))
+    if left_words and left_words[-1] in brands:
+        return False
+    right_words = re.findall(r"[a-z]+", _fold_token(right_clause))
+    if right_words and (value, right_words[0]) in pack_specs:
+        # An embedded catalog pack/combo number (e.g. "2 màng lọc", "50 túi", "3 đôi") is
+        # accepted as an order quantity ONLY when directly preceded by an explicit ordering
+        # verb and NOT inside a combo/bundle/parenthetical phrase.
+        if re.search(r"\b(?:combo|kèm|kem|gồm|gom|tặng|tang)\b|[+(]", left_clause, re.IGNORECASE):
+            return False
+        if not _ORDER_VERB_BEFORE.search(left_clause):
+            return False
+    return True
+
+
+def order_quantity_supported(value: int, source_text: str, full_texts: list[str] | None = None) -> bool:
+    """True if ``value`` appears in ``source_text`` as a genuine order quantity in at least one occurrence."""
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0 or not source_text:
+        return False
+    contexts = [t for t in (full_texts or []) if isinstance(t, str) and source_text in t]
+    if not contexts:
+        contexts = [source_text]
+    for full in contexts:
+        search_from = 0
+        while True:
+            pos = full.find(source_text, search_from)
+            if pos < 0:
+                break
+            search_from = pos + 1
+            for match in _QTY_CANDIDATE.finditer(source_text):
+                parsed = parse_spoken_number(match.group(1))
+                if parsed != value:
+                    continue
+                if is_valid_order_qty_span(full, pos + match.start(), pos + match.end(), value):
+                    return True
+    return False
+
+
 def spoken_budget_shorthand(text: str):
     """Yield evidence for forms like ‘ngân sách tầm một triệu hai’ (1.2M)."""
     digit = r"[1-9]|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín"

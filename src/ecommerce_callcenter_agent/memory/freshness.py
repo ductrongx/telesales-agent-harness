@@ -6,41 +6,14 @@ at identification time and counted inside Call Brief latency.
 """
 from __future__ import annotations
 
-import importlib.util
 import logging
-from pathlib import Path
 from typing import Any, Callable
 
 LOGGER = logging.getLogger(__name__)
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_MOCK_TOOLS_PATH = _REPO_ROOT / "dataset" / "btc" / "eval" / "mock_tools.py"
-_MOCK_MODULE: Any = None
-_LOAD_ATTEMPTED = False
-
-
-def _load_btc_tools() -> Any | None:
-    """Lazily load the BTC reference commerce module (read-only lookup for Call Brief freshness)."""
-    global _MOCK_MODULE, _LOAD_ATTEMPTED
-    if _LOAD_ATTEMPTED:
-        return _MOCK_MODULE
-    _LOAD_ATTEMPTED = True
-    if not _MOCK_TOOLS_PATH.is_file():
-        return None
-    try:
-        spec = importlib.util.spec_from_file_location("_btc_brief_freshness_tools", _MOCK_TOOLS_PATH)
-        if spec is None or spec.loader is None:
-            return None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _MOCK_MODULE = module
-    except Exception as exc:  # noqa: BLE001 - degrade gracefully if catalog unavailable
-        LOGGER.warning("Could not load BTC tools for Call Brief freshness check: %s", exc)
-        _MOCK_MODULE = None
-    return _MOCK_MODULE
 
 
 def _promo_is_active(promo_code: str, quote: dict[str, Any]) -> bool | None:
-    if not isinstance(quote, dict) or quote.get("error"):
+    if not isinstance(quote, dict) or quote.get("error") or not isinstance(quote.get("applied_promos"), list):
         return None
     code = promo_code.strip()
     if not code:
@@ -69,13 +42,7 @@ def check_products_freshness(
     if not products_advised:
         return []
     if inventory_fn is None or quote_fn is None:
-        module = _load_btc_tools()
-        if module is None:
-            return []
-        inventory_fn = inventory_fn or getattr(module, "inventory_check", None)
-        quote_fn = quote_fn or getattr(module, "pricing_get_quote", None)
-        if inventory_fn is None or quote_fn is None:
-            return []
+        return []
 
     inv_cache: dict[str, dict[str, Any]] = {}
     quote_cache: dict[str, dict[str, Any]] = {}

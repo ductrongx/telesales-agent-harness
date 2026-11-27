@@ -58,7 +58,10 @@ def report(trace: Path) -> dict:
     manifest_path = run_dir / "run.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     conditions = manifest.get("conditions") or {}
-    audit_path = next(iter(sorted(run_dir.glob("*.annotations.jsonl"))), None)
+    audit_path = run_dir / f"{trace.stem}.annotations.jsonl"
+    if not audit_path.is_file():
+        candidates = list(run_dir.glob("*.annotations.jsonl"))
+        audit_path = candidates[0] if len(candidates) == 1 else None
     first_token: dict[tuple, int] = {}
     if audit_path is not None:
         for line in audit_path.read_text(encoding="utf-8").splitlines():

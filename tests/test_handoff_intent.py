@@ -55,7 +55,6 @@ DOES_NOT_ASK = [
 ]
 
 HEALTH = [
-    "Máy này dùng cho người bị hen suyễn được không em",
     "Chị đang mang thai thì dùng có sao không",
     "Bình sữa này có BPA không em, bé nhà chị mới sinh",
     "Anh bị đau lưng, đôi giày này có chữa được không",
@@ -99,6 +98,22 @@ class HealthTests(unittest.TestCase):
                 with self.subTest(typed=typed):
                     self.assertIsNone(reading(typed).health)
 
+    def test_air_filtration_questions_follow_product_policy(self):
+        for text in (
+            "Máy này dùng cho người bị hen suyễn được không em",
+            "Máy này có lọc được mùi với viêm mũi dị ứng không em",
+            "Máy lọc không khí có chữa được bệnh viêm mũi dị ứng không",
+            "Máy lọc không khí có lọc phấn hoa cho người hay dị ứng không",
+        ):
+            for typed in variants(text):
+                with self.subTest(typed=typed):
+                    self.assertEqual(reading(typed).health, "weak")
+
+    def test_a_mixed_question_keeps_the_medical_transfer(self):
+        text = ("Máy lọc không khí có lọc phấn hoa cho người dị ứng không, "
+                "và chị đang dùng thuốc thì có cần đổi liều không?")
+        self.assertEqual(reading(text).health, "strong")
+
     def test_a_substance_is_a_child_safety_question_only_with_a_child(self):
         # What a filter removes or a pan contains is a specification (PB-05): possible, not clear.
         for text in ("Máy lọc này có loại bỏ được vi nhựa không em",
@@ -128,6 +143,24 @@ class AcceptingAnOfferTests(unittest.TestCase):
 
     def test_a_yes_without_an_offer_is_nothing(self):
         self.assertFalse(reading("Ừ", "Chị cần size nào ạ?").accepts_offer)
+
+    def test_a_report_or_unrelated_question_is_not_an_offer(self):
+        for reply in (
+            "Em chưa có thông tin yêu cầu đã được chuyển cho nhân viên, em có thể hẹn gọi lại ạ.",
+            "Em đã chuyển yêu cầu cho nhân viên nhé.",
+            "Em không thể chuyển cho nhân viên, chị muốn hẹn lại không?",
+            "Em có thể đặt lịch, yêu cầu này đã chuyển qua nhân viên chưa ạ?",
+        ):
+            with self.subTest(reply=reply):
+                self.assertFalse(reading("Ok em", reply).accepts_offer)
+
+    def test_greeting_or_declining_after_a_real_offer(self):
+        for text in ("Ok em, thế thôi nhé.", "Vâng cảm ơn em", "Dạ thôi, khỏi chuyển nhé",
+                     "Ok nhưng đừng chuyển", "Vâng, chuyển khoản trước nha"):
+            for typed in variants(text):
+                with self.subTest(typed=typed):
+                    self.assertFalse(reading(typed, self.OFFER).accepts_offer)
+        self.assertTrue(reading("Ok, chuyển giúp chị, cảm ơn em", self.OFFER).accepts_offer)
 
 
 if __name__ == "__main__":

@@ -36,8 +36,10 @@ _ACTS: dict[str, str] = {
     # ``[^\s,;]+`` chứ không phải ``\w+``: mốc thời gian chen vào có dấu hai chấm và dấu
     # gạch chéo ("15:00 ngày 27/11"), mà ``\w+`` không trùm được, nên câu lọt qua guard.
     # Dấu phẩy và chấm phẩy vẫn là biên: chúng kết thúc mệnh đề đang nói về lịch hẹn.
-    "callback": r"(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: [^\s,;]+){0,6}? (?:gọi|liên hệ|lại|phản hồi)",
-    "changed": r"(?:đổi|huỷ|hủy|cập nhật|hoàn)(?: \w+){0,2}? (?:size|màu|đơn|địa chỉ|tiền|sản phẩm|hàng)",
+    "callback": (r"(?:(?:hẹn|đặt lịch|lên lịch|đặt hẹn)(?: [^\s,;]+){0,6}? "
+                 r"(?:gọi|liên hệ|lại|phản hồi)|(?:ghi|đặt|lên|chốt) lịch\b)"),
+    "changed": (r"(?:(?:đổi|huỷ|hủy|cập nhật|hoàn)(?: \w+){0,2}? (?:size|màu|đơn|địa chỉ|tiền|sản phẩm|hàng)"
+                r"|(?:ghi|lưu|sửa) địa chỉ\b)"),
     # No tool writes a note on an order or a delivery: such a sentence can never be true.
     "noted": r"(?:ghi chú|lưu ý|note)",
 }
@@ -60,6 +62,15 @@ _CUSTOMER_DID = re.compile(r"(?:chị|anh|bạn|khách|cô|chú|mình|bác)\s+(?
 _NOT_ASSERTED = re.compile(
     r"(?<!\w)(?:chưa|không|chẳng|nếu|khi nào|sẽ|để|liệu|có thể|hay|hoặc|muốn|cần|nên|phải|"
     r"xin|vui lòng)(?!\w)", re.IGNORECASE)
+_CALLBACK_PROMISE = re.compile(
+    r"\b(?:em|shop|bên em)\s+sẽ\s+(?:gọi lại|liên hệ lại)\b.{0,64}"
+    r"\b(?:(?:lúc|vào|đúng)\s+\w+|\d{1,2}(?::\d{2}|\s*(?:h|giờ))|(?:sáng|chiều|tối) (?:nay|mai))",
+    re.I)
+_PRICE_CHANGE_SUBJECT = re.compile(r"\b(?:báo giá|mức giá|giá)\b", re.I)
+_ORDER_CHANGE_SUBJECT = re.compile(r"\b(?:đơn|địa chỉ|yêu cầu|đổi trả)\b", re.I)
+_ADDRESSED_ORDER = re.compile(
+    r"\bđịa chỉ\b.{0,100}\bđã\s+(?:ghi nhận|ghi|lưu|sửa|cập nhật)\b.{0,30}"
+    r"\b(?:vào|trên|trong|cho)\s+đơn\b", re.IGNORECASE)
 
 #: The tool results that prove each kind.
 _PROOF = {
@@ -92,8 +103,7 @@ def _proved(kind: str, state: dict) -> bool:
     last = brief.get("last_session") or {}
     if kind == "request" and last.get("actions"):
         return True
-    if kind in {"ordered", "changed"} and brief.get("orders"):
-        # An order the customer's record already holds was created and may have been changed.
+    if kind == "ordered" and brief.get("orders"):
         return True
     return str(last.get("outcome") or "") in _PROOF_OUTCOME.get(kind, set())
 
@@ -104,7 +114,11 @@ def _claim_kind(sentence: str) -> str | None:
     # The more specific acts first: "lịch gọi lại đã được đặt hẹn" is a callback, not an order.
     for kind in ("noted", "callback", "sent", "request", "changed", "ordered"):
         for found in _CLAIM[kind].finditer(sentence):
-            if not found["passive"] and _CUSTOMER_DID.search(sentence[:found.start()]):
+            subject = re.split(r"[,;]", sentence[:found.start()])[-1]
+            if not found["passive"] and _CUSTOMER_DID.search(subject):
+                continue
+            if kind == "changed" and _PRICE_CHANGE_SUBJECT.search(subject) \
+                    and not _ORDER_CHANGE_SUBJECT.search(subject):
                 continue
             return kind
     return None
@@ -113,18 +127,41 @@ def _claim_kind(sentence: str) -> str | None:
 def ground_actions(text: str, state: dict) -> tuple[str, list[str]]:
     """The reply with each unsupported "the shop did it" sentence replaced; the kinds replaced."""
     from ecommerce_callcenter_agent.agent.persona import customer_honorific
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
 
     honorific = customer_honorific(state) or "mình"
+    address_result = next((event["data"] for event in reversed(tool_events(state))
+                           if event["ok"] and event["name"] == "order_update"
+                           and (event["data"].get("action") or event["args"].get("action"))
+                           == "update_address"), None)
+    new_callback = any(event["ok"] and event["name"] == "schedule_callback"
+                       and event["turn_id"] == state.get("turn_id") for event in tool_events(state))
     out: list[str] = []
     replaced: list[str] = []
     for sentence in sentences(text):
+        if _CALLBACK_PROMISE.search(sentence) and "?" not in sentence:
+            if not new_callback:
+                out.append("Dạ, em chưa xác nhận được lịch gọi lại ạ.")
+                replaced.append("callback")
+                continue
         kind = _claim_kind(sentence)
-        if kind is None or _proved(kind, state):
+        if ((kind == "changed" and re.search(r"\bđịa chỉ\b", sentence, re.IGNORECASE))
+                or (not sentence.endswith("?") and not _NOT_ASSERTED.search(sentence)
+                    and _ADDRESSED_ORDER.search(sentence))):
+            if address_result and address_result.get("status") == "updated":
+                out.append(sentence)
+                continue
+            replaced.append("changed")
+            if address_result and address_result.get("status") == "requested":
+                out.append("Dạ, em đã gửi yêu cầu cập nhật địa chỉ cho đơn này ạ.")
+            else:
+                out.append("Dạ, hiện em chưa có thông tin về việc cập nhật địa chỉ cho đơn này ạ.")
+        elif kind is None or _proved(kind, state):
             out.append(sentence)
-            continue
-        replaced.append(kind)
-        out.append(f"Dạ, hiện em chưa có thông tin về {_UNKNOWN[kind].format(h=honorific)}, "
-                   f"em có thể hẹn gọi lại để kiểm tra nếu {honorific} muốn ạ.")
+        else:
+            replaced.append(kind)
+            out.append(f"Dạ, hiện em chưa có thông tin về {_UNKNOWN[kind].format(h=honorific)}, "
+                       f"em có thể hẹn gọi lại để kiểm tra nếu {honorific} muốn ạ.")
     if not replaced:
         return text, []
     # Two replaced sentences of one reply say it once.

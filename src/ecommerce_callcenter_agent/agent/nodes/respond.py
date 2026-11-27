@@ -109,6 +109,18 @@ def _ensure_callback_acknowledged(reply: str, state: AgentState, *, continuation
     line = apply_persona(f"Em đã đặt lịch {when_vi} gọi lại hỗ trợ anh/chị nhé ạ.", state)
     return f"{reply.rstrip()} {line}".strip()
 
+def order_receipt_missing(reply: str, state: AgentState) -> str:
+    """Supply the ID of an order committed this turn if no sentence told the customer."""
+    for event in reversed(tool_events(state)):
+        if not event["ok"] or event["name"] != "order_create" or event["turn_id"] != state["turn_id"]:
+            continue
+        order_id = (event.get("data") or {}).get("order_id")
+        if isinstance(order_id, str) and re.fullmatch(r"[A-Za-z0-9-]+", order_id) \
+                and order_id.casefold() not in reply.casefold():
+            return f"Em đã lên đơn rồi ạ, mã đơn là {order_id}."
+    return ""
+
+
 async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     message = state["messages"][-1]
     if not isinstance(message, AIMessage) or message.tool_calls or message.invalid_tool_calls:
@@ -120,6 +132,14 @@ async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         final = message.content
     else:
         final = finalize_reply(message.content, state, continuation=continuation)
+    if receipt := order_receipt_missing(final, state):
+        if message.additional_kwargs.get("streamed"):
+            from ecommerce_callcenter_agent.agent.streaming import _writer
+
+            _writer()({"type": "sentence", "text": receipt})
+            final = f"{final} {receipt}".strip()
+        else:
+            final = f"{receipt} {final}".strip()
     ledger = sorted({*(state.get("verified_claims") or []), *verified_keys(final, state)})
     patch = {
         "final_response": final,

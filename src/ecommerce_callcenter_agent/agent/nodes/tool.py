@@ -21,7 +21,7 @@ from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload,
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
     assemble_order_create, assemble_order_update, asked_after_customer, consent_refusal,
-    order_refusal, stated_delivery_address, tool_events,
+    order_quantities, order_refusal, pending_address_update, stated_delivery_address, tool_events,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
 from ecommerce_callcenter_agent.agent import timeline
@@ -49,16 +49,29 @@ _GUARD_FEEDBACK = {
     "callback_already_scheduled":"This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
     "callback_change_unidentified": "The existing callback to change cannot be identified in this conversation. Do not claim it was changed or create another callback; ask the customer for clarification or offer staff assistance.",
     "callback_in_past": "callback_at is before today's date. Take the day the customer named from calendar in the application data, and send it again.",
+    "callback_time_not_agreed": "Use the time the customer actually agreed to. A different time needs a proposal and a new customer confirmation before scheduling.",
     "customer_confirmation_pending": "The customer has not answered your confirmation question, and no new customer words came. Do not change or create the order; say goodbye in one sentence.",
     "variant_not_chosen": "The customer has not chosen the size and/or colour of this item. Ask them (list the options in stock); do not pick one for them.",
     "product_misses_stated_need": "This product misses a need the customer stated (by its catalog attributes), and the customer has not chosen it by name. Ask once which product they want, naming it and the one that meets every need; do not create the order yet.",
     "product_retracted": "This order includes a product the customer explicitly dropped or declined in this conversation. Remove the dropped product, quote the remaining items with pricing_quote_order if needed, and retry order_create with only the items the customer wants.",
+    "out_of_stock": "inventory_check showed this SKU is currently out of stock (or has fewer units available than requested). Do NOT call order_create; tell the customer clearly that the item is out of stock (mentioning restock_expected or successor_sku if returned) and offer an alternative or restock follow-up.",
+    "cod_over_limit": "Orders exceeding 10,000,000 VND cannot use COD under shop policy. Do NOT call order_create with payment=COD; explain the 10,000,000 VND COD limit clearly and ask whether the customer prefers bank transfer/prepayment or adjusting the order.",
     "handoff_not_warranted": FORBIDDEN_FEEDBACK,
     "handoff_already_sent":"A transfer request was already sent in this conversation. Do not send another; tell the customer it has been sent and answer what you can now.",
     "order_update_already_done":"This exact change to this order already succeeded in this conversation. Do not repeat it; tell the customer the result you already have.",
     "price_not_disclosed":"Today's unit price for this exact item differs from the price the customer heard. Tell them today's price (and why it changed) and let them decide before creating the order.",
     "invalid_arguments": "The tool arguments are invalid. Correct the reported missing or malformed fields before retrying.",
     "order_creation_already_attempted": "This order was already attempted or resolved. Check its status; do not create it again.",
+    "order_includes_committed_items": "Some lines of this basket already have an order. Keep that order intact. If the customer wants a different item, quote and confirm only the additional item; never include the already purchased lines without explicit consent to buy them again.",
+    "basket_items_changed": "The submitted SKUs or quantities differ from the offer the customer is continuing. Use the disclosed basket as the starting point. For any change, show the full new basket and obtain new confirmation before writing.",
+    "basket_confirmation_required": "The basket, price, or payment is different from the terms already spoken to the customer. Read the updated terms clearly and wait for the customer's confirmation before creating an order.",
+    "exchange_is_not_new_purchase": (
+        "A product exchange was already requested. Explain its result. Create a separate sale only "
+        "when the customer explicitly asks to buy an additional or separate item."),
+    "historical_basket_needs_confirmation": (
+        "The customer wants the old basket but its full composition is unavailable. "
+        "Ask one short question about the products and quantities. Do not place a guess."),
+    "historical_product_needs_confirmation": "The customer refers to a previous price that does not uniquely identify the requested product. Ask which model they mean before quoting or creating an order.",
 }
 
 
@@ -384,22 +397,15 @@ def _callback_change_requested(state) -> bool:
     # A new specific callback time in the same conversation normally revises the
     # existing appointment, even when the customer omits "đổi lịch". An explicit
     # request for an additional appointment remains a separate booking.
-    import re
     from ecommerce_callcenter_agent.agent.checkout import tool_events
-    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
-    from ecommerce_callcenter_agent.perception.intent import fold, reading_for_turn, YES
-    if _callback_additional_text(text):
-        return False
-    reading = reading_for_turn(state) or {}
-    if reading.get("callback_agreed", 0.0) < YES:
-        return False
-    slot = callback_slot(text, state.get("call_date", ""))
-    if not isinstance(slot, Slot):
+    from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_moment
+
+    if _callback_additional_text(text) or not (moment := _callback_moment(state)):
         return False
     previous = [e for e in tool_events(state) if e.get("name") == "schedule_callback"
                 and e.get("ok") and e.get("turn_id") != state.get("turn_id")
                 and (e.get("data") or {}).get("callback_id")]
-    return bool(previous and str(previous[-1]["data"].get("callback_at") or "")[:16] != slot.at)
+    return bool(previous and str(previous[-1]["data"].get("callback_at") or "")[:16] != moment)
 
 
 def _callback_notice(state, args, result) -> dict | None:
@@ -442,7 +448,7 @@ def _callback_notice(state, args, result) -> dict | None:
 def _callback_wanted(state) -> bool:
     """The customer asked for a callback, named a future callback moment without refusing,
     agreed to one, or put the decision off in this call."""
-    from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+    from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot, callback_slot
     from ecommerce_callcenter_agent.perception.intent import YES, _PAST_CALLBACK_REPORT, reading_at
     from ecommerce_callcenter_agent.perception.accents import fold
 
@@ -453,13 +459,15 @@ def _callback_wanted(state) -> bool:
         reading = reading_at(state, index)
         if reading and (reading.get("callback_agreed", 0.0) >= YES or reading.get("deferral")):
             return True
-        # Asymmetric low-risk gate: if the customer stated a concrete future time slot with
-        # no refusal and not reporting a past call, let the LLM schedule it without requiring
-        # exact callback phrasing.
+        # Asymmetric low-risk gate: if the customer stated a concrete future time slot or
+        # time window with no refusal and not reporting a past call, let the LLM schedule it.
         if (reading is None or reading.get("revokes", 0.0) < YES) and call_date \
                 and not _PAST_CALLBACK_REPORT.search(fold(message.content)):
             slot = callback_slot(message.content, call_date)
             if isinstance(slot, Slot) and slot.at[:10] >= call_date:
+                return True
+            if (isinstance(slot, Ambiguous) and slot.reason == "time_window"
+                    and slot.candidates and slot.candidates[0][:10] >= call_date):
                 return True
     return False
 
@@ -490,32 +498,21 @@ def _order_owned(order_id, record, trust, customer_ref):
 
 
 def _order_fingerprint(args):
-    if isinstance(args.get("lines"), list):
-        lines = args["lines"]
-    else:
-        lines = [{"sku": args.get("sku"), "qty": args.get("qty", 1)}]
-    quantities = {}
-    for line in lines:
-        if not isinstance(line, dict):
-            continue
-        sku, qty = line.get("sku"), line.get("qty", 1)
-        if isinstance(sku, str) and isinstance(qty, int) and not isinstance(qty, bool):
-            quantities[sku] = quantities.get(sku, 0) + qty
-    return json.dumps(sorted(quantities.items()), separators=(",", ":"))
+    return json.dumps(sorted(order_quantities(args).items()), separators=(",", ":"))
 
 def _same_order_already_resolved(state, call) -> bool:
     """Block matching successful/unknown attempts unless a later customer asks for another order."""
     from ecommerce_callcenter_agent.agent.working import normalise
     import re
 
-    target = _order_fingerprint(call.get("args") or {})
+    target = order_quantities(call.get("args") or {})
     # Failed turns roll messages back, but their actual execution receipts survive in replay state.
     for record in (state.get("turn_results") or {}).values():
         response = record.get("response") or {}
         for trace in response.get("tool_calls") or []:
             if trace.get("name") != "order.create":
                 continue
-            if _order_fingerprint(trace.get("args") or {}) != target:
+            if not (order_quantities(trace.get("args") or {}).keys() & target.keys()):
                 continue
             result = trace.get("result")
             if isinstance(result, dict) and result.get("error"):
@@ -551,7 +548,8 @@ def _same_order_already_resolved(state, call) -> bool:
                 continue
             if call.get("id") and prior.get("id") == call["id"]:
                 continue
-            if _order_fingerprint(prior.get("args") or {}) != target:
+            prior_items = order_quantities(prior.get("args") or {})
+            if not (prior_items.keys() & target.keys()):
                 continue
             observation = observations.get(prior.get("id"))
             if observation is None:
@@ -565,7 +563,7 @@ def _same_order_already_resolved(state, call) -> bool:
             data = payload.get("data")
             if payload.get("ok") and isinstance(data, dict):
                 if isinstance(data.get("order_id"), str) and data["order_id"]:
-                    if last_customer > index and explicit_new_order:
+                    if prior_items != target or (last_customer > index and explicit_new_order):
                         continue
                     return True
                 if isinstance(data.get("error"), str) and data["error"]:
@@ -737,18 +735,10 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     callback_notices: list[dict] = [
         notice for notice in (state.get("callback_notices") or [])
         if isinstance(notice, dict) and notice.get("turn_id") == state["turn_id"]]
-    # Tell a listener (a voice call filling the wait) what is about to run. Only the tool's
-    # name and the product it concerns: never the arguments, which may carry customer data.
     from ecommerce_callcenter_agent.agent.streaming import _writer
 
     announce = _writer()
-    for planned in message.tool_calls:
-        planned_args = planned["args"] if isinstance(planned["args"], dict) else {}
-        sku = planned_args.get("sku")
-        announce({"type": "tool_planned",
-                  "name": specs[planned["name"]].business_name if planned["name"] in specs
-                  else planned["name"],
-                  "sku": sku if isinstance(sku, str) else None})
+    origin = message.additional_kwargs.get("origin") or "model"
 
     def refuse(business_name: str, args: dict, guard: str, code: str | None) -> None:
         # Counted across the whole turn, not this visit: the orchestrator loops, and two
@@ -765,6 +755,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
         address_pending = False
+        supplied_address_update = False
         if name == "order_create":
             # The host repairs the transaction arguments within the model's product: variant,
             # quoted unit price and payment come from CheckoutState.
@@ -772,6 +763,10 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             call = {**call, "args": args}
         elif name == "order_update":
             args = assemble_order_update(state, args)
+            pending = pending_address_update(state) if args.get("action") == "update_address" else None
+            if pending and pending["order_id"] == args.get("order_id"):
+                args = {**args, "reason": pending["reason"]}
+                supplied_address_update = True
             call = {**call, "args": args}
         if not execution_allowed(state, context):
             # Deadline or ownership closed the window. It produced no outcome and so was
@@ -855,6 +850,16 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "ok": False, "error": {"kind": "validation", "code": str(error),
                     "message": _guard_feedback(str(error), state, context)}}})
                 continue
+            if name == "order_create" and context.trust:
+                if not args.get("address") and (address := stated_delivery_address(state)):
+                    args.update(_restore_tokens(_drop_unknown_tokens({"address": address}, context.trust.vault),
+                                                context.trust.vault))
+            address = args.get("reason" if supplied_address_update else "address")
+            if (name == "order_create" or supplied_address_update) and context.trust \
+                    and isinstance(address, str) and address:
+                vault = context.trust.vault
+                if not re.fullmatch(r"\[\[(?:ADDR|ADDRESS)_\d+\]\]", vault.redact(address)):
+                    vault.token(address, "ADDR")
         handoff_verdict = (classify_turn(state, continuation=context.final_continuation)["handoff"]
                            if name == "handoff_transfer" else None)
         if handoff_verdict is not None and handoff_verdict["verdict"] == "forbidden":
@@ -884,14 +889,6 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
-        if name == "schedule_callback" and not _callback_wanted(state):
-            # Booking a call the customer never asked for is not a way to record a note or a
-            # request no tool takes: like an order, a callback needs the customer's go-ahead.
-            refuse(specs[name].business_name, args, "callback_consent", "callback_not_requested")
-            outcomes.append({"id": call["id"], "name": name, "payload": {
-                "ok": False, "error": {"kind": "validation", "code": "callback_not_requested",
-                "message": _guard_feedback("callback_not_requested", state, context)}}})
-            continue
         if name == "schedule_callback" and _callback_change_requested(state) and not any(
                 event.get("name") == "schedule_callback" and event.get("ok")
                 and event.get("turn_id") != state.get("turn_id")
@@ -930,6 +927,39 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 "ok": False, "error": {"kind": "validation", "code": "callback_already_scheduled",
                 "message": _guard_feedback("callback_already_scheduled", state, context)}}})
             continue
+        if name == "schedule_callback":
+            from ecommerce_callcenter_agent.agent.nodes.orchestrator import callback_time_authorized
+
+            requested = str(args.get("callback_at") or "")
+            preview_name = getattr(client, "resolve", lambda _: None)("callback_preview")
+            # Older MCP implementations may lack the read. Keep the callback path
+            # available and let the response distinguish a shifted receipt.
+            code = None
+            proposed = None
+            if context.final_continuation or len(requested) != 16 or not callback_time_authorized(state, requested):
+                code = "callback_time_not_agreed" if _callback_wanted(state) else "callback_not_requested"
+            elif isinstance(preview_name, str):
+                preview = await client.call_tool(
+                    preview_name, {"callback_at": requested},
+                    trusted_context=TrustedContext("check callback availability before booking"),
+                    timeout=T_READ_S)
+                proposed = (preview.data or {}).get("callback_at") if preview.ok else None
+                if not isinstance(proposed, str):
+                    code = "callback_availability_unknown"
+                elif proposed != requested:
+                    code = "callback_time_requires_confirmation"
+            if code:
+                message_text = _guard_feedback(code, state, context)
+                if code == "callback_time_requires_confirmation":
+                    message_text = (f"Chưa đặt lịch. Giờ khách chọn không khả dụng. Hỏi khách có đồng ý "
+                                    f"giờ thay thế {proposed} không; chờ khách trả lời ở lượt sau.")
+                elif code == "callback_availability_unknown":
+                    message_text = "Chưa kiểm tra được giờ hẹn. Báo khách chưa đặt lịch."
+                refuse(specs[name].business_name, args, "callback_time", code)
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": code,
+                                           "message": message_text}}})
+                continue
         if name in {"order_update", "order_create"} and context.final_continuation \
             and asked_after_customer(state):
             # The call is ending and the customer never answered the agent's last question
@@ -943,7 +973,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         if name == "order_update":
             # Changing an order is a decision of the customer's, like placing one: a
             # question ("đổi được không?") is not that decision.
-            code = consent_refusal(state, changing=True) or (
+            code = (None if supplied_address_update else consent_refusal(state, changing=True)) or (
                 "order_update_already_done" if _update_already_done(state, args) else None)
             if code:
                 refuse(specs[name].business_name, args, "order_consent", code)
@@ -984,6 +1014,13 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             attempted_orders.add(fingerprint)
         # Preserve attempts if the enclosing turn cancels while awaiting MCP.
         context.executed_calls.append(trace)
+        # Notify voice only after the guards admit the tool and before dispatch.
+        sku = args.get("sku")
+        event = {"type": "tool_planned", "name": specs[name].business_name,
+                 "sku": sku if isinstance(sku, str) else None}
+        if origin != "model":
+            event["origin"] = origin
+        announce(event)
         began = time.perf_counter()
         if name == "catalog_search":
             result, args = await search_catalog(client, args, state, timeout=remaining,
@@ -1006,11 +1043,15 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         else:
             # A tool gets its own cap inside what is left of the turn.
             cap = T_WRITE_S if name in WRITE_TOOLS else T_READ_S
+            provider_args = args
+            if name == "schedule_callback" and "exact_time" in getattr(
+                    specs[name], "input_schema", {}).get("properties", {}):
+                provider_args = {**args, "exact_time": True}
             result = await client.call_tool(
-                name, args, timeout=min(remaining or cap, cap),
+                name, provider_args, timeout=min(remaining or cap, cap),
                 correlation_id=call["id"], trusted_context=trusted_context)
         timeline.record("tool", began=began, name=name, ok=bool(result.ok),
-                        origin=message.additional_kwargs.get("origin") or "model")
+                        origin=origin)
         data = result.data
         if name == "handoff_transfer":
             # The brief as sent, identity restored: staff are the trusted host side.

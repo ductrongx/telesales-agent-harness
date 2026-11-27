@@ -70,9 +70,9 @@ FLAG_LABELS: dict[str, str] = {
 #: Short on purpose: it rides in the data block of every turn.
 STAGE_CHECKLIST: dict[str, dict[str, list[str]]] = {
     "S1": {
-        "do": ["Khách quay lại: chào bằng tên và một câu nối tiếp, tối đa hai ý.",
-               "Khách mới: chào và hỏi nhu cầu bằng một câu mở."],
-        "dont": ["Đọc lại toàn bộ hồ sơ cho khách nghe."]},
+        "do": ["Khách mới chào: chào lại và hỏi khách cần gì.",
+               "Khách đã nêu việc: vào thẳng việc đó và dùng dữ kiện cũ liên quan nếu có."],
+        "dont": ["Tự đoán khách muốn tra đơn, đổi trả hay mua thêm."]},
     "S2": {
         "do": ["Chỉ hỏi slot còn thiếu, mỗi lượt một câu.",
                "Slot đã biết chỉ hỏi dạng xác nhận, và chỉ khi cần."],
@@ -83,7 +83,7 @@ STAGE_CHECKLIST: dict[str, dict[str, list[str]]] = {
         "dont": ["Nói xấu hay so sánh giá với đối thủ.", "Tự bịa thông số."]},
     "S4": {
         "do": ["Phản đối giá: nêu giá trị đi kèm và khuyến mãi hiện hành.",
-               "Cần hỏi người nhà: hỏi ngày và khung giờ cụ thể rồi đặt lịch gọi lại.",
+               "Cần hỏi người nhà: để khách cân nhắc. Chỉ hỏi giờ khi khách muốn shop gọi lại.",
                "Từ chối: ghi nhận, không ép."],
         "dont": ["Tạo áp lực giả khi tồn kho chưa xác nhận.", "Hứa giảm giá ngoài chương trình."]},
     "S5": {
@@ -359,7 +359,10 @@ def _has_min_slots(state: dict) -> bool:
 
 def _resume_from_brief(state: dict) -> tuple[bool, Stage | None]:
     brief = state.get("call_brief") or {}
-    if not brief.get("is_returning"):
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state)
+    if not brief.get("is_returning") or not reading or reading["returning"] < YES:
         return False, None
     blockers = [str(b) for b in brief.get("open_blockers") or []]
     advised = brief.get("products_advised") or []
@@ -422,7 +425,7 @@ def _read_signals(state: dict, continuation: bool) -> StageSignals:
         rejection=revoked,
         deferral_kind=reading["deferral"],
         objection_kind=reading["objection"],
-        closing=reading["closing"] >= YES,
+        closing=reading["closing"] >= YES and reading["asks"] < YES,
         post_sale=reading["order_topic"] in {"thay_doi", "tinh_trang"} and not revoked,
         product_or_price_asked=named_product or reading["asks_price_stock"] >= YES,
         impatient=reading["repeat_unresolved"] >= YES,

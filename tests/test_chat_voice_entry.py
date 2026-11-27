@@ -145,7 +145,7 @@ class VoiceEntryRuntimeTests(unittest.IsolatedAsyncioTestCase):
         cid = await self._conversation(chat)
         sentences = []
         receipt = await chat.voice_turn(
-            cid, client_message_id="t1", content="alo shop ơi",
+            cid, client_message_id="t1", content="alo shop, em là trợ lý ảo hả",
             on_event=lambda e: sentences.append(e["text"]) if e["type"] == "sentence" else None)
         self.assertEqual(receipt["status"], "completed")
         self.assertGreaterEqual(len(sentences), 2)

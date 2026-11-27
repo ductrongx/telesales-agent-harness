@@ -55,7 +55,7 @@ def _f(pattern: str) -> re.Pattern:
 # One scope rule for all of these, so a new way of wording the same thing falls under the same rule.
 
 _ORDER_VERB = (
-    r"(?:chot(?! (?:lai )?(?:dia chi|gia|lich|phuong an|thong tin))|"
+    r"(?:chot(?! (?:lai )?(?:dia chi|gia|lich|phuong an|thong tin|doi|sua|cap nhat|huy|tra))|"
     r"dat(?! (?:lich|cau|ten|bao thuc|mat khau|lai))|"
     r"lay(?! (?:lai|ra|hoa don|ma|thong tin|bao gia|so|ket qua|lich|tien|dia chi|nguoi))|"
     r"mua|len don|tao don|lam don|order|tach(?: \w+){0,2}? don|"
@@ -84,7 +84,7 @@ _SCOPE_WINDOW = 4
 #: and how it is said. Any other word there ("ưu đãi mua hai máy", "theo ngày tạo đơn", "chỉ mua")
 #: makes the verb part of a noun phrase or of a restriction.
 _LEAD = frozenset(
-    "anh chi em minh toi ban co chu bac ong ba u um uh vang da oi a ak ok oke okay thoi roi vay the "
+    "anh chi em minh toi ban co chu bac ong ba u um uh uhm vang da oi a ak ok oke okay okie thoi roi vay the "
     "nen xong luon gio bay tiep van cung xin vui long lam on giup gium ho dum cho nho hay cu nua "
     "con muon can mong tien hanh xac nhan dong y".split())
 #: A yes/no question about whether it is allowed or possible ("COD được không em"): the answer
@@ -114,17 +114,54 @@ _DEFERRAL = _f(
     r"(?:goi|nhan|lien he) lai sau|"
     r"(?:neu can|co gi|khi nao (?:can|quyet|chot))(?:\s+\w+){0,3}?\s+(?:goi|nhan|lien he) lai|"
     r"chua quyet|chua chot|thoi gian (?:suy nghi|can nhac|tinh))\b")
+# The customer may want the item and still reserve permission for a later turn.
+_WAIT_PARTICLE = re.compile(r"\bhẵng (?:lên|tạo|đặt|làm)\b", re.I)
+_WAIT_TO_ORDER = _f(
+    r"\b(?:(?:roi|thi) hang (?:len|tao|dat|lam)\b|"
+    r"truoc khi (?:len|tao|dat|lam) don|"
+    r"(?:bao|tinh|doc) (?:gia |tong (?:tien )?|phi )?truoc|"
+    r"(?:doi|cho) (?:anh|chi|em|minh|toi) (?:chot|xac nhan) (?:roi|moi))\b")
 _ASK_FAMILY = _f(r"\b(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)\b")
-_CONFIRM_PROMPT = _f(r"\b(?:xac nhan|dong y|len don|chot don|dat hang|tao don|em len don|em dat|chot nhe)\b")
+_CONFIRM_PROMPT = _f(
+    r"\b(?:xac nhan|dong y|len don|chot don|dat hang|dat don|tao don|lam don|em dat|chot nhe|"
+    r"chot (?:giup|gium|ho|luon|ngay)|(?:anh|chi|minh) chot)\b")
+_CHANGE_OFFER = _f(r"\b(?:co muon|dong y|xac nhan|de)\b.{0,40}\bem\b")
+_ORDER_TOTAL_CONFIRM = _f(
+    r"\b(?:tong (?:tien )?don|tong (?:gia tri|thanh toan)(?: don)?) "
+    r"(?:la )?(?:\d[\d .,]*(?:dong|trieu|nghin|ngan|d)?|\w+ trieu)\b.*\bdong y\b")
+_NON_ORDER_CONFIRM = _f(
+    r"\b(?:xac nhan|dong y)\s+(?:(?:giup|cho) em\s+)?"
+    r"(?:dia chi|so dien thoai|gio giao|lich hen|size|co giay|mau|da nhan|thong tin)\b"
+    r"|\b(?:huong dan|giai thich|chi cach|cach) (?:em |anh |chi |minh )?(?:len|tao|dat|chot|lam) (?:don|hang)\b")
+_CONDITIONAL_APPROVAL = _f(r"\b(?:neu|mien la|voi dieu kien|chi khi)\b")
+_EXPLICIT_APPROVAL = _f(
+    r"^(?:da |vang |ok |okie )?(?:dong y|chinh xac|phai roi)(?: (?:em|anh|chi|nha|nhe|a))*$")
+# A spoken offer can invite consent without question punctuation.
+_DIRECT_ORDER_OFFER = _f(
+    r"^(?:da )?(?:anh|chi|minh) (?:(?:chot|dong y|xac nhan) thi em (?:len|tao) don"
+    r"|chot don giao (?:toi|ve|den))\b"
+    r"|^(?:da )?(?:de )?em (?:len|tao|dat|lam) don "
+    r"(?:\w+ ){0,12}(?:nhe|nha)(?: a)?$"
+    r"|\b(?:anh|chi|minh) xac nhan (?:giup|cho) em (?:la )?(?:minh |em )?"
+    r"(?:len|tao|dat|lam) don(?: \w+){0,12} (?:nhe|nha)(?: a)?$")
+_SHORT_PURCHASE_REPLY = _f(
+    r"^(?:(?:da|vang|ok|oke|okay|okie|u|uh) )*(?:anh|chi|em|minh|toi) "
+    r"(?:lay|mua|chot)(?: (?:nha|nhe|a|em|luon|roi))*$")
+_NON_BINARY_ORDER_PROMPT = _f(
+    r"\b(?:mau nao|size nao|co nao|mau gi|mau sac nao|mau sac gi|"
+    r"bao nhieu|khi nao|luc nao|o dau|ve dau|dia chi nao|giao dau|"
+    r"hay (?:la |de |muon |can |chon |lay |cho |van |chi |anh |em ))\b")
 
 # -- order topic -----------------------------------------------------------------------------
 
 _STATUS_QUERY = _f(
     r"\b(?:toi dau|den dau|giao chua|nhan chua|bao lau|khi nao (?:toi|co|giao|nhan)|tinh trang|trang thai|"
-    r"kiem tra (?:\w+ ){0,3}?don|tra cuu don|chua (?:thay|nhan|co)(?: duoc)? (?:hang|don))\b")
+    r"(?:dua|giao|ban giao|chuyen) (?:cho )?(?:shipper|ben giao|don vi van chuyen) (?:chua|roi)"
+    r"|kiem tra (?:\w+ ){0,3}?don|tra cuu don|chua (?:thay|nhan|co)(?: duoc)? (?:hang|don))\b")
 _EXISTING_ORDER = _f(
     r"\bdon (?:hom truoc|cu|truoc|hang)\b|\bda (?:dat|nhan|mua)\b|\bma don\b|\bdon so\b|\bod\d+\b|"
-    r"\bmoi nhan\b|\bdon (?:nay|cua)\b|\bdon dat\b|\bdon hang\b")
+    r"\bmoi nhan\b|\bdon (?:nay|cua|kia|do)\b|\bdon dat\b|\bdon hang\b|"
+    r"\b(?:dat|mua|lay) (?:hom|bua) (?:qua|truoc|kia)\b")
 _BUY_WISH = _f(r"\b(?:muon|can|dinh|se|xin) (?:mua|dat|lay|order)\b|\bdat mua\b")
 
 # -- the rest ---------------------------------------------------------------------------------
@@ -140,7 +177,7 @@ _CLOSING = _f(
 _RETURNING = _f(
     r"\b(?:hom truoc|lan truoc|hom qua|hom kia|tuan truoc|thang truoc|bua truoc|bua qua|vua nhan|vua goi|"
     r"da hoi|da nhan|da goi|hoi .{0,20} roi|nhu lan truoc|goi lai (?:ve|vu|hoi|viec))\b")
-_PRICE_OR_STOCK = _f(r"\b(?:gia|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
+_PRICE_OR_STOCK = _f(r"\b(?:gia(?! (?:dinh|dung)\b)|bao nhieu tien|con hang|het hang|ton kho|con khong|co san)\b")
 _CALLBACK = _f(
     r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
     r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
@@ -150,6 +187,15 @@ _EXPLICIT_CALLBACK_VERB = _f(
     r"\b(?:goi lai|alo lai|dien lai|phone lai|lien he lai|hen goi|nhan lai|"
     r"goi cho (?:anh|chi|em|minh|toi|co|chu|a|c) (?:vao|luc|sau)|"
     r"goi (?:vao|luc|sau|hom|sang|chieu|toi|mai|thu))\b")
+_CALLBACK_AVAILABILITY = _f(
+    r"\b(?:tien nghe may|ranh nghe may|nghe may duoc|co the nghe may)\b")
+_CALLBACK_INVITATION = _f(
+    r"\b(?:anh|chi|em|minh|toi|a|c) (?:tien|ranh) nghe may (?:nha|nhe|a|nhe em|do)\b")
+_CALLBACK_DECLINED = _f(
+    r"\b(?:khong|chua|khong co|chang|khoi|dung) (?:tien nghe may|ranh nghe may|nghe may|goi|hen)\b")
+_CALLBACK_TIME_PROMPT = _f(
+    r"\b(?:goi|lien he|hen)\b.*\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao|gio cu the)\b"
+    r"|\b(?:luc nao|gio nao|may gio|khi nao|khung gio|ngay nao)\b.*\b(?:goi|lien he|nghe may|hen)\b")
 _PAST_CALLBACK_REPORT = _f(r"\b(?:da|vua)\s+(?:goi|alo|dien|lien he)\b")
 _QUESTION_WORD = _f(
     r"\b(?:bao nhieu|bao lau|bao gio|khi nao|the nao|nhu nao|o dau|ai|sao|gi|nao|"
@@ -180,6 +226,17 @@ _SELF_ID = _f(r"\b(?:anh|chi|em|toi|minh|co|chu|bac|ba|ong) \w+ (?:day|nay)\b|\b
 _CALLBACK_REQUEST = _f(r"\b(?:xin|nho|giup|nhe|nha|muon|can|hen)\b")
 
 
+_CUSTOMER_WILL_RETURN = _f(
+    r"\b(?:anh|chi|co|chu|bac|minh|toi)\s+"
+    r"(?:(?:se\s+)?tu\s+|(?:hoi|ban|trao doi)\s+(?:voi\s+)?"
+    r"(?:gia dinh|nguoi nha|chong|vo)\s+(?:da\s+)?roi\s+(?:tu\s+)?)"
+    r"(?:goi|nhan|lien he)\s+lai\b")
+
+
+def customer_will_return(text: str) -> bool:
+    return bool(_CUSTOMER_WILL_RETURN.search(_words(fold(text))))
+
+
 def _asks_for_callback(text: str) -> bool:
     """A callback asked for or agreed in some clause: stated, or asked with a request word in it.
 
@@ -194,6 +251,9 @@ def _asks_for_callback(text: str) -> bool:
         if re.search(r"\b(?:doi|chuyen|dieu chinh)\s+(?:gio|lich|cuoc hen|hen)\b", words) \
                 and not re.search(r"\b(?:khong|dung|chua)\s+(?:doi|chuyen|dieu chinh)\b", words) \
                 and names_a_moment(said):
+            return True
+        words = _CUSTOMER_WILL_RETURN.sub("", words)
+        if re.search(r"\b(?:goi|lien he) them\b", words) and names_a_moment(said):
             return True
         if not _CALLBACK.search(words):
             continue
@@ -232,7 +292,8 @@ def _short_yes(text: str) -> bool:
     # "Đúng rồi, em kiểm tra giúp anh tồn kho nhé": the yes answers one thing and the rest asks for
     # another, so it is that request that the customer made, not a go-ahead to the offer.
     rest = _words(fold(" ".join(clauses[1:])))
-    if _OWN_REQUEST.search(rest) or _SELF_ID.search(rest) or _CLOSING.search(rest):
+    if (_OWN_REQUEST.search(flat) or _SELF_ID.search(flat) or _CLOSING.search(rest)
+            or re.search(r"\b(?:kiem lai|nhan lai|nhan (?:anh|chi|em|tin|cho))\b", flat)):
         return False
     return is_affirmation(clauses[0]) or (
         len(clauses) > 1 and first in {"da", "vang", "u", "ok"} and is_affirmation(clauses[1]))
@@ -288,11 +349,35 @@ def _act_in_clause(tokens: list[str], accented: list[str], asked: bool, still_as
     return False
 
 
-def _acts_now(text: str, previous: str) -> bool:
+def _approved_offer(previous: str, text: str, flat: str) -> str | None:
+    from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged
+
+    # A yes responds to the last question, not to an ordering verb in a previous sentence.
+    prompt = fold(re.split(r"(?<=[.!?])\s+", previous.strip())[-1])
+    words = _words(prompt)
+    offered = "?" in prompt or _DIRECT_ORDER_OFFER.search(words)
+    if (not offered or "?" in text or _SELF_ID.search(flat)
+            or _NON_ORDER_CONFIRM.search(prompt) or _NON_BINARY_ORDER_PROMPT.search(prompt)):
+        return None
+    if not (_acknowledged(text) or _SHORT_PURCHASE_REPLY.fullmatch(flat)
+            or _EXPLICIT_APPROVAL.fullmatch(flat)):
+        return None
+    change = _CHANGE_COMMAND.search(words)
+    order = _ORDER_COMMAND.search(words)
+    if change and (not order or change.start() < order.start()) and _CHANGE_OFFER.search(words):
+        return "thay_doi"
+    if _CONFIRM_PROMPT.search(words) and (order or _ORDER_TOTAL_CONFIRM.search(prompt)):
+        return "dat_moi"
+    return None
+
+
+def _action_decision(text: str, previous: str) -> tuple[bool, str | None]:
     accented = normalise(text)
     flat = _words(fold(accented))
-    if _DEFERRAL.search(flat) or _PROHIBITIVE.search(accented) or _ORDER_NEGATION.search(flat):
-        return False
+    if (_DEFERRAL.search(flat) or _PROHIBITIVE.search(accented) or _ORDER_NEGATION.search(flat)
+            or _WAIT_PARTICLE.search(accented) or _WAIT_TO_ORDER.search(flat)
+            or _CONDITIONAL_APPROVAL.search(flat)):
+        return False, None
     clauses = []
     for clause in re.findall(r"[^.!?,;\n]+[.!?]*", accented):
         tokens = re.findall(r"\w+", clause)
@@ -303,19 +388,25 @@ def _acts_now(text: str, previous: str) -> bool:
                       and not _WH.search(" ".join(fold(t) for t in tokens)) for tokens, asked in clauses)
     if any(_act_in_clause([fold(t) for t in tokens], tokens, asked, still_asking, eligibility)
            for tokens, asked in clauses):
-        return True
-    prompt = fold(previous)
-    return "?" in previous and bool(_CONFIRM_PROMPT.search(prompt)) and _short_yes(text)
+        return True, None
+    topic = _approved_offer(previous, text, flat)
+    return topic is not None, topic
 
 
 def _order_topic(flat: str, acts: bool, revoked: bool) -> str | None:
     if acts and not _EXISTING_ORDER.search(flat) and _ORDER_COMMAND.search(flat):
         return "dat_moi"
-    if _STATUS_QUERY.search(flat) and (_EXISTING_ORDER.search(flat) or "don" in flat or "hang" in flat):
+    existing = _EXISTING_ORDER.search(flat)
+    delivery_subject = re.search(
+        r"\b(?:don|hang (?:cua|toi|den|giao)|chua (?:thay|nhan|co)(?: duoc)? hang)\b", flat)
+    if _STATUS_QUERY.search(flat) and (existing or delivery_subject):
         return "tinh_trang"
-    if revoked and not _CHANGE_COMMAND.search(flat):
+    # "một đôi có ..." is a quantity, not the unaccented spelling of "đổi cỡ".
+    change_text = re.sub(r"\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|\d+) doi\b", "", flat)
+    change = _CHANGE_COMMAND.search(change_text)
+    if revoked and not change:
         return None
-    if _CHANGE_COMMAND.search(flat) and (_EXISTING_ORDER.search(flat) or not _ORDER_COMMAND.search(flat)):
+    if change and (existing or not _ORDER_COMMAND.search(flat)):
         return "thay_doi"
     if acts or _ORDER_COMMAND.search(flat) or _BUY_WISH.search(flat):
         return "dat_moi"
@@ -329,7 +420,7 @@ def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[s
     flat = _words(folded)
     question = _is_question(text, folded)
     revoked = _revokes(text, folded)
-    acts = _acts_now(text, previous_agent or "")
+    acts, approved_topic = _action_decision(text, previous_agent or "")
     handoff = read_handoff(text, previous_agent or "", typed=typed)
 
     deferral = None
@@ -342,7 +433,13 @@ def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[s
     elif _PRICE_COMPLAINT_F.search(flat) or _PRICE_COMPLAINT_A.search(text):
         objection = "phan_doi_gia"
 
-    callback = _asks_for_callback(text) and not revoked
+    from ecommerce_callcenter_agent.perception.datetimes import names_a_moment
+
+    availability = (_CALLBACK_AVAILABILITY.search(flat) and names_a_moment(text)
+                    and not _CALLBACK_DECLINED.search(flat)
+                    and (_CALLBACK_INVITATION.search(flat)
+                         or _CALLBACK_TIME_PROMPT.search(_words(fold(previous_agent or "")))))
+    callback = bool(_asks_for_callback(text) or availability) and not revoked and not customer_will_return(text)
     if not callback and "?" in (previous_agent or "") and _CALLBACK.search(fold(previous_agent or "")):
         callback = _short_yes(text)
 
@@ -354,7 +451,7 @@ def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[s
         "acts_now": 1.0 if acts else 0.0,
         "asks_person": asks_person,
         "health": health,
-        "order_topic": _order_topic(flat, acts, revoked),
+        "order_topic": approved_topic or _order_topic(flat, acts, revoked),
         "callback_agreed": 1.0 if callback else 0.0,
         "repeat_unresolved": 1.0 if (_MANY_CONTACTS.search(flat) and _STILL_UNRESOLVED.search(flat))
         or _IMPATIENT.search(flat) else 0.0,

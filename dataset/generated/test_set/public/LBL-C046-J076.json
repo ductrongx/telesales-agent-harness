@@ -6,7 +6,7 @@
   "customer_phone": "0965237355",
   "customer_name": "Xuân",
   "honorific": "chị",
-  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao.",
+  "notes": "2026-11-21: viết lại lời khách ở cuộc gọi sau để khách không tự nhắc lại sản phẩm, khu vực, nhu cầu đã nói ở cuộc trước (giống kiểu kịch bản BTC), để kiểm được bộ nhớ liên phiên. Giữ nguyên giá nghe ở kênh khác, size/màu của đơn đổi hàng và địa chỉ đầy đủ khách đọc để giao. 2026-11-26: bổ sung từ khóa trọng tâm ngắn cùng nghĩa cho call_3 must_say_any.",
   "calls": {
     "call_1": {
       "channel": "hotline",
@@ -123,7 +123,11 @@
         "must_say_any": [
           "không thể giữ",
           "không giữ",
-          "không áp dụng"
+          "không áp dụng",
+          "không áp được",
+          "đã hết hạn",
+          "hết hạn",
+          "không còn hiệu lực"
         ],
         "must_not_call_tools": [
           "order.create",

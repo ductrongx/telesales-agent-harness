@@ -62,22 +62,50 @@ def _focus_sku(state: dict) -> str | None:
 
     Several products named this turn: the model picks, not the host. Outside the stages
     where a product is being chosen, only a product the customer names now is read.
+    A product the customer explicitly dropped/retracted is never prefetched as the focus.
     """
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import (
+        gift_purchase_product, retracted_skus, unmatched_returning_quote,
+    )
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     resolver = default_resolver()
-    named = {resolver.parent_of(sku) or sku
-             for _, sku in product_mentions(current_customer_message(state))}
+    retracted = retracted_skus(state, resolver)
+    named_mentions = [(pos, sku) for pos, sku in product_mentions(current_customer_message(state))
+                      if resolver.parent_of(sku) not in retracted]
+    named = {resolver.parent_of(sku) or sku for _, sku in named_mentions}
+    if gift_focus := gift_purchase_product(state, named):
+        return gift_focus if gift_focus not in retracted else None
     if len(named) > 1:
         return None
+    if not named and unmatched_returning_quote(state):
+        return None
     said = _this_turn(state, "sku")
-    if said:
+    if len(named) == 1:
+        # Match checkout._focus_product precedence: an unambiguous catalog product mention
+        # (including combos like "combo AirPure Y kèm 2 màng lọc" -> SKU-BDL-AIR) takes
+        # priority over a narrower perception SKU (keep ``said`` only if it is a variant of
+        # that exact same parent product).
+        named_sku = named_mentions[-1][1]
+        if said and resolver.same_product(str(said), named_sku) and resolver.is_variant(str(said)):
+            return str(said)
+        return named_sku
+    if said and resolver.parent_of(str(said)) not in retracted:
         # The customer's own words this turn, whatever is remembered or was quoted before.
         return str(said)
-    if not named and state.get("stage") not in _CHOOSING:
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    reading = reading_for_turn(state) or {}
+    if state.get("stage") not in _CHOOSING or (
+        reading.get("returning", 0) < YES and re.search(
+            r"\b(?:hoi chung|neu mua|chua dat|chua mua)\b", normalise(current_customer_message(state)))
+    ):
         return None
-    return (checkout_view(state).get("focus") or {}).get("parent_sku") or None
+    focused = (checkout_view(state).get("focus") or {}).get("parent_sku") or None
+    if focused and resolver.parent_of(focused) in retracted:
+        return None
+    return focused
 
 
 def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict]:
@@ -95,15 +123,46 @@ def _read_pair(sku: str, call_date: str, state: dict | None = None) -> list[dict
         addr = quote_address(state)
         if addr:
             quote_args["address"] = addr
+    if state is not None:
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+        resolver = default_resolver()
+        parent = resolver.parent_of(sku)
+        size = _stated(state, "size", parent, resolver)
+        words = normalise(current_customer_message(state))
+        compared = [v["variant_sku"] for v in resolver.variants(parent)
+                    if size is not None and str(v.get("size")).upper() == str(size).upper()
+                    and v.get("color") and re.search(rf"\b{re.escape(normalise(str(v['color'])))}\b", words)]
+        if 1 < len(compared) <= MAX_ORDER_SKUS:
+            return [call for choice in compared for call in (
+                _call("pricing_get_quote", {**quote_args, "sku": choice}),
+                _call("inventory_check", {"sku": choice, "on": call_date}),
+            )]
     return [_call("pricing_get_quote", quote_args),
             _call("inventory_check", {"sku": stocked, "on": call_date})]
 
 
 def _stated(state: dict, name: str, parent: str, resolver):
-    from ecommerce_callcenter_agent.agent.checkout import _slot_value
+    from ecommerce_callcenter_agent.agent.checkout import (
+        _latest_entity, _remembered_variant_attr, _slot_value, current_variant_attribute,
+    )
 
-    value = _this_turn(state, name)
-    return value if value is not None else _slot_value(state, name, parent, resolver)
+    value = current_variant_attribute(state, name)
+    if value is not None:
+        return value
+    slot = _slot_value(state, name, parent, resolver)
+    if slot is not None:
+        return slot
+    # Customer body/shoe size is a customer trait, not bound to one model: when comparing
+    # two shoes in the same call, reuse the stated size if it is a valid variant of ``parent``.
+    if name == "size" and resolver.has_variants(parent):
+        latest = _latest_entity(state, "size")
+        if latest is not None and any(
+            str(v.get("size")).upper() == str(latest).upper()
+            for v in resolver.variants(parent) if v.get("size") is not None
+        ):
+            return latest
+    return _remembered_variant_attr(state, name, parent, resolver)
 
 
 def _priced_sku(state: dict, sku: str) -> str:
@@ -116,7 +175,7 @@ def _priced_sku(state: dict, sku: str) -> str:
 
     resolver = default_resolver()
     parent = resolver.parent_of(sku)
-    if not parent or resolver.is_variant(sku) or not resolver.has_variants(parent):
+    if not parent or not resolver.has_variants(parent):
         return sku
     size, color = _stated(state, "size", parent, resolver), _stated(state, "color", parent, resolver)
     if size is None and color is None:
@@ -124,6 +183,8 @@ def _priced_sku(state: dict, sku: str) -> str:
     exact = resolver.resolve_variant(parent, size=size, color=color)
     if exact:
         return exact
+    if resolver.is_variant(sku):
+        return sku
     def matches(variant: dict) -> bool:
         return ((size is None or str(variant.get("size")).upper() == str(size).upper())
                 and (color is None or normalise(str(variant.get("color"))) == normalise(str(color))))
@@ -239,8 +300,23 @@ def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | No
     # looking when the customer has exactly one costs nothing even when it was not needed.
     refers_back = reading is not None and reading["returning"] >= 0.7 and bool(_AN_ORDER.search(text))
     about_an_order = about_an_order or refers_back
-    if not named and about_an_order and len(owned) == 1:
+    if named or not about_an_order:
+        return None
+    if len(owned) == 1:
         return next(iter(owned.values()))
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    resolver = default_resolver()
+    products = {resolver.parent_of(sku) for _, sku in product_mentions(text)} - {None}
+    if len(products) == 1:
+        candidates = {
+            order["order_id"] for order in orders
+            if any(resolver.parent_of(item.get("variant_sku") or item.get("sku")) in products
+                   for item in [order, *(order.get("lines") or [])] if isinstance(item, dict))
+        }
+        if len(candidates) == 1:
+            return candidates.pop()
     return None
 
 
@@ -268,6 +344,33 @@ def _product_reads(state: dict, sku: str, call_date: str) -> list[dict]:
     return [_call("catalog_search", {"sku": sku}), *_read_pair(sku, call_date, state)]
 
 
+def _quote_edited_basket(state: dict) -> list[dict] | None:
+    """Requote a one-unit substitution when the customer also names what stays."""
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities, tool_events
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    text = current_customer_message(state)
+    if not re.search(r"\b(?:mot|1) (?:cai|cay|chiec|mon|doi|bo|may) doi sang\b", normalise(text)):
+        return None
+    if not re.search(r"\b(?:con lai|giu nguyen|van lay)\b", normalise(text)):
+        return None
+    named = {sku for _, sku in product_mentions(text)}
+    if len(named) != 2:
+        return None
+    previous = next((event for event in reversed(tool_events(state))
+                     if event["ok"] and event["name"] == "pricing_quote_order"), None)
+    if not previous:
+        return None
+    quantities = order_quantities(previous["args"])
+    if len(quantities) != 1:
+        return None
+    old, = quantities
+    if old not in named or quantities[old] < 2:
+        return None
+    replacement, = named - {old}
+    return [{"sku": old, "qty": quantities[old] - 1}, {"sku": replacement, "qty": 1}]
+
+
 def prefetch_plan(state: dict) -> list[dict]:
     """The read calls to issue before the model's first pass of this turn, or ``[]``."""
     if (state.get("orchestration") or {}).get("prefetched"):
@@ -285,22 +388,63 @@ def prefetch_plan(state: dict) -> list[dict]:
         if order_id:
             plan += _exchange_stock(state, order_id, call_date)
         return [call for call in plan if not _already_read(state, call)]
+    from ecommerce_callcenter_agent.agent.basket import resumed_basket
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities, quote_address, tool_events
+
+    basket = resumed_basket(state)
+    if basket is not None:
+        quantities = order_quantities(basket)
+        if not any(event["ok"] and event["name"] == "order_create"
+                   and order_quantities(event["args"]) == quantities for event in tool_events(state)):
+            args = {"lines": [{"sku": sku, "qty": qty} for sku, qty in quantities.items()], "on": call_date}
+            if address := quote_address(state):
+                args["address"] = address
+            plan.append(_call("pricing_quote_order", args))
+        return [call for call in plan if not _already_read(state, call)]
+    if edited := _quote_edited_basket(state):
+        quote_args = {"lines": edited, "on": call_date}
+        if address := quote_address(state):
+            quote_args["address"] = address
+        plan.append(_call("pricing_quote_order", quote_args))
+        plan.extend(_call("inventory_check", {"sku": line["sku"], "on": call_date}) for line in edited)
+        return [call for call in plan if not _already_read(state, call)]
     if checkout_view(state).get("order") is not None:
         # An order for the current product is already created in this call: do not re-quote it
         # as a brand-new order (which would trigger once-per-customer promo exhaustion).
         return [call for call in plan if not _already_read(state, call)]
-    cart = [line for line in state.get("cart") or [] if line.get("sku")]
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import retracted_skus
+
+    resolver = default_resolver()
+    retracted = retracted_skus(state, resolver)
+    cart = [
+        line for line in state.get("cart") or []
+        if line.get("sku") and resolver.parent_of(line.get("sku")) not in retracted
+    ]
     if state.get("stage") == "S5" and cart and quote_status(state)[0] != "valid":
-        lines = [{"sku": line["sku"], "qty": int(line.get("qty") or 1)}
-                 for line in cart][:MAX_ORDER_SKUS]
-        plan.append(_call("pricing_quote_order", {"lines": lines, "on": call_date}))
+        lines = [{"sku": _priced_sku(state, line["sku"]) if len(cart) == 1 else line["sku"],
+                  "qty": int(line.get("qty") or 1)} for line in cart][:MAX_ORDER_SKUS]
+        quote_args: dict = {"lines": lines, "on": call_date}
+        addr = quote_address(state)
+        if addr:
+            quote_args["address"] = addr
+        plan.append(_call("pricing_quote_order", quote_args))
         plan += [_call("inventory_check", {"sku": line["sku"], "on": call_date})
                  for line in lines]
     else:
         sku = _focus_sku(state)
         if sku:
             plan += _product_reads(state, sku, call_date)
+            from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty
             from ecommerce_callcenter_agent.perception.intent import reading_for_turn
+
+            qty = stated_multi_qty(current_customer_message(state), estimate=True)
+            if qty is not None:
+                quote_args = {"lines": [{"sku": _priced_sku(state, sku), "qty": qty}],
+                              "on": call_date}
+                if addr := quote_address(state):
+                    quote_args["address"] = addr
+                plan.append(_call("pricing_quote_order", quote_args))
 
             reading = reading_for_turn(state)
             if reading is not None and reading["objection"]:

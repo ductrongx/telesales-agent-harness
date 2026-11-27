@@ -67,7 +67,7 @@ def main() -> None:
     samples.mkdir(parents=True, exist_ok=True)
     report = {"voice": voice_id, "providers": args.providers, "runs": []}
     for threads in [int(t) for t in args.threads.split(",")]:
-        model = ZeroTTS.from_pretrained(config.tts.repo_id, cache_dir=str(config.tts.model_dir),
+        model = ZeroTTS.from_pretrained(config.tts.model_source, cache_dir=str(config.tts.model_dir),
                                         providers=args.providers.split(","),
                                         intra_op_num_threads=threads)
         model.add_voices(config.tts.voices_dir)

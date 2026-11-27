@@ -153,15 +153,38 @@ def _turn_subjects(state: Mapping) -> frozenset[str]:
     return frozenset(name for name in subjects if name)
 
 
+#: Core purchase and variant facts that must survive MAX_PROFILE_FACTS capping ahead of
+#: secondary metadata (e.g. promo_code, objection) when a customer provides address/payment.
+_PRIORITY_FACT_KEYS = frozenset({
+    "product_advised", "product_interest", "variant_sku", "size", "color",
+    "delivery_area", "address", "payment_preference",
+})
+
+
 def _rank_facts(facts: Mapping, subjects: frozenset[str]) -> list[tuple[str, object]]:
     """Facts the turn asked about first, then the rest, each group stable by key.
+
+    When more than ``MAX_PROFILE_FACTS`` facts exist (so truncation will occur), core
+    purchase/variant keys (``_PRIORITY_FACT_KEYS``) are prioritised ahead of secondary
+    metadata so size/color/address/product facts are never evicted.
 
     The order is total and derived only from the inputs, so the same turn always produces
     the same brief -- a brief that reorders between runs makes an evaluation difference
     unreadable.
     """
-    return sorted(facts.items(),
-                  key=lambda item: (canonical_name(item[0]) not in subjects, str(item[0])))
+    if len(facts) <= MAX_PROFILE_FACTS:
+        return sorted(
+            facts.items(),
+            key=lambda item: (canonical_name(item[0]) not in subjects, str(item[0])),
+        )
+    return sorted(
+        facts.items(),
+        key=lambda item: (
+            canonical_name(item[0]) not in subjects,
+            canonical_name(item[0]) not in _PRIORITY_FACT_KEYS,
+            str(item[0]),
+        ),
+    )
 
 
 # -- groups -------------------------------------------------------------------------
@@ -217,6 +240,8 @@ def _quotes(commerce: dict, customer_ref: str | None) -> list[dict]:
             "price_quoted_vnd": quote.get("price_quoted_vnd"),
             "quoted_on": quote.get("quoted_on"),
             "promo_code": quote.get("promo_code"),
+            **({"promo_still_active": quote["promo_still_active"]}
+               if isinstance(quote.get("promo_still_active"), bool) else {}),
             # Two names for one guarantee, because both vocabularies are in use: a stored
             # quote is evidence of a past conversation, and today's price only ever comes
             # from a pricing tool.
@@ -288,11 +313,15 @@ def _assemble(state: AgentState) -> dict:
         # Keep usable facts, stale facts, and explicitly disputed/missing slots legible
         # under separate labels; stale values must not be silently treated as current.
         "must_not_ask": list(profile.get("must_not_ask") or []),
-        "stale_warnings": [*(profile.get("stale_warnings") or []), *stale_from_journeys],
+        "stale_warnings": list(dict.fromkeys([*(profile.get("stale_warnings") or []),
+                                             *(commerce.get("stale_warnings") or []),
+                                             *stale_from_journeys])),
         "pending_task": next_action,
     }
     if next_action:
         brief["suggested_next_action"] = next_action
+    if previous and isinstance(episodic.get("previous_basket"), Mapping):
+        brief["previous_basket"] = dict(episodic["previous_basket"])
     if brief["is_returning"]:
         anchor: dict[str, object] = {}
         if brief["orders"] and isinstance(brief["orders"][0], Mapping) and brief["orders"][0].get("order_id"):

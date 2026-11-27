@@ -42,6 +42,15 @@ class VariantQuoteTests(unittest.TestCase):
                            state(size=SURCHARGED["size"], color=SURCHARGED["color"]))
         self.assertEqual({c["args"]["sku"] for c in calls}, {SURCHARGED["variant_sku"]})
 
+    def test_colour_next_to_size_overrides_an_earlier_variant(self):
+        from ecommerce_callcenter_agent.perception.fallback import fallback_entities
+
+        for terms in ("size 40 xám", "size 40 màu xám"):
+            with self.subTest(terms=terms):
+                entities = fallback_entities(f"Lên đơn Urban Classic {terms} nhé.", "t1", "2026-10-22")
+                current = {"turn_id": "t1", "perception": {"entities": [e.model_dump() for e in entities]}}
+                self.assertEqual(_priced_sku(current, "SKU-SN-CAS-40-TRANG"), "SKU-SN-CAS-40-XAM")
+
 
 if __name__ == "__main__":
     unittest.main()

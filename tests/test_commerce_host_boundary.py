@@ -88,6 +88,13 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "ok": False, "data": None,
             "error": {"kind": "timeout", "code": "tool_timeout"},
         }))
+        expanded = {"name": "order_create", "args": {"lines": [{"sku": SKU, "qty": 2}]}}
+        self.assertTrue(_same_order_already_resolved({"messages": [
+            AIMessage(content="", tool_calls=[create]),
+            ToolMessage(content=json.dumps({"ok": False, "error": {"kind": "timeout"}}),
+                        tool_call_id="create-1"),
+            latest_customer,
+        ]}, expanded))
         self.assertFalse(blocked({
             "ok": False, "data": {"error": "cod_limit_exceeded"},
             "error": {"kind": "business", "code": "cod_limit_exceeded"},
@@ -97,6 +104,44 @@ class CommerceHostBoundaryTests(unittest.IsolatedAsyncioTestCase):
             HumanMessage(content="Mua thêm một đơn nữa giúp tôi.",
                          additional_kwargs={"turn_id": "new-order-turn"}),
         ))
+    async def test_shifted_callback_is_not_booked_without_consent(self):
+        requested = "2026-10-18T07:30"
+        model = ScriptedModel(
+            tool_call("schedule_callback", {"callback_at": requested}),
+            "Giờ đó shop chưa mở. Chị đồng ý để em hẹn 8 giờ ngày 19/10 không ạ?",
+        )
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        response = await runtime.run(self.request(
+            "callback", "Em gọi lại lúc 7 giờ 30 sáng ngày 18/10 nhé."))
+        self.assertEqual(response.status, "completed", response.error)
+        self.assertFalse(any(call["name"] == "schedule.callback" for call in response.tool_calls))
+        state = await runtime.session_state("commerce-boundary")
+        self.assertIn("callback_time_requires_confirmation",
+                      {item["reason_code"] for item in state["rejected_calls"]})
+        model.steps = iter([
+            tool_call("schedule_callback", {"callback_at": "2026-10-19T08:00"}, "confirmed-id"),
+            "Dạ, em đã hẹn gọi lại lúc 8 giờ sáng ngày 19/10 ạ.",
+        ])
+        confirmed = await runtime.run(self.request(
+            "confirm-callback", "Chị đồng ý, em gọi lại lúc 8 giờ sáng ngày 19/10 nhé."))
+        self.assertEqual(confirmed.status, "completed", confirmed.error)
+        booked = [call for call in confirmed.tool_calls if call["name"] == "schedule.callback"]
+        state = await runtime.session_state("commerce-boundary")
+        self.assertEqual([call["result"]["callback_at"] for call in booked], ["2026-10-19T08:00"],
+                         [item["reason_code"] for item in state["rejected_calls"]])
+
+    async def test_privacy_request_never_becomes_a_model_promise_or_business_write(self):
+        model = ScriptedModel()
+        runtime = AgentRuntime(model, crm_client=self.client, turn_timeout=30)
+        first = await runtime.run(self.request("erase-request", "Em xóa giúp chị thông tin cá nhân nhé."))
+        self.assertEqual(first.status, "completed", first.error)
+        self.assertIn("xác nhận", first.reply)
+        confirmed = await runtime.run(self.request("erase-confirm", "Dạ, xóa hết giúp chị."))
+        self.assertEqual(confirmed.status, "completed", confirmed.error)
+        self.assertIn("chưa thể xác minh", confirmed.reply)
+        self.assertEqual(model.requests, [])
+        self.assertEqual(confirmed.tool_calls, [])
+
     async def test_create_status_update_are_identity_bound_and_use_host_date(self):
         quote = await self.client.call_tool("pricing_get_quote", {"sku": SKU, "on": DATE})
         self.assertTrue(quote.ok)

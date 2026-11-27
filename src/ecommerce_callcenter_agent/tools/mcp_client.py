@@ -37,7 +37,7 @@ from ecommerce_callcenter_agent import process_guard
 ErrorKind = Literal["validation", "business", "transport", "timeout", "protocol"]
 
 #: Arguments only host code may supply; a model must not put a phone number in tool arguments.
-TRUSTED_ARGS: frozenset[str] = frozenset({"customer_phone"})
+TRUSTED_ARGS: frozenset[str] = frozenset({"customer_phone", "exact_time"})
 
 #: Substrings that identify a server-side *input* rejection rather than a server defect.
 _VALIDATION_MARKERS = (

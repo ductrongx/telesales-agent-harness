@@ -4,11 +4,12 @@ Only where it is certain: the sentence names exactly one priced product and the 
 exactly one current price for it. Everything else is left to the checks that hold or rewrite
 the reply. Sentences are written for these tests.
 """
+import json
 import unittest
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from ecommerce_callcenter_agent.agent.verifier import bind_prices
+from ecommerce_callcenter_agent.agent.verifier import bind_basket_total, bind_prices
 from tests.test_checkout import quote_pair
 
 X, Y = "SKU-AP-X", "SKU-AP-Y"
@@ -36,6 +37,12 @@ class BindPricesTests(unittest.TestCase):
         sentence = "Dạ máy AirPure Y giá 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, self.two), (sentence, []))
 
+    def test_a_comparison_reference_does_not_own_the_subjects_price(self):
+        correct = "AirPure Y có công suất dư, không sát mức tối đa như X, giá hôm nay 5.200.000đ."
+        self.assertEqual(bind_prices(correct, self.two), (correct, []))
+        wrong = correct.replace("5.200.000", "4.890.000")
+        self.assertEqual(bind_prices(wrong, self.two), (correct, [(PRICE_X, PRICE_Y)]))
+
     def test_a_sentence_naming_both_products_is_a_comparison_and_untouched(self):
         sentence = "AirPure X giá 4.890.000đ, còn AirPure Y giá 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, self.two), (sentence, []))
@@ -62,6 +69,39 @@ class BindPricesTests(unittest.TestCase):
         both = state((X, PRICE_X), (X, 4_590_000))
         sentence = "Dạ máy AirPure X giá 5.200.000đ ạ."
         self.assertEqual(bind_prices(sentence, both), (sentence, []))
+
+    def test_an_amount_does_not_look_like_a_numeric_model_name(self):
+        quotes = state(("SKU-SN-RUN1-39-TRANG", 1_161_000), ("SKU-SN-TRK-39-TRANG", 1_990_000))
+        sentence = "Mẫu form rộng hơn bên em có HikePro, nhưng size 39 màu trắng hết hàng, giá 1.990.000đ."
+        self.assertEqual(bind_prices(sentence, quotes), (sentence, []))
+        wrong = sentence.replace("1.990.000", "1.161.000")
+        self.assertEqual(bind_prices(wrong, quotes), (sentence, [(1_161_000, 1_990_000)]))
+
+    def test_current_price_in_a_comparison_cannot_reuse_the_old_price(self):
+        one = state((X, PRICE_X))
+        one["call_brief"] = {"products_advised": [{"sku": X, "price_quoted_vnd": 4_590_000}]}
+        text = "AirPure X hôm nay đang là 4.590.000đ, hôm qua chị được báo 4.590.000đ."
+        expected = "AirPure X hôm nay đang là 4.890.000đ, hôm qua chị được báo 4.590.000đ."
+        self.assertEqual(bind_prices(text, one), (expected, [(4_590_000, PRICE_X)]))
+
+    def test_verified_total_does_not_replace_unit_prices(self):
+        one = state((X, PRICE_X))
+        one["messages"][0].content = "Tạm tính hai cái AirPure X cho chị."
+        one["messages"] += [
+            AIMessage(content="", additional_kwargs={"turn_id": "t1"}, tool_calls=[
+                {"id": "basket", "name": "pricing_quote_order", "args": {"lines": [{"sku": X, "qty": 2}]}}]),
+            ToolMessage(tool_call_id="basket", content=json.dumps({"ok": True, "data": {
+                "total_vnd": 2 * PRICE_X, "units": [{"sku": X, "final_price_vnd": PRICE_X}] * 2}})),
+        ]
+        text = "AirPure X giá 4.890.000đ một cái, hai cái là 4.890.000đ."
+        expected = "AirPure X giá 4.890.000đ một cái, hai cái là 9.780.000đ."
+        self.assertEqual(bind_basket_total(text, one), (expected, [(PRICE_X, 2 * PRICE_X)]))
+        other = "AirPure Y hai cái là 10.400.000đ."
+        self.assertEqual(bind_basket_total(other, one), (other, []))
+        one["messages"][0].content = "Chị cần hai cái AirPure X, tính tổng giúp chị."
+        total_with_name = "Hai cái AirPure X hôm nay là 4.890.000đ, mỗi cái 4.890.000đ."
+        expected = "Hai cái AirPure X hôm nay là 9.780.000đ, mỗi cái 4.890.000đ."
+        self.assertEqual(bind_basket_total(total_with_name, one), (expected, [(PRICE_X, 2 * PRICE_X)]))
 
     def test_nothing_priced_means_nothing_to_bind(self):
         none = state()

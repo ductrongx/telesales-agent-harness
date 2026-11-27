@@ -56,9 +56,9 @@ async def _execute_loopback(args: argparse.Namespace, out_dir: Path) -> tuple[in
             )
         engine = await voice.audio_engine()
         active_provider = getattr(engine.stt, "active_provider", voice.config.stt.provider)
-        warmed = getattr(engine.tts, "warmed", None)
-        if warmed is not None:
-            await asyncio.wait_for(warmed.wait(), 300)
+        complete = getattr(engine.tts, "complete", None) or getattr(engine.tts, "warmed", None)
+        if complete is not None:
+            await asyncio.wait_for(complete.wait(), 600)
 
         total_turns = None if args.max_calls is not None and not args.total_turns_explicit else args.total_turns
         scripts = [

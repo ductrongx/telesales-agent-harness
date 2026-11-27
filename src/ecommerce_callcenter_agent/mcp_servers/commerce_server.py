@@ -20,7 +20,7 @@ import importlib.util
 import logging
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
@@ -62,6 +62,7 @@ BUSINESS: dict[str, str] = {
     "order_create": "order.create",
     "order_status": "order.status",
     "order_update": "order.update",
+    "callback_preview": "callback.preview",
     "schedule_callback": "schedule.callback",
     "handoff_transfer": "handoff.transfer",
 }
@@ -76,9 +77,9 @@ if EVAL_FIXTURES:
 
 #: Tools the model must never see in their tool list.
 TRUSTED: frozenset[str] = frozenset(
-    {"crm_get_customer", "crm_register_customer",
+    {"crm_get_customer", "crm_register_customer", "callback_preview",
      "evaluation_begin_scenario", "evaluation_seed_history"}
-    if EVAL_FIXTURES else {"crm_get_customer", "crm_register_customer"}
+    if EVAL_FIXTURES else {"crm_get_customer", "crm_register_customer", "callback_preview"}
 )
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
@@ -610,15 +611,40 @@ def order_update(
     new_variant_sku: Annotated[str | None, Field(description="Replacement variant sku for exchange")] = None,
     reason: Annotated[str | None, Field(description="Return reason")] = None,
 ) -> dict[str, Any]:
-    return public(
-        BTC.order_update(
-            order_id=non_blank(order_id, "order_id"),
-            action=action,
-            on=business_date(on),
-            new_variant_sku=new_variant_sku,
-            reason=reason,
-        )
+    result = BTC.order_update(
+        order_id=non_blank(order_id, "order_id"),
+        action=action,
+        on=business_date(on),
+        new_variant_sku=new_variant_sku,
+        reason=reason,
     )
+    if action == "update_address" and reason and not result.get("error"):
+        # The mock returns the ticket it recorded. Keep the supplied address on that
+        # ticket without representing the shipping address on the order as changed.
+        result.update({"address": reason, "status": "requested"})
+    return public(result)
+
+
+@mcp.tool(
+    name="callback_preview",
+    description="Trusted read of the callback time the commerce backend would schedule.",
+    meta={"visibility": "trusted", "business_name": "callback.preview"},
+    tags={"trusted", "callbacks"},
+)
+def callback_preview(callback_at: str) -> dict[str, str]:
+    """Mirror the BTC scheduling calendar without creating a callback."""
+    if not EVAL_FIXTURES:
+        from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+
+        scheduled_at, _, _ = shift_into_hours(callback_at)
+        return {"callback_at": scheduled_at}
+    scheduled = datetime.fromisoformat(callback_at)
+    while scheduled.date().isoformat() in BTC.HOLIDAYS or (
+            scheduled.weekday() == 6 and not 9 <= scheduled.hour < 18):
+        scheduled = (scheduled + timedelta(days=1)).replace(hour=max(scheduled.hour, 8))
+    if not 8 <= scheduled.hour < 21:
+        scheduled = scheduled.replace(hour=8, minute=0)
+    return {"callback_at": scheduled.isoformat(timespec="minutes")}
 
 
 @mcp.tool(
@@ -635,11 +661,14 @@ def schedule_callback(
     customer_phone: Annotated[str, Field(description="Trusted host-resolved customer phone")],
     callback_at: Annotated[str, Field(description="Ngày giờ hẹn YYYY-MM-DDTHH:MM")],
     note: Annotated[str | None, Field(description="Callback note")] = None,
+    exact_time: Annotated[bool, Field(description="Reject instead of moving an unavailable time")] = False,
 ) -> dict[str, Any]:
     try:
-        datetime.fromisoformat(callback_at)
+        requested = datetime.fromisoformat(callback_at).isoformat(timespec="minutes")
     except (TypeError, ValueError):
         raise ToolError("invalid_argument: callback_at must be an ISO datetime") from None
+    if exact_time and (preview := callback_preview(requested))["callback_at"] != requested:
+        return {"error": "callback_time_requires_confirmation", "proposed_callback_at": preview["callback_at"]}
     phone = non_blank(customer_phone, "customer_phone")
     if EVAL_FIXTURES:
         return public(BTC.schedule_callback(

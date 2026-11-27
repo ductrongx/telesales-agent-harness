@@ -316,8 +316,16 @@ class DevReviewTests(unittest.TestCase):
 
     def test_an_accessory_named_before_the_brand_owns_the_price(self):
         claims = extract_claims("Màng lọc thay thế cho AirPure Pro hiện giá 790 nghìn đồng.")
-        price = next(c for c in claims if c["field"] == "price_vnd")
+        price = next(c for c in claims if c["field"] == "accessory_price_vnd")
         self.assertEqual(price.get("sku"), "SKU-AP-FLT-P")
+
+    def test_numbered_accessory_can_be_named_without_a_brand(self):
+        from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+        self.assertEqual({sku for _, sku in product_mentions("Anh hỏi giá bộ lõi RO 1-2-3 thôi.")},
+                         {"SKU-WF-CORE"})
+        self.assertEqual(product_mentions("Anh hỏi bộ lõi RO thôi."), [])
+        self.assertEqual(product_mentions("Máy RO 1-2-3 có mấy lõi?"), [])
 
 
 class AdditionalPromotionTests(unittest.TestCase):
