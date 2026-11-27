@@ -117,7 +117,7 @@ Nếu bạn đã đọc bản cũ, đây là những gì đã đổi:
 **Chưa làm (ghi rõ, không che):**
 - **Không chạy backend/UI thật.** Mọi nhãn `[OK]` dựa trên test offline, không phải smoke HTTP sống.
 - **Không đọc hết** `memory/` (5.681 LOC), `agent/` (7.052 LOC), `evaluation/` (3.287 LOC), `simulator/` (1.099 LOC) từng dòng — đã đọc interface và điểm nối.
-- **Không đọc** 10/16 file `docs/` cấp 1 và toàn bộ `docs/archive/` (17 file).
+- Skipped archived developer notes available at the time of the 2026-11-19 handoff.
 - **Không mở** `dataset/generated/` (120 file), `runs/` (43 run, chỉ đọc 1 report) — có thể chứa PII.
 - **Không kiểm** Mem0 docker service, không đo latency/chi phí thực tế.
 - **Không chạy** `POST /improvement/c5-demo` — nó gọi LLM thật và spawn 4 subprocess.

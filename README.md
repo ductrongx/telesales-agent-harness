@@ -220,7 +220,7 @@ qua HTTPS hoặc `localhost` để trình duyệt cho dùng micro. Khác mạng:
 .\.venv\Scripts\python.exe scripts/voice/latency_report.py runs/voice/ten-lan-chay
 ```
 
-Chi tiết thiết kế và số đo: [VOICE_REALTIME_DESIGN.md](VOICE_REALTIME_DESIGN.md), các bước ở [VOICE_PLAN/](VOICE_PLAN/00-INDEX.md).
+Chi tiết thiết kế và số đo: [VOICE_REALTIME_DESIGN.md](docs/VOICE_REALTIME_DESIGN.md), benchmark hiện hành ở [BENCHMARK_VOICE.md](docs/BENCHMARK_VOICE.md).
 
 ## 5. Cải tiến theo thời gian (C.5) — Exemplar Bank
 
@@ -330,8 +330,9 @@ uv run python scripts/dev/cleanup.py             # tắt hết process của d�
 | [run-eval.md](docs/run-eval.md) | Đánh giá Agent / RAG / ASR chi tiết |
 | [MEMORY.md](docs/MEMORY.md) · [RAG.md](docs/RAG.md) · [tool_contract.md](docs/tool_contract.md) | Bộ nhớ, RAG, schema tool |
 | [ASR_AND_EVAL_ARCHITECTURE.md](docs/ASR_AND_EVAL_ARCHITECTURE.md) · [evaluation-trace-flow.md](docs/evaluation-trace-flow.md) | ASR, cách chấm, trace |
+| [BENCHMARK.md](docs/BENCHMARK.md) / [ASR_BENCHMARK.md](docs/ASR_BENCHMARK.md) / [BENCHMARK_VOICE.md](docs/BENCHMARK_VOICE.md) | Kết quả đo agent, ASR, voice |
 | [BTC_REACHABILITY_AUDIT.md](docs/BTC_REACHABILITY_AUDIT.md) | Kịch bản mẫu nào đạt được về mặt dữ liệu |
 | [dataset_generation.md](docs/dataset_generation.md) | Sinh dataset chi tiết |
 | [dataset/btc/README.md](dataset/btc/README.md) | Dữ liệu và quy trình chấm của BTC |
 | [C5_IMPROVEMENT.md](docs/C5_IMPROVEMENT.md) · [ISSUE_23_HANDOFF.md](docs/ISSUE_23_HANDOFF.md) | Cơ chế cải tiến C.5: vận hành, kết quả |
-| [docs/archive/](docs/archive/) · [CONTRIBUTING.md](CONTRIBUTING.md) | Ghi chú phát triển cũ · quy tắc đóng góp |
+| [CONTRIBUTING.md](docs/CONTRIBUTING.md) | Quy tắc đóng góp |

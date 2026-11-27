@@ -2,7 +2,7 @@
 
 Lượt đo **bàn giao** ngày 2026-11-22 bằng **`gpt-4o-mini`**. Code là `main` tại `0c5c1ae` kèm các
 thay đổi chưa commit trong working tree, tức các bước tối ưu ngữ cảnh và cache trong
-[PROPOSAL_CONTEXT_CACHE.md](docs/dev/PROPOSAL_CONTEXT_CACHE.md). Bộ trích claim/câu hỏi là extractor 2.4.2.
+[PROPOSAL_CONTEXT_CACHE.md](dev/PROPOSAL_CONTEXT_CACHE.md). Bộ trích claim/câu hỏi là extractor 2.4.2.
 Mỗi bộ chạy hai arm nối tiếp, `baseline_no_memory` trước rồi `full`, mỗi arm **1 worker**
 (1 phiên đồng thời, đúng điều kiện M1 của BTC). Arm full được chấm bằng `evals/reference_eval.py`
 so với baseline của chính lượt đó. Độ trễ đo bằng `scripts/eval/latency_report.py` theo luật BTC.
@@ -329,8 +329,8 @@ biến thể size/màu khách tả. Chuẩn hoá size đọc bằng chữ ("size
 
 ## 7. Đợt P0: hiểu ý bằng phân loại, host tự ghi (2026-11-23, chưa đo benchmark)
 
-Thay đổi theo kế hoạch trong [docs/dev/P0_PROGRESS.md](docs/dev/P0_PROGRESS.md) và mô tả ở
-[ARCHITECTURE.md §3.6](docs/ARCHITECTURE.md): ý định khách đọc bằng Jev thay cho danh sách từ; host tự đặt lịch
+Thay đổi theo kế hoạch trong [docs/dev/P0_PROGRESS.md](dev/P0_PROGRESS.md) và mô tả ở
+[ARCHITECTURE.md §3.6](ARCHITECTURE.md): ý định khách đọc bằng Jev thay cho danh sách từ; host tự đặt lịch
 gọi lại và tạo đơn khi nội dung đã rõ; gắn giá với đúng sản phẩm trong câu trả lời; gợi ý sản phẩm do code đối
 chiếu nhu cầu; prefetch và chọn skill theo ý định của lượt.
 

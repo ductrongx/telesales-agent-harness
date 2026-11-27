@@ -200,7 +200,7 @@ Nhóm API/UI (từ `api/settings.py` + `docs/SETUP.md`):
 | `docs/ARCHITECTURE.md` (438) | **partial** | high | mục lục + §7.4 + §10 + §11 | §1-6, §8-9 chưa đọc |
 | `docs/EVALUATION_REPORT.md` (292) | **partial** | high | mọi bảng — **phát hiện toàn ô `…`** | văn xuôi chưa đọc |
 | `docs/` còn lại (10 file cấp 1) | **no** | medium | — | `MEMORY.md` (1.043), `dataset_generation.md` (952), `ASR_AND_EVAL_ARCHITECTURE.md` (702), `run-eval.md` (438), `evaluation-trace-flow.md` (303), `tool_contract.md` (230), `C5_IMPROVEMENT.md` (219), `ISSUE_23_HANDOFF.md` (183), `RAG.md` (181), `BTC_REACHABILITY_AUDIT.md` (160), `DATASET.md` (154), `C5_EXPANDED_EXPERIMENT.md` (88) |
-| `docs/archive/` (17 file) | **no** | low | — | Gồm `ui-product-design.md` + 3 SVG — **nay đã archived** |
+| Archived developer docs | removed | low | - | Historical notes and UI mockups; no longer kept |
 | `dataset/btc/` (56 file) | **skim** | medium | liệt kê | `mock_tools.py`, schema JSON chưa đọc |
 | `dataset/generated/` (120 file) | **no** | low | chỉ đếm | **Có thể chứa PII** — cố ý không mở |
 | `runs/` (43 run) | **partial** | low | chỉ `evals/runs/report.json` | 43 run không mở (trace có hội thoại) |

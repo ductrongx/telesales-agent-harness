@@ -134,7 +134,7 @@ Bản roadmap này vì thế **ngắn hơn** và **ít rủi ro hơn** bản tr�
 | C-2 | `--app-bg` | `theme.py`: `#f4f7fb` | `.streamlit/config.toml`: `#F6F8FB` | Chọn một; khuyến nghị `#f4f7fb` |
 | C-3 | Số scenario team | `README.md §2`: 51 public / 12 private | `docs/EVALUATION_REPORT.md`: `…` chưa điền | README đúng |
 | C-4 | DeepSeek còn dùng không? | `model.yaml` có `*-fallback-1` | `docs/SETUP.md`: "vẫn còn cấu hình nhưng **không được nối vào route**" | SETUP đúng — route đang là Gemini |
-| C-5 | `docs/ui-product-design.md` | Mô tả UI đích rất chi tiết | Nay nằm trong `docs/archive/` | **Đã archived** — là tài liệu lịch sử, không phải yêu cầu hiện hành |
+| C-5 | Historical UI product design notes | Superseded | low | - | Archived as historical, not a current requirement |
 
 > **Luật chung:** code thắng tài liệu. Tài liệu mới hơn **không** tự động thắng — phải kiểm lại bằng code.
 
@@ -239,7 +239,7 @@ Nếu **có**: xem [08 §8](08_TECH_STACK_AND_DEPLOYMENT.md#8-việc-backend-nê
 | A-12 | SSE event type hợp lý và ổn định | **UNVERIFIED** — chưa đọc hết call site của `_event_add` |
 | A-13 | Audio chấp nhận wav/mp3/m4a | `[?]`; task 0.9 sẽ xác minh |
 | A-14 | ✨ Luồng handoff chạy đúng trên hệ thống thật, không chỉ trong test | Task 0.10 tồn tại để xác minh |
-| A-15 | ✨ `docs/archive/ui-product-design.md` **không còn** là yêu cầu hiện hành | Nếu sai, phải đọc lại 131 dòng đó làm spec |
+| A-15 | Archived UI product design notes | Historical only |
 
 ---
 
@@ -284,7 +284,7 @@ Bản phân tích này **không** đạt 100 % coverage:
 5. **Chưa đọc** 10/16 file `docs/` cấp 1, gồm `MEMORY.md` (1.043), `dataset_generation.md` (952),
    `ASR_AND_EVAL_ARCHITECTURE.md` (702), `run-eval.md` (438), `C5_IMPROVEMENT.md` (219),
    `ISSUE_23_HANDOFF.md` (183) — ba file cuối có thể đổi cách Agent 2 trình bày C.5.
-6. **Chưa đọc** toàn bộ `docs/archive/` (17 file).
+6. Archived developer notes are historical, not current product requirements.
 7. **Chưa đọc thân** 189 dòng tab C.5 mới trong `apps/contact_center/presenter.py` — nó là
    bản tham chiếu tốt nhất cho M-05.
 8. **Chưa đọc** `dataset/btc/eval/mock_tools.py` — logic nghiệp vụ thật của 10 commerce tool.

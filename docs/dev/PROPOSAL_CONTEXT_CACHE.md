@@ -78,7 +78,7 @@ Thứ tự đề xuất: 1–4 (cache) → F + G → E → H → I → C → D. 
 
 Làm sau khi mọi bước tối ưu ở trên đã xong và đã qua kiểm tra trên BTC.
 
-**Đã làm (2026-11-22).** Kết quả và phân tích lỗi trong [BENCHMARK.md](../../BENCHMARK.md):
+**Đã làm (2026-11-22).** Kết quả và phân tích lỗi trong [BENCHMARK.md](../BENCHMARK.md):
 
 - Unit test 2.303 OK.
 - 8 arm chạy hết khoảng 3,82 USD; tính cả lần chạy hỏng và các lần tái hiện lỗi là khoảng 4,5 USD.

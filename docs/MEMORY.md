@@ -17,7 +17,7 @@
 | Code | 14 bảng, 5 tầng ghi, 8 MCP tool, 13 node graph, **816 test pass** |
 | Tích hợp | nhớ qua restart; 12/12 kịch bản nghiệm thu có test chạy được (§10.1) |
 | Đo lường | **đã chạy** — CCR **0 % → ~35 %** (7.4/21) trên 7 sample BTC (§9) |
-| Nghiệm thu tay | **chờ chủ dự án** tự chat (`docs/archive/MEMORY_TERMINAL_UAT.md`) |
+| Nghiệm thu tay | **chờ chủ dự án** tự chat (archived acceptance report) |
 | Duyệt | **chưa** — mentor chưa review, chưa push |
 
 **Đọc §0 trước** nếu chỉ có vài phút: toàn bộ pipeline, từng khâu giải quyết được gì, và nghẽn
