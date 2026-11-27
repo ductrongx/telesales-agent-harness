@@ -102,8 +102,12 @@ class StaffTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["sent"])
         self.assertEqual(len(result["alerts"]), 1)
         self.assertIn("4.890.000", result["alerts"][0]["expected"])
+        self.assertEqual(result["alerts"][0]["product_name"], "Máy lọc không khí AirPure X")
         alerts = [e for e in self.call.bus.history() if e["type"] == "guard.alert"]
-        self.assertEqual((alerts[0]["speaker"], alerts[0]["sku"]), ("staff", "SKU-AP-X"))
+        self.assertEqual(
+            (alerts[0]["speaker"], alerts[0]["sku"], alerts[0]["product_name"]),
+            ("staff", "SKU-AP-X", "Máy lọc không khí AirPure X"),
+        )
         self.assertFalse(any(e["type"] == "transcript.final" and e.get("speaker") == "staff"
                              for e in self.call.bus.history()), "held text must not reach the customer")
         forced = await self.voice.staff_say(self.call.call_id, "staff-1", said, force=True)
@@ -175,6 +179,104 @@ class StaffTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catalog_products("Máy lọc không khí AirPure X giá 4.890.000đ"), ["SKU-AP-X"])
         self.assertEqual(catalog_products("Tui muốn tìm hiểu AirPure X"), ["SKU-AP-X"])
         self.assertEqual(catalog_products("Dạ em chào chị"), [])
+
+    async def test_takeover_publishes_continuation_opening_suggestion(self):
+        handoff = self.store.start_handoff(
+            self.call.conversation_id,
+            turn_id="t-h",
+            call_id="state",
+            brief={
+                "escalation_reason": "cau_hoi_y_te",
+                "product_advised": "SKU-AP-X",
+                "price_quoted_vnd": 4890000,
+                "open_questions": ["Nhà có bé sơ sinh dùng máy lọc có an toàn không?"],
+            },
+            provider="agent-state",
+        )
+        self.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="T-2")
+        await self.voice.utterance(self.call.call_id, "máy AirPure X dùng cho phòng có bé sơ sinh được không, cho chị gặp nhân viên")
+        await self.voice.idle(self.call.call_id)
+        await self.voice.takeover(self.call.call_id, "staff-1")
+        await self.voice.idle(self.call.call_id)
+        openings = [
+            e for e in self.call.bus.history()
+            if e["type"] == "copilot.suggestion" and e.get("kind") == "opening"
+        ]
+        self.assertEqual(len(openings), 1)
+        self.assertEqual(openings[0]["staff_id"], "staff-1")
+        self.assertIn("Máy lọc không khí AirPure X", openings[0]["text"])
+        self.assertIn("tiếp nối", openings[0]["text"])
+
+    async def test_takeover_without_substantive_brief_asks_openly_without_fake_context(self):
+        await self.hand_over()
+        await self.voice.takeover(self.call.call_id, "staff-1")
+        await self.voice.idle(self.call.call_id)
+        openings = [
+            e for e in self.call.bus.history()
+            if e["type"] == "copilot.suggestion" and e.get("kind") == "opening"
+        ]
+        self.assertEqual(len(openings), 1)
+        self.assertIn("hỗ trợ về sản phẩm hay đơn hàng nào", openings[0]["text"])
+        self.assertNotIn("Combi Sugocal", openings[0]["text"])
+        self.assertNotIn("vừa trao đổi với trợ lý ảo", openings[0]["text"])
+
+    async def test_llm_backed_copilot_uses_brief_and_rejects_hallucinated_numbers(self):
+        class FakeLlm:
+            def __init__(self, reply: str):
+                self.reply = reply
+                self.messages = None
+
+            async def acompletion(self, *, model, messages, **kwargs):
+                self.messages = messages
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.reply))])
+
+        llm_good = FakeLlm("Dạ em chào chị Hoa, em xin phép tiếp nối tư vấn mẫu Máy lọc không khí AirPure X giá 4.890.000 ₫ và giải đáp về độ an toàn cho bé nhà mình nhé ạ.")
+        cop = Copilot(quote, llm_client=llm_good, product_name_fn=lambda sku: "Máy lọc không khí AirPure X" if sku == "SKU-AP-X" else None)
+        opening = await cop.suggest_opening(
+            who="chị Hoa",
+            call_date="2026-10-20",
+            handoff_brief={
+                "escalation_reason": "cau_hoi_y_te",
+                "product_advised": "SKU-AP-X",
+                "open_questions": ["Nhà có bé sơ sinh dùng máy lọc có an toàn không?"],
+            },
+            staff_context={},
+            transcript_turns=[{"speaker": "customer", "text": "nhà chị có bé sơ sinh dùng AirPure X có an toàn không?"}],
+        )
+        self.assertIn("chị Hoa", opening)
+        self.assertIn("4.890.000 ₫", opening)
+
+        # If LLM hallucinates an unverified price (2.000.000 ₫), guardrail rejects it and falls back safely
+        llm_bad = FakeLlm("Dạ mẫu Máy lọc không khí AirPure X hôm nay giảm còn 2.000.000 ₫ thôi chị ạ.")
+        cop_bad = Copilot(quote, llm_client=llm_bad, product_name_fn=lambda sku: "Máy lọc không khí AirPure X" if sku == "SKU-AP-X" else None)
+        safe = await cop_bad.suggest_opening(
+            who="chị Hoa",
+            call_date="2026-10-20",
+            handoff_brief={"product_advised": "SKU-AP-X", "open_questions": ["Có an toàn cho bé không?"]},
+            staff_context={},
+            transcript_turns=[],
+        )
+        self.assertNotIn("2.000.000", safe)
+        self.assertIn("Máy lọc không khí AirPure X", safe)
+
+    async def test_customer_wrong_price_during_staff_active_publishes_alert_and_suggestion(self):
+        await self.hand_over()
+        await self.voice.takeover(self.call.call_id, "staff-1")
+        await self.voice.idle(self.call.call_id)
+        await self.voice.utterance(self.call.call_id, "mẫu AirPure X giá 1 triệu đúng không em?")
+        await self.voice.idle(self.call.call_id)
+        alerts = [e for e in self.call.bus.history() if e["type"] == "guard.alert"]
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["speaker"], "customer")
+        self.assertEqual(alerts[0]["staff_id"], "staff-1")
+        self.assertEqual(alerts[0]["sku"], "SKU-AP-X")
+        self.assertEqual(alerts[0]["product_name"], "Máy lọc không khí AirPure X")
+        self.assertIn("4.890.000", alerts[0]["expected"])
+        replies = [
+            e["text"] for e in self.call.bus.history()
+            if e["type"] == "copilot.suggestion" and e.get("kind") != "opening"
+        ]
+        self.assertTrue(any("4.890.000" in r for r in replies), replies)
 
 
 if __name__ == "__main__":

@@ -175,11 +175,22 @@ class ConversationCoordinator:
         async with self._lock(conversation_id):
             conversation = self.store.get_conversation(conversation_id)
             state = await self.runtime.session_state(conversation_id)
-            if state:
+            settled = bool(
+                state and (
+                    state.get("final_response") is not None
+                    or (state.get("orchestration") or {}).get("stop_reason") in ("error", "staff_owned")
+                )
+            )
+            if settled:
                 identity = state.get("identity") or {}
+                customer_name = None
+                if identity.get("status") == "resolved":
+                    matches = identity.get("matches") or []
+                    match = next((m for m in matches if m.get("customer_ref") == identity.get("customer_ref")), None)
+                    customer_name = ((match or {}).get("customer_data") or {}).get("name")
                 conversation = self.store.set_identity(
                     conversation_id, identity_status=identity.get("status", "unresolved"),
-                    customer_ref=identity.get("customer_ref"))
+                    customer_ref=identity.get("customer_ref"), customer_name=customer_name)
                 self._consume_notice(conversation_id, state)
                 pending = state.get("callback_notices") or []
                 committed = (self._consume_callbacks(conversation_id, state)

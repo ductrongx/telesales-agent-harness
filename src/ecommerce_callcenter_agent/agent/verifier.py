@@ -453,6 +453,10 @@ _NOT_A_PRICE_BEFORE = re.compile(
 _EARLIER_PRICE = re.compile(r"hôm trước|hôm qua|bữa trước|bữa qua|lần trước|trước đây|trước kia|giá cũ|đã báo|từng báo|được báo",
                             re.IGNORECASE)
 _PRICE_CUE_BEFORE = re.compile(r"(?:giá|còn|chỉ còn|chỉ|là|có giá)[^.?!\d]{0,12}$", re.IGNORECASE)
+#: An explicit list/original-price cue right before an amount ("giá niêm yết 7.990.000đ",
+#: "từ giá 7.990.000đ"): never overwrite the list price with today's discounted final price.
+_LIST_PRICE_BEFORE = re.compile(
+    r"(?:niêm yết|giá gốc|giá thường|chưa giảm|từ giá)[^.?!\d]{0,12}$", re.IGNORECASE)
 
 
 def _current_finals(state: dict) -> dict[str, set[int]]:
@@ -579,6 +583,7 @@ def bind_prices(text: str, state: dict, *, prior_reply: str = "") -> tuple[str, 
                 others = set().union(*(v for p, v in prices.items() if p != owner))
                 if amount < 10 * MIN_MONEY or amount == price \
                         or _NOT_A_PRICE_BEFORE.search(before) \
+                        or _LIST_PRICE_BEFORE.search(before) \
                         or not _asserted(sentence, match.start(), match.end()):
                     continue
                 wrong = (current_price and _PRICE_CUE_BEFORE.search(local)) or (
@@ -908,7 +913,10 @@ def bind_earlier_quote(text: str, state: dict) -> tuple[str, list[tuple[int, int
     return (" ".join(out), fixes) if fixes else (text, [])
 
 
-_NOW = re.compile(r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới|đang là", re.IGNORECASE)
+_NOW = re.compile(
+    r"hôm nay|hiện tại|hiện giờ|bây giờ|lúc này|giá mới|đang là|"
+    r"\b(?:giờ|nay)\s+(?:chỉ\s+)?(?:còn|là)\b|giá sau (?:giảm|khuyến mãi|ưu đãi|km)",
+    re.IGNORECASE)
 
 
 _SHARED_HISTORY_ASK = re.compile(

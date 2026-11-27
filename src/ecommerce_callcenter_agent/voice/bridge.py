@@ -425,7 +425,24 @@ class HarnessBridge:
             if start_agent is not None and call.state in ("greeting", "thinking", "speaking", "listening"):
                 conversation = await self.chat.get_conversation(call.conversation_id)
                 if conversation["owner_type"] == "queue" and conversation["handoff_id"]:
-                    call.wait_for_staff(conversation["handoff_id"])
+                    handoff = None
+                    get_handoff = getattr(self.chat, "get_handoff", None)
+                    if callable(get_handoff):
+                        try:
+                            handoff = await get_handoff(conversation["handoff_id"])
+                        except Exception:  # noqa: BLE001
+                            handoff = None
+                    brief_snap = (handoff or {}).get("brief_snapshot") if isinstance(handoff, dict) else None
+                    reason = (brief_snap.get("escalation_reason") if isinstance(brief_snap, dict) else None) or None
+                    call.wait_for_staff(conversation["handoff_id"], reason=reason, handoff=handoff)
+                    get_context = getattr(self.chat, "get_staff_context", None)
+                    if callable(get_context):
+                        try:
+                            refreshed = await get_context(call.conversation_id)
+                        except Exception:  # noqa: BLE001
+                            refreshed = None
+                        if isinstance(refreshed, dict):
+                            call.bus.publish("brief.ready", latency_ms=0, brief=refreshed)
             if not turn.interrupted and start_agent is not None:
                 self._speak_unstreamed_rest(audio, turn, receipt)
             turn.queue.put_nowait(None)

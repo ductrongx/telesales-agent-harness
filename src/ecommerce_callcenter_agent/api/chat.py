@@ -105,6 +105,7 @@ class MessageInput(StrictModel):
 
 class StaffMessageInput(MessageInput):
     staff_id: StaffId
+    force: bool = False
 
 
 class StaffInput(StrictModel):
@@ -213,7 +214,7 @@ async def list_conversations(request: Request, owner_type: Literal["agent", "que
 @router.get("/staff/conversations/{conversation_id}/context")
 async def get_staff_context(conversation_id: OpaqueId, request: Request):
     service = _service(request)
-    return await _invoke(service.get_staff_context, conversation_id,
+    return await _invoke(service.get_staff_context, conversation_id, include_copilot=True,
                          scope=(service, conversation_id))
 
 
@@ -272,7 +273,7 @@ async def send_staff_message(conversation_id: OpaqueId, body: StaffMessageInput,
     service = _service(request)
     return await _invoke(service.send_staff_message, conversation_id, staff_id=body.staff_id,
                          client_message_id=body.client_message_id, content=body.content,
-                         scope=(service, conversation_id))
+                         force=body.force, scope=(service, conversation_id))
 
 
 @router.post("/conversations/{conversation_id}/close")

@@ -131,8 +131,11 @@ class StaffPipeline:
                 self._spawn(self._recognize(event))
 
     async def _recognize(self, commit: Commit) -> None:
+        from .phonetics import extract_call_stt_context
+
+        extra = {"context": extract_call_stt_context(self.call)} if getattr(self.engine.stt, "accepts_context", False) else {}
         result = await self.engine.stt.transcribe(commit.audio, call_id=f"{self.call.call_id}-staff",
-                                                  final=True)
+                                                  final=True, **extra)
         text = result.text.strip()
         if text and not result.is_garbage and self.call.active:
             await self._on_text(text)

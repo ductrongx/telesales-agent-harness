@@ -344,12 +344,16 @@ function makeServer(state = {}) {
     if (parts[0] === 'staff' && parts[1] === 'conversations' && parts[3] === 'context') {
       const c = db.conversations.find(x => x.id === parts[2]);
       if (!c) return err('conversation_not_found', 404);
-      return json(Object.assign({}, CONTEXT, { conversation: c, handoff: c.handoff_id ? db.handoff : null }));
+      const extra = db.copilotByConv && db.copilotByConv[c.id] ? { copilot: db.copilotByConv[c.id] } : {};
+      return json(Object.assign({}, CONTEXT, { conversation: c, handoff: c.handoff_id ? db.handoff : null }, extra));
     }
     if (parts[0] === 'staff' && parts[1] === 'conversations' && parts[3] === 'messages' && m === 'POST') {
       const c = db.conversations.find(x => x.id === parts[2]);
       if (!c) return err('conversation_not_found', 404);
       if (c.owner_type !== 'staff' || c.assigned_staff_id !== parsed.body.staff_id) return err('staff_not_assigned', 409);
+      if (db.copilotHoldWrongPrice && /2\.000\.000/.test(parsed.body.content) && !parsed.body.force) {
+        return json({ status: 'held', sent: false, alerts: [{ rule: 'Con số 2.000.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫', sku: 'SKU-AP-X', product_name: 'Máy lọc không khí AirPure X', said: 2000000 }] });
+      }
       const seq = db.messages.filter(x => x.conversation_id === c.id).length + 1;
       db.messages.push({ id: 's-' + seq, conversation_id: c.id, sequence: seq, sender_type: 'staff', content: parsed.body.content, client_message_id: parsed.body.client_message_id, created_at: NOW });
       return json({ status: 'completed' });
@@ -447,7 +451,7 @@ function makeServer(state = {}) {
       if (m === 'POST' && parts[3] === 'staff' && parts[4] === 'say') {
         const text = parsed.body.text, wrong = /3\.500\.000/.test(text) && !parsed.body.force;
         db.staffSays = (db.staffSays || []).concat([parsed.body]);
-        return json(wrong ? { sent: false, alerts: [{ rule: 'Con số 3.500.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫ (giá niêm yết 5.290.000 ₫)', sku: 'SKU-AP-X', said: 3500000 }] }
+        return json(wrong ? { sent: false, alerts: [{ rule: 'Con số 3.500.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫ (giá niêm yết 5.290.000 ₫)', sku: 'SKU-AP-X', product_name: 'Máy lọc không khí AirPure X', said: 3500000 }] }
           : { sent: true, alerts: [] });
       }
       if (m === 'POST' && parts[3] === 'staff' && parts[4] === 'offer') {

@@ -224,9 +224,50 @@ module.exports = async function run() {
   s.assert('gửi xong: hết khung cảnh báo', !desk.region('vc-staff').includes('Vẫn gửi'));
   desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s1', speaker: 'staff', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
   s.assert('lời gõ demo chỉ cảnh báo ở bộ nhập thử', !desk.region('vc-side').includes('4.890.000 ₫'));
-  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s2', speaker: 'staff', source: 'voice', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
-  s.assert('cảnh báo copilot nằm ở cột phải', desk.region('vc-side').includes('4.890.000 ₫'));
+  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s2', speaker: 'staff', source: 'voice', product_name: 'Máy lọc không khí AirPure X', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
+  s.assert('cảnh báo copilot nằm ở cột phải kèm rõ tên sản phẩm', desk.region('vc-side').includes('4.890.000 ₫')
+    && desk.region('vc-side').includes('Máy lọc không khí AirPure X')
+    && desk.region('vc-side').includes('Kiểm tra giá vừa nói'));
+  desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-c2', speaker: 'customer', source: 'voice', product_name: 'Giày chạy bộ RunLite 2 Pro', rule: 'Con số 2.000.000 ₫ không khớp dữ liệu của hệ thống', expected: '1.521.000 ₫' }));
+  s.assert('cảnh báo khách nêu giá lệch hiện rõ tên sản phẩm và giá hệ thống', desk.region('vc-side').includes('Khách nêu giá lệch hệ thống')
+    && desk.region('vc-side').includes('Giày chạy bộ RunLite 2 Pro')
+    && desk.region('vc-side').includes('Giá đúng trên hệ thống:')
+    && desk.region('vc-side').includes('1.521.000 ₫'));
+  desk.emitSse('brief.ready', ev('brief.ready', {
+    brief: {
+      identity: { status: 'resolved' },
+      memory: { status: 'available', data: { profile: { data: {
+        product_advised: { value: 'SKU-AP-AIRPURE-X', product_name: 'Máy lọc không khí AirPure X' },
+      } } } },
+    },
+  }));
+  s.assert('Call Brief hiển thị tên sản phẩm thay vì SKU ẩn', desk.region('vc-brief').includes('Máy lọc không khí AirPure X')
+    && !desk.region('vc-brief').includes('Sản phẩm chưa có tên hiển thị'));
+  desk.emitSse('copilot.suggestion', ev('copilot.suggestion', { turn_id: did + '-takeover', kind: 'opening', text: 'Dạ em chào chị Hoa, em xin phép tiếp nối tư vấn mẫu Máy lọc không khí AirPure X ạ.' }));
+  s.assert('copilot hiển thị gợi ý mở đầu tiếp nối', desk.region('vc-side').includes('Gợi ý mở đầu tiếp nối')
+    && desk.region('vc-side').includes('tiếp nối tư vấn mẫu Máy lọc không khí AirPure X'));
+  desk.emitSse('handoff', ev('handoff', {
+    handoff_id: 'h-1',
+    reason: 'khach_yeu_cau_gap_nguoi',
+    handoff: { id: 'h-1', status: 'queued', brief_snapshot: {
+      escalation_reason: 'khach_yeu_cau_gap_nguoi',
+      conversation_summary: 'Khách hỏi độ bền pin và xin gặp nhân viên.',
+      next_action: 'Nhân viên hỗ trợ tiếp cho khách.',
+      facts_confirmed: { product_advised: 'SKU-AP-AIRPURE-X', room_area_m2: 25 },
+    } }
+  }));
+  s.assert('hiện lý do bàn giao và Handoff Brief khi chuyển nhân viên',
+    desk.region('vc-side').includes('Khách yêu cầu gặp nhân viên') && !desk.region('vc-side').includes('Chưa xác định')
+    && desk.region('vc-brief').includes('HANDOFF BRIEF') && desk.region('vc-brief').includes('Khách hỏi độ bền pin')
+    && !desk.region('vc-brief').includes('Sản phẩm chưa có tên hiển thị'));
+  /* Mô phỏng trình duyệt thật không có #vc-latency trong DOM chi tiết cuộc gọi: mỗi lần nói không được render lại cả trang làm nhảy cuộn về đầu */
+  const origQuery = desk.globals.document.querySelector;
+  desk.globals.document.querySelector = (sel) => sel === '#vc-latency' ? null : origQuery(sel);
+  const beforeSpeakHtml = desk.cache['#app'].innerHTML;
+  desk.emitSse('transcript.partial', ev('transcript.partial', { turn_id: did + '-s3', speaker: 'staff', text: 'Dạ mẫu này' }));
   desk.emitSse('transcript.final', ev('transcript.final', { turn_id: did + '-s2', speaker: 'staff', text: 'Dạ em nghe ạ' }));
+  s.assert('nhân viên nói không dựng lại cả trang gây nhảy về đầu trang', desk.cache['#app'].innerHTML === beforeSpeakHtml);
+  desk.globals.document.querySelector = origQuery;
   s.assert('lời nhân viên hiện trong transcript', desk.region('vc-transcript').includes('Nhân viên') && desk.region('vc-transcript').includes('Dạ em nghe ạ'));
   desk.click({ appAction: 'vc-staff-mic' }); await sleep(200);
   s.assert('nói bằng micro: xin micro, gửi offer của nhân viên', desk.media.getUserMedia.length === 1
@@ -237,9 +278,12 @@ module.exports = async function run() {
   desk.click({ appAction: 'vc-staff-mic' }); await sleep(80);
   s.assert('bật lại micro trên cùng kết nối', desk.media.peers.length === 1
     && desk.media.peers[0].tracks[0].enabled && desk.region('vc-staff').includes('Tắt micro'));
+  desk.click({ appAction: 'vc-hangup' }); await sleep(120);
+  s.assert('cúp máy bên trang telesale giữ nguyên ở màn cuộc gọi, không nhảy sang /chat',
+    desk.path() === '/workspace/calls/' + did && desk.region('vc-status').includes('Đã kết thúc'));
   desk.click({ nav: '/workspace/calls' }); await sleep(120);
   const stop = desk.callsMatching('/voice/calls/' + did + '/staff/offer$').find(req => req.method === 'DELETE');
-  s.assert('rời cuộc gọi: giải phóng đúng kết nối hai phía', stop?.body.pc_id === 'staff-pc-1'
+  s.assert('rời/cúp cuộc gọi: giải phóng đúng kết nối hai phía', stop?.body.pc_id === 'staff-pc-1'
     && desk.media.peers[0].connectionState === 'closed' && desk.media.peers[0].tracks[0].stopped);
   s.collectErrors(desk);
   desk.restore();

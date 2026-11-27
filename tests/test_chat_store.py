@@ -234,8 +234,30 @@ class ChatStoreTests(unittest.TestCase):
         connection.commit()
         connection.close()
         self.store = ChatStore(self.path)
-        self.assertEqual(self.store.migrate(), 6)
+        self.assertEqual(self.store.migrate(), 7)
         migrated = self.store.get_conversation("kept")
         self.assertEqual(migrated["identity_status"], "unresolved")
         self.assertIsNone(migrated["customer_ref"])
+        self.assertIsNone(migrated["customer_name"])
         self.assertEqual(self.store.list_messages("kept")[0]["content"], "preserved history")
+
+    def test_hotline_service_projection_masks_phone_and_includes_resolved_name(self):
+        from types import SimpleNamespace
+        from ecommerce_callcenter_agent.chat.service import ChatService
+
+        service = ChatService(self.store, SimpleNamespace())
+        raw_conv = self.store.create_conversation(
+            channel="hotline", call_date="2026-11-28", identifiers={"phone": "0901234567"})
+        conv = service._public(raw_conv)
+        self.assertNotIn("identifiers", conv)
+        self.assertEqual(conv["phone"], "******4567")
+        self.assertIsNone(conv["customer_name"])
+
+        self.store.set_identity(
+            conv["id"], identity_status="resolved", customer_ref="KH-99", customer_name="Nguyễn An")
+        rows = self.store.list_conversations()
+        matched = next(row for row in rows if row["id"] == conv["id"])
+        shown = service._display_identity(matched)
+        self.assertEqual(shown["phone"], "******4567")
+        self.assertEqual(shown["customer_name"], "Nguyễn An")
+        self.assertNotIn("0901234567", str(shown))

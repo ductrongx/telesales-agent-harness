@@ -132,9 +132,16 @@ class VoiceCall:
             self.ended_at = time.time()
             self.bus.close()
 
-    def wait_for_staff(self, handoff_id: str) -> None:
+    def wait_for_staff(self, handoff_id: str, *, reason: str | None = None,
+                       handoff: dict[str, Any] | None = None) -> None:
         if "handoff_pending" in TRANSITIONS[self.state]:
-            self.bus.publish("handoff", handoff_id=handoff_id, reason="agent_transfer")
+            payload: dict[str, Any] = {
+                "handoff_id": handoff_id,
+                "reason": reason or "agent_transfer",
+            }
+            if handoff is not None:
+                payload["handoff"] = handoff
+            self.bus.publish("handoff", **payload)
             self.transition("handoff_pending")
 
     @property

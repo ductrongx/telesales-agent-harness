@@ -38,7 +38,7 @@ module.exports = async function run() {
   s.assert('không còn nhãn nháp cục bộ hay lời hứa chưa có endpoint',
     !html.includes('Nháp cục bộ') && !html.includes('chưa có endpoint tiếp nhận'));
   s.assert('nút gửi trỏ vào máy chủ, không phải tải tệp',
-    html.includes('Gửi lên máy chủ') && html.includes('POST /improvement/feedback'));
+    html.includes('Gửi lên máy chủ') && html.includes('data-app-action="c5-fb-send"'));
 
   /* Gửi một phản hồi thật */
   app.input({ __id: 'c5-fb-desc', appInput: 'c5-fb-desc', __value: 'Agent chưa trả lời được điều kiện bảo hành, số 0901234567.' });

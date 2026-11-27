@@ -15,8 +15,10 @@ also serves chat.
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import fractions
 import logging
+import sys
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -33,6 +35,7 @@ from .bridge import HarnessBridge
 from .call import VoiceCall
 from .config import VoiceConfig
 from .metrics import TurnClock
+from .phonetics import extract_call_stt_context
 from .stt import ZipformerSTT
 from .turn import Commit, Cue, Dropped, Partial, SmartTurnFn, SpeechStart, TurnManager, VoiceActivity
 from .tts import AudioChunk
@@ -42,6 +45,12 @@ LOGGER = logging.getLogger(__name__)
 OUT_RATE = 48000
 _OUT_FRAME = OUT_RATE // 50            # 20 ms: what Opus takes
 _SPEECH_CONFIRM_MS = 96                # TurnManager reports speech once 3 windows (~100 ms) are voiced
+
+if sys.platform == "win32":
+    try:
+        ctypes.windll.winmm.timeBeginPeriod(1)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # -- outgoing audio ---------------------------------------------------------------------------
@@ -248,13 +257,12 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     preload_sherpa_dlls()
     from .denoise import Denoiser
     from .itn import Itn, catalog_codes
+    from .phonetics import VoiceTranscriptResolver
     from .tts import CachedSpeech, ZeroTTSProvider
     from .turn import SileroActivity, SmartTurnV3
 
-    from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH, ProductNameCorrector
-
     # Load STT first so sherpa-onnx initializes CUDA cleanly before other ONNX sessions start.
-    stt = ZipformerSTT(config.stt, corrector=ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH),
+    stt = ZipformerSTT(config.stt, corrector=VoiceTranscriptResolver(),
                        normalizer=Itn(codes=catalog_codes()))
     await stt.load()
     tts = ZeroTTSProvider(config.tts)
@@ -525,8 +533,9 @@ class CallPipeline:
         self._spawn(self._finish_turn(commit, clock, over_bot))
 
     async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool) -> None:
+        extra = {"context": extract_call_stt_context(self.call)} if getattr(self.engine.stt, "accepts_context", False) else {}
         result = await self.engine.stt.transcribe(commit.audio, call_id=self.call.call_id,
-                                                  final=True)
+                                                  final=True, **extra)
         clock.mark("stt_final")
         text = result.text.strip()
         clock.extra["asr_raw"] = (result.raw or text).strip()

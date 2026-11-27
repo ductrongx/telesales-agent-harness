@@ -66,6 +66,21 @@ module.exports = async function run() {
   /* 18–20 · Cuộc gọi, kênh, liên hệ */
   app.nav('/workspace/calls'); await sleep(120);
   s.check('/workspace/calls', app, ['Cuộc gọi hotline', 'Đang diễn ra', 'Phiên hotline gần đây'], ['không có tổng đài']);
+  const baseRow = (over) => Object.assign({
+    channel: 'hotline', call_date: '2026-11-28', status: 'closed', owner_type: 'agent',
+    assigned_staff_id: null, version: 1, created_at: '2026-11-28T05:30:00Z', updated_at: '2026-11-28T05:37:00Z',
+    handoff_status: 'none', handoff_id: null, last_message: null,
+  }, over);
+  const hotlineApp = createApp({ fetchImpl: makeServer({ conversations: [
+    baseRow({ id: 'h-unv-phone', identity_status: 'unresolved', customer_ref: null, phone: '******4567', customer_name: null }),
+    baseRow({ id: 'h-res', identity_status: 'resolved', customer_ref: 'KH-2', phone: '******1122', customer_name: 'Minh Anh' }),
+    baseRow({ id: 'h-anon', identity_status: 'unresolved', customer_ref: null, phone: null, customer_name: null })
+  ] }) });
+  await sleep(120);
+  hotlineApp.nav('/workspace/calls'); await sleep(120);
+  s.check('Phiên hotline gần đây hiện đuôi SĐT và tên khi đã xác minh', hotlineApp,
+    ['******4567', 'Minh Anh · ******1122', 'Khách chưa xác định']);
+  hotlineApp.restore();
   app.nav('/workspace/channels'); await sleep(120);
   s.check('/workspace/channels', app, ['Kênh tương tác', 'Zalo OA']);
   app.nav('/workspace/contacts'); await sleep(120);
@@ -327,5 +342,34 @@ module.exports = async function run() {
   s.assert('fallback an toàn',safe.includes('Chưa xác định')&&safe.includes('[thông tin đã ẩn]')&&!safe.includes('new_unknown_code')&&!safe.includes('[[PHONE_1]]'));
   s.assert('giữ nội dung lịch hẹn',safe.includes('Liên hệ theo lịch hẹn.'));
   s.collectErrors(unknown); unknown.restore();
+
+  /* 36 · Handoff Chat Zalo/Facebook có Copilot mở đầu, cảnh báo 2 chiều & chặn gửi giá sai */
+  const cid = '8f3a91c4-0000-4000-8000-000000000001';
+  const chatCop = createApp({ fetchImpl: makeServer({
+    copilotHoldWrongPrice: true,
+    copilotByConv: {
+      [cid]: {
+        opening: 'Dạ em chào anh Nguyễn A, em tiếp nối tư vấn mẫu Máy lọc không khí AirPure X qua Zalo cho mình nhé ạ.',
+        alerts: [{ turn_id: 'm-1', speaker: 'customer', product_name: 'Máy lọc không khí AirPure X', rule: 'Con số 3.500.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫' }],
+        suggestions: [{ turn_id: 'm-1', text: 'Dạ mẫu Máy lọc không khí AirPure X hiện có giá 4.890.000 ₫ ạ.' }],
+      },
+    },
+  }) });
+  await sleep(150);
+  chatCop.click({ conversation: cid }); await sleep(150);
+  chatCop.click({ appAction: 'accept', handoff: 'h-1', cid }); await sleep(220);
+  s.check('chat handoff copilot: mở đầu + cảnh báo khách lệch giá + gợi ý trả lời', chatCop, [
+    'COPILOT HỘI THOẠI', 'Gợi ý mở đầu tiếp nối', 'tiếp nối tư vấn mẫu Máy lọc không khí AirPure X qua Zalo',
+    'Khách nêu giá lệch hệ thống', 'Giá đúng trên hệ thống:', '4.890.000 ₫', 'Gợi ý trả lời', 'Điền vào ô trả lời'
+  ]);
+  chatCop.setField('#staff-input', 'Dạ máy AirPure X giảm còn 2.000.000đ ạ');
+  chatCop.click({ appAction: 'staff-send' }); await sleep(180);
+  s.check('chat handoff copilot: chặn nhân viên gõ sai giá trước khi gửi', chatCop, [
+    'Chưa gửi — copilot thấy con số sai', 'Máy lọc không khí AirPure X', '4.890.000 ₫', 'Vẫn gửi', 'Sửa'
+  ]);
+  chatCop.click({ appAction: 'conv-staff-force' }); await sleep(200);
+  s.check('chat handoff copilot: bấm Vẫn gửi sẽ gửi tin nhắn đi', chatCop, ['Dạ máy AirPure X giảm còn 2.000.000đ ạ'], ['Chưa gửi — copilot thấy con số sai']);
+  s.collectErrors(chatCop); chatCop.restore();
+
   return s.report();
 };

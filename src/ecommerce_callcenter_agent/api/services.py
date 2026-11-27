@@ -17,7 +17,7 @@ from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 from ecommerce_callcenter_agent.voice.config import load_voice_config
 from ecommerce_callcenter_agent.voice.copilot import Copilot, mcp_quote_source
-from ecommerce_callcenter_agent.voice.service import VoiceService
+from ecommerce_callcenter_agent.voice.service import VoiceService, catalog_product_name
 
 
 @dataclass
@@ -88,21 +88,32 @@ async def open_services(settings: Settings):
         # so on shutdown (last in, first out) the last turns finish writing before it closes.
         resources.push_async_callback(runtime.flush_memory)
         chat = None
+        voice = None
         if settings.chat_db is not None:
             chat_store = resources.enter_context(ChatStore(settings.chat_db))
             chat_store.migrate()
             chat_store.recover_interrupted()
             from ecommerce_callcenter_agent.callback_rules import business_now
 
-            chat = ChatService(chat_store, runtime, memory=memory, callback_clock=business_now)
-        voice = None
-        if chat is not None:
             # Text calls work without any voice model; audio endpoints check audio_ready.
             # The copilot reads current prices through its own tool session, so the agent's is never contended.
             copilot_crm = CommerceMCPClient.from_config(settings.mcp_config_path)
             resources.push_async_callback(copilot_crm.aclose)
             await copilot_crm.__aenter__()
-            voice = VoiceService(chat, load_voice_config(), copilot=Copilot(mcp_quote_source(copilot_crm)))
+            copilot = Copilot(
+                mcp_quote_source(copilot_crm),
+                llm_client=client,
+                model=settings.model,
+                product_name_fn=catalog_product_name,
+            )
+            chat = ChatService(
+                chat_store,
+                runtime,
+                memory=memory,
+                callback_clock=business_now,
+                copilot=copilot,
+            )
+            voice = VoiceService(chat, load_voice_config(), copilot=copilot)
             resources.push_async_callback(voice.aclose)
             voice.warm_up()
         yield Services(runtime=runtime, chat=chat, audio=audio, voice=voice)

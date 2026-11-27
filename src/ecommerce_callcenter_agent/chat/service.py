@@ -8,7 +8,8 @@ from collections.abc import Callable
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, CallOpeningRequest
 from ecommerce_callcenter_agent.agent.memory import recall_patch
-from ecommerce_callcenter_agent.guardrails.output import render_chat_payload
+from ecommerce_callcenter_agent.guardrails.output import HIDDEN, display_text, render_chat_payload
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from .coordinator import ConversationCoordinator
 from .errors import ChatError
 from .store import ChatStore
@@ -44,9 +45,51 @@ def _callback_in_progress(state: dict | None) -> bool:
     return plan.get("status") not in (None, "stored", "declined")
 
 
+def _resolve_handoff_product_names(handoff: dict | None) -> dict | None:
+    """Resolve catalog SKUs inside a handoff brief projection without mutating stored rows."""
+    if not isinstance(handoff, dict):
+        return handoff
+    brief = handoff.get("brief_snapshot")
+    if not isinstance(brief, dict):
+        return handoff
+    try:
+        from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+        resolver = default_resolver()
+    except (OSError, ValueError, TypeError, KeyError):
+        return handoff
+
+    changed = False
+    new_brief = dict(brief)
+    advised = new_brief.get("product_advised")
+    if isinstance(advised, str) and advised.strip():
+        resolved = _product_name(advised, resolver)
+        if resolved and resolved != advised:
+            new_brief["product_advised"] = resolved
+            changed = True
+    facts = new_brief.get("facts_confirmed")
+    if isinstance(facts, dict):
+        new_facts = dict(facts)
+        facts_changed = False
+        for key in ("product_advised", "product_interest", "variant_sku"):
+            val = new_facts.get(key)
+            if isinstance(val, str) and val.strip():
+                resolved = _variant_or_product_name(val, resolver) if key == "variant_sku" else _product_name(val, resolver)
+                if resolved and resolved != val:
+                    new_facts[key] = resolved
+                    facts_changed = True
+        if facts_changed:
+            new_brief["facts_confirmed"] = new_facts
+            changed = True
+    return {**handoff, "brief_snapshot": new_brief} if changed else handoff
+
+
 def _public_handoff(handoff: dict | None) -> dict | None:
     """Expose local handoff state, not the separate provider submission outcome."""
-    return {key: value for key, value in handoff.items() if key != "provider_status"} if handoff else None
+    if not handoff:
+        return None
+    public = {key: value for key, value in handoff.items() if key != "provider_status"}
+    return _resolve_handoff_product_names(public)
 
 
 _PRODUCT_CODE = re.compile(r"^(?:SKU[-_])?[A-Z0-9]+(?:[-_][A-Z0-9]+)*$", re.IGNORECASE)
@@ -67,6 +110,21 @@ def _product_name(reference: object, resolver, *, has_provenance: bool = False) 
     return None
 
 
+def _variant_or_product_name(reference: object, resolver, *, has_provenance: bool = False) -> str | None:
+    base = _product_name(reference, resolver, has_provenance=has_provenance)
+    if not base or resolver is None or not isinstance(reference, str):
+        return base
+    variant = resolver.variant(reference.strip())
+    if not isinstance(variant, dict):
+        return base
+    parts: list[str] = []
+    if variant.get("size"):
+        parts.append(f"Size {variant['size']}")
+    if variant.get("color"):
+        parts.append(str(variant["color"]))
+    return f"{base} ({' · '.join(parts)})" if parts else base
+
+
 def _resolve_context_product_names(memory_data: dict) -> dict:
     """Add catalog names to the staff projection without changing stored memory values."""
     if not isinstance(memory_data, dict):
@@ -81,12 +139,12 @@ def _resolve_context_product_names(memory_data: dict) -> dict:
     profile = memory_data.get("profile")
     facts = profile.get("data") if isinstance(profile, dict) else None
     if isinstance(facts, dict):
-        for key in ("product_advised", "product_interest"):
+        for key in ("product_advised", "product_interest", "variant_sku"):
             fact = facts.get(key)
             if not isinstance(fact, dict):
                 continue
-            name = _product_name(fact.get("value"), resolver,
-                                 has_provenance=bool(fact.get("source")))
+            fn = _variant_or_product_name if key == "variant_sku" else _product_name
+            name = fn(fact.get("value"), resolver, has_provenance=bool(fact.get("source")))
             if name:
                 fact["product_name"] = name
 
@@ -106,14 +164,17 @@ def _resolve_context_product_names(memory_data: dict) -> dict:
 class ChatService:
     """Persist chat around the runtime; coordinate from explicit handoff state only."""
 
-    def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None):
+    def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None, copilot=None):
         self.store = store
         self.callback_clock = callback_clock
         self.runtime = runtime
         self.memory = memory
+        self.copilot = copilot
         self.coordinator = ConversationCoordinator(store, runtime)
         self._locks: dict[str, asyncio.Lock] = {}
         self._started: set[str] = set()
+        self._copilot_openings: dict[tuple[str, str], str] = {}
+        self._copilot_replies: dict[tuple[str, str], list[str]] = {}
 
     def display_vault(self, conversation_id: str):
         """The vault a display projection of this conversation may resolve tokens with.
@@ -195,11 +256,29 @@ class ChatService:
             raise
         return True
 
+    def _display_identity(self, conversation: dict) -> dict:
+        vault = self.display_vault(conversation["id"]) or PIIVault()
+        raw_phone = (conversation.get("identifiers") or {}).get("phone")
+        phone = display_text(raw_phone, vault) if raw_phone else None
+        if phone == HIDDEN or not phone:
+            phone = None
+        name = None
+        if conversation.get("identity_status") == "resolved":
+            raw_name = conversation.get("customer_name") or conversation.get("latest_handoff_customer_name")
+            if isinstance(raw_name, str) and raw_name.strip():
+                shown = display_text(raw_name.strip(), vault)
+                if shown and shown != HIDDEN:
+                    name = shown
+        return {"phone": phone, "customer_name": name}
+
     def _public(self, conversation: dict) -> dict:
         result = {key: conversation[key] for key in _PUBLIC_CONVERSATION}
         handoff = self.store.latest_handoff(conversation["id"])
         result["handoff_status"] = handoff["status"] if handoff else "none"
         result["handoff_id"] = handoff["id"] if handoff else None
+        if handoff and not conversation.get("customer_name") and isinstance(handoff.get("brief_snapshot"), dict):
+            conversation = {**conversation, "latest_handoff_customer_name": handoff["brief_snapshot"].get("customer_name")}
+        result.update(self._display_identity(conversation))
         return result
 
     async def create_conversation(self, *, channel, call_date, identifiers) -> dict:
@@ -233,9 +312,9 @@ class ChatService:
             before_id=before_id, limit=limit)
         return [{**{key: row[key] for key in _PUBLIC_CONVERSATION},
                  "handoff_status": row["handoff_status"], "handoff_id": row["handoff_id"],
-                 "last_message": row["last_message"]} for row in rows]
+                 "last_message": row["last_message"], **self._display_identity(row)} for row in rows]
 
-    async def get_staff_context(self, conversation_id: str) -> dict:
+    async def get_staff_context(self, conversation_id: str, *, include_copilot: bool = False) -> dict:
         conversation = await self.coordinator.refresh(conversation_id)
         identity = {"status": conversation["identity_status"],
                     "customer_ref": conversation["customer_ref"]}
@@ -253,9 +332,16 @@ class ChatService:
                     memory = {"status": "available", "data": data}
                 except Exception:
                     memory = {"status": "error", "data": None}
-        return {"conversation": self._public(conversation),
-                "handoff": _public_handoff(self.store.latest_handoff(conversation_id)),
-                "identity": identity, "memory": memory}
+        raw_handoff = self.store.latest_handoff(conversation_id)
+        public_handoff = _public_handoff(raw_handoff)
+        result = {"conversation": self._public(conversation),
+                  "handoff": public_handoff,
+                  "identity": identity, "memory": memory}
+        if include_copilot and self.copilot is not None and conversation["owner_type"] in ("queue", "staff"):
+            result["copilot"] = await self._build_chat_copilot(
+                conversation, identity=identity, memory=memory, raw_handoff=raw_handoff
+            )
+        return result
 
     async def send_message(self, conversation_id: str, *,
                            client_message_id: str, content: str) -> dict:
@@ -478,8 +564,204 @@ class ChatService:
         except Exception:
             return self.store.finish_message(conversation_id, message["id"], error_code="backend_error")
 
+    def _copilot_product_name(self, sku: str | None) -> str | None:
+        if not sku:
+            return None
+        try:
+            from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+            return _product_name(sku, default_resolver())
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+
+    def _copilot_alert_fields(self, alert) -> dict:
+        fields = alert.as_fields()
+        name = self._copilot_product_name(alert.sku)
+        if name:
+            fields["product_name"] = name
+        return fields
+
+    async def _chat_context_sku(self, conversation_id: str, messages: list[dict] | None = None,
+                                handoff_brief: dict | None = None) -> str | None:
+        if self.copilot is None:
+            return None
+        rows = messages if messages is not None else await self.list_messages(conversation_id, limit=30)
+        for m in reversed(rows):
+            text = m.get("content") or ""
+            skus = self.copilot.products(text)
+            if skus:
+                return skus[0]
+        if isinstance(handoff_brief, dict):
+            for key in ("product_advised",):
+                val = handoff_brief.get(key)
+                if isinstance(val, str) and val.strip():
+                    skus = self.copilot.products(val)
+                    return skus[0] if skus else val.strip()
+            facts = handoff_brief.get("facts_confirmed")
+            if isinstance(facts, dict):
+                for key in ("product_advised", "product_interest"):
+                    val = facts.get(key)
+                    if isinstance(val, str) and val.strip():
+                        skus = self.copilot.products(val)
+                        return skus[0] if skus else val.strip()
+        return None
+
+    async def _build_chat_copilot(self, conversation: dict, *, identity: dict, memory: dict,
+                                  raw_handoff: dict | None) -> dict:
+        cid = conversation["id"]
+        call_date = conversation["call_date"]
+        messages = await self.list_messages(cid, limit=30)
+        vault = self.display_vault(cid)
+        rendered_ho = render_chat_payload(raw_handoff, vault) if raw_handoff else None
+        hb = (rendered_ho.get("brief_snapshot") if isinstance(rendered_ho, dict) else None) or {}
+        staff_ctx = {"identity": identity, "memory": memory, "handoff": rendered_ho}
+        turns = [
+            {
+                "speaker": "customer" if m["sender_type"] == "customer"
+                else "staff" if m["sender_type"] == "staff" else "bot",
+                "text": m.get("content") or "",
+            }
+            for m in messages
+            if m.get("sender_type") in ("customer", "agent", "staff") and (m.get("content") or "").strip()
+        ]
+        who = "anh/chị"
+        cname = hb.get("customer_name") or self._public(conversation).get("customer_name")
+        if isinstance(cname, str) and cname.strip() and cname.strip() != HIDDEN and not cname.startswith("["):
+            who = cname.strip()
+
+        ho_key = (cid, str((raw_handoff or {}).get("id") or "none"))
+        opening = self._copilot_openings.get(ho_key)
+        if opening is None:
+            try:
+                opening = await asyncio.wait_for(
+                    self.copilot.suggest_opening(
+                        who=who,
+                        call_date=call_date,
+                        handoff_brief=hb,
+                        staff_context=staff_ctx,
+                        transcript_turns=turns,
+                        product_name_fn=self._copilot_product_name,
+                    ),
+                    timeout=5.5,
+                )
+            except Exception:
+                from ecommerce_callcenter_agent.voice.copilot import compose_opening_suggestion
+
+                opening = compose_opening_suggestion(
+                    who=who,
+                    handoff_brief=hb,
+                    staff_context=staff_ctx,
+                    transcript_turns=turns,
+                    product_name_fn=self._copilot_product_name,
+                )
+            if opening:
+                self._copilot_openings[ho_key] = opening
+
+        context_sku = await self._chat_context_sku(cid, messages=messages, handoff_brief=hb)
+        alerts_out: list[dict] = []
+        seen_alerts: set[tuple[str | None, int]] = set()
+        customer_msgs = [m for m in messages if m.get("sender_type") == "customer"]
+        for m in customer_msgs[-3:]:
+            try:
+                found = await asyncio.wait_for(
+                    self.copilot.check(
+                        m.get("content") or "",
+                        call_date=call_date,
+                        context_sku=context_sku,
+                        report_unverified=False,
+                        allow_questions=True,
+                    ),
+                    timeout=3.0,
+                )
+            except Exception:
+                found = []
+            for alert in found:
+                sig = (alert.sku, alert.said)
+                if sig in seen_alerts:
+                    continue
+                seen_alerts.add(sig)
+                alerts_out.append({
+                    "turn_id": m["id"],
+                    "speaker": "customer",
+                    **self._copilot_alert_fields(alert),
+                })
+
+        suggestions_out: list[dict] = []
+        non_sys = [m for m in messages if m.get("sender_type") in ("customer", "agent", "staff")]
+        last_customer = customer_msgs[-1] if customer_msgs else None
+        # Suggest reply whenever customer spoke last (or is waiting right after bot handoff message)
+        should_suggest = bool(
+            last_customer and (
+                non_sys[-1]["sender_type"] == "customer"
+                or (non_sys[-1]["sender_type"] == "agent" and conversation["owner_type"] in ("queue", "staff"))
+            )
+        )
+        if should_suggest and last_customer is not None:
+            rep_key = (cid, str(last_customer["id"]))
+            cached = self._copilot_replies.get(rep_key)
+            if cached is None:
+                try:
+                    quotes = await asyncio.wait_for(
+                        self.copilot.suggest_reply(
+                            last_customer.get("content") or "",
+                            call_date=call_date,
+                            context_sku=context_sku,
+                            handoff_brief=hb,
+                            staff_context=staff_ctx,
+                            transcript_turns=turns,
+                        ),
+                        timeout=5.5,
+                    )
+                except Exception:
+                    quotes = []
+                cached = []
+                for sku, price in quotes:
+                    name = (self._copilot_product_name(sku) or sku) if sku else None
+                    txt = f"Giá hiện hành của {name} là {price}." if name else price
+                    if txt and txt not in cached:
+                        cached.append(txt)
+                self._copilot_replies[rep_key] = cached
+            suggestions_out = [{"turn_id": last_customer["id"], "text": t} for t in cached]
+
+        return {
+            "opening": opening or "",
+            "alerts": alerts_out[-3:],
+            "suggestions": suggestions_out[:3],
+        }
+
     async def send_staff_message(self, conversation_id: str, *, staff_id: str,
-                                 client_message_id: str, content: str) -> dict:
+                                 client_message_id: str, content: str,
+                                 force: bool = False) -> dict:
+        if self.copilot is not None and not force:
+            conversation = self.store.get_conversation(conversation_id)
+            if (
+                conversation["status"] == "active"
+                and conversation["owner_type"] == "staff"
+                and conversation["assigned_staff_id"] == staff_id
+            ):
+                existing = self.store.list_messages(conversation_id, limit=100)
+                if not any(m.get("client_message_id") == client_message_id for m in existing):
+                    raw_ho = self.store.latest_handoff(conversation_id)
+                    hb = raw_ho.get("brief_snapshot") if isinstance(raw_ho, dict) else None
+                    context_sku = await self._chat_context_sku(conversation_id, handoff_brief=hb)
+                    try:
+                        alerts = await asyncio.wait_for(
+                            self.copilot.check(
+                                content,
+                                call_date=conversation["call_date"],
+                                context_sku=context_sku,
+                                report_unverified=False,
+                            ),
+                            timeout=3.0,
+                        )
+                    except Exception:
+                        alerts = []
+                    if alerts:
+                        return {
+                            "status": "held",
+                            "sent": False,
+                            "alerts": [self._copilot_alert_fields(a) for a in alerts],
+                        }
         with self.store.transaction():
             return self.store.begin_message(
                 conversation_id, client_message_id=client_message_id,
