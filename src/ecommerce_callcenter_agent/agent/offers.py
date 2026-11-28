@@ -104,9 +104,9 @@ def offer_block_reason(sentence: str, state: dict) -> str | None:
     purchase_offer = is_offer(sentence)
     if purchase_offer or ("?" in sentence and re.match(
             r"^(?:da )?(?:anh|chi|minh) chot (?:luon|mau|don)\b", words)):
-        from ecommerce_callcenter_agent.agent.basket import pending_counted_quote
+        from ecommerce_callcenter_agent.agent.basket import historical_basket_unverified, pending_counted_quote
 
-        if pending_counted_quote(state):
+        if pending_counted_quote(state) or historical_basket_unverified(state):
             return "unquoted_basket_offer"
     after_sale_offer = "?" in sentence and _AFTER_SALE_INVITATION.search(words)
     if not (purchase_offer or after_sale_offer):

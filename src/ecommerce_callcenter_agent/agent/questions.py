@@ -92,9 +92,14 @@ def unanswered(parts: list[dict], reply: str) -> list[dict]:
         if "lich_giao" in subjects and "lich_giao" not in covered:
             missing.append({**part, "pending_topics": ["khả năng phối hợp thời điểm giao các đơn"]})
             continue
-        if "co_giay" in subjects and "co_giay" not in covered:
-            missing.append({**part, "pending_topics": ["size phù hợp và căn cứ trong bảng cỡ"]})
-            continue
+        if "co_giay" in subjects:
+            from ecommerce_callcenter_agent.evaluation.speech_rules import canonical
+
+            part_digits = re.findall(r"\b(?:size|co)\s*(\d{2})\b", fold(canonical(part["text"])))
+            reply_sizes = re.findall(r"\b(?:size|co)\s*(\d{2})\b", folded)
+            if "co_giay" not in covered or (part_digits and not any(sz in reply_sizes for sz in part_digits)):
+                missing.append({**part, "pending_topics": ["size phù hợp và căn cứ trong bảng cỡ (viết rõ 'size <số>')"]})
+                continue
         if subjects & covered:
             continue
         if says_unknown and len(parts) == 1:

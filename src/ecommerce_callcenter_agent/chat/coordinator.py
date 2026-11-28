@@ -46,6 +46,7 @@ class _CallbackNotice(BaseModel):
     target_id: str | None = None
     expected_at: str | None = None
     customer_ref: str | None = None
+    phone_token: str | None = None
 
     @model_validator(mode="after")
     def bookable(self):
@@ -140,7 +141,8 @@ class ConversationCoordinator:
                     note=notice.note, external_callback_id=notice.external_callback_id,
                     source="agent", replaces_external_id=notice.replaces_external_id,
                     additional=notice.additional, target_id=notice.target_id,
-                    expected_at=notice.expected_at, customer_ref=notice.customer_ref)
+                    expected_at=notice.expected_at, customer_ref=notice.customer_ref,
+                    phone_token=notice.phone_token)
                 committed.append(raw)
         return committed
 
@@ -173,11 +175,22 @@ class ConversationCoordinator:
         async with self._lock(conversation_id):
             conversation = self.store.get_conversation(conversation_id)
             state = await self.runtime.session_state(conversation_id)
-            if state:
+            settled = bool(
+                state and (
+                    state.get("final_response") is not None
+                    or (state.get("orchestration") or {}).get("stop_reason") in ("error", "staff_owned")
+                )
+            )
+            if settled:
                 identity = state.get("identity") or {}
+                customer_name = None
+                if identity.get("status") == "resolved":
+                    matches = identity.get("matches") or []
+                    match = next((m for m in matches if m.get("customer_ref") == identity.get("customer_ref")), None)
+                    customer_name = ((match or {}).get("customer_data") or {}).get("name")
                 conversation = self.store.set_identity(
                     conversation_id, identity_status=identity.get("status", "unresolved"),
-                    customer_ref=identity.get("customer_ref"))
+                    customer_ref=identity.get("customer_ref"), customer_name=customer_name)
                 self._consume_notice(conversation_id, state)
                 pending = state.get("callback_notices") or []
                 committed = (self._consume_callbacks(conversation_id, state)

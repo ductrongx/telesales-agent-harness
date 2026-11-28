@@ -460,4 +460,120 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(row["conversation_id"] == conversation_id
                              for row in cases.json()["handoffs"]))
 
+    async def test_hotline_conversation_exposes_masked_phone_and_resolved_name(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "hotline", "call_date": "2026-10-20", "identifiers": {"phone": "0901234567"}})
+        self.assertEqual(created.status_code, 201)
+        conv = created.json()["conversation"]
+        self.assertNotIn("identifiers", conv)
+        self.assertEqual(conv["phone"], "******4567")
+        self.assertIsNone(conv["customer_name"])
+
+        self.chat.store.set_identity(
+            conv["id"], identity_status="resolved", customer_ref="KH-99", customer_name="Nguyễn An")
+        rows = (await self.http.get("/conversations")).json()["conversations"]
+        matched = next(row for row in rows if row["id"] == conv["id"])
+        self.assertEqual(matched["phone"], "******4567")
+        self.assertEqual(matched["customer_name"], "Nguyễn An")
+        self.assertNotIn("0901234567", json.dumps(rows, ensure_ascii=False))
+
+    async def test_zalo_and_facebook_chat_handoff_copilot_opening_alerts_and_hold(self):
+        from ecommerce_callcenter_agent.voice.copilot import Copilot
+
+        async def quote(sku, _date):
+            if sku == "SKU-AP-X":
+                return {"sku": "SKU-AP-X", "final_price_vnd": 4_890_000, "list_price_vnd": 5_290_000}
+            return None
+
+        self.chat.copilot = Copilot(quote)
+        created = await self.http.post("/conversations", json={
+            "channel": "zalo_oa",
+            "call_date": "2026-10-20",
+            "identifiers": {"phone": "0901234567"},
+        })
+        self.assertEqual(created.status_code, 201)
+        cid = created.json()["conversation"]["id"]
+        incoming = self.chat.store.begin_message(
+            cid,
+            client_message_id="zalo-c1",
+            content="Ủa bên Facebook báo anh máy AirPure X giá 3.500.000đ đúng không?",
+            sender_type="customer",
+            sender_id=cid,
+        )
+        self.chat.store.finish_message(cid, incoming["message"]["id"], agent_text="Dạ em xin chuyển nhân viên hỗ trợ anh ạ.")
+        handoff = self.chat.store.start_handoff(
+            cid,
+            turn_id="zalo-h1",
+            call_id="call-z1",
+            brief={
+                "escalation_reason": "khach_yeu_cau_gap_nguoi",
+                "product_advised": "SKU-AP-X",
+                "price_quoted_vnd": 4_890_000,
+                "open_questions": ["Khách đối chiếu giá AirPure X giữa Facebook và Zalo"],
+            },
+            provider="test",
+        )
+        self.chat.store.settle_handoff(handoff["id"], status="queued", external_ticket_id="T-Z1")
+        accepted = await self.http.post(f"/staff/handoffs/{handoff['id']}/accept", json={"staff_id": "staff-1"})
+        self.assertEqual(accepted.status_code, 200)
+
+        ctx = (await self.http.get(f"/staff/conversations/{cid}/context")).json()
+        self.assertIn("copilot", ctx)
+        self.assertIn("Máy lọc không khí AirPure X", ctx["copilot"]["opening"])
+        self.assertEqual(len(ctx["copilot"]["alerts"]), 1)
+        self.assertEqual(ctx["copilot"]["alerts"][0]["speaker"], "customer")
+        self.assertEqual(ctx["copilot"]["alerts"][0]["product_name"], "Máy lọc không khí AirPure X")
+        self.assertIn("4.890.000", ctx["copilot"]["alerts"][0]["expected"])
+        self.assertTrue(any("4.890.000" in s["text"] for s in ctx["copilot"]["suggestions"]))
+
+        # Staff types wrong price on Zalo -> held before saving
+        wrong_body = {
+            "staff_id": "staff-1",
+            "client_message_id": "zalo-s1",
+            "content": "Dạ máy AirPure X bên em giảm còn 2.000.000đ anh nhé.",
+        }
+        held = (await self.http.post(f"/staff/conversations/{cid}/messages", json=wrong_body)).json()
+        self.assertEqual((held["status"], held["sent"]), ("held", False))
+        self.assertEqual(held["alerts"][0]["product_name"], "Máy lọc không khí AirPure X")
+        self.assertIn("4.890.000", held["alerts"][0]["expected"])
+        msgs_before = (await self.http.get(f"/conversations/{cid}/messages")).json()["messages"]
+        self.assertFalse(any(m["sender_type"] == "staff" for m in msgs_before))
+
+        # Force send or send corrected price
+        right_body = {
+            "staff_id": "staff-1",
+            "client_message_id": "zalo-s2",
+            "content": "Dạ mẫu Máy lọc không khí AirPure X hiện có giá 4.890.000đ ạ.",
+        }
+        ok = (await self.http.post(f"/staff/conversations/{cid}/messages", json=right_body)).json()
+        self.assertEqual(ok["status"], "completed")
+        msgs_after = (await self.http.get(f"/conversations/{cid}/messages")).json()["messages"]
+        self.assertTrue(any(m["sender_type"] == "staff" for m in msgs_after))
+
+    async def test_mid_turn_refresh_does_not_steal_inflight_handoff_before_final_response(self):
+        cid = self.conversation["id"]
+        path = f"/conversations/{cid}/messages"
+        await self.http.post(path, json={"client_message_id": "t0", "content": "Please connect me to staff"})
+        config = {"configurable": {"thread_id": cid}}
+        state = (await self.runtime.graph.aget_state(config)).values
+        # Simulate mid-turn checkpoint where tool_node wrote handoff_status='queued' while final_response is still None
+        await self.runtime.graph.aupdate_state(config, {
+            "final_response": None,
+            "handoff_brief": {"conversation_summary": "In-flight handoff"},
+            "handoff_status": "queued",
+            "handoff_ticket_id": "HT-inflight",
+            "handoff_turn_id": state["turn_id"],
+        }, as_node="orchestrator")
+        mid = await self.http.get(f"/conversations/{cid}")
+        self.assertEqual(mid.status_code, 200)
+        self.assertEqual(mid.json()["owner_type"], "agent")
+        self.assertEqual(mid.json()["handoff_status"], "none")
+        # Once respond_node finishes and sets final_response, refresh consumes the handoff cleanly
+        await self.runtime.graph.aupdate_state(config, {
+            "final_response": "Dạ em chuyển nhân viên hỗ trợ mình ngay ạ.",
+        }, as_node="orchestrator")
+        done = await self.http.get(f"/conversations/{cid}")
+        self.assertEqual(done.json()["owner_type"], "queue")
+        self.assertEqual(done.json()["handoff_status"], "queued")
+
  

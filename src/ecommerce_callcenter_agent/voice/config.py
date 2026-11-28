@@ -15,12 +15,19 @@ DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "voice.yaml"
 class SttConfig:
     source_repo: str
     model_dir: Path
-    #: Execution provider: "auto" (CUDA if sherpa-onnx CUDA wheel + GPU are available, else CPU), "cpu", or "cuda".
+    #: Recognizer backend: "zipformer" (sherpa-onnx) or "whisper" (faster-whisper CTranslate2, e.g. large-v3-turbo).
+    backend: str = "zipformer"
+    #: Execution provider: "auto" (CUDA when available, else CPU), "cpu", or "cuda".
     provider: str = "auto"
     #: CPU threads of the recognizer when running on CPU.
     num_threads: int = 2
     partial_interval_ms: int = 800
     max_utterance_s: float = 10.0
+    #: Whisper model id or local CTranslate2 path when ``backend == "whisper"`` (e.g. "turbo").
+    whisper_model: str = "turbo"
+    compute_type: str = "float16"
+    beam_size: int = 2
+    min_logprob: float = -1.0
 
 
 @dataclass(frozen=True)

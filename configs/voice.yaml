@@ -2,14 +2,18 @@
 # Models are installed explicitly by scripts/voice/setup_models.py; the server never downloads them.
 
 stt:
-  # Zipformer-30M RNN-T (6000 h Vietnamese) through sherpa-onnx.
-  # provider: auto uses CUDA when the sherpa-onnx CUDA wheel + NVIDIA GPU are present, otherwise falls back to CPU.
-  # License CC-BY-NC-ND 4.0 (evaluation / non-commercial use).
+  # Pure Whisper Large-v3-Turbo (CTranslate2 float16 on CUDA) for accurate Vietnamese + English brands/SKUs.
+  # Zipformer paths remain for offline audio M2 / setup checks; switch backend: zipformer to revert.
+  backend: whisper
+  whisper_model: turbo
+  compute_type: float16
+  beam_size: 2
+  min_logprob: -1.15
   source_repo: hynt/Zipformer-30M-RNNT-6000h
   model_dir: models/asr/zipformer-30m-rnnt-6000h
   provider: auto
   num_threads: 2
-  partial_interval_ms: 800  # re-decode interval for partial transcripts (800 ms cuts CPU load in half vs 450 ms)
+  partial_interval_ms: 800
   max_utterance_s: 10
 
 tts:

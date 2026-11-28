@@ -172,6 +172,42 @@ class DecodeTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(stt.close)
         self.assertEqual(stt.active_provider, "cuda")
 
+    async def test_whisper_backend_decodes_and_drops_hallucinations(self):
+        class FakeWhisper:
+            def __init__(self, reply_text, avg_logprob=-0.3, no_speech_prob=0.05):
+                self.reply_text = reply_text
+                self.avg_logprob = avg_logprob
+                self.no_speech_prob = no_speech_prob
+                self.last_kwargs = {}
+
+            def transcribe(self, _audio, **kwargs):
+                self.last_kwargs = kwargs
+                seg = SimpleNamespace(
+                    text=self.reply_text,
+                    avg_logprob=self.avg_logprob,
+                    no_speech_prob=self.no_speech_prob,
+                )
+                return [seg], SimpleNamespace(language="vi")
+
+        cfg = SttConfig(source_repo="x", model_dir=Path("m"), backend="whisper", beam_size=2)
+        whisper_ok = FakeWhisper("Anh cần tìm mẫu AirPure X.", avg_logprob=-0.35)
+        stt = ZipformerSTT(cfg, model_factory=lambda _c: (whisper_ok, "cuda:float16"))
+        await stt.load()
+        self.addCleanup(stt.close)
+        partial = await stt.transcribe(AUDIO, call_id="c1", final=False, generation=1)
+        self.assertEqual(partial.text, "Anh cần tìm mẫu AirPure X")
+        self.assertEqual(whisper_ok.last_kwargs["beam_size"], 1)
+        final = await stt.transcribe(AUDIO, call_id="c1", final=True)
+        self.assertEqual(final.text, "Anh cần tìm mẫu AirPure X")
+        self.assertEqual(whisper_ok.last_kwargs["beam_size"], 2)
+
+        whisper_bad = FakeWhisper("Hãy subscribe cho kênh Ghiền Mì Gõ", avg_logprob=-0.4)
+        stt_bad = ZipformerSTT(cfg, model_factory=lambda _c: whisper_bad)
+        await stt_bad.load()
+        self.addCleanup(stt_bad.close)
+        dropped = await stt_bad.transcribe(AUDIO, call_id="c2", final=True)
+        self.assertTrue(dropped.is_garbage)
+
 
 if __name__ == "__main__":
     unittest.main()

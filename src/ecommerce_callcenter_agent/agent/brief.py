@@ -40,7 +40,7 @@ from ecommerce_callcenter_agent.agent.state import AgentState
 #: against, not a tuned value.
 BRIEF_BUDGET_TOKENS = 800
 
-MAX_PROFILE_FACTS = 8
+MAX_PROFILE_FACTS = 12
 MAX_QUOTES = 4
 MAX_ORDERS = 3
 MAX_BLOCKERS = 3
@@ -157,7 +157,8 @@ def _turn_subjects(state: Mapping) -> frozenset[str]:
 #: secondary metadata (e.g. promo_code, objection) when a customer provides address/payment.
 _PRIORITY_FACT_KEYS = frozenset({
     "product_advised", "product_interest", "variant_sku", "size", "color",
-    "delivery_area", "address", "payment_preference",
+    "delivery_area", "address", "payment_preference", "promo_code",
+    "price_quoted_vnd", "objection", "blocker",
 })
 
 

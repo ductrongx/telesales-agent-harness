@@ -402,7 +402,7 @@ class TraceContractTests(unittest.TestCase):
 class ManifestTests(unittest.TestCase):
     def test_fingerprint_names_version_and_content_hash(self):
         fp = extractor_fingerprint()
-        self.assertEqual(fp["version"], "2.4.2")
+        self.assertEqual(fp["version"], "2.4.3")
         self.assertEqual(len(fp["sha256"]), 64)
 
 

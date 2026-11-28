@@ -37,6 +37,7 @@ _MESSAGES = {
     "voice_busy": "Đang có quá nhiều cuộc gọi cùng lúc.",
     "call_not_found": "Không tìm thấy cuộc gọi.",
     "call_ended": "Cuộc gọi đã kết thúc.",
+    "conversation_closed": "Cuộc gọi đã kết thúc.",
     "audio_connected": "Cuộc gọi này đã có kết nối âm thanh.",
     "already_assigned": "Cuộc gọi này đã có nhân viên khác nhận.",
     "not_waiting": "Cuộc gọi chưa ở trạng thái chờ nhân viên.",
@@ -78,6 +79,11 @@ class StaffOfferInput(StrictModel):
     staff_id: StaffId
     sdp: Annotated[str, Field(min_length=1, max_length=100_000)]
     type: Literal["offer"]
+
+
+class StaffAudioStopInput(StrictModel):
+    staff_id: StaffId
+    pc_id: Annotated[str, Field(min_length=1, max_length=256)]
 
 
 class OfferInput(StrictModel):
@@ -152,7 +158,8 @@ async def get_call(call_id: CallId, request: Request):
 @router.get("/calls/{call_id}/events", responses=_ERRORS, summary="Server-sent events of a call")
 async def call_events(call_id: CallId, request: Request,
                       last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
-                      after_id: int | None = Query(default=None, ge=0)):
+                      after_id: int | None = Query(default=None, ge=0),
+                      staff_id: StaffId | None = None):
     call = _call(_service(request), call_id)
     try:
         cursor = after_id if after_id is not None else int(last_event_id or "0")
@@ -174,6 +181,11 @@ async def call_events(call_id: CallId, request: Request,
                     continue
                 if event is None:
                     return
+                if event["type"] == "copilot.suggestion" or (
+                    event["type"] == "guard.alert" and event.get("source") == "voice"
+                ):
+                    if not staff_id or staff_id != event.get("staff_id") or staff_id != call.staff_id:
+                        continue
                 data = json.dumps(render_event(event, _vault(request, call)),
                                   ensure_ascii=False, separators=(",", ":"))
                 yield f"id: {event['id']}\nevent: {event['type']}\ndata: {data}\n\n"
@@ -226,7 +238,7 @@ async def offer(call_id: CallId, body: OfferInput, request: Request):
 
 _STAFF_STATUS = {"call_not_found": 404, "call_ended": 409, "already_assigned": 409, "not_waiting": 409,
                  "no_handoff": 409, "not_staff_active": 409, "no_audio": 409, "audio_connected": 409,
-                 "voice_unavailable": 503}
+                 "voice_unavailable": 503, "offer_failed": 503, "conversation_closed": 409}
 
 
 @router.post("/calls/{call_id}/staff/offer", responses=_ERRORS, summary="Staff microphone (audio)")
@@ -249,6 +261,17 @@ async def takeover(call_id: CallId, body: TakeoverInput, request: Request):
     try:
         taken = await service.takeover(call_id, body.staff_id)
         return {"call": _public(taken, _vault(request, taken))}
+    except VoiceError as error:
+        _fail(_STAFF_STATUS.get(error.code, 409), error.code)
+
+
+@router.delete("/calls/{call_id}/staff/offer", responses=_ERRORS, status_code=204,
+               summary="Disconnect staff audio")
+async def stop_staff_audio(call_id: CallId, body: StaffAudioStopInput, request: Request):
+    service = _service(request)
+    _call(service, call_id)
+    try:
+        await service.stop_staff_audio(call_id, body.staff_id, body.pc_id)
     except VoiceError as error:
         _fail(_STAFF_STATUS.get(error.code, 409), error.code)
 

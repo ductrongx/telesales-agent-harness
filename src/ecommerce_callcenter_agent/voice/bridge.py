@@ -284,6 +284,8 @@ class HarnessBridge:
                              text=transcript, raw=clock.extra.get("asr_raw") or transcript)
         call.bus.publish("turn.commit", turn_id=turn.turn_id, endpoint_ms=round(commit * 1000))
         bot_answers = call.state in ("listening", "speaking", "greeting", "thinking")
+        if garbage and not bot_answers:
+            return None
         if bot_answers and call.state != "thinking":
             call.transition("thinking")
         if garbage:
@@ -338,6 +340,17 @@ class HarnessBridge:
             synth.cancel()
         if synth.audio_ms:
             await audio.sink.drained()
+
+    async def stop_for_staff(self, call: VoiceCall) -> None:
+        audio = self._audio(call)
+        if audio.turn is not None:
+            audio.turn.interrupted = True
+            audio.turn.cancel.set()
+            audio.turn.queue.put_nowait(None)
+        await audio.sink.flush()
+        audio.sent_ms = audio.sink.position_ms()
+        if call.active:
+            call.bus.publish("flush")
 
     async def interrupt(self, call: VoiceCall, *, barge_class: str = "interrupt") -> dict | None:
         """The customer cut in: stop speaking now and report what they did and did not hear."""
@@ -409,6 +422,27 @@ class HarnessBridge:
                 except asyncio.CancelledError:
                     if not turn.interrupted:
                         raise
+            if start_agent is not None and call.state in ("greeting", "thinking", "speaking", "listening"):
+                conversation = await self.chat.get_conversation(call.conversation_id)
+                if conversation["owner_type"] == "queue" and conversation["handoff_id"]:
+                    handoff = None
+                    get_handoff = getattr(self.chat, "get_handoff", None)
+                    if callable(get_handoff):
+                        try:
+                            handoff = await get_handoff(conversation["handoff_id"])
+                        except Exception:  # noqa: BLE001
+                            handoff = None
+                    brief_snap = (handoff or {}).get("brief_snapshot") if isinstance(handoff, dict) else None
+                    reason = (brief_snap.get("escalation_reason") if isinstance(brief_snap, dict) else None) or None
+                    call.wait_for_staff(conversation["handoff_id"], reason=reason, handoff=handoff)
+                    get_context = getattr(self.chat, "get_staff_context", None)
+                    if callable(get_context):
+                        try:
+                            refreshed = await get_context(call.conversation_id)
+                        except Exception:  # noqa: BLE001
+                            refreshed = None
+                        if isinstance(refreshed, dict):
+                            call.bus.publish("brief.ready", latency_ms=0, brief=refreshed)
             if not turn.interrupted and start_agent is not None:
                 self._speak_unstreamed_rest(audio, turn, receipt)
             turn.queue.put_nowait(None)
@@ -637,18 +671,14 @@ class HarnessBridge:
         await asyncio.wait([drained, cancelled], return_when=asyncio.FIRST_COMPLETED)
         for task in (drained, cancelled):
             task.cancel()
-        if turn.interrupted:
+        if turn.interrupted or not call.active:
             return
         turn.clock.extra["voice_gaps_ms"] = list(turn.gaps)
         turn.clock.extra["voice_underruns_ms"] = list(turn.underruns)
         trace = turn.clock.to_trace()
         call.bus.publish("latency.turn", turn_id=turn.turn_id, ttfa_ms=trace["ttfa_ms"],
                          ttfa_content_ms=trace["ttfa_content_ms"], voice=trace["voice"])
-        conversation = await self.chat.get_conversation(call.conversation_id)
-        if conversation["owner_type"] == "queue" and call.state in ("greeting", "thinking", "speaking", "listening"):
-            call.bus.publish("handoff", handoff_id=conversation["handoff_id"], reason="agent_transfer")
-            call.transition("handoff_pending")
-        elif call.state in ("greeting", "thinking", "speaking"):
+        if call.state in ("greeting", "thinking", "speaking"):
             call.transition("listening")
 
     def _audio(self, call: VoiceCall) -> _CallAudio:

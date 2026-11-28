@@ -1,6 +1,7 @@
 """Staff on the microphone, over real WebRTC: both directions, and what they say lands in the transcript."""
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from aiortc import RTCSessionDescription
 
@@ -18,12 +19,16 @@ class StaffBrowser(Browser):
     async def join(self, voice, call_id: str, staff_id: str) -> None:
         await self.pc.setLocalDescription(await self.pc.createOffer())
         answer = await voice.staff_offer(call_id, staff_id, self.pc.localDescription.sdp, "offer")
+        self.pc_id = answer["pc_id"]
         await self.pc.setRemoteDescription(RTCSessionDescription(sdp=answer["sdp"], type=answer["type"]))
+        if not await until(lambda: self.pc.connectionState == "connected"):
+            raise AssertionError(f"Staff WebRTC did not connect: {self.pc.connectionState}")
 
 
 class StaffAudioTests(RealtimeTestCase):
     async def test_staff_and_customer_hear_each_other_and_staff_words_are_recorded(self):
-        with tempfile.TemporaryDirectory() as temp:
+        # This is a same-host media test. VPN and virtual adapter routes are outside its scope.
+        with patch("aioice.ice.get_host_addresses", return_value=["127.0.0.1"]), tempfile.TemporaryDirectory() as temp:
             store = ChatStore(Path(temp) / "chat.sqlite3")
             store.migrate()
             chat = ChatService(store, Runtime())
@@ -42,22 +47,58 @@ class StaffAudioTests(RealtimeTestCase):
                 self.assertTrue(await until(lambda: call.state == "handoff_pending"), call.state)
 
                 with self.assertRaises(Exception) as early:
-                    await staff.join(voice, call.call_id, "staff-1")
+                    await voice.staff_offer(call.call_id, "staff-1", "v=0", "offer")
                 self.assertEqual(getattr(early.exception, "code", None), "not_staff_active")
                 await voice.takeover(call.call_id, "staff-1")
                 await staff.join(voice, call.call_id, "staff-1")
 
+                stt.text = "tui muốn tìm hiểu airpure x"
+                customer.mic.say(1200)
+                self.assertTrue(await until(lambda: any(
+                    e["type"] == "transcript.final" and e["speaker"] == "customer" and e["text"] == stt.text
+                    for e in call.bus.history())), "customer context was not transcribed")
                 before = customer.loud_ms
-                stt.text = "dạ em nghe đây ạ"
+                stt.text = "giá ba triệu năm trăm nghìn đồng ạ"
                 staff.mic.say(1200)
                 self.assertTrue(await until(lambda: customer.loud_ms - before >= 600), "customer did not hear staff")
                 self.assertTrue(await until(lambda: any(
-                    e["type"] == "transcript.final" and e["speaker"] == "staff" and e["text"] == "dạ em nghe đây ạ"
+                    e["type"] == "transcript.final" and e["speaker"] == "staff" and e["text"] == stt.text
                     for e in call.bus.history())), "staff words are not in the transcript")
+                self.assertTrue(await until(lambda: any(
+                    e["type"] == "guard.alert" and e.get("source") == "voice"
+                    and e.get("speaker") == "staff" and "4.890.000" in e.get("expected", "")
+                    for e in call.bus.history())), "spoken wrong price did not raise a copilot warning")
+                self.assertTrue(any(
+                    e["type"] == "copilot.suggestion" and "Đính chính" in e["text"]
+                    for e in call.bus.history()), "no correction for the spoken claim")
+
+                stt.text = "mẫu chưa rõ giá ba triệu đồng"
+                staff.mic.say(1200)
+                self.assertTrue(await until(lambda: any(
+                    e["type"] == "guard.alert" and e.get("source") == "voice"
+                    and e.get("status") == "needs_product" and not e.get("expected")
+                    for e in call.bus.history())), "unknown product needed a clarification")
 
                 heard = staff.loud_ms
+                stt.text = "giá máy này bao nhiêu tiền vậy em"
                 customer.mic.say(1200)
                 self.assertTrue(await until(lambda: staff.loud_ms - heard >= 600), "staff did not hear the customer")
+                self.assertTrue(await until(lambda: any(
+                    e["type"] == "copilot.suggestion" and "4.890.000" in e["text"] and "-t" in e["turn_id"]
+                    for e in call.bus.history())), "no grounded suggestion for a spoken customer question")
+
+                await voice.stop_staff_audio(call.call_id, "staff-1", staff.pc_id)
+                await staff.close()
+                replacement = StaffBrowser()
+                try:
+                    await replacement.join(voice, call.call_id, "staff-1")
+                    await voice.stop_staff_audio(call.call_id, "staff-1", staff.pc_id)
+                    before = customer.loud_ms
+                    replacement.mic.say(1200)
+                    self.assertTrue(await until(lambda: customer.loud_ms - before >= 600),
+                                    "customer did not hear staff after reopening the microphone")
+                finally:
+                    await replacement.close()
             finally:
                 await staff.close()
                 await customer.close()

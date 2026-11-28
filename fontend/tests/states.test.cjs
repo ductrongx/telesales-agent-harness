@@ -197,7 +197,22 @@ module.exports = async function run() {
   s.assert('phiên không còn thì không hiện cảnh báo cũ', !missing.html().includes('Không tìm thấy cuộc trò chuyện này'));
   s.assert('phiên không còn thì xóa cả phiên và tin đang chờ trong bộ nhớ trình duyệt',
     (() => { const saved = JSON.parse(missing.globals.localStorage.getItem('sudo.customer.session.v1')); return saved.convId === null && saved.pending === null; })());
+  s.assert('ô nhập SĐT/ID hiển thị rõ chữ, không ẩn như mật khẩu',
+    missing.html().includes('id="cx-ident"') && !missing.html().includes('type="password"'));
   missing.restore();
+
+  const endedBare = createApp({ fetchImpl: makeServer(), pathname: '/chat',
+    localStorage: { 'sudo.customer.session.v1': JSON.stringify({convId:'c-closed',pending:null}) } });
+  await sleep(250);
+  s.check('vào /chat khi phiên lưu trước đó đã kết thúc thì mở màn hình bắt đầu cuộc mới', endedBare, ['Bắt đầu trò chuyện']);
+  s.assert('xóa phiên đã kết thúc khỏi bộ nhớ tự động mở lại',
+    (() => { const saved = JSON.parse(endedBare.globals.localStorage.getItem('sudo.customer.session.v1')); return saved.convId === null && saved.pending === null; })());
+  endedBare.restore();
+
+  const endedDeep = createApp({ fetchImpl: makeServer(), pathname: '/chat/c-closed' });
+  await sleep(250);
+  s.check('deep-link /chat/:id của phiên đã kết thúc vẫn mở lại để xem nội dung', endedDeep, ['Đã kết thúc', 'Nội dung vẫn được lưu']);
+  endedDeep.restore();
 
   /* 11 · Responsive: bố cục hẹp vẫn render đủ */
   const mobile = createApp({ fetchImpl: makeServer(), innerWidth: 420 });

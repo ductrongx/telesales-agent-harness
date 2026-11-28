@@ -97,6 +97,18 @@ class AdvisedProductMemoryTests(unittest.TestCase):
         # Without a reading of this reply nothing is written as advised: Y stays advised.
         self.assertEqual(self.advised(state), [])
 
+    def test_offer_for_another_model_does_not_retarget_a_promotion_enquiry(self):
+        state = self.state("AirPure X chưa có giảm thêm. Chị có thể tham khảo AirPure Y.")
+        state["messages"][-1].content = "Mẫu đã tư vấn còn ưu đãi giảm giá nào nữa không em?"
+        state["call_brief"]["profile_facts"]["product_advised"] = {"value": X}
+        state["product_focus"] = {"sku": Y, "recommended": Y, "turn_id": "turn-2"}
+        self.assertEqual(self.advised(state), [])
+        state["messages"][-1].content = "Em gợi ý mẫu khác có khuyến mãi cho chị nhé."
+        self.assertEqual(self.advised(state), [Y])
+        state["messages"][-1].content = "Vậy chị chọn AirPure Y luôn."
+        state["product_focus"]["customer_chose"] = Y
+        self.assertEqual(self.advised(state), [Y])
+
 
 class OrderNeedsAChoiceTests(unittest.TestCase):
     def state(self, question: str, answer: str) -> dict:
@@ -166,6 +178,47 @@ class NeedsChangePrefetchTests(unittest.TestCase):
         self.assertEqual({call["args"]["sku"] for call in prefetch_plan(state)}, {X})
         customer.content = "Mẫu này còn hàng không em?"
         self.assertEqual({call["args"]["sku"] for call in prefetch_plan(state)}, {X})
+
+    def test_single_discussed_product_saved_when_no_prior_advised_exists(self):
+        from ecommerce_callcenter_agent.agent.memory import candidates_for_turn
+        from ecommerce_callcenter_agent.memory.sources import TurnSource
+
+        state = {
+            "session_id": "s",
+            "turn_id": "t1",
+            "call_date": "2026-10-16",
+            "messages": [HumanMessage(content="Áo khoác gió Windbreak giặt máy có phai màu không em?",
+                                      additional_kwargs={"turn_id": "t1"})],
+            "final_response": "Dạ hiện em chưa có thông tin kiểm định giặt máy của áo khoác gió Windbreak ạ.",
+            "perception": {"entities": []},
+            "working_slots": {},
+            "orchestration": {"tool_outcomes": []},
+            "call_brief": {},
+            "product_focus": {"recommended": None, "discussed": "SKU-JK-WND", "alternatives": [],
+                              "customer_chose": None, "turn_id": "t1"},
+        }
+        props_discussed = advised_candidates(state, TurnSource("s", "t1", date(2026, 10, 16)))
+        self.assertEqual([c.value for c in props_discussed], ["SKU-JK-WND"])
+
+        # Variant SKU syncs when customer switches to size L color be in turn 3.
+        switch_state = {
+            "session_id": "s",
+            "turn_id": "t3",
+            "call_date": "2026-10-16",
+            "messages": [HumanMessage(content="Thôi chị thấy L màu be vẫn hợp hơn.",
+                                      additional_kwargs={"turn_id": "t3"})],
+            "perception": {"entities": [
+                {"name": "size", "value": "L", "source_turn_id": "t3", "source_text": "L"},
+                {"name": "color", "value": "be", "source_turn_id": "t3", "source_text": "màu be"},
+            ]},
+            "working_slots": {},
+            "orchestration": {"tool_outcomes": []},
+            "call_brief": {"profile_facts": {"product_advised": "SKU-JK-WND"}},
+            "product_focus": {"sku": "SKU-JK-WND", "turn_id": "t3"},
+        }
+        props = candidates_for_turn(switch_state, TurnSource("s", "t3", date(2026, 10, 16)))
+        variant_vals = [c.value for c in props if c.canonical_key == "commerce.variant_sku"]
+        self.assertEqual(variant_vals, ["SKU-JK-WND-L-BE"])
 
 
 if __name__ == "__main__":

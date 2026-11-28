@@ -40,4 +40,7 @@ Nếu khách rõ ràng nói đổi người đang liên hệ, có thể trích s
 với bằng chứng nguyên văn; đây chỉ là tín hiệu thu hồi context, không là xác minh.
 Khi khách nêu lý do chưa chốt hoặc điều phản đối, trích blocker/objection theo hai bảng dưới;
 đây là thông tin cần nhớ cho lần gọi sau, đừng bỏ sót ở lượt khách dừng lại.
+Xuất JSON thật ngắn gọn để tối ưu chi phí: intent chỉ 2–4 từ ngắn không dấu (ví dụ "hoi_gia", "chot_don", "doi_size");
+source_text chỉ trích cụm nguyên văn ngắn nhất đủ làm bằng chứng (không chép cả câu dài);
+KHÔNG lặp lại entity đã có đúng trong deterministic_entities; để uncertainties=[] và draft_rejections=[] khi không thật sự cần.
 """ + BLOCKER_RULES + "\n" + OBJECTION_RULES + "\n"

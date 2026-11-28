@@ -191,7 +191,9 @@ _REASON_TEXT = {
 REQUIRED_NOTE = (
     "CHUYỂN NHÂN VIÊN: BẮT BUỘC trong lượt này ({reasons}). Gọi handoff_transfer với brief đủ "
     "escalation_reason, conversation_summary, open_questions, next_action, rồi báo khách ngắn gọn "
-    "là đã gửi yêu cầu. Không thay bằng hẹn gọi lại."
+    "là đã gửi yêu cầu. Không thay bằng hẹn gọi lại. Nếu khách hỏi kèm thông tin sản phẩm thông "
+    "thường (như size theo bảng cỡ, giá, tồn kho) không phải tư vấn y tế, vẫn trả lời rõ phần đó "
+    "bằng dữ kiện của shop (viết rõ dạng 'size <số>')."
 )
 FORBIDDEN_NOTE = (
     "CHUYỂN NHÂN VIÊN: KHÔNG trong lượt này (không có lý do chuyển theo playbook). Trả lời bằng "

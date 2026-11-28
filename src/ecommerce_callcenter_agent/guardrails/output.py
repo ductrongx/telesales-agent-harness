@@ -15,7 +15,7 @@ _DISPLAY_KEYS = ("brief_snapshot", "memory", "customer_ref", "assigned_staff_id"
                  "external_ticket_id", "transcript", "preview", "text",
                  # Lịch hẹn gọi lại: lý do hẹn, kết quả nhân viên ghi, và số điện thoại
                  # của hội thoại — đều đi qua đúng chính sách hiển thị này.
-                 "note", "outcome", "identifiers")
+                 "note", "outcome", "identifiers", "callback_phone")
 
 
 def _hide_unrestorable(text: str, vault) -> str:

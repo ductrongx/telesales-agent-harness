@@ -52,6 +52,14 @@ class ReleaseDialogueTests(unittest.TestCase):
         reply = "Em sẽ gọi lại lúc 20:00 hôm nay ạ."
         self.assertEqual(ground_actions(reply, state("Gọi anh lúc tám giờ nhé."))[1], ["callback"])
 
+    def test_a_previous_order_cannot_prove_a_different_order_receipt(self):
+        request = state("Chị còn cân nhắc, em hẹn gọi lại ngày mai nhé.",
+                        *result("order_create", {"sku": "SKU-AP-X"}, {"order_id": "OD700003"}))
+        stale, blocked = ground_actions("Dạ, em đã lên đơn OD600001 cho chị ạ.", request)
+        self.assertEqual(blocked, ["ordered"])
+        self.assertNotIn("OD600001", stale)
+        self.assertEqual(ground_actions("Dạ, em đã lên đơn OD700003 cho chị ạ.", request)[1], [])
+
     def test_explicit_reminder_is_a_callback_but_self_return_and_decline_are_not(self):
         self.assertEqual(_callback_moment(state("Ok em, để mai 10h nhắc anh nha.")), "2026-10-24T10:00")
         self.assertIsNone(_callback_moment(state("Mai 10h anh tự gọi lại nha.")))
@@ -182,6 +190,62 @@ class ReleaseDialogueTests(unittest.TestCase):
         self.assertTrue(any(r["args"].get("sku") == "SKU-AP-FLT-X" for r in reads))
         self.assertIsNone(verified_gift_status(accessory))
 
+    def test_current_quote_answers_no_replacement_without_promising_followup(self):
+        data = {"sku": "SKU-AP-X", "final_price_vnd": 4890000,
+                "applied_promos": [{"promo_code": "COD-0", "type": "freecod"}],
+                "expired_promos": ["GIFT-FILTER"],
+                "ineligible_promos": [{"promo_code": "AIR-2ND-50", "reason": "min_qty"}]}
+        quote = result("pricing_get_quote", {"sku": "SKU-AP-X"}, data, turn="current")
+        request = state("AirPure X mua một máy có ưu đãi nào thay thế không em?", *quote)
+        answer = bound_reply("Chị chốt một máy thì em lên đơn luôn nhé?", request)
+        self.assertIn("không có ưu đãi thay thế", answer)
+        self.assertNotIn("lên đơn", answer)
+        rejected = state("Ưu đãi mua hai máy không phù hợp rồi, chị chỉ cần một máy. "
+                         "AirPure X có ưu đãi nào khác không em?", *quote)
+        self.assertIn("không có ưu đãi thay thế", bound_reply("Chị muốn lên đơn không ạ?", rejected))
+        data["applied_promos"].append({"promo_code": "GIFT-FILTER", "type": "gift"})
+        live = state("AirPure X mua một máy có ưu đãi nào khác không em?",
+                     *result("pricing_get_quote", {"sku": "SKU-AP-X"}, data, turn="current"))
+        self.assertNotIn("không có ưu đãi thay thế", bound_reply("Dạ có quà tặng.", live))
+
+    def test_shipping_promotion_is_not_a_cod_fee(self):
+        data = {"sku": "SKU-AP-X", "final_price_vnd": 4890000,
+                "applied_promos": [{"promo_code": "NAM-SHIP0", "type": "freeship"},
+                                   {"promo_code": "COD-0", "type": "freecod"}]}
+        for code in ("NAM-SHIP0", "Nam Ship không"):
+            with self.subTest(code=code):
+                text = f"AirPure X giao TP.HCM có được miễn phí vận chuyển theo mã {code} không em?"
+                request = state(text, *result("pricing_get_quote", {"sku": "SKU-AP-X"}, data, turn="current"))
+                answer = bound_reply("Dạ có ạ, phí thu hộ COD là 0đ.", request)
+                self.assertIn("NAM-SHIP0", answer)
+                self.assertIn("miễn phí vận chuyển", answer)
+                self.assertNotIn("thu hộ", answer)
+
+    def test_existing_purchase_gift_needs_order_evidence(self):
+        request = state("Chị đặt AirPure X hôm qua rồi, quà tặng đâu em?")
+        answer = bound_reply("Dạ, chương trình quà tặng đã hết hạn rồi ạ.", request)
+        self.assertIn("chưa có thông tin xác nhận đơn", answer)
+        self.assertIn("mã đơn", answer)
+        self.assertEqual(prefetch_plan(request), [])
+
+    def test_explaining_a_previous_discount_reports_its_current_status(self):
+        from ecommerce_callcenter_agent.evaluation.speech_rules import extract_claims
+
+        data = {"sku": "SKU-SN-RUN2", "final_price_vnd": 1740000,
+                "expired_promos": ["RUN2-SALE"], "applied_promos": []}
+        quote = result("pricing_get_quote", {"sku": "SKU-SN-RUN2", "on": "2026-10-16"}, data)
+        request = state("Sao giá RunLite 2 Pro hôm nay khác giá trước vậy em?", *quote, date="2026-10-16")
+        request["call_brief"] = {"products_advised": [
+            {"sku": "SKU-SN-RUN2", "price_quoted_vnd": 1392000, "price_quoted_on": "2026-10-05"}]}
+        draft = ("Hôm 05/10 giá 1.392.000đ vì lúc đó mã RUN2-SALE còn hiệu lực, "
+                 "mã này đã hết hạn rồi ạ.")
+        answer = bound_reply(draft, request)
+        self.assertIn("1.392.000đ", answer)
+        self.assertIn("1.740.000đ", answer)
+        statuses = [claim["value"] for claim in extract_claims(answer)
+                    if claim["field"] == "promo_RUN2-SALE_active"]
+        self.assertEqual(statuses, [False])
+
     def test_battery_spec_does_not_authorize_maximum_continuous_runtime(self):
         request = state("Spectra S1 chạy liên tục tối đa mấy giờ?")
         request["retrieval_context"] = {"policy":{"items":[{"content":"Spectra S1 dùng pin sạc 3 giờ."}]}}
@@ -238,6 +302,56 @@ class ReleaseDialogueTests(unittest.TestCase):
         quote = next(call for call in prefetch_plan(clarified) if call["name"] == "pricing_quote_order")
         self.assertEqual(quote["args"]["lines"], [{"sku": "SKU-FAN-SEN", "qty": 3},
                                                  {"sku": "SKU-AF-4L", "qty": 1}])
+
+
+class CallbackConfirmationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_short_acceptance_survives_late_greeting_only(self):
+        from ecommerce_callcenter_agent.agent.nodes.agent import final_update
+        from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_workflow
+        from ecommerce_callcenter_agent.agent.state import initial_orchestration
+
+        proposal = AIMessage(content="Chị có đồng ý để em gọi lại lúc 09:30 ngày 24/10 không ạ?",
+                             additional_kwargs={"turn_id": "proposal"})
+        opening_state = state("")
+        opening_state["orchestration"] = initial_orchestration()
+        greeting = final_update(opening_state, SimpleNamespace(opening_call=True),
+                                "Chào chị. Em hỗ trợ mình việc gì ạ?", "final")["messages"][0]
+        identity = SimpleNamespace(identity_status="resolved", customer_ref="qa",
+                                   matches=[{"phone": "0900000001"}])
+        context = SimpleNamespace(crm_client=object(), final_continuation=False,
+                                  trust=SimpleNamespace(open_callbacks=lambda _: [], identity=identity))
+
+        async def advance(words, middle=greeting):
+            request = state(words, proposal, middle)
+            request["identity"]["customer_ref"] = "qa"
+            request["orchestration"] = initial_orchestration()
+            request["callback_plan"] = {"status": "awaiting_confirmation", "proposal_turn": "proposal",
+                                        "operation": "create", "proposed_at": "2026-10-24T09:30"}
+            return await _callback_workflow(request, context)
+
+        for words in ("oke", "Ok e", "Dạ, đồng ý ạ.", "Oke chốt lịch đó nha."):
+            with self.subTest(words=words):
+                result = await advance(words)
+                self.assertEqual(result["orchestration"]["next_action"], "tools")
+                self.assertEqual(result["messages"][0].tool_calls[0]["args"]["callback_at"],
+                                 "2026-10-24T09:30")
+        self.assertIsNone(await advance("Oke, để chị hỏi lại đã."))
+        declined = await advance("Oke nhưng chị chưa chốt.")
+        self.assertEqual(declined["callback_plan"]["status"], "declined")
+        self.assertFalse(declined["messages"][0].tool_calls)
+        different_question = AIMessage(content="Chị cho em xin mã đơn nhé?",
+                                       additional_kwargs={"turn_id": "other"})
+        self.assertIsNone(await advance("oke", different_question))
+
+        requested = state("Em đặt lịch gọi lại cho anh lúc 10:30 ngày 24/10/2026 để tư vấn máy lọc không khí nhé.")
+        requested["identity"]["customer_ref"] = "qa"
+        requested["orchestration"] = initial_orchestration()
+        result = await _callback_workflow(requested, context)
+        self.assertEqual(result["messages"][0].tool_calls[0]["args"]["callback_at"],
+                         "2026-10-24T10:30")
+        requested["messages"][-1].content = "Em đặt lịch gọi lại lúc 10:30 ngày 24/10/2026 để tư vấn được không?"
+        result = await _callback_workflow(requested, context)
+        self.assertEqual(result["callback_plan"]["status"], "awaiting_confirmation")
 
 
 class OrderAcknowledgementFlowTests(unittest.IsolatedAsyncioTestCase):

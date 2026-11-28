@@ -50,10 +50,13 @@ module.exports = async function run() {
 
   /* Body đúng schema */
   app.nav('/chat'); await sleep(200);
+  s.assert('/chat có ô chọn ngày gọi/nhắn với mặc định ngày BTC 2026-10-15',
+    app.html().includes('id="cx-date"') && app.html().includes('value="2026-10-15"'));
   app.change({ appChange: 'cx-channel', __value: 'chat_fanpage' }); await sleep(80);
   app.click({ appAction: 'cx-open' }); await sleep(250);
   const created = app.callsMatching('/conversations$').find(c => c.method === 'POST');
   s.assert('chat gửi kênh đã chọn (Facebook)', created && created.body.channel === 'chat_fanpage');
+  s.assert('chat mặc định gửi ngày BTC 2026-10-15', created && created.body.call_date === '2026-10-15');
   s.assert('POST /conversations body = {channel, call_date, identifiers}',
     created && typeof created.body.channel === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(created.body.call_date) && typeof created.body.identifiers === 'object');
   s.assert('channel là enum backend chấp nhận',
@@ -120,9 +123,10 @@ module.exports = async function run() {
   const voice = createApp({ fetchImpl: makeServer(), pathname: '/chat' });
   await sleep(150);
   voice.input({ appInput: 'cx-ident', __value: '0901234567' });
+  voice.change({ appChange: 'cx-date', __value: '2026-10-20' }); await sleep(40);
   voice.click({ appAction: 'vc-call' }); await sleep(200);
   const vcreate = voice.callsMatching('/voice/calls$').find(c => c.method === 'POST');
-  s.assert('POST /voice/calls body = {call_date, phone}', vcreate && /^\d{4}-\d{2}-\d{2}$/.test(vcreate.body.call_date)
+  s.assert('POST /voice/calls body = {call_date, phone} với ngày đã chọn', vcreate && vcreate.body.call_date === '2026-10-20'
     && vcreate.body.phone === '0901234567' && Object.keys(vcreate.body).length === 2);
   const callId = voice.path().split('/').pop();
   s.assert('SSE mở đúng /voice/calls/{id}/events', voice.sse.some(x => x.url.endsWith('/voice/calls/' + callId + '/events')));

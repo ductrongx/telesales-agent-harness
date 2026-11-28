@@ -417,7 +417,10 @@ class GeneralPatternFixTests(unittest.TestCase):
 
         # Multi-qty stated in words is detected and marks checkout status as multi_unit.
         self.assertEqual(stated_multi_qty("Em ơi, vợ anh đồng ý rồi, chốt cho anh 2 bộ nha."), 2)
-        self.assertEqual(stated_multi_qty("Alo em, anh chốt lại 3 món đó nha."), 3)
+        self.assertIsNone(stated_multi_qty("Alo em, anh chốt lại 3 món đó nha."))
+        self.assertEqual(stated_multi_qty("Anh chốt ba cái máy nhé."), 3)
+        self.assertIsNone(stated_multi_qty(
+            "Ưu đãi mua hai máy không phù hợp rồi, chị chỉ cần một máy thôi.", estimate=True))
         self.assertIsNone(stated_multi_qty("Tất thể thao RunLite (3 đôi) giá bao nhiêu em?"))
 
     def test_address_parser_rejects_deferred_phrases_without_real_location(self):
@@ -496,18 +499,18 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 2990000 for c in rows[1]["claims"]))
 
     def test_pillar1_retracted_product_vetoes_order_create_even_on_multi_line_order(self):
+        prices = {"SKU-MB-PUMP2": 5990000, "SKU-MB-STR2": 6790000,
+                  "SKU-MB-STER": 1890000, "SKU-MB-MON": 490000}
         state = {
             "turn_id": "t1",
             "call_date": "2026-10-17",
             "identity": {"status": "resolved"},
             "call_brief": {
                 "is_returning": True,
-                "products_advised": [
-                    {"sku": "SKU-MB-PUMP2", "price_quoted_vnd": 5990000},
-                    {"sku": "SKU-MB-STR2", "price_quoted_vnd": 6790000},
-                    {"sku": "SKU-MB-STER", "price_quoted_vnd": 1890000},
-                    {"sku": "SKU-MB-MON", "price_quoted_vnd": 490000},
-                ],
+                "previous_basket": {
+                    "lines": [{"sku": sku, "qty": 1, "price_vnd": price} for sku, price in prices.items()],
+                    "total_vnd": sum(prices.values()),
+                },
             },
             "messages": [
                 HumanMessage(
@@ -1128,6 +1131,92 @@ class GeneralPatternFixTests(unittest.TestCase):
             customer_time(st_amb),
             {"candidates": ["2026-10-17T08:00", "2026-10-17T20:00"]},
         )
+
+    def test_bind_prices_fixes_list_price_misstated_as_current_discounted_price(self):
+        state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[
+                    {"id": "q1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-PRO"}},
+                ]),
+                ToolMessage(
+                    name="pricing_get_quote",
+                    tool_call_id="q1",
+                    content=json.dumps({
+                        "ok": True,
+                        "data": {"sku": "SKU-AP-PRO", "list_price_vnd": 7990000, "final_price_vnd": 6791500},
+                    }),
+                ),
+            ],
+        }
+        # Misstating list price after "giờ còn" (even in a sentence mentioning "hôm trước") -> bound to final price.
+        bad = "Dạ máy AirPure Pro chị xem hôm trước giờ còn 7.990.000đ ạ."
+        fixed, fixes = bind_prices(bad, state)
+        self.assertEqual(fixes, [(7990000, 6791500)])
+        self.assertIn("giờ còn 6.791.500đ", fixed)
+
+        # Negative controls: explicit list price and earlier-quote recall MUST stay untouched.
+        ok_list = "Hôm nay AirPure Pro giá gốc 7.990.000đ, giờ còn 6.791.500đ ạ."
+        unchanged_list, fixes_list = bind_prices(ok_list, state)
+        self.assertEqual(fixes_list, [])
+        self.assertEqual(unchanged_list, ok_list)
+
+        ok_prev = "Hôm qua em báo chị 7.990.000đ, nay áp mã 11-11 còn 6.791.500đ ạ."
+        unchanged_prev, fixes_prev = bind_prices(ok_prev, state)
+        self.assertEqual(fixes_prev, [])
+        self.assertEqual(unchanged_prev, ok_prev)
+
+    def test_speech_rules_243_general_extractions_and_negative_controls(self):
+        # 1) Multi-unit total phrased after the amount ("cho cả ba máy") -> total_vnd, not price_vnd.
+        c_total = extract_claims("Dạ, ba máy AirPure X giá hôm nay là 12.225.000đ cho cả ba máy ạ.")
+        self.assertTrue(any(c["field"] == "total_vnd" and c["value"] == 12225000 for c in c_total))
+        self.assertFalse(any(c["field"] == "price_vnd" and c["value"] == 12225000 for c in c_total))
+
+        # 2) Itemized "sau khuyến mãi và <Product B> <price>" -> Product B gets price_vnd, not promo_discount_vnd.
+        c_pair = extract_claims(
+            "Tổng hai máy là 13.680.000đ, trong đó AirPure Pro còn 7.690.000đ sau khuyến mãi và Karofi 9 lõi 5.990.000đ."
+        )
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 5990000 and c.get("sku") == "SKU-WF-RO9" for c in c_pair))
+        self.assertFalse(any(c["field"] == "promo_discount_vnd" and c["value"] == 5990000 for c in c_pair))
+
+        # 3) Comparative modifier ("A rẻ hơn B nhiều, ... giá X") keeps subject A, not B.
+        c_cmp = extract_claims("Dạ mẫu Giày sneaker Urban Classic rẻ hơn RunLite 1 nhiều, size 43 màu đen giá 940.000đ ạ.")
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 940000 and c.get("sku") == "SKU-SN-CAS" for c in c_cmp))
+
+        # 4) Refusal to extend an expired gift promo -> active=False (not True).
+        c_exp = extract_claims(
+            "Dạ không được anh ạ, mã PUMP-GIFT tặng túi trữ sữa chỉ áp dụng đến hết 13/10 nên hôm nay em không thể gia hạn hay tặng bù ngoại lệ được."
+        )
+        self.assertTrue(any(c["field"] == "promo_PUMP-GIFT_active" and c["value"] is False for c in c_exp))
+        self.assertFalse(any(c["field"] == "promo_PUMP-GIFT_active" and c["value"] is True for c in c_exp))
+
+        # 5) "không có ưu đãi thay thế" does not flip active promo to False, while "không có khuyến mãi" still does.
+        c_no_alt = extract_claims("Hiện không có ưu đãi thay thế nào cho quà tặng này ạ.")
+        self.assertFalse(any(c["field"] in {"promo_active", "promo_gift_active"} and c["value"] is False for c in c_no_alt))
+        c_no_promo = extract_claims("Hiện mẫu này không có khuyến mãi nào ạ.")
+        self.assertTrue(any(c["field"] == "promo_active" and c["value"] is False for c in c_no_promo))
+
+        # 6) Quoted fallback main_product & unsolicited "em gợi ý" alternative do not hijack main_sku.
+        rows_list = [
+            {"turn": 1, "customer_text": "Giá RunLite 1 hôm nay bao nhiêu?",
+             "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-SN-RUN1"}, "result": {"sku": "SKU-SN-RUN1"}}],
+             "claims": extract_claims("Hôm trước em báo RunLite 1 giá 1.161.000đ ạ.")},
+            {"turn": 2, "customer_text": "Có mẫu nào form rộng hơn không?", "tool_calls": [],
+             "claims": extract_claims("Bên em có mẫu HikePro form rộng, giá niêm yết 1.990.000đ ạ.")},
+        ]
+        bind_call_claims(rows_list)
+        self.assertTrue(any(c["field"] == "alt_list_price_vnd" and c["value"] == 1990000 for c in rows_list[1]["claims"]))
+
+        rows_sug = [
+            {"turn": 1, "customer_text": "Giá AirPure X hôm nay sao em?",
+             "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-AP-X"}, "result": {"sku": "SKU-AP-X"}}],
+             "claims": extract_claims("Dạ AirPure X hôm nay giá 4.890.000đ ạ.")},
+            {"turn": 2, "customer_text": "Còn giảm thêm không?",
+             "tool_calls": [{"name": "pricing.get_quote", "args": {"sku": "SKU-XM-4L"}, "result": {"sku": "SKU-XM-4L"}}],
+             "claims": extract_claims("Nếu chị muốn trong ngân sách, em gợi ý máy Xiaomi Smart 4 Lite giá 2.990.000đ.")},
+        ]
+        bind_call_claims(rows_sug)
+        self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 4890000 for c in rows_sug[0]["claims"]))
+        self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 2990000 for c in rows_sug[1]["claims"]))
 
 
 if __name__ == "__main__":

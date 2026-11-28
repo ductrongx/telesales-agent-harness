@@ -112,11 +112,26 @@ class SlotTests(unittest.TestCase):
     def test_outside_callback_hours(self):
         self.assertIsInstance(self.slot("mai 10h tối gọi anh"), Ambiguous)
 
+    def test_explicit_clock_uses_the_shop_calendar(self):
+        self.assertEqual(self.slot("11/11 lúc 22:00 gọi anh"), Slot("2026-11-11T22:00"))
+        self.assertEqual(callback_slot("sau hai ngày lúc 10:00", "2026-10-24"),
+                         Ambiguous(("2026-10-26T10:00",), "outside_callback_hours"))
+        self.assertEqual(self.slot("Mai hẹn lúc 21:00"),
+                         Ambiguous((f"{day(1)}T21:00",), "outside_callback_hours"))
+
     def test_the_same_weekday_as_today_is_ambiguous(self):
         names = ["Hai", "Ba", "Tư", "Năm", "Sáu", "Bảy"]
         if TODAY.weekday() < 6:
             text = f"3h chiều thứ {names[TODAY.weekday()]}"
             self.assertIsInstance(self.slot(text), Ambiguous)
+
+    def test_deferral_tonight_does_not_override_callback_day_or_period(self):
+        t4 = "Tầm chín giờ sáng được không em? Anh hỏi người nhà tối nay rồi mai trao đổi."
+        self.assertEqual(self.slot(t4), Slot(f"{day(1)}T09:00"))
+        t5 = "Dạ, vậy mai em gọi anh lúc chín giờ nhé. Tối nay anh hỏi người nhà rồi mai mình trao đổi sau."
+        res = self.slot(t5)
+        self.assertIsInstance(res, Ambiguous)
+        self.assertEqual(set(res.candidates), {f"{day(1)}T09:00", f"{day(1)}T21:00"})
 
 
 if __name__ == "__main__":

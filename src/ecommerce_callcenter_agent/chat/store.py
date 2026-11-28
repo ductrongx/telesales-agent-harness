@@ -13,7 +13,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 5
+SUPPORTED_SCHEMA_VERSION = 7
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -186,7 +186,7 @@ class ChatStore:
         ).fetchone())
 
 
-    def set_identity(self, conversation_id, *, identity_status, customer_ref):
+    def set_identity(self, conversation_id, *, identity_status, customer_ref, customer_name=None):
         allowed = {"unresolved", "not_found", "ambiguous", "resolved", "error"}
         valid_ref = isinstance(customer_ref, str) and bool(customer_ref.strip())
         if identity_status not in allowed or (
@@ -194,11 +194,20 @@ class ChatStore:
         ):
             raise ChatError("invalid_identity")
         with self._tx():
-            self.get_conversation(conversation_id)
+            current = self.get_conversation(conversation_id)
+            if identity_status != "resolved":
+                name_token = None
+            elif isinstance(customer_name, str) and customer_name.strip():
+                cleaned = customer_name.strip()
+                name_token = cleaned if TOKEN.fullmatch(cleaned) else self.vault_token(
+                    conversation_id, cleaned, "NAME")
+            else:
+                name_token = current.get("customer_name")
             self._conn.execute(
-                "UPDATE conversations SET identity_status=?,customer_ref=?,updated_at=? "
-                "WHERE id=? AND (identity_status<>? OR customer_ref IS NOT ?)",
-                (identity_status, customer_ref, _now(), conversation_id, identity_status, customer_ref),
+                "UPDATE conversations SET identity_status=?,customer_ref=?,customer_name=?,updated_at=? "
+                "WHERE id=? AND (identity_status<>? OR customer_ref IS NOT ? OR customer_name IS NOT ?)",
+                (identity_status, customer_ref, name_token, _now(), conversation_id,
+                 identity_status, customer_ref, name_token),
             )
             self._conn.execute(
                 "UPDATE pii_subjects SET customer_ref=? WHERE subject_id=?",
@@ -241,6 +250,7 @@ class ChatStore:
         parameters.append(_limit(limit, 100))
         rows = self._conn.execute(
             "SELECT c.*, h.status AS latest_handoff_status, h.id AS latest_handoff_id, "
+            "h.brief_snapshot AS latest_handoff_brief, "
             "m.id AS last_message_id, m.conversation_id AS last_message_conversation_id, "
             "m.sequence AS last_message_sequence, m.sender_type AS last_message_sender_type, "
             "m.sender_id AS last_message_sender_id, m.content AS last_message_content, "
@@ -269,6 +279,10 @@ class ChatStore:
             }
             item["handoff_status"] = row["latest_handoff_status"] or "none"
             item["handoff_id"] = row["latest_handoff_id"]
+            if not item.get("customer_name") and row["latest_handoff_brief"]:
+                brief = _load(row["latest_handoff_brief"])
+                if isinstance(brief, dict) and isinstance(brief.get("customer_name"), str):
+                    item["latest_handoff_customer_name"] = brief["customer_name"]
             result.append(item)
         return result
 
@@ -843,7 +857,7 @@ class ChatStore:
     def record_callback(self, conversation_id, *, turn_id, callback_at, moved_from=None,
                         move_reason=None, note="", external_callback_id=None, source="agent",
                         replaces_external_id=None, additional=False, target_id=None,
-                        expected_at=None, customer_ref=None):
+                        expected_at=None, customer_ref=None, phone_token=None):
         """Ghi lịch hẹn Agent vừa chốt. Gọi lại với cùng dữ liệu trả về đúng hàng cũ.
 
         Một hội thoại có **một** lịch đang mở, trừ khi khách nói rõ muốn thêm một cuộc nữa.
@@ -860,6 +874,9 @@ class ChatStore:
         with self._tx():
             if customer_ref is not None:
                 self._check_callback_customer(conversation_id, customer_ref)
+            if phone_token is not None and (customer_ref is None or not TOKEN.fullmatch(phone_token)
+                                            or not self.vault_value(conversation_id, phone_token, "PHONE")):
+                raise ChatError("invalid_callback_state")
             existing = self._conn.execute(
                 "SELECT * FROM callbacks WHERE conversation_id=? AND turn_id=? AND callback_at=?",
                 (conversation_id, turn_id, callback_at),
@@ -889,7 +906,7 @@ class ChatStore:
                     return self._callback(target)
                 return self._move_callback(self._callback(target), callback_at,
                                            turn_id=turn_id, move_reason=move_reason,
-                                           external_callback_id=external_callback_id)
+                                           external_callback_id=external_callback_id, phone_token=phone_token)
             if open_same_moment is not None:
                 return self._callback(open_same_moment)
             if replaces_external_id:
@@ -914,10 +931,11 @@ class ChatStore:
             self._conn.execute(
                 "INSERT INTO callbacks(id,conversation_id,turn_id,external_callback_id,callback_at,"
                 "moved_from,move_reason,note,status,attempts,outcome,assigned_staff_id,source,"
-                "created_at,updated_at,cursor,customer_ref) VALUES(?,?,?,?,?,?,?,?,'scheduled',0,NULL,NULL,?,?,?,?,?)",
+                "created_at,updated_at,cursor,customer_ref,phone_token) "
+                "VALUES(?,?,?,?,?,?,?,?,'scheduled',0,NULL,NULL,?,?,?,?,?,?)",
                 (callback_id, conversation_id, turn_id, external_callback_id, callback_at,
                  moved_from, move_reason, protected, source, now, now, cursor,
-                 customer_ref or conversation["customer_ref"]),
+                 customer_ref or conversation["customer_ref"], phone_token),
             )
             row = self._conn.execute("SELECT * FROM callbacks WHERE id=?", (callback_id,)).fetchone()
             callback = self._callback(row)
@@ -927,7 +945,7 @@ class ChatStore:
                              ("id", "conversation_id", "callback_at", "moved_from", "status")}})
             return callback
 
-    def _move_callback(self, old, callback_at, *, turn_id, move_reason, external_callback_id):
+    def _move_callback(self, old, callback_at, *, turn_id, move_reason, external_callback_id, phone_token=None):
         """Dời đúng hàng đang mở sang giờ mới: giữ nguyên id, ghi lại giờ khách đã hẹn.
 
         Dùng lại ``resolve_callback(outcome="rescheduled")`` nên luật giờ gọi, sự kiện
@@ -941,8 +959,9 @@ class ChatStore:
                               move_reason=move_reason or "; ".join(reasons) or "Khách đổi lịch")
         # Lượt và mã của nhà cung cấp là của lần đổi này; id nội bộ không đổi để mọi
         # tham chiếu đang có vẫn trỏ đúng cuộc hẹn.
-        self._conn.execute("UPDATE callbacks SET turn_id=?,external_callback_id=? WHERE id=?",
-                           (turn_id, external_callback_id, old["id"]))
+        self._conn.execute(
+            "UPDATE callbacks SET turn_id=?,external_callback_id=?,phone_token=COALESCE(?,phone_token) WHERE id=?",
+            (turn_id, external_callback_id, phone_token, old["id"]))
         return self.get_callback(old["id"])
 
     def get_callback(self, callback_id):

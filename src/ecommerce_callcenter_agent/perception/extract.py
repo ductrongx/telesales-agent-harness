@@ -309,8 +309,14 @@ def _dedup_candidates(candidate_lists: list[list[dict]]) -> list[dict]:
     return merged
 
 
-def _response_format(sources: list[str]) -> dict:
-    """One typed, flat schema shared by model requests and entity validation."""
+def _response_format(sources: list[str] | None = None) -> dict:
+    """One typed, flat, static schema shared by model requests and entity validation.
+
+    ``source_turn_id`` stays a plain string rather than a per-turn ``enum`` so the JSON
+    schema inside the system prompt is byte-identical across turns and production UUIDs
+    (preserving provider KV prefix cache); ``_unusable`` still enforces exact turn membership.
+    """
+    _ = sources
     schema = deepcopy(PerceptionResult.model_json_schema())
     entity = schema["$defs"]["Entity"]
     typed_slots = [
@@ -349,7 +355,7 @@ def _response_format(sources: list[str]) -> dict:
         branch = deepcopy(entity)
         branch["properties"]["name"] = {"type": "string", "enum": names.split()}
         branch["properties"]["value"] = value_schema
-        branch["properties"]["source_turn_id"] = {"type": "string", "enum": sources}
+        branch["properties"]["source_turn_id"] = {"type": "string"}
         # Pydantic keeps defaults optional for old stored payloads, while the
         # strict provider wire contract requires every property (e.g. polarity).
         branch["required"] = list(branch["properties"])

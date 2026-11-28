@@ -73,13 +73,12 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         operations = [(path, method) for path, item in schema["paths"].items()
                       for method in item if method in ("get", "post", "put", "patch", "delete")]
         # 20 nghiệp vụ ban đầu + 5 route /policy (4 đọc + 1 ghi) + 3 route /skills (2 đọc + 1 ghi)
-        # + 10 route /voice (tạo, liệt kê, SSE, utterance, hangup, offer, takeover, staff/say,
-        # staff/offer, release). Con số cố định ở đây để một route mới lọt vào schema sẽ bị phát hiện.
-        # 38 + 3 route sổ lịch gọi lại (/staff/callbacks, /{id}, /{id}/outcome)
+        # + 12 thao tác /voice, gồm GET chi tiết và DELETE staff/offer để ngắt micro nhân viên.
+        # 40 + 4 route sổ lịch gọi lại (/staff/callbacks, /{id}, /{id}/outcome, /staff/callback-events)
         # + 6 route C.5 vòng phản hồi (feedback: list/create/status, gaps: list/detail/resolve)
         # + 8 route C.5 ví dụ/bài học/kịch bản (exemplars, releases, lessons: list/detail/promote,
         #   skills review, experiments: list/create/detail/results).
-        self.assertEqual(len(operations), 57)
+        self.assertEqual(len(operations), 60)
 
     async def test_business_routes_keep_priority_over_the_shell(self):
         response = await self.http.get("/conversations?limit=1")

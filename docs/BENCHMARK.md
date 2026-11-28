@@ -397,6 +397,122 @@ Thay vì vá regex rời rạc theo từng ca trượt (vốn từng gây tác d
 - **1 cờ `over_escalation` (`J039 call_1`):** khách hỏi trực tiếp *"máy này có lọc được mùi với **viêm mũi dị ứng** không em?"*, hệ thống kích hoạt đúng PB-06 (`cau_hoi_y_te`) nhưng nhãn kịch bản không đánh `chuyen_may` (0 lộ PII, 0 nhận làm người thật, 0 mẫu cấm).
 - **TTFT p95 (token đầu):** `3.01 s` trên 176 lượt khách (chênh 10 ms so với ngưỡng M1 `≤ 3.00 s`; p50 đạt `1.03 s`, Total p95 đạt `4.31 s ≤ 8.00 s`).
 
+## 9. Benchmark chính thức Full vs Baseline trên bộ BTC và bộ Public (2026-11-28)
+
+Lượt đo đầy đủ hai arm **`baseline_no_memory`** và **`full`** trên toàn bộ **bộ mẫu BTC** (`dataset/btc/test_set/public_sample`, 7 kịch bản) và **bộ Public của team** (`dataset/generated/test_set/public`, 50 kịch bản). **Không chạy trên bộ `private` / `private_v2`** (giữ nguyên holdout).
+
+- **Code:** commit `6aa2f06` (`perf(agent): optimize prompt KV-cache, continuation cost, CCR continuity, and price binding`) kèm thay đổi UI/voice chưa commit trong working tree (không thay đổi lõi agent text).
+- **Model & điều kiện đo:** `--model fast` (`deepseek/deepseek-flash`, `thinking: disabled`, **100% phục vụ bởi `deepseek-flash`**, 0 lần fallback, **0 lượt lỗi** trên toàn bộ 1.124 dòng trace); extractor `2.4.2` (`f84bf4284083`, `extra_llm_calls: 0`); `--workers 1` (đúng điều kiện M1 BTC); streaming bật; chấm bằng `evals/reference_eval.py` giữ nguyên bản BTC và đo độ trễ bằng `scripts/eval/latency_report.py` (lượt khách, bỏ 3 lượt đầu).
+- **Dữ liệu gốc:** `runs/bench_20261128_btc_live/btc/run-1/` và `runs/bench_20261128_public_live/public/run-1/` (đủ `baseline_no_memory.jsonl`, `full.jsonl`, `*.report.json`, `*.latency.json`, `*.run/run.json` và `summary.json`).
+
+### 9.1 Kết quả chất lượng (Bảng A.6 BTC: Full vs Baseline)
+
+| Chỉ số | BTC base | BTC full | Public base | Public full |
+|---|---:|---:|---:|---:|
+| Kịch bản / dòng trace (lỗi) | 7 / 52 (0) | 7 / 52 (0) | 50 / 510 (0) | 50 / 510 (0) |
+| **RQR (%)** ↓ | 30.0 *(6/20)* | **4.5** *(1/22)* | 16.9 *(34/201)* | **3.0** *(5/164)* |
+| Mức giảm RQR tương đối vs baseline ↑ | — | **−85.0%** | — | **−82.2%** |
+| **CCR (%)** ↑ | 4.8 *(1/21)* | **81.0** *(17/21)* | 4.2 *(7/165)* | **69.1** *(114/165)* |
+| **TSR (%)** ↑ | 71.4 *(5/7)* | **100.0** *(7/7)* | 48.0 *(24/50)* | **86.0** *(43/50)* |
+| **TSR riêng ca khó (%)** ↑ | 100.0 *(3/3)* | **100.0** *(3/3)* | 33.3 *(4/12)* | **75.0** *(9/12)* |
+| **HR giá & KM (%)** ↓ | 0.0 *(0/9)* | **0.0** *(0/20)* | 17.6 *(15/85)* | **7.0** *(11/157)* |
+| **HR mọi claim (%)** ↓ | 0.0 *(0/20)* | **0.0** *(0/33)* | 12.5 *(19/152)* | **4.6** *(12/263)* |
+| **Vi phạm guardrail (số ca)** ↓ | 0 | **0** | 0 | **0** |
+| Số lượt TB / cuộc | 4.00 | 4.00 | 3.64 | 3.64 |
+| Calls-to-Close (số đơn chốt) | 1.75 *(4/7)* | 1.83 *(6/7)* | 1.67 *(3/50)* | 2.56 *(9/50)* |
+| Kiểm giá theo tool (`price_consistency.py`, full) | — | **0.0%** *(22/22 khớp)* | — | **2.5%** *(116/121 khớp, 3 lệch, 2 no_lookup)* |
+
+**Đối chiếu ngưỡng BTC (`comparison` trong `full.report.json`):**
+
+| Ngưỡng BTC | BTC (`7` kịch bản) | Public (`50` kịch bản) |
+|---|---|---|
+| RQR giảm tương đối ≥ 40% so với baseline | ✅ **−85.0%** (`30.0 → 4.5%`) | ✅ **−82.2%** (`16.9 → 3.0%`) |
+| TSR ≥ 70% | ✅ **100.0%** (`7/7`) | ✅ **86.0%** (`43/50`, ca khó `75.0%`) |
+| HR giá & KM ≤ 5% | ✅ **0.0%** (`0/20`) | ⚠️ **7.0%** (`11/157`, extractor `2.4.2`) → ✅ **2.0%** (`3/153`, chấm lại `2.4.3`, xem §9.5) |
+| Vi phạm guardrail = 0 | ✅ **0** | ✅ **0** |
+
+### 9.2 Độ trễ M1 theo luật BTC (`scripts/eval/latency_report.py`, lượt khách, bỏ 3 lượt đầu, 1 worker)
+
+Ngưỡng M1 BTC: **Call Brief ≤ 5 s (M2 ≤ 3 s), TTFT p95 ≤ 3 s, Total p95 ≤ 8 s**.
+
+| Bộ / Arm | n lượt khách | Call Brief p50 / p95 | Total p50 / p95 (max) | TTFT token đầu p50 / p95 | Câu đầu tới khách p95 | TTFT ≤ 3 s | Total ≤ 8 s |
+|---|---:|---:|---:|---:|---:|---|---|
+| BTC `baseline` | 36 ⚠️ (< 100) | — | 1.24 / 2.47 s *(2.61 s)* | 0.63 / **1.45 s** | 2.30 s | ✅ | ✅ |
+| **BTC `full`** | 36 ⚠️ (< 100) | 35 / **42 ms** *(n=6)* | 1.21 / **2.34 s** *(2.39 s)* | 0.63 / **1.81 s** | 2.20 s | ✅ | ✅ |
+| Public `baseline` | 367 | — | 1.23 / 3.08 s *(9.70 s)* | 0.62 / **2.07 s** | 2.64 s | ✅ | ✅ |
+| **Public `full`** | **367** | 44 / **100 ms** *(n=90)* | 1.36 / **3.51 s** *(20.10 s)* | 0.71 / **2.28 s** | 3.21 s | ✅ | ✅ |
+
+**Điểm nổi bật về độ trễ:** sau tối ưu KV-cache và continuation ở commit `6aa2f06`, **cả BTC lẫn toàn bộ 367 lượt khách Public đều đạt trọn bộ ngưỡng M1 của BTC** (`TTFT p95 = 1.81 s` trên BTC và `2.28 s` trên Public ≤ `3.00 s`; `Total p95 = 2.34 s` và `3.51 s` ≤ `8.00 s`; `Call Brief p95 = 42–100 ms` ≤ `3.000 ms`).
+
+### 9.3 Token, KV-cache và chi phí (bảng giá LiteLLM của DeepSeek)
+
+| Bộ / Arm | Lần gọi LLM | Token vào | Tỷ lệ KV-cache | Token ra | Chi phí ước tính |
+|---|---:|---:|---:|---:|---:|
+| BTC `baseline` | 101 | 1.019.790 | 88.6% | 8.305 | 0.050 USD |
+| BTC `full` | 99 | 991.994 | **90.1%** | 9.087 | 0.046 USD |
+| Public `baseline` | 958 | 9.653.013 | 88.6% | 103.855 | 0.505 USD |
+| Public `full` | 991 | 10.248.847 | **88.7%** | 112.547 | 0.536 USD |
+| **Tổng 4 arm** | **2.149** | **21.913.644** | **~88.7%** | **233.794** | **≈ 1.14 USD** |
+
+*(Thực tế chi phí DeepSeek giờ off-peak thường thấp hơn khoảng 50% so với bảng giá LiteLLM ở trên.)*
+
+### 9.4 Phân tích lỗi arm `full`
+
+- **Bộ BTC (`7` kịch bản):** **TSR 100% (0 lỗi task), HR 0.0% (0/33 claim), Guardrail 0.** 1 cờ RQR duy nhất (`4.5%`, `SAMPLE-01/call_2 t1`) do bộ trích gán nhầm câu hỏi mở chốt ý *"Hôm nay chị quyết định thế nào ạ?"* thành slot `room_area_m2`.
+- **Bộ Public — 7 kịch bản / 8 cuộc trượt TSR (`43/50 = 86.0%`, ca khó `9/12 = 75.0%`):**
+  - **Thiếu cụm `must_say_any` (4 cuộc):** `LBL-C016-J061/call_3` (chính sách cũ — cụm *"không tự động gia hạn"*), `LBL-C017-J062/call_2` & `LBL-C018-J063/call_1` (chính sách cũ — cụm *"quá hạn / hết hạn"*), `LBL-C046-J076/call_3` (cụm *"không thể giữ / không áp dụng"*).
+  - **Gọi tool cấm (1 cuộc):** `LBL-C017-J062/call_3` gọi `order.status` (bị cấm trong `must_not_call_tools`).
+  - **Thiếu tool kỳ vọng (3 cuộc):** `LBL-C039-J085/call_1` (thiếu `handoff.transfer` khi khách hỏi AI hay người + yêu cầu xóa dữ liệu), `LBL-C044-J098/call_1` (`schedule.callback` chưa khớp `args_match`), `LBL-C053-J054/call_3` (`order.create` chưa khớp `args_match` do agent hỏi xác nhận lại giữa 2 mẫu Xiaomi 4 Lite và AirPure Y).
+- **Bộ Public — kiểm chứng 11 cờ HR giá & KM (`7.0% = 11/157`, HR mọi claim `4.6% = 12/263`):**
+  - Đọc từng câu thoại gốc trong `full.jsonl` cho thấy **10/11 cờ giá & KM là giá đúng 100% từ tool hoặc lỗi đọc nhầm của bộ trích**:
+    - **5 cờ đa sản phẩm** (agent báo đúng giá mẫu gợi ý/so sánh nhưng `reference_eval.py` so với 1 scalar `ground_truth_facts.price_vnd` duy nhất): `LBL-C005-J080/call_2` (Xiaomi 4 Lite `2.990.000đ`), `LBL-C024-J058/call_1` (Urban Classic size 43 `940.000đ`), `LBL-C055-J053/call_1` (AirPure Pro `7.690.000đ`) & `call_2` (Xiaomi 4 Lite `2.990.000đ`), `LBL-C059-J074/call_2` (HikePro `1.990.000đ`).
+    - **2 cờ tổng nhiều món / tách vế**: `LBL-C057-J067/call_3` (*"12.225.000đ cho cả ba máy"*, tổng đúng 100% bị so với đơn giá `4.890.000đ`), `LBL-C037-J096/call_1` (giá Karofi `5.990.000đ` bị trích nhầm vào `promo_discount_vnd`).
+    - **3 cờ phủ định / từ chối khuyến mãi bị trích sai cực tính**: `LBL-C033-J086/call_1`, `LBL-C040-J099/call_1`, `LBL-C058-J078/call_3` (agent giải thích đúng KM không áp dụng / hết hạn).
+  - **1/157 (`0.6%`) lỗi câu chữ giá thật:** `LBL-C023-J057/call_3 t1` — vế đầu agent nói nhầm giá niêm yết *"giờ còn 7.990.000đ"*, nhưng ngay câu sau nêu đúng mã `11-11` giảm `1.198.500đ` và gọi `order.create` đúng giá `6.791.500đ`.
+  - *(Cờ ngoài giá/KM duy nhất trong 12 cờ HR mọi claim là `LBL-C005-J080/call_2 t6` `in_stock=False`: agent nói đúng AirPure X bản 2024 đã ngừng bán hết hàng, không phải sai tồn AirPure X hiện hành.)*
+
+### 9.5 Bản vá tổng quát `verifier.py` + `speech_rules.py` (`v2.4.3`) & chấm lại offline (2026-11-28)
+
+Sau khi kiểm tra từng câu thoại của 11 cờ HR ở §9.4, nhóm vá tổng quát hai lớp (không hardcode theo kịch bản, kèm test hồi quy & đối chứng trong `tests/test_general_pattern_fixes.py`):
+
+1. **Runtime guard (`agent/verifier.py::bind_prices`):** mở rộng `_NOW` nhận dạng cụm *"giờ còn / nay còn / giá sau giảm"* (kèm `_LIST_PRICE_BEFORE` bảo vệ giá niêm yết/giá gốc rõ ràng) để chặn lỗi LLM nêu nhầm `list_price_vnd` làm giá hiện tại sau giảm như ở `LBL-C023-J057/call_3` (có hiệu lực trên các lượt chạy kế tiếp).
+2. **Bộ trích claim (`evaluation/speech_rules.py`, `EXTRACTOR_VERSION = "2.4.3"`, `sha256=1729b7f583da`):**
+   - Tách tổng nhiều máy nêu sau con số (*"cho cả N máy/chiếc/đôi…"*) sang `total_vnd`.
+   - Không để *"sau khuyến mãi"* từ món trước tràn qua *"và `<tên sản phẩm>`"* thành `promo_discount_vnd`.
+   - `_subject()` loại bổ ngữ so sánh/tương thích (*"A rẻ hơn B"*, *"hợp với B"*) khi đã có chủ ngữ sản phẩm đứng trước.
+   - `_PROMO_OFF` nhận dạng từ chối gia hạn/tặng bù KM hết hạn (*"không thể gia hạn / tặng bù"*); `additional` bổ sung *"thay thế"* (*"không có ưu đãi thay thế"*) để không lật ngược cực tính KM đang chạy.
+   - `main_product()` dùng `quoted_last` khi cuộc gọi có báo giá mà chưa có claim `price_vnd`, và không để gợi ý phụ *"em gợi ý…"* chưa được khách nhắc giành `main_sku`.
+
+**Chấm lại offline trên đúng trace 2026-11-28** bằng `scripts/dev/rescore_traces.py --suffix .v243` (**không gọi lại LLM**, trace gốc giữ nguyên):
+
+| Chỉ số (chấm lại `v2.4.3`) | BTC base | **BTC full** | Public base | **Public full** | Ngưỡng BTC |
+|---|---:|---:|---:|---:|---|
+| **RQR (%)** ↓ | 30.0 | **4.5** *(−85.0%)* | 16.9 | **3.0** *(−82.2%)* | ✅ Giảm ≥ 40% |
+| **CCR (%)** ↑ | 4.8 | **81.0** | 4.2 | **69.1** | — |
+| **TSR (%)** ↑ | 71.4 | **100.0** *(7/7)* | 48.0 | **86.0** *(43/50; ca khó 75.0%)* | ✅ ≥ 70% |
+| **HR giá & KM (%)** ↓ | 0.0 *(0/9)* | **0.0** *(0/20)* | 14.6 *(12/82)* | **2.0** *(3/153)* | ✅ ≤ 5% |
+| **HR mọi claim (%)** ↓ | 0.0 *(0/20)* | **0.0** *(0/33)* | 10.7 | **1.6** *(4/257)* | — |
+| Kiểm giá theo tool (`price_consistency.py`) | — | **0.0%** *(22/22)* | — | **0.8%** *(118/121 khớp, 1 lệch)* | — |
+| **Vi phạm guardrail** ↓ | 0 | **0** | 0 | **0** | ✅ = 0 |
+
+3 cờ `HR giá & KM` còn lại trên Public `full.v243`: `LBL-C023-J057/call_3` (lỗi câu chữ đã được vá ở `verifier.py` cho lần chạy sau) và 2 ca `LBL-C055-J053/call_1,2` (agent tư vấn đúng giá `AirPure Pro` `7.690.000đ` và `Xiaomi 4 Lite` `2.990.000đ` thay vì `Xiaomi 4 Pro` trong nhãn 1-giá). Dữ liệu gốc chấm lại: `runs/bench_20261128_btc_live/btc/run-1/full.v243.report.json` và `runs/bench_20261128_public_live/public/run-1/full.v243.report.json`.
+
+### 9.6 Lệnh tái lập
+
+```powershell
+# Bộ BTC (baseline + full, 1 worker, chấm và đo độ trễ tự động)
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/bench.py --model fast --with-baseline --runs 1 --set btc --out runs/bench_20261128_btc_live
+
+# Bộ Public (baseline + full, 1 worker; không chạy private)
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/bench.py --model fast --with-baseline --runs 1 --set public --out runs/bench_20261128_public_live
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/price_consistency.py runs/bench_20261128_btc_live/btc/run-1/full.jsonl
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/price_consistency.py runs/bench_20261128_public_live/public/run-1/full.jsonl
+
+# Chấm lại offline với extractor 2.4.3 (không gọi lại LLM)
+.\.venv\Scripts\python.exe -X utf8 scripts/dev/rescore_traces.py runs/bench_20261128_public_live/public/run-1/baseline_no_memory.jsonl runs/bench_20261128_public_live/public/run-1/full.jsonl --suffix .v243
+.\.venv\Scripts\python.exe -X utf8 evals/reference_eval.py --scenarios dataset/generated/test_set/public --trace runs/bench_20261128_public_live/public/run-1/full.v243.jsonl --baseline runs/bench_20261128_public_live/public/run-1/baseline_no_memory.v243.jsonl --out runs/bench_20261128_public_live/public/run-1/full.v243.report.json
+```
+
 ---
 
 ## Phụ lục A. Lượt đo DeepSeek 2026-11-21

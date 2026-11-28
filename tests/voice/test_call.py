@@ -49,6 +49,18 @@ class StateTests(unittest.TestCase):
             call.transition("ended")
         self.assertIsNotNone(call.ended_at)
 
+    def test_wait_for_staff_carries_reason_and_handoff_payload(self):
+        call = self.call()
+        call.transition("greeting")
+        call.transition("listening")
+        handoff = {"id": "ho-1", "brief_snapshot": {"escalation_reason": "khach_yeu_cau_gap_nguoi"}}
+        call.wait_for_staff("ho-1", reason="khach_yeu_cau_gap_nguoi", handoff=handoff)
+        events = call.bus.history()
+        ho_event = next(e for e in events if e["type"] == "handoff")
+        self.assertEqual(ho_event["reason"], "khach_yeu_cau_gap_nguoi")
+        self.assertEqual(ho_event["handoff"], handoff)
+        self.assertEqual(call.state, "handoff_pending")
+
 
 class BusTests(unittest.TestCase):
     def test_two_listeners_get_the_same_event(self):

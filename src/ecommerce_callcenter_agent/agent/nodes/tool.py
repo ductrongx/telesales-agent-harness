@@ -32,9 +32,10 @@ from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
 #: Attached to an order created with no delivery address (none said, none on an earlier order).
 ADDRESS_PENDING_NOTE = (
-    "Đơn đã tạo nhưng chưa có địa chỉ giao. Báo khách đơn đã lên, rồi xin địa chỉ giao MỘT lần. "
-    "Khách đọc địa chỉ thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có "
-    "hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận địa chỉ khi xác nhận đơn, không hỏi lại.")
+    "Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà "
+    "và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi "
+    "order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói "
+    "nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.")
 
 _GUARD_FEEDBACK = {
     "quote_required": "No current quote is available. Quote the selected basket before creating an order.",
@@ -803,9 +804,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         if decision.allowed:
             decision = check_order_quote(call, state)
         if decision.allowed and name == "pricing_quote_order":
-            from ecommerce_callcenter_agent.agent.basket import counted_basket_refusal
+            from ecommerce_callcenter_agent.agent.basket import quote_basket_refusal
 
-            if refusal := counted_basket_refusal(state, args, quote=True):
+            if refusal := quote_basket_refusal(state, args):
                 refuse(specs[name].business_name, args, "action_guard", refusal)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
                     "ok": False, "error": {"kind": "validation", "code": refusal,
@@ -1136,6 +1137,10 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             if booked is not None and callback_scope is not None:
                 booked.pop("replaces_external_id", None)
                 booked.update(callback_scope)
+                phone = args.get("customer_phone")
+                vault = context.trust.vault
+                if isinstance(phone, str) and phone and vault.backed():
+                    booked["phone_token"] = vault.token(phone, "PHONE")
             if booked is not None and not any(
                     notice["callback_at"] == booked["callback_at"] for notice in callback_notices):
                 callback_notices.append(booked)

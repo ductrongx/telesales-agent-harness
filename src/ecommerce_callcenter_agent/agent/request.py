@@ -121,6 +121,24 @@ def calendar_view(call_date: str) -> list[str]:
     return days
 
 
+_NEEDS_CALENDAR = re.compile(
+    r"\b(?:lich|hen|goi lai|mai|ngay|tuan|thu [2-7]|chu nhat|gio|sang|chieu|toi|trua|"
+    r"doi|tra|nhan hang|het han|den het|hom qua|hom kia)\b|\d{1,2}\s*[/:h]\s*\d{0,2}")
+
+
+def _needs_calendar(state: AgentState, *, moment, window) -> bool:
+    """Include the 14-day calendar only when the conversation touches dates, callbacks or returns."""
+    if moment is not None or window is not None:
+        return True
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    for message in state.get("messages") or []:
+        if isinstance(message, HumanMessage) and isinstance(message.content, str):
+            if _NEEDS_CALENDAR.search(normalise(message.content)):
+                return True
+    return False
+
+
 def conversation_brief(state: AgentState) -> dict:
     """Expose historical workflow details when the customer brings that workflow up."""
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
@@ -130,23 +148,28 @@ def conversation_brief(state: AgentState) -> dict:
     brief = prompt_brief(state.get("call_brief") or compact_call_brief(state))
     if not current_customer_message(state):
         return {key: brief[key] for key in ("identity_status", "is_returning") if key in brief}
+    from ecommerce_callcenter_agent.agent.working import normalise
+
     reading = reading_for_turn(state) or {}
     follows_history = reading.get("returning", 0) >= YES
-    order_request = reading.get("order_topic") in {"tinh_trang", "thay_doi"}
+    cust_flat = normalise(current_customer_message(state))
+    order_request = reading.get("order_topic") in {"tinh_trang", "thay_doi"} or (
+        bool(brief.get("orders"))
+        and bool(re.search(r"\b(?:don|doi|tra|bao hanh|nhan(?: hang| ngay)?)\b", cust_flat))
+    )
     order_followup = state.get("stage") == "H1" and not (
         reading.get("order_topic") == "dat_moi" or reading.get("asks_price_stock", 0) >= YES
     )
     if not (order_request or order_followup):
         brief.pop("orders", None)
-    brief.pop("continuity_anchor", None)
     if not room_area_matches_topic(state):
         if "profile_facts" in brief:
             brief["profile_facts"] = {k: v for k, v in brief["profile_facts"].items() if k != "room_area_m2"}
         if "must_not_ask" in brief:
             brief["must_not_ask"] = [slot for slot in brief["must_not_ask"] if slot != "room_area_m2"]
-    if not follows_history:
+    if not (follows_history or order_request):
         for key in ("last_session", "open_blockers", "open_questions", "pending_task",
-                    "suggested_next_action", "previous_basket"):
+                    "suggested_next_action", "previous_basket", "continuity_anchor"):
             brief.pop(key, None)
     return brief
 
@@ -164,6 +187,8 @@ def application_data(state: AgentState, plan) -> dict:
     orchestration = state["orchestration"]
     pending = [item for item in state["pending_items"] if identity["status"] == "resolved"
                or item["subject_ref"].startswith(("public:", "identity:"))]
+    moment = customer_time(state)
+    window = return_window(state)
     data = {
         # No raw perception: the model reads the customer's own words in the history, and
         # a second, machine-extracted copy of them only gives it two versions to reconcile.
@@ -179,7 +204,8 @@ def application_data(state: AgentState, plan) -> dict:
         "working": working_projection(state, full=bool(plan.trimmed)),
         "pending_items": pending,
         "call_date": state["call_date"],
-        "calendar": calendar_view(state["call_date"]),
+        **({"calendar": calendar_view(state["call_date"])}
+           if _needs_calendar(state, moment=moment, window=window) else {}),
         # Nothing stands in for a trimmed turn, so the count is stated: the model must be
         # able to tell a shortened history from a short conversation.
         "context": {"trimmed_messages": len(plan.trimmed),
@@ -210,12 +236,10 @@ def application_data(state: AgentState, plan) -> dict:
 
     if identity["status"] == "resolved" and (basket := resumed_basket(state)):
         data["resumed_basket"] = basket
-    moment = customer_time(state)
     if moment:
         data["customer_time"] = moment
     # Days since the order was received and which policy version it falls under: counted by the
     # host (agent.return_window); the model states the conclusion.
-    window = return_window(state)
     if window:
         data["return_window"] = window
     # What the catalog check says fits the customer's stated needs (agent.advisor): the
@@ -241,6 +265,12 @@ def customer_time(state: AgentState) -> dict | None:
     if isinstance(reading, Ambiguous):
         if reading.reason == "time_window" and len(reading.candidates) == 2:
             return {"window": list(reading.candidates), "start": reading.candidates[0]}
+        if reading.reason == "outside_callback_hours":
+            from ecommerce_callcenter_agent.callback_rules import shift_into_hours
+
+            requested, = reading.candidates
+            proposed, _, reasons = shift_into_hours(requested)
+            return {"requested": requested, "proposed": proposed, "unavailable_reasons": reasons}
         return {"candidates": list(reading.candidates)}
     return None
 
@@ -250,37 +280,112 @@ _QUOTE_REFERENCE = re.compile(
     r"|(?:muc|gia) (?:em|shop) (?:da|tung) bao)\b")
 
 
+def _fact_val(facts: dict, key: str):
+    raw = facts.get(key)
+    return raw.get("value") if isinstance(raw, dict) else raw
+
+
+def _prior_concerns(brief: dict) -> list[str]:
+    """Human-readable Vietnamese labels for open objections/blockers carried from prior calls."""
+    from ecommerce_callcenter_agent.perception.entity_schema import BLOCKER_LABELS, OBJECTION_LABELS
+
+    facts = brief.get("profile_facts") or {}
+    concerns: list[str] = []
+    for key, labels in (("objection", OBJECTION_LABELS), ("blocker", BLOCKER_LABELS)):
+        val = _fact_val(facts, key)
+        if isinstance(val, dict):
+            code = val.get("key")
+            label = val.get("label") or (labels.get(code) if isinstance(code, str) else None)
+        elif isinstance(val, str):
+            label = labels.get(val) or labels.get(val.replace("_", " ")) or val
+        else:
+            label = None
+        if isinstance(label, str) and label.strip() and label.strip() not in concerns:
+            concerns.append(label.strip())
+    return concerns[:2]
+
+
 def resume_plan(state: AgentState) -> dict | None:
-    """Show dated evidence for the specific product the customer is returning to."""
+    """Show dated evidence for the product, order or concern the customer is returning to."""
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
     from ecommerce_callcenter_agent.agent.working import normalise
-    brief = state.get("call_brief") or {}
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
     from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
 
+    brief = state.get("call_brief") or {}
     reading = reading_for_turn(state)
-    if not brief.get("is_returning") or not reading \
-            or reading.get("order_topic") in {"tinh_trang", "thay_doi"}:
+    if not brief.get("is_returning") or not reading:
         return None
-    if reading["returning"] < YES and not _QUOTE_REFERENCE.search(
-            normalise(current_customer_message(state))):
+    words = current_customer_message(state)
+    order_followup = reading.get("order_topic") in {"tinh_trang", "thay_doi"} and bool(brief.get("orders"))
+    returning_cue = reading["returning"] >= YES or bool(_QUOTE_REFERENCE.search(normalise(words)))
+    if not (returning_cue or order_followup):
         return None
+
+    resolver = default_resolver()
+    facts = brief.get("profile_facts") or {}
+    prior_skus: set[str] = set()
+    for q in brief.get("products_advised") or []:
+        if isinstance(q, dict):
+            p = resolver.parent_of(q.get("variant_sku") or q.get("sku") or "")
+            if p:
+                prior_skus.add(p)
+    for sku in brief.get("current_interest") or []:
+        p = resolver.parent_of(sku)
+        if p:
+            prior_skus.add(p)
+    for key in ("product_advised", "product_interest"):
+        val = _fact_val(facts, key)
+        if isinstance(val, str):
+            p = resolver.parent_of(val)
+            if p:
+                prior_skus.add(p)
+
+    # If the customer explicitly switched to a different product not in their history, do not
+    # carry over the old product's quote or concern.
+    turn_skus = {resolver.parent_of(sku) for _, sku in product_mentions(words) if resolver.parent_of(sku)}
+    if turn_skus and prior_skus and not (turn_skus & prior_skus):
+        return None
+
     view = checkout_view(state)
     focus = view.get("focus") or {}
-    resolver = default_resolver()
     target = view.get("target_sku") or focus.get("parent_sku")
     previous = next((q for q in brief.get("products_advised") or []
                      if isinstance(q, dict) and resolver.same_product(
                          q.get("variant_sku") or q.get("sku"), target)
                      and (not resolver.is_variant(target)
                           or (q.get("variant_sku") or q.get("sku")) == target)), None)
-    if not previous and not any(resolver.same_product(sku, focus.get("parent_sku"))
-                                for sku in brief.get("current_interest") or []):
+    matches_prior_product = bool(
+        previous
+        or (focus.get("parent_sku") and any(
+            resolver.same_product(sku, focus.get("parent_sku")) for sku in prior_skus))
+    )
+    concerns = _prior_concerns(brief)
+    order_id = None
+    if order_followup:
+        first_order = (brief.get("orders") or [None])[0]
+        if isinstance(first_order, dict):
+            order_id = first_order.get("order_id")
+    if not (matches_prior_product or order_id or (returning_cue and concerns)):
         return None
+
+    conv = conversation_brief(state)
+    room_area = _fact_val(conv.get("profile_facts") or {}, "room_area_m2")
+    promo_code = (previous or {}).get("promo_code") or _fact_val(facts, "promo_code")
+    size = _fact_val(facts, "size") if (order_followup or matches_prior_product) else None
+    color = _fact_val(facts, "color") if (order_followup or matches_prior_product) else None
     plan = {
-        "product": focus.get("name"), "sku": target,
+        "product": focus.get("name"),
+        "sku": target,
+        "order_id": order_id,
+        "size": size,
+        "color": color,
+        "room_area_m2": room_area,
         "price_quoted_before_vnd": (previous or {}).get("price_quoted_vnd"),
         "quoted_on": (previous or {}).get("quoted_on"),
+        "promo_code": promo_code,
         "price_today_vnd": (view.get("quote") or {}).get("final_price_vnd"),
+        "prior_concern": concerns or None,
     }
     return {key: value for key, value in plan.items() if value not in (None, [], "")}
 
@@ -427,23 +532,27 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
                      "lấy mẫu đó dù thiếu điều kiện. Khi tư vấn mẫu khác, báo giá của chính mẫu đó.")
     if checkout_info.get("price_changed_before_disclosure"):
         price = f"{checkout_info['unit_price_vnd_today']:,}đ".replace(",", ".")
-        parts.append(f"Giá của mẫu đang hỏi đã đổi. Nói rõ giá hiện tại là {price}, rồi để khách quyết định. "
-                     "Giải thích bằng trạng thái mã cũ nếu báo giá xác minh được. Khi chưa rõ nguyên nhân, "
-                     "chỉ đối chiếu hai mức giá. Báo giá mới trước khi mời chốt.")
         from ecommerce_callcenter_agent.agent.promotions import _catalogue
 
         sku = checkout_info.get("sku")
         resolver = default_resolver()
-        previous_code = next((item.get("promo_code") for item in (state.get("call_brief") or {}).get("products_advised") or []
-                              if isinstance(item, dict)
-                              and resolver.same_product(item.get("variant_sku") or item.get("sku"), sku)
-                              and item.get("promo_code")), None)
+        previous_quote = next((item for item in (state.get("call_brief") or {}).get("products_advised") or []
+                               if isinstance(item, dict)
+                               and resolver.same_product(item.get("variant_sku") or item.get("sku"), sku)), None)
+        previous_price = (previous_quote or {}).get("price_quoted_vnd")
+        previous_code = (previous_quote or {}).get("promo_code")
+        old_note = (f"Hôm trước em báo {previous_price:,}đ".replace(",", ".")
+                    + (f" theo mã {previous_code}" if previous_code else "") + ". "
+                    if isinstance(previous_price, int) else "")
+        parts.append(f"Giá của mẫu đang hỏi đã đổi. {old_note}Nói rõ giá hôm trước và giá hiện tại là {price}, "
+                     "rồi để khách quyết định. Khi chưa rõ nguyên nhân, chỉ đối chiếu hai mức giá. "
+                     "Báo giá mới trước khi mời chốt.")
         promotion = _catalogue().get(previous_code) or {}
         ended = promotion.get("end")
         if promotion.get("type") in {"fixed", "percent"} and isinstance(ended, str) and ended < state["call_date"]:
             day = ended[8:10] + "/" + ended[5:7]
-            parts.append(f"Mã {previous_code} đã hết hạn vào cuối ngày {day}. "
-                         "Nêu lý do này khi khách hỏi vì sao giá cũ không còn.")
+            parts.append(f"Tách riêng câu nêu mã: Mã {previous_code} đã hết hạn vào cuối ngày {day}, "
+                         f"nên hôm nay giá là {price} (không gộp 'không còn' vào cùng câu nêu mã {previous_code}).")
     if not order_just_created and checkout_info.get("cod_allowed") is False:
         parts.append(
             "Tổng giá trị đơn đang xét vượt 10.000.000đ nên theo chính sách KHÔNG hỗ trợ thanh toán COD: "
@@ -551,14 +660,22 @@ def _multi_quote_summary(state: AgentState) -> str | None:
     return " ".join(parts)
 
 
-def _style_reminder(state: AgentState) -> str:
+COMPACT_STYLE_REMINDER = (
+    "Trả lời thẳng, ngắn gọn 1–3 câu bằng đúng dữ liệu mới cập nhật ở trên; chỉ gọi công cụ khi thật sự cần.")
+
+
+def _style_reminder(state: AgentState, *, compact: bool = False) -> str:
     """Keep the current request and verified quotes salient at the point of reply."""
-    parts = [STYLE_REMINDER]
+    parts = [COMPACT_STYLE_REMINDER if compact else STYLE_REMINDER]
     if (state.get("identity") or {}).get("status") == "resolved" and resume_plan(state):
-        parts.append("NỐI TIẾP LẦN TRƯỚC: dùng đúng chi tiết trong resume_plan cần để trả lời. "
-                     "Nhắc một chi tiết nếu cần giải thích, ví dụ mức giá đã báo khi khách hỏi giá thay đổi. "
-                     "Dùng size, màu hoặc địa chỉ đã biết trong xử lý khi phù hợp. "
-                     "Không đọc lại hồ sơ, không tự gợi ý đổi trả hay mở lại băn khoăn khác.")
+        parts.append(
+            "NỐI TIẾP LẦN TRƯỚC: dùng đúng chi tiết liên quan trong resume_plan ngay từ câu đầu. "
+            "Khi khách quay lại về điểm vướng, chờ xác minh hoặc hẹn cũ (prior_concern), gắn cụm hồi tưởng "
+            "ngắn ngay trong cùng câu xác nhận (ví dụ 'hôm trước anh/chị...', 'lịch gọi lại hôm qua...'). "
+            "Khi nhắc ưu đãi đã báo có promo_code thì kèm mã đó; khi giá đổi thì nêu giá cũ và mã cũ ở câu "
+            "riêng rồi nêu giá hôm nay; khi tiếp tục đơn cũ thì nêu mã đơn và size/màu đã lưu. "
+            "Không đọc lại toàn bộ hồ sơ."
+        )
     ledger = _multi_quote_summary(state)
     if ledger:
         parts.append(ledger)
@@ -619,49 +736,136 @@ def _fingerprint(messages: list) -> list[tuple]:
              getattr(m, "tool_call_id", None)) for m in messages]
 
 
-#: The data block's changes after this turn's tool results, placed after them.
-DATA_UPDATE_HEADER = "Dữ liệu ứng dụng cập nhật sau kết quả công cụ (thay giá trị cũ):\n"
+#: The data block's changes after this turn's tool results or on the next turn of the call.
+DATA_UPDATE_HEADER = "Dữ liệu ứng dụng cập nhật (thay giá trị cũ ở các trường sau):\n"
+
+#: Cap accumulated messages before forcing a clean rebuild so prompt depth stays bounded.
+_MAX_CACHED_MESSAGES = 48
 
 
-def remember_request(state: AgentState, context: LLMContext, messages: list[dict]) -> None:
-    """Keep the request this round sent, so the next round of the turn extends it.
+#: Nested dict keys where diffing one level deeper avoids re-emitting unchanged sub-blocks
+#: (such as 600-token RAG policy chunks, unchanged call_brief sections, or stage checklists).
+_NESTED_DIFF_KEYS = frozenset({"retrieval_context", "call_brief", "working", "checkout", "stage"})
 
-    A provider caches the longest prefix it has seen. Rebuilt from scratch, the next round
-    would put this round's tool call and results *before* the data block and the notes,
-    and everything after the history would be read again uncached.
+
+def _diff_data(old: dict, new: dict, *, depth: int = 0) -> dict:
+    """Minimal structured delta between two ``application_data`` snapshots."""
+    delta: dict = {}
+    for key in sorted({*old, *new}):
+        ov, nv = old.get(key), new.get(key)
+        if ov == nv:
+            continue
+        if (depth < 2 and isinstance(ov, dict) and isinstance(nv, dict)
+                and (depth > 0 or key in _NESTED_DIFF_KEYS)):
+            sub = _diff_data(ov, nv, depth=depth + 1)
+            if sub:
+                delta[key] = sub
+        else:
+            delta[key] = nv
+    return delta
+
+
+def _only_same_day_inventory_aged(cached_history: list[tuple], cached_raw: list[tuple] | None,
+                                  plan_prefix: list, raw_prefix: list, state: dict) -> bool:
+    """True when ``plan_prefix`` only diverged because a same-day ``inventory_check`` aged.
+
+    Superseded *prices* (``pricing_get_quote`` / ``pricing_quote_order``) or cross-day quotes
+    must still trigger a fresh rebuild so stale monetary figures are physically stripped.
+    """
+    from langchain_core.messages import ToolMessage
+    from ecommerce_callcenter_agent.agent.working import quote_status
+
+    if len(plan_prefix) != len(cached_history) or len(raw_prefix) != len(cached_history):
+        return False
+    if quote_status(state)[1] == "quoted_on_another_business_date":
+        return False
+    if cached_raw is None or _fingerprint(raw_prefix) != cached_raw:
+        return False
+    for old_fp, new_msg in zip(cached_history, plan_prefix):
+        if _fingerprint([new_msg])[0] == old_fp:
+            continue
+        if not (isinstance(new_msg, ToolMessage) and new_msg.name == "inventory_check"):
+            return False
+    return True
+
+
+def remember_request(state: AgentState, context: LLMContext, messages: list[dict], *,
+                     skill_context: str | None = None, cross_turn_ok: bool = True) -> None:
+    """Keep the request this round sent, so the next round or next turn extends it.
+
+    A provider caches the longest exact prefix it has seen. Rebuilt from scratch on turn 2+,
+    the previous turn's data block and notes disappeared from the middle, forcing the provider
+    to re-read all subsequent history and the entire data/skill block uncached every turn.
     """
     allowed = _allowed(state)
+    plan = build_context(allowed, state)
+    identity = state.get("identity") or {}
     context.turn_request = {
-        "turn_id": state["turn_id"], "messages": list(messages),
-        "history": _fingerprint(allowed),
-        "data": application_data(state, build_context(allowed, state))}
+        "session_id": state.get("session_id"),
+        "turn_id": state["turn_id"],
+        "identity_sig": (identity.get("status"), identity.get("customer_ref")),
+        "messages": list(messages),
+        "history": _fingerprint(plan.messages),
+        "raw_history": _fingerprint(allowed),
+        "data": application_data(state, plan),
+        "skill_context": skill_context,
+        "cross_turn_ok": bool(cross_turn_ok and not plan.trimmed and not plan.over_budget),
+    }
 
 
-def continue_request(state: AgentState, context: LLMContext) -> list[dict] | None:
-    """This round's request as the previous one plus what happened since, or None.
+def continue_request(state: AgentState, context: LLMContext, *,
+                     skill_context: str | None = None) -> list[dict] | None:
+    """This round/turn's request as the previous one plus what happened since, or None.
 
-    None (build afresh) on a new turn, or when the history changed other than by appending
-    -- a speaker resolved mid-turn showing private messages, say. The data block is not
-    restated: what changed in it follows the new messages, and the model reads the later
-    value as the current one.
+    Extends both intra-turn tool rounds and subsequent turns of the same session when
+    identity is unchanged and history grew append-only without trimming. Falls back to
+    ``None`` (fresh ``build_request``) whenever history was trimmed, a stale price was
+    withheld, identity changed, or improvement exemplars must be injected per turn.
     """
     cached = getattr(context, "turn_request", None)
-    if not cached or cached["turn_id"] != state["turn_id"]:
+    if not cached:
         return None
+    if cached.get("session_id") != state.get("session_id"):
+        return None
+    same_turn = cached["turn_id"] == state["turn_id"]
+    identity = state.get("identity") or {}
+    identity_sig = (identity.get("status"), identity.get("customer_ref"))
+    if not same_turn:
+        if not cached.get("cross_turn_ok") or context.improvement_service is not None:
+            return None
+        if cached.get("identity_sig") != identity_sig:
+            return None
+        if len(cached["messages"]) >= _MAX_CACHED_MESSAGES:
+            return None
     allowed = _allowed(state)
-    seen = cached["history"]
-    if _fingerprint(allowed[:len(seen)]) != seen:
+    plan = build_context(allowed, state)
+    if not same_turn and (plan.trimmed or plan.over_budget):
         return None
-    data = application_data(state, build_context(allowed, state))
-    changed = {key: data.get(key) for key in {*data, *cached["data"]}
-               if data.get(key) != cached["data"].get(key)}
+    seen = cached["history"]
+    stock_aged = False
+    if _fingerprint(plan.messages[:len(seen)]) != seen:
+        if not same_turn and _only_same_day_inventory_aged(
+                seen, cached.get("raw_history"), plan.messages[:len(seen)], allowed[:len(seen)], state):
+            stock_aged = True
+        else:
+            return None
+    data = application_data(state, plan)
+    changed = _diff_data(cached["data"], data)
+    if stock_aged:
+        changed["stock_note"] = "Tồn kho ở lượt trước chỉ tham khảo; nếu cần xác nhận số lượng tồn mới thì gọi inventory_check."
     messages = [*cached["messages"],
-                *convert_to_openai_messages(_repair_invalid_tool_calls(allowed[len(seen):]))]
+                *convert_to_openai_messages(_repair_invalid_tool_calls(plan.messages[len(seen):]))]
+    if not same_turn:
+        note = turn_contract(state, context)
+        if note:
+            messages.append({"role": "system", "content": note})
     if changed:
         messages.append({"role": "system", "content": DATA_UPDATE_HEADER + json.dumps(
-            dict(sorted(changed.items())), ensure_ascii=False)})
-    # The answer is written after the tool results: the reminder goes last again.
-    messages.append({"role": "system", "content": _style_reminder(state)})
+            changed, ensure_ascii=False)})
+    if not same_turn and skill_context and skill_context != cached.get("skill_context"):
+        messages.append({"role": "system", "content": SKILL_BLOCK_HEADER + skill_context})
+    # The answer is written after the latest context: compact recency reminder goes last.
+    messages.append({"role": "system", "content": _style_reminder(state, compact=True)})
     return messages
 
 
