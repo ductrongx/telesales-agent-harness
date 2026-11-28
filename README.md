@@ -13,7 +13,6 @@ Trợ lý telesale tiếng Việt tiếp nối hội thoại qua Hotline, Fanpag
 | Kiến trúc và MCP · C.2–C.3 | [Sơ đồ hệ thống, vòng lặp harness, bộ nhớ và lý do thiết kế](docs/ARCHITECTURE.md) · [Danh sách tool và hợp đồng](docs/specs/mcp-tools.md) |
 | Đánh giá · C.4 | [Kết quả Full/Baseline và phân tích lỗi](docs/EVALUATION_REPORT.md) · [Tệp đối chiếu](docs/evidence/README.md) |
 | Cải tiến từ feedback · C.5 | [Quy trình](docs/specs/self-improvement.md) · [Kết quả R0–R2](docs/EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026) · [ZIP đối chiếu](docs/evidence/c5/C5-M1-M2-DOI-CHIEU.zip) |
-| Demo · C.6 | [Kịch bản thao tác](#4-kịch-bản-demo-c6) |
 
 Xem [trạng thái bằng chứng M2](docs/EVALUATION_REPORT.md#8-các-phép-đo-m2-bổ-sung-và-trạng-thái-chứng-cứ).
 
@@ -70,6 +69,8 @@ uv run --no-sync python -m ecommerce_callcenter_agent.main
 
 Dùng `uv run --no-sync python scripts/setup.py --check` để kiểm tra file local. Xem cách cài offline và xử lý lỗi tải model trong [hướng dẫn setup](docs/SETUP.md).
 
+Xem cách dùng hotline và nhận bàn giao trong [hướng dẫn giao diện](frontend/README.md) và [Voice và Copilot](docs/specs/voice-and-copilot.md).
+
 ## 3. Chạy chấm chéo
 
 ### Hội thoại và trace JSONL
@@ -102,18 +103,7 @@ uv run --no-sync python evals/reference_eval.py --rag runs/rag-submit/results/ra
 
 Chọn thư mục `--out` mới khi chạy lại. Báo cáo ASR có WER, CER, Entity Accuracy và kết quả tách người nói khi có nhãn. Báo cáo RAG có Recall@3/@5, multi-hop và tỷ lệ từ chối. `--audit-evidence` giữ ID các đoạn được truy xuất, kể cả lượt từ chối, để bộ chấm đối chiếu. Khi dùng scorer gốc cho RAG, giữ `eval/` và `rag/` cùng cấp trong gói BTC để script tìm được `qa_labeled.json`. [Giao thức ASR](docs/EVALUATION_REPORT.md#33-giao-thức-tái-chạy-asr) · [Thiết kế RAG](docs/specs/policy-rag.md)
 
-## 4. Kịch bản demo C.6
-
-1. **Cuộc 1.** Mở trang khách, chọn một định danh thử nghiệm. Hỏi máy lọc không khí cho phòng 25 m², nhà có trẻ nhỏ và ngân sách khoảng 5 triệu. Xem agent tư vấn, tra giá và ưu đãi. Kết thúc bằng “Để chị hỏi người nhà rồi gọi lại.”
-2. **Cuộc 2.** Mở phiên mới dùng cùng định danh. Nói “Hôm trước chị có hỏi máy lọc không khí, giờ chồng chị đồng ý rồi. Giá vẫn như hôm trước đúng không?” So Call Brief và dòng thời gian trong Workspace với cuộc 1. Khi khách đồng ý rõ ràng, kiểm tra agent chốt đúng sản phẩm, giá và trạng thái đơn.
-3. **Cuộc 3 · M2.** Dùng cùng định danh để hỏi tiến độ giao hàng hoặc dùng một ca đơn có biến thể để thử đổi size. Xem agent tham chiếu đúng đơn, cập nhật bộ nhớ hoặc bàn giao theo chính sách.
-4. **Chạy chấm trực tiếp.** Sinh trace Full và Baseline rồi mở bảng A.6 bằng lệnh ở mục 3.
-
-Trong Workspace, tab **Audio** nhận WAV mẫu D01. Để thử bàn giao, vào **Cài đặt & Giao diện**, điền mã nhân viên thử nghiệm, bấm **Lưu & kết nối**, rồi mở **Hàng đợi bàn giao**. Copilot chat nằm ở tab **Bàn giao**. Với hotline, chọn **Gọi hotline** ở trang khách, dùng micro và mở cùng cuộc gọi trong Workspace để nhận phiên, nói bằng micro và quan sát gợi ý/cảnh báo trong luồng thoại. [Hướng dẫn giao diện](frontend/README.md) · [Voice và Copilot](docs/specs/voice-and-copilot.md)
-
-Xem [lệnh đo độ trễ hotline](docs/SETUP.md#đo-độ-trễ-hotline) nếu cần chạy loopback hai phiên đồng thời.
-
-## 5. Kết quả và bằng chứng
+## 4. Kết quả và bằng chứng
 
 ### Hội thoại A.6
 
@@ -135,7 +125,7 @@ Exemplar Bank lấy feedback từ kết quả nghiệp vụ và bộ chấm tự
 
 Thí nghiệm trên cùng chín kịch bản giữ **TSR 8/9** qua ba vòng. Số lượt dùng exemplar tăng từ **0 lên 12 rồi 18 trên 27 lượt**. [Quy trình duyệt, phát hành và quay lui](docs/specs/self-improvement.md) · [Bằng chứng ba vòng](docs/evidence/README.md)
 
-## 6. Kiến trúc và mã nguồn
+## 5. Kiến trúc và mã nguồn
 
 Luồng xử lý gồm chuẩn hóa tiếng Việt, nhận diện khách, nạp bộ nhớ và policy vào Call Brief, điều phối tool, xác minh phát ngôn và ghi nhớ có chọn lọc. Dự án chọn **MCP** để tách quyền và hợp đồng đọc/ghi nghiệp vụ khỏi agent, đồng thời dùng cùng giao diện tool cho demo và bộ chấm. Ba server gồm `mcp-memory`, `mcp-commerce` và `mcp-rag`. [Sơ đồ kiến trúc và vòng lặp](docs/ARCHITECTURE.md)
 

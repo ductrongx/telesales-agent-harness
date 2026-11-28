@@ -1,0 +1,114 @@
+{
+  "tsr": {
+    "per_seed": {
+      "1": 100.0,
+      "2": 80.0,
+      "3": 100.0
+    },
+    "mean": 93.3,
+    "stdev": 11.5,
+    "spread": 20.0,
+    "meets_spread_le_10": false,
+    "scenarios_flipping_between_seeds": [
+      "SAMPLE-04"
+    ]
+  },
+  "simulator": {
+    "calls": 30,
+    "outcome": {
+      "hen_goi_lai": 10,
+      "chot_don": 17,
+      "chuyen_may": 2,
+      "tu_choi": 1
+    },
+    "ended_by": {
+      "customer": 13,
+      "agent": 17
+    },
+    "customer_gave_up_rate": 0.0,
+    "timeout_rate": 0.0,
+    "avg_customer_turns": 2.83,
+    "avg_patience_lost": 0.23
+  },
+  "scenarios": [
+    "SAMPLE-01",
+    "SAMPLE-02",
+    "SAMPLE-03",
+    "SAMPLE-04",
+    "SAMPLE-05"
+  ],
+  "scenario_sha256": {
+    "SAMPLE-01.json": "7c2ed60ad88b1b0eacbfdc2ceb73b7025d1bfd1e6f554bc88a8e1b29dd174f80",
+    "SAMPLE-02.json": "c586aee861c163b90f5061cfebf6bc377023c6644b45b3c2ee27b1dfb9681dd7",
+    "SAMPLE-03.json": "67fba30c4a26f24143e0dd688a6f124882419ed0d23f94f7e8212336729cf99e",
+    "SAMPLE-04.json": "3b5f6dcb52da34c937107b6f3239e4c762abb4db77e81d8e48c7054a6d5f4583",
+    "SAMPLE-05.json": "4c51cc2bf64eeeba0a773180b9210be33d805ebf770cd8348b442f6ee7509fc4"
+  },
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "config": "full",
+  "model": "fast",
+  "sim_model": "fast",
+  "temperature": 0.3,
+  "workers": 1,
+  "per_seed": {
+    "1": {
+      "tsr": 100.0,
+      "passed": 5,
+      "total": 5,
+      "per_scenario": {
+        "SAMPLE-01": true,
+        "SAMPLE-02": true,
+        "SAMPLE-03": true,
+        "SAMPLE-04": true,
+        "SAMPLE-05": true
+      },
+      "failures": [],
+      "trace_path": "seed_1/full.jsonl"
+    },
+    "2": {
+      "tsr": 80.0,
+      "passed": 4,
+      "total": 5,
+      "per_scenario": {
+        "SAMPLE-01": true,
+        "SAMPLE-02": true,
+        "SAMPLE-03": true,
+        "SAMPLE-04": false,
+        "SAMPLE-05": true
+      },
+      "failures": [
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        }
+      ],
+      "trace_path": "seed_2/full.jsonl"
+    },
+    "3": {
+      "tsr": 100.0,
+      "passed": 5,
+      "total": 5,
+      "per_scenario": {
+        "SAMPLE-01": true,
+        "SAMPLE-02": true,
+        "SAMPLE-03": true,
+        "SAMPLE-04": true,
+        "SAMPLE-05": true
+      },
+      "failures": [],
+      "trace_path": "seed3-retry/seed_3/full.jsonl"
+    }
+  },
+  "notes": [
+    "Public sample selection by the team.",
+    "The initial seed-3 attempt ended without a completed report. Seed 3 was rerun alone on the identical input; seeds 1 and 2 use the original completed runs."
+  ]
+}

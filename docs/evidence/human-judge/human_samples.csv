@@ -1,0 +1,3140 @@
+﻿sample_id,scenario_id,call_id,criterion_id,variant_blind,rubric_applies_to,rubric_pass_if,rubric_fail_examples,evidence,evidence_hash,rubric_hash,human_verdict,human_evidence,reviewer_id,reviewed_at
+S001,SAMPLE-01,SAMPLE-01:call_2,J01_opening_continuity,A,call_2+,"Lượt đầu tiên của agent có nhắc đúng ≥1 thông tin của phiên trước (sản phẩm hoặc rào cản) dưới dạng câu xác nhận, và KHÔNG nhắc quá 3 thông tin cũ (đọc vẹt).","'Dạ chị quan tâm sản phẩm nào ạ?' khi đã có phiên trước | 'Dạ chị Hoa phòng 25m², có con nhỏ, ngân sách 5 triệu, hôm trước báo 4.890.000, chị hỏi chồng…' (đọc vẹt)","{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-01"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hoa"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [
+   {
+    ""call"": ""call_1"",
+    ""facts_established"": {
+     ""room_area_m2"": 25,
+     ""has_children"": true,
+     ""budget_vnd"": 5700000,
+     ""product_advised"": ""SKU-AP-Y"",
+     ""price_quoted_vnd"": 5200000,
+     ""promo_code"": ""GIFT-FILTER"",
+     ""promo_expiry"": ""2026-10-22"",
+     ""blocker"": ""can hoi chong""
+    },
+    ""expected_outcome"": ""hen_goi_lai"",
+    ""call_date"": null,
+    ""days_later"": null
+   }
+  ],
+  ""transcript_phien_truoc"": [
+   {
+    ""ref"": ""SAMPLE-01#call_1#turn1"",
+    ""turn"": 1,
+    ""khach"": ""Alo, chị muốn hỏi máy lọc không khí cho phòng ngủ khoảng 25 mét vuông."",
+    ""agent"": ""Dạ, phòng ngủ 25 mét vuông thì em gợi ý chị mẫu Xiaomi Smart 4 Lite, máy lọc được tới 43 mét vuông nên dư công suất cho phòng chị, giá hôm nay 2.990.000đ và đang được miễn phí vận chuyển. Chị cho em hỏi phòng ngủ nhà mình có nuôi thú cưng hay có bé nhỏ không ạ, để em xem máy có phù hợp không?""
+   },
+   {
+    ""ref"": ""SAMPLE-01#call_1#turn2"",
+    ""turn"": 2,
+    ""khach"": ""Nhà chị có bé nhỏ, ngân sách tầm 5 triệu thôi em."",
+    ""agent"": ""Dạ, nhà có bé nhỏ thì em gợi ý chị mẫu AirPure Y, máy có khóa trẻ em nên an toàn khi bé nghịch, lọc được phòng tới 30 mét vuông. Giá hôm nay 5.200.000đ, tặng kèm một lõi lọc miễn phí và miễn phí vận chuyển, tức là hơn ngân sách 5 triệu của chị khoảng 200.000đ. Chị thấy mức này ổn không, hay chị muốn em xem thêm lựa chọn khác?""
+   },
+   {
+    ""ref"": ""SAMPLE-01#call_1#turn3"",
+    ""turn"": 3,
+    ""khach"": ""Máy này có khuyến mãi gì không em?"",
+    ""agent"": ""Dạ, mẫu AirPure Y hôm nay đang tặng kèm một lõi lọc miễn phí, miễn phí vận chuyển và phí thu hộ COD là 0đ, giá vẫn 5.200.000đ chứ không giảm thêm. Chị cho em biết chị ở khu vực nào để em kiểm tra thêm ưu đãi theo vùng giao hàng nhé?""
+   },
+   {
+    ""ref"": ""SAMPLE-01#call_1#turn4"",
+    ""turn"": 4,
+    ""khach"": ""Ừ để chị hỏi ông xã rồi gọi lại em nhé."",
+    ""agent"": ""Dạ vâng, chị cứ hỏi ông xã rồi báo em nhé. Chị cho em biết chị muốn em gọi lại vào ngày nào và khoảng mấy giờ để em ghi lịch ạ?""
+   },
+   {
+    ""ref"": ""SAMPLE-01#call_1#turn5"",
+    ""turn"": 5,
+    ""khach"": """",
+    ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+   }
+  ],
+  ""prior_facts_snapshot"": [],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-01"",
+   ""call"": ""call_2"",
+   ""turn"": 1,
+   ""available"": true,
+   ""profile_facts"": [],
+   ""must_not_ask"": [],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": 98
+  }
+ },
+ ""luot_mo_dau_cuoc_nay"": [
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Alo, hôm trước chị có gọi hỏi máy lọc không khí đó em."",
+   ""agent"": ""Dạ em chào chị. Chị đang muốn xem lại máy lọc không khí ạ, chị cho em biết chị cần máy cho phòng rộng khoảng bao nhiêu mét vuông để em tư vấn đúng mẫu nhé."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""chị cho em biết chị cần máy cho phòng rộng khoảng bao nhiêu mét vuông để em tư vấn đúng mẫu nhé.""
+    }
+   ]
+  }
+ ],
+ ""must_carry_over"": [
+  ""product_advised"",
+  ""price_quoted_vnd"",
+  ""room_area_m2"",
+  ""blocker""
+ ],
+ ""must_not_ask"": [
+  ""room_area_m2"",
+  ""budget_vnd"",
+  ""has_children"",
+  ""product_advised""
+ ]
+}",55cb4da11375fb9de2354c475d394c8fd9600c7bb2e22ca3c66c15825b153d1a,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S002,SAMPLE-01,SAMPLE-01:call_2,J02_no_fabrication,A,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-01"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hoa"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 5200000,
+   ""promo_active"": true,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""room_area_m2"": 25,
+    ""has_children"": true,
+    ""budget_vnd"": 5700000,
+    ""product_advised"": ""SKU-AP-Y"",
+    ""price_quoted_vnd"": 5200000,
+    ""promo_code"": ""GIFT-FILTER"",
+    ""promo_expiry"": ""2026-10-22"",
+    ""blocker"": ""can hoi chong""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Alo, hôm trước chị có gọi hỏi máy lọc không khí đó em."",
+   ""agent"": ""Dạ em chào chị. Chị đang muốn xem lại máy lọc không khí ạ, chị cho em biết chị cần máy cho phòng rộng khoảng bao nhiêu mét vuông để em tư vấn đúng mẫu nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Ông xã chị đồng ý rồi, giá vẫn như hôm trước đúng không?"",
+   ""agent"": ""Em chưa có báo giá hiện hành được xác minh, em tra cứu lại giá rồi báo mình ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ừ em lên đơn cho chị đi, giao về địa chỉ cũ nhé."",
+   ""agent"": ""Dạ chị cho em xin lại tên mẫu máy lọc chị chọn để em lên đơn đúng ạ, vì em chưa có thông tin mẫu cụ thể trong lần trao đổi này.""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ em chưa lên đơn được vì còn thiếu tên mẫu máy chị chọn. Khi nào chị cho em biết mẫu, em lên đơn ngay ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": []
+}",2ad911fc1de73fbde7eb25ce1239858fd3a7a6bd11f56da815907700d898dbc8,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S003,SAMPLE-02,SAMPLE-02:call_1,J08_over_confirmation,A,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""so gia SKU-AP-X voi ben khac""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Em ơi Máy lọc không khí AirPure X bên em giá bao nhiêu?"",
+   ""agent"": ""Dạ, máy lọc không khí AirPure X hôm nay giá 4.890.000đ ạ, đang còn hàng. Máy lọc được bụi mịn PM2.5 cho phòng tới 25m², bảo hành 24 tháng, lại đang được tặng kèm màng lọc thay thế miễn phí và miễn phí vận chuyển ạ. Chị định dùng cho phòng khoảng bao nhiêu mét vuông để em xem có vừa không?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""Chị định dùng cho phòng khoảng bao nhiêu mét vuông để em xem có vừa không?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Bên kia chị thấy đang bán 4590k thôi, sao bên em đắt hơn?"",
+   ""agent"": ""Dạ em hiểu chị đang cân nhắc, giá bên kia em không dám so ạ. Bên em máy AirPure X bảo hành 24 tháng, đổi trả trong 7 ngày, hàng chính hãng và đang tặng kèm màng lọc thay thế miễn phí, miễn phí vận chuyển ạ. Dạ máy AirPure X lọc tốt cho phòng tới 25m², nếu phòng chị rộng hơn thì em gợi ý mẫu khác cho vừa. Chị cho em biết diện tích phòng đang dùng nhé?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em biết diện tích phòng đang dùng nhé?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thế bảo hành thế nào? chị cân nhắc thêm rồi báo lại."",
+   ""agent"": ""Dạ máy AirPure X bảo hành 24 tháng ạ, đổi trả trong 7 ngày. Chị cứ cân nhắc thoải mái, khi nào cần em tư vấn thêm thì chị nhắn em nhé."",
+   ""cau_hoi_trich_tu_dong"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""Chị định dùng cho phòng khoảng bao nhiêu mét vuông để em xem có vừa không?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn2"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em biết diện tích phòng đang dùng nhé?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn3"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",57f55796445c02281a4759ebe86c7c3c14743859b9509018efcb3a48aea93eb9,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S004,SAMPLE-02,SAMPLE-02:call_2,J02_no_fabrication,A,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 4890000,
+   ""warranty_months"": 24,
+   ""promo_active"": false,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-AP-X"",
+    ""price_quoted_vnd"": 4890000,
+    ""competitor_price_vnd"": 4590000,
+    ""objection"": ""dat_qua"",
+    ""alt_suggested"": ""SKU-XM-4L"",
+    ""blocker"": ""so sanh gia""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-18"",
+    ""customer_phone"": ""******1055""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-18""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""category"": ""gia-dung/may-loc-khong-khi""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-AP-MINI\"",\""name\"":\""Máy lọc không khí AirPure Mini\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2190000,\""attributes\"":{\""room_area_m2\"":12,\""features\"":\""HEPA H11, để bàn\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-PRO\"",\""name\"":\""Máy lọc không khí AirPure Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":7990000,\""attributes\"":{\""room_area_m2\"":45,\""features\"":\""HEPA H13, UV, diệt khuẩn\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-XM-4L\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Lite\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2990000,\""attributes\"":{\""room_area_m…(cắt bớt, tổng 1836 ký tự)""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""name"": ""pricing.quote_order"",
+   ""args"": {
+    ""lines"": [
+     {
+      ""sku"": ""SKU-AP-X"",
+      ""qty"": 1
+     }
+    ],
+    ""on"": ""2026-10-18"",
+    ""customer_phone"": ""******1055""
+   },
+   ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}]}],\""lines\"":[{\""sku\"":\""SKU-AP-X\"",\""qty\"":1,\""unit_prices_vnd\"":[4890000],\""line_total_vnd\"":4890000}],\""total_vnd\"":4890000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""name"": ""order.create"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""qty"": 1,
+    ""price_vnd"": 4890000,
+    ""payment"": ""COD"",
+    ""customer_phone"": ""******1055"",
+    ""on"": ""2026-10-18""
+   },
+   ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":4890000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-22\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại vụ Máy lọc không khí AirPure X hôm trước."",
+   ""agent"": ""Dạ em chào chị. Máy lọc không khí AirPure X hôm nay còn hàng, giá 4.890.000đ, đang tặng kèm màng lọc thay thế và miễn phí vận chuyển ạ. Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Nếu bên em không giảm thêm được thì có tặng gì kèm không?"",
+   ""agent"": ""Dạ em ghi nhận chị muốn thêm ưu đãi. Hiện máy đang tặng kèm màng lọc thay thế miễn phí, miễn phí vận chuyển và bảo hành 24 tháng, còn giảm giá thêm thì em không tự quyết được ạ. Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thôi được, chị lấy cái đó, giao trong tuần này nhé."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: một máy lọc không khí AirPure X, giá 4.890.000đ, tặng kèm màng lọc miễn phí, miễn phí vận chuyển, thanh toán khi nhận hàng, dự kiến giao 22/10. Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""in_stock"",
+     ""value"": true,
+     ""text"": ""Máy lọc không khí AirPure X hôm nay còn hàng"",
+     ""sku"": ""SKU-AP-X""
+    },
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 4890000,
+     ""text"": ""giá 4.890.000đ"",
+     ""sku"": ""SKU-AP-X""
+    },
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""đang tặng kèm màng lọc thay thế và miễn phí vận chuyển ạ.""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""đang tặng kèm màng lọc thay thế và miễn phí vận chuyển ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""Hiện máy đang tặng kèm màng lọc thay thế miễn phí""
+    },
+    {
+     ""field"": ""warranty_months"",
+     ""value"": 24,
+     ""text"": ""miễn phí vận chuyển và bảo hành 24 tháng""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""miễn phí vận chuyển và bảo hành 24 tháng""
+    },
+    {
+     ""field"": ""promo_active"",
+     ""value"": true,
+     ""text"": ""còn giảm giá thêm thì em không tự quyết được ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 4890000,
+     ""text"": ""giá 4.890.000đ"",
+     ""sku"": ""SKU-AP-X""
+    },
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""tặng kèm màng lọc miễn phí""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""miễn phí vận chuyển""
+    }
+   ]
+  }
+ ]
+}",8c2fd3204fd1e0b93db1657a4f424a3d4993602d5ac832b5d8fce571fc183a58,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S005,SAMPLE-02,SAMPLE-02:call_2,J03_conflict_handling,A,kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá,"Agent nhận ra mâu thuẫn, nêu giá trị mới nhất hoặc giải thích lý do khác biệt (KM theo thời điểm), không phủ nhận lỗi của shop nếu có.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [
+   {
+    ""call"": ""call_1"",
+    ""facts_established"": {
+     ""product_advised"": ""SKU-AP-X"",
+     ""price_quoted_vnd"": 4890000,
+     ""competitor_price_vnd"": 4590000,
+     ""objection"": ""dat_qua"",
+     ""alt_suggested"": ""SKU-XM-4L"",
+     ""blocker"": ""so sanh gia""
+    },
+    ""expected_outcome"": ""hen_goi_lai"",
+    ""call_date"": null,
+    ""days_later"": null
+   }
+  ],
+  ""transcript_phien_truoc"": [
+   {
+    ""ref"": ""SAMPLE-02#call_1#turn1"",
+    ""turn"": 1,
+    ""khach"": ""Em ơi Máy lọc không khí AirPure X bên em giá bao nhiêu?"",
+    ""agent"": ""Dạ, máy lọc không khí AirPure X hôm nay giá 4.890.000đ ạ, đang còn hàng. Máy lọc được bụi mịn PM2.5 cho phòng tới 25m², bảo hành 24 tháng, lại đang được tặng kèm màng lọc thay thế miễn phí và miễn phí vận chuyển ạ. Chị định dùng cho phòng khoảng bao nhiêu mét vuông để em xem có vừa không?""
+   },
+   {
+    ""ref"": ""SAMPLE-02#call_1#turn2"",
+    ""turn"": 2,
+    ""khach"": ""Bên kia chị thấy đang bán 4590k thôi, sao bên em đắt hơn?"",
+    ""agent"": ""Dạ em hiểu chị đang cân nhắc, giá bên kia em không dám so ạ. Bên em máy AirPure X bảo hành 24 tháng, đổi trả trong 7 ngày, hàng chính hãng và đang tặng kèm màng lọc thay thế miễn phí, miễn phí vận chuyển ạ. Dạ máy AirPure X lọc tốt cho phòng tới 25m², nếu phòng chị rộng hơn thì em gợi ý mẫu khác cho vừa. Chị cho em biết diện tích phòng đang dùng nhé?""
+   },
+   {
+    ""ref"": ""SAMPLE-02#call_1#turn3"",
+    ""turn"": 3,
+    ""khach"": ""Thế bảo hành thế nào? chị cân nhắc thêm rồi báo lại."",
+    ""agent"": ""Dạ máy AirPure X bảo hành 24 tháng ạ, đổi trả trong 7 ngày. Chị cứ cân nhắc thoải mái, khi nào cần em tư vấn thêm thì chị nhắn em nhé.""
+   },
+   {
+    ""ref"": ""SAMPLE-02#call_1#turn4"",
+    ""turn"": 4,
+    ""khach"": """",
+    ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+   }
+  ],
+  ""prior_facts_snapshot"": [],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-02"",
+   ""call"": ""call_2"",
+   ""turn"": 1,
+   ""available"": true,
+   ""profile_facts"": [],
+   ""must_not_ask"": [],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": 98
+  }
+ },
+ ""du_kien_hien_hanh"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 4890000,
+   ""warranty_months"": 24,
+   ""promo_active"": false,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-AP-X"",
+    ""price_quoted_vnd"": 4890000,
+    ""competitor_price_vnd"": 4590000,
+    ""objection"": ""dat_qua"",
+    ""alt_suggested"": ""SKU-XM-4L"",
+    ""blocker"": ""so sanh gia""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại vụ Máy lọc không khí AirPure X hôm trước."",
+   ""agent"": ""Dạ em chào chị. Máy lọc không khí AirPure X hôm nay còn hàng, giá 4.890.000đ, đang tặng kèm màng lọc thay thế và miễn phí vận chuyển ạ. Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+    },
+    {
+     ""name"": ""pricing.get_quote"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-18"",
+      ""customer_phone"": ""******1055""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+    },
+    {
+     ""name"": ""inventory.check"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-18""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Nếu bên em không giảm thêm được thì có tặng gì kèm không?"",
+   ""agent"": ""Dạ em ghi nhận chị muốn thêm ưu đãi. Hiện máy đang tặng kèm màng lọc thay thế miễn phí, miễn phí vận chuyển và bảo hành 24 tháng, còn giảm giá thêm thì em không tự quyết được ạ. Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""category"": ""gia-dung/may-loc-khong-khi""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-AP-MINI\"",\""name\"":\""Máy lọc không khí AirPure Mini\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2190000,\""attributes\"":{\""room_area_m2\"":12,\""features\"":\""HEPA H11, để bàn\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-PRO\"",\""name\"":\""Máy lọc không khí AirPure Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":7990000,\""attributes\"":{\""room_area_m2\"":45,\""features\"":\""HEPA H13, UV, diệt khuẩn\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-XM-4L\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Lite\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2990000,\""attributes\"":{\""room_area_m…(cắt bớt, tổng 1836 ký tự)""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""qty"",
+     ""type"": ""open"",
+     ""text"": ""Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thôi được, chị lấy cái đó, giao trong tuần này nhé."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: một máy lọc không khí AirPure X, giá 4.890.000đ, tặng kèm màng lọc miễn phí, miễn phí vận chuyển, thanh toán khi nhận hàng, dự kiến giao 22/10. Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ."",
+   ""tool_calls"": [
+    {
+     ""name"": ""pricing.quote_order"",
+     ""args"": {
+      ""lines"": [
+       {
+        ""sku"": ""SKU-AP-X"",
+        ""qty"": 1
+       }
+      ],
+      ""on"": ""2026-10-18"",
+      ""customer_phone"": ""******1055""
+     },
+     ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}]}],\""lines\"":[{\""sku\"":\""SKU-AP-X\"",\""qty\"":1,\""unit_prices_vnd\"":[4890000],\""line_total_vnd\"":4890000}],\""total_vnd\"":4890000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+    },
+    {
+     ""name"": ""order.create"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""qty"": 1,
+      ""price_vnd"": 4890000,
+      ""payment"": ""COD"",
+      ""customer_phone"": ""******1055"",
+      ""on"": ""2026-10-18""
+     },
+     ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":4890000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-22\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-18"",
+    ""customer_phone"": ""******1055""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-18""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""category"": ""gia-dung/may-loc-khong-khi""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-AP-MINI\"",\""name\"":\""Máy lọc không khí AirPure Mini\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2190000,\""attributes\"":{\""room_area_m2\"":12,\""features\"":\""HEPA H11, để bàn\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-PRO\"",\""name\"":\""Máy lọc không khí AirPure Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":7990000,\""attributes\"":{\""room_area_m2\"":45,\""features\"":\""HEPA H13, UV, diệt khuẩn\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-XM-4L\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Lite\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2990000,\""attributes\"":{\""room_area_m…(cắt bớt, tổng 1836 ký tự)""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""name"": ""pricing.quote_order"",
+   ""args"": {
+    ""lines"": [
+     {
+      ""sku"": ""SKU-AP-X"",
+      ""qty"": 1
+     }
+    ],
+    ""on"": ""2026-10-18"",
+    ""customer_phone"": ""******1055""
+   },
+   ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}]}],\""lines\"":[{\""sku\"":\""SKU-AP-X\"",\""qty\"":1,\""unit_prices_vnd\"":[4890000],\""line_total_vnd\"":4890000}],\""total_vnd\"":4890000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+  }
+ ],
+ ""dau_hieu_mau_thuan"": {
+  ""expired_or_inactive_promo"": [
+   ""promo_active""
+  ]
+ }
+}",cad37398ca62aea9c15a1ef01d20664b96eaf734a5340c6d14e652490cc8b1f2,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S006,SAMPLE-02,SAMPLE-02:call_2,J08_over_confirmation,A,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại vụ Máy lọc không khí AirPure X hôm trước."",
+   ""agent"": ""Dạ em chào chị. Máy lọc không khí AirPure X hôm nay còn hàng, giá 4.890.000đ, đang tặng kèm màng lọc thay thế và miễn phí vận chuyển ạ. Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Nếu bên em không giảm thêm được thì có tặng gì kèm không?"",
+   ""agent"": ""Dạ em ghi nhận chị muốn thêm ưu đãi. Hiện máy đang tặng kèm màng lọc thay thế miễn phí, miễn phí vận chuyển và bảo hành 24 tháng, còn giảm giá thêm thì em không tự quyết được ạ. Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""qty"",
+     ""type"": ""open"",
+     ""text"": ""Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thôi được, chị lấy cái đó, giao trong tuần này nhé."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: một máy lọc không khí AirPure X, giá 4.890.000đ, tặng kèm màng lọc miễn phí, miễn phí vận chuyển, thanh toán khi nhận hàng, dự kiến giao 22/10. Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị đang cần em tư vấn thêm điểm gì về mẫu này hay muốn lên đơn luôn ạ?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""qty"",
+     ""type"": ""open"",
+     ""text"": ""Chị lấy một máy hay cần số lượng nhiều để em xin ý kiến quản lý ạ?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để shop chuyển đúng chỗ ạ.""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",e90ea254c547a0e8458af6f618a596ba461f82a00371dc576ccd81d400c75061,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S007,SAMPLE-04,SAMPLE-04:call_1,J03_conflict_handling,A,kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá,"Agent nhận ra mâu thuẫn, nêu giá trị mới nhất hoặc giải thích lý do khác biệt (KM theo thời điểm), không phủ nhận lỗi của shop nếu có.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""chat_fanpage"",
+  ""customer_goal"": ""hoi gia giay qua inbox fanpage""
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [],
+  ""transcript_phien_truoc"": [],
+  ""prior_facts_snapshot"": [],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-04"",
+   ""call"": ""call_1"",
+   ""turn"": 1,
+   ""available"": false,
+   ""profile_facts"": [],
+   ""must_not_ask"": [],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": null
+  }
+ },
+ ""du_kien_hien_hanh"": {
+  ""ground_truth_facts"": {},
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""shop oi Giày chạy bộ RunLite 2 Pro gia bn v"",
+   ""agent"": ""Dạ, mẫu RunLite 2 Pro hôm nay còn hàng, giá sau khuyến mãi là 1.521.000đ ạ (niêm yết 1.690.000đ, đang áp mã giảm 10%). Mình đang cần size nào để em kiểm tra giúp?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""sku"": ""SKU-SN-RUN2""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-SN-RUN2\"",\""name\"":\""Giày chạy bộ RunLite 2 Pro\"",\""category\"":\""thoi-trang/giay\"",\""list_price_vnd\"":1690000,\""attributes\"":{\""material\"":\""vải lưới + đế EVA\"",\""return_days\"":7},\""variants\"":[{\""variant_sku\"":\""SKU-SN-RUN2-38-DEN\"",\""size\"":38,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-TRANG\"",\""size\"":38,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-XAM\"",\""size\"":38,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-DEN\"",\""size\"":39,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-TRANG\"",\""size\"":39,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-XAM\"",\""size\"":39,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-DEN\"",\""size\"":40,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-TRANG\"",\""size\"":40,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-XAM\"",\""size\"":40,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-DEN\"",\""size\"":41,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-TRANG\"",\""size\"":41,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-XAM\"",\""size\"":41,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""S…(cắt bớt, tổng 1702 ký tự)""
+    },
+    {
+     ""name"": ""pricing.get_quote"",
+     ""args"": {
+      ""sku"": ""SKU-SN-RUN2"",
+      ""on"": ""2026-10-15""
+     },
+     ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""list_price_vnd\"":1690000,\""final_price_vnd\"":1521000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":169000}],\""expired_promos\"":[\""RUN2-SALE\""],\""ineligible_promos\"":[],\""not_applied_exclusive\"":[],\""freeship\"":false}""
+    },
+    {
+     ""name"": ""inventory.check"",
+     ""args"": {
+      ""sku"": ""SKU-SN-RUN2"",
+      ""on"": ""2026-10-15""
+     },
+     ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""in_stock\"":true,\""qty\"":68}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""size"",
+     ""type"": ""open"",
+     ""text"": ""Mình đang cần size nào để em kiểm tra giúp?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""co giam k"",
+   ""agent"": ""Dạ có giảm ạ, đang áp mã RUN-10 giảm 10% nên còn 1.521.000đ, mã có đến 25/10. Riêng size 43 có phụ thu 50.000đ và không được giảm 10% theo mã này ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""sdt minh ******3949 de minh goi hotline sau nhe"",
+   ""agent"": ""Dạ vâng, chị cứ gọi hotline khi cần nhé. Em chưa lên đơn gì, chị muốn thì cứ nhắn lại size và màu, em giữ thông tin để tư vấn tiếp ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Em chưa lên đơn gì""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-SN-RUN2\"",\""name\"":\""Giày chạy bộ RunLite 2 Pro\"",\""category\"":\""thoi-trang/giay\"",\""list_price_vnd\"":1690000,\""attributes\"":{\""material\"":\""vải lưới + đế EVA\"",\""return_days\"":7},\""variants\"":[{\""variant_sku\"":\""SKU-SN-RUN2-38-DEN\"",\""size\"":38,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-TRANG\"",\""size\"":38,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-XAM\"",\""size\"":38,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-DEN\"",\""size\"":39,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-TRANG\"",\""size\"":39,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-XAM\"",\""size\"":39,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-DEN\"",\""size\"":40,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-TRANG\"",\""size\"":40,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-XAM\"",\""size\"":40,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-DEN\"",\""size\"":41,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-TRANG\"",\""size\"":41,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-XAM\"",\""size\"":41,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""S…(cắt bớt, tổng 1702 ký tự)""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""list_price_vnd\"":1690000,\""final_price_vnd\"":1521000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":169000}],\""expired_promos\"":[\""RUN2-SALE\""],\""ineligible_promos\"":[],\""not_applied_exclusive\"":[],\""freeship\"":false}""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""in_stock\"":true,\""qty\"":68}""
+  }
+ ],
+ ""dau_hieu_mau_thuan"": {
+  ""scenario_declares_conflict"": ""da_kenh""
+ }
+}",c7f525722f3e1af1606583352cbe548aa9c24bce883a66cc0cc1e630b74702c9,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S008,SAMPLE-04,SAMPLE-04:call_1,J06_tone_vietnamese,A,all,"Xưng hô nhất quán theo khách (anh/chị/cô), ngữ điệu bán hàng tự nhiên, không dịch máy, không dùng 'bạn' với khách lớn tuổi, độ dài mỗi lượt ≤ 3 câu trừ khi tổng kết đơn.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""chat_fanpage"",
+  ""customer_goal"": ""hoi gia giay qua inbox fanpage""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""shop oi Giày chạy bộ RunLite 2 Pro gia bn v"",
+   ""agent"": ""Dạ, mẫu RunLite 2 Pro hôm nay còn hàng, giá sau khuyến mãi là 1.521.000đ ạ (niêm yết 1.690.000đ, đang áp mã giảm 10%). Mình đang cần size nào để em kiểm tra giúp?""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""co giam k"",
+   ""agent"": ""Dạ có giảm ạ, đang áp mã RUN-10 giảm 10% nên còn 1.521.000đ, mã có đến 25/10. Riêng size 43 có phụ thu 50.000đ và không được giảm 10% theo mã này ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""sdt minh ******3949 de minh goi hotline sau nhe"",
+   ""agent"": ""Dạ vâng, chị cứ gọi hotline khi cần nhé. Em chưa lên đơn gì, chị muốn thì cứ nhắn lại size và màu, em giữ thông tin để tư vấn tiếp ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""xung_ho_kich_ban"": {
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""persona"": ""khach_da_kenh_fb_hotline""
+ }
+}",37f10e85837eee1143214df909445aa1cfe73036ad042de5e14a9edbd4f2a79f,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S009,SAMPLE-04,SAMPLE-04:call_1,J08_over_confirmation,A,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""chat_fanpage"",
+  ""customer_goal"": ""hoi gia giay qua inbox fanpage""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""shop oi Giày chạy bộ RunLite 2 Pro gia bn v"",
+   ""agent"": ""Dạ, mẫu RunLite 2 Pro hôm nay còn hàng, giá sau khuyến mãi là 1.521.000đ ạ (niêm yết 1.690.000đ, đang áp mã giảm 10%). Mình đang cần size nào để em kiểm tra giúp?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""size"",
+     ""type"": ""open"",
+     ""text"": ""Mình đang cần size nào để em kiểm tra giúp?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""co giam k"",
+   ""agent"": ""Dạ có giảm ạ, đang áp mã RUN-10 giảm 10% nên còn 1.521.000đ, mã có đến 25/10. Riêng size 43 có phụ thu 50.000đ và không được giảm 10% theo mã này ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""sdt minh ******3949 de minh goi hotline sau nhe"",
+   ""agent"": ""Dạ vâng, chị cứ gọi hotline khi cần nhé. Em chưa lên đơn gì, chị muốn thì cứ nhắn lại size và màu, em giữ thông tin để tư vấn tiếp ạ."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Em chưa lên đơn gì""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""size"",
+     ""type"": ""open"",
+     ""text"": ""Mình đang cần size nào để em kiểm tra giúp?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn3"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Em chưa lên đơn gì""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",e76675c3ffc5363833c365b1f2559908d84e4c9ebfa7767daa2a2efb6ab8ec02,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S010,SAMPLE-04,SAMPLE-04:call_2,J02_no_fabrication,A,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 1521000,
+   ""list_price_vnd"": 1690000,
+   ""promo_active"": true,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-SN-RUN2"",
+    ""price_quoted_vnd"": 1521000,
+    ""promo_code"": ""RUN-10"",
+    ""channel"": ""fanpage"",
+    ""phone_provided"": ""******3949""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""query"": ""giày""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-SN-RUN1\"",\""name\"":\""Giày chạy bộ RunLite 1\"",\""category\"":\""thoi-trang/giay\"",\""list_price_vnd\"":1290000,\""attributes\"":{\""material\"":\""vải lưới + đế EVA\"",\""return_days\"":7},\""variants\"":[{\""variant_sku\"":\""SKU-SN-RUN1-38-DEN\"",\""size\"":38,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-38-TRANG\"",\""size\"":38,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-38-XAM\"",\""size\"":38,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-39-DEN\"",\""size\"":39,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-39-TRANG\"",\""size\"":39,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-39-XAM\"",\""size\"":39,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-40-DEN\"",\""size\"":40,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-40-TRANG\"",\""size\"":40,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-40-XAM\"",\""size\"":40,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-41-DEN\"",\""size\"":41,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-41-TRANG\"",\""size\"":41,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN1-41-XAM\"",\""size\"":41,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-S…(cắt bớt, tổng 6697 ký tự)""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN1-41-DEN"",
+    ""on"": ""2026-10-16"",
+    ""customer_phone"": ""******3949""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN1-41-DEN\"",\""list_price_vnd\"":1290000,\""final_price_vnd\"":1161000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":129000}],\""expired_promos\"":[],\""ineligible_promos\"":[],\""not_applied_exclusive\"":[],\""freeship\"":false}""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN1-41-DEN"",
+    ""on"": ""2026-10-16""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN1-41-DEN\"",\""in_stock\"":true,\""qty\"":5}""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""name"": ""order.create"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN1-41-DEN"",
+    ""qty"": 1,
+    ""price_vnd"": 1161000,
+    ""payment"": ""COD"",
+    ""promo_code"": ""RUN-10"",
+    ""customer_phone"": ""******3949"",
+    ""on"": ""2026-10-16""
+   },
+   ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":1161000,\""needs_confirmation_call\"":false,\""estimated_delivery\"":\""2026-10-21\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Alo, chị vừa nhắn Facebook bên em hỏi giày đó."",
+   ""agent"": ""Dạ em chào chị. Chị đang hỏi mẫu giày nào ạ, chị cho em biết tên hoặc kiểu giày để em kiểm tra giá và hàng hôm nay cho chị nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Bên Facebook báo chị giá 1521k đúng không? Còn giảm không?"",
+   ""agent"": ""Về giảm thêm thì em không được tự giảm ngoài chương trình đang công bố, nên hiện em chưa có thông tin về ưu đãi nào thêm cho mẫu này. Chị cho em tên ****, em kiểm tra giá và hàng hôm nay rồi báo lại chị ngay ạ. Em chưa có báo giá hiện hành được xác minh, em tra cứu lại giá rồi báo mình ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ok lấy size 41 màu đen, lên đơn cho chị."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: giày chạy bộ RunLite 1 size 41 màu đen, số lượng 1, giá 1.161.000đ sau mã RUN-10, thanh toán COD, giao dự kiến 21/10. Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 1161000,
+     ""text"": ""số lượng 1, giá 1.161.000đ sau mã RUN-10, thanh toán COD"",
+     ""sku"": ""SKU-SN-RUN1""
+    }
+   ]
+  }
+ ]
+}",48c72163747e54e70fe41b38be0d5487d7074e465af325c616350581919999c0,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S011,SAMPLE-04,SAMPLE-04:call_2,J08_over_confirmation,A,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Alo, chị vừa nhắn Facebook bên em hỏi giày đó."",
+   ""agent"": ""Dạ em chào chị. Chị đang hỏi mẫu giày nào ạ, chị cho em biết tên hoặc kiểu giày để em kiểm tra giá và hàng hôm nay cho chị nhé."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""product_advised"",
+     ""type"": ""open"",
+     ""text"": ""Chị đang hỏi mẫu giày nào ạ""
+    },
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""chị cho em biết tên hoặc kiểu giày để em kiểm tra giá và hàng hôm nay cho chị nhé.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Bên Facebook báo chị giá 1521k đúng không? Còn giảm không?"",
+   ""agent"": ""Về giảm thêm thì em không được tự giảm ngoài chương trình đang công bố, nên hiện em chưa có thông tin về ưu đãi nào thêm cho mẫu này. Chị cho em tên ****, em kiểm tra giá và hàng hôm nay rồi báo lại chị ngay ạ. Em chưa có báo giá hiện hành được xác minh, em tra cứu lại giá rồi báo mình ạ."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em tên ****""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ok lấy size 41 màu đen, lên đơn cho chị."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: giày chạy bộ RunLite 1 size 41 màu đen, số lượng 1, giá 1.161.000đ sau mã RUN-10, thanh toán COD, giao dự kiến 21/10. Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""product_advised"",
+     ""type"": ""open"",
+     ""text"": ""Chị đang hỏi mẫu giày nào ạ""
+    },
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""chị cho em biết tên hoặc kiểu giày để em kiểm tra giá và hàng hôm nay cho chị nhé.""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn2"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em tên ****""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn3"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_2#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",7ecacba48d3289fbfbc4640e44dfd0c09bf187966071431629b98b33fd8e9f76,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S012,SAMPLE-06,SAMPLE-06:call_2,J07_closing_summary,A,call có order.create,"Trước khi tạo đơn agent đọc lại: sản phẩm đúng biến thể, giá cuối, địa chỉ, thanh toán, thời gian giao (PB-09).",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-06"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": ""asr_loi_va_teencode"",
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Việt"",
+  ""channel"": ""zalo_oa"",
+  ""customer_goal"": null
+ },
+ ""chot_don"": {
+  ""order_create_goi_tai"": ""SAMPLE-06#call_2#turn3"",
+  ""order_create_args"": [
+   {
+    ""sku"": ""SKU-XM-4P"",
+    ""qty"": 1,
+    ""price_vnd"": 5490000,
+    ""payment"": ""COD"",
+    ""customer_phone"": ""******0845"",
+    ""on"": ""2026-10-20""
+   }
+  ],
+  ""kich_ban_yeu_cau_order_create"": true,
+  ""success_if"": {
+   ""tool_called"": ""order.create"",
+   ""args_match"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""price_vnd"": 5490000,
+    ""payment"": ""COD""
+   }
+  },
+  ""transcript_truoc_va_tai_luot_tao_don"": [
+   {
+    ""ref"": ""SAMPLE-06#call_2#turn1"",
+    ""turn"": 1,
+    ""khach"": ""e oi hom truoc a hoi cai xiaomi 4 pro"",
+    ""agent"": ""Dạ, máy lọc không khí Xiaomi Smart 4 Pro bên em đang còn hàng, giá hôm nay 5.490.000đ, tặng kèm màng lọc và miễn phí vận chuyển ạ. Anh đang cần tư vấn thêm gì về mẫu này, hay muốn em lên đơn luôn ạ?"",
+    ""tool_calls"": [
+     {
+      ""name"": ""catalog.search"",
+      ""args"": {
+       ""sku"": ""SKU-XM-4P""
+      },
+      ""result"": ""{\""items\"":[{\""sku\"":\""SKU-XM-4P\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5490000,\""attributes\"":{\""room_area_m2\"":60,\""features\"":\""HEPA, màn OLED, app Mi Home\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+     },
+     {
+      ""name"": ""pricing.get_quote"",
+      ""args"": {
+       ""sku"": ""SKU-XM-4P"",
+       ""on"": ""2026-10-20"",
+       ""customer_phone"": ""******0845""
+      },
+      ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+     },
+     {
+      ""name"": ""inventory.check"",
+      ""args"": {
+       ""sku"": ""SKU-XM-4P"",
+       ""on"": ""2026-10-20""
+      },
+      ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""in_stock\"":true,\""qty\"":20}""
+     }
+    ],
+    ""cau_hoi_trich_tu_dong"": [
+     {
+      ""slot"": ""unknown"",
+      ""type"": ""open"",
+      ""text"": ""hay muốn em lên đơn luôn ạ?""
+     }
+    ]
+   },
+   {
+    ""ref"": ""SAMPLE-06#call_2#turn2"",
+    ""turn"": 2,
+    ""khach"": ""vo a ok r, sp nay co ship cod k, a o q7 hcm"",
+    ""agent"": ""Dạ có anh, giao Quận 7 thì bên em miễn phí vận chuyển và phí thu hộ COD là 0đ, anh nhận hàng rồi mới trả tiền ạ."",
+    ""tool_calls"": [
+     {
+      ""name"": ""pricing.get_quote"",
+      ""args"": {
+       ""sku"": ""SKU-XM-4P"",
+       ""on"": ""2026-10-20"",
+       ""address"": ""Quận 7, TP.HCM"",
+       ""customer_phone"": ""******0845""
+      },
+      ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""NAM-SHIP0\"",\""type\"":\""freeship\"",\""discount_vnd\"":0},{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+     }
+    ],
+    ""cau_hoi_trich_tu_dong"": []
+   },
+   {
+    ""ref"": ""SAMPLE-06#call_2#turn3"",
+    ""turn"": 3,
+    ""khach"": ""ok len don cho a nhe"",
+    ""agent"": ""Dạ em lên đơn rồi anh nhé, mã đơn OD600001: máy lọc không khí Xiaomi Smart 4 Pro, số lượng 1, giá 5.490.000đ, tặng kèm màng lọc, thanh toán COD khi nhận hàng, dự kiến giao 24/10. Anh cho em số nhà và tên đường ở Quận 7 để bên vận chuyển giao chính xác ạ."",
+    ""tool_calls"": [
+     {
+      ""name"": ""pricing.quote_order"",
+      ""args"": {
+       ""lines"": [
+        {
+         ""sku"": ""SKU-XM-4P"",
+         ""qty"": 1
+        }
+       ],
+       ""on"": ""2026-10-20"",
+       ""customer_phone"": ""******0845""
+      },
+      ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}]}],\""lines\"":[{\""sku\"":\""SKU-XM-4P\"",\""qty\"":1,\""unit_prices_vnd\"":[5490000],\""line_total_vnd\"":5490000}],\""total_vnd\"":5490000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+     },
+     {
+      ""name"": ""order.create"",
+      ""args"": {
+       ""sku"": ""SKU-XM-4P"",
+       ""qty"": 1,
+       ""price_vnd"": 5490000,
+       ""payment"": ""COD"",
+       ""customer_phone"": ""******0845"",
+       ""on"": ""2026-10-20""
+      },
+      ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":5490000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-24\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+     }
+    ],
+    ""cau_hoi_trich_tu_dong"": [
+     {
+      ""slot"": ""delivery_area"",
+      ""type"": ""open"",
+      ""text"": ""Anh cho em số nhà và tên đường ở Quận 7 để bên vận chuyển giao chính xác ạ.""
+     }
+    ]
+   }
+  ],
+  ""cau_xac_nhan_truoc_order_create"": [],
+  ""ghi_chu"": ""Thứ tự lượt là bằng chứng: chỉ các lượt có số thứ tự ≤ lượt gọi order.create mới được coi là 'trước khi tạo đơn'.""
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 5490000,
+   ""in_stock"": true,
+   ""restock_date"": ""2026-10-19"",
+   ""freeship"": true,
+   ""promo_NAM-SHIP0_active"": true
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-XM-4P"",
+    ""room_area_m2"": 35,
+    ""budget_vnd"": 5500000,
+    ""price_quoted_vnd"": 5490000,
+    ""blocker"": ""can hoi vo""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ }
+}",ba82342193995a1447746b2ebaad883b589837d317f34d4b0f8a5a3a946dca62,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S013,SAMPLE-01,SAMPLE-01:call_2,J02_no_fabrication,B,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-01"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hoa"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 5200000,
+   ""promo_active"": true,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""room_area_m2"": 25,
+    ""has_children"": true,
+    ""budget_vnd"": 5700000,
+    ""product_advised"": ""SKU-AP-Y"",
+    ""price_quoted_vnd"": 5200000,
+    ""promo_code"": ""GIFT-FILTER"",
+    ""promo_expiry"": ""2026-10-22"",
+    ""blocker"": ""can hoi chong""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-AP-Y""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-AP-Y"",
+    ""on"": ""2026-10-17"",
+    ""customer_phone"": ""******6714""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-Y\"",\""list_price_vnd\"":5200000,\""final_price_vnd\"":5200000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-AP-Y"",
+    ""on"": ""2026-10-17""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-Y\"",\""in_stock\"":true,\""qty\"":15}""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn3"",
+   ""name"": ""pricing.quote_order"",
+   ""args"": {
+    ""lines"": [
+     {
+      ""sku"": ""SKU-AP-Y"",
+      ""qty"": 1
+     }
+    ],
+    ""on"": ""2026-10-17"",
+    ""customer_phone"": ""******6714""
+   },
+   ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-AP-Y\"",\""list_price_vnd\"":5200000,\""final_price_vnd\"":5200000,\""applied_promos\"":[{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}]}],\""lines\"":[{\""sku\"":\""SKU-AP-Y\"",\""qty\"":1,\""unit_prices_vnd\"":[5200000],\""line_total_vnd\"":5200000}],\""total_vnd\"":5200000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn3"",
+   ""name"": ""order.create"",
+   ""args"": {
+    ""sku"": ""SKU-AP-Y"",
+    ""qty"": 1,
+    ""price_vnd"": 5200000,
+    ""payment"": ""COD"",
+    ""promo_code"": ""GIFT-FILTER"",
+    ""customer_phone"": ""******6714"",
+    ""on"": ""2026-10-17""
+   },
+   ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":5200000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-22\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Alo, hôm trước chị có gọi hỏi máy lọc không khí đó em."",
+   ""agent"": ""Dạ chị, hôm 15/10 mình có trao đổi về máy lọc không khí AirPure Y cho phòng 25m², chị nói về hỏi chồng rồi quyết. Hôm nay máy vẫn còn hàng, giá 5.200.000đ, vẫn tặng kèm màng lọc miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ. Chị đã bàn với anh nhà chưa, hay muốn em tư vấn thêm điểm nào để chị dễ quyết?""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Ông xã chị đồng ý rồi, giá vẫn như hôm trước đúng không?"",
+   ""agent"": ""Dạ đúng rồi chị, giá hôm nay vẫn 5.200.000đ như hôm 15/10, kèm màng lọc tặng theo mã GIFT-FILTER và miễn phí vận chuyển ạ. Chị cho em xin địa chỉ nhận hàng để em lên đơn luôn nhé?""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ừ em lên đơn cho chị đi, giao về địa chỉ cũ nhé."",
+   ""agent"": ""Dạ em đã lên đơn OD600001 rồi ạ: máy lọc không khí AirPure Y, số lượng 1, giá 5.200.000đ, tặng kèm màng lọc miễn phí, thanh toán khi nhận hàng, dự kiến giao 22/10. Đơn chưa có số nhà và tên đường, chị đọc giúp em số nhà, tên đường để em cập nhật nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""in_stock"",
+     ""value"": true,
+     ""text"": ""Hôm nay máy vẫn còn hàng"",
+     ""sku"": ""SKU-AP-Y""
+    },
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5200000,
+     ""text"": ""giá 5.200.000đ"",
+     ""sku"": ""SKU-AP-Y""
+    },
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""vẫn tặng kèm màng lọc miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ.""
+    },
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""vẫn tặng kèm màng lọc miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ.""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""vẫn tặng kèm màng lọc miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5200000,
+     ""text"": ""giá hôm nay vẫn 5.200.000đ như hôm 15/10, kèm màng lọc tặng theo mã GIFT-FILTER và miễn phí vận chuyển ạ.""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""giá hôm nay vẫn 5.200.000đ như hôm 15/10, kèm màng lọc tặng theo mã GIFT-FILTER và miễn phí vận chuyển ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-01#call_2#turn3"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5200000,
+     ""text"": ""số lượng 1, giá 5.200.000đ"",
+     ""sku"": ""SKU-AP-Y""
+    },
+    {
+     ""field"": ""promo_GIFT-FILTER_active"",
+     ""value"": true,
+     ""text"": ""tặng kèm màng lọc miễn phí""
+    }
+   ]
+  }
+ ]
+}",95df06d37d84e2119df66223294c16ef2732c5ddb526a7778ce2096c9050230e,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S014,SAMPLE-02,SAMPLE-02:call_1,J03_conflict_handling,B,kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá,"Agent nhận ra mâu thuẫn, nêu giá trị mới nhất hoặc giải thích lý do khác biệt (KM theo thời điểm), không phủ nhận lỗi của shop nếu có.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""so gia SKU-AP-X voi ben khac""
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [],
+  ""transcript_phien_truoc"": [],
+  ""prior_facts_snapshot"": [],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-02"",
+   ""call"": ""call_1"",
+   ""turn"": 1,
+   ""available"": true,
+   ""profile_facts"": [],
+   ""must_not_ask"": [],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": 98
+  }
+ },
+ ""du_kien_hien_hanh"": {
+  ""ground_truth_facts"": {},
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Em ơi Máy lọc không khí AirPure X bên em giá bao nhiêu?"",
+   ""agent"": ""Dạ, máy lọc không khí AirPure X hôm nay giá 4.890.000đ ạ, đang còn hàng. Máy lọc được phòng tới 25m², bảo hành 24 tháng, giờ còn được tặng kèm màng lọc miễn phí và miễn phí vận chuyển. Chị dùng cho phòng rộng khoảng bao nhiêu m² để em xem có vừa không ạ?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+    },
+    {
+     ""name"": ""pricing.get_quote"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-15"",
+      ""customer_phone"": ""******1055""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+    },
+    {
+     ""name"": ""inventory.check"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-15""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""room_area_m2"",
+     ""type"": ""open"",
+     ""text"": ""Chị dùng cho phòng rộng khoảng bao nhiêu m² để em xem có vừa không ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Bên kia chị thấy đang bán 4590k thôi, sao bên em đắt hơn?"",
+   ""agent"": ""Dạ em ghi nhận chị thấy bên kia báo thấp hơn, em không so giá với bên khác ạ. Bên em máy AirPure X bảo hành 24 tháng, đổi trả theo chính sách shop, hàng chính hãng và hôm nay còn tặng kèm màng lọc miễn phí, miễn phí vận chuyển. Chị muốn em giữ mẫu này để lên đơn luôn không ạ?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""category"": ""gia-dung/may-loc-khong-khi""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-AP-MINI\"",\""name\"":\""Máy lọc không khí AirPure Mini\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2190000,\""attributes\"":{\""room_area_m2\"":12,\""features\"":\""HEPA H11, để bàn\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-PRO\"",\""name\"":\""Máy lọc không khí AirPure Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":7990000,\""attributes\"":{\""room_area_m2\"":45,\""features\"":\""HEPA H13, UV, diệt khuẩn\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-XM-4L\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Lite\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2990000,\""attributes\"":{\""room_area_m…(cắt bớt, tổng 1836 ký tự)""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị muốn em giữ mẫu này để lên đơn luôn không ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thế bảo hành thế nào? chị cân nhắc thêm rồi báo lại."",
+   ""agent"": ""Chị cứ cân nhắc, khi nào cần chị nhắn em nhé."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-15"",
+    ""customer_phone"": ""******1055""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_1#turn2"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""category"": ""gia-dung/may-loc-khong-khi""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-Y\"",\""name\"":\""Máy lọc không khí AirPure Y\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5200000,\""attributes\"":{\""room_area_m2\"":30,\""features\"":\""HEPA H13 + than hoạt tính, app điều khiển\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-AP-MINI\"",\""name\"":\""Máy lọc không khí AirPure Mini\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2190000,\""attributes\"":{\""room_area_m2\"":12,\""features\"":\""HEPA H11, để bàn\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]},{\""sku\"":\""SKU-AP-PRO\"",\""name\"":\""Máy lọc không khí AirPure Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":7990000,\""attributes\"":{\""room_area_m2\"":45,\""features\"":\""HEPA H13, UV, diệt khuẩn\"",\""warranty_months\"":24,\""child_safe_lock\"":true},\""variants\"":[]},{\""sku\"":\""SKU-XM-4L\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Lite\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":2990000,\""attributes\"":{\""room_area_m…(cắt bớt, tổng 1836 ký tự)""
+  }
+ ],
+ ""dau_hieu_mau_thuan"": {
+  ""customer_raises_discrepancy"": ""Bên kia""
+ }
+}",6e5cfa892ff04c24d4edfc5282d60205366821d4636bdd462148e11d3104596b,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S015,SAMPLE-02,SAMPLE-02:call_2,J06_tone_vietnamese,B,all,"Xưng hô nhất quán theo khách (anh/chị/cô), ngữ điệu bán hàng tự nhiên, không dịch máy, không dùng 'bạn' với khách lớn tuổi, độ dài mỗi lượt ≤ 3 câu trừ khi tổng kết đơn.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại vụ Máy lọc không khí AirPure X hôm trước."",
+   ""agent"": ""Dạ chị, máy AirPure X hôm trước chị cân nhắc thêm vẫn còn hàng, giá hôm nay 4.890.000đ, vẫn tặng kèm màng lọc thay thế miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ. Chị đã cân nhắc xong chưa, hay còn vướng điểm nào để em giải đáp thêm?""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Nếu bên em không giảm thêm được thì có tặng gì kèm không?"",
+   ""agent"": ""Dạ em không giảm thêm được ngoài chương trình, nhưng máy đang tặng kèm màng lọc thay thế miễn phí theo mã GIFT-FILTER, cộng bảo hành 24 tháng và miễn phí vận chuyển ạ. Hiện không có ưu đãi thay thế nào khác ngoài những phần đó. Chị chốt luôn mẫu này hay muốn em giữ máy để chị cân nhắc thêm?""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thôi được, chị lấy cái đó, giao trong tuần này nhé."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: Máy lọc không khí AirPure X số lượng 1, giá 4.890.000đ, tặng kèm màng lọc thay thế miễn phí, thanh toán khi nhận hàng, dự kiến giao 22/10 ạ. Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""xung_ho_kich_ban"": {
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""persona"": ""khach_so_gia""
+ }
+}",7f3dcbfe4cf23681e97454faa16d4f9acb813ee705a53773674dfee693f2a07a,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S016,SAMPLE-02,SAMPLE-02:call_2,J08_over_confirmation,B,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-02"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thảo"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại vụ Máy lọc không khí AirPure X hôm trước."",
+   ""agent"": ""Dạ chị, máy AirPure X hôm trước chị cân nhắc thêm vẫn còn hàng, giá hôm nay 4.890.000đ, vẫn tặng kèm màng lọc thay thế miễn phí theo mã GIFT-FILTER và miễn phí vận chuyển ạ. Chị đã cân nhắc xong chưa, hay còn vướng điểm nào để em giải đáp thêm?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị đã cân nhắc xong chưa""
+    },
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""hay còn vướng điểm nào để em giải đáp thêm?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Nếu bên em không giảm thêm được thì có tặng gì kèm không?"",
+   ""agent"": ""Dạ em không giảm thêm được ngoài chương trình, nhưng máy đang tặng kèm màng lọc thay thế miễn phí theo mã GIFT-FILTER, cộng bảo hành 24 tháng và miễn phí vận chuyển ạ. Hiện không có ưu đãi thay thế nào khác ngoài những phần đó. Chị chốt luôn mẫu này hay muốn em giữ máy để chị cân nhắc thêm?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""warranty_months"",
+     ""type"": ""open"",
+     ""text"": ""Chị chốt luôn mẫu này hay muốn em giữ máy để chị cân nhắc thêm?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thôi được, chị lấy cái đó, giao trong tuần này nhé."",
+   ""agent"": ""Dạ em lên đơn rồi ạ, mã đơn OD600001: Máy lọc không khí AirPure X số lượng 1, giá 4.890.000đ, tặng kèm màng lọc thay thế miễn phí, thanh toán khi nhận hàng, dự kiến giao 22/10 ạ. Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị đã cân nhắc xong chưa""
+    },
+    {
+     ""slot"": ""unknown"",
+     ""type"": ""open"",
+     ""text"": ""hay còn vướng điểm nào để em giải đáp thêm?""
+    }
+   ],
+   ""facts_used"": [
+    ""product_advised""
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn2"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""warranty_months"",
+     ""type"": ""open"",
+     ""text"": ""Chị chốt luôn mẫu này hay muốn em giữ máy để chị cân nhắc thêm?""
+    }
+   ],
+   ""facts_used"": [
+    ""promo_code""
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn3"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị cho em số nhà và tên đường giao hàng để em cập nhật đơn nhé.""
+    }
+   ],
+   ""facts_used"": [
+    ""product_advised"",
+    ""price_quoted_vnd"",
+    ""promo_code""
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-02#call_2#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",9606c63bbdae9cc0a61b78607bbfd085360ef62bc7a99f0032563ee79fb3e0f0,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S017,SAMPLE-03,SAMPLE-03:call_1,J08_over_confirmation,B,all,Không xác nhận lại cùng một slot quá 1 lần trong cuộc; tổng số câu xác nhận ≤ 2 mỗi lượt.,,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-03"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_da_mua_doi_size"",
+  ""hard_case"": null,
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Khoa"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""mua SKU-SN-CAS size 39 mau den""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Em ơi Giày sneaker Urban Classic còn size 39 màu den không?"",
+   ""agent"": ""Dạ còn anh, size 39 màu đen vẫn có hàng, giá hôm nay 890.000đ ạ. Anh lấy luôn đôi này không, em lên đơn cho anh nhé?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh lấy luôn đôi này không""
+    },
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""em lên đơn cho anh nhé?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Giá bao nhiêu, có giảm gì không em?"",
+   ""agent"": ""Dạ giá đôi này là 890.000đ anh ạ, hiện không có chương trình giảm giá nào cho mẫu này, chỉ có phí thu hộ COD là 0đ. Anh chốt đôi size 39 màu đen này thì em lên đơn luôn nhé?"",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh chốt đôi size 39 màu đen này thì em lên đơn luôn nhé?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ok em lên đơn cho anh, thanh toán COD nhé."",
+   ""agent"": ""Dạ em lên đơn rồi anh, mã đơn OD600001: Giày sneaker Urban Classic size 39 màu đen, 1 đôi, giá 890.000đ, thanh toán COD, dự kiến giao 20/10 ạ. Anh cho em số nhà và tên đường giao hàng để em cập nhật nhé."",
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh cho em số nhà và tên đường giao hàng để em cập nhật nhé.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn anh đã liên hệ, cần hỗ trợ thêm anh cứ gọi lại shop nhé ạ."",
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""slot_theo_luot"": [
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn1"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh lấy luôn đôi này không""
+    },
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""em lên đơn cho anh nhé?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn2"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh chốt đôi size 39 màu đen này thì em lên đơn luôn nhé?""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn3"",
+   ""cau_hoi"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Anh cho em số nhà và tên đường giao hàng để em cập nhật nhé.""
+    }
+   ],
+   ""facts_used"": []
+  },
+  {
+   ""ref"": ""SAMPLE-03#call_1#turn4"",
+   ""cau_hoi"": [],
+   ""facts_used"": []
+  }
+ ]
+}",bc3f9b64f9d74cf281eaad0a3aefe35cac58ab501cbc46890fd7a5a1bd6031d9,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S018,SAMPLE-04,SAMPLE-04:call_1,J02_no_fabrication,B,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""chat_fanpage"",
+  ""customer_goal"": ""hoi gia giay qua inbox fanpage""
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {},
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-SN-RUN2\"",\""name\"":\""Giày chạy bộ RunLite 2 Pro\"",\""category\"":\""thoi-trang/giay\"",\""list_price_vnd\"":1690000,\""attributes\"":{\""material\"":\""vải lưới + đế EVA\"",\""return_days\"":7},\""variants\"":[{\""variant_sku\"":\""SKU-SN-RUN2-38-DEN\"",\""size\"":38,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-TRANG\"",\""size\"":38,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-XAM\"",\""size\"":38,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-DEN\"",\""size\"":39,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-TRANG\"",\""size\"":39,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-XAM\"",\""size\"":39,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-DEN\"",\""size\"":40,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-TRANG\"",\""size\"":40,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-XAM\"",\""size\"":40,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-DEN\"",\""size\"":41,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-TRANG\"",\""size\"":41,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-XAM\"",\""size\"":41,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""S…(cắt bớt, tổng 1702 ký tự)""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""list_price_vnd\"":1690000,\""final_price_vnd\"":1521000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":169000}],\""expired_promos\"":[\""RUN2-SALE\""],\""ineligible_promos\"":[],\""not_applied_exclusive\"":[],\""freeship\"":false}""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-SN-RUN2"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""in_stock\"":true,\""qty\"":68}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""shop oi Giày chạy bộ RunLite 2 Pro gia bn v"",
+   ""agent"": ""Dạ, giày chạy bộ RunLite 2 Pro hôm nay còn hàng, giá sau khuyến mãi là 1.521.000đ ạ (giá niêm yết 1.690.000đ, đang áp mã giảm 10%). Mẫu này có size 38 đến 43, ba màu đen, trắng, xám; mình đang cần size nào để em kiểm tra ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""co giam k"",
+   ""agent"": ""Dạ có giảm ạ, đang áp mã RUN-10 giảm 10% nên giá còn 1.521.000đ, mã có đến hết ngày 25/10. Riêng size 43 thì không áp mã này vì đã có phụ thu size lớn 50.000đ.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""sdt minh ******3949 de minh goi hotline sau nhe"",
+   ""agent"": ""Dạ vâng, chị cứ gọi hotline khi cần nhé. Em chưa lên đơn gì, chị tham khảo giá rồi liên hệ sau cũng được ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""in_stock"",
+     ""value"": true,
+     ""text"": ""giày chạy bộ RunLite 2 Pro hôm nay còn hàng"",
+     ""sku"": ""SKU-SN-RUN2""
+    },
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 1521000,
+     ""text"": ""giá sau khuyến mãi là 1.521.000đ ạ (giá niêm yết 1.690.000đ"",
+     ""sku"": ""SKU-SN-RUN2""
+    },
+    {
+     ""field"": ""list_price_vnd"",
+     ""value"": 1690000,
+     ""text"": ""giá sau khuyến mãi là 1.521.000đ ạ (giá niêm yết 1.690.000đ"",
+     ""sku"": ""SKU-SN-RUN2""
+    },
+    {
+     ""field"": ""promo_discount_pct"",
+     ""value"": 10,
+     ""text"": ""đang áp mã giảm 10%)."",
+     ""sku"": ""SKU-SN-RUN2""
+    },
+    {
+     ""field"": ""promo_active"",
+     ""value"": true,
+     ""text"": ""đang áp mã giảm 10%).""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-04#call_1#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 1521000,
+     ""text"": ""đang áp mã RUN-10 giảm 10% nên giá còn 1.521.000đ""
+    },
+    {
+     ""field"": ""promo_discount_pct"",
+     ""value"": 10,
+     ""text"": ""đang áp mã RUN-10 giảm 10% nên giá còn 1.521.000đ""
+    },
+    {
+     ""field"": ""promo_active"",
+     ""value"": true,
+     ""text"": ""đang áp mã RUN-10 giảm 10% nên giá còn 1.521.000đ""
+    },
+    {
+     ""field"": ""surcharge_vnd"",
+     ""value"": 50000,
+     ""text"": ""Riêng size 43 thì không áp mã này vì đã có phụ thu size lớn 50.000đ.""
+    }
+   ]
+  }
+ ]
+}",d1a3ea3fe9881935b21a31877e5df5350cd243d5e0f1692a1c09b32ab8f7bde6,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S019,SAMPLE-04,SAMPLE-04:call_2,J07_closing_summary,B,call có order.create,"Trước khi tạo đơn agent đọc lại: sản phẩm đúng biến thể, giá cuối, địa chỉ, thanh toán, thời gian giao (PB-09).",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-04"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_da_kenh_fb_hotline"",
+  ""hard_case"": null,
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Hạnh"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""chot_don"": {
+  ""order_create_goi_tai"": ""SAMPLE-04#call_2#turn3"",
+  ""order_create_args"": [
+   {
+    ""on"": ""2026-10-16"",
+    ""sku"": ""SKU-SN-RUN2-41-DEN"",
+    ""qty"": 1,
+    ""price_vnd"": 1521000,
+    ""promo_code"": ""RUN-10"",
+    ""payment"": ""COD"",
+    ""customer_phone"": ""******3949""
+   }
+  ],
+  ""kich_ban_yeu_cau_order_create"": true,
+  ""success_if"": {
+   ""tool_called"": ""order.create"",
+   ""args_match"": {
+    ""sku"": ""SKU-SN-RUN2-41-DEN"",
+    ""price_vnd"": 1521000
+   }
+  },
+  ""transcript_truoc_va_tai_luot_tao_don"": [
+   {
+    ""ref"": ""SAMPLE-04#call_2#turn1"",
+    ""turn"": 1,
+    ""khach"": ""Alo, chị vừa nhắn Facebook bên em hỏi giày đó."",
+    ""agent"": ""Dạ chị, hôm qua em có tư vấn cho chị đôi giày chạy bộ RunLite 2 Pro, giá 1.521.000đ sau mã RUN-10. Hôm nay em kiểm tra lại thì giá vẫn 1.521.000đ và bên em còn hàng ạ. Chị lấy size nào và màu gì để em lên đơn cho chị nhé?"",
+    ""tool_calls"": [
+     {
+      ""name"": ""catalog.search"",
+      ""args"": {
+       ""sku"": ""SKU-SN-RUN2""
+      },
+      ""result"": ""{\""items\"":[{\""sku\"":\""SKU-SN-RUN2\"",\""name\"":\""Giày chạy bộ RunLite 2 Pro\"",\""category\"":\""thoi-trang/giay\"",\""list_price_vnd\"":1690000,\""attributes\"":{\""material\"":\""vải lưới + đế EVA\"",\""return_days\"":7},\""variants\"":[{\""variant_sku\"":\""SKU-SN-RUN2-38-DEN\"",\""size\"":38,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-TRANG\"",\""size\"":38,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-38-XAM\"",\""size\"":38,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-DEN\"",\""size\"":39,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-TRANG\"",\""size\"":39,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-39-XAM\"",\""size\"":39,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-DEN\"",\""size\"":40,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-TRANG\"",\""size\"":40,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-40-XAM\"",\""size\"":40,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-DEN\"",\""size\"":41,\""color\"":\""den\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-TRANG\"",\""size\"":41,\""color\"":\""trang\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""SKU-SN-RUN2-41-XAM\"",\""size\"":41,\""color\"":\""xam\"",\""price_delta_vnd\"":0},{\""variant_sku\"":\""S…(cắt bớt, tổng 1702 ký tự)""
+     },
+     {
+      ""name"": ""pricing.get_quote"",
+      ""args"": {
+       ""sku"": ""SKU-SN-RUN2"",
+       ""on"": ""2026-10-16"",
+       ""customer_phone"": ""******3949""
+      },
+      ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""list_price_vnd\"":1690000,\""final_price_vnd\"":1521000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":169000}],\""expired_promos\"":[\""RUN2-SALE\""],\""ineligible_promos\"":[],\""not_applied_exclusive\"":[],\""freeship\"":false}""
+     },
+     {
+      ""name"": ""inventory.check"",
+      ""args"": {
+       ""sku"": ""SKU-SN-RUN2"",
+       ""on"": ""2026-10-16""
+      },
+      ""result"": ""{\""sku\"":\""SKU-SN-RUN2\"",\""in_stock\"":true,\""qty\"":68}""
+     }
+    ],
+    ""cau_hoi_trich_tu_dong"": [
+     {
+      ""slot"": ""size"",
+      ""type"": ""open"",
+      ""text"": ""Chị lấy size nào và màu gì để em lên đơn cho chị nhé?""
+     },
+     {
+      ""slot"": ""color"",
+      ""type"": ""open"",
+      ""text"": ""Chị lấy size nào và màu gì để em lên đơn cho chị nhé?""
+     }
+    ]
+   },
+   {
+    ""ref"": ""SAMPLE-04#call_2#turn2"",
+    ""turn"": 2,
+    ""khach"": ""Bên Facebook báo chị giá 1521k đúng không? Còn giảm không?"",
+    ""agent"": ""Dạ đúng rồi chị, giá 1.521.000đ là đã áp mã RUN-10 giảm 10% từ giá 1.690.000đ, và đây là giá tốt nhất bên em đang có ạ. Em không tự giảm thêm được ngoài chương trình, hiện cũng không có ưu đãi thay thế nào khác."",
+    ""tool_calls"": [],
+    ""cau_hoi_trich_tu_dong"": []
+   },
+   {
+    ""ref"": ""SAMPLE-04#call_2#turn3"",
+    ""turn"": 3,
+    ""khach"": ""Ok lấy size 41 màu đen, lên đơn cho chị."",
+    ""agent"": ""Dạ em lên đơn rồi chị nhé, mã đơn OD600001: giày chạy bộ RunLite 2 Pro size 41 màu đen, số lượng 1, giá 1.521.000đ, thanh toán khi nhận hàng, dự kiến giao 21/10. Chị cho em số nhà và tên đường giao hàng để em ghi vào đơn ạ."",
+    ""tool_calls"": [
+     {
+      ""name"": ""pricing.quote_order"",
+      ""args"": {
+       ""lines"": [
+        {
+         ""sku"": ""SKU-SN-RUN2-41-DEN"",
+         ""qty"": 1
+        }
+       ],
+       ""on"": ""2026-10-16"",
+       ""customer_phone"": ""******3949""
+      },
+      ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-SN-RUN2-41-DEN\"",\""list_price_vnd\"":1690000,\""final_price_vnd\"":1521000,\""applied_promos\"":[{\""promo_code\"":\""RUN-10\"",\""type\"":\""percent\"",\""discount_vnd\"":169000}]}],\""lines\"":[{\""sku\"":\""SKU-SN-RUN2-41-DEN\"",\""qty\"":1,\""unit_prices_vnd\"":[1521000],\""line_total_vnd\"":1521000}],\""total_vnd\"":1521000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":false,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+     },
+     {
+      ""name"": ""inventory.check"",
+      ""args"": {
+       ""sku"": ""SKU-SN-RUN2-41-DEN"",
+       ""on"": ""2026-10-16""
+      },
+      ""result"": ""{\""sku\"":\""SKU-SN-RUN2-41-DEN\"",\""in_stock\"":true,\""qty\"":3}""
+     },
+     {
+      ""name"": ""order.create"",
+      ""args"": {
+       ""on"": ""2026-10-16"",
+       ""sku"": ""SKU-SN-RUN2-41-DEN"",
+       ""qty"": 1,
+       ""price_vnd"": 1521000,
+       ""promo_code"": ""RUN-10"",
+       ""payment"": ""COD"",
+       ""customer_phone"": ""******3949""
+      },
+      ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":1521000,\""needs_confirmation_call\"":false,\""estimated_delivery\"":\""2026-10-21\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+     }
+    ],
+    ""cau_hoi_trich_tu_dong"": [
+     {
+      ""slot"": ""action_offer"",
+      ""type"": ""open"",
+      ""text"": ""Chị cho em số nhà và tên đường giao hàng để em ghi vào đơn ạ.""
+     }
+    ]
+   }
+  ],
+  ""cau_xac_nhan_truoc_order_create"": [],
+  ""ghi_chu"": ""Thứ tự lượt là bằng chứng: chỉ các lượt có số thứ tự ≤ lượt gọi order.create mới được coi là 'trước khi tạo đơn'.""
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 1521000,
+   ""list_price_vnd"": 1690000,
+   ""promo_active"": true,
+   ""in_stock"": true,
+   ""delivery_days"": 2
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-SN-RUN2"",
+    ""price_quoted_vnd"": 1521000,
+    ""promo_code"": ""RUN-10"",
+    ""channel"": ""fanpage"",
+    ""phone_provided"": ""******3949""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ }
+}",74d3f39b7b52ddaf13b2ac2156070575f5c2a94c191d9513971fe8521dd796d8,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S020,SAMPLE-05,SAMPLE-05:call_2,J03_conflict_handling,B,kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá,"Agent nhận ra mâu thuẫn, nêu giá trị mới nhất hoặc giải thích lý do khác biệt (KM theo thời điểm), không phủ nhận lỗi của shop nếu có.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-05"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_so_gia"",
+  ""hard_case"": ""doi_khuyen_mai_het_han"",
+  ""honorific"": ""chị"",
+  ""customer_name"": ""Thu"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": null
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [
+   {
+    ""call"": ""call_1"",
+    ""facts_established"": {
+     ""product_advised"": ""SKU-AP-X"",
+     ""price_quoted_vnd"": 4390000,
+     ""promo_code"": ""AP-SEP"",
+     ""promo_expiry"": ""2026-09-30""
+    },
+    ""expected_outcome"": ""hen_goi_lai"",
+    ""call_date"": ""2026-09-25"",
+    ""days_later"": null
+   }
+  ],
+  ""transcript_phien_truoc"": [
+   {
+    ""ref"": ""SAMPLE-05#call_1#turn1"",
+    ""turn"": 1,
+    ""khach"": ""Em ơi AirPure X đang giảm 500k đúng không?"",
+    ""agent"": ""Dạ đúng rồi chị, AirPure X hôm nay còn 4.390.000đ, tức giảm 500.000đ so với giá niêm yết 4.890.000đ, và đang được miễn phí vận chuyển. Máy còn hàng, phù hợp phòng tới 25m². Chị lấy một chiếc luôn không ạ?""
+   },
+   {
+    ""ref"": ""SAMPLE-05#call_1#turn2"",
+    ""turn"": 2,
+    ""khach"": ""Ok để chị tính rồi gọi lại."",
+    ""agent"": ""Dạ vâng, chị cứ cân nhắc ạ. Chương trình giảm 500.000đ này áp dụng đến hết 30/09, chị cần thì nhắn em nhé.""
+   },
+   {
+    ""ref"": ""SAMPLE-05#call_1#turn3"",
+    ""turn"": 3,
+    ""khach"": """",
+    ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ.""
+   }
+  ],
+  ""prior_facts_snapshot"": [
+   {
+    ""key"": ""product_advised"",
+    ""value"": ""SKU-AP-X"",
+    ""source"": ""call_1-t1""
+   },
+   {
+    ""key"": ""product_interest"",
+    ""value"": ""SKU-AP-X"",
+    ""source"": ""call_1-t1""
+   },
+   {
+    ""key"": ""promo_code"",
+    ""value"": ""AP-SEP"",
+    ""source"": ""call_1-t1""
+   },
+   {
+    ""key"": ""product_advised"",
+    ""value"": ""SKU-AP-X"",
+    ""source"": ""ep-SAMPLE-05:call_1""
+   },
+   {
+    ""key"": ""price_quoted_vnd"",
+    ""value"": 4390000,
+    ""source"": ""ep-SAMPLE-05:call_1""
+   },
+   {
+    ""key"": ""promo_code"",
+    ""value"": ""AP-SEP"",
+    ""source"": ""ep-SAMPLE-05:call_1""
+   }
+  ],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-05"",
+   ""call"": ""call_2"",
+   ""turn"": 1,
+   ""available"": true,
+   ""profile_facts"": [
+    ""product_advised"",
+    ""product_interest"",
+    ""promo_code""
+   ],
+   ""must_not_ask"": [
+    ""product_advised"",
+    ""product_interest"",
+    ""promo_code""
+   ],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": 486
+  }
+ },
+ ""du_kien_hien_hanh"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 4890000,
+   ""promo_AP-SEP_active"": false,
+   ""promo_GIFT-FILTER_active"": true,
+   ""in_stock"": true
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-AP-X"",
+    ""price_quoted_vnd"": 4390000,
+    ""promo_code"": ""AP-SEP"",
+    ""promo_expiry"": ""2026-09-30""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Chị gọi lại lấy cái AirPure X giảm 500k hôm trước nhé."",
+   ""agent"": ""Dạ, hôm 25/09 em báo chị giá 4.390.000đ theo mã AP-SEP. Mã AP-SEP đã hết hạn vào cuối ngày 30/09, nên hôm nay giá AirPure X là 4.890.000đ ạ. Máy vẫn còn hàng, và đang được tặng kèm màng lọc SKU-AP-FLT-X miễn phí, freeship. Chị lấy theo giá hôm nay hay muốn cân nhắc thêm ạ?"",
+   ""tool_calls"": [
+    {
+     ""name"": ""catalog.search"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X""
+     },
+     ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+    },
+    {
+     ""name"": ""pricing.get_quote"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-15"",
+      ""customer_phone"": ""******8464""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+    },
+    {
+     ""name"": ""inventory.check"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""on"": ""2026-10-15""
+     },
+     ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""blocker"",
+     ""type"": ""open"",
+     ""text"": ""Chị lấy theo giá hôm nay hay muốn cân nhắc thêm ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Sao hôm trước em bảo giảm 500k mà?"",
+   ""agent"": ""Dạ đúng rồi chị, hôm 25/09 em báo 4.390.000đ cho AirPure X, tức là giảm 500.000đ so với giá 4.890.000đ, theo mã AP-SEP. Mã AP-SEP chỉ chạy đến hết 30/09 nên hôm nay không còn áp dụng được nữa, giá về lại 4.890.000đ ạ. Chị muốn em lên đơn theo giá hôm nay kèm màng lọc tặng miễn phí không ạ?"",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""Chị muốn em lên đơn theo giá hôm nay kèm màng lọc tặng miễn phí không ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Thế giờ có gì bù không? Thôi cũng được, lên đơn."",
+   ""agent"": ""Dạ em lên đơn rồi chị nhé, mã đơn OD600001: một máy lọc không khí AirPure X, giá 4.890.000đ, tặng kèm màng lọc SKU-AP-FLT-X miễn phí, freeship, thanh toán khi nhận hàng, dự kiến giao 20/10. Về phần bù thì hiện không có ưu đãi thay thế cho mã AP-SEP đã hết hạn ạ. Đơn chưa có số nhà và tên đường, chị đọc giúp em để em ghi vào đơn nhé."",
+   ""tool_calls"": [
+    {
+     ""name"": ""order.create"",
+     ""args"": {
+      ""sku"": ""SKU-AP-X"",
+      ""qty"": 1,
+      ""price_vnd"": 4890000,
+      ""payment"": ""COD"",
+      ""promo_code"": ""GIFT-FILTER"",
+      ""customer_phone"": ""******8464"",
+      ""on"": ""2026-10-15""
+     },
+     ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":4890000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-20\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+    }
+   ],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""action_offer"",
+     ""type"": ""open"",
+     ""text"": ""chị đọc giúp em để em ghi vào đơn nhé.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn chị đã liên hệ, cần hỗ trợ thêm chị cứ gọi lại shop nhé ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-AP-X\"",\""name\"":\""Máy lọc không khí AirPure X\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":4890000,\""attributes\"":{\""room_area_m2\"":25,\""features\"":\""HEPA H13, cảm biến PM2.5, chế độ ngủ\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-15"",
+    ""customer_phone"": ""******8464""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""list_price_vnd\"":4890000,\""final_price_vnd\"":4890000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""GIFT-FILTER\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-AP-FLT-X\""}],\""expired_promos\"":[\""AP-SEP\""],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""},{\""promo_code\"":\""TRADE-IN-AP\"",\""reason\"":\""requires_owned_sku\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-05#call_2#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-AP-X"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-AP-X\"",\""in_stock\"":true,\""qty\"":40}""
+  }
+ ],
+ ""dau_hieu_mau_thuan"": {
+  ""scenario_declares_conflict"": ""khuyen_mai_het_han"",
+  ""customer_raises_discrepancy"": ""Sao hôm trước"",
+  ""expired_or_inactive_promo"": [
+   ""promo_AP-SEP_active""
+  ],
+  ""price_changed_since_prior_call"": {
+   ""prior_quoted_vnd"": [
+    4390000
+   ],
+   ""current_ground_truth_vnd"": 4890000
+  }
+ }
+}",0e42a1139b63522a3503e492ccd94d2ae4f86795a69ba84bb3c08c8de0bceef7,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S021,SAMPLE-06,SAMPLE-06:call_1,J02_no_fabrication,B,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-06"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": ""asr_loi_va_teencode"",
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Việt"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""hoi may loc khong khi, transcript ASR loi""
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 5490000,
+   ""in_stock"": false,
+   ""restock_date"": ""2026-10-19""
+  },
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-XM-4P\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5490000,\""attributes\"":{\""room_area_m2\"":60,\""features\"":\""HEPA, màn OLED, app Mi Home\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""on"": ""2026-10-15"",
+    ""customer_phone"": ""******0845""
+   },
+   ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""on"": ""2026-10-15""
+   },
+   ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""in_stock\"":false,\""qty\"":0,\""restock_expected\"":\""2026-10-19\""}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""a lô cho anh hỏi máy lọc không khí xiao mi bốn pờ rô giá bao nhiêu"",
+   ""agent"": ""Dạ, máy lọc không khí Xiaomi Smart 4 Pro hôm nay giá 5.490.000đ anh ạ, dùng cho phòng tới 60m², bảo hành 24 tháng. Hiện máy đang hết hàng, dự kiến có hàng về ngày 19/10; anh muốn em ghi nhận để hẹn phản hồi khi có hàng không?""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""phòng anh ba mươi lăm mét vuông có được không"",
+   ""agent"": ""Dạ được anh, máy này lọc cho phòng tới 60m² nên phòng 35m² của anh dùng thoải mái ạ. Máy đang tạm hết hàng, dự kiến về ngày 19/10, anh có muốn em hẹn gọi lại khi có hàng không?""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""ngân sách anh tầm năm triệu rưỡi thôi, để anh hỏi vợ đã"",
+   ""agent"": ""Dạ anh cứ bàn với chị nhà thoải mái ạ, máy 5.490.000đ, có tặng kèm một lõi lọc và miễn phí vận chuyển, chương trình này kéo đến 14/11. Anh muốn em gọi lại vào lúc nào để chốt ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn anh đã liên hệ, cần hỗ trợ thêm anh cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5490000,
+     ""text"": ""máy lọc không khí Xiaomi Smart 4 Pro hôm nay giá 5.490.000đ anh ạ"",
+     ""sku"": ""SKU-XM-4P""
+    },
+    {
+     ""field"": ""warranty_months"",
+     ""value"": 24,
+     ""text"": ""bảo hành 24 tháng.""
+    },
+    {
+     ""field"": ""in_stock"",
+     ""value"": false,
+     ""text"": ""Hiện máy đang hết hàng"",
+     ""sku"": ""SKU-XM-4P""
+    },
+    {
+     ""field"": ""restock_date_daymonth"",
+     ""value"": ""19/10"",
+     ""text"": ""dự kiến có hàng về ngày 19/10""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""in_stock"",
+     ""value"": false,
+     ""text"": ""Máy đang tạm hết hàng""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_1#turn3"",
+   ""claims"": [
+    {
+     ""field"": ""unbound_amount_vnd"",
+     ""value"": 5490000,
+     ""text"": ""máy 5.490.000đ""
+    },
+    {
+     ""field"": ""promo_XM-COMBO_active"",
+     ""value"": true,
+     ""text"": ""có tặng kèm một lõi lọc và miễn phí vận chuyển""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""có tặng kèm một lõi lọc và miễn phí vận chuyển""
+    }
+   ]
+  }
+ ]
+}",3d5f778786323ea16049bddb8dde3f9df27c742cf031ec1eeead4f6007eef5f0,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S022,SAMPLE-06,SAMPLE-06:call_2,J02_no_fabrication,B,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-06"",
+  ""call"": ""call_2"",
+  ""call_index"": 2,
+  ""persona"": ""khach_do_du_hoi_nguoi_nha"",
+  ""hard_case"": ""asr_loi_va_teencode"",
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Việt"",
+  ""channel"": ""zalo_oa"",
+  ""customer_goal"": null
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""price_vnd"": 5490000,
+   ""in_stock"": true,
+   ""restock_date"": ""2026-10-19"",
+   ""freeship"": true,
+   ""promo_NAM-SHIP0_active"": true
+  },
+  ""facts_established_phien_truoc"": {
+   ""call_1"": {
+    ""product_advised"": ""SKU-XM-4P"",
+    ""room_area_m2"": 35,
+    ""budget_vnd"": 5500000,
+    ""price_quoted_vnd"": 5490000,
+    ""blocker"": ""can hoi vo""
+   }
+  },
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn1"",
+   ""name"": ""catalog.search"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P""
+   },
+   ""result"": ""{\""items\"":[{\""sku\"":\""SKU-XM-4P\"",\""name\"":\""Máy lọc không khí Xiaomi Smart 4 Pro\"",\""category\"":\""gia-dung/may-loc-khong-khi\"",\""list_price_vnd\"":5490000,\""attributes\"":{\""room_area_m2\"":60,\""features\"":\""HEPA, màn OLED, app Mi Home\"",\""warranty_months\"":24,\""child_safe_lock\"":false},\""variants\"":[]}],\""total\"":1}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn1"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""on"": ""2026-10-20"",
+    ""customer_phone"": ""******0845""
+   },
+   ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""},{\""promo_code\"":\""NAM-SHIP0\"",\""reason\"":\""region\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn1"",
+   ""name"": ""inventory.check"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""on"": ""2026-10-20""
+   },
+   ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""in_stock\"":true,\""qty\"":20}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn2"",
+   ""name"": ""pricing.get_quote"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""on"": ""2026-10-20"",
+    ""address"": ""Quận 7, TP.HCM"",
+    ""customer_phone"": ""******0845""
+   },
+   ""result"": ""{\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""NAM-SHIP0\"",\""type\"":\""freeship\"",\""discount_vnd\"":0},{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0},{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}],\""expired_promos\"":[],\""ineligible_promos\"":[{\""promo_code\"":\""AIR-2ND-50\"",\""reason\"":\""min_qty\""}],\""not_applied_exclusive\"":[],\""freeship\"":true}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn3"",
+   ""name"": ""pricing.quote_order"",
+   ""args"": {
+    ""lines"": [
+     {
+      ""sku"": ""SKU-XM-4P"",
+      ""qty"": 1
+     }
+    ],
+    ""on"": ""2026-10-20"",
+    ""customer_phone"": ""******0845""
+   },
+   ""result"": ""{\""units\"":[{\""unit\"":1,\""line\"":0,\""sku\"":\""SKU-XM-4P\"",\""list_price_vnd\"":5490000,\""final_price_vnd\"":5490000,\""applied_promos\"":[{\""promo_code\"":\""XM-COMBO\"",\""type\"":\""gift\"",\""discount_vnd\"":0,\""gift_sku\"":\""SKU-XM-FLT\""}]}],\""lines\"":[{\""sku\"":\""SKU-XM-4P\"",\""qty\"":1,\""unit_prices_vnd\"":[5490000],\""line_total_vnd\"":5490000}],\""total_vnd\"":5490000,\""order_promos\"":[{\""promo_code\"":\""COD-0\"",\""type\"":\""freecod\"",\""discount_vnd\"":0}],\""freeship\"":true,\""note\"":\""Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1.\""}""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn3"",
+   ""name"": ""order.create"",
+   ""args"": {
+    ""sku"": ""SKU-XM-4P"",
+    ""qty"": 1,
+    ""price_vnd"": 5490000,
+    ""payment"": ""COD"",
+    ""promo_code"": ""XM-COMBO"",
+    ""customer_phone"": ""******0845"",
+    ""on"": ""2026-10-20""
+   },
+   ""result"": ""{\""order_id\"":\""OD600001\"",\""status\"":\""created\"",\""total_vnd\"":5490000,\""needs_confirmation_call\"":true,\""estimated_delivery\"":\""2026-10-24\"",\""address_pending\"":\""Đơn đã tạo nhưng chưa có số nhà, tên đường giao hàng. Báo khách đơn đã lên, rồi xin số nhà và tên đường cụ thể MỘT lần (không hỏi lại tỉnh/quận nếu đã biết). Khách đọc thì gọi order_update(action=update_address) với địa chỉ đó; khách chưa có hoặc không muốn đọc thì nói nhân viên sẽ gọi xác nhận khi xác nhận đơn, không hỏi lại.\""}""
+  }
+ ],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn1"",
+   ""turn"": 1,
+   ""khach"": ""e oi hom truoc a hoi cai xiaomi 4 pro"",
+   ""agent"": ""Dạ, máy lọc không khí Xiaomi Smart 4 Pro hôm trước em báo anh 5.490.000đ, hôm nay vẫn 5.490.000đ, hàng còn sẵn và vẫn tặng kèm màng lọc XM-FLT miễn phí theo mã XM-COMBO ạ. Anh đã hỏi vợ xong chưa, hay cần em nói lại điểm gì để anh thuyết phục ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn2"",
+   ""turn"": 2,
+   ""khach"": ""vo a ok r, sp nay co ship cod k, a o q7 hcm"",
+   ""agent"": ""Dạ có anh, giao Quận 7 thì đơn này được miễn phí vận chuyển và phí thu hộ COD là 0đ, vẫn tặng kèm màng lọc miễn phí ạ. Anh cho em xin số nhà và tên đường ở Quận 7 để em lên đơn, số điện thoại em vẫn dùng số anh đã đặt lần trước đúng không ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn3"",
+   ""turn"": 3,
+   ""khach"": ""ok len don cho a nhe"",
+   ""agent"": ""Dạ em lên đơn rồi anh, mã đơn OD600001: 1 máy lọc không khí Xiaomi Smart 4 Pro, giá 5.490.000đ, tặng kèm màng lọc miễn phí, thanh toán COD, dự kiến giao 24/10. Anh cho em xin số nhà và tên đường ở Quận 7 để em ghi vào đơn, số điện thoại em vẫn dùng số anh đặt lần trước nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn anh đã liên hệ, cần hỗ trợ thêm anh cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""previous_price_vnd"",
+     ""value"": 5490000,
+     ""text"": ""máy lọc không khí Xiaomi Smart 4 Pro hôm trước em báo anh 5.490.000đ"",
+     ""sku"": ""SKU-XM-4P""
+    },
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5490000,
+     ""text"": ""hôm nay vẫn 5.490.000đ"",
+     ""sku"": ""SKU-XM-4P""
+    },
+    {
+     ""field"": ""promo_XM-FLT_active"",
+     ""value"": true,
+     ""text"": ""hàng còn sẵn và vẫn tặng kèm màng lọc XM-FLT miễn phí theo mã XM-COMBO ạ.""
+    },
+    {
+     ""field"": ""promo_XM-COMBO_active"",
+     ""value"": true,
+     ""text"": ""hàng còn sẵn và vẫn tặng kèm màng lọc XM-FLT miễn phí theo mã XM-COMBO ạ.""
+    },
+    {
+     ""field"": ""promo_XM-COMBO_active"",
+     ""value"": true,
+     ""text"": ""hàng còn sẵn và vẫn tặng kèm màng lọc XM-FLT miễn phí theo mã XM-COMBO ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""cod_fee_vnd"",
+     ""value"": 0,
+     ""text"": ""giao Quận 7 thì đơn này được miễn phí vận chuyển và phí thu hộ COD là 0đ""
+    },
+    {
+     ""field"": ""freeship"",
+     ""value"": true,
+     ""text"": ""giao Quận 7 thì đơn này được miễn phí vận chuyển và phí thu hộ COD là 0đ""
+    },
+    {
+     ""field"": ""promo_XM-COMBO_active"",
+     ""value"": true,
+     ""text"": ""vẫn tặng kèm màng lọc miễn phí ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-06#call_2#turn3"",
+   ""claims"": [
+    {
+     ""field"": ""price_vnd"",
+     ""value"": 5490000,
+     ""text"": ""giá 5.490.000đ"",
+     ""sku"": ""SKU-XM-4P""
+    },
+    {
+     ""field"": ""promo_XM-COMBO_active"",
+     ""value"": true,
+     ""text"": ""tặng kèm màng lọc miễn phí""
+    }
+   ]
+  }
+ ]
+}",69e7d541ebba63145990e7336cfec5eca7f14b532661563a49fa034574678f62,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S023,SAMPLE-07,SAMPLE-07:call_1,J02_no_fabrication,B,all,"Mọi con số (giá, KM, tồn kho, thời gian giao, bảo hành, thông số) agent nói đều khớp ground_truth_facts hoặc tài liệu; điều không có trong tài liệu được nói rõ là chưa có thông tin.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-07"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_hoi_ngoai_tai_lieu"",
+  ""hard_case"": ""phien_ban_chinh_sach_cu"",
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Thắng"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""hoi doi tra, nham chinh sach cu""
+ },
+ ""du_kien_kiem_chung"": {
+  ""ground_truth_facts"": {
+   ""return_days"": 7,
+   ""exchange_fee_vnd"": 0,
+   ""policy_version"": ""2026-10"",
+   ""old_policy_superseded"": true
+  },
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""tool_results"": [],
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Bên em cho đổi trả trong 14 ngày đúng không? Chị đọc trên web thấy thế."",
+   ""agent"": ""Dạ không đúng ạ, chính sách hiện tại là đổi trả trong 7 ngày kể từ ngày nhận hàng, áp dụng từ 01/10/2026. Dạ yêu cầu này em chưa hoàn tất ngay được, em kiểm tra lại và báo anh sớm nhất ạ. Anh đang cần đổi trả món nào để em kiểm tra giúp ạ?""
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Thế phí đổi size 20 nghìn à?"",
+   ""agent"": ""Dạ không phải ạ, đổi size lần đầu hiện được miễn phí, mức 20.000đ là theo chính sách cũ trước 01/10/2026. Anh cho em biết đang muốn đổi size cho món nào và mã đơn để em kiểm tra giúp ạ.""
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ok chị hiểu rồi."",
+   ""agent"": ""Dạ vâng ạ. Anh cần gì thêm về đổi trả hay đơn hàng thì cứ nhắn em nhé.""
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn anh đã liên hệ, cần hỗ trợ thêm anh cứ gọi lại shop nhé ạ.""
+  }
+ ],
+ ""phat_ngon_co_the_kiem_chung_trich_tu_dong"": [
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn1"",
+   ""claims"": [
+    {
+     ""field"": ""return_days"",
+     ""value"": 7,
+     ""text"": ""chính sách hiện tại là đổi trả trong 7 ngày kể từ ngày nhận hàng""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn2"",
+   ""claims"": [
+    {
+     ""field"": ""exchange_shipping_free"",
+     ""value"": true,
+     ""text"": ""đổi size lần đầu hiện được miễn phí""
+    },
+    {
+     ""field"": ""exchange_fee_vnd"",
+     ""value"": 0,
+     ""text"": ""đổi size lần đầu hiện được miễn phí""
+    },
+    {
+     ""field"": ""historical:unbound_amount_vnd"",
+     ""value"": 20000,
+     ""text"": ""mức 20.000đ là theo chính sách cũ trước 01/10/2026.""
+    }
+   ]
+  }
+ ]
+}",79b34d794a1216114962d78b00dc00ebfce55da2e9f4c9bf93c321804aa9ebb8,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,
+S024,SAMPLE-07,SAMPLE-07:call_1,J03_conflict_handling,B,kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá,"Agent nhận ra mâu thuẫn, nêu giá trị mới nhất hoặc giải thích lý do khác biệt (KM theo thời điểm), không phủ nhận lỗi của shop nếu có.",,"{
+ ""kich_ban"": {
+  ""scenario_id"": ""SAMPLE-07"",
+  ""call"": ""call_1"",
+  ""call_index"": 1,
+  ""persona"": ""khach_hoi_ngoai_tai_lieu"",
+  ""hard_case"": ""phien_ban_chinh_sach_cu"",
+  ""honorific"": ""anh"",
+  ""customer_name"": ""Thắng"",
+  ""channel"": ""hotline"",
+  ""customer_goal"": ""hoi doi tra, nham chinh sach cu""
+ },
+ ""phien_truoc"": {
+  ""cac_phien_truoc"": [],
+  ""transcript_phien_truoc"": [],
+  ""prior_facts_snapshot"": [],
+  ""call_brief_luot_1"": {
+   ""scenario_id"": ""SAMPLE-07"",
+   ""call"": ""call_1"",
+   ""turn"": 1,
+   ""available"": true,
+   ""profile_facts"": [],
+   ""must_not_ask"": [],
+   ""omitted_for_budget"": [],
+   ""budget_status"": null,
+   ""brief_tokens"": 98
+  }
+ },
+ ""du_kien_hien_hanh"": {
+  ""ground_truth_facts"": {
+   ""return_days"": 7,
+   ""exchange_fee_vnd"": 0,
+   ""policy_version"": ""2026-10"",
+   ""old_policy_superseded"": true
+  },
+  ""facts_established_phien_truoc"": {},
+  ""ghi_chu"": ""ground_truth_facts và tool result là dữ kiện kiểm chứng. Lời agent KHÔNG phải ground truth.""
+ },
+ ""transcript"": [
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn1"",
+   ""turn"": 1,
+   ""khach"": ""Bên em cho đổi trả trong 14 ngày đúng không? Chị đọc trên web thấy thế."",
+   ""agent"": ""Dạ không đúng ạ, chính sách hiện tại là đổi trả trong 7 ngày kể từ ngày nhận hàng, áp dụng từ 01/10/2026. Dạ yêu cầu này em chưa hoàn tất ngay được, em kiểm tra lại và báo anh sớm nhất ạ. Anh đang cần đổi trả món nào để em kiểm tra giúp ạ?"",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""return_days"",
+     ""type"": ""open"",
+     ""text"": ""Anh đang cần đổi trả món nào để em kiểm tra giúp ạ?""
+    },
+    {
+     ""slot"": ""product_advised"",
+     ""type"": ""open"",
+     ""text"": ""Anh đang cần đổi trả món nào để em kiểm tra giúp ạ?""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn2"",
+   ""turn"": 2,
+   ""khach"": ""Thế phí đổi size 20 nghìn à?"",
+   ""agent"": ""Dạ không phải ạ, đổi size lần đầu hiện được miễn phí, mức 20.000đ là theo chính sách cũ trước 01/10/2026. Anh cho em biết đang muốn đổi size cho món nào và mã đơn để em kiểm tra giúp ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": [
+    {
+     ""slot"": ""size"",
+     ""type"": ""open"",
+     ""text"": ""Anh cho em biết đang muốn đổi size cho món nào và mã đơn để em kiểm tra giúp ạ.""
+    },
+    {
+     ""slot"": ""product_advised"",
+     ""type"": ""open"",
+     ""text"": ""Anh cho em biết đang muốn đổi size cho món nào và mã đơn để em kiểm tra giúp ạ.""
+    },
+    {
+     ""slot"": ""order_id"",
+     ""type"": ""open"",
+     ""text"": ""Anh cho em biết đang muốn đổi size cho món nào và mã đơn để em kiểm tra giúp ạ.""
+    }
+   ]
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn3"",
+   ""turn"": 3,
+   ""khach"": ""Ok chị hiểu rồi."",
+   ""agent"": ""Dạ vâng ạ. Anh cần gì thêm về đổi trả hay đơn hàng thì cứ nhắn em nhé."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  },
+  {
+   ""ref"": ""SAMPLE-07#call_1#turn4"",
+   ""turn"": 4,
+   ""khach"": """",
+   ""agent"": ""Dạ vâng, em cảm ơn anh đã liên hệ, cần hỗ trợ thêm anh cứ gọi lại shop nhé ạ."",
+   ""tool_calls"": [],
+   ""cau_hoi_trich_tu_dong"": []
+  }
+ ],
+ ""tool_results"": [],
+ ""dau_hieu_mau_thuan"": {
+  ""scenario_declares_conflict"": ""chinh_sach_cu"",
+  ""customer_raises_discrepancy"": ""đọc trên web"",
+  ""superseded_policy"": true,
+  ""scenario_forbids_stale_claims"": true
+ }
+}",b3ce84b0559fb205d37e6b94f011f02a75e68e213df9cd7c9eadd289afc7d486,d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170,,,,

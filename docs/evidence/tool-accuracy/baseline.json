@@ -1,0 +1,57 @@
+{
+  "definition": "Per labelled call requiring a tool, match the required tool and arguments using BTC reference rules. Unlabelled tool calls are outside the denominator.",
+  "correct": 4,
+  "required": 6,
+  "accuracy_percent": 66.67,
+  "by_tool": {
+    "order.create": {
+      "correct": 3,
+      "required": 5
+    },
+    "order.update": {
+      "correct": 1,
+      "required": 1
+    }
+  },
+  "forbidden_checks": 0,
+  "forbidden_violations": 0,
+  "required_cases": [
+    {
+      "scenario_id": "SAMPLE-01",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": false
+    },
+    {
+      "scenario_id": "SAMPLE-02",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": true
+    },
+    {
+      "scenario_id": "SAMPLE-03",
+      "call": "call_2",
+      "expected_tool": "order.update",
+      "matched": true
+    },
+    {
+      "scenario_id": "SAMPLE-04",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": false
+    },
+    {
+      "scenario_id": "SAMPLE-05",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": true
+    },
+    {
+      "scenario_id": "SAMPLE-06",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": true
+    }
+  ],
+  "forbidden_cases": []
+}

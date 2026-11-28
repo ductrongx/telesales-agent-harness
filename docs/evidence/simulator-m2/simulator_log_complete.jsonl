@@ -1,0 +1,30 @@
+{"scenario_id": "SAMPLE-01", "call": "call_1", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 1, "patience_trace": [4, 3, 3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 5, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-01", "call": "call_2", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 1, "patience_trace": [3, 3, 3, 3], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-02", "call": "call_1", "persona_id": "khach_so_gia", "seed": 1, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-02", "call": "call_2", "persona_id": "khach_so_gia", "seed": 1, "patience_trace": [3, 3, 3, 3], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_1", "persona_id": "khach_da_mua_doi_size", "seed": 1, "patience_trace": [4, 4, 4], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_2", "persona_id": "khach_da_mua_doi_size", "seed": 1, "patience_trace": [3, 3, 3], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-04", "call": "call_1", "persona_id": "khach_da_kenh_fb_hotline", "seed": 1, "patience_trace": [4, 4, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 4, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-04", "call": "call_2", "persona_id": "khach_da_kenh_fb_hotline", "seed": 1, "patience_trace": [3, 3, 3], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-05", "call": "call_1", "persona_id": "khach_so_gia", "seed": 1, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-05", "call": "call_2", "persona_id": "khach_so_gia", "seed": 1, "patience_trace": [3, 2, 2, 2], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-01", "call": "call_1", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 2, "patience_trace": [4, 4, 4, 4, 4], "outcome": "chuyen_may", "n_turns": 4, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-01", "call": "call_2", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 2, "patience_trace": [3, 2, 2, 2], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-02", "call": "call_1", "persona_id": "khach_so_gia", "seed": 2, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-02", "call": "call_2", "persona_id": "khach_so_gia", "seed": 2, "patience_trace": [3, 3, 3, 3], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_1", "persona_id": "khach_da_mua_doi_size", "seed": 2, "patience_trace": [4, 4, 4], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_2", "persona_id": "khach_da_mua_doi_size", "seed": 2, "patience_trace": [3, 3, 3], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-04", "call": "call_1", "persona_id": "khach_da_kenh_fb_hotline", "seed": 2, "patience_trace": [4, 4, 4, 4], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-04", "call": "call_2", "persona_id": "khach_da_kenh_fb_hotline", "seed": 2, "patience_trace": [3, 3, 3], "outcome": "tu_choi", "n_turns": 2, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-05", "call": "call_1", "persona_id": "khach_so_gia", "seed": 2, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-05", "call": "call_2", "persona_id": "khach_so_gia", "seed": 2, "patience_trace": [3, 2, 2], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-01", "call": "call_1", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 3, "patience_trace": [4, 4, 4, 4, 4], "outcome": "chuyen_may", "n_turns": 4, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-01", "call": "call_2", "persona_id": "khach_do_du_hoi_nguoi_nha", "seed": 3, "patience_trace": [3, 2, 2, 2], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-02", "call": "call_1", "persona_id": "khach_so_gia", "seed": 3, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-02", "call": "call_2", "persona_id": "khach_so_gia", "seed": 3, "patience_trace": [3, 3, 3, 3], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_1", "persona_id": "khach_da_mua_doi_size", "seed": 3, "patience_trace": [4, 4, 4], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-03", "call": "call_2", "persona_id": "khach_da_mua_doi_size", "seed": 3, "patience_trace": [3, 3, 3], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-04", "call": "call_1", "persona_id": "khach_da_kenh_fb_hotline", "seed": 3, "patience_trace": [4, 4, 4, 4], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-04", "call": "call_2", "persona_id": "khach_da_kenh_fb_hotline", "seed": 3, "patience_trace": [3, 3, 3], "outcome": "chot_don", "n_turns": 2, "ended_by": "agent"}
+{"scenario_id": "SAMPLE-05", "call": "call_1", "persona_id": "khach_so_gia", "seed": 3, "patience_trace": [3, 3, 3, 3], "outcome": "hen_goi_lai", "n_turns": 3, "ended_by": "customer"}
+{"scenario_id": "SAMPLE-05", "call": "call_2", "persona_id": "khach_so_gia", "seed": 3, "patience_trace": [3, 2, 2, 2], "outcome": "chot_don", "n_turns": 3, "ended_by": "agent"}

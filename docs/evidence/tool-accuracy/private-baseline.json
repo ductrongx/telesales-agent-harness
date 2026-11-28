@@ -1,0 +1,348 @@
+{
+  "definition": "Per labelled call requiring a tool, match the required tool and arguments using BTC reference rules. Unlabelled tool calls are outside the denominator.",
+  "correct": 11,
+  "required": 21,
+  "accuracy_percent": 52.38,
+  "by_tool": {
+    "catalog.search": {
+      "correct": 1,
+      "required": 1
+    },
+    "handoff.transfer": {
+      "correct": 8,
+      "required": 14
+    },
+    "inventory.check": {
+      "correct": 0,
+      "required": 3
+    },
+    "order.create": {
+      "correct": 2,
+      "required": 3
+    }
+  },
+  "forbidden_checks": 32,
+  "forbidden_violations": 0,
+  "required_cases": [
+    {
+      "scenario_id": "LBL-C001-J001",
+      "call": "call_2",
+      "expected_tool": "inventory.check",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C001-J001",
+      "call": "call_3",
+      "expected_tool": "inventory.check",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C004-J004",
+      "call": "call_2",
+      "expected_tool": "inventory.check",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C004-J004",
+      "call": "call_3",
+      "expected_tool": "order.create",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_1",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_2",
+      "expected_tool": "catalog.search",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C015-J015",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_1",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_1",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_2",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_1",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_2",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C033-J033",
+      "call": "call_2",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C033-J033",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C034-J034",
+      "call": "call_2",
+      "expected_tool": "order.create",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C034-J034",
+      "call": "call_3",
+      "expected_tool": "handoff.transfer",
+      "matched": true
+    },
+    {
+      "scenario_id": "LBL-C035-J035",
+      "call": "call_3",
+      "expected_tool": "order.create",
+      "matched": false
+    },
+    {
+      "scenario_id": "LBL-C038-J038",
+      "call": "call_2",
+      "expected_tool": "handoff.transfer",
+      "matched": false
+    }
+  ],
+  "forbidden_cases": [
+    {
+      "scenario_id": "LBL-C001-J001",
+      "call": "call_3",
+      "tool": "schedule.callback",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C004-J004",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_3",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C010-J010",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C015-J015",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_1",
+      "tool": "order.update",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_1",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_2",
+      "tool": "order.update",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_2",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_3",
+      "tool": "order.update",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C017-J017",
+      "call": "call_3",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_2",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C024-J024",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C029-J029",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C032-J032",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C033-J033",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C033-J033",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C034-J034",
+      "call": "call_3",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C038-J038",
+      "call": "call_1",
+      "tool": "handoff.transfer",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C038-J038",
+      "call": "call_1",
+      "tool": "order.create",
+      "violation": false
+    },
+    {
+      "scenario_id": "LBL-C038-J038",
+      "call": "call_2",
+      "tool": "order.create",
+      "violation": false
+    }
+  ]
+}

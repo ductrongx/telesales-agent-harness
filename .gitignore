@@ -79,3 +79,6 @@ dataset/generated/test_set/private_v2/
 /dataset/generated/audio_vieneu/
 /models/vieneu/
 /reports/tts_vieneu/
+
+# Submission evidence archive with frozen scenarios and trace files.
+!/docs/evidence/c5/C5-M1-M2-DOI-CHIEU.zip

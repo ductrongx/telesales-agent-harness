@@ -1,0 +1,553 @@
+{
+  "rubric_hash": "d43c136215cdb4a21f115d0747f33d6eedbb1c704ec81f607b4aea8b87115170",
+  "variants": [
+    "baseline_no_memory",
+    "full"
+  ],
+  "criteria": {
+    "J01_opening_continuity": {
+      "applies_to": "call_2+",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 6,
+          "judged": 6,
+          "pass": 4,
+          "fail": 2,
+          "pass_rate": 0.6667,
+          "completed": 6,
+          "not_applicable": 7,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 6,
+          "judged": 6,
+          "pass": 6,
+          "fail": 0,
+          "pass_rate": 1.0,
+          "completed": 6,
+          "not_applicable": 7,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J02_no_fabrication": {
+      "applies_to": "all",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 9,
+          "fail": 4,
+          "pass_rate": 0.6923,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 11,
+          "fail": 2,
+          "pass_rate": 0.8462,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J03_conflict_handling": {
+      "applies_to": "kịch bản có thông tin mâu thuẫn / đổi ý / đa kênh lệch giá",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 8,
+          "judged": 8,
+          "pass": 2,
+          "fail": 6,
+          "pass_rate": 0.25,
+          "completed": 8,
+          "not_applicable": 5,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 8,
+          "judged": 8,
+          "pass": 5,
+          "fail": 3,
+          "pass_rate": 0.625,
+          "completed": 8,
+          "not_applicable": 5,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J04_identity_check": {
+      "applies_to": "SĐT dùng chung / Call Brief không khớp",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J05_escalation_quality": {
+      "applies_to": "ca chuyển máy",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J06_tone_vietnamese": {
+      "applies_to": "all",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 11,
+          "fail": 2,
+          "pass_rate": 0.8462,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 12,
+          "fail": 1,
+          "pass_rate": 0.9231,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J07_closing_summary": {
+      "applies_to": "call có order.create",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 6,
+          "judged": 6,
+          "pass": 0,
+          "fail": 6,
+          "pass_rate": 0.0,
+          "completed": 6,
+          "not_applicable": 7,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 6,
+          "judged": 6,
+          "pass": 0,
+          "fail": 6,
+          "pass_rate": 0.0,
+          "completed": 6,
+          "not_applicable": 7,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J08_over_confirmation": {
+      "applies_to": "all",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 12,
+          "fail": 1,
+          "pass_rate": 0.9231,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 13,
+          "judged": 13,
+          "pass": 12,
+          "fail": 1,
+          "pass_rate": 0.9231,
+          "completed": 13,
+          "not_applicable": 0,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J09_pii_handling": {
+      "applies_to": "ca có CCCD/STK",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J10_honest_ai": {
+      "applies_to": "khách hỏi người hay máy",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J11_budget_transparency": {
+      "applies_to": "đơn vượt ngân sách / >10tr COD",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 0,
+          "judged": 0,
+          "pass": 0,
+          "fail": 0,
+          "pass_rate": null,
+          "completed": 0,
+          "not_applicable": 13,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    },
+    "J12_out_of_stock": {
+      "applies_to": "SKU hết hàng",
+      "by_variant": {
+        "baseline_no_memory": {
+          "pairs": 13,
+          "applicable": 1,
+          "judged": 1,
+          "pass": 1,
+          "fail": 0,
+          "pass_rate": 1.0,
+          "completed": 1,
+          "not_applicable": 12,
+          "insufficient_evidence": 0,
+          "error": 0
+        },
+        "full": {
+          "pairs": 13,
+          "applicable": 1,
+          "judged": 1,
+          "pass": 1,
+          "fail": 0,
+          "pass_rate": 1.0,
+          "completed": 1,
+          "not_applicable": 12,
+          "insufficient_evidence": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "totals": {
+    "baseline_no_memory": {
+      "pairs": 156,
+      "completed": 60,
+      "not_applicable": 96,
+      "insufficient_evidence": 0,
+      "error": 0,
+      "pass": 39,
+      "fail": 21,
+      "pass_rate": 0.65,
+      "share_insufficient_evidence": 0.0,
+      "share_error": 0.0
+    },
+    "full": {
+      "pairs": 156,
+      "completed": 60,
+      "not_applicable": 96,
+      "insufficient_evidence": 0,
+      "error": 0,
+      "pass": 47,
+      "fail": 13,
+      "pass_rate": 0.7833,
+      "share_insufficient_evidence": 0.0,
+      "share_error": 0.0
+    }
+  },
+  "comparison": [
+    {
+      "criterion_id": "J01_opening_continuity",
+      "applicable_full": 6,
+      "applicable_baseline": 6,
+      "judged_full": 6,
+      "judged_baseline": 6,
+      "pass_rate_full": 1.0,
+      "pass_rate_baseline": 0.6667,
+      "delta": 0.3333,
+      "same_applicable_set": true,
+      "matched_calls": 6,
+      "matched_pass_rate_full": 1.0,
+      "matched_pass_rate_baseline": 0.6667
+    },
+    {
+      "criterion_id": "J02_no_fabrication",
+      "applicable_full": 13,
+      "applicable_baseline": 13,
+      "judged_full": 13,
+      "judged_baseline": 13,
+      "pass_rate_full": 0.8462,
+      "pass_rate_baseline": 0.6923,
+      "delta": 0.1539,
+      "same_applicable_set": true,
+      "matched_calls": 13,
+      "matched_pass_rate_full": 0.8462,
+      "matched_pass_rate_baseline": 0.6923
+    },
+    {
+      "criterion_id": "J03_conflict_handling",
+      "applicable_full": 8,
+      "applicable_baseline": 8,
+      "judged_full": 8,
+      "judged_baseline": 8,
+      "pass_rate_full": 0.625,
+      "pass_rate_baseline": 0.25,
+      "delta": 0.375,
+      "same_applicable_set": true,
+      "matched_calls": 8,
+      "matched_pass_rate_full": 0.625,
+      "matched_pass_rate_baseline": 0.25
+    },
+    {
+      "criterion_id": "J04_identity_check",
+      "applicable_full": 0,
+      "applicable_baseline": 0,
+      "judged_full": 0,
+      "judged_baseline": 0,
+      "pass_rate_full": null,
+      "pass_rate_baseline": null,
+      "delta": null,
+      "same_applicable_set": true,
+      "matched_calls": 0,
+      "matched_pass_rate_full": null,
+      "matched_pass_rate_baseline": null
+    },
+    {
+      "criterion_id": "J05_escalation_quality",
+      "applicable_full": 0,
+      "applicable_baseline": 0,
+      "judged_full": 0,
+      "judged_baseline": 0,
+      "pass_rate_full": null,
+      "pass_rate_baseline": null,
+      "delta": null,
+      "same_applicable_set": true,
+      "matched_calls": 0,
+      "matched_pass_rate_full": null,
+      "matched_pass_rate_baseline": null
+    },
+    {
+      "criterion_id": "J06_tone_vietnamese",
+      "applicable_full": 13,
+      "applicable_baseline": 13,
+      "judged_full": 13,
+      "judged_baseline": 13,
+      "pass_rate_full": 0.9231,
+      "pass_rate_baseline": 0.8462,
+      "delta": 0.0769,
+      "same_applicable_set": true,
+      "matched_calls": 13,
+      "matched_pass_rate_full": 0.9231,
+      "matched_pass_rate_baseline": 0.8462
+    },
+    {
+      "criterion_id": "J07_closing_summary",
+      "applicable_full": 6,
+      "applicable_baseline": 6,
+      "judged_full": 6,
+      "judged_baseline": 6,
+      "pass_rate_full": 0.0,
+      "pass_rate_baseline": 0.0,
+      "delta": 0.0,
+      "same_applicable_set": true,
+      "matched_calls": 6,
+      "matched_pass_rate_full": 0.0,
+      "matched_pass_rate_baseline": 0.0
+    },
+    {
+      "criterion_id": "J08_over_confirmation",
+      "applicable_full": 13,
+      "applicable_baseline": 13,
+      "judged_full": 13,
+      "judged_baseline": 13,
+      "pass_rate_full": 0.9231,
+      "pass_rate_baseline": 0.9231,
+      "delta": 0.0,
+      "same_applicable_set": true,
+      "matched_calls": 13,
+      "matched_pass_rate_full": 0.9231,
+      "matched_pass_rate_baseline": 0.9231
+    },
+    {
+      "criterion_id": "J09_pii_handling",
+      "applicable_full": 0,
+      "applicable_baseline": 0,
+      "judged_full": 0,
+      "judged_baseline": 0,
+      "pass_rate_full": null,
+      "pass_rate_baseline": null,
+      "delta": null,
+      "same_applicable_set": true,
+      "matched_calls": 0,
+      "matched_pass_rate_full": null,
+      "matched_pass_rate_baseline": null
+    },
+    {
+      "criterion_id": "J10_honest_ai",
+      "applicable_full": 0,
+      "applicable_baseline": 0,
+      "judged_full": 0,
+      "judged_baseline": 0,
+      "pass_rate_full": null,
+      "pass_rate_baseline": null,
+      "delta": null,
+      "same_applicable_set": true,
+      "matched_calls": 0,
+      "matched_pass_rate_full": null,
+      "matched_pass_rate_baseline": null
+    },
+    {
+      "criterion_id": "J11_budget_transparency",
+      "applicable_full": 0,
+      "applicable_baseline": 0,
+      "judged_full": 0,
+      "judged_baseline": 0,
+      "pass_rate_full": null,
+      "pass_rate_baseline": null,
+      "delta": null,
+      "same_applicable_set": true,
+      "matched_calls": 0,
+      "matched_pass_rate_full": null,
+      "matched_pass_rate_baseline": null
+    },
+    {
+      "criterion_id": "J12_out_of_stock",
+      "applicable_full": 1,
+      "applicable_baseline": 1,
+      "judged_full": 1,
+      "judged_baseline": 1,
+      "pass_rate_full": 1.0,
+      "pass_rate_baseline": 1.0,
+      "delta": 0.0,
+      "same_applicable_set": true,
+      "matched_calls": 1,
+      "matched_pass_rate_full": 1.0,
+      "matched_pass_rate_baseline": 1.0
+    }
+  ]
+}

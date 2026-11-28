@@ -1,0 +1,9 @@
+{
+  "status": "pending_human_review",
+  "exported_at": "2026-11-28T12:40:31.922447+00:00",
+  "samples": 24,
+  "btc_minimum": 20,
+  "human_alignment_complete": false,
+  "kappa": null,
+  "reason": "Chưa có nhãn người thật. Không sinh nhãn bằng LLM và không báo cáo Cohen's kappa khi chưa có người chấm."
+}

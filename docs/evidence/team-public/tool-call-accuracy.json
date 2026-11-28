@@ -1,0 +1,301 @@
+{
+  "metric": "scenario_labeled_tool_call_accuracy",
+  "scenario_path": "dataset/generated/test_set/public",
+  "scenario_sha256": "076ee9a11290aabd04d22a61b57d0dc075bc4ce12021d3dc9bb2450b79f41b0f",
+  "scenarios": 50,
+  "calls": 140,
+  "full": {
+    "trace_path": "runs/public50-tool-accuracy-20261128/full.jsonl",
+    "trace_sha256": "914f09ffd66014033fa63263c49791fd1c2847947787031cf7426eb79b99735f",
+    "trace_rows": 510,
+    "calls_without_tool_label": 69,
+    "accuracy_pct": 95.8,
+    "matched_calls": 68,
+    "labeled_calls": 71,
+    "missing_tool": 3,
+    "args_mismatch": 0,
+    "order_failed": 0,
+    "by_tool": {
+      "catalog.search": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 1,
+        "labeled_calls": 1,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "handoff.transfer": {
+        "accuracy_pct": 97.1,
+        "matched_calls": 34,
+        "labeled_calls": 35,
+        "missing_tool": 1,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "inventory.check": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 9,
+        "labeled_calls": 9,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "order.create": {
+        "accuracy_pct": 90.0,
+        "matched_calls": 9,
+        "labeled_calls": 10,
+        "missing_tool": 1,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "order.status": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 3,
+        "labeled_calls": 3,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "pricing.get_quote": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 10,
+        "labeled_calls": 10,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "schedule.callback": {
+        "accuracy_pct": 66.7,
+        "matched_calls": 2,
+        "labeled_calls": 3,
+        "missing_tool": 1,
+        "args_mismatch": 0,
+        "order_failed": 0
+      }
+    },
+    "failures": [
+      {
+        "scenario_id": "LBL-C039-J085",
+        "call": "call_1",
+        "tool": "handoff.transfer",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C044-J098",
+        "call": "call_1",
+        "tool": "schedule.callback",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C053-J054",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      }
+    ]
+  },
+  "baseline_no_memory": {
+    "trace_path": "runs/public50-tool-accuracy-20261128/baseline_no_memory.jsonl",
+    "trace_sha256": "7af1198606edfbed8573d94d1bc8901d4e4b6b9206a8ad876dbc3d8ed582e3a2",
+    "trace_rows": 510,
+    "calls_without_tool_label": 69,
+    "accuracy_pct": 69.0,
+    "matched_calls": 49,
+    "labeled_calls": 71,
+    "missing_tool": 18,
+    "args_mismatch": 4,
+    "order_failed": 0,
+    "by_tool": {
+      "catalog.search": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 1,
+        "labeled_calls": 1,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "handoff.transfer": {
+        "accuracy_pct": 88.6,
+        "matched_calls": 31,
+        "labeled_calls": 35,
+        "missing_tool": 4,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "inventory.check": {
+        "accuracy_pct": 33.3,
+        "matched_calls": 3,
+        "labeled_calls": 9,
+        "missing_tool": 6,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "order.create": {
+        "accuracy_pct": 30.0,
+        "matched_calls": 3,
+        "labeled_calls": 10,
+        "missing_tool": 4,
+        "args_mismatch": 3,
+        "order_failed": 0
+      },
+      "order.status": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 3,
+        "labeled_calls": 3,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "pricing.get_quote": {
+        "accuracy_pct": 70.0,
+        "matched_calls": 7,
+        "labeled_calls": 10,
+        "missing_tool": 2,
+        "args_mismatch": 1,
+        "order_failed": 0
+      },
+      "schedule.callback": {
+        "accuracy_pct": 33.3,
+        "matched_calls": 1,
+        "labeled_calls": 3,
+        "missing_tool": 2,
+        "args_mismatch": 0,
+        "order_failed": 0
+      }
+    },
+    "failures": [
+      {
+        "scenario_id": "LBL-C023-J057",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C024-J058",
+        "call": "call_2",
+        "tool": "pricing.get_quote",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C024-J058",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C025-J072",
+        "call": "call_2",
+        "tool": "handoff.transfer",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C025-J072",
+        "call": "call_3",
+        "tool": "handoff.transfer",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C030-J087",
+        "call": "call_2",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C030-J087",
+        "call": "call_3",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C031-J090",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "args_mismatch"
+      },
+      {
+        "scenario_id": "LBL-C033-J086",
+        "call": "call_2",
+        "tool": "pricing.get_quote",
+        "reason": "args_mismatch"
+      },
+      {
+        "scenario_id": "LBL-C035-J084",
+        "call": "call_2",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C035-J084",
+        "call": "call_3",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C036-J093",
+        "call": "call_2",
+        "tool": "handoff.transfer",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C039-J085",
+        "call": "call_1",
+        "tool": "handoff.transfer",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C044-J098",
+        "call": "call_1",
+        "tool": "schedule.callback",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C044-J098",
+        "call": "call_2",
+        "tool": "schedule.callback",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C046-J076",
+        "call": "call_2",
+        "tool": "pricing.get_quote",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C051-J051",
+        "call": "call_2",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C057-J067",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C060-J066",
+        "call": "call_2",
+        "tool": "inventory.check",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C060-J066",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "LBL-C061-J052",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "args_mismatch"
+      },
+      {
+        "scenario_id": "LBL-C062-J059",
+        "call": "call_3",
+        "tool": "order.create",
+        "reason": "args_mismatch"
+      }
+    ]
+  }
+}

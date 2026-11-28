@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-28",
+  "platform": "Windows",
+  "stt": "Whisper Large-v3 Turbo / CUDA FP16",
+  "tts": "ZeroTTS INT8",
+  "scope": "Functional WebRTC loopback smoke; no aggregate latency claim.",
+  "turns": [
+    {
+      "scenario": "SAMPLE-01",
+      "call": "call_2",
+      "turn": 1,
+      "concurrent": 2,
+      "server_ttfa_ms": 6182,
+      "client_ttfa_ms": 5797,
+      "error": null
+    },
+    {
+      "scenario": "SAMPLE-01",
+      "call": "call_1",
+      "turn": 1,
+      "concurrent": 2,
+      "server_ttfa_ms": 5164,
+      "client_ttfa_ms": 4656,
+      "error": null
+    }
+  ]
+}
