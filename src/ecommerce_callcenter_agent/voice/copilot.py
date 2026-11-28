@@ -58,12 +58,14 @@ def vnd(amount: int | float) -> str:
 
 from functools import lru_cache
 
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 
-@lru_cache(maxsize=1)
-def _voice_resolver():
+
+@lru_cache(maxsize=4)
+def _voice_resolver(catalog: Catalog):
     from .phonetics import VoiceTranscriptResolver
 
-    return VoiceTranscriptResolver()
+    return VoiceTranscriptResolver(catalog=catalog)
 
 
 def catalog_products(text: str) -> list[str]:
@@ -77,7 +79,7 @@ def catalog_products(text: str) -> list[str]:
         if sku not in seen:
             seen.append(sku)
     if not seen and cleaned.strip():
-        resolved = _voice_resolver().correct(cleaned)
+        resolved = _voice_resolver(active_catalog()).correct(cleaned)
         if resolved != cleaned:
             for _index, sku in product_mentions(resolved):
                 if sku not in seen:

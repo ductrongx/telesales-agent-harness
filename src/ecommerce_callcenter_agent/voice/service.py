@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable
 
 from ecommerce_callcenter_agent.agent.nodes.tool import _callback_change_text as _warm_callback_change  # noqa: F401
 from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply as _warm_previous_reply  # noqa: F401
-from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
+from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 from ecommerce_callcenter_agent.chat.errors import ChatError
 from ecommerce_callcenter_agent.perception.intent import fold as _warm_fold  # noqa: F401
 
@@ -59,8 +59,11 @@ def _catalog_names(path: str) -> dict[str, str]:
         return {p["sku"]: p["name"] for p in json.load(stream)["products"]}
 
 
-def catalog_product_name(sku: str, *, path: Path = DEFAULT_CATALOG) -> str | None:
+def catalog_product_name(sku: str, *, path: Path | None = None) -> str | None:
     """The product name to say for a SKU (read-only catalog file), or ``None``."""
+    if path is None:
+        product = default_resolver().products.get(sku)
+        return product["name"] if product else None
     try:
         return _catalog_names(str(path)).get(sku)
     except (OSError, ValueError, KeyError):

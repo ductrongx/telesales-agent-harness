@@ -18,6 +18,8 @@ from llm import ROOT, JsonLLM, get_agent_voice_metadata, get_llm_config
 from schemas import GroundTruthDialogue, GroundTruthDocument, Turn
 from conversation_store import read_conversations
 from seed_data import INPUT_DIR
+from catalog_metadata import check_output_profile, record_output_profile
+from ecommerce_callcenter_agent.catalog.provider import active_catalog
 
 DEFAULT_PRODUCTS = INPUT_DIR / "Products.jsonl"
 PRONUNCIATION_VOCABULARY = ROOT / "configs/asr_product_patterns.json"
@@ -168,7 +170,10 @@ def export(dataset: Path, output_dir: Path | None = None, dialogue_ids: list[str
     if max_dialogues is not None and max_dialogues < 1:
         raise ValueError("max_dialogues must be positive")
     dataset = Path(dataset)
+    catalog_snapshot = active_catalog()
+    check_output_profile(dataset, catalog_snapshot)
     output_dir = Path(output_dir) if output_dir else dataset / "asr"
+    check_output_profile(output_dir, catalog_snapshot)
     destination = output_dir / "ground_truth.json"
     sessions, scenario_keys = {}, {}
     for conversation in read_conversations(dataset):
@@ -211,6 +216,7 @@ def export(dataset: Path, output_dir: Path | None = None, dialogue_ids: list[str
         sid: sha256(json.dumps({
             "session": session.model_dump(), "scenario": scenario_keys[sid],
             "agent_voice": [agent_gender, agent_region],
+            **(catalog_snapshot.metadata() if catalog_snapshot.mode == "extended" else {}),
         }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
         for sid, session in sessions.items()
     }
@@ -233,7 +239,11 @@ def export(dataset: Path, output_dir: Path | None = None, dialogue_ids: list[str
     if not selected:
         print("No matching work; existing ground truth and reviews unchanged.")
         return _document(exported, sessions)
-    catalog = _products(Path(products))
+    if catalog_snapshot.mode == "extended" and Path(products) == DEFAULT_PRODUCTS:
+        catalog = [{k: p[k] for k in ("sku", "name")} for p in catalog_snapshot.products()]
+    else:
+        catalog = _products(Path(products))
+    record_output_profile(output_dir, catalog_snapshot)
     allowed_skus = {p["sku"] for p in catalog}
     foreign_spellings = _foreign_spellings()
     client = llm or JsonLLM(get_llm_config("JUDGE"))

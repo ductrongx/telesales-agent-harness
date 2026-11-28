@@ -16,7 +16,6 @@ stdout belongs to the JSON-RPC transport. Nothing here prints; logging goes to s
 """
 from __future__ import annotations
 
-import importlib.util
 import logging
 import os
 import sys
@@ -31,6 +30,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import ConfigDict, Field
 
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
+from ecommerce_callcenter_agent.catalog.reference import BTC_REFERENCE, load_reference
 from ecommerce_callcenter_agent.mcp_servers.crm_overlay import CrmOverlay
 
 LOGGER = logging.getLogger(__name__)
@@ -84,11 +85,6 @@ TRUSTED: frozenset[str] = frozenset(
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
 
-_DEFAULT_BTC_PATH = (
-    Path(__file__).resolve().parents[3] / "dataset" / "btc" / "eval" / "mock_tools.py"
-)
-
-
 def configure_logging() -> None:
     """Send every log record to stderr, so stdout carries only protocol frames."""
     handler = logging.StreamHandler(stream=sys.stderr)
@@ -100,23 +96,13 @@ def configure_logging() -> None:
 
 def btc_path() -> Path:
     override = os.environ.get(BTC_PATH_ENV)
-    return Path(override).resolve() if override else _DEFAULT_BTC_PATH
+    return Path(override).resolve() if override else BTC_REFERENCE
 
 
-def load_btc(path: Path | None = None) -> ModuleType:
-    """Import the BTC reference module from an absolute path, exactly once per process.
-
-    The module resolves its catalog directory from its own ``__file__``, so it is independent of
-    the working directory but must be loaded by path rather than by package name.
-    """
+def load_btc(path: Path | None = None, *, catalog: Catalog | None = None) -> ModuleType:
+    """Load a fresh reference runtime and preserve its independent fixture state."""
     target = (path or btc_path()).resolve()
-    if not target.is_file():
-        raise FileNotFoundError(f"BTC reference module not found at {target}")
-    spec = importlib.util.spec_from_file_location("ecca_btc_mock_tools", target)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load BTC reference module from {target}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_reference(target, catalog=catalog)
     LOGGER.info("loaded BTC reference module from %s", target)
     return module
 
@@ -127,7 +113,7 @@ configure_logging()
 
 #: One runtime for the whole server lifetime. Module state (``_ORDERS`` and friends) stays live,
 #: and ``crm_get_customer`` reads it, so the module is never reloaded per call.
-BTC: ModuleType = load_btc()
+BTC: ModuleType = load_btc(catalog=active_catalog())
 
 #: Callers whose phone is not in the CRM seed. RAM only; the seed always wins a lookup.
 OVERLAY = CrmOverlay()

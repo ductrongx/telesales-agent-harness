@@ -10,25 +10,17 @@ public product data, never prices (prices only ever come from the pricing tool).
 """
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from functools import lru_cache
-from pathlib import Path
 
-from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 
 
 def _fold(text: str) -> str:
     text = (text or "").casefold().replace("đ", "d")
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(c for c in decomposed if not unicodedata.combining(c))
-
-
-@lru_cache(maxsize=4)
-def _load(path: str) -> tuple[dict, ...]:
-    with Path(path).open(encoding="utf-8") as stream:
-        return tuple(json.load(stream)["products"])
 
 
 class ProductResolver:
@@ -122,6 +114,10 @@ class ProductResolver:
         return matches[0] if len(matches) == 1 else None
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=4)
+def resolver_for(catalog: Catalog) -> ProductResolver:
+    return ProductResolver(catalog.products())
+
+
 def default_resolver() -> ProductResolver:
-    return ProductResolver(_load(str(DEFAULT_CATALOG)))
+    return resolver_for(active_catalog())

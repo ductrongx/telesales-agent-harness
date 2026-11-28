@@ -11,6 +11,7 @@ from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
 from ecommerce_callcenter_agent.audio.recognition import ZipformerRecognizer
 from ecommerce_callcenter_agent.audio.service import AudioService
+from ecommerce_callcenter_agent.catalog.provider import active_catalog, catalog_db_path
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
@@ -31,6 +32,7 @@ class Services:
 
 @asynccontextmanager
 async def open_services(settings: Settings):
+    catalog = active_catalog()
     # Provider/debug loggers can include request data, credentials or exception bodies.
     # This entrypoint owns the process; CLI/eval logging policies are unchanged.
     litellm.set_verbose = False
@@ -77,7 +79,7 @@ async def open_services(settings: Settings):
             from ecommerce_callcenter_agent.agent.memory import MemoryServices
             from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
-            store = resources.enter_context(SqliteMemoryStore(settings.memory_db))
+            store = resources.enter_context(SqliteMemoryStore(catalog_db_path(settings.memory_db, catalog)))
             store.migrate()
             memory = MemoryServices(store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
@@ -89,7 +91,7 @@ async def open_services(settings: Settings):
         chat = None
         voice = None
         if settings.chat_db is not None:
-            chat_store = resources.enter_context(ChatStore(settings.chat_db))
+            chat_store = resources.enter_context(ChatStore(catalog_db_path(settings.chat_db, catalog)))
             chat_store.migrate()
             chat_store.recover_interrupted()
             from ecommerce_callcenter_agent.callback_rules import business_now

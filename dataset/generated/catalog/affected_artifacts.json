@@ -1,0 +1,87 @@
+{
+  "audited_main": "165605f654759b265aaa3a1781a4745da5a8fa9f",
+  "active": [
+    {
+      "path": "dataset/btc/catalog/products.json",
+      "role": "Immutable source for both profiles with 40 base SKUs and 96 variants",
+      "action": "Preserve"
+    },
+    {
+      "path": "dataset/genaration/input_data/Products.jsonl",
+      "role": "BTC seed projection with 40 base products matching the canonical catalog",
+      "action": "Preserve. Extended generation loads the merged profile directly."
+    },
+    {
+      "paths": [
+        "dataset/genaration/input_data/dataset_seed.xlsx",
+        "dataset/genaration/input_data/dataset_seed_m2.xlsx",
+        "dataset/genaration/input_data/dataset_seed_m2_validation.json"
+      ],
+      "role": "Seed workbooks and historical validation for the existing customer and session plan",
+      "action": "Preserve. Publish a separate workbook and validation if an expanded workbook is requested.",
+      "workbook_sha256": "9672e77650b2d318e66f69ed84e8fc04b8d648886e5ccc7cb074ff0518e41b8c",
+      "reported_canonical_workbook_sha256": "c0f1794b51b830831a021f14b09f771def0ef5a78f800ca0666f06d6051fc93a",
+      "base_skus_in_each_workbook": 40,
+      "sku_team_references_in_workbooks": 0
+    },
+    {
+      "paths": [
+        "dataset/btc/catalog/inventory_timeline.json",
+        "dataset/btc/catalog/promotions.json",
+        "dataset/btc/eval/mock_tools.py"
+      ],
+      "role": "Shared commerce logic and dated BTC fixtures. Synthetic stock and prices come from synthetic_products.json. Existing category and shop-wide promotions use their original scope.",
+      "action": "Preserve"
+    }
+  ],
+  "historical": [
+    {
+      "path": "m2_synthetic_60_products.json",
+      "role": "Local prototype used as a taxonomy reference",
+      "action": "Preserve. The generator uses versioned templates and the BTC source."
+    },
+    {
+      "paths": [
+        "dataset/btc/scenarios",
+        "dataset/btc/asr",
+        "dataset/btc/test_set",
+        "dataset/generated/conversation",
+        "dataset/generated/asr",
+        "dataset/generated/test_set"
+      ],
+      "role": "Existing scenarios, conversations, evaluation sets, and audio-linked references",
+      "action": "Preserve. Keep the ground truth associated with its original audio."
+    }
+  ],
+  "stale_sku_team_references_in_audited_main": [
+    {
+      "path": "scripts/dataset/generate_catalog.py",
+      "role": "Generator with the retired SKU-TEAM Basic/Plus rule",
+      "action": "Replaced rule with procedural templates"
+    },
+    {
+      "path": "dataset/generated/catalog/products.json",
+      "role": "Catalog export containing 60 retired Basic/Plus codes at 165605f",
+      "action": "Rebuilt the 100-product M2 export and saved synthetic products separately"
+    }
+  ],
+  "regenerate_after_template_seed_or_btc_source_change": [
+    "dataset/generated/catalog/synthetic_products.json",
+    "dataset/generated/catalog/products.json",
+    "dataset/generated/catalog/generation_manifest.json",
+    "dataset/generated/catalog/validation.json",
+    "dataset/generated/catalog/sku_similarity.csv"
+  ],
+  "conditional_future_extended_artifacts": [
+    {
+      "artifact": "Scenario seed rows, conversations and test sets that exercise synthetic SKUs",
+      "condition": "When M2 benchmark data targeting the new products is approved",
+      "destination": "dataset/generated/extended or a separate output root"
+    },
+    {
+      "artifact": "ASR inputs and matching ground truth for new extended dialogues",
+      "condition": "When new dialogue and audio generation are requested",
+      "destination": "Separate extended ASR corpus"
+    }
+  ]
+}

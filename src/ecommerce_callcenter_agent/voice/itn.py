@@ -347,10 +347,13 @@ def catalog_codes(path=None) -> frozenset[str]:
     """The product codes of the catalog ("SKU-AP-X"), so a spelled code can be written the way the catalog has it."""
     import json
 
-    from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
+    from ecommerce_callcenter_agent.catalog.provider import active_catalog
+
+    if path is None:
+        return frozenset(product["sku"] for product in active_catalog().products())
 
     try:
-        with open(path or DEFAULT_CATALOG, encoding="utf-8") as stream:
+        with open(path, encoding="utf-8") as stream:
             return frozenset(product["sku"] for product in json.load(stream)["products"])
     except (OSError, ValueError, KeyError, TypeError):
         return frozenset()

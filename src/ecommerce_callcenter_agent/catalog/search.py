@@ -1,4 +1,4 @@
-"""Dependency-free fuzzy product search over the BTC mock catalog.
+"""Fuzzy product search over the active catalog.
 
 Combines BM25 (token) and character n-gram Jaccard similarity so that both
 phonetic variants ("sen cô" vs "Senko") and partial mis-hearings ("senkote" vs
@@ -8,15 +8,12 @@ candidate list instead of the full catalog.
 from __future__ import annotations
 
 from collections import Counter
-import json
 import math
 import re
 import unicodedata
-from pathlib import Path
 from functools import lru_cache
 
-ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_CATALOG = ROOT / "dataset" / "btc" / "catalog" / "products.json"
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 
 
 def fold(text: str) -> str:
@@ -83,20 +80,14 @@ class ProductSearch:
                  "score": round(s, 4)} for s, p in scored[:top_k]]
 
 
-@lru_cache(maxsize=1)
-def _load_products(path: str) -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
-    with Path(path).open(encoding="utf-8") as stream:
-        data = json.load(stream)
-    rows = []
-    for p in data["products"]:
-        if p.get("attributes", {}).get("discontinued"):
-            continue
-        rows.append((p["sku"], p["name"], p["brand"], tuple(p.get("attributes", {}).get("bundle_of", ()))))
-    return tuple(rows)
+@lru_cache(maxsize=4)
+def _search(catalog: Catalog) -> ProductSearch:
+    return ProductSearch([
+        {"sku": p["sku"], "name": p["name"], "brand": p["brand"], "category": "",
+         "attributes": {"bundle_of": tuple(p["attributes"].get("bundle_of", ()))}}
+        for p in catalog.products() if not p["attributes"].get("discontinued")
+    ])
 
 
 def default_search() -> ProductSearch:
-    return ProductSearch([
-        {"sku": sku, "name": name, "brand": brand, "category": "", "attributes": {"bundle_of": bundle}}
-        for sku, name, brand, bundle in _load_products(str(DEFAULT_CATALOG))
-    ])
+    return _search(active_catalog())

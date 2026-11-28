@@ -10,6 +10,7 @@ import tempfile
 from llm import JsonLLM, get_llm_config, get_label_retry_config
 from schemas import ScenarioConversation
 from seed_data import INPUT_DIR, SeedData
+from catalog_metadata import check_output_profile, record_output_profile
 from .context import build_context, digest, resolve_oracle_requests, prompt_context
 from .contracts import load_contracts
 from .models import LabelProposal, OracleRequest, Review, SuccessCondition, proposal_schema
@@ -205,9 +206,12 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
     if max_repairs < 0:
         raise ValueError("max_repairs must be nonnegative")
     references = Path(references).resolve()
+    contracts, seed = load_contracts(), SeedData.load(Path(input_dir))
+    check_output_profile(references.parent, seed.catalog)
     split, refs, rows = read_sources(references, split)
     directory = (Path(output_dir) if output_dir is not None else references.parent / "test_set") / split
     review_dir = directory / "_reviews"
+    check_output_profile(directory, seed.catalog, metadata_dir=review_dir)
     log_path = review_dir / REVIEW_LOG
     latest, requests_by_scenario = {}, {}
     if log_path.exists():
@@ -217,7 +221,6 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
             for request in record.get("oracle_requests", []):
                 key = digest({"call": request["call"], "lines": request["lines"]})
                 requests_by_scenario.setdefault(record["scenario_id"], {})[key] = request
-    contracts, seed = load_contracts(), SeedData.load(Path(input_dir))
     contexts = {}
     for ref in refs:
         sid = f"LBL-{ref['customer_id']}-{ref['journey_id']}"
@@ -250,6 +253,7 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
         print(sid + (f" [context blocked: {contexts[sid]['context_error']}]" if "context_error" in contexts[sid] else ""))
     if dry_run or not selected:
         return 0
+    record_output_profile(directory, seed.catalog, metadata_dir=review_dir)
     owned = []
     full_schema = proposal_schema(contracts)
     patch_schema = proposal_schema(contracts, patch=True)
@@ -287,7 +291,8 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
                 record["feedback_from_reviewed_at"] = old.get("reviewed_at") if old else None
                 record["oracle_requests"] = list(requests_by_scenario.get(sid, {}).values())
                 if record["oracle_requests"]:
-                    resolve_oracle_requests(ctx, [OracleRequest.model_validate(r) for r in record["oracle_requests"]])
+                    resolve_oracle_requests(ctx, [OracleRequest.model_validate(r) for r in record["oracle_requests"]],
+                                            catalog=seed.catalog)
                 if retry_failed and old and old.get("proposal") and old.get("candidate"):
                     previous = {**old["proposal"], "oracle_requests": []}
                     proposal = LabelProposal.model_validate(previous)
@@ -313,7 +318,7 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
                             **prompt_context(ctx["payload"]), "previous_feedback": feedback}, full_schema)
                     if response.oracle_requests:
                         stage = "oracle"
-                        resolve_oracle_requests(ctx, response.oracle_requests)
+                        resolve_oracle_requests(ctx, response.oracle_requests, catalog=seed.catalog)
                         requests = {digest({"call": r["call"], "lines": r["lines"]}): r
                                     for r in record["oracle_requests"]}
                         requests.update({digest({"call": r.call, "lines": [line.model_dump() for line in r.lines]}):

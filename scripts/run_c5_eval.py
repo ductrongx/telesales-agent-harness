@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from dotenv import load_dotenv
 
+from ecommerce_callcenter_agent.catalog.provider import active_catalog
 from ecommerce_callcenter_agent.evaluation.runner import FULL, RunConfig, ScenarioRunner
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
@@ -95,6 +96,7 @@ def main(argv=None) -> int:
     if any(output.iterdir()):
         parser.error(f"Refusing non-empty output directory: {output}")
     manifest = {
+        **active_catalog().metadata(),
         "run_id": args.run_id, "scenarios": str(scenarios_path),
         "dataset_sha256": sha256_files(files), "n_scenarios": len(plans),
         "config": FULL, "memory_mode": "full", "release": args.release,

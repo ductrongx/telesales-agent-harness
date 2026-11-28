@@ -11,12 +11,10 @@ from __future__ import annotations
 import json
 import re
 from functools import lru_cache
-from pathlib import Path
-
-from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
 from ecommerce_callcenter_agent.agent.working import normalise
+from ecommerce_callcenter_agent.catalog.provider import BTC_CATALOG
 
-PROMOTIONS = Path(DEFAULT_CATALOG).with_name("promotions.json")
+PROMOTIONS = BTC_CATALOG.with_name("promotions.json")
 
 _PROMOTION_QUERY = re.compile(
     r"\b(?:uu dai|khuyen mai|giam gia|mien phi van chuyen|tang kem)\b")

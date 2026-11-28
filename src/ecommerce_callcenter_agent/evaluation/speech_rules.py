@@ -37,6 +37,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 from ecommerce_callcenter_agent.perception.numbers import money_values, normalize_money, parse_spoken_number
 
 EXTRACTOR_VERSION = "2.4.3"
@@ -186,13 +187,13 @@ _GENERIC_NAME = frozenset({
 _ACCESSORY = frozenset({"mang", "combo", "tat", "tui", "loi"})
 
 
-@lru_cache(maxsize=1)
-def _catalog() -> tuple[tuple[str, frozenset[str], frozenset[str], frozenset[str]], ...]:
+@lru_cache(maxsize=4)
+def _catalog(catalog: Catalog) -> tuple[tuple[str, frozenset[str], frozenset[str], frozenset[str]], ...]:
     """(sku, brand tokens, distinctive name tokens, category words) per catalog product."""
-    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.catalog_resolver import resolver_for
 
     rows = []
-    for sku, product in default_resolver().products.items():
+    for sku, product in resolver_for(catalog).products.items():
         name = re.split(r"\s+[—-]\s+", product["name"])[0]
         tokens = set(re.findall(r"[a-z0-9]+", normalize(name)))
         brand = set(re.findall(r"[a-z0-9]+", normalize(product.get("brand") or "")))
@@ -213,13 +214,13 @@ def name_digits(text: str) -> str:
     return _NAME_NUMBER.sub(digit, unicodedata.normalize("NFC", text or ""))
 
 
-@lru_cache(maxsize=1)
-def _numbered_accessories() -> tuple[tuple[tuple[str, ...], str], ...]:
+@lru_cache(maxsize=4)
+def _numbered_accessories(catalog: Catalog) -> tuple[tuple[tuple[str, ...], str], ...]:
     """Model identifiers of catalog accessories, even when the brand is omitted."""
-    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.catalog_resolver import resolver_for
 
     names: dict[tuple[str, ...], list[str]] = {}
-    for sku, product in default_resolver().products.items():
+    for sku, product in resolver_for(catalog).products.items():
         if not str(product.get("category", "")).endswith("/phu-kien"):
             continue
         words = re.findall(r"[a-z0-9]+", normalize(product["name"]))
@@ -238,7 +239,9 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
     words = re.findall(r"[a-z0-9]+", normalized)
     found = []
     # Also recognize explicit catalog SKU codes (e.g. "SKU-SN-RUN1") at their token position.
-    sku_lookup = {row[0].lower(): row[0] for row in _catalog()}
+    catalog = active_catalog()
+    rows = _catalog(catalog)
+    sku_lookup = {row[0].lower(): row[0] for row in rows}
     for m in re.finditer(r"(?<![a-z0-9-])sku-[a-z0-9]+(?:-[a-z0-9]+)*(?![a-z0-9-])", normalized):
         code = m.group()
         matched_sku = sku_lookup.get(code)
@@ -251,7 +254,7 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
             tok_index = len(re.findall(r"[a-z0-9]+", normalized[:m.start()]))
             found.append((tok_index, matched_sku))
     for index, word in enumerate(words):
-        candidates = [row for row in _catalog() if word in row[1]]
+        candidates = [row for row in rows if word in row[1]]
         if not candidates:
             continue
         # The model name follows its brand. Words before it only say whether an accessory
@@ -289,7 +292,7 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
             found.append((index, best[3]))
     accessory_words = [(index, word) for index, word in enumerate(words) if word not in _ACCESSORY_FILLERS]
     accessory_tokens = tuple(word for _, word in accessory_words)
-    for signature, sku in _numbered_accessories():
+    for signature, sku in _numbered_accessories(catalog):
         for offset, (index, head) in enumerate(accessory_words):
             if head == signature[0] and accessory_tokens[offset:offset + len(signature)] == signature:
                 if not any(found_sku == sku and abs(position - index) <= len(signature)
@@ -985,7 +988,7 @@ def _same_product(a: str, b: str) -> bool:
     if a == b:
         return True
     short, long = sorted((a, b), key=len)
-    return long.startswith(short + "-") and long not in {row[0] for row in _catalog()}
+    return long.startswith(short + "-") and long not in {row[0] for row in _catalog(active_catalog())}
 
 
 def _is_accessory(sku: str) -> bool:
