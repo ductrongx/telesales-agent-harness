@@ -75,7 +75,7 @@ Phép đo ngày 28/11/2026 dùng bộ Public của nhóm (50 kịch bản, 140 c
 | Lượt khách trung bình mỗi kịch bản | Đếm dòng có `customer_text` trước khi bỏ warm-up rồi chia cho số kịch bản: Public `370 / 50 = 7,40`, mẫu BTC `39 / 7 = 5,57`. Hai cấu hình dùng cùng lời khách viết sẵn. |
 | Dòng trace trung bình mỗi kịch bản | Tổng dòng JSONL chia số kịch bản: Public `510 / 50 = 10,20`, mẫu BTC `52 / 7 = 7,43` ở mỗi cấu hình. Trace gồm cả dòng kết thúc cuộc. |
 
-`speech_rules.py` tạo `questions` với trường thông tin và loại `open`/`confirm`, đồng thời tạo `claims` với trường, giá trị và nguyên văn để kiểm tra. Bộ trích chuẩn hóa cách nói số, tách tổng nhiều món và xử lý phủ định trong câu. Kết quả tool và nhãn đáp án không thay giá trị agent đã phát ngôn. [Luồng trace và nguồn từng trường](evaluation-trace-flow.md).
+`speech_rules.py` tạo `questions` với trường thông tin và loại `open`/`confirm`, đồng thời tạo `claims` với trường, giá trị và nguyên văn để kiểm tra. Bộ trích chuẩn hóa cách nói số, tách tổng nhiều món và xử lý phủ định trong câu. Kết quả tool và nhãn đáp án không thay giá trị agent đã phát ngôn. [Luồng trace và nguồn từng trường](archive/legacy-specs/evaluation-trace-flow.md).
 
 ### 1.4. Độ trễ M1
 
@@ -260,7 +260,7 @@ Từ gốc repo sau khi [cài đặt](SETUP.md), dùng thư mục mới cho mỗ
 uv run --no-sync python -X utf8 scripts/eval/bench.py --model fast --with-baseline --runs 1 --set btc --set public --out runs/submission-bench
 ```
 
-Xem [cách chạy ASR, RAG, voice và chấm trace](run-eval.md). Khi chấm chính thức, BTC đưa bộ kịch bản và audio riêng qua các điểm vào tương ứng. Bộ D01–D04 trong báo cáo là audio tự tạo theo kịch bản mẫu công khai. [Giải đáp gói v2 của BTC](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx).
+Xem [cách chạy ASR, RAG, voice và chấm trace](archive/legacy-specs/run-eval.md). Khi chấm chính thức, BTC đưa bộ kịch bản và audio riêng qua các điểm vào tương ứng. Bộ D01–D04 trong báo cáo là audio tự tạo theo kịch bản mẫu công khai. [Giải đáp gói v2 của BTC](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx).
 
 ### Phạm vi các phép đo M2
 

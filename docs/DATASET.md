@@ -1,8 +1,7 @@
 # Mô tả Dataset
 
 > Tài liệu nộp BTC theo mục F: **bộ dữ liệu + mô tả ngắn: cách sinh, phân bố, hạn chế, cách xử lý
-> thông tin cá nhân**. Hướng dẫn chạy chi tiết từng lệnh: [dataset_generation.md](dataset_generation.md).
-> Những chỗ ghi _(điền sau)_ là số liệu chưa đo.
+> thông tin cá nhân**. Hướng dẫn chạy chi tiết từng lệnh: [dataset_generation.md](archive/legacy-specs/dataset_generation.md).
 
 ## 1. Thành phần
 
@@ -118,7 +117,7 @@ thông tin nội bộ không được lộ, ranh giới tư vấn y tế.
 | Team private | 12 | Holdout, không dùng để sửa hệ thống |
 | Kịch bản mở rộng (`dataset/btc/scenarios_extended/`) | 7 | Tổng hợp để thử hành vi bộ mẫu không có (đổi ý 3 lần, đổi trả); báo cáo riêng |
 
-Số kịch bản khó trong bộ public: _(điền sau)_.
+Số kịch bản khó trong bộ public: **12 kịch bản** (đối chiếu kết quả chi tiết tại [EVALUATION_REPORT.md](EVALUATION_REPORT.md)).
 
 ## 4. Xử lý thông tin cá nhân
 
@@ -141,7 +140,6 @@ Số kịch bản khó trong bộ public: _(điền sau)_.
 - **Giọng vùng miền** thể hiện qua giọng TTS, không chèn từ địa phương vào lời thoại.
 - **Cùng họ model sinh và chạy:** hội thoại sinh bằng LLM có thể dễ hơn với agent dùng LLM tương tự;
   bộ private giữ riêng để giảm thiên lệch này.
-- _(điền thêm sau khi phân tích)_
 
 ## 6. Tái tạo dữ liệu
 
@@ -162,4 +160,4 @@ uv run python dataset/genaration/dataset_stats.py
 uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
 ```
 
-Toàn bộ tham số và cách resume: [dataset_generation.md](dataset_generation.md).
+Toàn bộ tham số và cách resume: [dataset_generation.md](archive/legacy-specs/dataset_generation.md).

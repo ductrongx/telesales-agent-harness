@@ -233,7 +233,7 @@ Node retrieval đọc lịch sử đúng khách và áp dụng thời hạn dữ
 
 **Ví dụ từ bộ mẫu BTC.** Khách quay lại trong [SAMPLE-01](../dataset/btc/test_set/public_sample/SAMPLE-01.json) sau khi hỏi ý kiến người nhà. Brief cho agent biết sản phẩm đang cân nhắc và bối cảnh lần tư vấn. Agent có thể xác nhận tiếp nối mà không hỏi lại diện tích, ngân sách hay việc nhà có trẻ nhỏ. Nếu khách quyết mua, đường tạo đơn vẫn xác nhận lựa chọn và báo giá hiện hành. Đây là hai hành vi mà bộ chấm đo riêng qua **Repeat-Question Rate** và **Context Carryover Rate**. [Công thức và mẫu số](EVALUATION_REPORT.md#13-công-thức-và-cách-đọc-từng-metric).
 
-Chi tiết về khóa, TTL, nguồn và xóa dữ liệu nằm trong [MEMORY.md](MEMORY.md).
+Chi tiết về khóa, TTL, nguồn và xóa dữ liệu nằm trong [specs/memory-architecture.md](specs/memory-architecture.md).
 
 ### 3.4. Xác nhận, phạm vi và thời hạn
 
@@ -256,9 +256,9 @@ Chi tiết về khóa, TTL, nguồn và xóa dữ liệu nằm trong [MEMORY.md]
 | **RAG** | `policy.search` | Truy hồi bằng chứng từ chính sách và FAQ công khai. |
 | **Memory** | `memory.read_profile`, `memory.read_brief`, `memory.write_fact`, `memory.open_episode`, `memory.append_event`, `memory.close_episode`, `memory.receipt`, `memory.erase` | Đọc và cập nhật bộ nhớ có phạm vi khách. Cả tám tool là trusted. |
 
-Commerce bọc nghiệp vụ tham chiếu BTC. Profile mặc định `btc` dùng catalog chung. Profile `extended` bổ sung 60 SKU tổng hợp qua catalog provider, với cấu hình và phạm vi riêng. [Hợp đồng tool](tool_contract.md) · [Profile catalog](M2_SKU_CATALOG_REPORT.md).
+Commerce bọc nghiệp vụ tham chiếu BTC. Profile mặc định `btc` dùng catalog chung. Profile `extended` bổ sung 60 SKU tổng hợp qua catalog provider, với cấu hình và phạm vi riêng. [Hợp đồng tool](specs/mcp-tools.md) · [Profile catalog](M2_SKU_CATALOG_REPORT.md).
 
-Harness có truy hồi chính sách nhẹ theo lượt cho các tình huống cần ngữ cảnh. Khi cần tìm sâu, `policy.search` dùng Jina v3 Hybrid theo cấu hình mặc định. Luồng áp dụng ngày của cuộc gọi hoặc đơn hàng, lọc quyền truy cập và kiểm độ đủ bằng chứng. Ranking audit của bộ chấm có thể ghi ID nội bộ từ metadata đã làm sạch. Nội dung trả ra cho khách lấy từ các chunk công khai. [Thiết kế RAG](RAG.md).
+Harness có truy hồi chính sách nhẹ theo lượt cho các tình huống cần ngữ cảnh. Khi cần tìm sâu, `policy.search` dùng Jina v3 Hybrid theo cấu hình mặc định. Luồng áp dụng ngày của cuộc gọi hoặc đơn hàng, lọc quyền truy cập và kiểm độ đủ bằng chứng. Ranking audit của bộ chấm có thể ghi ID nội bộ từ metadata đã làm sạch. Nội dung trả ra cho khách lấy từ các chunk công khai. [Thiết kế RAG](specs/policy-rag.md).
 
 ### 4.1. Từ đề xuất tool đến thao tác thật
 
@@ -316,7 +316,7 @@ Luồng âm thanh có ba mốc để đối chiếu với số đo:
 2. [voice/bridge.py](../src/ecommerce_callcenter_agent/voice/bridge.py) nối lượt voice vào dịch vụ hội thoại. Runtime dùng cùng quy tắc nhận diện, Call Brief và tool như chat.
 3. [voice/pipeline.py](../src/ecommerce_callcenter_agent/voice/pipeline.py) điều phối lời đáp, câu đệm, phát audio và việc khách chen lời. [voice/tts.py](../src/ecommerce_callcenter_agent/voice/tts.py) xử lý tổng hợp tiếng nói.
 
-Audio đầu có thể là câu đệm trong lúc đang tra cứu. Báo cáo đo cả **Time to First Audio** và thời gian tới câu chứa thông tin. Kết quả WebRTC được gắn với STT/TTS của lượt đo. [Thiết kế voice](VOICE_REALTIME_DESIGN.md) · [Cấu hình voice](../configs/voice.yaml) · [Pipeline ASR](ASR_AND_EVAL_ARCHITECTURE.md).
+Audio đầu có thể là câu đệm trong lúc đang tra cứu. Báo cáo đo cả **Time to First Audio** và thời gian tới câu chứa thông tin. Kết quả WebRTC được gắn với STT/TTS của lượt đo. [Thiết kế voice & Copilot](specs/voice-and-copilot.md) · [Cấu hình voice](../configs/voice.yaml) · [Pipeline ASR gốc](archive/legacy-specs/ASR_AND_EVAL_ARCHITECTURE.md).
 
 ## 7. Quyết định thiết kế và giới hạn
 
@@ -331,10 +331,10 @@ Audio đầu có thể là câu đệm trong lúc đang tra cứu. Báo cáo đo
 
 CRM mô phỏng phục vụ nhận diện trong bộ dữ liệu. Các đơn và ticket dùng nghiệp vụ mock của BTC. Để mở rộng nhiều worker hoặc nối tổng đài thật, cần đồng bộ checkpoint, quyền sở hữu phiên và các thao tác ghi vào kho dùng chung, đồng thời thay adapter mock bằng tích hợp nghiệp vụ thật.
 
-Luồng phản hồi và phát hành Exemplar Bank có kho riêng, với các bước duyệt và quay lui. [Hướng dẫn vận hành C.5](C5_IMPROVEMENT.md).
+Luồng phản hồi và phát hành Exemplar Bank có kho riêng, với các bước duyệt và quay lui. [Hướng dẫn vận hành C.5](specs/self-improvement.md).
 
 ## 8. Điểm vào đánh giá
 
-[run_eval.py](../run_eval.py) chạy `full` và `baseline_no_memory` trên cùng kịch bản và fixture. [evals/reference_eval.py](../evals/reference_eval.py) đọc trace để chấm câu hỏi, dữ kiện được dùng, phát ngôn và kết quả nghiệp vụ. Thời gian backend, ASR file và WebRTC có mốc đo riêng. Xem [lệnh tái lập](run-eval.md) và [kết quả](EVALUATION_REPORT.md).
+[run_eval.py](../run_eval.py) chạy `full` và `baseline_no_memory` trên cùng kịch bản và fixture. [evals/reference_eval.py](../evals/reference_eval.py) đọc trace để chấm câu hỏi, dữ kiện được dùng, phát ngôn và kết quả nghiệp vụ. Thời gian backend, ASR file và WebRTC có mốc đo riêng. Xem [lệnh tái lập](archive/legacy-specs/run-eval.md) và [kết quả](EVALUATION_REPORT.md).
 
-[evaluation/runner.py](../src/ecommerce_callcenter_agent/evaluation/runner.py) ghi lời khách, lời đáp, tool call và dấu thời gian từ lượt thực tế. `questions`, `claims` và `facts_used` được tạo từ bước chú thích trace. Nhãn chấm ở kịch bản được đối chiếu ở bộ chấm sau đó. Cách tách này giúp một ca điểm thấp được truy ngược về lời đáp, dữ kiện đã dùng hoặc hành động tool cụ thể. [Nguồn từng trường trace](evaluation-trace-flow.md).
+[evaluation/runner.py](../src/ecommerce_callcenter_agent/evaluation/runner.py) ghi lời khách, lời đáp, tool call và dấu thời gian từ lượt thực tế. `questions`, `claims` và `facts_used` được tạo từ bước chú thích trace. Nhãn chấm ở kịch bản được đối chiếu ở bộ chấm sau đó. Cách tách này giúp một ca điểm thấp được truy ngược về lời đáp, dữ kiện đã dùng hoặc hành động tool cụ thể. [Nguồn từng trường trace](archive/legacy-specs/evaluation-trace-flow.md).

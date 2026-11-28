@@ -11,7 +11,7 @@ killed. Children started afterwards join the job automatically. Elsewhere, child
 terminated at interpreter exit (a hard kill there is not covered).
 
 Call :func:`install` before starting a child; it is idempotent. It is deliberately not run
-by processes that open other programs meant to outlive them (Streamlit opens a browser).
+by processes that open other programs meant to outlive them (such as opening a browser).
 """
 from __future__ import annotations
 
