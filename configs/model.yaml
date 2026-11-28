@@ -1,11 +1,13 @@
 # Each model has its own configuration; no YAML anchors or shared blocks.
 #
-# FALLBACK PROVIDER. DeepSeek is used for the default runtime and its fallback routes.
+# FALLBACK PROVIDER. The active fallback is Gemini (GEMINI_API_KEY). The DeepSeek deployments
+# below (*-fallback-1) stay defined but are not routed to. To switch back, edit the three
+# `fallbacks` lines at the bottom: comment the Gemini ones and uncomment the DeepSeek ones.
 # A deployment whose key is unset is skipped with its route, so no key = no fallback.
 # api_key is the environment variable NAME, never the secret value.
 # OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
-  # Main agent model and fallback: DeepSeek.
+  # Main agent model: DeepSeek. OpenAI gpt-4.1-mini is the first fallback, Gemini the second.
   # Cost reports use LiteLLM's price table, which carries DeepSeek's peak-hour rate
   # (0.30 / 0.006 cached / 1.20 USD per 1M tokens). DeepSeek bills half that off-peak, so a
   # run made off-peak costs about half its reported estimate (2026-11-21: 1.14 USD billed
@@ -99,13 +101,13 @@ model_list:
       max_tokens: 2048
       timeout: 30
 
-  # Gemini deployments are retained for explicitly selected use; they are not in default routes.
+  # Fallback providers: Gemini (active), DeepSeek (kept above, not routed).
   # reasoning_effort: none switches Gemini 2.5 thinking off (thinkingBudget 0); Pro cannot be
   # switched off, so the reasoning alias uses `low`, as its OpenAI deployment does.
   - model_name: fast-fallback-gemini
     litellm_params:
-      model: gemini/gemini-3.1-flash-lite
-      api_key: GEMINI_API_KEY5
+      model: gemini/gemini-3.5-flash-lite
+      api_key: GEMINI_API_KEY
       temperature: 0.2
       max_tokens: 2048
       timeout: 30
@@ -130,8 +132,12 @@ model_list:
 
 router_settings:
   fallbacks:
-    # Active fallback: DeepSeek (no other provider is called automatically).
-    - fast: [fast-fallback-1]
-    - summary: [summary-fallback-1]
-    - reasoning: [reasoning-fallback-1]
+    # Active: Gemini (no OpenAI fallback so DeepSeek-only setups never hit OpenAI).
+    - fast: [fast-fallback-gemini]
+    - summary: [summary-fallback-gemini]
+    - reasoning: [reasoning-fallback-gemini]
     - handover: [handover-retry]
+    # DeepSeek instead: comment the three lines above and uncomment these.
+    # - fast: [fast-fallback-1]
+    # - summary: [summary-fallback-1]
+    # - reasoning: [reasoning-fallback-1]

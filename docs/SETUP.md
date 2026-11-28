@@ -79,8 +79,8 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `DEEPSEEK_API_KEY` | — | Key cho model `fast` và fallback DeepSeek; cũng dùng cho trích xuất entity audio khi `API_AUDIO_EXTRACTOR=llm` |
-| `GEMINI_API_KEY` | — | Chỉ cần nếu tự chọn các deployment Gemini; không nằm trong route mặc định |
+| `DEEPSEEK_API_KEY` | — | Key cho model chính DeepSeek, bao gồm trích xuất entity audio khi `API_AUDIO_EXTRACTOR=llm` |
+| `GEMINI_API_KEY` | — | Key cho các tuyến dự phòng Gemini của `fast`, `summary` và `reasoning` |
 | `OPENAI_API_KEY` | — | Chỉ cần nếu dùng deployment OpenAI như `handover` |
 | `API_MODEL` | `fast` | Alias model runtime trong `configs/model.yaml` |
 | `API_AUDIO_EXTRACTOR` | `llm` | Trích xuất entity audio bằng LLM; đặt `local-rules` để dùng bộ quy tắc cục bộ |
