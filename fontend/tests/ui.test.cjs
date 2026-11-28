@@ -362,6 +362,15 @@ module.exports = async function run() {
     'COPILOT HỘI THOẠI', 'Gợi ý mở đầu tiếp nối', 'tiếp nối tư vấn mẫu Máy lọc không khí AirPure X qua Zalo',
     'Khách nêu giá lệch hệ thống', 'Giá đúng trên hệ thống:', '4.890.000 ₫', 'Gợi ý trả lời', 'Điền vào ô trả lời'
   ]);
+  chatCop.click({ contextTab: 'profile' });
+  s.check('chat copilot ẩn trong tab Hồ sơ', chatCop, ['Diện tích phòng'],
+    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
+  chatCop.click({ contextTab: 'history' });
+  s.check('chat copilot ẩn trong tab Lịch sử', chatCop, ['Các lần liên hệ'],
+    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
+  chatCop.click({ contextTab: 'handoff' });
+  s.check('quay về Bàn giao vẫn thấy cảnh báo và gợi ý Copilot', chatCop,
+    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
   chatCop.setField('#staff-input', 'Dạ máy AirPure X giảm còn 2.000.000đ ạ');
   chatCop.click({ appAction: 'staff-send' }); await sleep(180);
   s.check('chat handoff copilot: chặn nhân viên gõ sai giá trước khi gửi', chatCop, [

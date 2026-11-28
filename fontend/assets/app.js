@@ -955,10 +955,9 @@ function contextBody(){
     'Chọn một hội thoại để xem thông tin bàn giao, hồ sơ và lịch sử của khách.');
   if(!conv.context)return `<div class="panel-body">${conv.loading?empty('reset','Đang tải ngữ cảnh',''):inlineNotice(conv.error||'Chưa đọc được ngữ cảnh cho phiên này.','warning')}</div>`;
   const ctx=conv.context,c=conv.data;
-  const copHtml=ctxCopilotHtml(ctx,c);
-  if(ctxTab==='handoff')return copHtml+ctxHandoff(ctx,c);
-  if(ctxTab==='profile')return copHtml+ctxProfile(ctx);
-  return copHtml+ctxHistory(ctx);
+  if(ctxTab==='handoff')return ctxCopilotHtml(ctx,c)+ctxHandoff(ctx,c);
+  if(ctxTab==='profile')return ctxProfile(ctx);
+  return ctxHistory(ctx);
 }
 function renderQueue(){
   const rows=source.handoffs;
