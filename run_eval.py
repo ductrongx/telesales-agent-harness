@@ -181,6 +181,7 @@ def _conditions(args) -> dict:
     return {
         "model_alias": args.model,
         "workers": getattr(args, "workers", 1),
+        "langsmith_tracing": getattr(args, "langsmith", False),
         "model_resolved": deployed_model(),
         "policy_mode": os.environ.get(POLICY_MODE_ENV, DEFAULT_POLICY_MODE),
         "policy_top_k": 5,
@@ -283,6 +284,8 @@ def main(argv=None) -> int:
                         help="output directory, or a .jsonl file for a single BTC trace")
     parser.add_argument("--keep-run-artifacts", action="store_true",
                         help="with --out <file>.jsonl, also save diagnostics in <file>.run/")
+    parser.add_argument("--langsmith", action="store_true",
+                        help="enable LangSmith tracing (requires LANGSMITH_API_KEY)")
     parser.add_argument("--run-id", default="local")
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
@@ -333,7 +336,11 @@ def _evaluate(args: argparse.Namespace, parser: argparse.ArgumentParser, out: Pa
               trace_file: Path | None = None, keep_artifacts: bool = True) -> int:
     args.out = str(out)
     from dotenv import load_dotenv
+    from langsmith import tracing_context
+
     load_dotenv(REPO_ROOT / ".env")
+    if args.langsmith and not os.environ.get("LANGSMITH_API_KEY", "").strip():
+        parser.error("--langsmith requires LANGSMITH_API_KEY")
     # The brief's token budget is counted with the tokenizer of the model the run uses.
     os.environ["AGENT_MODEL_ALIAS"] = args.model
     # Before the manifest reads the index hash, so a fresh clone records the index it ran on.
@@ -373,7 +380,8 @@ def _evaluate(args: argparse.Namespace, parser: argparse.ArgumentParser, out: Pa
             f"Latency measured with {args.workers} concurrent sessions; BTC M1 is one. Report "
             "latency from a --workers 1 run (scripts/eval/latency_report.py).")
     try:
-        manifest["runs"] = asyncio.run(run_both(args))
+        with tracing_context(enabled=args.langsmith):
+            manifest["runs"] = asyncio.run(run_both(args))
         errors = []
         for name, info in manifest["runs"].items():
             issues = validate_evaluation(args.scenarios, info["trace"], config=name)

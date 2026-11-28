@@ -17,7 +17,7 @@ CASES = [
  ("ba mươi nghìn", "30.000"), ("một tỷ hai", "1.200.000.000"), ("hai chục nghìn", "20.000"),
  ("ngân sách khoảng hai triệu bốn trăm năm mươi hai nghìn tám trăm đồng", "ngân sách khoảng 2.452.800 đồng"),
  # phone / digit strings
- ("không chín bảy bảy tám bảy chín bốn ba hai", "0977879432"), ("số điện thoại không tám sáu sáu hai hai năm năm ba bốn", "số điện thoại 0866225534"),
+ ("không chín bảy bảy tám bảy chín bốn ba một", "0977879431"), ("số điện thoại không tám sáu sáu hai hai năm năm ba bốn", "số điện thoại 0866225534"),
  ("không ba chín chín không không không không không hai", "0399000002"), ("hai hai", "22"), ("năm năm ba bốn", "5534"),
  ("số hai ba", "số 23"),
  # dates / times

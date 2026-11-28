@@ -1056,9 +1056,11 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len((await self.http.get("/staff/callbacks?status=all")).json()["callbacks"]), 1)
 
     async def test_facebook_customer_confirms_a_move_without_repeating_the_object(self):
+        customer = next(row for row in self.btc.CRM if row["customer_id"] == "C016")
+        fb_id = customer["fb_id"]
         created = await self.http.post("/conversations", json={
             "channel": "chat_fanpage", "call_date": "2026-11-27",
-            "identifiers": {"fb_id": "fb.phúc.321"}})
+            "identifiers": {"fb_id": fb_id}})
         self.conversation_id = created.json()["conversation"]["id"]
         await self.turn("Em gọi lại cho anh lúc 09:00 ngày 29/11/2026 nhé.", "fb-book")
         old = self.open_rows()[0]
@@ -1080,7 +1082,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
                          ("reschedule", "2026-11-30T09:00", old["id"], "stored"))
         trace = [call for call in state["tool_calls"] if call["name"] == "schedule.callback"]
         self.assertEqual([call["args"]["callback_at"] for call in trace], ["2026-11-30T09:00"])
-        self.assertNotIn("fb.phúc.321", json.dumps(trace, ensure_ascii=False))
+        self.assertNotIn(fb_id, json.dumps(trace, ensure_ascii=False))
         self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 1)
         await self.turn(utterance, "fb-repeat")
         await self.turn("Oke anh xác nhận đổi hẳn sang màu đỏ lúc 09:00 ngày 01/12 nhé.", "fb-order")

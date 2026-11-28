@@ -269,21 +269,27 @@ class ScenarioRunner:
                     seeded = await crm.seed_history(
                         scenario_id=plan.scenario_id, call_ref=call.call,
                         call_date=call.call_date.isoformat(), customer=customer, entries=to_crm)
-                    await self._seed_memory(runtime, services, seeded.get("customer_id"), entries)
+                    await self._seed_memory(
+                        runtime, services, seeded.get("customer_id"), entries, customer)
                 await self._run_call(plan, call, runtime, services, writer, report)
         finally:
             if services is not None:
                 services.store.close()
 
     async def _seed_memory(self, runtime, services: MemoryServices | None,
-                           customer_id: str | None, entries: list[dict]) -> None:
+                           customer_id: str | None, entries: list[dict], customer: dict) -> None:
         """Load a scenario's seed_history into memory as sessions that already happened."""
         if services is None or not customer_id:
             return
         from ecommerce_callcenter_agent.agent.seed_history import (
             model_summary_reader, seed_memory_from_history)
+        vault = PIIVault()
+        for key, kind in (("phone", "PHONE"), ("name", "NAME")):
+            if customer.get(key):
+                vault.token(customer[key], kind)
         report = await seed_memory_from_history(
-            services, customer_id, entries, summary_reader=model_summary_reader(runtime))
+            services, customer_id, entries, summary_reader=model_summary_reader(runtime),
+            vault=vault)
         if report.skipped:
             logging.getLogger(__name__).warning("seed_history not fully loaded: %s", report.skipped)
         # The customer is known before the first call, so what was seeded counts as carried over.
@@ -417,6 +423,10 @@ class ScenarioRunner:
             {"key": fact.btc_export_key, "value": fact.value, "source": fact.source_ref}
             for fact in eligible if fact.is_usable
         ]
+        audit_candidates = runtime.redact_value_for_trace(call.session_id, [
+            {**fact, "value": "****"} if fact["key"] == "address" else fact
+            for fact in candidates
+        ])
         audit_memory_writes: list = []
         if services is not None:
             writes = self._writes_for(call, index, services)
@@ -428,7 +438,7 @@ class ScenarioRunner:
                    "memory_writes": audit_memory_writes}
         self._raw.write(json.dumps({
             "row": raw_row, "status": response.status,
-            "prior_facts": candidates, "history": list(history),
+            "prior_facts": audit_candidates, "history": list(history),
         }, ensure_ascii=False, allow_nan=False) + "\n")
         self._raw.flush()
         annotation = await self.config.annotator.annotate(
@@ -448,7 +458,7 @@ class ScenarioRunner:
         # Keep classifier evidence separate: the BTC trace schema remains unchanged.
         self._audit.write(json.dumps({
             "scenario_id": plan.scenario_id, "call": call.call, "turn": index,
-            "prior_facts": candidates, "history": history,
+            "prior_facts": audit_candidates, "history": history,
             "customer_text": row.customer_text, "agent_text": row.agent_text,
             "tool_calls": audit_tool_calls, "annotation": annotation.model_dump(mode="json"),
             "ttft_gen_ms": first_token_ms,

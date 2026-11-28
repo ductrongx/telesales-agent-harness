@@ -76,6 +76,26 @@ class TraceValidationTests(unittest.TestCase):
 
 
 class EvaluationCommandStatusTests(unittest.TestCase):
+    def test_evaluation_tracing_requires_an_explicit_opt_in(self):
+        import run_eval
+        from langsmith.utils import tracing_is_enabled
+
+        async def check_tracing(args):
+            self.assertEqual(tracing_is_enabled(), args.langsmith)
+            return {}
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"LANGSMITH_TRACING": "true",
+                                          "LANGCHAIN_TRACING_V2": "true",
+                                          "LANGSMITH_API_KEY": "local-test-key"}), \
+                patch.object(run_eval, "_conditions", return_value={}), \
+                patch.object(run_eval, "run_both", side_effect=check_tracing), \
+                redirect_stdout(io.StringIO()):
+            for name, flags in (("default", []), ("opt-in", ["--langsmith"])):
+                with self.subTest(name=name):
+                    self.assertEqual(run_eval.main([
+                        "--out", str(Path(directory) / name), "--config", "full", *flags]), 0)
+
     def test_a_failed_run_returns_a_failure_manifest_without_secondary_crash(self):
         import run_eval
 

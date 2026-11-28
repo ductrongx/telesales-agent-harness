@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from ecommerce_callcenter_agent.evaluation.runner import BASELINE, FULL, RunConfig, ScenarioRunner
+from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 from tests.memory.e2e.test_evaluation_adapter import ScriptedClient
 
@@ -20,8 +21,11 @@ class ContextRecorder(ScriptedClient):
     def __init__(self):
         super().__init__()
         self.contexts = []
+        self.prompts = []
 
     async def acompletion(self, *, messages, **kwargs):
+        self.prompts.extend(message["content"] for message in messages
+                            if isinstance(message.get("content"), str))
         if not kwargs.get("response_format"):
             for message in messages:
                 content = message.get("content")
@@ -46,18 +50,30 @@ class EvaluationSeedHistoryTests(unittest.IsolatedAsyncioTestCase):
             scenarios = root / "scenarios"
             scenarios.mkdir()
             customer = crm_customer("C004")
+            phone = customer["phone"]
+            address = "73 Đường Kiểm Thử, Đống Đa, Hà Nội"
+            previous_sessions = [
+                {"session_id": "TEST-SUMMARY", "date": "2026-10-01", "channel": "hotline",
+                 "summary": f"Phòng em 22 mét vuông. Số điện thoại {phone}.",
+                 "outcome": "hen_goi_lai"},
+                {"session_id": "TEST-FACTS", "date": "2026-10-02", "channel": "hotline",
+                 "summary": "Đã trao đổi về máy lọc, chưa chốt mẫu.",
+                 "facts": [
+                     {"field": "budget_vnd", "value": 6000000, "as_of": "2026-10-02"},
+                     {"field": "address", "value": address, "as_of": "2026-10-02"},
+                 ],
+                 "outcome": "hen_goi_lai"},
+            ]
+            question = "Em tư vấn giúp chị cách chọn máy lọc không khí cho phòng nhé."
             first = {
-                "scenario_id": "A", "customer_phone": customer["phone"],
+                "scenario_id": "A", "customer_phone": phone,
                 "customer_name": customer["name"], "honorific": customer["honorific"],
                 "calls": {
                     "call_1": {"call_date": "2026-10-15", "channel": "hotline",
-                               "customer_turns": ["Xin chào"]},
+                               "customer_turns": [question]},
                     "call_2": {"days_later": 1, "channel": "hotline",
-                               "customer_turns": ["Xin chào lần nữa"],
-                               "seed_history": [{
-                                   "session_id": "TEST-OLD", "date": "2026-10-01",
-                                   "channel": "hotline", "summary": "Phòng 37m², chưa chốt mẫu",
-                                   "outcome": "hen_goi_lai"}]},
+                               "customer_turns": [question],
+                               "seed_history": previous_sessions},
                 },
             }
             second = {**first, "scenario_id": "B", "calls": {
@@ -82,27 +98,53 @@ class EvaluationSeedHistoryTests(unittest.IsolatedAsyncioTestCase):
                         db_dir=root / name, turn_timeout=30,
                     )).run(scenarios, trace)
                     self.assertEqual(result.turns_failed, 0, result.failures)
-                    contexts = [context for client in clients for context in client.contexts]
-                    self.assertEqual([c["call_date"] for c in contexts],
-                                     ["2026-10-15", "2026-10-15", "2026-10-16",
-                                      "2026-10-16", "2026-10-15", "2026-10-15"])
-                    histories = [c["identity"]["customer"].get("sessions", [])
-                                 for c in contexts]
-                    self.assertEqual(histories[0], [], "future call fixture leaked backwards")
-                    self.assertEqual(histories[1], [], "final turn saw future call fixture")
-                    # Earlier sessions are memory: the run with memory is given them, the run
-                    # without memory (each call independent) is not.
-                    expected = ([first["calls"]["call_2"]["seed_history"]] * 2
-                                if with_memory else [[], []])
-                    self.assertEqual(histories[2:4], expected)
-                    self.assertEqual(histories[4:], [[], []], "fixture leaked into the next scenario")
+                    self.assertEqual(len(clients), 2)
+                    for client, call_date, expect_history in (
+                        (clients[0], "2026-10-15", False),
+                        (clients[0], "2026-10-16", with_memory),
+                        (clients[1], "2026-10-15", False),
+                    ):
+                        contexts = [c for c in client.contexts if c["call_date"] == call_date]
+                        self.assertTrue(contexts, f"missing model context for {call_date}")
+                        expected_ids = ({entry["session_id"] for entry in previous_sessions}
+                                        if expect_history else set())
+                        for context in contexts:
+                            sessions = context["identity"]["customer"].get("sessions", [])
+                            self.assertEqual({s["session_id"] for s in sessions}, expected_ids)
+                    for client in clients:
+                        self.assertTrue(all(phone not in prompt and address not in prompt
+                                            for prompt in client.prompts),
+                                        "raw phone or street address in a model prompt")
+                    audit = [json.loads(line) for line in trace.with_suffix(
+                        ".annotations.jsonl").read_text(encoding="utf-8").splitlines()]
+                    recalled = {(row["scenario_id"], row["call"]): {
+                        fact["key"]: fact["value"] for fact in row["prior_facts"]
+                    } for row in audit if row["turn"] == 1}
+                    self.assertEqual(recalled, {
+                        ("A", "call_1"): {},
+                        ("A", "call_2"): (
+                            {"room_area_m2": 22, "budget_vnd": 6000000, "address": "****"}
+                            if with_memory else {}),
+                        ("B", "call_1"): {},
+                    })
                     rows = [json.loads(line) for line in trace.read_text(
                         encoding="utf-8").splitlines()]
                     customer_rows = [row for row in rows if row["customer_text"]]
                     self.assertEqual([row["memory_writes"] for row in customer_rows],
                                      [[], [], []])
-                    self.assertEqual([row["facts_used"] for row in customer_rows],
-                                     [[], [], []])
                     self.assertFalse(any(
                         tool["name"].startswith("evaluation.")
                         for row in rows for tool in row["tool_calls"]))
+                    for suffix in (".annotations.jsonl", ".raw.jsonl", ".brief.jsonl"):
+                        diagnostic = trace.with_suffix(suffix).read_text(encoding="utf-8")
+                        self.assertTrue(phone not in diagnostic and address not in diagnostic,
+                                        f"raw phone or street address in {suffix}")
+                    if with_memory:
+                        store = SqliteMemoryStore(root / name / "A.sqlite3")
+                        try:
+                            episode = store.load_episode_by_session("TEST-SUMMARY")
+                            self.assertIn("22 mét vuông", episode.summary_text)
+                            self.assertTrue(phone not in episode.summary_text,
+                                            "raw CRM phone in the stored summary")
+                        finally:
+                            store.close()

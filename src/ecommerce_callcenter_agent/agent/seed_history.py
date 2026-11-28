@@ -21,6 +21,7 @@ from datetime import date
 from typing import Any, Awaitable, Callable, Iterable
 
 from ecommerce_callcenter_agent.agent.memory import _EntityView
+from ecommerce_callcenter_agent.guardrails.pii import PIIVault, protect_for_storage
 from ecommerce_callcenter_agent.memory import keys
 from ecommerce_callcenter_agent.memory.admission import SessionSubject
 from ecommerce_callcenter_agent.memory.extraction import candidates_from_entities
@@ -157,7 +158,8 @@ def _outcome(value: Any) -> EpisodeOutcome | None:
 
 
 async def seed_memory_from_history(services, customer_ref: str, entries: list[dict],
-                                   *, summary_reader: SummaryReader | None = None) -> SeedReport:
+                                   *, summary_reader: SummaryReader | None = None,
+                                   vault: PIIVault | None = None) -> SeedReport:
     """Write ``entries`` into memory for ``customer_ref`` as sessions that already happened.
 
     Sessions go in date order, the order that decides a tie between two facts. Memory that is
@@ -168,12 +170,16 @@ async def seed_memory_from_history(services, customer_ref: str, entries: list[di
     if not getattr(services, "enabled", False) or not customer_ref:
         return report
     reader = summary_reader or rules_summary_reader
+    vault = vault if vault is not None else PIIVault()
     sessions: list[tuple[date, int, dict]] = []
     for index, entry in enumerate(entries or []):
         when = _iso(entry.get("date")) if isinstance(entry, dict) else None
         if when is None or not isinstance(entry.get("session_id"), str):
             report.skipped.append(f"entry {index}: needs a session_id and a date")
             continue
+        summary = entry.get("summary")
+        if isinstance(summary, str):
+            entry = {**entry, "summary": vault.render_audit(protect_for_storage(vault, summary))}
         sessions.append((when, index, entry))
     sessions.sort(key=lambda item: (item[0], item[1]))
     facts: list[SeedFact] = []

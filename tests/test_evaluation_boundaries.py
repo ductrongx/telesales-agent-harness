@@ -123,9 +123,10 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         runner.config.client_factory = FailedClient
         report = await runner.run(self.scenarios, self.trace)
         written = [event for event in events if event.status == "written"]
-        self.assertEqual(report.turns_failed, 5)
+        self.assertEqual(report.turns_failed, 3)
+        # The three customer turns need the model. Both continuation turns complete locally.
         self.assertEqual([(event.completed, event.turns_failed) for event in written],
-                         [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)])
+                         [(1, 1), (2, 2), (3, 2), (4, 3), (5, 3)])
 
     async def test_seed_history_is_not_silently_dropped(self):
         path = self.scenarios / "scenario.json"

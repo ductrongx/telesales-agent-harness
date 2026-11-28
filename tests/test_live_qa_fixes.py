@@ -295,7 +295,7 @@ class LiveQaAsyncFixesTests(unittest.IsolatedAsyncioTestCase):
 
                 chat = ChatService(store, runtime)
                 conv = (await chat.create_conversation(
-                    channel="zalo_oa", call_date="2026-10-15", identifiers={"phone": "0965384535"}
+                    channel="zalo_oa", call_date="2026-10-15", identifiers={"phone": "0900000186"}
                 ))["conversation"]
                 with patch.object(runtime.graph, "astream", side_effect=fake_stream):
                     receipt = await chat.send_message(
