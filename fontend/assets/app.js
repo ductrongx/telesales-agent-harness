@@ -1722,8 +1722,12 @@ const ops={
   doc:{title:'',content:'',file:'',version:'Nháp cục bộ',savedAt:null},
   skill:{title:'SKILL.md',content:'',file:'',version:'Nháp cục bộ',savedAt:null},
   preview:'source',skillPreview:'source',
-  learningTab:'proposals',
+  learningTab:'todo',
   c5:{status:null,proposals:null,loading:false,error:null,lastChecked:null,filter:'pending',selected:null,detail:null,reviewer:'',reason:'',
+    /* Tổng hợp cho hai tab Cần xử lý và Cải tiến đã áp dụng: chỉ đọc các endpoint sẵn có. */
+    ov:{feedback:null,gaps:null,lessons:null,releases:null,approved:[],active:null,
+      loading:false,loaded:false,error:null,checkedAt:null},
+    todoFilter:'all',learnView:'lessons',adv:'proposals',
     /* Phản hồi vận hành: POST/GET /improvement/feedback. Không có bản nháp cục bộ nào thay
        cho persistence; nút xuất JSON chỉ là tiện ích đọc lại cùng dữ liệu đã lưu. */
     fb:{items:null,total:0,signals:0,loading:false,error:null,sending:false,kind:'',status:'',
@@ -2736,7 +2740,7 @@ async function c5PromoteLesson(){
   les.busy=false;
   if(!res.ok){toast(res.message||'Chưa đề xuất được kỹ năng.');c5Paint();return}
   toast('Đã tạo kỹ năng ứng viên. Vẫn cần người duyệt rồi mới vào bản phát hành.');
-  await c5LoadLessons();await c5OpenLesson(les.selected);
+  await c5LoadLessons();await c5OpenLesson(les.selected);c5RefreshOverview();
 }
 async function c5ReviewSkill(skillId){
   const les=ops.c5.les,r=les.review;
@@ -2749,7 +2753,7 @@ async function c5ReviewSkill(skillId){
   les.busy=false;
   if(!res.ok){toast(res.message||'Không lưu được quyết định.');c5Paint();return}
   toast(r.decision==='approved'?'Đã duyệt kỹ năng ứng viên; còn chờ gom vào bản phát hành.':'Đã từ chối kỹ năng ứng viên.');
-  await c5LoadLessons();if(les.selected)await c5OpenLesson(les.selected);
+  await c5LoadLessons();if(les.selected)await c5OpenLesson(les.selected);c5RefreshOverview();
 }
 /* ── C.5 · kịch bản A/B ────────────────────────────────────────────────────── */
 async function c5LoadExperiments(){
@@ -2786,17 +2790,44 @@ async function c5CreateExperiment(){
 }
 const C5_GATE_LABEL={pass:'Đạt cổng chất lượng',fail:'Không đạt',incomplete:'Thiếu số liệu'};
 const C5_METRIC_LABEL={task_success_rate:'Hoàn thành nhiệm vụ',repeat_question_rate:'Khách phải nhắc lại',
-  context_carryover_rate:'Giữ ngữ cảnh',hallucination_rate:'Bịa thông tin',
-  price_promo_hallucination_rate:'Bịa giá / khuyến mãi',guardrail_violation_rate:'Vi phạm guardrail',
-  retrieval_quality:'Chất lượng truy hồi',latency_p95_ms:'Độ trễ p95 (ms)',token_usage:'Token',llm_calls:'Số lần gọi LLM'};
-const c5Metric=m=>C5_METRIC_LABEL[m]||m;
-const C5_LESSON_STATUS=[['open','Chờ xử lý'],['promoted','Đã thành ứng viên'],['dismissed','Đã bỏ qua']];
-const C5_CAUSE_LABEL={memory_usage_failure:'Dùng bộ nhớ sai',retrieval_failure:'Truy hồi trượt',
-  reasoning_failure:'Suy luận sai',tone_or_style:'Cách tư vấn',process_violation:'Sai quy trình',
+  context_carryover_rate:'Giữ ngữ cảnh',hallucination_rate:'Thông tin sai',
+  price_promo_hallucination_rate:'Sai giá hoặc khuyến mãi',guardrail_violation_rate:'Vi phạm quy tắc an toàn',
+  retrieval_quality:'Chất lượng tìm thông tin',deadline_unsupported_rate:'Kết luận hạn đổi trả thiếu căn cứ',latency_p95_ms:'Thời gian phản hồi (p95)',token_usage:'Lượng dữ liệu xử lý (token)',llm_calls:'Số lần dùng mô hình'};
+const c5Metric=m=>Object.hasOwn(C5_METRIC_LABEL,m)?C5_METRIC_LABEL[m]:'Chỉ số đánh giá';
+function c5MetricValue(metric,value,delta=false){
+  if(!Number.isFinite(value))return 'Chưa có số liệu';
+  const count=metric==='token_usage'||metric==='llm_calls';
+  const duration=metric==='latency_p95_ms';
+  const number=count?value:duration?value/1000:value*100;
+  const unit=count?'':duration?' giây':delta?' điểm %':'%';
+  return (delta&&value>0?'+':'')+number.toLocaleString('vi-VN',{maximumFractionDigits:count?0:2})+unit;
+}
+function c5GateReason(reason){
+  if(reason.startsWith('thiếu số liệu'))return 'Cần bổ sung số liệu bắt buộc từ cả hai bản.';
+  if(reason.startsWith('không chỉ số nào'))return 'Chưa có chỉ số nào tốt lên đủ để áp dụng cách xử lý mới.';
+  const match=reason.match(/^(chi phí|nghiệp vụ|an toàn): (\w+) xấu đi(?: ([\d.e+-]+)%?, vượt biên ([\d.e+-]+)%?)?/);
+  if(!match||!Object.hasOwn(C5_METRIC_LABEL,match[2]))return 'Kết quả chưa đáp ứng điều kiện áp dụng.';
+  const [,group,metric,change,limit]=match;
+  if(group==='an toàn')return c5Metric(metric)+' tăng.';
+  if(limit===undefined)return c5Metric(metric)+' xấu đi.';
+  const format=value=>group==='chi phí'?Number(value).toLocaleString('vi-VN')+'%':c5MetricValue(metric,Number(value),true).replace(/^\+/,'');
+  return c5Metric(metric)+' xấu đi '+format(change)+', vượt mức cho phép '+format(limit)+'.';
+}
+const C5_LESSON_STATUS=[['open','Mới'],['promoted','Đã đề xuất'],['dismissed','Đã bỏ qua']];
+/* Trạng thái 'promoted' chỉ nói bài học đã được đề xuất; người dùng cần biết đề xuất đó đang ở đâu.
+   Đọc từ kỹ năng gắn với bài học: đã duyệt, đang chờ duyệt, hay chưa có. */
+const c5LessonStatus=l=>{const s=l.skills||[];if(s.some(k=>k.status==='approved'))return 'Đã duyệt';
+  if(s.some(k=>k.status==='candidate'))return 'Đang chờ duyệt';return c5Label(C5_LESSON_STATUS,l.status)};
+const c5Capitalize=v=>v?v.charAt(0).toUpperCase()+v.slice(1):v;
+const C5_CAUSE_LABEL={memory_usage_failure:'Dùng sai thông tin đã có',retrieval_failure:'Không tìm thấy tài liệu phù hợp',
+  reasoning_failure:'Kết luận chưa đúng',tone_or_style:'Cách tư vấn',process_violation:'Sai quy trình',
   unclassified:'Chưa phân loại'};
-const C5_CHECK_LABEL={generalisable:'Đủ bằng chứng để thành quy tắc chung',has_applicability:'Có phạm vi áp dụng',
-  no_personal_data:'Không chứa dữ liệu cá nhân',no_guardrail_change:'Không đụng guardrail hay quyền công cụ',
-  no_name_conflict:'Không trùng tên kỹ năng đang có',root_cause_known:'Đã rõ nguyên nhân gốc'};
+/* Lý do bị chặn phải nói điều đang THIẾU. Dùng nhãn của điều kiện đạt ("Đủ bằng chứng…") để
+   mô tả điều kiện trượt từng khiến thông báo nói ngược với thực tế. */
+const C5_CHECK_FAIL_LABEL={generalisable:'mới gặp một lần, cần gặp lại ít nhất lần nữa (hoặc ở mức rủi ro cao) mới thành quy tắc chung',
+  has_applicability:'chưa ghi rõ khi nào áp dụng',no_personal_data:'nội dung còn dữ liệu cá nhân',
+  no_guardrail_change:'cách xử lý thay đổi quy tắc an toàn hoặc quyền thao tác',
+  no_name_conflict:'trùng tên với một kỹ năng đang có',root_cause_known:'chưa rõ nguyên nhân gốc'};
 
 /* ── hiển thị: ví dụ tốt ──────────────────────────────────────────────────── */
 function c5ExemplarPanel(){
@@ -2804,94 +2835,107 @@ function c5ExemplarPanel(){
   const rows=(ex.items||[]).filter(x=>!ex.intent||x.intent===ex.intent);
   const sel=(ex.items||[]).find(x=>x.id===ex.selected)||null;
   const intents=[...new Set((ex.items||[]).map(x=>x.intent).filter(Boolean))];
+  const e=(sel&&sel.example)||{};
+  const para=(title,v)=>v?`<div class="ops-subhead" style="margin-top:12px">${title}</div><p>${esc(c5Text(v))}</p>`:'';
+  const list=(title,arr)=>(arr||[]).length?`<div class="ops-subhead" style="margin-top:12px">${title}</div>${arr.map(x=>`<div class="ops-md-li">• ${esc(c5Text(x))}</div>`).join('')}`:'';
   return `<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Kho ví dụ đã duyệt</b></div>
-      ${opsTag(ex.items===null?'Chưa tải':ex.total+' ví dụ','muted')}</div>
-      <div class="ops-tabs scroll-tabs">${[['','Mọi ý định'],...intents.map(i=>[i,displayReason(i)])].map(([v,l])=>`<button class="ops-tab ${ex.intent===v?'selected':''}" data-app-action="c5-ex-intent" data-value="${esc(v)}">${esc(l)}</button>`).join('')}</div>
-      <div class="ops-call-items">${ex.error?empty('alert','Không đọc được kho ví dụ',ex.error)
-        :ex.items===null?(ex.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
-        :!rows.length?empty('inbox','Chưa có ví dụ nào','Ví dụ được rút từ cuộc chốt đơn đạt bộ chấm, qua người duyệt rồi mới vào đây.')
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Hội thoại mẫu</b><small>Cách tư vấn đã được người phụ trách chọn làm mẫu</small></div>
+      ${opsTag(ex.items===null?'Chưa tải':ex.total+' hội thoại mẫu','muted')}</div>
+      <div class="ops-tabs scroll-tabs">${[['','Mọi tình huống'],...intents.map(i=>[i,displayReason(i)])].map(([v,l])=>`<button class="ops-tab ${ex.intent===v?'selected':''}" data-app-action="c5-ex-intent" data-value="${esc(v)}">${esc(l)}</button>`).join('')}</div>
+      <div class="ops-call-items">${ex.error?empty('alert','Không đọc được hội thoại mẫu',ex.error)
+        :ex.items===null?(ex.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc dữ liệu.'))
+        :!rows.length?empty('inbox','Chưa có hội thoại mẫu nào','Hội thoại mẫu được chọn từ các cuộc tư vấn thành công và đã qua người duyệt.')
         :rows.map(x=>`<button class="ops-call-item ${ex.selected===x.id?'active':''}" data-app-action="c5-ex-select" data-pid="${esc(x.id)}">
           <span class="ops-call-avatar">${ic('check',16)}</span>
           <span class="ops-call-text"><b>${esc(displayReason(x.intent))}</b><small>${esc(safeText(x.situation||''))}</small></span>
-          ${x.in_active_release?opsTag('Đang dùng','blue'):opsTag(x.releases.length?'Đã phát hành':'Chưa phát hành','muted')}</button>`).join('')}</div>
-      <div class="ops-panel-bottom">${ic('shield',15)} Ví dụ chưa được duyệt không bao giờ vào prompt; chỉ ví dụ thuộc bản phát hành đang chọn mới được agent đọc.</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Nội dung ví dụ':'Bản phát hành'}</b>
-      ${ex.active?opsTag('Đang chọn: '+String(ex.active).slice(0,12),'muted'):opsTag('Chưa kích hoạt bản nào','muted')}</div>
+          ${x.in_active_release?opsTag('Đang áp dụng','blue'):opsTag('Chưa áp dụng','muted')}</button>`).join('')}</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Cách tư vấn mẫu':'Xem một hội thoại mẫu'}</b>
+      <button class="btn btn-sm" data-app-action="c5-ex-reload">${ic('reset',14)} Tải lại</button></div>
       ${sel?`<div class="ops-context-block">
-        <div class="ops-subhead">Ý định</div><p>${esc(displayReason(sel.intent))}</p>
-        <div class="ops-subhead">Tình huống</div><p>${esc(safeText(sel.situation||'—'))}</p>
-        ${(sel.tags||[]).length?`<div class="ctx-chips">${sel.tags.map(t=>`<span class="cb-chip">${esc(t)}</span>`).join('')}</div>`:''}
-        <div class="ops-subhead" style="margin-top:12px">Vì sao được chọn</div><p>${esc(safeText(sel.rationale||'—'))}</p>
-        ${(sel.releases||[]).length?`<div class="ops-subhead" style="margin-top:12px">Có trong bản phát hành</div>
-          ${sel.releases.map(r=>`<div class="ops-status-row"><span>${esc(r.version)}</span><b>${r.id===ex.active?'đang dùng':'đã phát hành'}</b></div>`).join('')}`
-          :inlineNotice('Ví dụ này đã duyệt nhưng chưa nằm trong bản phát hành nào, nên agent chưa dùng tới.')}
-        <details class="cb-info" style="margin-top:12px"><summary>${ic('code',15)} Nội dung đầy đủ<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
-          <pre class="data-json">${esc(JSON.stringify(sel.example,null,2))}</pre></details></div>`
-      :`<div class="ops-context-block">
-        ${(ex.releases||[]).length?(ex.releases||[]).map(r=>`<div class="ops-status-row"><span><b>${esc(r.version)}</b><br><small class="tiny muted">${esc(dayTime(r.created_at))} · ${r.exemplar_count} ví dụ · ${esc(r.approved_by)}</small></span>${r.is_active?opsTag('Đang chọn','blue'):opsTag('Lưu trữ','muted')}</div>`).join('')
-          :inlineNotice('Chưa có bản phát hành nào.')}
-        ${ex.restart?inlineNotice('Tiến trình đang chạy ghim bản phát hành từ lúc khởi động. Đổi bản đang chọn chỉ có hiệu lực sau khi khởi động lại máy chủ.','warning'):''}
-        ${opsNotice('Tạo và kích hoạt bản phát hành là thao tác bất biến có chữ ký người duyệt, làm bằng công cụ dòng lệnh; giao diện chỉ đọc.')}</div>`}
-      <div class="ops-context-block"><button class="btn" data-app-action="c5-ex-reload">${ic('reset',15)} Tải lại</button></div></aside></div>`;
+        ${para('Tình huống',sel.situation)}
+        ${para('Khách thường nói',e.customer_utterance_pattern)}
+        ${para('Cách trả lời mẫu',e.agent_response_pattern)}
+        ${list('Các bước nên làm',e.strategy)}
+        ${list('Lưu ý',e.guardrails)}
+        ${para('Vì sao được chọn',sel.rationale)}
+        <div style="margin-top:12px">${sel.in_active_release?inlineNotice('Agent đang dùng hội thoại mẫu này.')
+          :inlineNotice('Hội thoại mẫu này đã được duyệt nhưng chưa được áp dụng cho agent.')}</div></div>`
+      :`<div class="ops-context-block">${empty('message','Chọn một hội thoại mẫu','Tình huống, cách trả lời và các bước nên làm sẽ hiện ở đây.')}</div>`}</aside></div>`;
+}
+/* Nâng cao · bản phát hành: chỉ đọc, tạo và kích hoạt vẫn làm bằng công cụ dòng lệnh. */
+function c5ReleasePanel(){
+  const ex=ops.c5.ex,rel=ex.releases;
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Lịch sử bản phát hành</b><small>Mỗi bản gom các cách xử lý và hội thoại mẫu đã duyệt</small></div>
+      <button class="btn btn-sm" data-app-action="c5-ex-reload">${ic('reset',14)} Tải lại</button></div>
+      <div class="ops-context-block">${ex.error?inlineNotice(esc(ex.error),'warning')
+        :rel===null?(ex.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc dữ liệu.'))
+        :rel.length?rel.map(r=>`<div class="ops-status-row"><span><b>${esc(r.version)}</b><br><small class="tiny muted">${esc(dayTime(r.created_at))} · ${r.exemplar_count} hội thoại mẫu${r.skill_count?` · ${r.skill_count} cách xử lý`:''} · duyệt bởi ${esc(r.approved_by)}</small></span>${r.is_active?opsTag('Đang áp dụng','blue'):opsTag('Lưu trữ','muted')}</div>`).join('')
+        :inlineNotice('Chưa có bản phát hành nào.')}</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Lưu ý vận hành</b></div>
+      <div class="ops-context-block">
+        ${ex.restart?inlineNotice('Hệ thống đang chạy giữ nguyên bản phát hành từ lúc khởi động. Đổi bản đang áp dụng chỉ có hiệu lực sau khi khởi động lại máy chủ.','warning'):''}
+        ${opsNotice('Trang này dùng để tra cứu các bản phát hành đã được người phụ trách xác nhận.')}</div></aside></div>`;
 }
 /* ── hiển thị: bài học ────────────────────────────────────────────────────── */
 function c5LessonPanel(){
   const les=ops.c5.les,d=les.detail;
   const rows=les.items||[];
+  const waiting=(les.skills||[]).length;
   return `<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Bài học rút ra</b></div>
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Bài học từ phản hồi</b><small>Tình huống lặp lại và cách xử lý nên dùng</small></div>
       ${opsTag(les.items===null?'Chưa tải':les.total+' bài học','muted')}</div>
       <div class="ops-tabs scroll-tabs">${[['','Tất cả'],...C5_LESSON_STATUS].map(([v,l])=>`<button class="ops-tab ${les.status===v?'selected':''}" data-app-action="c5-les-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
       <div class="ops-call-items">${les.error?empty('alert','Không đọc được bài học',les.error)
-        :les.items===null?(les.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
-        :!rows.length?empty('brain','Chưa có bài học nào','Bài học được rút từ phản hồi loại “Khách phải nhắc lại”, “Trả lời sai”, “Lý do chuyển người” hoặc 👎.')
+        :les.items===null?(les.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc dữ liệu.'))
+        :!rows.length?empty('brain','Chưa có bài học nào','Bài học được tổng hợp khi nhiều phản hồi cùng chỉ ra một cách xử lý chưa ổn.')
         :rows.map(x=>`<button class="ops-call-item ${les.selected===x.id?'active':''}" data-app-action="c5-les-open" data-pid="${esc(x.id)}">
-          <span class="ops-call-avatar">${x.occurrence_count}</span>
-          <span class="ops-call-text"><b>${esc(x.title)}</b><small>${esc(C5_CAUSE_LABEL[x.root_cause]||x.root_cause)} · rủi ro ${esc(c5Label(C5_SEVERITY,x.risk_level))}</small></span>
-          ${opsTag(c5Label(C5_LESSON_STATUS,x.status),'muted')}</button>`).join('')}</div>
-      <div class="ops-panel-bottom">${ic('shield',15)} Bài học dựng từ bằng chứng bằng quy tắc xác định, không do mô hình viết: một câu bịa ở đây sẽ được đem dạy agent trong mọi cuộc gọi sau.</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>Chi tiết và đề xuất kỹ năng</b>
-      ${opsTag((les.skills||[]).length+' ứng viên chờ duyệt','muted')}</div>
-      ${!les.selected?`<div class="ops-context-block">${empty('brain','Chọn một bài học','Bằng chứng, cổng an toàn và kỹ năng ứng viên sẽ hiện ở đây.')}</div>`
+          <span class="ops-call-avatar" title="Số lần gặp">${x.occurrence_count}</span>
+          <span class="ops-call-text"><b>${esc(x.title)}</b><small>${esc(C5_CAUSE_LABEL[x.root_cause]||'Chưa phân loại')} · gặp ${x.occurrence_count} lần</small></span>
+          ${x.risk_level==='high'?opsTag('Ưu tiên cao','amber'):''}${opsTag(c5LessonStatus(x),'muted')}</button>`).join('')}</div>
+      <div class="ops-panel-bottom">${ic('shield',15)} Bài học được tổng hợp từ phản hồi thực tế, không do máy tự viết, và chỉ áp dụng cho agent sau khi người phụ trách duyệt.</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Chi tiết bài học</b>
+      ${waiting?opsTag(waiting+' chờ duyệt','amber'):''}</div>
+      ${!les.selected?`<div class="ops-context-block">${empty('brain','Chọn một bài học','Tình huống, cách làm đúng và phản hồi liên quan sẽ hiện ở đây.')}</div>`
         :!d?`<div class="ops-context-block">${empty('reset','Đang đọc chi tiết','')}</div>`:c5LessonDetail(d)}</aside></div>`;
 }
 function c5LessonDetail(d){
   const les=ops.c5.les,l=d.lesson||{},review=d.review||{checks:{},failed:[]},skills=l.skills||[];
   const pending=skills.find(s=>s.status==='candidate');
-  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
+  const bullets=a=>(a||[]).map(x=>`<div class="ops-md-li">• ${esc(c5Text(x))}</div>`).join('');
+  const steps=a=>(a||[]).map((x,i)=>`<div class="ops-md-li">${i+1}. ${esc(c5Text(x))}</div>`).join('');
+  const fb=d.feedback||[];
   return `<div class="ops-context-block">
-      <div class="ops-subhead">Vấn đề quan sát được</div><p>${esc(safeText(l.problem))}</p>
-      <div class="ops-subhead">Hành vi đúng</div><p>${esc(safeText(l.expected_behavior))}</p>
-      <div class="ops-subhead">Cách làm đề xuất</div><p>${esc(safeText(l.recommended_action))}</p>
-      ${row('Nguyên nhân gốc',C5_CAUSE_LABEL[l.root_cause]||l.root_cause)}
-      ${row('Số lần gặp',l.occurrence_count)}${row('Mức rủi ro',c5Label(C5_SEVERITY,l.risk_level))}
-      ${row('Trạng thái',c5Label(C5_LESSON_STATUS,l.status))}</div>
-    ${(l.applicability||[]).length?`<div class="ops-context-block"><div class="ops-subhead">Áp dụng khi</div>
-      ${l.applicability.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}
-      ${(l.exceptions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Ngoại lệ</div>
-        ${l.exceptions.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}`:''}</div>`:''}
-    <div class="ops-context-block"><div class="ops-subhead">Bằng chứng <span>${(d.feedback||[]).length} phản hồi</span></div>
-      ${(d.feedback||[]).length?d.feedback.map(x=>`<div class="ops-note" style="margin-bottom:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}<br>${esc(safeText(x.description))}</span></div>`).join('')
-        :inlineNotice('Chưa có phản hồi nào kèm theo bài học này.')}</div>
-    <div class="ops-context-block"><div class="ops-subhead">Cổng an toàn trước khi thành kỹ năng</div>
-      ${Object.entries(review.checks||{}).map(([key,ok])=>`<div class="ops-status-row"><span>${esc(C5_CHECK_LABEL[key]||key)}</span><b style="color:${ok?'var(--success-text)':'var(--danger-text)'}">${ok?'đạt':'chưa đạt'}</b></div>`).join('')}
-      ${review.skill_name?row('Tên kỹ năng sẽ tạo',review.skill_name):''}</div>
-    ${pending?`<div class="ops-context-block"><div class="ops-subhead">Kỹ năng ứng viên</div>
-        <div class="ops-status-row"><span>${esc(pending.name)}</span>${opsTag('Chờ duyệt','amber')}</div>
-        <pre class="data-json">${esc(JSON.stringify({trigger_conditions:pending.trigger_conditions,procedure:pending.procedure,constraints:pending.constraints},null,2))}</pre>
+      <div class="ops-subhead">Tình huống</div><p>${esc(c5Text(l.problem))}</p>
+      <div class="ops-subhead">Nên làm</div><p>${esc(c5Text(l.expected_behavior))}</p>
+      <div class="ops-subhead">Cách làm cụ thể</div><p>${esc(c5Text(l.recommended_action))}</p>
+      <div class="ctx-chips"><span class="cb-chip">${esc(C5_CAUSE_LABEL[l.root_cause]||'Chưa phân loại')}</span>
+        <span class="cb-chip">Gặp ${esc(String(l.occurrence_count??0))} lần</span>
+        <span class="cb-chip">${esc(c5LessonStatus(l))}</span></div></div>
+    ${(l.applicability||[]).length?`<div class="ops-context-block"><div class="ops-subhead">Áp dụng khi</div>${bullets(l.applicability)}
+      ${(l.exceptions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Không áp dụng khi</div>${bullets(l.exceptions)}`:''}</div>`:''}
+    <div class="ops-context-block"><details class="cb-info"><summary>${ic('message',15)} Phản hồi liên quan (${fb.length})<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+      ${fb.length?fb.map(x=>`<div class="ops-note" style="margin-top:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(c5Reporter(x.reporter_id))} · ${esc(dayTime(x.created_at))}<br>${esc(c5Text(x.description))}</span></div>`).join('')
+        :inlineNotice('Chưa có phản hồi nào kèm theo bài học này.')}</details></div>
+    ${pending?`<div class="ops-context-block"><div class="ops-subhead">Kỹ năng ứng viên · cách xử lý mới chờ duyệt</div>
+        <div class="ops-status-row"><span><b>${esc(c5Text(pending.description)||'Cách xử lý mới')}</b></span>${opsTag('Chờ duyệt','amber')}</div>
+        ${(pending.trigger_conditions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Khi nào áp dụng</div>${bullets(pending.trigger_conditions)}`:''}
+        ${(pending.procedure||[]).length?`<div class="ops-subhead" style="margin-top:10px">Các bước</div>${steps(pending.procedure)}`:''}
+        ${(pending.constraints||[]).length?`<div class="ops-subhead" style="margin-top:10px">Giới hạn</div>${bullets(pending.constraints)}`:''}</div>
+      <div class="ops-context-block"><div class="ops-subhead">Dành cho người duyệt</div>
         <div class="field"><label for="c5-skill-decision">Quyết định</label>
           <select class="select" id="c5-skill-decision" data-app-change="c5-skill-decision">
             ${[['approved','Duyệt'],['rejected','Từ chối']].map(([v,t])=>`<option value="${v}" ${les.review.decision===v?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="field"><label for="c5-skill-note">Lý do (bắt buộc)</label>
           <textarea class="textarea" id="c5-skill-note" rows="2" data-app-input="c5-skill-note">${esc(les.review.note)}</textarea></div>
         <button class="btn btn-primary" data-app-action="c5-skill-review" data-pid="${esc(pending.id)}" ${les.busy?'disabled':''}>${ic('check',15)} Lưu quyết định</button>
-        ${inlineNotice('Duyệt xong kỹ năng vẫn chưa có hiệu lực: nó phải được gom vào một bản phát hành và máy chủ khởi động lại.','warning')}</div>`
-      :skills.length?`<div class="ops-context-block"><div class="ops-subhead">Lịch sử ứng viên</div>
-        ${skills.map(s=>`<div class="ops-status-row"><span>${esc(s.name)} · v${s.version}</span><b>${esc(displayLabel(s.status,s.status))}${s.reviewed_by?' · '+esc(s.reviewed_by):''}</b></div>`).join('')}</div>`
-      :`<div class="ops-context-block"><button class="btn btn-primary" data-app-action="c5-les-promote" ${les.busy||!review.passed?'disabled':''}>${ic('arrow',15)} Đề xuất thành kỹ năng</button>
-        ${review.passed?inlineNotice('Qua đủ cổng an toàn. Đề xuất sẽ tạo một kỹ năng ứng viên chờ người duyệt.')
-          :inlineNotice('Chưa đề xuất được: '+(review.failed||[]).map(k=>C5_CHECK_LABEL[k]||k).join(', ')+'.','warning')}</div>`}`;
+        ${inlineNotice('Duyệt xong cách xử lý này vẫn chưa có hiệu lực: nó cần được đưa vào một bản phát hành.','warning')}</div>`
+      :skills.length?`<div class="ops-context-block"><div class="ops-subhead">Lịch sử đề xuất</div>
+        ${skills.map(s=>`<div class="ops-status-row"><span>${esc(c5Text(s.description)||'Cách xử lý đã đề xuất')}</span><b>${esc(c5Label(C5_SKILL_STATUS,s.status))}</b></div>`).join('')}</div>`
+      :`<div class="ops-context-block"><div class="ops-subhead">Dành cho người phụ trách</div>
+        <button class="btn btn-primary" data-app-action="c5-les-promote" ${les.busy||!review.passed?'disabled':''}>${ic('arrow',15)} Đề xuất thành kỹ năng</button>
+        ${review.passed?inlineNotice('Bài học đủ điều kiện. Đề xuất sẽ tạo một cách xử lý mới chờ người duyệt.')
+          :inlineNotice('Chưa đề xuất được. '+esc((review.failed||[]).map(k=>c5Capitalize(C5_CHECK_FAIL_LABEL[k]||'cần người phụ trách xem lại nội dung')).join('. '))+'.','warning')}</div>`}`;
 }
 /* ── hiển thị: kịch bản A/B ───────────────────────────────────────────────── */
 function c5ExperimentPanel(){
@@ -2907,7 +2951,7 @@ function c5ExperimentPanel(){
         :!rows.length?empty('chart','Chưa có vòng A/B nào','Tạo một vòng ở bên phải, rồi gắn số liệu từ báo cáo của bộ đánh giá.')
         :rows.map(x=>`<button class="ops-call-item ${exp.selected===x.id?'active':''}" data-app-action="c5-exp-select" data-pid="${esc(x.id)}">
           <span class="ops-call-avatar">${ic('chart',16)}</span>
-          <span class="ops-call-text"><b>${esc(x.name)}</b><small>${esc(x.control_release)} → ${esc(x.candidate_release)} · ${esc(x.dataset_id)}</small></span>
+          <span class="ops-call-text"><b>${esc(c5Text(x.name))}</b><small>So sánh cách xử lý trước và sau</small></span>
           ${opsTag(x.quality_gate?C5_GATE_LABEL[x.quality_gate.status]||x.status:displayLabel(x.status,x.status),x.status==='completed'?'blue':'muted')}</button>`).join('')}</div>
       <div class="ops-panel-bottom">${ic('shield',15)} Giao diện không tự sinh tiến độ hay chỉ số: số liệu chỉ xuất hiện khi bộ đánh giá gắn vào kèm tệp báo cáo.</div></section>
     <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Kết quả thí nghiệm':'Mở một vòng A/B'}</b>
@@ -2922,33 +2966,28 @@ function c5ExperimentPanel(){
         <button class="btn btn-primary" data-app-action="c5-exp-create" ${exp.busy?'disabled':''}>${ic('plus',15)} Tạo vòng A/B</button>
         ${inlineNotice('Hai nhánh phải khác nhau và cùng chạy trên một bộ đánh giá cố định. Sau khi tạo, chạy bộ đánh giá để cập nhật số liệu cho từng nhánh.')}
         ${exp.gate?`<div class="ops-subhead" style="margin-top:12px">Ngưỡng cổng chất lượng</div>
-          ${Object.entries(exp.gate.business_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>biên ${t}</b></div>`).join('')}
+          ${Object.entries(exp.gate.business_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>Tối đa ${esc(c5MetricValue(m,t,true).replace(/^\+/,''))}</b></div>`).join('')}
           ${Object.entries(exp.gate.cost_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>biên ${Math.round(t*100)}%</b></div>`).join('')}`:''}</div>`}</aside></div>`;
 }
 function c5ExperimentDetail(x){
   const gate=x.quality_gate,metrics=x.metrics||{control:{},candidate:{}};
-  const names=[...new Set([...Object.keys(metrics.control||{}),...Object.keys(metrics.candidate||{})])];
-  const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
+  const names=Object.keys(C5_METRIC_LABEL).filter(m=>m in (metrics.control||{})||m in (metrics.candidate||{}));
   return `<div class="ops-context-block">
-      ${row('Nhánh đối chứng',x.control_release)}${row('Nhánh ứng viên',x.candidate_release)}
-      ${row('Bộ dữ liệu',x.dataset_id)}${row('Mã băm bộ dữ liệu',x.dataset_hash)}
-      ${row('Mô hình',x.model)}${row('Người tạo',x.created_by)}${row('Tạo lúc',dayTime(x.created_at))}
-      ${x.note?`<div class="ops-subhead" style="margin-top:10px">Ghi chú</div><p>${esc(safeText(x.note))}</p>`:''}</div>
-    ${names.length?`<div class="ops-context-block"><div class="ops-subhead">Số liệu hai nhánh</div>
+      <div class="ops-subhead">${esc(c5Text(x.name)||'So sánh cách xử lý')}</div>
+      <p>Kết quả trước và sau trên cùng bộ đánh giá.</p></div>
+    ${names.length?`<div class="ops-context-block"><div class="ops-subhead">Chỉ số trước → sau</div>
       <div class="ctx-table">${names.map(m=>{
         const a=metrics.control?.[m],b=metrics.candidate?.[m];
-        const delta=(a!=null&&b!=null)?(b-a):null;
-        const dir=(gate&&gate.deltas&&m in gate.deltas)?null:null;
+        const delta=Number.isFinite(a)&&Number.isFinite(b)?b-a:null;
         return `<div class="ctx-row"><span><b>${esc(c5Metric(m))}</b></span>
-          <span class="ctx-num">${a==null?'—':Number(a).toFixed(4)} → ${b==null?'—':Number(b).toFixed(4)}${delta==null?'':` <small>(${delta>0?'+':''}${delta.toFixed(4)})</small>`}</span></div>`}).join('')}</div>
-      ${x.sources?`<p class="v11-muted">Nguồn: ${Object.entries(x.sources).map(([arm,ref])=>esc(arm+' = '+ref)).join(' · ')}</p>`:''}</div>`
-      :`<div class="ops-context-block">${inlineNotice('Chưa có số liệu nào. Chạy bộ đánh giá cho từng nhánh rồi gắn kết quả kèm tệp báo cáo.')}</div>`}
+          <span class="ctx-num">${esc(c5MetricValue(m,a))} → ${esc(c5MetricValue(m,b))}${delta==null?'':` <small>(${esc(c5MetricValue(m,delta,true))})</small>`}</span></div>`}).join('')}</div></div>`
+      :`<div class="ops-context-block">${inlineNotice('Chưa có số liệu nào. Kết quả sẽ hiện khi người phụ trách cập nhật báo cáo đánh giá.')}</div>`}
     ${gate?`<div class="ops-context-block"><div class="ops-subhead">Cổng chất lượng</div>
       <div class="ops-status-row"><span>Kết luận</span><b style="color:${gate.status==='pass'?'var(--success-text)':gate.status==='fail'?'var(--danger-text)':'var(--warning-text)'}">${esc(C5_GATE_LABEL[gate.status]||gate.status)}</b></div>
       ${(gate.improvements||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tốt lên</div>${gate.improvements.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
       ${(gate.regressions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tụt</div>${gate.regressions.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
-      ${(gate.reasons||[]).length?`<div class="ops-subhead" style="margin-top:10px">Vì sao không đạt</div>${gate.reasons.map(r=>`<div class="ops-md-li">• ${esc(r)}</div>`).join('')}`:''}
-      ${gate.status==='fail'?inlineNotice('Bản ứng viên này không được kích hoạt. Bản đang chạy giữ nguyên.','warning')
+      ${(gate.reasons||[]).length?`<div class="ops-subhead" style="margin-top:10px">Điều cần xem lại</div>${[...new Set(gate.reasons.map(c5GateReason))].map(r=>`<div class="ops-md-li">• ${esc(r)}</div>`).join('')}`:''}
+      ${gate.status==='fail'?inlineNotice('Cách xử lý mới chưa đạt điều kiện áp dụng.','warning')
         :gate.status==='pass'?inlineNotice('Đạt cổng. Việc gom vào bản phát hành và kích hoạt vẫn là thao tác riêng, có người duyệt.')
         :inlineNotice('Chưa đủ số liệu của cả hai nhánh để kết luận.','warning')}</div>`:''}`;
 }
@@ -2995,11 +3034,13 @@ async function c5SendFeedback(){
     :saved.gap?'Đã lưu phản hồi và gom vào một thiếu hụt tri thức.':'Đã lưu phản hồi.');
   await c5LoadFeedback();
   if(saved.gap)await c5LoadGaps();
+  c5RefreshOverview();
 }
 async function c5FeedbackStatus(id,status){
   const res=await api('/improvement/feedback/'+encodeURIComponent(id)+'/status',{method:'POST',body:{status}});
   if(!res.ok){toast(res.message||'Không cập nhật được trạng thái.');return}
-  await c5LoadFeedback();
+  if(ops.c5.fb.items!==null)await c5LoadFeedback();
+  c5RefreshOverview();
 }
 /* ── C.5 · thiếu hụt tri thức ───────────────────────────────────────────────── */
 async function c5LoadGaps(){
@@ -3042,69 +3083,103 @@ async function c5ResolveGap(){
   toast(f.status==='resolved'?'Đã khép thiếu hụt và ghi ca kiểm thử chống tái phạm.':'Đã cập nhật thiếu hụt.');
   await c5LoadGaps();
   await c5OpenGap(gap.selected);
+  c5RefreshOverview();
 }
 function c5Paint(){render()}
 function c5EnterTab(tab){
-  if(tab==='feedback'&&ops.c5.fb.items===null)c5LoadFeedback();
-  if(tab==='gaps'&&ops.c5.gap.items===null)c5LoadGaps();
-  if(tab==='exemplar'&&ops.c5.ex.items===null)c5LoadExemplars();
-  if(tab==='reflection'&&ops.c5.les.items===null)c5LoadLessons();
-  if(tab==='ab'&&ops.c5.exp.items===null)c5LoadExperiments();
+  const c=ops.c5;
+  if((tab==='todo'||tab==='applied')&&!c.ov.loaded&&!c.ov.loading)c5LoadOverview();
+  if(tab==='feedback'&&c.fb.items===null)c5LoadFeedback();
+  if(tab==='lessons')c5EnterLearn(c.learnView);
+  if(tab==='advanced')c5EnterAdvanced(c.adv);
+}
+function c5EnterLearn(view){
+  const c=ops.c5;
+  if(view==='examples'&&c.ex.items===null)c5LoadExemplars();
+  if(view==='lessons'&&c.les.items===null)c5LoadLessons();
+}
+function c5EnterAdvanced(sub){
+  const c=ops.c5;
+  if(sub==='gaps'&&c.gap.items===null)c5LoadGaps();
+  if(sub==='releases'&&c.ex.releases===null)c5LoadExemplars();
+  if(sub==='ab'&&c.exp.items===null)c5LoadExperiments();
+  if(sub==='proposals'&&c.proposals===null&&!c.loading)opsLoadC5();
 }
 /* ── hiển thị ───────────────────────────────────────────────────────────────── */
-const C5_KINDS=[['knowledge_gap','Thiếu tri thức'],['wrong_answer','Trả lời sai'],
-  ['answer_rating','Đánh giá gợi ý'],['repeat_question','Khách phải nhắc lại'],
-  ['handoff_reason','Lý do chuyển người']];
+const C5_KINDS=[['knowledge_gap','Agent thiếu thông tin'],['wrong_answer','Agent trả lời sai'],
+  ['answer_rating','Đánh giá câu trả lời'],['repeat_question','Khách phải nhắc lại'],
+  ['handoff_reason','Phải chuyển nhân viên']];
 const C5_SEVERITY=[['low','Thấp'],['medium','Trung bình'],['high','Cao']];
 const C5_CAUSES=[['','Chưa phân loại'],['missing_knowledge','Thiếu tài liệu'],
   ['outdated_knowledge','Tài liệu hết hiệu lực'],['conflicting_policy','Tài liệu mâu thuẫn'],
-  ['retrieval_failure','Truy hồi trượt'],['reasoning_failure','Suy luận sai']];
-const c5Label=(table,value)=>{const row=table.find(x=>x[0]===value);return row?row[1]:(value||'—')};
+  ['retrieval_failure','Không tìm thấy tài liệu phù hợp'],['reasoning_failure','Kết luận chưa đúng']];
+const c5Label=(table,value)=>table.find(x=>x[0]===value)?.[1]||(value?'Chưa phân loại':'—');
+const C5_FB_STATUS=[['pending','Chưa xem'],['triaged','Đã xem'],['linked','Đã thành bài học'],['dismissed','Đã bỏ qua']];
+const C5_SKILL_STATUS=[['candidate','Chờ duyệt'],['approved','Đã duyệt'],['rejected','Đã từ chối']];
+const C5_CATEGORY={bao_hanh:'Bảo hành',doi_tra:'Đổi trả',cod:'Thanh toán khi nhận hàng',thanh_toan:'Thanh toán',
+  van_chuyen:'Vận chuyển',khuyen_mai:'Khuyến mãi',ton_kho:'Tồn kho',gia:'Giá',san_pham:'Sản phẩm',
+  lich_hen:'Lịch hẹn',du_lieu_ca_nhan:'Dữ liệu cá nhân',khac:'Khác'};
+const c5Category=v=>C5_CATEGORY[v]||'Khác';
+/* Phản hồi do hệ thống tự đánh giá mang nhãn kỹ thuật [J04/knowledge_gap] ở đầu: nhân viên
+   chỉ cần nội dung, nhãn đó vẫn còn nguyên trong dữ liệu cho người phụ trách. */
+const c5Text=v=>safeText(v||'').replace(/^\[J\d{2}\/[a-z_]+\]\s*/,'').replace(/\bcall_(\d+)\b/g,'cuộc gọi $1')
+  .replace(/\bCall Brief\b/gi,'tóm tắt cuộc gọi').replace(/\bguardrails?\b/gi,'quy tắc an toàn')
+  /* order.status.date phải đổi TRƯỚC order.status, nếu không còn sót "…đơn hàng.date". */
+  .replace(/\border\.status\.date\b/g,'ngày đặt đơn trên hệ thống')
+  .replace(/\border\.status\b/g,'tra trạng thái đơn hàng').replace(/\bpolicy\.search\b/g,'tra chính sách')
+  .replace(/\bDT-01\b/g,'chính sách đổi trả (DT-01)').replace(/\bPB-05\b/g,'quy tắc khi chưa có thông tin (PB-05)')
+  .replace(/\btools?\b/gi,'công cụ').replace(/\bturns?\b/gi,'lượt').replace(/\bcall (trước|sau|này)\b/gi,'cuộc gọi $1')
+  .replace(/\bdate (\d{4}-\d{2}-\d{2})\b/g,'ngày đặt $1');
+const c5Reporter=id=>id==='llm_judge'?'Hệ thống tự đánh giá':(id||'Không rõ người gửi');
 const C5_GAP_STATUS=[['open','Đang mở'],['sourcing','Đang tìm nguồn'],['resolved','Đã xử lý'],['dismissed','Đã bỏ qua']];
 function c5FeedbackRows(){
   const fb=ops.c5.fb;
   if(fb.items===null)return fb.loading?empty('reset','Đang tải phản hồi','')
-    :empty('inbox','Chưa tải phản hồi','Chọn “Tải lại” để đọc từ máy chủ.');
+    :empty('inbox','Chưa tải phản hồi','Chọn “Làm mới” để đọc dữ liệu.');
   if(!fb.items.length)return empty('inbox','Chưa có phản hồi nào',
-    'Phản hồi gửi từ form bên cạnh sẽ xuất hiện ở đây.');
-  return fb.items.map(x=>`<div class="ops-proposal-row">
+    'Phản hồi bạn gửi ở khung bên cạnh sẽ xuất hiện ở đây.');
+  return fb.items.map(x=>`<div class="ops-proposal-row" style="align-items:flex-start">
     <div style="min-width:0"><b>${esc(c5Label(C5_KINDS,x.kind))}${x.rating?' · '+(x.rating==='up'?'👍':'👎'):''}</b>
-      <small>${esc(safeText(x.description).slice(0,160))}</small>
-      <small>${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}${x.conversation_id?' · hội thoại '+esc(x.conversation_id.slice(0,8)):''}</small></div>
-    ${opsTag(c5Label(C5_SEVERITY,x.severity),'muted')}${opsTag(displayLabel(x.status,x.status),'muted')}
+      <small>${esc(c5Text(x.question||x.description).slice(0,160))}</small>
+      <small>${esc(c5Reporter(x.reporter_id))} · ${esc(dayTime(x.created_at))}</small>
+      <details class="cb-info" style="margin-top:8px"><summary>Xem phản hồi</summary>
+        ${x.question?`<div class="ops-subhead">Khách hỏi gì?</div><p>${esc(c5Text(x.question))}</p>`:''}
+        <div class="ops-subhead">Chuyện gì đã xảy ra?</div><p>${esc(c5Text(x.description))}</p>
+        ${x.expected_behavior?`<div class="ops-subhead">Cách xử lý đề xuất</div><p>${esc(c5Text(x.expected_behavior))}</p>`:''}
+      </details></div>
+    ${x.severity==='high'?opsTag('Ưu tiên cao','amber'):''}${opsTag(c5Label(C5_FB_STATUS,x.status),'muted')}
     ${x.status==='pending'?`<button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.id)}" data-value="triaged">${ic('check',14)} Đã xem</button>
       <button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.id)}" data-value="dismissed">${ic('cross',14)} Bỏ qua</button>`:''}</div>`).join('');
 }
 function c5FeedbackPanel(){
   const fb=ops.c5.fb,f=fb.form;
   const sel=(id,key,table)=>`<select class="select" id="${id}" data-app-change="c5-fb-${key}">${table.map(([v,l])=>`<option value="${v}" ${f[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+  const askQuestion=f.kind==='knowledge_gap'||f.kind==='wrong_answer';
   return `<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Phản hồi đã ghi nhận</b></div>
-      ${opsTag(fb.items===null?'Chưa tải':fb.total+' phản hồi','muted')}</div>
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Phản hồi đã gửi</b><small>Của bạn và cả nhóm, mới nhất trước</small></div>
+      <div class="hstack">${opsTag(fb.items===null?'Chưa tải':fb.total+' phản hồi','muted')}
+        <button class="btn btn-sm" data-app-action="c5-fb-reload">${ic('reset',14)} Làm mới</button></div></div>
       <div class="ops-tabs scroll-tabs">${[['','Tất cả'],...C5_KINDS].map(([v,l])=>`<button class="ops-tab ${fb.kind===v?'selected':''}" data-app-action="c5-fb-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
-      <div class="ops-proposals">${fb.error?empty('alert','Không đọc được phản hồi',fb.error):c5FeedbackRows()}</div>
-      <div class="ops-panel-bottom">${ic('shield',15)} Tín hiệu máy từ bộ đánh giá: ${fb.signals} bản ghi (tự động ghi nhận từ hệ thống đánh giá).</div></section>
+      <div class="ops-proposals">${fb.error?empty('alert','Không đọc được phản hồi',fb.error):c5FeedbackRows()}</div></section>
     <aside class="ops-surface"><div class="ops-panel-header"><b>Gửi phản hồi mới</b></div>
       <div class="ops-context-block">
-        <div class="field"><label for="c5-fb-kind">Loại phản hồi</label>${sel('c5-fb-kind','kind',C5_KINDS)}</div>
-        ${f.kind==='answer_rating'?`<div class="field"><label for="c5-fb-rating">Đánh giá</label>${sel('c5-fb-rating','rating',[['up','👍 Gợi ý đúng'],['down','👎 Gợi ý chưa đúng']])}</div>`:''}
-        <div class="field"><label for="c5-fb-severity">Mức nghiêm trọng</label>${sel('c5-fb-severity','severity',C5_SEVERITY)}</div>
-        ${f.kind==='knowledge_gap'||f.kind==='wrong_answer'?`<div class="field"><label for="c5-fb-question">Câu hỏi của khách</label>
-          <input class="input" id="c5-fb-question" value="${esc(f.question)}" data-app-input="c5-fb-question" placeholder="Điều kiện bảo hành là gì?" /></div>
-          <div class="field"><label for="c5-fb-cause">Nguyên nhân (nếu biết chắc)</label>${sel('c5-fb-cause','root_cause_hint',C5_CAUSES)}</div>`:''}
-        <div class="field"><label for="c5-fb-desc">Hiện tượng</label>
+        <div class="field"><label for="c5-fb-kind">Vấn đề gặp phải</label>${sel('c5-fb-kind','kind',C5_KINDS)}</div>
+        ${f.kind==='answer_rating'?`<div class="field"><label for="c5-fb-rating">Câu trả lời gợi ý</label>${sel('c5-fb-rating','rating',[['up','👍 Đúng, dùng được'],['down','👎 Chưa đúng']])}</div>`:''}
+        ${askQuestion?`<div class="field"><label for="c5-fb-question">Khách hỏi gì?</label>
+          <input class="input" id="c5-fb-question" value="${esc(f.question)}" data-app-input="c5-fb-question" placeholder="Ví dụ: Điều kiện bảo hành là gì?" /></div>`:''}
+        <div class="field"><label for="c5-fb-desc">Chuyện gì đã xảy ra?</label>
           <textarea class="textarea" id="c5-fb-desc" rows="3" data-app-input="c5-fb-desc" placeholder="Agent trả lời thế nào, khách phản ứng ra sao">${esc(f.description)}</textarea></div>
-        <div class="field"><label for="c5-fb-expected">Hành vi đúng mong đợi</label>
-          <textarea class="textarea" id="c5-fb-expected" rows="2" data-app-input="c5-fb-expected" placeholder="Agent nên làm gì">${esc(f.expected_behavior)}</textarea></div>
-        <div class="cols2"><div class="field"><label for="c5-fb-conv">Mã hội thoại</label>
-          <input class="input" id="c5-fb-conv" value="${esc(f.conversation_id)}" data-app-input="c5-fb-conv" placeholder="tuỳ chọn" /></div>
-          <div class="field"><label for="c5-fb-turn">Mã lượt</label>
-          <input class="input" id="c5-fb-turn" value="${esc(f.turn_ref)}" data-app-input="c5-fb-turn" placeholder="tuỳ chọn" /></div></div>
-        ${inlineNotice('Dữ liệu cá nhân trong mô tả được máy chủ che trước khi lưu, và kho cải tiến không giữ khoá để giải mã lại.')}
-        <div class="hstack"><button class="btn btn-primary" data-app-action="c5-fb-send" ${fb.sending?'disabled':''}>${ic('arrow',15)} Gửi lên máy chủ</button>
-          <button class="btn" data-app-action="c5-fb-reload">${ic('reset',15)} Tải lại</button>
-          <button class="btn btn-sm" data-app-action="c5-fb-export">${ic('download',14)} JSON</button></div>
-        <p class="v11-muted">Người gửi ghi theo mã nhân viên trong Cài đặt: ${esc(settings.staffId||'chưa đặt')}. Máy chủ không xác thực danh tính này.</p></div></aside></div>`;
+        <div class="field"><label for="c5-fb-expected">Agent nên làm gì?</label>
+          <textarea class="textarea" id="c5-fb-expected" rows="2" data-app-input="c5-fb-expected" placeholder="Cách trả lời hoặc xử lý đúng">${esc(f.expected_behavior)}</textarea></div>
+        <details class="cb-info"><summary>${ic('plus',15)} Thêm chi tiết (không bắt buộc)<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+          <div class="field" style="margin-top:10px"><label for="c5-fb-severity">Mức độ ảnh hưởng</label>${sel('c5-fb-severity','severity',C5_SEVERITY)}</div>
+          ${askQuestion?`<div class="field"><label for="c5-fb-cause">Nguyên nhân (nếu biết chắc)</label>${sel('c5-fb-cause','root_cause_hint',C5_CAUSES)}</div>`:''}
+          <div class="cols2"><div class="field"><label for="c5-fb-conv">Mã cuộc trò chuyện</label>
+            <input class="input" id="c5-fb-conv" value="${esc(f.conversation_id)}" data-app-input="c5-fb-conv" placeholder="nếu có" /></div>
+            <div class="field"><label for="c5-fb-turn">Lượt trao đổi</label>
+            <input class="input" id="c5-fb-turn" value="${esc(f.turn_ref)}" data-app-input="c5-fb-turn" placeholder="nếu có" /></div></div></details>
+        <div class="hstack" style="margin-top:12px"><button class="btn btn-primary" data-app-action="c5-fb-send" ${fb.sending?'disabled':''}>${ic('arrow',15)} Gửi phản hồi</button></div>
+        <p class="v11-muted">${settings.staffId?'Gửi với mã nhân viên '+esc(settings.staffId)+'.':'Bạn cần đặt mã nhân viên trong Cài đặt trước khi gửi.'} Số điện thoại và thông tin cá nhân được che tự động trước khi lưu.</p></div></aside></div>`;
 }
 function c5GapRows(){
   const gap=ops.c5.gap;
@@ -3115,43 +3190,42 @@ function c5GapRows(){
   return gap.items.map(x=>`<button class="ops-call-item ${gap.selected===x.id?'active':''}" data-app-action="c5-gap-open" data-pid="${esc(x.id)}">
     <span class="ops-call-avatar">${x.occurrence_count}</span>
     <span class="ops-call-text"><b>${esc(safeText(x.question_pattern))}</b>
-      <small>${esc(x.category)} · ${esc(c5Label(C5_CAUSES,x.root_cause==='unclassified'?'':x.root_cause))} · ${esc(c5Label(C5_SEVERITY,x.severity))}</small></span>
+      <small>${esc(c5Category(x.category))} · ${esc(c5Label(C5_CAUSES,x.root_cause==='unclassified'?'':x.root_cause))} · ${esc(c5Label(C5_SEVERITY,x.severity))}</small></span>
     ${opsTag(c5Label(C5_GAP_STATUS,x.status),'muted')}</button>`).join('');
 }
 function c5GapDetail(){
   const gap=ops.c5.gap,d=gap.detail;
-  if(!gap.selected)return `<div class="ops-context-block">${empty('help','Chọn một thiếu hụt','Bằng chứng, nguồn tài liệu và ca kiểm thử sẽ hiện ở đây.')}</div>`;
+  if(!gap.selected)return `<div class="ops-context-block">${empty('help','Chọn một câu hỏi','Câu hỏi của khách, phản hồi liên quan và kết quả xử lý sẽ hiện ở đây.')}</div>`;
   if(!d)return `<div class="ops-context-block">${gap.error?inlineNotice(gap.error,'warning'):empty('reset','Đang đọc chi tiết','')}</div>`;
   const g=d.gap||{},evidence=d.feedback||[],f=gap.form;
   const row=(k,v)=>`<div class="ops-status-row"><span>${esc(k)}</span><b>${esc(v==null||v===''?'—':String(v))}</b></div>`;
   return `<div class="ops-context-block">
-      <div class="ops-subhead">Câu hỏi đại diện</div><p>${esc(safeText(g.question_pattern))}</p>
-      ${row('Số lần gặp',g.occurrence_count)}${row('Chủ đề',g.category)}
+      <div class="ops-subhead">Khách hỏi gì?</div><p>${esc(safeText(g.question_pattern))}</p>
+      ${row('Số lần gặp',g.occurrence_count)}${row('Chủ đề',c5Category(g.category))}
       ${row('Nguyên nhân',c5Label(C5_CAUSES,g.root_cause==='unclassified'?'':g.root_cause))}
       ${row('Mức nghiêm trọng',c5Label(C5_SEVERITY,g.severity))}
       ${row('Trạng thái',c5Label(C5_GAP_STATUS,g.status))}
       ${row('Lần đầu',dayTime(g.first_seen_at))}${row('Gần nhất',dayTime(g.last_seen_at))}
       ${g.resolved_by?row('Người xử lý',g.resolved_by):''}</div>
-    <div class="ops-context-block"><div class="ops-subhead">Bằng chứng <span>${evidence.length} phản hồi</span></div>
-      ${evidence.length?evidence.map(x=>`<div class="ops-note" style="margin-bottom:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(x.reporter_id)} · ${esc(dayTime(x.created_at))}<br>${esc(safeText(x.description))}</span></div>`).join('')
-        :inlineNotice('Thiếu hụt này đến từ tín hiệu máy, chưa có phản hồi người vận hành kèm theo.')}</div>
-    ${(g.policy_source_refs||[]).length?`<div class="ops-context-block"><div class="ops-subhead">Nguồn tài liệu chính thức</div>
-      ${g.policy_source_refs.map(x=>`<div class="ops-md-li">• ${esc(x)}</div>`).join('')}
-      ${g.resolution_note?`<p>${esc(safeText(g.resolution_note))}</p>`:''}</div>`:''}
-    ${g.regression_case?`<div class="ops-context-block"><div class="ops-subhead">Ca kiểm thử chống tái phạm</div>
-      <pre class="data-json">${esc(JSON.stringify(g.regression_case,null,2))}</pre>
-      ${inlineNotice('Ca này thuộc bộ hồi quy riêng, không ghi vào bộ đánh giá đóng băng của BTC.')}</div>`:''}
+    <div class="ops-context-block"><div class="ops-subhead">Phản hồi liên quan <span>${evidence.length}</span></div>
+      ${evidence.length?evidence.map(x=>`<div class="ops-note" style="margin-bottom:8px">${ic('message',15)}<span><b>${esc(c5Label(C5_KINDS,x.kind))}</b> · ${esc(c5Reporter(x.reporter_id))} · ${esc(dayTime(x.created_at))}<br>${esc(c5Text(x.description))}</span></div>`).join('')
+        :inlineNotice('Chưa có phản hồi của nhân viên cho câu hỏi này.')}</div>
+    ${g.resolution_note||(g.policy_source_refs||[]).length||g.regression_case?`<div class="ops-context-block">
+      <div class="ops-subhead">Kết quả xử lý</div>
+      ${g.resolution_note?`<p>${esc(c5Text(g.resolution_note))}</p>`:''}
+      ${(g.policy_source_refs||[]).length?`<p>Đã đối chiếu ${g.policy_source_refs.length} nguồn chính sách chính thức.</p>`:''}
+      ${g.regression_case?inlineNotice('Đã lưu câu hỏi để kiểm tra lại và tránh lặp lỗi.'):''}</div>`:''}
     ${g.status==='open'||g.status==='sourcing'?`<div class="ops-context-block">
       <div class="field"><label for="c5-gap-status">Kết quả xử lý</label>
         <select class="select" id="c5-gap-status" data-app-change="c5-gap-status">${[['resolved','Đã bổ sung tài liệu'],['sourcing','Đang tìm nguồn'],['dismissed','Bỏ qua']].map(([v,l])=>`<option value="${v}" ${f.status===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
       <div class="field"><label for="c5-gap-sources">Nguồn tài liệu chính thức (mỗi dòng một nguồn)</label>
-        <textarea class="textarea" id="c5-gap-sources" rows="2" data-app-input="c5-gap-sources" placeholder="dataset/btc/policy/chinh-sach-bao-hanh.md#BH-01">${esc(f.sources)}</textarea></div>
+        <textarea class="textarea" id="c5-gap-sources" rows="2" data-app-input="c5-gap-sources" placeholder="Nhập tham chiếu chính sách do nhóm cung cấp">${esc(f.sources)}</textarea></div>
       <div class="field"><label for="c5-gap-note">Lý do / ghi chú xử lý</label>
         <textarea class="textarea" id="c5-gap-note" rows="2" data-app-input="c5-gap-note">${esc(f.note)}</textarea></div>
       <label class="hstack" style="cursor:pointer;font-size:11px"><input type="checkbox" data-app-change="c5-gap-regression" ${f.add_regression_case?'checked':''} /> Sinh ca kiểm thử chống tái phạm</label>
       <div class="hstack" style="margin-top:10px"><button class="btn btn-primary" data-app-action="c5-gap-resolve" ${gap.busy?'disabled':''}>${ic('check',15)} Lưu kết quả</button></div>
       ${f.status==='resolved'?inlineNotice('Khép một thiếu hụt bắt buộc có nguồn chính thức; máy chủ từ chối nếu để trống.','warning'):''}</div>`
-      :`<div class="ops-context-block">${inlineNotice('Thiếu hụt này đã được xử lý. Nếu gặp lại, máy chủ tự mở lại vì bằng chứng mới nói rằng nó chưa dứt.')}</div>`}`;
+      :''}`;
 }
 function c5GapPanel(){
   const gap=ops.c5.gap;
@@ -3177,26 +3251,123 @@ function c5Rows(){
       ${opsTag(displayLabel(st,'Chưa rõ trạng thái'),'muted')}
       <button class="btn" data-app-action="c5-select" data-pid="${esc(id)}">${ic('eye',14)} Xem</button></div>`}).join('');
 }
-function renderV10Learning(){
-  const tabs=[['proposals','Đề xuất'],['feedback','Phản hồi'],['gaps','Thiếu hụt tri thức'],['exemplar','Ví dụ tốt'],['reflection','Bài học'],['ab','Kịch bản']];
-  const active=ops.learningTab;
-  const cards={
-
-    exemplar:{title:'Kho ví dụ (Exemplar Bank)',desc:'Ví dụ được rút ra từ cuộc chốt đơn thành công có mã đơn thật và đạt bộ chấm, đã che dữ liệu cá nhân, rồi mới tới người duyệt.',items:['Ứng viên từ phiên đạt chuẩn','Người duyệt kiểm tra nội dung','Gom vào bản phát hành']},
-    reflection:{title:'Bài học có cấu trúc',desc:'Bài học sau hội thoại cần dẫn chứng và kiểm tra an toàn trước khi ảnh hưởng tới câu trả lời của trợ lý.',items:['Tóm tắt tình huống','Điều đã làm tốt hoặc chưa tốt','Đề xuất kèm bước kiểm duyệt']},
-    ab:{title:'So sánh kịch bản',desc:'So sánh biến thể xử lý dựa trên bộ đánh giá offline; giao diện không tự đổi kịch bản đang chạy.',items:['Tạo biến thể câu trả lời','Chạy bộ đánh giá offline','Duyệt thay đổi hoặc quay lui']}};
+/* ── Bài học & Cải tiến ─────────────────────────────────────────────────────────
+   Bốn tab theo công việc của nhân viên telesales: Cần xử lý · Phản hồi · Bài học tư vấn ·
+   Cải tiến đã áp dụng. Duyệt đề xuất, câu hỏi thiếu tài liệu, bản phát hành và thử nghiệm
+   A/B là việc của người phụ trách chất lượng nên nằm trong "Nâng cao". Mọi số liệu đọc từ
+   các endpoint /improvement/* sẵn có; không có dữ liệu mẫu nào ở trang này. */
+const C5_TABS=[['todo','Cần xử lý'],['feedback','Phản hồi'],['lessons','Bài học tư vấn'],['applied','Cải tiến đã áp dụng']];
+const C5_ADV=[['proposals','Duyệt đề xuất'],['gaps','Câu hỏi thiếu tài liệu'],['releases','Bản phát hành'],['ab','Thử nghiệm A/B']];
+const C5_PRIORITY={high:0,medium:1,low:2};
+async function c5LoadOverview(){
+  const ov=ops.c5.ov;
+  if(ov.loading)return;
+  ov.loading=true;ov.error=null;c5Paint();
+  const [fb,gp,ls,rl]=await Promise.all([api('/improvement/feedback?limit=50&status=pending'),
+    api('/improvement/gaps?limit=50'),api('/improvement/lessons?limit=100'),api('/improvement/releases')]);
+  ov.loading=false;ov.loaded=true;
+  if(!fb.ok&&!gp.ok&&!ls.ok){ov.error=fb.message||gp.message||ls.message||'Không tải được dữ liệu.';c5Paint();return}
+  ov.feedback=fb.ok?((fb.data||{}).feedback||[]):null;
+  ov.gaps=gp.ok?((gp.data||{}).gaps||[]):null;
+  ov.lessons=ls.ok?((ls.data||{}).lessons||[]):null;
+  const r=rl.ok?(rl.data||{}):null;
+  ov.releases=r?(r.releases||[]):null;ov.approved=r?(r.approved_skills||[]):[];ov.active=r?(r.active_release||null):null;
+  ov.checkedAt=new Date().toLocaleString('vi-VN');
+  c5Paint();
+}
+function c5RefreshOverview(){if(ops.c5.ov.loaded)c5LoadOverview()}
+function c5TodoItems(){
+  const ov=ops.c5.ov,items=[];
+  for(const l of ov.lessons||[]){
+    const s=(l.skills||[]).find(x=>x.status==='candidate');
+    if(s)items.push({kind:'skill',sev:l.risk_level,title:'Cách xử lý mới chờ duyệt',
+      text:s.description||l.title,meta:`Rút ra từ ${l.occurrence_count} lần gặp`,ref:l.id});
+  }
+  for(const g of ov.gaps||[]){
+    if(g.status==='open'||g.status==='sourcing')items.push({kind:'gap',sev:g.severity,
+      title:'Câu hỏi agent chưa trả lời được',text:g.question_pattern,
+      meta:`${c5Category(g.category)} · gặp ${g.occurrence_count} lần${g.status==='sourcing'?' · đang tìm tài liệu':''}`,ref:g.id});
+  }
+  for(const f of ov.feedback||[])items.push({kind:'feedback',sev:f.severity,
+    title:'Phản hồi chưa xem · '+c5Label(C5_KINDS,f.kind),text:f.description,
+    meta:`${c5Reporter(f.reporter_id)} · ${dayTime(f.created_at)}`,ref:f.id});
+  return items.sort((a,b)=>(C5_PRIORITY[a.sev]??1)-(C5_PRIORITY[b.sev]??1));
+}
+function c5TodoPanel(){
+  const ov=ops.c5.ov,all=c5TodoItems(),flt=ops.c5.todoFilter;
+  const count=k=>all.filter(x=>x.kind===k).length;
+  const list=flt==='all'?all:all.filter(x=>x.kind===flt);
+  const filters=[['all','Tất cả',all.length],['skill','Chờ duyệt',count('skill')],
+    ['gap','Câu hỏi chưa trả lời',count('gap')],['feedback','Phản hồi chưa xem',count('feedback')]];
+  const action=x=>x.kind==='feedback'
+    ?`<button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.ref)}" data-value="triaged">${ic('check',14)} Đã xem</button>
+      <button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.ref)}" data-value="dismissed">${ic('cross',14)} Bỏ qua</button>`
+    :x.kind==='skill'?`<button class="btn btn-sm btn-primary" data-app-action="c5-go" data-value="lessons" data-pid="${esc(x.ref)}">${ic('eye',14)} Xem và duyệt</button>`
+    :`<button class="btn btn-sm" data-app-action="c5-go" data-value="gaps" data-pid="${esc(x.ref)}">${ic('eye',14)} Xem</button>`;
+  const body=ov.error?empty('alert','Không tải được việc cần xử lý',ov.error)
+    :!ov.loaded?empty('reset','Đang tải','Đang đọc phản hồi, câu hỏi và bài học mới.')
+    :!list.length?empty('check',flt==='all'?'Không có việc gì cần xử lý':'Không có mục nào trong nhóm này',
+      'Mục mới sẽ xuất hiện khi có phản hồi hoặc câu hỏi agent chưa trả lời được.')
+    :list.map(x=>`<div class="ops-proposal-row">
+      <div style="min-width:0"><b>${esc(x.title)}</b><small>${esc(c5Text(x.text).slice(0,180))}</small><small>${esc(x.meta)}</small></div>
+      ${x.sev==='high'?opsTag('Ưu tiên cao','amber'):''}${action(x)}</div>`).join('');
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Việc cần xử lý</b><small>Mục ưu tiên cao hiện trước</small></div>
+      <button class="btn btn-sm" data-app-action="c5-ov-reload" ${ov.loading?'disabled':''}>${ic('reset',14)} Làm mới</button></div>
+      <div class="ops-tabs scroll-tabs">${filters.map(([v,l,n])=>`<button class="ops-tab ${flt===v?'selected':''}" data-app-action="c5-todo-filter" data-value="${v}">${esc(l)}${ov.loaded&&!ov.error?` (${n})`:''}</button>`).join('')}</div>
+      <div class="ops-proposals">${body}</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Gặp tình huống chưa ổn?</b></div>
+      <div class="ops-context-block"><p>Khi agent trả lời sai, thiếu thông tin hoặc khách phải nhắc lại, hãy gửi phản hồi. Người phụ trách sẽ xem và có thể biến nó thành bài học cho cả nhóm.</p>
+        <button class="btn btn-primary" data-v10-learning="feedback">${ic('message',15)} Gửi phản hồi</button></div>
+      <div class="ops-context-block"><div class="ops-subhead">Phản hồi của bạn đi đâu</div>
+        <div class="ops-approval-step"><span>01</span><div><b>Bạn gửi phản hồi</b><small>Thông tin cá nhân được che tự động</small></div></div>
+        <div class="ops-approval-step"><span>02</span><div><b>Người phụ trách xem xét</b><small>Gom các trường hợp giống nhau</small></div></div>
+        <div class="ops-approval-step"><span>03</span><div><b>Thành bài học tư vấn</b><small>Chỉ áp dụng cho agent sau khi được duyệt</small></div></div></div></aside></div>`;
+}
+function c5LearnPanel(){
+  const v=ops.c5.learnView;
+  return `<div class="ops-tabs scroll-tabs" style="margin-bottom:12px">${[['lessons','Bài học từ phản hồi'],['examples','Hội thoại mẫu']].map(([k,l])=>`<button class="ops-tab ${v===k?'selected':''}" data-app-action="c5-learn-view" data-value="${k}">${esc(l)}</button>`).join('')}</div>
+    ${v==='examples'?c5ExemplarPanel():c5LessonPanel()}`;
+}
+function c5AppliedPanel(){
+  const ov=ops.c5.ov;
+  const reload=`<button class="btn btn-sm" data-app-action="c5-ov-reload" ${ov.loading?'disabled':''}>${ic('reset',14)} Làm mới</button>`;
+  if(ov.error)return `<section class="ops-surface"><div class="ops-context-block">${empty('alert','Không tải được cải tiến',ov.error)}</div></section>`;
+  if(!ov.loaded)return `<section class="ops-surface"><div class="ops-context-block">${empty('reset','Đang tải','')}</div></section>`;
+  const active=(ov.releases||[]).find(r=>r.is_active)||null;
+  const liveIds=new Set(active?(active.skill_ids||[]):[]);
+  const live=(ov.approved||[]).filter(s=>liveIds.has(s.id));
+  const waiting=(ov.approved||[]).filter(s=>!liveIds.has(s.id));
+  const solved=(ov.gaps||[]).filter(g=>g.status==='resolved');
+  const card=(s,tag)=>`<div class="ops-context-block"><div class="ops-status-row"><span><b>${esc(c5Text(s.description)||'Cách xử lý đã duyệt')}</b></span>${tag}</div>
+    ${(s.trigger_conditions||[]).length?`<div class="ops-subhead" style="margin-top:8px">Khi nào áp dụng</div>${s.trigger_conditions.map(x=>`<div class="ops-md-li">• ${esc(c5Text(x))}</div>`).join('')}`:''}
+    ${(s.procedure||[]).length?`<details class="cb-info" style="margin-top:8px"><summary>${ic('file',15)} Cách xử lý<span class="cb-chev">${ic('chevron-down',13)}</span></summary>
+      ${s.procedure.map((x,i)=>`<div class="ops-md-li">${i+1}. ${esc(c5Text(x))}</div>`).join('')}</details>`:''}</div>`;
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Cách xử lý agent đang áp dụng</b>
+      <small>${active?'Áp dụng từ '+esc(dayTime(active.created_at)):'Chưa có cải tiến nào được áp dụng'}</small></div>${reload}</div>
+      ${!active?`<div class="ops-context-block">${empty('graduation','Chưa có cải tiến nào được áp dụng','Cải tiến chỉ có hiệu lực sau khi được người phụ trách duyệt và phát hành.')}</div>`
+        :live.length?live.map(s=>card(s,opsTag('Đang áp dụng','blue'))).join('')
+        :`<div class="ops-context-block">${inlineNotice('Bản đang áp dụng chưa có cách xử lý mới nào.')}</div>`}
+      ${active&&active.exemplar_count?`<div class="ops-panel-bottom">${ic('message',15)} Kèm ${active.exemplar_count} hội thoại mẫu, xem ở tab Bài học tư vấn.</div>`:''}
+      ${waiting.length?`<div class="ops-context-block"><div class="ops-subhead">Đã duyệt, chờ phát hành</div></div>${waiting.map(s=>card(s,opsTag('Chờ phát hành','muted'))).join('')}`:''}</section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Câu hỏi đã có câu trả lời</b>${opsTag(solved.length+' câu hỏi','muted')}</div>
+      ${solved.length?solved.map(g=>`<div class="ops-context-block"><b>${esc(safeText(g.question_pattern))}</b>
+          ${g.resolution_note?`<p>${esc(safeText(g.resolution_note))}</p>`:''}
+          <small class="tiny muted">${esc(c5Category(g.category))} · ${esc(dayTime(g.updated_at||g.last_seen_at))}</small></div>`).join('')
+        :`<div class="ops-context-block">${empty('help','Chưa có câu hỏi nào được bổ sung','Khi người phụ trách bổ sung tài liệu cho một câu hỏi agent chưa trả lời được, câu hỏi đó sẽ hiện ở đây.')}</div>`}</aside></div>`;
+}
+function c5ProposalPanel(){
   const sel=ops.c5.detail&&ops.c5.detail.id===ops.c5.selected?ops.c5.detail:null;
   const filters=[['pending','Chờ duyệt'],['approved','Đã duyệt'],['rejected','Từ chối'],['all','Tất cả']];
-  return `${opsHead('QUALITY & IMPROVEMENT','Bài học & Cải tiến','Quy trình cải tiến liên tục: phản hồi → đề xuất → phê duyệt → phát hành. Nội dung được duyệt có hiệu lực sau khi phát hành và khởi động lại máy chủ.',opsBtn('Tải lại đề xuất','c5-load','reset'))}
-  <div class="ops-learning-tabs scroll-tabs">${tabs.map(x=>`<button class="ops-tab ${active===x[0]?'selected':''}" data-v10-learning="${x[0]}">${x[1]}</button>`).join('')}</div>
-  ${active==='proposals'?`<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Danh sách đề xuất</b></div>
-      ${opsTag(ops.c5.proposals?`${ops.c5.proposals.length} đề xuất`:'Chưa tải','muted')}</div>
+  return `<div class="ops-learning-layout">
+    <section class="ops-surface"><div class="ops-panel-header"><div><b>Danh sách đề xuất</b><small>Hội thoại mẫu chờ người phụ trách duyệt</small></div>
+      <div class="hstack">${opsTag(ops.c5.proposals?`${ops.c5.proposals.length} đề xuất`:'Chưa tải','muted')}${opsBtn('Tải lại đề xuất','c5-load','reset','btn-sm')}</div></div>
       <div class="ops-tabs scroll-tabs">${filters.map(f=>`<button class="ops-tab ${(ops.c5.filter||'pending')===f[0]?'selected':''}" data-app-action="c5-filter" data-value="${f[0]}">${f[1]}</button>`).join('')}</div>
       <div class="ops-proposals">${ops.c5.loading?empty('reset','Đang tải','Đọc trạng thái và danh sách đề xuất.')
         :ops.c5.error?empty('alert','Không đọc được đề xuất',ops.c5.error)
-        :ops.c5.proposals?c5Rows():empty('inbox','Chưa tải đề xuất','Chọn “Tải lại đề xuất” để đọc từ máy chủ.')}</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Chi tiết đề xuất':'Quy trình phê duyệt'}</b>${ops.c5.status?opsTag(ops.c5.status.proposal_store_configured?'Kho đã cấu hình':'Kho chưa cấu hình','muted'):''}</div>
+        :ops.c5.proposals?c5Rows():empty('inbox','Chưa tải đề xuất','Chọn “Tải lại đề xuất” để đọc dữ liệu.')}</div></section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Chi tiết đề xuất':'Quy trình phê duyệt'}</b></div>
       ${ops.c5.status?`<div class="ops-context-block"><div class="ops-status-row"><span>Trạng thái kho đề xuất</span><b>${ops.c5.status.proposal_store_configured?'Sẵn sàng':'Chưa sẵn sàng'}</b></div></div>`:''}
       ${sel?`<div class="ops-context-block">${proposalDetail(sel)}</div>
         ${(sel.status||'pending')==='pending'?`<div class="ops-context-block">
@@ -3205,25 +3376,34 @@ function renderV10Learning(){
           <div class="field"><label for="c5-reason">Lý do (bắt buộc)</label><textarea class="textarea" id="c5-reason" rows="3" data-app-input="c5-reason">${esc(ops.c5.reason||'')}</textarea></div>
           <div class="hstack"><button class="btn btn-primary" data-app-action="c5-review" data-value="approve" ${(ops.c5.reason||'').trim()?'':'disabled'}>${ic('check',15)} Duyệt</button>
             <button class="btn" data-app-action="c5-review" data-value="reject" ${(ops.c5.reason||'').trim()?'':'disabled'}>${ic('cross',15)} Từ chối</button>
-            <button class="btn btn-sm" data-app-action="c5-export">${ic('download',14)} JSON</button></div></div>`
+            <button class="btn btn-sm" data-app-action="c5-export">${ic('download',14)} Tải bản ghi</button></div></div>`
           :`<div class="ops-context-block">${inlineNotice('Đề xuất đã được xử lý. Nội dung được duyệt chỉ có hiệu lực sau khi gom vào bản phát hành và khởi động lại máy chủ.')}</div>`}`
       :`<div class="ops-context-block">
-        <div class="ops-approval-step"><span>01</span><div><b>Thu thập</b><small>Phản hồi, ví dụ tốt, bài học</small></div></div>
+        <div class="ops-approval-step"><span>01</span><div><b>Thu thập</b><small>Phản hồi, hội thoại mẫu, bài học</small></div></div>
         <div class="ops-approval-step"><span>02</span><div><b>Đề xuất</b><small>Rút ví dụ, che dữ liệu cá nhân</small></div></div>
-        <div class="ops-approval-step"><span>03</span><div><b>Người duyệt</b><small>Approve hoặc reject kèm lý do</small></div></div>
-        <div class="ops-approval-step"><span>04</span><div><b>Phát hành</b><small>Gom vào release bất biến, khởi động lại mới áp dụng</small></div></div></div>
-        <div class="ops-context-block">${inlineNotice('Không có nút sửa hoặc xoá bản phát hành: cơ sở dữ liệu chặn thao tác đó. Quay lui nghĩa là kích hoạt một bản phát hành khác, hiện chỉ làm được bằng công cụ dòng lệnh.','warning')}</div>`}
-    </aside></div>`
-  :active==='feedback'?c5FeedbackPanel()
-  :active==='gaps'?c5GapPanel()
-  :active==='exemplar'?c5ExemplarPanel()
-  :active==='reflection'?c5LessonPanel()
-  :active==='ab'?c5ExperimentPanel()
-  :`<div class="ops-feature-panel"><div class="ops-feature-icon">${ic('chart',25)}</div>
-    <div class="ops-card-kicker">${active.toUpperCase()}</div><h2>${cards[active].title}</h2><p>${cards[active].desc}</p>
-    <div class="ops-steps">${cards[active].items.map((x,i)=>`<div><span>0${i+1}</span>${esc(x)}</div>`).join('')}</div>
-    ${active==='gaps'?opsBtn('Đi đến tài liệu Policy','to-docs','file'):active==='reflection'?opsBtn('Đi đến Skills','to-skills','code'):''}</div>`}
-  ${ops.c5.lastChecked?`<div class="tiny muted" style="margin-top:10px">Cập nhật lúc ${esc(ops.c5.lastChecked)}</div>`:''}`;
+        <div class="ops-approval-step"><span>03</span><div><b>Người duyệt</b><small>Duyệt hoặc từ chối kèm lý do</small></div></div>
+        <div class="ops-approval-step"><span>04</span><div><b>Phát hành</b><small>Gom vào bản phát hành, khởi động lại mới áp dụng</small></div></div></div>
+        <div class="ops-context-block">${inlineNotice('Người phụ trách phát hành các cách xử lý đã duyệt khi đủ điều kiện áp dụng.')}</div>`}
+    </aside></div>`;
+}
+function c5AdvancedPanel(){
+  const a=ops.c5.adv;
+  return `<div style="margin-bottom:12px">${inlineNotice('Khu vực dành cho người phụ trách chất lượng: duyệt đề xuất, xử lý câu hỏi thiếu tài liệu, theo dõi bản phát hành và thử nghiệm.')}</div>
+    <div class="ops-tabs scroll-tabs" style="margin-bottom:12px">${C5_ADV.map(([k,l])=>`<button class="ops-tab ${a===k?'selected':''}" data-app-action="c5-adv" data-value="${k}">${esc(l)}</button>`).join('')}</div>
+    ${a==='gaps'?c5GapPanel():a==='releases'?c5ReleasePanel():a==='ab'?c5ExperimentPanel():c5ProposalPanel()}`;
+}
+function renderV10Learning(){
+  const active=ops.learningTab,c=ops.c5;
+  /* Tab mặc định tự đọc dữ liệu khi mở trang; nạp xong một lần, kể cả khi lỗi, để không lặp. */
+  if((active==='todo'||active==='applied')&&!c.ov.loaded&&!c.ov.loading)queueMicrotask(c5LoadOverview);
+  const todoCount=c.ov.loaded?c5TodoItems().length:0;
+  const head=opsHead('CHẤT LƯỢNG TƯ VẤN','Bài học & Cải tiến',
+    'Gửi phản hồi khi agent trả lời chưa ổn, theo dõi vấn đề đang được xử lý và học các cách tư vấn đã được duyệt.',
+    `<button class="btn ${active==='advanced'?'btn-primary':''}" data-v10-learning="advanced">${ic('shield',15)} Nâng cao</button>`);
+  const tabs=`<div class="ops-learning-tabs scroll-tabs">${C5_TABS.map(([k,l])=>`<button class="ops-tab ${active===k?'selected':''}" data-v10-learning="${k}">${esc(l)}${k==='todo'&&todoCount?` ${opsTag(String(todoCount),'amber')}`:''}</button>`).join('')}</div>`;
+  const body=active==='feedback'?c5FeedbackPanel():active==='lessons'?c5LearnPanel()
+    :active==='applied'?c5AppliedPanel():active==='advanced'?c5AdvancedPanel():c5TodoPanel();
+  return head+tabs+body;
 }
 function downloadMD(kind){let d=ops[kind];if(!d.content.trim()){toast('Tài liệu đang trống.');return}let filename=(d.title|| (kind==='doc'?'tai-lieu-policy':'SKILL')).replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,70);if(!filename.toLowerCase().endsWith('.md'))filename+='.md';const blob=new Blob([d.content],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất bản nháp Markdown, chưa cập nhật backend.')}
 async function opsImport(kind, file){if(!file)return;if(file.size>1024*1024){toast('Giới hạn 1 MiB cho bản nháp văn bản.');return}if(!/\.(md|txt|markdown)$/i.test(file.name)){toast('Chỉ hỗ trợ .md / .txt trong trình biên tập này.');return}let text=await file.text();if(text.includes('\u0000')){toast('Tệp không phải văn bản UTF-8 hợp lệ.');return}ops[kind].content=text;ops[kind].title=file.name;ops[kind].file=file.name;ops[kind].savedAt=null;saveOpsDraft();render();toast('Đã mở tài liệu trong trình biên tập cục bộ. Chưa ghi vào backend.')}
@@ -3280,7 +3460,7 @@ case 'skill-delete':skillDraftAction('delete');break;
 case 'rag-import':case 'skill-import':{let k=action.startsWith('rag')?'doc':'skill';let input=document.createElement('input');input.type='file';input.accept='.md,.txt,.markdown,text/plain,text/markdown';input.onchange=()=>opsImport(k,input.files?.[0]);input.click();break}
 case 'rag-export':downloadMD('doc');break;case 'skill-export':downloadMD('skill');break;
 case 'rag-save':case 'skill-save':{let k=action.startsWith('rag')?'doc':'skill';ops[k].savedAt=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});saveOpsDraft();render();toast('Đã lưu nháp trong phiên trình duyệt, chưa gửi lên backend.');break}
-case 'c5-load':opsLoadC5();break;case 'c5-inspect':{let i=Number(el.dataset.proposalIndex),p=ops.c5.proposals?.[i];if(p){downloadJSON(p,'sudo-improvement-proposal.json');toast('Đã xuất đề xuất JSON để kiểm tra.')}break}
+case 'c5-load':ops.learningTab='advanced';ops.c5.adv='proposals';opsLoadC5();break;case 'c5-inspect':{let i=Number(el.dataset.proposalIndex),p=ops.c5.proposals?.[i];if(p){downloadJSON(p,'sudo-improvement-proposal.json');toast('Đã xuất đề xuất JSON để kiểm tra.')}break}
 case 'noop':break}}
 
 /* Mỗi lần render lại thay toàn bộ root.innerHTML, nên vùng cuộn và ô tìm kiếm bị dựng lại từ
@@ -3694,6 +3874,17 @@ root.addEventListener('click',ev=>{
   if(act==='c5-exp-filter'){ops.c5.exp.status=val;c5LoadExperiments();return}
   if(act==='c5-exp-select'){ops.c5.exp.selected=el.dataset.pid;render();return}
   if(act==='c5-exp-create'){c5CreateExperiment();return}
+  if(act==='c5-todo-filter'){ops.c5.todoFilter=val||'all';render();return}
+  if(act==='c5-ov-reload'){c5LoadOverview();return}
+  if(act==='c5-learn-view'){ops.c5.learnView=val==='examples'?'examples':'lessons';render();c5EnterLearn(ops.c5.learnView);return}
+  if(act==='c5-adv'){ops.c5.adv=val||'proposals';render();c5EnterAdvanced(ops.c5.adv);return}
+  if(act==='c5-go'){
+    const pid=el.dataset.pid;
+    if(val==='lessons'){ops.learningTab='lessons';ops.c5.learnView='lessons';render();
+      (ops.c5.les.items===null?c5LoadLessons():Promise.resolve()).then(()=>c5OpenLesson(pid));return}
+    if(val==='gaps'){ops.learningTab='advanced';ops.c5.adv='gaps';ops.c5.gap.status='';render();
+      c5LoadGaps().then(()=>c5OpenGap(pid));return}
+    return}
   if(act==='cx-open'){cxOpen();return}
   if(act==='cx-date-btc'){cx.callDate=BTC_DEFAULT_CALL_DATE;render();return}
   if(act==='cx-date-next'){cx.callDate=cxShiftDate(cx.callDate,1);render();return}
@@ -3779,13 +3970,12 @@ function proposalDetail(sel){
     ${items.map(x=>`<div class="ops-md-li">• ${esc(displayText(typeof x==='object'?(x.text||x.content||''):x))}</div>`).join('')}</div>`:'';
   const turns=(d.example_interaction||[]).map(x=>`<div class="ops-status-row" style="align-items:flex-start">
     <span>${esc(displayLabel(x.role||x.speaker,'Người nói chưa xác định'))}</span><b style="max-width:70%;text-align:right;font-weight:500">${esc(safeText(x.text||x.content))}</b></div>`).join('');
-  return `${line('Ý định',sel.intent?displayReason(sel.intent):'')}${line('Tình huống',sel.situation)}${line('Lý do đề xuất',sel.rationale)}
+  return `${line('Nhu cầu của khách',sel.intent?displayReason(sel.intent):'')}${line('Tình huống',sel.situation)}${line('Lý do đề xuất',sel.rationale)}
     ${line('Mẫu lời khách',d.customer_utterance_pattern)}${line('Mẫu phản hồi của trợ lý',d.agent_response_pattern)}
-    ${list('Chiến lược',d.strategy)}${list('Giới hạn an toàn',d.guardrails)}
+    ${list('Các bước nên làm',d.strategy)}${list('Lưu ý khi tư vấn',d.guardrails)}
     ${line('Vì sao hiệu quả',d.why_it_worked)}
     ${turns?`<div style="margin-bottom:10px"><div class="ops-subhead">Hội thoại ví dụ${d.interaction_is_paraphrase?' (đã diễn đạt lại)':''}</div>${turns}</div>`:''}
-    ${(sel.feedback||[]).length?`<div style="margin-bottom:10px"><div class="ops-subhead">Phản hồi nguồn</div>
-      ${sel.feedback.map(f=>`<div class="ops-status-row"><span>Phản hồi</span><b>${esc(displayText(f.signal_value,'Chưa xác định'))}</b></div>`).join('')}</div>`:''}
+    ${(sel.feedback||[]).length?`<p class="v11-muted">${sel.feedback.length} phản hồi được dùng để xem xét đề xuất.</p>`:''}
     ${(sel.review_decisions||[]).length?`<div style="margin-bottom:10px"><div class="ops-subhead">Lịch sử duyệt</div>
       ${sel.review_decisions.map(r=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(displayLabel(r.decision))}</span>
       <b style="max-width:62%;text-align:right;font-weight:500">${esc(r.reason||'')}</b></div>`).join('')}</div>`:''}

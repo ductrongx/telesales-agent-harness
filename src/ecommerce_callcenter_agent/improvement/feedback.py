@@ -41,12 +41,22 @@ def load_trace(path: str | Path) -> tuple[list[dict], dict[tuple[str, str], list
 
 def ingest_feedback(store: ImprovementStore, trace_path: str | Path,
                     scenarios_path: str | Path, report_path: str | Path,
-                    *, run_id: str | None = None) -> dict:
+                    *, run_id: str | None = None,
+                    synthetic_authorized: bool = False,
+                    require_opt_in: bool = False) -> dict:
     """Ingest business outcomes and per-call grades without changing scorer formulas."""
     trace_path, scenarios_path, report_path = map(Path, (trace_path, scenarios_path, report_path))
     if not all(path.is_file() for path in (trace_path, report_path)) or not scenarios_path.is_dir():
         raise ValueError("Trace, evaluator report, and scenario directory must exist")
-    validate_development_scenarios(scenarios_path)
+    if require_opt_in:
+        from ecommerce_callcenter_agent.improvement.governance import check_synthetic_opt_in
+
+        check_synthetic_opt_in(
+            synthetic_authorized=synthetic_authorized,
+            scenarios_dir=scenarios_path,
+        )
+    else:
+        validate_development_scenarios(scenarios_path)
     from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
     trace_errors = validate_evaluation(scenarios_path, trace_path, config="full")
     if trace_errors:
@@ -237,8 +247,13 @@ def build_operator_feedback(payload: dict) -> "OperatorFeedback":
                                  body="\u0000".join((question or "", description,
                                                      expected or "", payload.get("rating") or "")))
     stamp = now_iso()
+    # ``judge_provenance``: phản hồi do LLM judge sinh ra phải mang theo nguồn gốc của nó
+    # (finding id, tiêu chí, ref bằng chứng, model và version rubric). Không có nó thì một
+    # dòng trong danh sách việc không nói được nó từ đâu ra, và người duyệt không kiểm lại
+    # được. Vẫn là allowlist: khóa nào không có ở đây thì không vào kho.
     extra = {key: value for key, value in (payload.get("payload") or {}).items()
-             if key in ("root_cause_hint", "channel", "handoff_id", "suggestion_id")}
+             if key in ("root_cause_hint", "channel", "handoff_id", "suggestion_id",
+                        "judge_provenance")}
     return OperatorFeedback(
         id=dedupe.replace("op_", "fb_op_", 1),
         source_type=source_type, kind=kind, rating=payload.get("rating"),
@@ -250,17 +265,26 @@ def build_operator_feedback(payload: dict) -> "OperatorFeedback":
         dedupe_key=dedupe, created_at=stamp, updated_at=stamp)
 
 
-def record_operator_signal(store: ImprovementStore, payload: dict) -> dict:
+def record_operator_signal(store: ImprovementStore, payload: dict,
+                           *, synthetic_authorized: bool = False,
+                           require_opt_in: bool = False) -> dict:
     """Lưu một phản hồi và gom nó vào thiếu hụt tri thức nếu nó thực sự mở ra một gap.
 
     Trả về cả phản hồi và gap (nếu có) để giao diện thấy ngay hệ quả của việc mình vừa gửi,
     thay vì phải tin rằng ở đâu đó có một việc đã được tạo.
     """
+    if require_opt_in:
+        from ecommerce_callcenter_agent.improvement.governance import check_synthetic_opt_in
+
+        check_synthetic_opt_in(synthetic_authorized=synthetic_authorized)
+
     from ecommerce_callcenter_agent.improvement.gaps import gap_from_feedback
     from ecommerce_callcenter_agent.improvement.lessons import lesson_from_feedback
 
     feedback = build_operator_feedback(payload)
     created, stored = store.record_operator_feedback(feedback)
+    if stored.get("tombstoned"):
+        return {"created": False, "feedback": stored, "gap": None, "lesson": None, "tombstoned": True}
     gap = gap_from_feedback(stored)
     linked = None
     if gap is not None and created:

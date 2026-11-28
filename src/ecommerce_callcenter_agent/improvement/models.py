@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class EvidenceRef(BaseModel):
@@ -136,14 +136,100 @@ class Exemplar(BaseModel):
         return value
 
 
+QA_SUBSYSTEMS = ("guardrail", "tool", "prompt", "retrieval", "runtime", "memory")
+QA_EXPOSURES = ("guard_blocked", "customer_visible")
+QA_STATUSES = ("open", "triaged", "in_progress", "resolved", "dismissed", "rolled_back")
+
+
+class QaTicket(BaseModel):
+    """Ticket sự cố kỹ thuật (Guard / Tool / Prompt / Retrieval / Runtime / Memory).
+
+    Tách riêng khỏi ``knowledge_gaps`` và ``lessons`` để lỗi kỹ thuật hay chặn nháp của
+    guardrail không làm nhiễu hàng đợi bổ sung tài liệu hoặc rút kỹ năng hội thoại.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    dedupe_key: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=300)
+    subsystem: Literal["guardrail", "tool", "prompt", "retrieval", "runtime", "memory"]
+    cause: str = Field(min_length=1, max_length=120)
+    exposure: Literal["guard_blocked", "customer_visible"] = "customer_visible"
+    severity: Literal["low", "medium", "high"] = "medium"
+    status: Literal["open", "triaged", "in_progress", "resolved", "dismissed", "rolled_back"] = "open"
+    occurrence_count: int = Field(default=1, ge=1)
+    conversation_id: str | None = None
+    turn_ref: str | None = None
+    summary: str = Field(min_length=1, max_length=2000)
+    expected_behavior: str | None = Field(default=None, max_length=2000)
+    evidence_refs: list[str] = Field(default_factory=list)
+    provenance: dict = Field(default_factory=dict)
+    reviewed_by: str | None = None
+    review_note: str | None = None
+    resolution_note: str | None = None
+    fix_commit_or_ref: str | None = None
+    regression_case: dict | None = None
+    regression_verified: bool = False
+    created_at: str
+    updated_at: str
+
+    @field_validator("title", "summary", "expected_behavior", "review_note", "resolution_note")
+    @classmethod
+    def no_raw_vault_tokens(cls, value):
+        if isinstance(value, str) and "[[" in value:
+            raise ValueError("text must be masked before it reaches qa_tickets")
+        return value
+
+
+class ApprovedSkill(BaseModel):
+    """Một kỹ năng ứng viên đã qua kiểm duyệt của con người và đủ điều kiện đóng gói vào release."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1)
+    lesson_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    trigger_conditions: list[str] = Field(min_length=1)
+    procedure: list[str] = Field(min_length=1)
+    constraints: list[str] = Field(min_length=1)
+    safety_checks: dict = Field(default_factory=dict)
+    version: int = Field(default=1, ge=1)
+    status: Literal["approved"] = "approved"
+    reviewed_by: str = Field(min_length=1)
+    review_note: str = Field(min_length=1)
+    created_at: str
+    updated_at: str
+
+    @field_validator("trigger_conditions", "procedure", "constraints")
+    @classmethod
+    def nonempty_skill_items(cls, value: list[str]) -> list[str]:
+        if any(not item.strip() for item in value):
+            raise ValueError("skill items must not be blank")
+        return value
+
+
 class ReleaseManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     release_id: str
     version: str
     parent_release_id: str | None = None
-    exemplar_ids: list[str]
-    exemplars: list[Exemplar]
+    exemplar_ids: list[str] = Field(default_factory=list)
+    exemplars: list[Exemplar] = Field(default_factory=list)
+    skill_ids: list[str] = Field(default_factory=list)
+    skills: list[ApprovedSkill] = Field(default_factory=list)
     created_at: str
     approved_by: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_release_contents(self):
+        if [item.id for item in self.exemplars] != self.exemplar_ids:
+            raise ValueError("exemplar_ids must match exemplars order and membership")
+        if [item.id for item in self.skills] != self.skill_ids:
+            raise ValueError("skill_ids must match skills order and membership")
+        if not self.exemplar_ids and not self.skill_ids:
+            raise ValueError("release manifest requires at least one approved exemplar or skill")
+        return self
 

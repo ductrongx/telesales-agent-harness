@@ -299,7 +299,7 @@ module.exports = async function run() {
   /* 27–29 · Chi tiết + duyệt đề xuất */
   app.click({ appAction: 'c5-select', pid: 'EX-1' }); await sleep(200);
   s.assert('GET chi tiết proposal', app.called('GET', '/improvement/proposals/EX-1'));
-  s.check('chi tiết đề xuất đọc từ endpoint detail', app, ['Mẫu phản hồi của trợ lý', 'Giới hạn an toàn', 'Vì sao hiệu quả', 'Phản hồi nguồn']);
+  s.check('chi tiết đề xuất đọc từ endpoint detail', app, ['Mẫu phản hồi của trợ lý', 'Lưu ý khi tư vấn', 'Vì sao hiệu quả', 'phản hồi được dùng để xem xét đề xuất']);
   app.input({ appInput: 'c5-reason', __value: 'Nội dung hợp lệ.' });
   app.click({ appAction: 'c5-review', value: 'approve' }); await sleep(250);
   s.assert('POST review kèm lý do', app.callsMatching('/review').some(c => c.body && c.body.reason === 'Nội dung hợp lệ.' && c.body.decision === 'approve'));

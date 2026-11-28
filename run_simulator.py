@@ -73,12 +73,31 @@ async def run_seed(args, scenarios: Path, seed: int, nonce: str):
         rag = await stack.enter_async_context(CommerceMCPClient.from_config(
             args.mcp_config, server="rag"))
         commerce = pool[0]
+        # C.5 improvements reach a run only through ``RunConfig.improvement_service``, and
+        # no CLI wired it before: an approved, released and activated improvement therefore
+        # could not change a simulator run at all, which makes a V1/V2 comparison
+        # meaningless. Off by default, so a run without the flag is the run it always was.
+        improvement, release_name = None, "baseline"
+        if args.improvement_db:
+            from ecommerce_callcenter_agent.improvement.service import ImprovementService
+            from ecommerce_callcenter_agent.improvement.store import ImprovementStore
+
+            store = stack.enter_context(ImprovementStore(args.improvement_db))
+            improvement = ImprovementService(store, args.improvement_release)
+            if improvement.release_id is None:
+                raise SystemExit(
+                    f"{args.improvement_db}: không có release nào đang hoạt động"
+                    + (f" và không tìm thấy {args.improvement_release!r}"
+                       if args.improvement_release else "")
+                    + "; duyệt và activate một release trước, hoặc bỏ --improvement-db")
+            release_name = improvement.release_id
         config = RunConfig(
             name=args.config, client_factory=LLMClient, crm_factory=lambda: commerce,
             rag_client_factory=lambda: rag, model=args.model,
             with_memory=args.config == FULL, db_dir=seed_dir / "memory",
             turn_timeout=args.turn_timeout, crm_fixtures=True,
-            crm_pool=pool if len(pool) > 1 else None)
+            crm_pool=pool if len(pool) > 1 else None,
+            improvement_service=improvement, improvement_release=release_name)
         speaker = CustomerSpeaker(LLMClient(), model=args.sim_model,
                                   temperature=args.temperature)
         runner = SimulationRunner(config, speaker=speaker, seed=seed,
@@ -87,7 +106,8 @@ async def run_seed(args, scenarios: Path, seed: int, nonce: str):
     return trace, result, runner
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The command line, separate from running it, so the options can be tested."""
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenarios", default="dataset/btc/test_set/public_sample")
@@ -104,6 +124,30 @@ def main(argv=None) -> int:
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=120.0)
     parser.add_argument("--workers", type=int, default=1)
+    # Judging is opt-in and happens strictly after the run, on the trace the run wrote.
+    # Without the flag this script behaves exactly as before: no judge import, no model
+    # call, no new file. With it, a judge failure is reported and nothing already written
+    # is lost -- the simulator's own artifacts are complete before the judge starts.
+    parser.add_argument("--judge", action="store_true",
+                        help="after the run, judge its trace (J01–J10) into "
+                             "<out>/semantic_judge/")
+    parser.add_argument("--judge-model", help="judge model alias (default: rubric config)")
+    parser.add_argument("--improvement-db",
+                        help="kho cải tiến C.5; bật thì run dùng release đang hoạt động "
+                             "(mặc định tắt: run không thấy cải tiến nào)")
+    parser.add_argument("--improvement-release",
+                        help="ghim đúng một release id thay vì release đang hoạt động")
+    return parser
+
+
+def main(argv=None) -> int:
+    # Windows consoles default to cp1252, which cannot encode this script's own summary
+    # line ("spread ≤ 10") or any Vietnamese the judge prints. Without this, a finished run
+    # dies on its last print and looks like a failed run.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    parser = build_parser()
     args = parser.parse_args(argv)
 
     out = Path(args.out)
@@ -155,6 +199,25 @@ def main(argv=None) -> int:
           f"spread={tsr['spread']}  (≤10: {tsr['meets_spread_le_10']})")
     print(f"Outcomes: {report['simulator']['outcome']}  ended_by: {report['simulator']['ended_by']}")
     print(f"Report: {out / 'simulator_report.json'}")
+    if args.judge:
+        print(f"Judging {out} ...", file=sys.stderr)
+        try:
+            from scripts.run_judge_eval import main as judge_main
+        except ImportError:
+            sys.path.insert(0, str(REPO_ROOT))
+            from scripts.run_judge_eval import main as judge_main
+        argv_judge = ["--run-dir", str(out), "--variant", args.config]
+        if args.judge_model:
+            argv_judge += ["--model", args.judge_model]
+        try:
+            code = judge_main(argv_judge)
+        except Exception as error:  # noqa: BLE001 - the simulator run must survive this
+            print(f"Judge thất bại ({type(error).__name__}: {error}). "
+                  f"Trace và báo cáo của simulator vẫn nguyên ở {out}.", file=sys.stderr)
+            return 0
+        if code != 0:
+            print(f"Judge trả về mã {code}; trace của simulator vẫn nguyên ở {out}.",
+                  file=sys.stderr)
     return 0
 
 

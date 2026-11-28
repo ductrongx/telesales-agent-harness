@@ -99,6 +99,127 @@ class SkillReviewInput(BaseModel):
     note: Annotated[str, StringConstraints(min_length=3, max_length=1000)]
 
 
+class ReleaseCreateInput(BaseModel):
+    """Đóng gói bản phát hành bất biến từ các proposal và/hoặc kỹ năng ứng viên đã duyệt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    proposal_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]] = Field(
+        default_factory=list, max_length=100)
+    skill_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]] = Field(
+        default_factory=list, max_length=100)
+    approved_by: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+    @field_validator("version", "approved_by")
+    @classmethod
+    def check_release_identifiers(cls, value: str) -> str:
+        safe_source_id(value)
+        return value
+
+    @field_validator("proposal_ids", "skill_ids")
+    @classmethod
+    def check_item_ids(cls, values: list[str]) -> list[str]:
+        for item in values:
+            safe_source_id(item)
+        return values
+
+    @model_validator(mode="after")
+    def require_at_least_one_item(self):
+        if not self.proposal_ids and not self.skill_ids:
+            raise ValueError("release requires at least one approved proposal or skill candidate")
+        return self
+
+
+class ReleaseActivateInput(BaseModel):
+    """Kích hoạt hoặc quay lui con trỏ bản phát hành đang chọn (kèm nhật ký bất biến)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    release_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    actor_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=1000)]
+
+    @field_validator("release_id", "actor_id")
+    @classmethod
+    def check_activation_ids(cls, value: str) -> str:
+        safe_source_id(value)
+        return value
+
+
+class QaTicketCreateInput(BaseModel):
+    """Tạo một ticket QA kỹ thuật từ sự cố guard chặn nháp hoặc lỗi tool/runtime."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[str, StringConstraints(max_length=300)] | None = None
+    subsystem: Literal["guardrail", "tool", "prompt", "retrieval", "runtime", "memory"] | None = None
+    cause: Annotated[str, StringConstraints(min_length=1, max_length=120)]
+    exposure: Literal["guard_blocked", "customer_visible"] | None = None
+    severity: Literal["low", "medium", "high"] = "medium"
+    conversation_id: Annotated[str, StringConstraints(max_length=128)] | None = None
+    turn_ref: Annotated[str, StringConstraints(max_length=128)] | None = None
+    summary: Annotated[str, StringConstraints(min_length=3, max_length=2000)]
+    expected_behavior: Annotated[str, StringConstraints(max_length=2000)] | None = None
+    evidence_refs: list[Annotated[str, StringConstraints(min_length=1, max_length=300)]] = Field(
+        default_factory=list, max_length=30)
+    reporter_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    tool_name: Annotated[str, StringConstraints(max_length=120)] | None = None
+    reason_code: Annotated[str, StringConstraints(max_length=120)] | None = None
+
+    @field_validator("conversation_id", "turn_ref", "reporter_id")
+    @classmethod
+    def check_qa_ids(cls, value):
+        if value is None:
+            return value
+        safe_source_id(value)
+        return value
+
+
+class QaTicketReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["triaged", "in_progress", "dismissed"]
+    reviewer_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    note: Annotated[str, StringConstraints(min_length=3, max_length=2000)]
+    subsystem: Literal["guardrail", "tool", "prompt", "retrieval", "runtime", "memory"] | None = None
+
+    @field_validator("reviewer_id")
+    @classmethod
+    def check_reviewer(cls, value: str) -> str:
+        safe_source_id(value)
+        return value
+
+
+class QaTicketResolveInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resolved_by: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    resolution_note: Annotated[str, StringConstraints(min_length=3, max_length=2000)]
+    regression_case: dict | None = None
+    regression_verified: bool = False
+    fix_commit_or_ref: Annotated[str, StringConstraints(max_length=200)] | None = None
+
+    @field_validator("resolved_by")
+    @classmethod
+    def check_resolver(cls, value: str) -> str:
+        safe_source_id(value)
+        return value
+
+
+class QaTicketRollbackInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actor_id: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=2000)]
+
+    @field_validator("actor_id")
+    @classmethod
+    def check_actor(cls, value: str) -> str:
+        safe_source_id(value)
+        return value
+
+
 class ExperimentInput(BaseModel):
     """Một vòng A/B. Hai nhánh, một bộ test đóng băng, một mô hình."""
 
@@ -364,6 +485,41 @@ def list_releases(request: Request, limit: int = Query(default=20, ge=1, le=100)
         return {"releases": store.releases(limit=limit),
                 "active_release": store.active_release_id(),
                 "activations": store.activation_history(limit=limit),
+                "approved_skills": store.skill_candidates(status="approved"),
+                "restart_required": True}
+
+
+@router.post("/releases", status_code=201, include_in_schema=False)
+def create_release(request: Request, body: ReleaseCreateInput):
+    """Đóng gói một bản phát hành mới từ các proposal/skill đã qua người duyệt."""
+    import sqlite3
+
+    with _store(request) as store:
+        try:
+            created = store.create_release(
+                body.version, body.proposal_ids, body.approved_by, skill_ids=body.skill_ids)
+        except sqlite3.IntegrityError:
+            raise ApiError(409, "release_conflict",
+                           f"Phiên bản phát hành {body.version!r} đã tồn tại.") from None
+        except ValueError as exc:
+            raise ApiError(409, "release_not_releasable", str(exc)) from None
+        return {"release": created["manifest"], "manifest_hash": created["manifest_hash"],
+                "restart_required": True}
+
+
+@router.post("/releases/activate", include_in_schema=False)
+def activate_release(request: Request, body: ReleaseActivateInput):
+    """Kích hoạt một bản phát hành hoặc quay lui về ``baseline`` / phiên bản trước."""
+    target = "baseline" if body.release_id == "baseline" else body.release_id
+    with _store(request) as store:
+        try:
+            store.activate(target, body.actor_id, body.reason)
+        except KeyError:
+            raise ApiError(404, "release_not_found", "Không tìm thấy bản phát hành.") from None
+        except ValueError as exc:
+            raise ApiError(409, "release_activation_conflict", str(exc)) from None
+        return {"active_release": store.active_release_id(),
+                "releases": store.releases(),
                 "restart_required": True}
 
 
@@ -377,6 +533,7 @@ def list_lessons(request: Request, status: str | None = Query(default=None),
         return {"lessons": store.lessons(status=status, limit=limit, offset=offset),
                 "total": store.lesson_count(status=status),
                 "skill_candidates": store.skill_candidates(status="candidate"),
+                "approved_skills": store.skill_candidates(status="approved"),
                 "limit": limit, "offset": offset}
 
 
@@ -439,6 +596,128 @@ def review_skill(request: Request, skill_id: str, body: SkillReviewInput):
         except ValueError as exc:
             raise ApiError(409, "skill_review_conflict", str(exc)) from None
         return {"skill": skill, "restart_required": True}
+
+
+# ─────────────────── C.5 / M2 · vòng đời ticket QA kỹ thuật (R08) ───────────────────
+
+@router.get("/qa-tickets", include_in_schema=False)
+def list_qa_tickets(
+    request: Request,
+    status: str | None = Query(default=None),
+    subsystem: str | None = Query(default=None),
+    exposure: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    with _store(request) as store:
+        try:
+            tickets = store.qa_tickets(
+                status=status, subsystem=subsystem, exposure=exposure,
+                limit=limit, offset=offset,
+            )
+            total = store.qa_ticket_count(
+                status=status, subsystem=subsystem, exposure=exposure,
+            )
+        except ValueError as exc:
+            raise ApiError(422, "validation_error", str(exc)) from None
+        return {"tickets": tickets, "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/qa-tickets", status_code=201, include_in_schema=False)
+def create_qa_ticket(request: Request, body: QaTicketCreateInput):
+    from ecommerce_callcenter_agent.improvement.qa_tickets import ticket_from_guard_event
+
+    try:
+        ticket = ticket_from_guard_event(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise ApiError(422, "validation_error", str(exc)) from None
+    with _store(request) as store:
+        created, stored = store.upsert_qa_ticket(ticket)
+        return {"created": created, "ticket": stored}
+
+
+@router.get("/qa-tickets/{ticket_id}", include_in_schema=False)
+def get_qa_ticket(request: Request, ticket_id: str):
+    try:
+        safe_source_id(ticket_id)
+    except ValueError:
+        raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+    with _store(request) as store:
+        try:
+            return {"ticket": store.qa_ticket(ticket_id)}
+        except KeyError:
+            raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+
+
+@router.post("/qa-tickets/{ticket_id}/review", include_in_schema=False)
+def review_qa_ticket(request: Request, ticket_id: str, body: QaTicketReviewInput):
+    from ecommerce_callcenter_agent.improvement.feedback import mask_for_improvement
+
+    try:
+        safe_source_id(ticket_id)
+    except ValueError:
+        raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+    with _store(request) as store:
+        try:
+            ticket = store.review_qa_ticket(
+                ticket_id,
+                status=body.status,
+                reviewer_id=body.reviewer_id,
+                note=mask_for_improvement(body.note) or body.note,
+                subsystem=body.subsystem,
+            )
+        except KeyError:
+            raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+        except ValueError as exc:
+            raise ApiError(409, "qa_ticket_review_conflict", str(exc)) from None
+        return {"ticket": ticket}
+
+
+@router.post("/qa-tickets/{ticket_id}/resolve", include_in_schema=False)
+def resolve_qa_ticket(request: Request, ticket_id: str, body: QaTicketResolveInput):
+    from ecommerce_callcenter_agent.improvement.feedback import mask_for_improvement
+
+    try:
+        safe_source_id(ticket_id)
+    except ValueError:
+        raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+    with _store(request) as store:
+        try:
+            ticket = store.resolve_qa_ticket(
+                ticket_id,
+                resolved_by=body.resolved_by,
+                resolution_note=mask_for_improvement(body.resolution_note) or body.resolution_note,
+                regression_case=body.regression_case,
+                regression_verified=body.regression_verified,
+                fix_commit_or_ref=body.fix_commit_or_ref,
+            )
+        except KeyError:
+            raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+        except ValueError as exc:
+            raise ApiError(409, "qa_ticket_resolve_conflict", str(exc)) from None
+        return {"ticket": ticket}
+
+
+@router.post("/qa-tickets/{ticket_id}/rollback", include_in_schema=False)
+def rollback_qa_ticket(request: Request, ticket_id: str, body: QaTicketRollbackInput):
+    from ecommerce_callcenter_agent.improvement.feedback import mask_for_improvement
+
+    try:
+        safe_source_id(ticket_id)
+    except ValueError:
+        raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+    with _store(request) as store:
+        try:
+            ticket = store.rollback_qa_ticket(
+                ticket_id,
+                actor_id=body.actor_id,
+                reason=mask_for_improvement(body.reason) or body.reason,
+            )
+        except KeyError:
+            raise ApiError(404, "qa_ticket_not_found", "Không tìm thấy ticket QA.") from None
+        except ValueError as exc:
+            raise ApiError(409, "qa_ticket_rollback_conflict", str(exc)) from None
+        return {"ticket": ticket}
 
 
 @router.get("/experiments")

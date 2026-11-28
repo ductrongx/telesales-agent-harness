@@ -9,11 +9,150 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ecommerce_callcenter_agent.improvement.models import (
-    Exemplar, FeedbackEvent, KnowledgeGap, OperatorFeedback, ReleaseManifest,
+    ApprovedSkill, Exemplar, FeedbackEvent, KnowledgeGap, OperatorFeedback,
+    QA_EXPOSURES, QA_STATUSES, QA_SUBSYSTEMS, QaTicket, ReleaseManifest,
 )
 
 #: Mọi migration tới số này được áp dụng khi mở store.
 SCHEMA_VERSION = 3
+
+#: Bảng liên kết bất biến giữa bản phát hành và kỹ năng ứng viên đã duyệt (additive, tương thích ngược).
+_RELEASE_SKILLS_DDL = """
+CREATE TABLE IF NOT EXISTS release_skills (
+  release_id TEXT NOT NULL REFERENCES releases(id),
+  skill_id TEXT NOT NULL REFERENCES skill_candidates(id),
+  PRIMARY KEY(release_id, skill_id)
+);
+CREATE TRIGGER IF NOT EXISTS release_skills_no_update BEFORE UPDATE ON release_skills
+  BEGIN SELECT RAISE(ABORT, 'release membership is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS release_skills_no_delete BEFORE DELETE ON release_skills
+  BEGIN SELECT RAISE(ABORT, 'release membership is immutable'); END;
+"""
+
+#: Vòng đời ticket kỹ thuật M2 (tách riêng khỏi knowledge_gaps và lessons).
+_QA_TICKETS_DDL = """
+CREATE TABLE IF NOT EXISTS qa_tickets (
+  id TEXT PRIMARY KEY,
+  dedupe_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  subsystem TEXT NOT NULL CHECK(subsystem IN (
+    'guardrail', 'tool', 'prompt', 'retrieval', 'runtime', 'memory')),
+  cause TEXT NOT NULL,
+  exposure TEXT NOT NULL CHECK(exposure IN ('guard_blocked', 'customer_visible')),
+  severity TEXT NOT NULL CHECK(severity IN ('low', 'medium', 'high')),
+  status TEXT NOT NULL CHECK(status IN (
+    'open', 'triaged', 'in_progress', 'resolved', 'dismissed', 'rolled_back')),
+  occurrence_count INTEGER NOT NULL DEFAULT 1,
+  conversation_id TEXT,
+  turn_ref TEXT,
+  summary TEXT NOT NULL,
+  expected_behavior TEXT,
+  evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+  provenance_json TEXT NOT NULL DEFAULT '{}',
+  reviewed_by TEXT,
+  review_note TEXT,
+  resolution_note TEXT,
+  fix_commit_or_ref TEXT,
+  regression_case_json TEXT,
+  regression_verified INTEGER NOT NULL DEFAULT 0 CHECK(regression_verified IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS qa_tickets_status_idx
+  ON qa_tickets(status, severity, updated_at DESC);
+CREATE INDEX IF NOT EXISTS qa_tickets_subsystem_idx
+  ON qa_tickets(subsystem, exposure, created_at DESC);
+"""
+
+#: QT-06 opaque erasure tombstones (SHA-256 hashes only, never raw PII/identifiers).
+_ERASURE_TOMBSTONES_DDL = """
+CREATE TABLE IF NOT EXISTS erasure_tombstones (
+  target_hash TEXT PRIMARY KEY,
+  target_kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS erasure_tombstones_kind_idx
+  ON erasure_tombstones(target_kind, created_at DESC);
+"""
+
+TOMBSTONE_KINDS = ("conversation_id", "run_id", "scenario_id")
+
+
+def tombstone_hash(target_kind: str, target_value: str) -> str:
+    """Compute a domain-separated SHA-256 opaque hash for an erased identifier."""
+    if target_kind not in TOMBSTONE_KINDS:
+        raise ValueError(f"Unknown tombstone kind: {target_kind}")
+    normalized = str(target_value or "").strip()
+    if not normalized:
+        raise ValueError("Tombstone target value cannot be empty")
+    return hashlib.sha256(f"{target_kind}:{normalized}".encode("utf-8")).hexdigest()
+
+
+def extract_target_identifiers(
+    *,
+    conversation_id: str | None = None,
+    run_id: str | None = None,
+    scenario_id: str | None = None,
+    payload: dict | None = None,
+) -> dict[str, set[str]]:
+    """Extract normalized ``conversation_id``, ``run_id``, ``scenario_id`` values from a record."""
+    found: dict[str, set[str]] = {kind: set() for kind in TOMBSTONE_KINDS}
+
+    def _add(kind: str, value) -> None:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned:
+                found[kind].add(cleaned)
+
+    _add("conversation_id", conversation_id)
+    _add("run_id", run_id)
+    _add("scenario_id", scenario_id)
+
+    if isinstance(conversation_id, str):
+        conv = conversation_id.strip()
+        if conv.startswith("judge:"):
+            parts = conv.split(":", 2)
+            if len(parts) == 3:
+                _add("run_id", parts[1])
+                _add("scenario_id", parts[2].split("@", 1)[0])
+        elif conv.startswith("runtime:") or conv.startswith("run:"):
+            parts = conv.split(":", 2)
+            if len(parts) == 3:
+                _add("run_id", parts[1])
+                _add("scenario_id", parts[2].split("#", 1)[0])
+
+    if isinstance(payload, dict):
+        for key in TOMBSTONE_KINDS:
+            _add(key, payload.get(key))
+        judge_prov = payload.get("judge_provenance")
+        if isinstance(judge_prov, dict):
+            for key in TOMBSTONE_KINDS:
+                _add(key, judge_prov.get(key))
+        journey_id = payload.get("journey_id") or (
+            judge_prov.get("journey_id") if isinstance(judge_prov, dict) else None
+        )
+        if isinstance(journey_id, str) and "@" in journey_id:
+            _add("scenario_id", journey_id.split("@", 1)[0])
+
+    return found
+
+
+def _target_pairs(
+    *,
+    conversation_id: str | None = None,
+    run_id: str | None = None,
+    scenario_id: str | None = None,
+    payload: dict | None = None,
+) -> list[tuple[str, str]]:
+    found = extract_target_identifiers(
+        conversation_id=conversation_id,
+        run_id=run_id,
+        scenario_id=scenario_id,
+        payload=payload,
+    )
+    return sorted((kind, value) for kind, values in found.items() for value in values)
 
 
 def canonical_json(value) -> str:
@@ -61,9 +200,92 @@ class ImprovementStore:
             self.db.executescript(migration.read_text(encoding="utf-8"))
             self.db.execute("INSERT INTO schema_migrations VALUES (?,?)", (version, now_iso()))
             self.db.commit()
+        self.db.executescript(_RELEASE_SKILLS_DDL)
+        self.db.executescript(_QA_TICKETS_DDL)
+        self.db.executescript(_ERASURE_TOMBSTONES_DDL)
+        self.db.commit()
         return max({*applied, *(0,)} | {SCHEMA_VERSION})
 
+    # ---------------------------------------------------- QT-06 erasure tombstones
+
+    def record_tombstone(
+        self,
+        target_kind: str,
+        target_value: str,
+        *,
+        reason: str = "qt06_erasure",
+        actor_id: str = "system",
+        created_at: str | None = None,
+    ) -> str:
+        """Persist an opaque SHA-256 tombstone blocking future re-ingestion."""
+        digest = tombstone_hash(target_kind, target_value)
+        reason_clean = str(reason or "").strip()
+        actor_clean = str(actor_id or "").strip()
+        if not reason_clean or not actor_clean:
+            raise ValueError("Tombstone actor_id and reason are required")
+        with self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO erasure_tombstones "
+                "(target_hash, target_kind, reason, actor_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (digest, target_kind, reason_clean, actor_clean, created_at or now_iso()),
+            )
+        return digest
+
+    def is_tombstoned(self, target_kind: str, target_value: str | None) -> bool:
+        if not isinstance(target_value, str) or not target_value.strip():
+            return False
+        digest = tombstone_hash(target_kind, target_value)
+        return (
+            self.db.execute(
+                "SELECT 1 FROM erasure_tombstones WHERE target_hash=? LIMIT 1",
+                (digest,),
+            ).fetchone()
+            is not None
+        )
+
+    def any_tombstoned(self, pairs: list[tuple[str, str]]) -> bool:
+        if not pairs:
+            return False
+        hashes = sorted({tombstone_hash(kind, value) for kind, value in pairs})
+        placeholders = ",".join("?" for _ in hashes)
+        return (
+            self.db.execute(
+                f"SELECT 1 FROM erasure_tombstones WHERE target_hash IN ({placeholders}) LIMIT 1",
+                tuple(hashes),
+            ).fetchone()
+            is not None
+        )
+
+    def tombstones(self, *, target_kind: str | None = None, limit: int = 100) -> list[dict]:
+        clauses, args = [], []
+        if target_kind is not None:
+            if target_kind not in TOMBSTONE_KINDS:
+                raise ValueError(f"Unknown tombstone kind: {target_kind}")
+            clauses.append("target_kind=?")
+            args.append(target_kind)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        args.append(max(1, min(int(limit), 500)))
+        rows = self.db.execute(
+            f"SELECT target_hash, target_kind, reason, actor_id, created_at "
+            f"FROM erasure_tombstones{where} ORDER BY created_at DESC, target_hash LIMIT ?",
+            args,
+        )
+        return [dict(row) for row in rows]
+
     def ingest_feedback(self, event: FeedbackEvent) -> bool:
+        pairs = _target_pairs(
+            conversation_id=(
+                event.payload.get("conversation_id")
+                if isinstance(event.payload, dict)
+                else None
+            ),
+            run_id=event.run_id,
+            scenario_id=event.scenario_id,
+            payload=event.payload if isinstance(event.payload, dict) else None,
+        )
+        if self.any_tombstoned(pairs):
+            return False
         values = event.model_dump()
         values["payload_json"] = canonical_json(values.pop("payload"))
         columns = tuple(values)
@@ -87,6 +309,15 @@ class ImprovementStore:
 
     def record_operator_feedback(self, feedback: OperatorFeedback) -> tuple[bool, dict]:
         """``(có phải bản ghi mới, hàng đang lưu)``. Gửi lại cùng nội dung không tạo bản mới."""
+        pairs = _target_pairs(
+            conversation_id=feedback.conversation_id,
+            payload=feedback.payload if isinstance(feedback.payload, dict) else None,
+        )
+        if self.any_tombstoned(pairs):
+            blocked_row = feedback.model_dump()
+            blocked_row["status"] = "restricted"
+            blocked_row["tombstoned"] = True
+            return False, blocked_row
         values = feedback.model_dump()
         values["payload_json"] = canonical_json(values.pop("payload"))
         columns = tuple(values)
@@ -343,12 +574,30 @@ class ImprovementStore:
         return self.skill_candidate(candidate["id"])
 
     @staticmethod
-    def _skill_row(row) -> dict:
+    def _raw_skill_row(row) -> dict:
         if row is None:
             raise KeyError("skill candidate not found")
         item = dict(row)
         for field in ("trigger_conditions", "procedure", "constraints", "safety_checks"):
-            item[field] = json.loads(item.pop(f"{field}_json") or "[]")
+            default = "{}" if field == "safety_checks" else "[]"
+            item[field] = json.loads(item.pop(f"{field}_json") or default)
+        return item
+
+    def _skill_row(self, row, *, active: str | None = None, _active_loaded: bool = False) -> dict:
+        item = self._raw_skill_row(row)
+        if not _active_loaded:
+            try:
+                active = self.active_release_id()
+            except sqlite3.OperationalError:
+                active = None
+        try:
+            releases = [dict(rel) for rel in self.db.execute(
+                "SELECT r.id, r.version FROM release_skills rs JOIN releases r ON r.id=rs.release_id "
+                "WHERE rs.skill_id=? ORDER BY r.created_at, r.id", (item["id"],))]
+        except sqlite3.OperationalError:
+            releases = []
+        item["releases"] = releases
+        item["in_active_release"] = bool(active and any(rel["id"] == active for rel in releases))
         return item
 
     def skill_candidate(self, skill_id: str) -> dict:
@@ -363,8 +612,13 @@ class ImprovementStore:
                 clauses.append(f"{column}=?")
                 args.append(value)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-        return [self._skill_row(row) for row in self.db.execute(
-            f"SELECT * FROM skill_candidates{where} ORDER BY created_at DESC, id", args)]
+        try:
+            active = self.active_release_id()
+        except sqlite3.OperationalError:
+            active = None
+        return [self._skill_row(row, active=active, _active_loaded=True)
+                for row in self.db.execute(
+                    f"SELECT * FROM skill_candidates{where} ORDER BY created_at DESC, id", args)]
 
     def review_skill_candidate(self, skill_id: str, *, decision: str, reviewer_id: str,
                                note: str) -> dict:
@@ -383,6 +637,201 @@ class ImprovementStore:
                 self.db.execute("UPDATE lessons SET status='open', updated_at=? WHERE id=?",
                                 (now_iso(), current["lesson_id"]))
         return self.skill_candidate(skill_id)
+
+    # ---------------------------------------------------- ticket QA kỹ thuật (M2)
+
+    @staticmethod
+    def _qa_ticket_row(row) -> dict:
+        if row is None:
+            raise KeyError("qa ticket not found")
+        item = dict(row)
+        item["evidence_refs"] = json.loads(item.pop("evidence_refs_json") or "[]")
+        item["provenance"] = json.loads(item.pop("provenance_json") or "{}")
+        reg = item.pop("regression_case_json")
+        item["regression_case"] = json.loads(reg) if reg else None
+        item["regression_verified"] = bool(item["regression_verified"])
+        return item
+
+    def upsert_qa_ticket(self, ticket: QaTicket) -> tuple[bool, dict]:
+        """Lưu idempotent một ticket kỹ thuật theo ``dedupe_key`` (không đụng gaps/lessons)."""
+        pairs = _target_pairs(
+            conversation_id=ticket.conversation_id,
+            payload=ticket.provenance if isinstance(ticket.provenance, dict) else None,
+        )
+        if self.any_tombstoned(pairs):
+            blocked_row = ticket.model_dump()
+            blocked_row["status"] = "restricted"
+            blocked_row["tombstoned"] = True
+            return False, blocked_row
+        values = ticket.model_dump()
+        values["evidence_refs_json"] = canonical_json(values.pop("evidence_refs"))
+        values["provenance_json"] = canonical_json(values.pop("provenance"))
+        reg = values.pop("regression_case")
+        values["regression_case_json"] = canonical_json(reg) if reg is not None else None
+        values["regression_verified"] = 1 if values.pop("regression_verified") else 0
+        columns = tuple(values)
+        with self.db:
+            cursor = self.db.execute(
+                f"INSERT OR IGNORE INTO qa_tickets ({','.join(columns)}) "
+                f"VALUES ({','.join('?' for _ in columns)})",
+                tuple(values[key] for key in columns),
+            )
+            created = cursor.rowcount == 1
+        row = self.db.execute(
+            "SELECT * FROM qa_tickets WHERE dedupe_key=?", (ticket.dedupe_key,)
+        ).fetchone()
+        return created, self._qa_ticket_row(row)
+
+    def qa_ticket(self, ticket_id: str) -> dict:
+        return self._qa_ticket_row(
+            self.db.execute("SELECT * FROM qa_tickets WHERE id=?", (ticket_id,)).fetchone()
+        )
+
+    def qa_tickets(
+        self,
+        *,
+        status: str | None = None,
+        subsystem: str | None = None,
+        exposure: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict]:
+        clauses, args = [], []
+        for column, value, allowed in (
+            ("status", status, QA_STATUSES),
+            ("subsystem", subsystem, QA_SUBSYSTEMS),
+            ("exposure", exposure, QA_EXPOSURES),
+        ):
+            if value is not None:
+                if value not in allowed:
+                    raise ValueError(f"unknown qa_ticket {column}: {value}")
+                clauses.append(f"{column}=?")
+                args.append(value)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        args.extend((max(1, min(int(limit), 200)), max(0, int(offset))))
+        rows = self.db.execute(
+            f"SELECT * FROM qa_tickets{where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+            args,
+        )
+        return [self._qa_ticket_row(row) for row in rows]
+
+    def qa_ticket_count(
+        self,
+        *,
+        status: str | None = None,
+        subsystem: str | None = None,
+        exposure: str | None = None,
+    ) -> int:
+        clauses, args = [], []
+        for column, value, allowed in (
+            ("status", status, QA_STATUSES),
+            ("subsystem", subsystem, QA_SUBSYSTEMS),
+            ("exposure", exposure, QA_EXPOSURES),
+        ):
+            if value is not None:
+                if value not in allowed:
+                    raise ValueError(f"unknown qa_ticket {column}: {value}")
+                clauses.append(f"{column}=?")
+                args.append(value)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        return self.db.execute(f"SELECT COUNT(*) FROM qa_tickets{where}", args).fetchone()[0]
+
+    def review_qa_ticket(
+        self,
+        ticket_id: str,
+        *,
+        status: str,
+        reviewer_id: str,
+        note: str,
+        subsystem: str | None = None,
+    ) -> dict:
+        if status not in ("triaged", "in_progress", "dismissed"):
+            raise ValueError(f"invalid QA review status: {status}")
+        if not reviewer_id or not reviewer_id.strip() or not note or not note.strip():
+            raise ValueError("reviewer_id and note are required")
+        if "[[" in note:
+            raise ValueError("review note must be masked before storage")
+        if subsystem is not None and subsystem not in QA_SUBSYSTEMS:
+            raise ValueError(f"unknown QA subsystem: {subsystem}")
+        with self.db:
+            current = self.qa_ticket(ticket_id)
+            if current["status"] == "resolved":
+                raise ValueError("resolved QA ticket must be rolled back before re-triage")
+            target_subsystem = subsystem or current["subsystem"]
+            self.db.execute(
+                "UPDATE qa_tickets SET status=?, subsystem=?, reviewed_by=?, review_note=?, "
+                "updated_at=? WHERE id=?",
+                (status, target_subsystem, reviewer_id.strip(), note.strip(), now_iso(), ticket_id),
+            )
+        return self.qa_ticket(ticket_id)
+
+    def resolve_qa_ticket(
+        self,
+        ticket_id: str,
+        *,
+        resolved_by: str,
+        resolution_note: str,
+        regression_case: dict | None,
+        regression_verified: bool = False,
+        fix_commit_or_ref: str | None = None,
+    ) -> dict:
+        if not resolved_by or not resolved_by.strip() or not resolution_note or not resolution_note.strip():
+            raise ValueError("resolved_by and resolution_note are required")
+        if "[[" in resolution_note:
+            raise ValueError("resolution_note must be masked before storage")
+        if not isinstance(regression_case, dict) or not regression_case:
+            raise ValueError("resolving a QA ticket requires a non-empty regression_case")
+        if regression_verified is not True:
+            raise ValueError("resolving a QA ticket requires regression_verified=True")
+        with self.db:
+            current = self.qa_ticket(ticket_id)
+            if current["status"] == "dismissed":
+                raise ValueError("cannot resolve a dismissed QA ticket")
+            stamp = now_iso()
+            provenance = dict(current["provenance"])
+            provenance["resolved_by"] = resolved_by.strip()
+            provenance["resolved_at"] = stamp
+            self.db.execute(
+                "UPDATE qa_tickets SET status='resolved', reviewed_by=COALESCE(reviewed_by, ?), "
+                "resolution_note=?, fix_commit_or_ref=?, regression_case_json=?, "
+                "regression_verified=1, provenance_json=?, updated_at=? WHERE id=?",
+                (
+                    resolved_by.strip(),
+                    resolution_note.strip(),
+                    fix_commit_or_ref.strip() if isinstance(fix_commit_or_ref, str) and fix_commit_or_ref.strip() else None,
+                    canonical_json(regression_case),
+                    canonical_json(provenance),
+                    stamp,
+                    ticket_id,
+                ),
+            )
+        return self.qa_ticket(ticket_id)
+
+    def rollback_qa_ticket(self, ticket_id: str, *, actor_id: str, reason: str) -> dict:
+        if not actor_id or not actor_id.strip() or not reason or not reason.strip():
+            raise ValueError("actor_id and reason are required")
+        if "[[" in reason:
+            raise ValueError("rollback reason must be masked before storage")
+        with self.db:
+            current = self.qa_ticket(ticket_id)
+            if current["status"] != "resolved":
+                raise ValueError("only a resolved QA ticket can be rolled back")
+            stamp = now_iso()
+            provenance = dict(current["provenance"])
+            history = list(provenance.get("rollback_history") or [])
+            history.append({
+                "actor_id": actor_id.strip(),
+                "reason": reason.strip(),
+                "rolled_back_at": stamp,
+                "previous_fix_ref": current.get("fix_commit_or_ref"),
+            })
+            provenance["rollback_history"] = history
+            self.db.execute(
+                "UPDATE qa_tickets SET status='rolled_back', regression_verified=0, "
+                "provenance_json=?, updated_at=? WHERE id=?",
+                (canonical_json(provenance), stamp, ticket_id),
+            )
+        return self.qa_ticket(ticket_id)
 
     # ------------------------------------------------------------ thí nghiệm
 
@@ -497,7 +946,7 @@ class ImprovementStore:
         active = self.active_release_id()
         rows = self.db.execute(
             "SELECT id, version, parent_release_id, approved_by, created_at FROM releases "
-            "ORDER BY created_at DESC LIMIT ?", (max(1, min(int(limit), 100)),))
+            "ORDER BY created_at DESC, id DESC LIMIT ?", (max(1, min(int(limit), 100)),))
         out = []
         for row in rows:
             item = dict(row)
@@ -505,6 +954,11 @@ class ImprovementStore:
             item["exemplar_count"] = self.db.execute(
                 "SELECT COUNT(*) FROM release_exemplars WHERE release_id=?",
                 (item["id"],)).fetchone()[0]
+            skill_ids = [rel[0] for rel in self.db.execute(
+                "SELECT skill_id FROM release_skills WHERE release_id=? ORDER BY skill_id",
+                (item["id"],))]
+            item["skill_count"] = len(skill_ids)
+            item["skill_ids"] = skill_ids
             out.append(item)
         return out
 
@@ -596,31 +1050,68 @@ class ImprovementStore:
         manifest = json.loads(row["manifest_json"])
         if content_hash(manifest) != row["manifest_hash"]:
             raise ValueError("Release manifest hash validation failed")
-        ReleaseManifest.model_validate(manifest)
-        return manifest, row["id"]
+        validated = ReleaseManifest.model_validate(manifest)
+        return validated.model_dump(mode="json"), row["id"]
 
-    def create_release(self, version: str, proposal_ids: list[str], approved_by: str) -> dict:
-        if not version.strip() or not approved_by.strip() or not proposal_ids:
-            raise ValueError("Version, approved_by, and at least one approved proposal are required")
-        exemplars = []
-        for proposal_id in sorted(set(proposal_ids)):
-            row = self.db.execute("SELECT p.status,e.example_json FROM proposals p JOIN exemplars e ON e.proposal_id=p.id WHERE p.id=?",
-                                  (proposal_id,)).fetchone()
+    def create_release(
+        self,
+        version: str,
+        proposal_ids: list[str] | None = None,
+        approved_by: str = "",
+        *,
+        skill_ids: list[str] | None = None,
+    ) -> dict:
+        proposal_list = sorted(set(proposal_ids or []))
+        skill_list = sorted(set(skill_ids or []))
+        if (not isinstance(version, str) or not version.strip()
+                or not isinstance(approved_by, str) or not approved_by.strip()
+                or (not proposal_list and not skill_list)):
+            raise ValueError(
+                "Version, approved_by, and at least one approved proposal or skill candidate are required")
+        exemplars: list[Exemplar] = []
+        for proposal_id in proposal_list:
+            row = self.db.execute(
+                "SELECT p.status,e.example_json FROM proposals p JOIN exemplars e ON e.proposal_id=p.id WHERE p.id=?",
+                (proposal_id,)).fetchone()
             if row is None or row["status"] != "approved":
                 raise ValueError(f"Proposal is not approved and releasable: {proposal_id}")
             exemplars.append(Exemplar.model_validate_json(row["example_json"]))
+        skills: list[ApprovedSkill] = []
+        for skill_id in skill_list:
+            srow = self.db.execute("SELECT * FROM skill_candidates WHERE id=?", (skill_id,)).fetchone()
+            if srow is None or srow["status"] != "approved":
+                raise ValueError(f"Skill candidate is not approved and releasable: {skill_id}")
+            raw_skill = self._raw_skill_row(srow)
+            checks = raw_skill.get("safety_checks") or {}
+            if isinstance(checks, dict) and checks and not all(bool(v) for v in checks.values()):
+                raise ValueError(f"Skill candidate failed safety checks: {skill_id}")
+            skills.append(ApprovedSkill.model_validate(raw_skill))
         parent = self.active_release_id()
         created = now_iso()
-        release_id = "rel_" + content_hash([version, [x.id for x in exemplars], created])[:16]
-        manifest = ReleaseManifest(release_id=release_id, version=version,
-            parent_release_id=parent, exemplar_ids=[x.id for x in exemplars],
-            exemplars=exemplars, created_at=created, approved_by=approved_by).model_dump(mode="json")
+        seed = ([version, [x.id for x in exemplars], created]
+                if not skills else [version, [x.id for x in exemplars], [s.id for s in skills], created])
+        release_id = "rel_" + content_hash(seed)[:16]
+        manifest = ReleaseManifest(
+            release_id=release_id,
+            version=version,
+            parent_release_id=parent,
+            exemplar_ids=[x.id for x in exemplars],
+            exemplars=exemplars,
+            skill_ids=[s.id for s in skills],
+            skills=skills,
+            created_at=created,
+            approved_by=approved_by,
+        ).model_dump(mode="json")
         digest = content_hash(manifest)
         with self.db:
             self.db.execute("INSERT INTO releases VALUES (?,?,?,?,?,?,?)", (
                 release_id, version, parent, canonical_json(manifest), digest, approved_by, created))
-            self.db.executemany("INSERT INTO release_exemplars VALUES (?,?)",
-                                [(release_id, x.id) for x in exemplars])
+            if exemplars:
+                self.db.executemany("INSERT INTO release_exemplars VALUES (?,?)",
+                                    [(release_id, x.id) for x in exemplars])
+            if skills:
+                self.db.executemany("INSERT INTO release_skills VALUES (?,?)",
+                                    [(release_id, s.id) for s in skills])
         return {"manifest": manifest, "manifest_hash": digest}
 
     def active_release_id(self) -> str | None:
@@ -636,8 +1127,13 @@ class ImprovementStore:
         if manifest:
             retired = {row[0] for row in self.db.execute(
                 "SELECT id FROM proposals WHERE status='superseded'")}
-            if retired.intersection(manifest["exemplar_ids"]):
+            if retired.intersection(manifest.get("exemplar_ids", [])):
                 raise ValueError("Cannot activate a release containing superseded proposals")
+            for skill_id in manifest.get("skill_ids", []):
+                srow = self.db.execute(
+                    "SELECT status FROM skill_candidates WHERE id=?", (skill_id,)).fetchone()
+                if srow is None or srow["status"] != "approved":
+                    raise ValueError(f"Cannot activate a release containing unapproved skill: {skill_id}")
         previous = self.active_release_id()
         with self.db:
             self.db.execute("UPDATE active_release SET release_id=? WHERE singleton=1", (actual_id,))

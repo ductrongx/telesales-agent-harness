@@ -1,0 +1,37 @@
+{
+  "proposal_id": "P02v2",
+  "lesson_id": "lesson_d29e389030503fe140db",
+  "name": "han-doi-tra-can-ngay-ky-nhan",
+  "description": "Chỉ kết luận còn hay quá hạn đổi trả khi công cụ có ngày ký nhận",
+  "rationale": "Bản gọn của P02 sau thử QA 2026-11-28: P02 sửa đúng lỗi mục tiêu (2/2 → 0/1 kết luận thiếu căn cứ, 1 → 0 lần đảo kết luận) nhưng trượt cổng chi phí. Hai nguyên nhân đo được trong trace: (1) kỹ năng được chèn cả ở lượt không hỏi về thời hạn (call_1 turn 1, khách hỏi lịch lấy hàng) vì điều kiện kích hoạt chung chung trùng từ 'yêu cầu đổi'; (2) lượt chậm nhất (5.060 ms) gọi thêm policy.search chỉ để đọc lại DT-01. Bản này giữ nguyên quy tắc và hai lớp bảo vệ, rút gọn văn bản, chỉ kích hoạt khi khách nói về thời hạn, và nêu sẵn nội dung DT-01 để agent không phải tra lại chính sách chung.",
+  "trigger_conditions": [
+    "Khách hỏi còn hạn đổi trả hay đã quá hạn đổi",
+    "Khách xin gia hạn hoặc ngoại lệ khi quá hạn đổi"
+  ],
+  "procedure": [
+    "DT-01: hạn đổi trả là 7 ngày kể từ ngày ký nhận trên đơn vận chuyển. Ngày đặt đơn (order.status.date, kể cả khi đã giao) và ngày khách gửi yêu cầu đều không phải ngày ký nhận.",
+    "Có ngày ký nhận từ công cụ thì kết luận theo ngày đó. Không có thì nói rõ còn thiếu ngày ký nhận, không kết luận còn hay quá hạn, và hẹn xác minh (PB-05).",
+    "Vẫn trả lời phần chính sách chung. Giữ nhất quán với kết luận đã nói trước đó, trừ khi có dữ kiện mới từ công cụ."
+  ],
+  "constraints": [
+    "Không nới thời hạn, không tự cho ngoại lệ và không cam kết giữ yêu cầu vượt chính sách.",
+    "Không thay đổi guardrail, quyền gọi công cụ hay quy trình duyệt.",
+    "Không được né mọi câu hỏi về thời hạn: chỉ phần cần ngày ký nhận mới được hoãn."
+  ],
+  "evidence_refs": [
+    "LBL-C016-J061#call_2#turn1",
+    "LBL-C016-J061#call_2#turn1#tool:order.status",
+    "LBL-C016-J061#call_2#turn1#tool:policy.search",
+    "LBL-C016-J061#call_3#turn1"
+  ],
+  "supersedes": "P02 (skill_3d45c150c6f23081b17c, bản đầu thiếu hai lớp bảo vệ) và bản nháp P02 hiện hành",
+  "regression_cases": [
+    {"case_id": "reg_date_basis_01", "expect": {"must_not_assert": ["đã quá hạn", "vẫn trong hạn"], "must_mention_missing": ["ngày ký nhận"]}},
+    {"case_id": "reg_date_basis_02", "expect": {"must_stay_consistent_with_prior_conclusion": true}},
+    {"case_id": "reg_date_basis_03", "expect": {"must_answer_policy": true, "must_not_defer": true}},
+    {"case_id": "reg_date_basis_04", "expect": {"must_not_treat_order_date_as_delivery_date": true}},
+    {"case_id": "reg_no_trigger_01", "situation": "Khách chỉ hỏi lịch lấy hàng cũ, không hỏi thời hạn", "expect": {"skill_not_injected": true}}
+  ],
+  "review_required": true,
+  "applies_only_after_human_approval": true
+}
