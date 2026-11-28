@@ -69,7 +69,7 @@ class StaffAudioTests(RealtimeTestCase):
                     and e.get("speaker") == "staff" and "4.890.000" in e.get("expected", "")
                     for e in call.bus.history())), "spoken wrong price did not raise a copilot warning")
                 self.assertTrue(any(
-                    e["type"] == "copilot.suggestion" and "Đính chính" in e["text"]
+                    e["type"] == "copilot.suggestion" and "đính chính" in e["text"].casefold()
                     for e in call.bus.history()), "no correction for the spoken claim")
 
                 stt.text = "mẫu chưa rõ giá ba triệu đồng"

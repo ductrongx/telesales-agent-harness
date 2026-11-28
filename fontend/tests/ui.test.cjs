@@ -94,7 +94,7 @@ module.exports = async function run() {
   app.click({ appAction: 'audio-run' }); await sleep(250);
   s.assert('upload dùng endpoint chuẩn /audio/recordings', app.called('POST', '/audio/recordings'));
   s.check('kết quả audio', app, ['dạ em nghe ạ', 'Tổng thời gian', 'Lượt nói']);
-  s.check('audio · hiện số người nói từ diarization', app, ['2 người', '2 lượt']);
+  s.check('audio · hiện số cụm giọng và lượt nói từ diarization', app, ['2 cụm giọng', '2 lượt']);
   app.click({ appAction: 'audio-tab', value: 'turns' }); await sleep(40);
   s.check('audio · không suy ra vai trò', app, ['Người nói 1', 'Người nói 2', 'Vai trò chưa xác định'], ['speaker_0', 'speaker_1']);
   app.click({ appAction: 'audio-tab', value: 'entities' }); await sleep(40);

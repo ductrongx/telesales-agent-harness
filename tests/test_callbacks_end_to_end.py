@@ -555,16 +555,15 @@ class RestartAndRetryTests(CallbackFlowTests):
         await self.book()
         before = (await self.listed())["callbacks"][0]
         self.store.close()
-        reopened = ChatStore(self.path)
-        self.assertEqual(reopened.migrate(), 6)
-        rows = reopened.list_callbacks()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["callback_at"], before["callback_at"])
-        self.assertEqual(rows[0]["status"], "scheduled")
-        # Tiến trình mới không có checkpoint nào, nên không có notice nào để ghi lại.
-        restarted = ChatService(reopened, AgentRuntime(ScriptedClient()))
-        self.assertEqual(len(await restarted.list_callbacks()), 1)
-        reopened.close()
+        with ChatStore(self.path) as reopened:
+            self.assertEqual(reopened.migrate(), 7)
+            rows = reopened.list_callbacks()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["callback_at"], before["callback_at"])
+            self.assertEqual(rows[0]["status"], "scheduled")
+            # Tiến trình mới không có checkpoint nào, nên không có notice nào để ghi lại.
+            restarted = ChatService(reopened, AgentRuntime(ScriptedClient()))
+            self.assertEqual(len(await restarted.list_callbacks()), 1)
 
     async def test_resending_the_same_customer_message_books_once(self):
         """Khách bấm gửi lại: cùng client_message_id, cùng lượt, một lịch duy nhất."""
@@ -969,7 +968,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.store.close()
         reopened = ChatStore(self.path)
         try:
-            self.assertEqual(reopened.migrate(), 6)
+            self.assertEqual(reopened.migrate(), 7)
             survived = [row for row in reopened.list_callbacks()
                         if row["conversation_id"] == self.conversation_id]
             self.assertEqual(len(survived), 1)

@@ -19,16 +19,22 @@ Dự án cuối kỳ SUDO CODE 2026 — Vòng 1.
 
 ## 1. Chạy nhanh
 
-Cần: [uv](https://docs.astral.sh/uv/) và `DEEPSEEK_API_KEY` để dùng LLM mặc định, bao gồm trích xuất entity từ audio. Không cần GPU.
+Cần [uv](https://docs.astral.sh/uv/) và một API key DeepSeek. Có thể chạy trên CPU.
 
 ```powershell
 git clone <repo-url>
 cd ecommerce-callcenter-agent
-uv sync --extra tts --extra voice    # bỏ hai extra nếu không cần hotline giọng nói
-Copy-Item .env.example .env          # Linux/macOS: cp .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # Mở .env, điền DEEPSEEK_API_KEY
+uv sync --extra tts --extra voice
 uv run --no-sync python scripts/setup.py
+uv run --no-sync python -m ecommerce_callcenter_agent.main
 ```
+
+`.env.example` đặt key cần điền và hai đường dẫn SQLite ngay đầu file. Các tùy chọn nằm theo nhóm bên dưới.
+Trên Linux/macOS, dùng `test -e .env || cp .env.example .env` để tạo file lần đầu.
+
+Khi server chạy, mở [trang khách](http://127.0.0.1:8000/chat) và [Workspace](http://127.0.0.1:8000/workspace).
 
 `setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB; thêm khoảng 1,1 GB
 cho giọng nói nếu đã cài extra `voice`), in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
@@ -147,12 +153,8 @@ Tùy chọn khác và cách đọc kết quả: [docs/run-eval.md](docs/run-eval
 
 ## 4. Chạy demo
 
-Thêm vào `.env` để bật bộ nhớ và hội thoại:
-
-```dotenv
-API_MEMORY_DB=data/memory.sqlite3
-API_CHAT_DB=data/chat.sqlite3
-```
+Hai biến `API_CHAT_DB` và `API_MEMORY_DB` trong `.env.example` bật hội thoại và bộ nhớ. Nếu đang dùng
+`.env` từ phiên bản cũ, chép hai dòng này vào file hiện tại khi chúng còn thiếu.
 
 Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
 

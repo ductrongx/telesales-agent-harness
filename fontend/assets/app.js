@@ -1089,7 +1089,7 @@ const cbTime=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
 const cbDM=d=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1);
 const cbKey=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const cb={items:null,rules:null,loading:false,error:null,filter:'open',search:'',
-  selected:null,form:null,busy:false,info1:true,info2:true,more:false,modal:null};
+  selected:null,form:null,busy:false,info1:true,info2:true,more:false,modal:null,simulationNow:null};
 let cbPollTimer=null,cbStream=null,cbReloadPending=false,cbRevision=0,cbCursor=0;
 const cbScope={id:null,item:null,revision:0};
 function cbScopedId(){
@@ -1148,14 +1148,15 @@ const CB_TABS=[['open','Cần gọi'],['today','Hôm nay'],['overdue','Quá hạ
   ['done','Đã xử lý'],['all','Tất cả']];
 const cbIsOpen=c=>c.status==='scheduled'||c.status==='noanswer';
 const cbAt=c=>cbMoment(c.callback_at);
-const cbOverdue=c=>{const at=cbAt(c);return cbIsOpen(c)&&!!at&&at<new Date()};
+const cbNow=()=>cb.simulationNow?new Date(cb.simulationNow):new Date();
+const cbOverdue=c=>{const at=cbAt(c);return cbIsOpen(c)&&!!at&&at<cbNow()};
 const cbSelected=()=>(cb.items||[]).find(c=>c.id===cb.selected)||null;
 const cbPhone=c=>{const v=(c.identifiers||{});return c.callback_phone||v.phone||v.zalo_id||v.fb_id||'Chưa có số'};
 const cbContactLabel=c=>c.identifiers?.phone?'Số điện thoại':c.identifiers?.zalo_id?'Zalo ID':c.identifiers?.fb_id?'Facebook ID':'Liên hệ';
 const cbWho=c=>displayText(c.customer_ref,'Khách chưa xác minh');
 function cbRel(at){
   if(!at)return '';
-  const diff=Math.round((at-new Date())/60000),a=Math.abs(diff);
+  const diff=Math.round((at-cbNow())/60000),a=Math.abs(diff);
   const t=a<60?a+' phút':a<1440?Math.floor(a/60)+' giờ'+(a%60?' '+a%60+' phút':''):Math.floor(a/1440)+' ngày';
   return diff<0?'quá hạn '+t:'còn '+t;
 }
@@ -1170,12 +1171,13 @@ async function cbLoad(){
   const body=res.data||{};
   cb.items=Array.isArray(body.callbacks)?body.callbacks:[];
   cb.rules=body.rules||cb.rules;
+  cb.simulationNow=cbMoment(body.simulation_now||'');
   if(!cb.items.some(c=>c.id===cb.selected))cb.selected=cbFiltered()[0]?.id||null;
   cbPaint();
   if(cbReloadPending){cbReloadPending=false;cbLoad()}
 }
 function cbMatches(c,filter){
-  const at=cbAt(c),endToday=new Date();endToday.setHours(23,59,59,999);
+  const at=cbAt(c),endToday=cbNow();endToday.setHours(23,59,59,999);
   return filter==='open'?cbIsOpen(c):filter==='today'?(cbIsOpen(c)&&!!at&&at<=endToday)
     :filter==='overdue'?cbOverdue(c):filter==='moved'?!!c.moved_from
     :filter==='done'?!cbIsOpen(c):true;
@@ -1187,7 +1189,7 @@ function cbFiltered(){
     .sort((a,b)=>String(a.callback_at).localeCompare(String(b.callback_at)));
 }
 function cbGroups(rows){
-  const now=new Date(),tomorrow=new Date(now);tomorrow.setDate(now.getDate()+1);tomorrow.setHours(0,0,0,0);
+  const now=cbNow(),tomorrow=new Date(now);tomorrow.setDate(now.getDate()+1);tomorrow.setHours(0,0,0,0);
   const after=new Date(tomorrow);after.setDate(tomorrow.getDate()+1);
   const g=[['Quá hạn','overdue',[]],['Hôm nay','',[]],['Ngày mai','',[]],['Sắp tới','',[]],['Đã xử lý','done',[]]];
   rows.forEach(c=>{const at=cbAt(c);
@@ -1229,12 +1231,13 @@ function cbTabsHtml(){
 function cbNextHtml(){
   const open=(cb.items||[]).filter(cbIsOpen).sort((a,b)=>String(a.callback_at).localeCompare(String(b.callback_at)));
   const late=open.filter(cbOverdue).length,next=open[0];
-  const endToday=new Date();endToday.setHours(23,59,59,999);
+  const endToday=cbNow();endToday.setHours(23,59,59,999);
   const today=open.filter(c=>{const at=cbAt(c);return !!at&&at<=endToday}).length;
   const head=cb.items===null?'Chưa tải lịch hẹn'
     :today?`Hôm nay còn ${today} cuộc cần gọi`:'Hôm nay không còn cuộc nào cần gọi';
   return `<div class="cb-summary"><div class="cb-summary-info">${ic('calendar',17)}
       <strong>${head}${late?` · <span class="cb-late">${late} quá hạn</span>`:''}</strong>
+      ${cb.simulationNow?`<span class="tiny muted">Giờ mô phỏng: ${esc(cbTime(cb.simulationNow))} · ${esc(cbKey(cb.simulationNow))}</span>`:''}
       ${next?`<button class="cb-next-link" data-app-action="cb-select" data-value="${esc(next.id)}" title="Mở cuộc hẹn này">${cbOverdue(next)?'Cần gọi trước':'Tiếp theo'}: ${esc(cbWho(next))} · ${esc(cbTime(cbAt(next)))} · ${esc(cbRel(cbAt(next)))} ›</button>`:''}</div>
     <span class="cb-pill-live" title="Lịch hẹn do Agent chốt với khách, lưu trong SQLite của máy chủ."><i class="cb-dot"></i>Dữ liệu máy chủ</span>
     <button class="btn cb-pill-btn" data-app-action="cb-reload" ${cb.loading?'disabled':''}>${ic('reset',15)} Tải lại</button></div>`;
@@ -1963,7 +1966,7 @@ const vc={callId:null,call:null,events:[],lastId:0,es:null,demoUnsub:null,starti
    nên đổi nguồn giữa cuộc gọi không cần đàm phán lại. Giọng bot phát bằng thẻ <audio> từ chính MediaStream của
    WebRTC để bộ khử vọng của trình duyệt có tín hiệu tham chiếu (không phát bằng WebAudio). */
 const vca={status:'idle',source:null,callId:null,pc:null,ctx:null,dest:null,micStream:null,micNode:null,fileNode:null,
-  el:null,error:null,fileName:'',micDenied:false,muted:false,autoMutedByStaff:false,outTrack:null};
+  el:null,error:null,fileName:'',micRequest:null,micError:null,connectTimer:null,muted:false,autoMutedByStaff:false,outTrack:null};
 const vcMicSync=(()=>{try{return typeof window!=='undefined'&&typeof window.BroadcastChannel==='function'?new window.BroadcastChannel('sudo.voice.mic.v1'):null}catch{return null}})();
 if(vcMicSync){vcMicSync.onmessage=ev=>{const d=ev&&ev.data;if(!d||d.type!=='staff-mic'||vca.status!=='live'||vca.callId!==d.callId)return;
   if(d.active&&!vca.muted){vca.muted=true;vca.autoMutedByStaff=true;vcaApplyMute();vcaPaint()}
@@ -1978,13 +1981,32 @@ function vcaDisconnectSources(){
   if(vca.fileNode){try{vca.fileNode.onended=null;vca.fileNode.stop()}catch{}vca.fileNode=null}
 }
 function vcaStop(){
+  clearTimeout(vca.connectTimer);
   vcaDisconnectSources();
   if(vca.micStream){vca.micStream.getTracks().forEach(t=>t.stop())}
   if(vca.pc){try{vca.pc.close()}catch{}}
   if(vca.ctx){try{vca.ctx.close()}catch{}}
   if(vca.el){try{vca.el.pause();vca.el.srcObject=null}catch{}}
   Object.assign(vca,{status:'idle',source:null,callId:null,pc:null,ctx:null,dest:null,micStream:null,micNode:null,fileNode:null,
-    el:null,error:null,fileName:'',micDenied:false,muted:false,autoMutedByStaff:false,outTrack:null});
+    el:null,error:null,fileName:'',micRequest:null,micError:null,connectTimer:null,muted:false,autoMutedByStaff:false,outTrack:null});
+}
+function requestVoiceMic(){
+  if(!navigator.mediaDevices?.getUserMedia)return Promise.reject(new Error('Trình duyệt không cấp micro cho trang này.'));
+  return new Promise((resolve,reject)=>{
+    let expired=false;
+    const timer=setTimeout(()=>{
+      expired=true;
+      reject(new Error('Chưa nhận được quyền micro. Hãy kiểm tra quyền của trang rồi thử lại.'));
+    },8000);
+    Promise.resolve().then(()=>navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS)).then(stream=>{
+      clearTimeout(timer);
+      if(expired){stream.getTracks().forEach(track=>track.stop());return}
+      resolve(stream);
+    },()=>{
+      clearTimeout(timer);
+      reject(new Error('Không mở được micro. Kiểm tra thiết bị và quyền micro của trang rồi thử lại.'));
+    });
+  });
 }
 /* aiortc không nhận ICE trickle: đợi trình duyệt gom xong ứng viên rồi gửi cả bộ trong offer. */
 function vcaIceComplete(pc){
@@ -1998,39 +2020,48 @@ async function vcaConnect(){
   const callId=vc.callId;
   if(!callId||vca.pc||vca.status==='connecting'||!vc.audioReady||!vcaSupported()||vcEnded())return;
   vca.status='connecting';vca.callId=callId;vca.error=null;vcaPaint();
+  let pc;
+  function connectionFailed(message){
+    if(vca.callId!==callId||(pc&&vca.pc!==pc))return;
+    vcaStop();vca.status='error';vca.error=message;vcaPaint();
+  }
   try{
-    /* Micro trước: được cấp quyền thì Chrome mới đưa địa chỉ IP thật vào ứng viên ICE. */
-    try{vca.micStream=await navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS)}
-    catch{vca.micStream=null;vca.micDenied=true}
     const Ctx=window.AudioContext||window.webkitAudioContext;
     vca.ctx=new Ctx({sampleRate:48000});
     vca.dest=vca.ctx.createMediaStreamDestination();
-    const pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
+    pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
     vca.pc=pc;
     const out=vca.dest.stream.getAudioTracks()[0];
     vca.outTrack=out;
     pc.addTrack(out,vca.dest.stream);
     pc.createDataChannel('voice');           /* SmallWebRTC giữ kết nối sống bằng kênh này */
     pc.addEventListener('track',ev=>{
+      if(vca.pc!==pc)return;
       if(!vca.el){vca.el=document.createElement('audio');vca.el.autoplay=true}
       vca.el.srcObject=(ev.streams&&ev.streams[0])||new MediaStream([ev.track]);
       const p=vca.el.play&&vca.el.play();if(p&&p.catch)p.catch(()=>{});
     });
-    pc.addEventListener('connectionstatechange',()=>{
+    function connectionChanged(){
       if(vca.pc!==pc)return;
-      if(pc.connectionState==='failed'){vca.status='error';vca.error='Mất kết nối âm thanh.';vcaPaint()}
-    });
+      if(pc.connectionState==='connected'){
+        clearTimeout(vca.connectTimer);
+        vca.status='live';vcaApplyMute();vcaPaint();
+      }else if(pc.connectionState==='failed'){
+        connectionFailed('Mất kết nối âm thanh. Bạn có thể gõ chữ hoặc gọi lại.');
+      }
+    }
+    pc.addEventListener('connectionstatechange',connectionChanged);
     await pc.setLocalDescription(await pc.createOffer());
     await vcaIceComplete(pc);
+    if(vca.pc!==pc)return;
     const res=await api('/voice/calls/'+encodeURIComponent(callId)+'/offer',{method:'POST',body:{sdp:pc.localDescription.sdp,type:'offer'}});
     if(vca.pc!==pc)return;                   /* cuộc gọi đã kết thúc trong lúc đàm phán */
     if(!res.ok)throw new Error(res.message||'Không thiết lập được kết nối âm thanh.');
+    vca.connectTimer=setTimeout(()=>connectionFailed('Kết nối âm thanh hết thời gian chờ. Bạn có thể gõ chữ hoặc gọi lại.'),15000);
     await pc.setRemoteDescription({type:res.data.type,sdp:res.data.sdp});
-    vca.status='live';vcaApplyMute();
-    if(vca.micStream)vcaUseMic();else vcaPaint();
+    connectionChanged();
   }catch(err){
-    const message=(err&&err.message)||'Không thiết lập được kết nối âm thanh.';
-    vcaStop();vca.status='error';vca.error=message;vcaPaint();
+    connectionFailed((err&&err.message)||'Không thiết lập được kết nối âm thanh.');
   }
 }
 /* Tắt mic: track gửi đi (micro lẫn file kịch bản) ngừng phát tín hiệu, kết nối vẫn giữ nên bật lại là nói tiếp được ngay. */
@@ -2042,24 +2073,38 @@ function vcaToggleMute(){
   vca.muted=!vca.muted;vca.autoMutedByStaff=false;vcaApplyMute();vcaPaint();
 }
 async function vcaUseMic(){
-  if(vca.status!=='live')return;
-  if(!vca.micStream){
-    try{vca.micStream=await navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS);vca.micDenied=false}
-    catch{vca.micDenied=true;vcaPaint();toast('Không dùng được micro. Hãy cấp quyền micro cho trang này.');return}
+  if(vca.status!=='live'||vca.micRequest)return;
+  const pc=vca.pc,ctx=vca.ctx,request={};
+  vca.micRequest=request;vca.micError=null;vcaPaint();
+  try{
+    if(!vca.micStream){
+      const stream=await requestVoiceMic();
+      if(vca.micRequest!==request){stream.getTracks().forEach(track=>track.stop());return}
+      vca.micStream=stream;
+    }
+    if(ctx.resume)await ctx.resume();
+    if(vca.pc!==pc||vca.micRequest!==request)return;
+    vcaDisconnectSources();
+    vca.micNode=ctx.createMediaStreamSource(vca.micStream);
+    vca.micNode.connect(vca.dest);
+    vca.source='mic';vca.fileName='';
+  }catch(err){
+    if(vca.micRequest===request)vca.micError=err.message;
+  }finally{
+    if(vca.micRequest===request){vca.micRequest=null;vcaPaint()}
   }
-  vcaDisconnectSources();
-  if(vca.ctx.resume)await vca.ctx.resume();
-  vca.micNode=vca.ctx.createMediaStreamSource(vca.micStream);
-  vca.micNode.connect(vca.dest);
-  vca.source='mic';vca.fileName='';vcaPaint();
 }
 async function vcaPlayFile(file){
   if(vca.status!=='live'||!file)return;
+  const pc=vca.pc,ctx=vca.ctx;
   try{
-    const buffer=await vca.ctx.decodeAudioData(await file.arrayBuffer());
+    const buffer=await ctx.decodeAudioData(await file.arrayBuffer());
+    if(vca.pc!==pc)return;
+    vca.micRequest=null;
     vcaDisconnectSources();
-    if(vca.ctx.resume)await vca.ctx.resume();
-    const node=vca.ctx.createBufferSource();
+    if(ctx.resume)await ctx.resume();
+    if(vca.pc!==pc)return;
+    const node=ctx.createBufferSource();
     node.buffer=buffer;node.connect(vca.dest);
     node.onended=()=>{if(vca.fileNode===node){vca.fileNode=null;vca.source=null;vca.fileName='';vcaPaint();if(vca.micStream)vcaUseMic()}};
     vca.fileNode=node;vca.source='file';vca.fileName=file.name||'file';
@@ -2078,11 +2123,13 @@ function vcSourceHtml(){
     error:['Lỗi âm thanh','red'],idle:['Chưa kết nối','grey']}[vca.status]||['—','grey'];
   return `<button class="btn ${vca.muted?'btn-danger':''}" data-app-action="vc-mute" aria-pressed="${vca.muted}" ${live?'':'disabled'}>${ic('audio',15)} ${vca.muted?'Bật mic':'Tắt mic'}</button>
     <span class="tiny muted">Nguồn âm:</span>
-    <button class="btn btn-sm ${vca.source==='mic'?'btn-primary':''}" data-app-action="vc-mic" ${live?'':'disabled'}>${ic('audio',14)} Micro</button>
+    <button class="btn btn-sm ${vca.source==='mic'?'btn-primary':''}" data-app-action="vc-mic" ${live&&!vca.micRequest?'':'disabled'}>${ic('audio',14)} Micro</button>
     <button class="btn btn-sm ${vca.source==='file'?'btn-primary':''}" data-app-action="vc-file" ${live?'':'disabled'}>${ic('file',14)} File kịch bản</button>
     <input type="file" id="vc-file" accept="audio/*" hidden />
     <span class="tag ${state[1]}">${esc(state[0])}</span>
-    ${vca.micDenied&&live?'<span class="tiny muted">Không có micro: bạn vẫn nghe tổng đài và có thể gõ chữ.</span>':''}
+    ${vca.micRequest?'<span class="tiny muted">Đang chờ quyền micro…</span>':''}
+    ${live&&!vca.source&&!vca.micRequest&&!vca.micError?'<span class="tiny muted">Bấm Micro để nói hoặc chọn File kịch bản.</span>':''}
+    ${vca.micError?`<span class="tiny muted">${esc(vca.micError)}</span>`:''}
     ${vca.error?`<span class="tiny" style="color:#c0392b">${esc(vca.error)}</span>`:''}`;
 }
 
@@ -2163,7 +2210,7 @@ async function vcsMicToggle(){
   Object.assign(mic,{status:'connecting',muted:false,callId:vc.callId,staffId:settings.staffId});
   vcs.error=null;vcsPaint();
   try{
-    const stream=await navigator.mediaDevices.getUserMedia(VCA_CONSTRAINTS);
+    const stream=await requestVoiceMic();
     if(vcs.mic!==mic){stream.getTracks().forEach(t=>t.stop());return}
     mic.stream=stream;
     const pc=new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});mic.pc=pc;
@@ -2436,6 +2483,7 @@ async function vcLoadList(){
 }
 function vcEnterRoute(){
   vc.routeKey=route;
+  if(route==='/workspace/queue')queueStartEvents();else queueStopEvents();
   if(route.startsWith('/chat/call/')){vcFollow(route.slice('/chat/call/'.length));vcaConnect()}
   else if(route.startsWith('/workspace/calls/')){
     vcaStop();
@@ -3075,14 +3123,16 @@ async function c5ResolveGap(){
   const sources=f.sources.split('\n').map(x=>x.trim()).filter(Boolean);
   if(f.status==='resolved'&&!sources.length){toast('Một thiếu hụt chỉ được khép khi có nguồn tài liệu chính thức.');return}
   gap.busy=true;c5Paint();
-  const res=await api('/improvement/gaps/'+encodeURIComponent(gap.selected)+'/resolve',
+  const id=gap.selected;
+  const res=await api('/improvement/gaps/'+encodeURIComponent(id)+'/resolve',
     {method:'POST',body:{status:f.status,resolved_by:settings.staffId,note:f.note.trim(),
       policy_source_refs:sources,add_regression_case:!!f.add_regression_case}});
   gap.busy=false;
   if(!res.ok){gap.error=res.message||'Không lưu được kết quả xử lý.';c5Paint();return}
-  toast(f.status==='resolved'?'Đã khép thiếu hụt và ghi ca kiểm thử chống tái phạm.':'Đã cập nhật thiếu hụt.');
+  toast(f.status==='resolved'?(f.add_regression_case?'Đã khép thiếu hụt và ghi ca kiểm thử chống tái phạm.':'Đã khép thiếu hụt.'):'Đã cập nhật thiếu hụt.');
+  if(gap.selected===id&&gap.status&&gap.status!==f.status)gap.status=f.status;
   await c5LoadGaps();
-  await c5OpenGap(gap.selected);
+  if((gap.selected===id||!gap.selected)&&gap.items.some(item=>item.id===id))await c5OpenGap(id);
   c5RefreshOverview();
 }
 function c5Paint(){render()}
@@ -3540,7 +3590,8 @@ async function refreshData(silent,more){
   if(!silent||more)render();
   const q=['limit=50'].concat(serverFilter());
   if(more&&source.conversations.length)q.push('before_id='+encodeURIComponent(source.conversations[source.conversations.length-1].id));
-  const [list,hand]=await Promise.all([api('/conversations?'+q.join('&')),api('/staff/handoffs?status='+source.queueStatus+'&limit=100')]);
+  const queueStatus=source.queueStatus;
+  const [list,hand]=await Promise.all([api('/conversations?'+q.join('&')),api('/staff/handoffs?status='+queueStatus+'&limit=100')]);
   source.loadingMore=false;
   if(!list.ok){
     if(more){render();if(!silent)toast('Không tải thêm được: '+list.message);return}
@@ -3551,8 +3602,10 @@ async function refreshData(silent,more){
   const rows=(list.data&&list.data.conversations)||[];
   source.conversations=more?source.conversations.concat(rows):rows;
   source.hasMore=rows.length===50;
-  source.handoffs=hand.ok?((hand.data&&hand.data.handoffs)||[]):[];
-  source.queueError=hand.ok?null:hand.message;
+  if(queueStatus===source.queueStatus){
+    source.handoffs=hand.ok?((hand.data&&hand.data.handoffs)||[]):[];
+    source.queueError=hand.ok?null:hand.message;
+  }
   source.status='connected';source.lastError=null;source.lastChecked=new Date().toLocaleTimeString('vi-VN');
   if(!silent||!route.startsWith('/workspace/calls/'))render();
   if(!silent)toast(demoMode?'Đã tải '+source.conversations.length+' hội thoại mẫu.':'Đã tải '+source.conversations.length+' hội thoại từ máy chủ.');
@@ -3723,7 +3776,7 @@ function audioResult(res){
   (res.segments||[]).concat(turns).forEach(x=>{if(x.speaker_id&&x.speaker_id!=='unknown')speakers.add(x.speaker_id)});
   const speakerRole=role=>({
     agent:'Nhân viên',staff:'Nhân viên',customer:'Khách hàng'
-  }[role]||'Chưa xác định vai');
+  }[role]||'Vai trò chưa xác định');
   const tabs=[['transcript','Lời thoại'],['turns','Lượt nói'],['entities','Trích xuất'],['unsure','Điểm chưa rõ']];
   const body={
     transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.text))}</div>
@@ -3815,6 +3868,25 @@ function pgPush(run){
 /* Tự làm mới danh sách khi mở lại các trang đọc dữ liệu (tối đa 15 giây một lần) */
 let lastSync=0;
 const DATA_ROUTES=['/workspace','/workspace/queue','/workspace/calls','/workspace/channels','/workspace/contacts','/workspace/callbacks'];
+let queueStream=null,queueRefreshTimer=null;
+function queueStopEvents(){
+  if(queueStream){queueStream.close();queueStream=null}
+  clearTimeout(queueRefreshTimer);queueRefreshTimer=null;
+}
+function queueStartEvents(){
+  if(queueStream||demoMode||!window.EventSource||!apiBaseUrl())return;
+  const stream=new EventSource(apiBaseUrl()+'/staff/handoff-events');
+  queueStream=stream;
+  function refreshQueue(){
+    if(queueStream!==stream||queueRefreshTimer!==null)return;
+    queueRefreshTimer=setTimeout(()=>{
+      queueRefreshTimer=null;
+      if(queueStream===stream&&route==='/workspace/queue')refreshData(true);
+    },150);
+  }
+  stream.onopen=refreshQueue;
+  stream.addEventListener('handoff.changed',refreshQueue);
+}
 function maybeSync(){
   if(DATA_ROUTES.indexOf(route)<0)return;
   if(!apiBaseUrl()||source.status==='loading')return;

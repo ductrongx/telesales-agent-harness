@@ -18,10 +18,13 @@ Không cần GPU. Toàn bộ model local chạy trên CPU.
 
 ```powershell
 uv sync --extra tts --extra voice         # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx và voice; bỏ hai extra nếu không cần hotline giọng nói
-Copy-Item .env.example .env               # Linux/macOS: cp .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # mở .env, điền DEEPSEEK_API_KEY
 uv run --no-sync python scripts/setup.py  # kiểm tra key, dựng index, tải model (cả voice nếu đã cài extra)
 ```
+
+Trên Linux/macOS, dùng `test -e .env || cp .env.example .env` để tạo file lần đầu. File mẫu đã bật hai
+DB SQLite riêng cho hội thoại và bộ nhớ.
 
 `scripts/setup.py` in `[ok]` / `[FAIL]` cho từng bước và nói cách sửa khi lỗi:
 
@@ -86,6 +89,7 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | `API_AUDIO_EXTRACTOR` | `llm` | Trích xuất entity audio bằng LLM; đặt `local-rules` để dùng bộ quy tắc cục bộ |
 | `API_MEMORY_DB` | tắt | File SQLite bộ nhớ dài hạn cho backend; bỏ trống = không có bộ nhớ |
 | `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |
+| `API_CALLBACK_SIMULATION_NOW` | giờ hiện tại của tổng đài | Tuỳ chọn cho demo trên database thử, ví dụ `2026-10-15T09:00`. Agent và Workspace cùng dùng mốc này để kiểm tra lịch đã qua. Chọn ngày phiên trùng ngày mô phỏng khi thử câu có “mai”, “ngày kia”. |
 | `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây) |
 | `API_ASR_MODEL` | `small` | Model Whisper hoặc thư mục weights local |
 | `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
@@ -95,7 +99,8 @@ Kiến trúc v6 không có cờ bật/tắt: stream theo câu, perception song s
 quy trình luôn chạy. Các biến `SUDO_STREAM`, `SUDO_PERCEIVE`, `SUDO_STAGE`, `SUDO_PREFETCH`,
 `SUDO_SKILL_RUNTIME` đã bị bỏ và không còn tác dụng.
 
-Danh sách đầy đủ, kèm biến cho việc sinh dataset: `.env.example`.
+Các biến tùy chọn cho nhà cung cấp dự phòng, tracing, ASR, simulator và judge được nhóm ở phần dưới
+của [.env.example](../.env.example). Chỉnh các mục cần dùng trong `.env`.
 
 ## 6. Extra tùy chọn
 

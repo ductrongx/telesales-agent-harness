@@ -78,7 +78,8 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         # + 6 route C.5 vòng phản hồi (feedback: list/create/status, gaps: list/detail/resolve)
         # + 8 route C.5 ví dụ/bài học/kịch bản (exemplars, releases, lessons: list/detail/promote,
         #   skills review, experiments: list/create/detail/results).
-        self.assertEqual(len(operations), 60)
+        # + 1 feed cập nhật hàng đợi bàn giao.
+        self.assertEqual(len(operations), 61)
 
     async def test_business_routes_keep_priority_over_the_shell(self):
         response = await self.http.get("/conversations?limit=1")
