@@ -1196,7 +1196,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-01-BASIC",
-      "name": "Bep tu NhaViet Basic",
+      "name": "Bếp từ NhaViet Basic",
       "category": "gia-dung/bep-tu",
       "brand": "NhaViet",
       "list_price_vnd": 1190000,
@@ -1208,7 +1208,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-01-PLUS",
-      "name": "Bep tu NhaViet Plus",
+      "name": "Bếp từ NhaViet Plus",
       "category": "gia-dung/bep-tu",
       "brand": "NhaViet",
       "list_price_vnd": 1340000,
@@ -1220,7 +1220,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-02-BASIC",
-      "name": "Noi com dien NhaViet Basic",
+      "name": "Nồi cơm điện NhaViet Basic",
       "category": "gia-dung/noi-com-dien",
       "brand": "NhaViet",
       "list_price_vnd": 790000,
@@ -1232,7 +1232,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-02-PLUS",
-      "name": "Noi com dien NhaViet Plus",
+      "name": "Nồi cơm điện NhaViet Plus",
       "category": "gia-dung/noi-com-dien",
       "brand": "NhaViet",
       "list_price_vnd": 940000,
@@ -1244,7 +1244,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-03-BASIC",
-      "name": "Noi chien khong dau NhaViet Basic",
+      "name": "Nồi chiên không dầu NhaViet Basic",
       "category": "gia-dung/noi-chien-khong-dau",
       "brand": "NhaViet",
       "list_price_vnd": 1390000,
@@ -1256,7 +1256,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-03-PLUS",
-      "name": "Noi chien khong dau NhaViet Plus",
+      "name": "Nồi chiên không dầu NhaViet Plus",
       "category": "gia-dung/noi-chien-khong-dau",
       "brand": "NhaViet",
       "list_price_vnd": 1540000,
@@ -1268,7 +1268,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-04-BASIC",
-      "name": "May xay sinh to NhaViet Basic",
+      "name": "Máy xay sinh tố NhaViet Basic",
       "category": "gia-dung/may-xay",
       "brand": "NhaViet",
       "list_price_vnd": 590000,
@@ -1280,7 +1280,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-04-PLUS",
-      "name": "May xay sinh to NhaViet Plus",
+      "name": "Máy xay sinh tố NhaViet Plus",
       "category": "gia-dung/may-xay",
       "brand": "NhaViet",
       "list_price_vnd": 740000,
@@ -1292,7 +1292,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-05-BASIC",
-      "name": "Am dun sieu toc NhaViet Basic",
+      "name": "Ấm đun siêu tốc NhaViet Basic",
       "category": "gia-dung/am-dun",
       "brand": "NhaViet",
       "list_price_vnd": 290000,
@@ -1304,7 +1304,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-05-PLUS",
-      "name": "Am dun sieu toc NhaViet Plus",
+      "name": "Ấm đun siêu tốc NhaViet Plus",
       "category": "gia-dung/am-dun",
       "brand": "NhaViet",
       "list_price_vnd": 440000,
@@ -1316,7 +1316,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-06-BASIC",
-      "name": "Quat dung NhaViet Basic",
+      "name": "Quạt đứng NhaViet Basic",
       "category": "gia-dung/quat-dung",
       "brand": "NhaViet",
       "list_price_vnd": 690000,
@@ -1328,7 +1328,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-06-PLUS",
-      "name": "Quat dung NhaViet Plus",
+      "name": "Quạt đứng NhaViet Plus",
       "category": "gia-dung/quat-dung",
       "brand": "NhaViet",
       "list_price_vnd": 840000,
@@ -1340,7 +1340,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-07-BASIC",
-      "name": "May hut bui NhaViet Basic",
+      "name": "Máy hút bụi NhaViet Basic",
       "category": "gia-dung/may-hut-bui",
       "brand": "NhaViet",
       "list_price_vnd": 1490000,
@@ -1352,7 +1352,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-07-PLUS",
-      "name": "May hut bui NhaViet Plus",
+      "name": "Máy hút bụi NhaViet Plus",
       "category": "gia-dung/may-hut-bui",
       "brand": "NhaViet",
       "list_price_vnd": 1640000,
@@ -1364,7 +1364,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-08-BASIC",
-      "name": "May say toc NhaViet Basic",
+      "name": "Máy sấy tóc NhaViet Basic",
       "category": "gia-dung/may-say-toc",
       "brand": "NhaViet",
       "list_price_vnd": 390000,
@@ -1376,7 +1376,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-08-PLUS",
-      "name": "May say toc NhaViet Plus",
+      "name": "Máy sấy tóc NhaViet Plus",
       "category": "gia-dung/may-say-toc",
       "brand": "NhaViet",
       "list_price_vnd": 540000,
@@ -1388,7 +1388,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-09-BASIC",
-      "name": "Ban ui hoi nuoc NhaViet Basic",
+      "name": "Bàn ủi hơi nước NhaViet Basic",
       "category": "gia-dung/ban-ui",
       "brand": "NhaViet",
       "list_price_vnd": 490000,
@@ -1400,7 +1400,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-09-PLUS",
-      "name": "Ban ui hoi nuoc NhaViet Plus",
+      "name": "Bàn ủi hơi nước NhaViet Plus",
       "category": "gia-dung/ban-ui",
       "brand": "NhaViet",
       "list_price_vnd": 640000,
@@ -1412,7 +1412,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-10-BASIC",
-      "name": "Lo vi song NhaViet Basic",
+      "name": "Lò vi sóng NhaViet Basic",
       "category": "gia-dung/lo-vi-song",
       "brand": "NhaViet",
       "list_price_vnd": 1890000,
@@ -1424,7 +1424,7 @@
     },
     {
       "sku": "SKU-TEAM-GD-10-PLUS",
-      "name": "Lo vi song NhaViet Plus",
+      "name": "Lò vi sóng NhaViet Plus",
       "category": "gia-dung/lo-vi-song",
       "brand": "NhaViet",
       "list_price_vnd": 2040000,
@@ -1436,7 +1436,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-01-BASIC",
-      "name": "Ao thun VietForm Basic",
+      "name": "Áo thun VietForm Basic",
       "category": "thoi-trang/ao-thun",
       "brand": "VietForm",
       "list_price_vnd": 159000,
@@ -1448,7 +1448,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-01-PLUS",
-      "name": "Ao thun VietForm Plus",
+      "name": "Áo thun VietForm Plus",
       "category": "thoi-trang/ao-thun",
       "brand": "VietForm",
       "list_price_vnd": 209000,
@@ -1460,7 +1460,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-02-BASIC",
-      "name": "Ao polo VietForm Basic",
+      "name": "Áo polo VietForm Basic",
       "category": "thoi-trang/ao-polo",
       "brand": "VietForm",
       "list_price_vnd": 249000,
@@ -1472,7 +1472,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-02-PLUS",
-      "name": "Ao polo VietForm Plus",
+      "name": "Áo polo VietForm Plus",
       "category": "thoi-trang/ao-polo",
       "brand": "VietForm",
       "list_price_vnd": 299000,
@@ -1484,7 +1484,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-03-BASIC",
-      "name": "Ao so mi VietForm Basic",
+      "name": "Áo sơ mi VietForm Basic",
       "category": "thoi-trang/ao-so-mi",
       "brand": "VietForm",
       "list_price_vnd": 319000,
@@ -1496,7 +1496,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-03-PLUS",
-      "name": "Ao so mi VietForm Plus",
+      "name": "Áo sơ mi VietForm Plus",
       "category": "thoi-trang/ao-so-mi",
       "brand": "VietForm",
       "list_price_vnd": 369000,
@@ -1508,7 +1508,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-04-BASIC",
-      "name": "Ao khoac VietForm Basic",
+      "name": "Áo khoác VietForm Basic",
       "category": "thoi-trang/ao-khoac",
       "brand": "VietForm",
       "list_price_vnd": 419000,
@@ -1520,7 +1520,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-04-PLUS",
-      "name": "Ao khoac VietForm Plus",
+      "name": "Áo khoác VietForm Plus",
       "category": "thoi-trang/ao-khoac",
       "brand": "VietForm",
       "list_price_vnd": 469000,
@@ -1532,7 +1532,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-05-BASIC",
-      "name": "Quan jeans VietForm Basic",
+      "name": "Quần jeans VietForm Basic",
       "category": "thoi-trang/quan-jeans",
       "brand": "VietForm",
       "list_price_vnd": 449000,
@@ -1544,7 +1544,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-05-PLUS",
-      "name": "Quan jeans VietForm Plus",
+      "name": "Quần jeans VietForm Plus",
       "category": "thoi-trang/quan-jeans",
       "brand": "VietForm",
       "list_price_vnd": 499000,
@@ -1556,7 +1556,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-06-BASIC",
-      "name": "Quan jogger VietForm Basic",
+      "name": "Quần jogger VietForm Basic",
       "category": "thoi-trang/quan-jogger",
       "brand": "VietForm",
       "list_price_vnd": 289000,
@@ -1568,7 +1568,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-06-PLUS",
-      "name": "Quan jogger VietForm Plus",
+      "name": "Quần jogger VietForm Plus",
       "category": "thoi-trang/quan-jogger",
       "brand": "VietForm",
       "list_price_vnd": 339000,
@@ -1580,7 +1580,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-07-BASIC",
-      "name": "Giay sneaker VietForm Basic",
+      "name": "Giày sneaker VietForm Basic",
       "category": "thoi-trang/giay-sneaker",
       "brand": "VietForm",
       "list_price_vnd": 499000,
@@ -1592,7 +1592,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-07-PLUS",
-      "name": "Giay sneaker VietForm Plus",
+      "name": "Giày sneaker VietForm Plus",
       "category": "thoi-trang/giay-sneaker",
       "brand": "VietForm",
       "list_price_vnd": 549000,
@@ -1604,7 +1604,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-08-BASIC",
-      "name": "Dep quai ngang VietForm Basic",
+      "name": "Dép quai ngang VietForm Basic",
       "category": "thoi-trang/dep",
       "brand": "VietForm",
       "list_price_vnd": 189000,
@@ -1616,7 +1616,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-08-PLUS",
-      "name": "Dep quai ngang VietForm Plus",
+      "name": "Dép quai ngang VietForm Plus",
       "category": "thoi-trang/dep",
       "brand": "VietForm",
       "list_price_vnd": 239000,
@@ -1628,7 +1628,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-09-BASIC",
-      "name": "Tui deo cheo VietForm Basic",
+      "name": "Túi đeo chéo VietForm Basic",
       "category": "thoi-trang/tui-deo-cheo",
       "brand": "VietForm",
       "list_price_vnd": 259000,
@@ -1640,7 +1640,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-09-PLUS",
-      "name": "Tui deo cheo VietForm Plus",
+      "name": "Túi đeo chéo VietForm Plus",
       "category": "thoi-trang/tui-deo-cheo",
       "brand": "VietForm",
       "list_price_vnd": 309000,
@@ -1652,7 +1652,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-10-BASIC",
-      "name": "Ba lo VietForm Basic",
+      "name": "Ba lô VietForm Basic",
       "category": "thoi-trang/ba-lo",
       "brand": "VietForm",
       "list_price_vnd": 349000,
@@ -1664,7 +1664,7 @@
     },
     {
       "sku": "SKU-TEAM-TT-10-PLUS",
-      "name": "Ba lo VietForm Plus",
+      "name": "Ba lô VietForm Plus",
       "category": "thoi-trang/ba-lo",
       "brand": "VietForm",
       "list_price_vnd": 399000,
@@ -1676,7 +1676,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-01-BASIC",
-      "name": "Binh sua BeNha Basic",
+      "name": "Bình sữa BeNha Basic",
       "category": "me-be/binh-sua",
       "brand": "BeNha",
       "list_price_vnd": 159000,
@@ -1688,7 +1688,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-01-PLUS",
-      "name": "Binh sua BeNha Plus",
+      "name": "Bình sữa BeNha Plus",
       "category": "me-be/binh-sua",
       "brand": "BeNha",
       "list_price_vnd": 209000,
@@ -1700,7 +1700,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-02-BASIC",
-      "name": "Coc tap uong BeNha Basic",
+      "name": "Cốc tập uống BeNha Basic",
       "category": "me-be/coc-tap-uong",
       "brand": "BeNha",
       "list_price_vnd": 129000,
@@ -1712,7 +1712,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-02-PLUS",
-      "name": "Coc tap uong BeNha Plus",
+      "name": "Cốc tập uống BeNha Plus",
       "category": "me-be/coc-tap-uong",
       "brand": "BeNha",
       "list_price_vnd": 179000,
@@ -1724,7 +1724,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-03-BASIC",
-      "name": "Khan tam BeNha Basic",
+      "name": "Khăn tắm BeNha Basic",
       "category": "me-be/khan-tam",
       "brand": "BeNha",
       "list_price_vnd": 139000,
@@ -1736,7 +1736,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-03-PLUS",
-      "name": "Khan tam BeNha Plus",
+      "name": "Khăn tắm BeNha Plus",
       "category": "me-be/khan-tam",
       "brand": "BeNha",
       "list_price_vnd": 189000,
@@ -1748,7 +1748,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-04-BASIC",
-      "name": "Yem an dam BeNha Basic",
+      "name": "Yếm ăn dặm BeNha Basic",
       "category": "me-be/yem-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 79000,
@@ -1760,7 +1760,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-04-PLUS",
-      "name": "Yem an dam BeNha Plus",
+      "name": "Yếm ăn dặm BeNha Plus",
       "category": "me-be/yem-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 129000,
@@ -1772,7 +1772,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-05-BASIC",
-      "name": "Bo thia an dam BeNha Basic",
+      "name": "Bộ thìa ăn dặm BeNha Basic",
       "category": "me-be/thia-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 89000,
@@ -1784,7 +1784,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-05-PLUS",
-      "name": "Bo thia an dam BeNha Plus",
+      "name": "Bộ thìa ăn dặm BeNha Plus",
       "category": "me-be/thia-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 139000,
@@ -1796,7 +1796,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-06-BASIC",
-      "name": "Hop chia sua BeNha Basic",
+      "name": "Hộp chia sữa BeNha Basic",
       "category": "me-be/hop-chia-sua",
       "brand": "BeNha",
       "list_price_vnd": 99000,
@@ -1808,7 +1808,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-06-PLUS",
-      "name": "Hop chia sua BeNha Plus",
+      "name": "Hộp chia sữa BeNha Plus",
       "category": "me-be/hop-chia-sua",
       "brand": "BeNha",
       "list_price_vnd": 149000,
@@ -1820,7 +1820,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-07-BASIC",
-      "name": "Tham choi BeNha Basic",
+      "name": "Thảm chơi BeNha Basic",
       "category": "me-be/tham-choi",
       "brand": "BeNha",
       "list_price_vnd": 329000,
@@ -1832,7 +1832,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-07-PLUS",
-      "name": "Tham choi BeNha Plus",
+      "name": "Thảm chơi BeNha Plus",
       "category": "me-be/tham-choi",
       "brand": "BeNha",
       "list_price_vnd": 379000,
@@ -1844,7 +1844,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-08-BASIC",
-      "name": "Chau tam BeNha Basic",
+      "name": "Chậu tắm BeNha Basic",
       "category": "me-be/chau-tam",
       "brand": "BeNha",
       "list_price_vnd": 249000,
@@ -1856,7 +1856,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-08-PLUS",
-      "name": "Chau tam BeNha Plus",
+      "name": "Chậu tắm BeNha Plus",
       "category": "me-be/chau-tam",
       "brand": "BeNha",
       "list_price_vnd": 299000,
@@ -1868,7 +1868,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-09-BASIC",
-      "name": "Ghe an dam BeNha Basic",
+      "name": "Ghế ăn dặm BeNha Basic",
       "category": "me-be/ghe-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 699000,
@@ -1880,7 +1880,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-09-PLUS",
-      "name": "Ghe an dam BeNha Plus",
+      "name": "Ghế ăn dặm BeNha Plus",
       "category": "me-be/ghe-an-dam",
       "brand": "BeNha",
       "list_price_vnd": 749000,
@@ -1892,7 +1892,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-10-BASIC",
-      "name": "May tiet trung binh sua BeNha Basic",
+      "name": "Máy tiệt trùng bình sữa BeNha Basic",
       "category": "me-be/may-tiet-trung",
       "brand": "BeNha",
       "list_price_vnd": 1090000,
@@ -1904,7 +1904,7 @@
     },
     {
       "sku": "SKU-TEAM-MB-10-PLUS",
-      "name": "May tiet trung binh sua BeNha Plus",
+      "name": "Máy tiệt trùng bình sữa BeNha Plus",
       "category": "me-be/may-tiet-trung",
       "brand": "BeNha",
       "list_price_vnd": 1140000,
