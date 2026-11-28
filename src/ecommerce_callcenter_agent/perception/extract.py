@@ -398,7 +398,7 @@ def _catalog_alias_skus(text: str, turn_id: str) -> list[Entity]:
     # ASR frequently collapses or substitutes short Vietnamese model names.
     # Keep these aliases explicit and model-specific so a bare brand stays ambiguous.
     spoken_aliases = {
-        "SKU-AP-X": (r"\b(?:e\s*pi\s*a|epia|eps?)\s+(?:x|ích)\b",),
+        "SKU-AP-X": (r"\b(?:e\s*pi\s*a|epia|eps?)\s+(?:x|ích)\b", r"\bmẫu\s+ích\b"),
         "SKU-AP-Y": (r"\b(?:e\s*pi\s*a|epia|epa|ep)\s+(?:y|ý|thế\s*pi)\b",),
         "SKU-AP-MINI": (r"\b(?:e\s*pi\s*a|epia|ep)\s+mini\b",),
         "SKU-AP-PRO": (r"\b(?:e\s*pi\s*a|epia|ep)\s+pr[oô]\b",),
@@ -407,7 +407,8 @@ def _catalog_alias_skus(text: str, turn_id: str) -> list[Entity]:
         "SKU-SS-AX40": (r"\b(?:sam\s*sung|samsung)\s+a\s*(?:x|ích)\s*(?:40|bốn\s*mươi)\b",),
         "SKU-WF-RO9": (r"\b(?:a\s*r[oô]|ro)\s+(?:chín|9)\s+lõi\b|\bkar[oô]fi\s+(?:chín|9)\s+lõi\b",),
         "SKU-WF-RO10": (r"\b(?:ken\s*gu\s*ru|kangaroo)\s+(?:r[oô]\s*)?(?:mười|10)\s+lõi\b",),
-        "SKU-WF-UF": (r"\b(?:u\s*ép|uf)\s+(?:sân|xân|sun|hao|thao)\b",),
+        "SKU-WF-UF": (r"\b(?:u\s*ép|uf)\s+(?:sân|xân|sun|hao|thao)\b", r"\bdu\s+ép\s+xuống\s+hao\b"),
+        "SKU-JK-DWN": (r"\b(?:áo\s+)?w[aà]l{1,2}[eê]y\b",),
         "SKU-WF-CORE": (r"\b(?:bộ\s*)?lõi\s+(?:lọc\s+)?(?:ro\s*)?(?:một|1)\s*(?:đến|-)?\s*(?:ba|3)\b",),
         "SKU-FAN-DC1": (r"\bpanasonic\s+f\s*(?:bốn|4)\s*(?:không|0)\s*(?:chín|9)\b",),
         "SKU-FAN-SEN": (r"\b(?:sen\s*c[oô]|senko|cent?s?)\s+(?:ts\s*)?(?:một\s*sáu|1\s*6|mười\s*sáu)\b|\b(?:sen\s*c[oô]|senko|central)\b",),

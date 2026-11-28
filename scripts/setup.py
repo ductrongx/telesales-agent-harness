@@ -37,7 +37,7 @@ def _env(check: bool) -> tuple[bool, str]:
         if check:
             return False, ".env missing: copy .env.example to .env and set your API key"
         shutil.copyfile(example, env)
-        return False, ".env created from .env.example: open it, set OPENAI_API_KEY, rerun setup"
+        return False, ".env created from .env.example: set the key for API_MODEL (DEEPSEEK_API_KEY for fast), then rerun setup"
     from dotenv import load_dotenv
     import yaml
 

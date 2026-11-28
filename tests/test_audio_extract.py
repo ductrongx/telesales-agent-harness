@@ -57,6 +57,7 @@ EXPECTED_AGGREGATE = {
     "entities": [
         _e("sku", "SKU-AP-X", "AirPure X", "t1"),
         _e("budget_vnd", 5000000, "không quá 5 triệu", "t1"),
+        _e("product_name", "Máy lọc không khí AirPure X", "AirPure X", "t1"),
         _e("blocker", "can hoi vo", "để anh hỏi vợ đã", "t2"),
         _e("price_vnd", 4890000, "bốn triệu tám trăm chín mươi nghìn đồng", "t2"),
     ],
@@ -68,6 +69,7 @@ EXPECTED_TURNS = {
         "entities": [
             _e("sku", "SKU-AP-X", "AirPure X", "t1"),
             _e("budget_vnd", 5000000, "không quá 5 triệu", "t1"),
+            _e("product_name", "Máy lọc không khí AirPure X", "AirPure X", "t1"),
         ],
         "uncertainties": ["hybrid: draft 1 rejected (wrong_context)"],
     },
@@ -93,7 +95,7 @@ EXPECTED_CANONICAL = (
 class RecordingSnapshotTest(unittest.IsolatedAsyncioTestCase):
     """The refactor that moved recording extraction under ``audio/`` must change nothing."""
 
-    async def test_prepare_recording_output_is_unchanged(self):
+    async def test_prepare_recording_expands_grounded_sku_to_catalog_name(self):
         client = _SnapshotClient()
         prepared = await prepare_recording(
             [RecordingTurn("t1", "Anh muốn mua máy lọc không khí AirPure X, "
@@ -171,7 +173,7 @@ class RecordingExtractionTests(unittest.IsolatedAsyncioTestCase):
     async def test_recording_batch_injects_candidates_and_accepts_candidate_sku(self):
         captured = {}
         def response(payload):
-            captured["candidates"] = payload.get("catalog_candidates", [])
+            captured["candidates_by_turn"] = payload.get("catalog_candidates_by_turn", [])
             # A SKU valid only via the candidate list (mangled evidence "EPX").
             return {"intent": "inquiry",
                     "entities": [entity("product_name", "EPX", "EPX", "recording"),
@@ -181,8 +183,9 @@ class RecordingExtractionTests(unittest.IsolatedAsyncioTestCase):
         prepared = await prepare_recording(
             [RecordingTurn("r1", "máy lọc không khí EPX")],
             "recording", "2026-10-15", client=client, vault=PIIVault())
-        self.assertTrue(captured["candidates"])
-        self.assertIn("SKU-AP-X", {row["sku"] for row in captured["candidates"]})
+        self.assertTrue(captured["candidates_by_turn"])
+        self.assertEqual(captured["candidates_by_turn"][0]["turn_id"], "r1")
+        self.assertIn("SKU-AP-X", {row["sku"] for row in captured["candidates_by_turn"][0]["candidates"]})
         names = [(e.name, e.value) for e in prepared.turns["r1"].perception.entities]
         self.assertIn(("sku", "SKU-AP-X"), names)
 

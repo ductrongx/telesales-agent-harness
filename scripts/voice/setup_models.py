@@ -110,14 +110,17 @@ def check_tts(config) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="only verify, do not install")
+    parser.add_argument("--stt-only", action="store_true", help="install or check Zipformer without TTS")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="voice config (default configs/voice.yaml)")
     args = parser.parse_args()
     config = load_voice_config(args.config)
     if not args.check:
         if not stt_installed(config.stt.model_dir):
             download_stt(config.stt.source_repo, config.stt.model_dir)
-        if not configured_zerotts_installed(config.tts):
+        if not args.stt_only and not configured_zerotts_installed(config.tts):
             download_tts(config.tts.repo_id, config.tts.model_dir)
+    if args.stt_only:
+        return 0 if check_stt(config) else 1
     ok = check_stt(config) & check_tts(config)
     print("Voice models ready." if ok else "Voice models NOT ready.")
     return 0 if ok else 1

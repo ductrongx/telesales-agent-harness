@@ -77,7 +77,7 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
         description=("Existing agent runtime with optional persistent operational chat "
                      "(API_CHAT_DB). M1: one worker, no authentication. Chat history is "
                      "durable; runtime checkpoints and PII vault remain process-local. "
-                     "Offline audio uses local Whisper and source-aware perception, "
+                     "Offline audio uses local Zipformer, speaker diarization and source-aware perception, "
                      "without executing the sales graph or writing customer memory."),
         lifespan=lifespan,
         responses={422: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},

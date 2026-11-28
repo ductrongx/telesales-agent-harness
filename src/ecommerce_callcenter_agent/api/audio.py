@@ -13,7 +13,7 @@ router = APIRouter()
 
 _DESCRIPTION = ("Accepts one multipart audio file and JSON metadata (recording_id, channel, "
                 "call_date). Returns PII-safe transcript, diarized turns, observed entities "
-                "from batched extraction, and measured timing. Does not run the sales graph, "
+                "from audio extraction, and measured timing. Does not run the sales graph, "
                 "commerce tools or memory. Speaker IDs do not establish customer/staff roles. "
                 "Raw local evaluation predictions are not exposed over HTTP.")
 _ERRORS = {status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)}
@@ -69,9 +69,10 @@ async def _process_upload(request: Request, file: UploadFile, metadata: str) -> 
                 "invalid_audio": (422, "File hỏng hoặc không chứa audio hợp lệ."),
                 "audio_too_long": (413, "Audio vượt giới hạn thời lượng."),
                 "no_speech": (422, "Không nhận dạng được lời nói trong audio."),
-                "asr_unavailable": (503, "Model ASR local chưa sẵn sàng hoặc nhận dạng thất bại."),
+                "asr_unavailable": (
+                    503, "Zipformer chưa sẵn sàng hoặc nhận dạng thất bại. Kiểm tra scripts/voice/setup_models.py --stt-only."),
                 "diarization_unavailable": (
-                    503, "Diarization chưa sẵn sàng. Cài extra và chạy scripts/download_diarization_models.py."),
+                    503, "Model tách người nói chưa sẵn sàng. Chạy scripts/download_diarization_models.py."),
                 "diarization_failed": (503, "Không thể phân tách người nói trong audio."),
                 "alignment_failed": (503, "Không thể căn chỉnh transcript với người nói."),
             }

@@ -36,14 +36,16 @@ class Settings(BaseModel):
     chat_db: Path | None = None
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
-    upload_max_bytes: int = 20_971_520
+    upload_max_bytes: int = 52_428_800
     asr_model: str = "small"
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"
     asr_corrections_path: Path = DEFAULT_CORRECTIONS_PATH
     asr_sku_reading_mode: Literal["both", "spelled", "joined"] = "both"
-    diarization_backend: Literal["sherpa-onnx", "sherpa-onnx-windowed", "sherpa-onnx-adaptive", "pyannote"] = "sherpa-onnx"
+    audio_extractor: Literal["local-rules", "llm"] = "llm"
+    diarization_backend: Literal["sherpa-onnx", "sherpa-onnx-windowed", "sherpa-onnx-adaptive", "pyannote"] = "sherpa-onnx-adaptive"
     diarization_model_dir: Path | None = None
+    diarization_role_model: Path | None = REPO_ROOT / "configs" / "team-role-v1.json"
     diarization_device: str = "cpu"
     diarization_num_speakers: int | None = Field(default=None, gt=0)
     diarization_num_threads: int = Field(default=2, gt=0)
@@ -116,7 +118,7 @@ class Settings(BaseModel):
         return DiarizationConfig(
             backend=self.diarization_backend, model_dir=self.diarization_model_dir,
             device=self.diarization_device, num_speakers=self.diarization_num_speakers,
-            num_threads=self.diarization_num_threads,
+            num_threads=self.diarization_num_threads, role_model_path=self.diarization_role_model,
         )
 
     @classmethod
@@ -137,11 +139,13 @@ class Settings(BaseModel):
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),
             ("asr_corrections_path", "API_ASR_CORRECTIONS_PATH"),
             ("asr_sku_reading_mode", "API_ASR_SKU_READING_MODE"),
+            ("audio_extractor", "API_AUDIO_EXTRACTOR"),
             ("audio_max_duration_seconds", "API_AUDIO_MAX_DURATION_SECONDS"),
             ("policy_dir", "API_POLICY_DIR"), ("rag_index", "API_RAG_INDEX"),
             ("skills_dir", "API_SKILLS_DIR"),
             ("diarization_backend", "API_DIARIZATION_BACKEND"),
             ("diarization_model_dir", "API_DIARIZATION_MODEL_DIR"),
+            ("diarization_role_model", "API_DIARIZATION_ROLE_MODEL"),
             ("diarization_device", "API_DIARIZATION_DEVICE"),
             ("diarization_num_speakers", "API_DIARIZATION_NUM_SPEAKERS"),
             ("diarization_num_threads", "API_DIARIZATION_NUM_THREADS"),

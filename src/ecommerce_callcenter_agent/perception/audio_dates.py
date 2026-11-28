@@ -60,7 +60,8 @@ def normalize_audio_dates(text: str, call_date: str | None) -> str:
                 if re.search(r"(?:chị|anh|cô|bà|ông|tên|bạn)\s*$", before, re.I):
                     return match[0]
                 if not (re.search(r"(?:gọi|hẹn|liên hệ|sáng|chiều|trưa|tối)[^.!?;]{0,35}$", before, re.I)
-                        or re.match(r"\s+(?:(?:chị|anh|em|tôi)\s+)?(?:gọi|liên hệ)\b", after, re.I)):
+                        or re.match(r"\s+(?:(?:chị|anh|em|tôi)\s+)?(?:gọi|liên hệ)\b", after, re.I)
+                        or re.match(r"\s+hoặc\s+ngày\s+(?:kia|mốt)\b", after, re.I)):
                     return match[0]
             days = 0 if 'nay' in phrase else 2 if ('kia' in phrase or 'mốt' in phrase) else 1
             return (business_date + timedelta(days=days)).isoformat()

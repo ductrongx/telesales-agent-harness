@@ -8,7 +8,7 @@ README có phần chạy nhanh. Tài liệu này giải thích từng bước, c
 |---|---|
 | Python 3.12 | `uv` tự cài nếu máy chưa có |
 | [uv](https://docs.astral.sh/uv/) | Quản lý môi trường và dependency |
-| API key LLM | Mặc định `OPENAI_API_KEY` (model alias `fast` trong `configs/model.yaml`) |
+| API key LLM | Mặc định `DEEPSEEK_API_KEY` (model alias `fast` trong `configs/model.yaml`) |
 | Dung lượng đĩa | ~3 GB: thư viện (gồm PyTorch CPU) + Jina v3 (~1,1 GB) + Whisper small (~0,5 GB) |
 | Mạng | Lần đầu để tải thư viện và model; sau đó chạy offline được (trừ LLM API) |
 
@@ -19,7 +19,7 @@ Không cần GPU. Toàn bộ model local chạy trên CPU.
 ```powershell
 uv sync --extra tts --extra voice         # thư viện, gồm PyTorch CPU, Whisper, sherpa-onnx và voice; bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env               # Linux/macOS: cp .env.example .env
-# mở .env, điền OPENAI_API_KEY
+# mở .env, điền DEEPSEEK_API_KEY
 uv run --no-sync python scripts/setup.py  # kiểm tra key, dựng index, tải model (cả voice nếu đã cài extra)
 ```
 
@@ -79,10 +79,11 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `OPENAI_API_KEY` | — | Key cho model `fast` (bắt buộc) |
-| `GEMINI_API_KEY` | — | Model dự phòng đang dùng (`*-fallback-gemini` trong `configs/model.yaml`); không có thì tắt fallback, hệ thống vẫn chạy |
-| `DEEPSEEK_API_KEY` | — | Model dự phòng DeepSeek, vẫn còn cấu hình nhưng không được nối vào route. Muốn dùng lại: đổi 3 dòng `fallbacks` cuối `configs/model.yaml` |
+| `DEEPSEEK_API_KEY` | — | Key cho model `fast` và fallback DeepSeek; cũng dùng cho trích xuất entity audio khi `API_AUDIO_EXTRACTOR=llm` |
+| `GEMINI_API_KEY` | — | Chỉ cần nếu tự chọn các deployment Gemini; không nằm trong route mặc định |
+| `OPENAI_API_KEY` | — | Chỉ cần nếu dùng deployment OpenAI như `handover` |
 | `API_MODEL` | `fast` | Alias model runtime trong `configs/model.yaml` |
+| `API_AUDIO_EXTRACTOR` | `llm` | Trích xuất entity audio bằng LLM; đặt `local-rules` để dùng bộ quy tắc cục bộ |
 | `API_MEMORY_DB` | tắt | File SQLite bộ nhớ dài hạn cho backend; bỏ trống = không có bộ nhớ |
 | `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |
 | `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây) |
@@ -142,7 +143,7 @@ micro qua HTTPS hoặc `localhost`. Cấu hình ở `configs/voice.yaml`.
 
 | Triệu chứng | Nguyên nhân | Cách sửa |
 |---|---|---|
-| `setup.py` báo `[FAIL] config` | Chưa điền key | Điền `OPENAI_API_KEY` trong `.env` |
+| `setup.py` báo `[FAIL] config` | Chưa điền key | Điền `DEEPSEEK_API_KEY` trong `.env` |
 | `KeyError: No model has an API key` | Không có key nào trong môi trường | Như trên; chạy lệnh từ thư mục gốc repo để `.env` được đọc |
 | `[FAIL] rag` khi tải Jina | Không vào được Hugging Face | Cài offline từ ZIP, hoặc `SUDO_RAG_MCP_MODEL=linked` |
 | `IndexFormatError: Unsupported artifact version` | Index cũ từ phiên bản khác | Xóa `outputs/rag/index.json` rồi chạy lại (index tự dựng) |

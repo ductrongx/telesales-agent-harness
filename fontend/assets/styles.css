@@ -2201,3 +2201,23 @@ body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · H�
 @media(max-width:900px){.cb-layout{grid-template-columns:1fr;height:auto}.cb-layout>.ws-card{min-height:380px}
   .cb-business{grid-template-columns:1fr}.cb-identity{flex-wrap:wrap}
   .cb-schedule{min-width:0;padding:0;border-left:0}.cb-next-link{max-width:100%;white-space:normal}}
+
+.two-cols.recording-layout {
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2.5fr);
+  align-items: start;
+  margin-top: 0;
+}
+.recording-upload #audio-preview { overflow-wrap: anywhere; }
+.recording-layout .recording-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+.recording-turn-text {
+  grid-column: 1 / -1;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1120px) {
+  .two-cols.recording-layout { grid-template-columns: minmax(0, 1fr); }
+}

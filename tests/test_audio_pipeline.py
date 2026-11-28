@@ -17,7 +17,7 @@ from ecommerce_callcenter_agent.api.services import Services
 from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.audio.contracts import AudioMetadata
 from ecommerce_callcenter_agent.audio.diarization import DiarizationInterval
-from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
+from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline, _local_order_ids
 from ecommerce_callcenter_agent.agent.contracts import Entity
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from ecommerce_callcenter_agent.audio.entities import aggregate_entities, project_entities
@@ -336,6 +336,18 @@ class AudioPipelineTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SpokenNumberProtectionTests(unittest.TestCase):
+    def test_explicit_spelled_src_order_ids_are_recovered(self):
+        self.assertEqual(_local_order_ids(
+            "src g\u1ea1ch ngang \u00f4 \u0111\u00ea g\u1ea1ch ngang x\u00ea "
+            "kh\u00f4ng m\u1ed9t s\u00e1u g\u1ea1ch ngang kh\u00f4ng m\u1ed9t"),
+            ["SRC-OD-C016-01"],
+        )
+        self.assertEqual(_local_order_ids(
+            "m\u00e3 \u0111\u01a1n \u00e9t e r\u1edd x\u00ea g\u1ea1ch \u00f4z "
+            "g\u1ea1ch x\u00ea kh\u00f4ng m\u1ed9t t\u00e1m g\u1ea1ch kh\u00f4ng m\u1ed9t"),
+            ["SRC-OD-C018-01"],
+        )
+
     def test_spoken_money_is_not_masked_but_phone_digit_runs_are(self):
         from ecommerce_callcenter_agent.audio.pipeline import _protect_turn_number_runs
         vault = PIIVault()

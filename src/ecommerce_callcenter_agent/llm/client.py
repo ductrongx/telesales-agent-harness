@@ -111,7 +111,13 @@ class LLMClient:
     routes); at least one key must be set before constructing the client.
     """
 
-    def __init__(self, config_path: str | Path = DEFAULT_CONFIG_PATH) -> None:
+    def __init__(self, config_path: str | Path = DEFAULT_CONFIG_PATH, *,
+                 attempt_timeout: float = ATTEMPT_TIMEOUT_S) -> None:
+        import math
+
+        if not math.isfinite(attempt_timeout) or attempt_timeout <= 0:
+            raise ValueError("attempt_timeout must be finite and positive")
+        self._attempt_timeout = attempt_timeout
         with Path(config_path).open(encoding="utf-8") as stream:
             config = yaml.safe_load(stream)
         model_list = load_model_list(config_path)
@@ -134,6 +140,7 @@ class LLMClient:
         #: fallback only runs on an error it sees; a stall cut by our timeout cancels it.
         self._stall_fallback = {alias: targets[0] for route in settings.get("fallbacks", [])
                                 for alias, targets in route.items() if targets}
+        self.attempted_aliases: list[str] = []
     def _compatible(self, model: str, messages: list[dict[str, Any]],
                     kwargs: dict[str, Any]) -> list[dict[str, Any]]:
         """Downgrade a JSON-schema request to JSON mode for a provider without schemas.
@@ -202,6 +209,7 @@ class LLMClient:
         original = dict(kwargs)
 
         async def call(alias: str) -> ModelResponse | CustomStreamWrapper:
+            self.attempted_aliases.append(alias)
             options = dict(original)
             if cache_key and alias in getattr(self, "_keyed_cache", ()):
                 # One key per conversation keeps its requests on one cache. A fallback to a
@@ -227,15 +235,20 @@ class LLMClient:
                                 **timeline.usage_fields(response))
             return response
 
-        try:
-            return await hard_timeout(call(model), ATTEMPT_TIMEOUT_S)
-        except TimeoutError:
-            fallback = getattr(self, "_stall_fallback", {}).get(model)
-            if fallback is None:
-                raise
-            logger.warning("LLM call on %s stalled past %.0f s; retrying on %s",
-                           model, ATTEMPT_TIMEOUT_S, fallback)
-            return await hard_timeout(call(fallback), ATTEMPT_TIMEOUT_S)
+        timeout = getattr(self, "_attempt_timeout", ATTEMPT_TIMEOUT_S)
+        alias = model
+        attempted = {alias}
+        while True:
+            try:
+                return await hard_timeout(call(alias), timeout)
+            except TimeoutError:
+                fallback = getattr(self, "_stall_fallback", {}).get(alias)
+                if fallback is None or fallback in attempted:
+                    raise
+                logger.warning("LLM call on %s stalled past %.0f s; retrying on %s",
+                               alias, timeout, fallback)
+                alias = fallback
+                attempted.add(alias)
 
 
 if __name__ == "__main__":

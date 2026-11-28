@@ -8,10 +8,20 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from ecommerce_callcenter_agent.api.settings import Settings
-from scripts.run_asr_eval import load_inputs, run, score, write_json
+from scripts.run_asr_eval import (
+    entity_matches, load_inputs, run, score, write_json,
+)
 
 
 class ASREvaluationTests(unittest.TestCase):
+    def test_numeric_entities_compare_by_value_and_keep_bool_distinct(self):
+        self.assertTrue(entity_matches(30.0, 30))
+        self.assertFalse(entity_matches(True, 1))
+
+    def test_order_ids_match_with_or_without_its_od_prefix(self):
+        self.assertTrue(entity_matches("188213", "OD188213", name="order_id"))
+        self.assertFalse(entity_matches("SRC-OD-C018-01", "SRC", name="order_id"))
+
     def test_score_counts_failed_predictions_and_matches_any_itn_occurrence(self):
         reference = {"dialogues": [
             {"id": "D01", "full_text": "xin chào", "entities": {
@@ -32,11 +42,12 @@ class ASREvaluationTests(unittest.TestCase):
         self.assertEqual(result["WER"], 50.0)
         self.assertEqual(result["n_dialogues"], 2)
         self.assertEqual(result["entity_accuracy"], 33.3)
-        self.assertIsNone(result["entity_accuracy_per_turn"])
+        self.assertNotIn("entity_accuracy_per_turn", result)
+        self.assertNotIn("n_entities_per_turn", result)
         self.assertIsNone(result["diarization_turn_accuracy"])
         self.assertEqual(hypotheses, original)
 
-    def test_predicted_turn_numbers_do_not_claim_reference_turn_accuracy(self):
+    def test_entity_accuracy_is_conversation_level_even_when_turns_exist(self):
         reference = {"dialogues": [{
             "id": "D01", "full_text": "một máy", "entities": {"qty": 1},
             "turns": [{"idx": 1, "text": "một máy", "entities": {"qty": 1}}],
@@ -52,8 +63,8 @@ class ASREvaluationTests(unittest.TestCase):
             write_json(out / "hypotheses.json", hypotheses)
             result = score(out, reference, hypotheses)
         self.assertEqual(result["entity_accuracy"], 100.0)
-        self.assertIsNone(result["entity_accuracy_per_turn"])
-        self.assertEqual(result["n_entities_per_turn"], 0)
+        self.assertNotIn("entity_accuracy_per_turn", result)
+        self.assertNotIn("n_entities_per_turn", result)
 
     def test_explicit_subset_preserves_source_and_requires_unambiguous_audio(self):
         source = {"reference_date": "2026-10-15", "dialogues": [
@@ -134,10 +145,10 @@ class ASREvaluationTests(unittest.TestCase):
 class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
     async def test_perception_failure_does_not_turn_recognized_speech_into_asr_deletions(self):
         from ecommerce_callcenter_agent.audio.recognition import (
-            LocalRecognizer, RecognitionResult, RecognitionSegment,
+            ZipformerRecognizer, RecognitionResult, RecognitionSegment,
         )
 
-        class Recognizer(LocalRecognizer):
+        class Recognizer(ZipformerRecognizer):
             def transcribe(self, file):
                 text = "Lu mora ZX70 giá 249000 đồng, giao trong 1-2 ngày; chiều mai gọi lại."
                 return RecognitionResult(
@@ -161,8 +172,9 @@ class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
             args = argparse.Namespace(
                 ground_truth=reference, audio_dir=root, ids=None, call_date=None,
                 out=root / "out", asr_model=None, device=None, compute_type=None,
-                model=None, model_config=None)
-            with patch("scripts.run_asr_eval.LocalRecognizer", Recognizer), patch(
+                model=None, model_config=None, mode="full-pipeline", voice_config=None,
+                replay_asr=None)
+            with patch("scripts.run_asr_eval.ZipformerRecognizer", Recognizer), patch(
                     "scripts.run_asr_eval.LLMClient"), patch(
                     "scripts.run_asr_eval.AudioPipeline.perceive",
                     new=AsyncMock(side_effect=RuntimeError("model unavailable"))), patch(
@@ -171,6 +183,7 @@ class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
                 manifest = await run(args)
             report = json.loads((args.out / "report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["WER"], 0)
+            self.assertGreater(report["raw_asr_baseline"]["WER"], 0)
             self.assertEqual(report["CER"], 0)
             self.assertEqual(manifest["asr_completed"], 1)
             self.assertEqual(manifest["failed"], 1)

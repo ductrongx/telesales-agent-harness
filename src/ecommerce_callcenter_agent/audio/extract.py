@@ -608,6 +608,18 @@ def _checked_result(raw, sources, turn_id: str, text: str, call_date: str, *,
         drafts = _draft_entities(text, turn_id, call_date, recording_context,
                                  catalog_candidates, sku_reading_mode=sku_reading_mode)
     kept = _merge_drafts(kept, drafts, sources, text, recording_context, catalog_candidates, notes)
+    if recording_context and any(entity.name == "sku" for entity in kept):
+        from ecommerce_callcenter_agent.catalog.search import default_search
+
+        names_by_sku = {product["sku"]: product["name"] for product in default_search().products}
+        present = {(entity.value, entity.polarity) for entity in kept if entity.name == "product_name"}
+        for entity in tuple(kept):
+            if entity.name != "sku":
+                continue
+            name = names_by_sku.get(entity.value)
+            if name and (name, entity.polarity) not in present:
+                kept.append(entity.model_copy(update={"name": "product_name", "value": name}))
+                present.add((name, entity.polarity))
     if degraded:
         if not any(note.startswith("regex fallback:") for note in notes):
             notes.append("regex fallback: rejected entities")
@@ -681,6 +693,10 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
         turn_roles.append({"start": offset, "role": turn.role})
         offset += len(prepared_text[turn.turn_id][0]) + 1
     full_candidates = _dedup_candidates([candidates[turn_id] for turn_id in ordered])
+    candidates_by_turn = [
+        {"turn_id": turn_id, "candidates": candidates[turn_id]}
+        for turn_id in ordered if candidates[turn_id]
+    ]
     flat_drafts = [entity for turn_id in ordered for entity in drafts[turn_id]]
     failure = None
     try:
@@ -691,25 +707,36 @@ async def extract_recording_batch(turns, call_date: str, *, client, model: str,
                 {"role": "system", "content": RECORDING_PERCEPTION_PROMPT
                  + "\nReturn one flat result for the whole recording, not per turn. "
                    "Context is interpretation only; each entity must quote its own "
-                   "verbatim source_text, never the context turns.\nJSON schema:\n"
+                   "verbatim source_text, never the context turns. SKU shortlist entries "
+                   "are grouped in catalog_candidates_by_turn; use only candidates "
+                   "listed for the turn containing the quoted source_text.\nJSON schema:\n"
                  + json.dumps(_response_format(["recording"])["json_schema"]["schema"],
                               ensure_ascii=False)},
                 {"role": "user", "content": json.dumps({
                     "call_date": call_date, "context": ctx,
                     "text": full_source, "cleaned_text": full_canonical,
                     "turn_roles": turn_roles,
-                    "catalog_candidates": full_candidates,
+                    "catalog_candidates_by_turn": candidates_by_turn,
                     "deterministic_entities": [
                         {"draft_id": i, **entity.model_dump(exclude={"source_turn_id"})}
                         for i, entity in enumerate(flat_drafts)
                     ],
                 }, ensure_ascii=False)},
             ],
-            response_format=_response_format(["recording"]),
+            # The prompt carries the schema and _checked_result validates it locally.
+            # JSON object mode also works with providers that reject strict schemas.
+            response_format={"type": "json_object"},
         )
         payload = json.loads(response.choices[0].message.content)
     except Exception as exc:
-        payload, failure = None, f"model/JSON failure ({type(exc).__name__})"
+        status = getattr(exc, "status_code", None)
+        if status in (401, 403):
+            failure = "model authentication failure"
+        elif status == 429:
+            failure = "model rate limit"
+        else:
+            failure = f"model/JSON failure ({type(exc).__name__})"
+        payload = None
     payload, reviewed_drafts, review_notes = _review_drafts(payload, flat_drafts, indexes)
     drafts = {turn_id: [] for turn_id in ordered}
     for entity in reviewed_drafts:

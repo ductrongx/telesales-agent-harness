@@ -103,7 +103,7 @@ const ERROR_TEXT={
   validation_error:'Dữ liệu gửi lên không hợp lệ.',
   internal_error:'Máy chủ gặp lỗi nội bộ.',
   request_too_large:'Nội dung vượt giới hạn dung lượng.',
-  upload_too_large:'Tệp vượt giới hạn 20 MiB.',
+  upload_too_large:'Tệp vượt giới hạn 50 MiB.',
   invalid_audio:'Tệp hỏng hoặc không chứa âm thanh hợp lệ.',
   audio_too_long:'Bản ghi vượt giới hạn thời lượng.',
   no_speech:'Không nhận ra lời nói trong bản ghi.',
@@ -228,6 +228,7 @@ function convBadge(c){
 }
 /* Chi tiết một phiên: hội thoại + staff_context, tải theo yêu cầu */
 const conv={id:null,data:null,messages:[],context:null,loading:false,error:null,sending:false,draft:'',held:null,closeConfirm:false};
+const AUDIO_UPLOAD_MAX_BYTES=50*1048576;
 const audio={file:null,running:false,error:null,result:null,tab:'transcript',channel:'hotline',date:todayISO(),recId:'',
   /* phase: idle | uploading | processing | done | failed. progress chỉ có nghĩa ở phase uploading,
      đo từ sự kiện upload thật của XMLHttpRequest, không bao giờ tự tăng theo thời gian. */
@@ -439,13 +440,13 @@ async function closeConversation(){
    Không có XHR (môi trường kiểm thử cũ) thì lui về api() và bỏ qua phần trăm. */
 function uploadRecording(form,onProgress,onUploadComplete){
   if(demoMode)return window.SudoDemoApi('/audio/recordings',{method:'POST',form});
-  if(typeof XMLHttpRequest!=='function')return api('/audio/recordings',{method:'POST',form,timeout:200000});
+  if(typeof XMLHttpRequest!=='function')return api('/audio/recordings',{method:'POST',form,timeout:630000});
   const base=apiBaseUrl();
   if(!/^https?:\/\//i.test(base))return Promise.resolve({ok:false,status:0,code:'no_base',message:ERROR_TEXT.no_base||'Chưa cấu hình địa chỉ API trong Cài đặt.'});
   return new Promise(resolve=>{
     const xhr=new XMLHttpRequest();
     xhr.open('POST',base+'/audio/recordings');
-    xhr.timeout=200000;
+    xhr.timeout=630000;
     if(xhr.upload&&xhr.upload.addEventListener){
       xhr.upload.addEventListener('progress',ev=>{
         onProgress(ev&&ev.lengthComputable&&ev.total?Math.min(100,Math.floor(ev.loaded/ev.total*100)):null);
@@ -473,7 +474,7 @@ function paintAudioProgress(){
 }
 async function runAudio(){
   if(!audio.file||audio.running)return;
-  if(audio.file.size>20*1048576){audio.error='Tệp vượt giới hạn 20 MiB.';render();return}
+  if(audio.file.size>AUDIO_UPLOAD_MAX_BYTES){audio.error='Tệp vượt giới hạn 50 MiB.';render();return}
   audio.running=true;audio.error=null;audio.result=null;
   audio.phase='uploading';audio.progress=typeof XMLHttpRequest==='function'?0:null;audio.fileName=audio.file.name||'uploaded-audio';render();
   const form=new FormData();
@@ -993,19 +994,18 @@ function renderQueue(){
 function renderRecordings(){
   const r=audio.result;
   return `<div class="page-head"><div><div class="eyebrow">VOICE OPERATIONS</div><h1>Audio</h1>
-    <div class="desc">Phân tích tệp ghi âm: nhận dạng tiếng nói, tách người nói, chuẩn hoá và trích xuất thông tin.</div></div></div>
-  <div class="two-cols" style="margin-top:0">
-    <div class="panel"><div class="panel-head"><h2>Tải tệp audio</h2>${ic('audio')}</div>
+    <div class="desc">Phân tích bản ghi đã có bằng pipeline offline của hệ thống: nhận dạng tiếng nói, tách người nói, chuẩn hoá và trích xuất thông tin. Không chạy luồng bán hàng, không ghi bộ nhớ khách.</div></div></div>
+  <div class="two-cols recording-layout">
+    <div class="panel recording-upload"><div class="panel-head"><h2>Tải tệp audio</h2>${ic('audio')}</div>
       <div class="panel-body stack">
         <label class="field"><span class="field-label">Chọn tệp audio</span><input id="audio-upload" class="input" type="file" accept="audio/*" ${audio.running?'disabled':''} /></label>
         <div id="audio-preview" class="notice">${ic('file')} ${audio.file?esc(audio.file.name)+' · '+(audio.file.size/1048576).toFixed(2)+' MiB':'Chưa chọn tệp.'}</div>
         ${audio.error?inlineNotice(audio.error,'warning'):''}
-        <div class="cols2">
-          <label class="field"><span class="field-label">Ngày liên hệ</span><input class="input" type="date" value="${esc(audio.date)}" data-app-input="audio-date" /></label>
-          <label class="field"><span class="field-label">Kênh</span><select class="select" data-app-change="audio-channel">${CHANNELS.map(c=>`<option value="${c.id}" ${audio.channel===c.id?'selected':''}>${c.label}</option>`).join('')}</select></label></div>
+        <label class="field"><span class="field-label">Ngày ghi âm</span><input class="input" type="date" value="${esc(audio.date)}" data-app-input="audio-date" /><small>Ngày cuộc gọi diễn ra, dùng để tính “mai”, “ngày kia” và các ngày thiếu năm.</small></label>
+        <label class="field"><span class="field-label">Kênh</span><select class="select" data-app-change="audio-channel">${CHANNELS.map(c=>`<option value="${c.id}" ${audio.channel===c.id?'selected':''}>${c.label}</option>`).join('')}</select></label>
         <label class="field"><span class="field-label">Mã bản ghi</span><input class="input" value="${esc(audio.recId)}" placeholder="để trống sẽ tự sinh" data-app-input="audio-id" /></label>
         <button class="btn btn-primary" data-app-action="audio-run" ${!audio.file||audio.running?'disabled':''}>${ic('arrow')} ${audio.running?'Đang xử lý…':'Gửi phân tích'}</button>
-        <span class="tiny muted">Tối đa 20 MiB · Quá trình xử lý trên máy chủ có thể mất tới 2 phút.</span></div></div>
+        <span class="tiny muted">Tối đa 50 MiB. Tên tệp gốc không được gửi đi (luôn là uploaded-audio). Quá trình chạy trên máy chủ, có thể mất tới 2 phút.</span></div></div>
     <div class="panel"><div class="panel-head"><h2>Kết quả xử lý</h2>
       <span class="tag ${r?'green':'grey'}">${r?'Đã có kết quả':'Chưa có dữ liệu'}</span></div>
       ${audio.running?`<div class="panel-body stack">${empty('reset',audio.phase==='uploading'?'Đang tải lên':'Đang xử lý',
@@ -3503,37 +3503,84 @@ function factValue(key,value,productName){
   return typeof value==='object'?(value&&typeof value.label==='string'?displayText(value.label):'Thông tin chưa xác định'):displayText(value,'—');
 }
 const POLARITY={assert:'khách xác nhận',retract:'khách đã bỏ',inquire:'khách đang hỏi'};
+const AUDIO_ENTITY_LABELS={
+  sku:'Mã sản phẩm (SKU)',order_id:'Mã đơn hàng',price_vnd:'Giá sản phẩm',
+  competitor_price_vnd:'Giá bên khác',price_difference_vnd:'Chênh lệch giá',
+  total_vnd:'Tổng tiền',discount_vnd:'Mức giảm giá',payment:'Phương thức thanh toán',
+  payment_fee_vnd:'Phí thanh toán',phone:'Số điện thoại',blocker:'Trở ngại mua hàng',
+  objection:'Điều khách băn khoăn',promo_expiry:'Hạn khuyến mãi',promo_code:'Mã khuyến mãi',
+  warranty_months:'Số tháng bảo hành',return_days:'Số ngày đổi trả',exchange_fee_vnd:'Phí đổi trả',
+  delivery_days:'Số ngày giao hàng',delivery_fee_vnd:'Phí giao hàng',
+  min_free_ship_vnd:'Ngưỡng miễn phí giao hàng',bulky_fee_vnd:'Phụ phí hàng cồng kềnh',
+  in_stock:'Còn hàng',qty:'Số lượng',color:'Màu sắc',size:'Kích cỡ',
+  size_old:'Kích cỡ cũ',size_new:'Kích cỡ mới',speaker_changed:'Đổi người nói'
+};
+function audioEntityLabel(name){
+  if(Object.hasOwn(AUDIO_ENTITY_LABELS,name))return AUDIO_ENTITY_LABELS[name];
+  const label=factLabel(name);
+  return label==='Thông tin khác'&&name?name:label;
+}
 function audioResult(res){
   const t=res.timing||{},asr=res.asr||{},per=res.perception||{},turns=res.turns||[];
+  const uncertainties=[...new Set((per.uncertainties||[]).map(note=>{
+    if(!note.startsWith('regex fallback:'))return note;
+    if(/Rate\s*Limit/i.test(note))return 'Dịch vụ trích xuất đang giới hạn lượt gọi. Kết quả có thể thiếu vì hệ thống dùng quy tắc dự phòng. Bạn có thể thử lại sau.';
+    if(note.includes('model authentication failure'))return 'Dịch vụ trích xuất từ chối xác thực. Kiểm tra API key. Kết quả hiện dựa trên quy tắc dự phòng.';
+    if(/model\/JSON failure/.test(note))return 'Dịch vụ trích xuất không trả về kết quả hợp lệ. Kết quả hiện dựa trên quy tắc dự phòng và có thể thiếu thông tin.';
+    return 'Một số thông tin trích xuất chưa qua kiểm tra. Hệ thống đã dùng quy tắc dự phòng cho các phần đó.';
+  }))];
+  const seenEntities=new Set();
+  const entities=(per.entities||[]).filter(entity=>{
+    const key=JSON.stringify([entity.name||entity.type||'',entity.value,entity.polarity||'assert'],
+      (_,value)=>value&&typeof value==='object'&&!Array.isArray(value)
+        ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
+    if(seenEntities.has(key))return false;
+    seenEntities.add(key);
+    return true;
+  });
   const sec=v=>Number.isFinite(v)?v.toFixed(1)+'s':'—';
   const speakers=new Set();
   (res.segments||[]).concat(turns).forEach(x=>{if(x.speaker_id&&x.speaker_id!=='unknown')speakers.add(x.speaker_id)});
+  const speakerRole=role=>({
+    agent:'Nhân viên',staff:'Nhân viên',customer:'Khách hàng'
+  }[role]||'Chưa xác định vai');
   const tabs=[['transcript','Lời thoại'],['turns','Lượt nói'],['entities','Trích xuất'],['unsure','Điểm chưa rõ']];
   const body={
     transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.text))}</div>
       ${res.normalized_text&&res.normalized_text!==res.text?`<div class="ops-subhead" style="margin-top:12px">SAU CHUẨN HOÁ</div><div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.normalized_text))}</div>`:''}
       ${inlineNotice('Mã người nói không xác định ai là khách, ai là nhân viên.','warning')}`,
-    turns:turns.length?turns.map(x=>`<div class="ops-status-row" style="align-items:flex-start"><span>${x.speaker_id&&speakers.has(x.speaker_id)?'Người nói '+([...speakers].indexOf(x.speaker_id)+1):'Người nói chưa xác định'} · ${esc(!x.role||x.role==='unknown'?'Vai trò chưa xác định':displayLabel(x.role,'Vai trò chưa xác định'))}</span>
-      <b style="max-width:62%;text-align:right;font-weight:500">${esc(safeText(x.text))}</b></div>`).join('')+inlineNotice('Vai trò chưa xác minh không được suy ra từ thứ tự nói.','warning')
+    turns:turns.length?turns.map(x=>`<div class="ops-status-row recording-turn"><span>${x.speaker_id&&speakers.has(x.speaker_id)?'Người nói '+([...speakers].indexOf(x.speaker_id)+1):'Chưa xác định giọng'} · ${esc(speakerRole(x.role))}</span>
+      <span class="tiny muted">${sec(x.start)} – ${sec(x.end)}</span>
+      <div class="recording-turn-text">
+        <div>${esc(safeText(x.normalized_text||x.text))}</div>
+      </div></div>`).join('')+inlineNotice(speakers.size>2
+        ?'Hệ thống tách được hơn hai cụm giọng. Nhiễu hoặc giọng thay đổi có thể khiến cùng một người bị tách thành nhiều cụm.'
+        :'Vai trò chưa xác minh không được suy ra từ thứ tự nói.','warning')
       :inlineNotice('Không có lượt nói nào.'),
-    entities:`${per.intent?`<div class="ops-status-row"><span>Ý định</span><b>${esc(displayReason(per.intent))}</b></div>`:''}
-      ${(per.entities||[]).length?per.entities.map(e=>`<div class="ops-status-row" style="align-items:flex-start"><span>${esc(factLabel(e.name||e.type||''))}${e.polarity&&e.polarity!=='assert'?`<br><span class="tiny muted">${esc(POLARITY[e.polarity]||'Chưa xác định')}</span>`:''}</span>
-        <b style="max-width:62%;text-align:right">${esc(factValue(e.name||e.type||'',e.value))}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(safeText(e.source_text))}”</span>`:''}</b></div>`).join('')
+    entities:`${per.intent&&per.intent!=='recording'?`<div class="ops-status-row"><span>Ý định</span><b>${esc(displayReason(per.intent))}</b></div>`:''}
+      ${entities.length?entities.map(e=>{
+        const name=e.name||e.type||'';
+        const value=name==='sku'&&typeof e.value==='string'?safeText(e.value):factValue(name,e.value);
+        return `<div class="ops-status-row" style="align-items:flex-start"><span>${esc(audioEntityLabel(name))}${e.polarity&&e.polarity!=='assert'?`<br><span class="tiny muted">${esc(POLARITY[e.polarity]||'Chưa xác định')}</span>`:''}</span>
+        <b style="max-width:62%;text-align:right">${esc(value)}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(safeText(e.source_text))}”</span>`:''}</b></div>`;
+      }).join('')
         :inlineNotice('Không trích xuất được thông tin nào.')}`,
-    unsure:(per.uncertainties||[]).length?per.uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
+    unsure:uncertainties.length?uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
       :inlineNotice('Không có điểm nào cần làm rõ.')
   }[audio.tab];
   return `<div class="panel-body stack">
     <div class="ops-status-row"><span>Thời lượng</span><b>${sec(asr.duration_seconds)} · ${esc(asr.language||'')}</b></div>
-    <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)}</b></div>
-    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size||'?'} người · ${turns.length} lượt</b></div>
+    <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)}${asr.model?` · ${esc(asr.model)}`:''}</b></div>
+    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size} cụm giọng · ${turns.length} lượt</b></div>
+    <div class="ops-status-row"><span>Căn chỉnh lượt</span><b>${sec(t.alignment_seconds)}</b></div>
+    <div class="ops-status-row"><span>Chuẩn hoá và trích xuất</span><b>${sec(t.preparation_extraction_seconds)}</b></div>
     <div class="ops-status-row"><span>Tổng thời gian</span><b>${sec(t.total_seconds)}</b></div>
     <div class="ops-tabs scroll-tabs">${tabs.map(x=>`<button class="ops-tab ${audio.tab===x[0]?'selected':''}" data-app-action="audio-tab" data-value="${x[0]}">${x[1]}</button>`).join('')}</div>
     <div>${body}</div></div>`;
 }
 /* ═══════════════ Bản đồ kiến trúc hệ thống ═══════════════ */
 const PG_PIPELINE=[
-  {key:'middleware',name:'SafetyMiddleware',where:'api/middleware.py',icon:'shield',note:'Giới hạn body 64 KiB (+20 MiB cho audio), gắn Cache-Control: no-store, tắt access log.'},
+  {key:'middleware',name:'SafetyMiddleware',where:'api/middleware.py',icon:'shield',note:'Giới hạn body 64 KiB (+50 MiB cho audio), gắn Cache-Control: no-store, tắt access log.'},
   {key:'chat',name:'ChatService · begin_message',where:'chat/service.py',icon:'inbox',note:'Ghi tin khách và phát receipt. UNIQUE(conversation_id, client_message_id) chặn tin trùng.'},
   {key:'input_guard',name:'Input Guard · PII vault',where:'guardrails/',icon:'shield',note:'Kiểm tra admission và thay số điện thoại / email bằng token trước khi vào mô hình.'},
   {key:'perception',name:'Perception',where:'perception/',icon:'search',note:'Rút ý định và thực thể từ lượt nói của khách.'},
@@ -3575,7 +3622,7 @@ function pgArchitecture(path){
     <div><div class="eyebrow" style="margin-bottom:8px">RÀNG BUỘC KHI VẬN HÀNH</div>
       <div class="mini-stat"><span>Worker</span><strong>1</strong></div>
       <div class="mini-stat"><span>Ngân sách một lượt</span><strong>120 giây</strong></div>
-      <div class="mini-stat"><span>Body JSON / upload</span><strong>64 KiB / 20 MiB</strong></div>
+      <div class="mini-stat"><span>Body JSON / upload</span><strong>64 KiB / 50 MiB</strong></div>
       <div class="mini-stat"><span>Nội dung tin</span><strong>1 – 16.000 ký tự</strong></div>
       <div class="mini-stat"><span>Checkpoint hội thoại</span><strong>Trong RAM, mất khi khởi động lại</strong></div>
       <div class="mini-stat"><span>Phương thức HTTP</span><strong>Chỉ GET và POST</strong></div></div></div>`;
@@ -3704,7 +3751,7 @@ root.addEventListener('input',ev=>{
     if(audio.running)return;
     const f=ev.target.files&&ev.target.files[0];
     audio.file=f||null;audio.result=null;audio.phase='idle';audio.fileName='';audio.progress=0;
-    audio.error=f&&f.size>20*1048576?'Tệp vượt giới hạn 20 MiB — chặn tại trình duyệt, không gửi lên máy chủ.':null;
+    audio.error=f&&f.size>AUDIO_UPLOAD_MAX_BYTES?'Tệp vượt giới hạn 50 MiB — chặn tại trình duyệt, không gửi lên máy chủ.':null;
     render();return;
   }
 });
