@@ -21,7 +21,7 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.chat.errors import ChatError
 from ecommerce_callcenter_agent.chat.service import ChatService
-from ecommerce_callcenter_agent.chat.store import ChatStore
+from ecommerce_callcenter_agent.chat.store import SUPPORTED_SCHEMA_VERSION, ChatStore
 from ecommerce_callcenter_agent.guardrails.crypto import KEK_ENV, VaultKeyError
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
 from tests.test_harness import ScriptedClient
@@ -186,7 +186,7 @@ class VaultLifecycleTests(_Fixture):
         # A new process over the same files: new store, new runtime, no session state.
         reopened = ChatStore(self.path)
         self.addCleanup(reopened.close)
-        self.assertEqual(reopened.migrate(), 6)
+        self.assertEqual(reopened.migrate(), SUPPORTED_SCHEMA_VERSION)
         restarted = ChatService(reopened, AgentRuntime(ScriptedClient()))
         content = next(message["content"] for message in await restarted.list_messages(cid)
                        if message["sender_type"] == "customer")

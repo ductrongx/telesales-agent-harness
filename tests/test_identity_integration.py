@@ -148,7 +148,7 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_staff_owner_skips_nodes_and_blocks_cached_ai_replay(self):
         client = ScriptedClient("first")
         runtime = AgentRuntime(client)
-        original = request("hello")
+        original = request("please help")
         await runtime.run(original)
         await runtime.set_owner("default", "staff-1")
         self.assertEqual((await runtime.run(original)).status, "staff_owned")
@@ -159,7 +159,7 @@ class PipelineIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_takeover_during_model_call_does_not_publish_stale_reply(self):
         client = BlockingClient("should not send")
         runtime = AgentRuntime(client)
-        task = asyncio.create_task(runtime.run(request("hello")))
+        task = asyncio.create_task(runtime.run(request("please help")))
         await asyncio.wait_for(client.started.wait(), timeout=2)
         await runtime.set_owner("default", "staff-1")
         client.release.set()

@@ -5,7 +5,7 @@ conversation is its conversation ID. These tests pin what a UI is allowed to rec
 a name or an address restored from *that* conversation's vault, an identifier cut to its
 last four digits, and ``[thông tin đã ẩn]`` wherever nothing in scope can restore a
 token. They also pin that the surfaces agree -- the customer page reading one
-conversation's feed and the staff workspace reading the global one must render the same
+conversation's feed and the staff workspace reading the scoped feed must render the same
 message the same way, as must history and realtime.
 """
 import asyncio
@@ -387,25 +387,24 @@ class ChatSurfaceTests(unittest.IsolatedAsyncioTestCase):
         messages = (await self.http.get(
             f"/conversations/{self.cid}/messages")).json()["messages"]
         history = {message["id"]: message["content"] for message in messages}
-        for feed in (f"/conversations/{self.cid}/events?after_id=0", "/events?after_id=0"):
-            with self.subTest(feed=feed):
-                frames = await self._read(feed, minimum=4)
-                flat = json.dumps(frames, ensure_ascii=False)
-                self.assertNotIn("[[", flat)
-                # Realtime khớp đúng lịch sử: lời khách mở, lời trợ lý che. Soát phần
-                # của trợ lý thôi, vì phần của khách bây giờ mang số thật.
-                for frame in frames:
-                    message = (frame.get("data") or {}).get("message") or {}
-                    if message.get("sender_type") == "agent":
-                        self.assertNotIn(PHONE, message.get("content", ""))
-                created = [frame["data"]["message"] for frame in frames
-                           if frame["event"] == "message.created"]
-                self.assertEqual(len(created), 2, frames)
-                for message in created:
-                    self.assertEqual(message["content"], history[message["id"]])
-                customer = next(m for m in created if m["sender_type"] == "customer")
-                self.assertIn(NAME, customer["content"])
-                self.assertIn(PHONE, customer["content"])
+        feed = f"/conversations/{self.cid}/events?after_id=0"
+        frames = await self._read(feed, minimum=4)
+        flat = json.dumps(frames, ensure_ascii=False)
+        self.assertNotIn("[[", flat)
+        # Realtime khớp đúng lịch sử: lời khách mở, lời trợ lý che. Soát phần
+        # của trợ lý thôi, vì phần của khách bây giờ mang số thật.
+        for frame in frames:
+            message = (frame.get("data") or {}).get("message") or {}
+            if message.get("sender_type") == "agent":
+                self.assertNotIn(PHONE, message.get("content", ""))
+        created = [frame["data"]["message"] for frame in frames
+                   if frame["event"] == "message.created"]
+        self.assertEqual(len(created), 2, frames)
+        for message in created:
+            self.assertEqual(message["content"], history[message["id"]])
+        customer = next(m for m in created if m["sender_type"] == "customer")
+        self.assertIn(NAME, customer["content"])
+        self.assertIn(PHONE, customer["content"])
 
     async def test_g_the_customer_page_and_the_workspace_agree(self):
         await self._send(CUSTOMER_TURN)

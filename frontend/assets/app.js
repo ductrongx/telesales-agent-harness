@@ -2477,15 +2477,23 @@ function vcResetCall(){
   vcStop();vcaStop();vcsStopMic();
   Object.assign(vc,{callId:null,call:null,events:[],lastId:0,error:null,sending:false,starting:false,audioReady:null,audioError:null});
 }
+let vcListPoll=null;
 async function vcLoadList(){
-  vc.listLoading=true;vc.listError=null;
+  if(vc.listLoading)return;
+  vc.listLoading=true;
   const res=await api('/voice/calls');
-  vc.listLoading=false;vc.listLoaded=true;
-  if(res.ok)vc.list=(res.data&&res.data.calls)||[];else vc.listError=res.message;
-  if(route==='/workspace/calls')render();
+  const next=res.ok?(res.data?.calls||[]):vc.list;
+  const error=res.ok?null:res.message;
+  const changed=!vc.listLoaded||error!==vc.listError||JSON.stringify(next)!==JSON.stringify(vc.list);
+  vc.listLoading=false;vc.listLoaded=true;vc.list=next;vc.listError=error;
+  if(changed&&route==='/workspace/calls')render();
+}
+function vcStopListPolling(){
+  if(vcListPoll!==null){clearInterval(vcListPoll);vcListPoll=null}
 }
 function vcEnterRoute(){
   vc.routeKey=route;
+  vcStopListPolling();
   if(route==='/workspace/queue')queueStartEvents();else queueStopEvents();
   if(route.startsWith('/chat/call/')){vcFollow(route.slice('/chat/call/'.length));vcaConnect()}
   else if(route.startsWith('/workspace/calls/')){
@@ -2504,7 +2512,10 @@ function vcEnterRoute(){
   }
   else{
     vcStop();vcaStop();vcsStopMic();
-    if(route==='/workspace/calls')vcLoadList();
+    if(route==='/workspace/calls'){
+      vcLoadList();
+      if(!demoMode)vcListPoll=setInterval(vcLoadList,4000);
+    }
     if(route==='/workspace'&&conv.id){cbStartPolling();cbScopeLoad()}
   }
 }

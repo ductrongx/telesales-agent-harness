@@ -50,9 +50,12 @@ class CoercionTests(unittest.TestCase):
         self.assertIsNone(coerce_entity_value("promo_expiry", "22/10")[0])
         self.assertIsNone(coerce_entity_value("promo_expiry", "2026-02-30")[0])
 
-    def test_sku_and_order_id_require_identifier_form(self):
+    def test_sku_resolves_catalog_names_and_order_id_requires_identifier_form(self):
         self.assertEqual(coerce_entity_value("sku", "SKU-AP-X")[0], "SKU-AP-X")
-        self.assertIsNone(coerce_entity_value("sku", "AirPure X")[0])
+        self.assertEqual(coerce_entity_value("sku", "AirPure X")[0], "SKU-AP-X")
+        self.assertIsNone(coerce_entity_value("sku", "AirPure")[0])
+        self.assertEqual(coerce_entity_value("order_id", "OD-TEST-01")[0], "OD-TEST-01")
+        self.assertIsNone(coerce_entity_value("order_id", "đơn cũ")[0])
 
     def test_exchange_fee_zero_is_kept_but_other_money_must_be_positive(self):
         self.assertEqual(coerce_entity_value("exchange_fee_vnd", 0)[0], 0)

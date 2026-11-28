@@ -7,7 +7,7 @@ uncached: about 2,500 tokens a round on the 2026-11-22 public run.
 import json
 import unittest
 
-from ecommerce_callcenter_agent.agent.request import DATA_UPDATE_HEADER, STYLE_REMINDER, cache_key
+from ecommerce_callcenter_agent.agent.request import COMPACT_STYLE_REMINDER, DATA_UPDATE_HEADER, cache_key
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
 from tests.test_agent_loop import ROOT, Model, call, request
@@ -37,7 +37,7 @@ class RoundContinuationTests(unittest.IsolatedAsyncioTestCase):
         first, second = await self.turn(
             call("inventory_check", {"sku": "SKU-AP-X", "on": "2099-01-01"}), "Dạ còn hàng ạ.")
         # The answer is written next: the style reminder is last, the update right before it.
-        self.assertEqual(second["messages"][-1]["content"], STYLE_REMINDER)
+        self.assertEqual(second["messages"][-1]["content"], COMPACT_STYLE_REMINDER)
         update = second["messages"][-2]["content"]
         self.assertTrue(update.startswith(DATA_UPDATE_HEADER))
         changed = json.loads(update[len(DATA_UPDATE_HEADER):])

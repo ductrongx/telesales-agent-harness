@@ -752,7 +752,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((plan["status"], plan["requested_at"], plan["proposed_at"]),
                          ("awaiting_confirmation", "2026-12-02T07:00", "2026-12-02T08:00"))
         self.assertEqual(self.open_rows(), [])
-        agreed = await self.turn("oke", "contact-agreement")
+        agreed = await self.turn("Đúng rồi, tôi xác nhận lịch gọi lại đó.", "contact-agreement")
         self.assertIn("số điện thoại", agreed["agent_message"]["content"])
         self.assertNotIn("08:00", agreed["agent_message"]["content"])
         plan = (await self.runtime.session_state(self.conversation_id))["callback_plan"]

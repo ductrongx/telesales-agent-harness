@@ -450,7 +450,8 @@ async def events(conversation_id: OpaqueId, request: Request,
             for event in batch:
                 cursor = event["id"]
                 data = json.dumps(
-                    render_chat_payload(event["data"], vault, owner=viewer == "customer"),
+                    render_chat_payload({**event["data"], "conversation_id": conversation_id},
+                                        vault, owner=viewer == "customer"),
                     ensure_ascii=False, separators=(",", ":"))
                 yield f"id: {cursor}\nevent: {event['type']}\ndata: {data}\n\n"
             now = asyncio.get_running_loop().time()

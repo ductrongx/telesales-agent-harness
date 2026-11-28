@@ -157,7 +157,7 @@ class CLITests(unittest.IsolatedAsyncioTestCase):
         client = ScriptedClient("Chào khách cũ.", "Xin định danh mới.", "Tiếp tục tư vấn.")
         runtime = AgentRuntime(client, crm_client=crm)
         output = io.StringIO()
-        inputs = ["2", "fixture-old-fb", "1", "Xin chào",
+        inputs = ["2", "fixture-old-fb", "1", "Cho chị hỏi máy lọc không khí",
                   "Tôi là người khác", "Tư vấn tiếp", "/quit"]
         with patch("ecommerce_callcenter_agent.agent.cli.Prompt.ask", side_effect=inputs):
             self.assertEqual(await _chat(Console(file=output), runtime), 0)

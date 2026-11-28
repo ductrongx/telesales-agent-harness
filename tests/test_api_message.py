@@ -39,7 +39,7 @@ class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.closed)
         self.assertIsNone(self.app.state.services)
 
-    def payload(self, session="a", turn="t1", message="hello"):
+    def payload(self, session="a", turn="t1", message="please help"):
         return {"session_id": session, "turn_id": turn, "message": message,
                 "channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}}
 
@@ -57,7 +57,7 @@ class ApiMessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(other.json()["reply"], "two")
         await self.http.post("/agent/message", json=self.payload("a", "t2", "continue"))
         self.assertEqual([m["content"] for m in self.client.histories[-1] if m["role"] != "system"],
-                         ["hello", "one", "continue"])
+                         ["please help", "one", "continue"])
         self.assertEqual((await self.runtime.session_state("a"))["call_date"], "2026-10-20")
         self.assertNotIn("isolated", repr(self.client.histories[-1]))
 

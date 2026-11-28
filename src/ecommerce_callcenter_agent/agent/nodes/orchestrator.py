@@ -444,6 +444,9 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
     # Interpret short assent in the callback context without changing purchase consent.
     assent = re.sub(r"\b(?:dong y|chot(?: (?:gio|lich)(?: do| nay)?)?|nhan cuoc goi)\b",
                     "duoc", normalise(text))
+    if plan.get("status") == "awaiting_confirmation":
+        assent = re.sub(r"\b(?:toi |anh |chi |em )?xac nhan (?:lich|gio) goi lai(?: (?:do|nay))?\b",
+                        "duoc", assent)
     assent = re.sub(r"\b(?:oki|okey)\b", "oke", assent)
     assent = re.sub(r"\be\b", "em", assent)
     ack = "?" not in text and _acknowledged(assent)

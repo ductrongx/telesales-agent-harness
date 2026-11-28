@@ -91,10 +91,12 @@ module.exports = async function run() {
 
   /* C.5 */
   app.nav('/workspace/learning'); await sleep(400);
-  app.click({ v10Action: 'c5-load' }); await sleep(1500);
+  app.click({ v10Learning: 'advanced' }); await sleep(400);
+  app.click({ appAction: 'c5-adv', value: 'proposals' }); await sleep(1500);
   const configured = !app.html().includes('chưa cấu hình kho đề xuất');
   if (configured) {
-    s.check('danh sách đề xuất từ máy chủ', app, ['Người duyệt mặc định']);
+    s.check('danh sách đề xuất từ máy chủ', app, ['Danh sách đề xuất'], ['Chưa tải']);
+    s.assert('gọi API đề xuất và hiện số lượng', app.called('GET', '/improvement/proposals') && /\d+ đề xuất/.test(app.html()));
     const pid = process.env.SUDO_TEST_PROPOSAL;
     if (pid) {
       app.click({ appAction: 'c5-select', pid }); await sleep(1200);
@@ -128,11 +130,11 @@ module.exports = async function run() {
     s.assert('máy chủ phản hồi đúng hợp đồng audio (kết quả hoặc mã lỗi đã map)',
       done || /Không nhận|chưa sẵn sàng|phân tách|giới hạn|thời gian/.test(html));
     if (done) {
-      const speakers = (html.match(/(\d+) người ·/) || [])[1];
+      const speakers = (html.match(/(\d+) cụm giọng ·/) || [])[1];
       s.assert('diarization trả ít nhất 2 người nói (' + speakers + ')', Number(speakers) >= 2);
       s.assert('transcript không rỗng', !html.includes('Không có bản phân tích'));
       app.click({ appAction: 'audio-tab', value: 'turns' }); await sleep(100);
-      s.assert('lượt nói mang speaker_id thật', /speaker_\d/.test(app.html()));
+      s.assert('lượt nói hiển thị được cụm giọng', /Người nói \d+/.test(app.html()));
       app.click({ appAction: 'audio-tab', value: 'unsure' }); await sleep(100);
       s.assert('tab điểm chưa rõ hiển thị được', app.html().includes('Điểm chưa rõ'));
     } else {

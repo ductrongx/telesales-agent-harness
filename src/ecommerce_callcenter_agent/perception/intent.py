@@ -119,7 +119,8 @@ _WAIT_PARTICLE = re.compile(r"\bhẵng (?:lên|tạo|đặt|làm)\b", re.I)
 _WAIT_TO_ORDER = _f(
     r"\b(?:(?:roi|thi) hang (?:len|tao|dat|lam)\b|"
     r"truoc khi (?:len|tao|dat|lam) don|"
-    r"(?:bao|tinh|doc) (?:gia |tong (?:tien )?|phi )?truoc|"
+    r"(?:bao|tinh|doc) (?:(?:gia|tong(?: tien)?|phi(?: (?:giao(?: hang)?|ship|van chuyen))?)"
+    r"(?: (?:va|kem|cong) phi(?: (?:giao(?: hang)?|ship|van chuyen))?)? )?truoc|"
     r"(?:doi|cho) (?:anh|chi|em|minh|toi) (?:chot|xac nhan) (?:roi|moi))\b")
 _ASK_FAMILY = _f(r"\b(?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)\b")
 _CONFIRM_PROMPT = _f(
@@ -386,7 +387,8 @@ def _action_decision(text: str, previous: str) -> tuple[bool, str | None]:
     flat = _words(fold(accented))
     if (_DEFERRAL.search(flat) or _PROHIBITIVE.search(accented) or _ORDER_NEGATION.search(flat)
             or _WAIT_PARTICLE.search(accented) or _WAIT_TO_ORDER.search(flat)
-            or _CONDITIONAL_APPROVAL.search(flat)):
+            # “nêu” (state) and “nếu” (if) fold to the same word.
+            or _CONDITIONAL_APPROVAL.search(_words(fold(re.sub(r"\bnêu\b", " ", accented))))):
         return False, None
     clauses = []
     for clause in re.findall(r"[^.!?,;\n]+[.!?]*", accented):

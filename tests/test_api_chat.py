@@ -325,7 +325,7 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         runtime = AgentRuntime(model)
         self.app.state.services = Services(runtime, ChatService(self.chat.store, runtime))
         path = f"/conversations/{self.conversation['id']}/messages"
-        body = {"client_message_id": "inflight-retry", "content": "hello"}
+        body = {"client_message_id": "inflight-retry", "content": "please help"}
         pending = asyncio.create_task(self.http.post(path, json=body))
         try:
             await asyncio.wait_for(model.started.wait(), timeout=5)
@@ -341,7 +341,7 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_monitoring_routes_validate_filters_and_expose_context(self):
         sent = await self.http.post(f"/conversations/{self.conversation['id']}/messages",
-                                    json={"client_message_id": "monitor-origin", "content": "hello"})
+                                    json={"client_message_id": "monitor-origin", "content": "please help"})
         self.assertEqual(sent.status_code, 200)
         newer = (await self.http.post("/conversations", json={
             "channel": "web_chat", "call_date": "2026-10-20"})).json()["conversation"]

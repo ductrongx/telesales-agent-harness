@@ -123,6 +123,19 @@ class AddressFillerTests(unittest.TestCase):
     def test_a_leading_and_trailing_filler_is_not_part_of_the_address(self):
         s = state(human("Địa chỉ giao vẫn là mười hai Hoàng Cầu, Đống Đa chứ?"))
         self.assertEqual(stated_delivery_address(s), "12 Hoàng Cầu, Đống Đa")
+        for recipient in ("Nguyễn QA", "[[NAME_1]]"):
+            with self.subTest(recipient=recipient):
+                sent = human(f"Giao cho {recipient} tại 123 đường Nguyễn Trãi, phường Bến Thành, Quận 1. Thanh toán COD.")
+                self.assertEqual(stated_delivery_address(state(sent)),
+                                 "123 đường Nguyễn Trãi, phường Bến Thành, Quận 1")
+
+    def test_slash_in_address_does_not_allow_delivery_dates(self):
+        for text in ("Giao tới 14/2 nhé.", "Giao tới 14/2 lúc 8 giờ.", "Giao tới 14/2 Anh sẽ ở nhà.",
+                     "Giao tới 14/02/2027 nhé."):
+            with self.subTest(text=text):
+                self.assertIsNone(stated_delivery_address(state(human(text))))
+        self.assertEqual(stated_delivery_address(state(human("Giao tới 14/2/3 đường Lê Lợi, Quận 1 nhé."))),
+                         "14/2/3 đường Lê Lợi, Quận 1")
 
 
 if __name__ == "__main__":

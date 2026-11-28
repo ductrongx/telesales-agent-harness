@@ -172,6 +172,7 @@ HOLDS_BACK = [
     "Chị chưa chốt đâu, để chị xem thêm", "Giá bao nhiêu em", "Chị không lấy nữa", "Đừng đặt vội nhé",
     "Gửi về Đà Lạt phí ship bao nhiêu, tổng cộng bao nhiêu em", "Chị muốn đổi màu, quá bảy ngày rồi còn đổi được không em",
     "Em báo giúp chị giá, chị đang tính đặt hai cái",
+    "Tôi muốn mua 1 máy lọc không khí Xiaomi Smart 4 Lite. Shop báo tổng tiền và phí giao hàng trước nhé.",
     "Chị chỉ chốt đơn ngày hai mươi ba thôi, có giữ quà được không", "Chờ tới hôm đó chị mới đặt nhé",
     # Each line is one way an operator or the sentence's shape takes the verb out of "do it now":
     "Chị mới xác nhận địa chỉ thôi, chưa nhờ lên đơn đâu",           # negation with a word between
@@ -192,6 +193,12 @@ CHANGES = ["Chị muốn đổi size cho đơn đã nhận", "Cho anh trả lạ
 
 
 class WordingTests(unittest.TestCase):
+    def test_explicit_purchase_of_previously_stated_terms(self):
+        accepted = "Tôi xác nhận đặt 1 máy Xiaomi Smart 4 Lite với thông tin và tổng tiền vừa nêu."
+        conditional = "Tôi xác nhận đặt 1 máy Xiaomi Smart 4 Lite nếu được miễn phí giao hàng."
+        self.assertEqual(intent.read("", accepted)["acts_now"], 1.0)
+        self.assertEqual(intent.read("", conditional)["acts_now"], 0.0)
+
     def check(self, texts, test):
         for text in texts:
             for form in typed(text):

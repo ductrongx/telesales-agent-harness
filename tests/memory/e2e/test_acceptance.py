@@ -27,6 +27,7 @@ from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
+from ecommerce_callcenter_agent.agent.request import DATA_BLOCK_HEADER
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.memory.models import EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
@@ -342,7 +343,16 @@ class A3BaselineTests(AcceptanceBase):
         self.assertEqual(status["profile_status"], "not_configured")
         self.assertEqual(status["errors"], [])
         self.assertEqual(state["retrieval_context"]["profile"]["data"], {})
-        self.assertNotIn("room_area_m2", " ".join(client.seen_prompts))
+        model_data = [
+            json.loads(message["content"].removeprefix(DATA_BLOCK_HEADER))
+            for prompt in client.seen_prompts
+            for message in json.loads(prompt)
+            if message["content"].startswith(DATA_BLOCK_HEADER)
+        ]
+        self.assertTrue(model_data)
+        for data in model_data:
+            self.assertEqual(data["call_brief"]["profile_facts"], {})
+            self.assertEqual(data["call_brief"]["n_previous_sessions"], 0)
 
     async def test_the_baseline_writes_nothing_back(self):
         """No side channel: a baseline run must not populate the store for a later one."""

@@ -22,7 +22,7 @@ class ASREvaluationTests(unittest.TestCase):
         self.assertTrue(entity_matches("188213", "OD188213", name="order_id"))
         self.assertFalse(entity_matches("SRC-OD-C018-01", "SRC", name="order_id"))
 
-    def test_score_counts_failed_predictions_and_matches_any_itn_occurrence(self):
+    def test_score_counts_failed_predictions_and_matches_a_reference_alternative(self):
         reference = {"dialogues": [
             {"id": "D01", "full_text": "xin chào", "entities": {
                 "price_vnd": [4890000, 5200000], "phone": "0912345678"}},
@@ -30,7 +30,7 @@ class ASREvaluationTests(unittest.TestCase):
         ]}
         hypotheses = {
             "D01": {"text": "xin chào", "entities": {
-                "price_vnd": [999000, 5200000], "phone": "[[PHONE_1]]"}, "turns": []},
+                "price_vnd": 5200000, "phone": "[[PHONE_1]]"}, "turns": []},
             "D02": {"text": "", "entities": {}, "turns": []},
         }
         original = deepcopy(hypotheses)
@@ -42,15 +42,15 @@ class ASREvaluationTests(unittest.TestCase):
         self.assertEqual(result["WER"], 50.0)
         self.assertEqual(result["n_dialogues"], 2)
         self.assertEqual(result["entity_accuracy"], 33.3)
-        self.assertNotIn("entity_accuracy_per_turn", result)
-        self.assertNotIn("n_entities_per_turn", result)
+        self.assertIsNone(result["entity_accuracy_per_turn"])
+        self.assertEqual(result["n_entities_per_turn"], 0)
         self.assertIsNone(result["diarization_turn_accuracy"])
         self.assertEqual(hypotheses, original)
 
-    def test_entity_accuracy_is_conversation_level_even_when_turns_exist(self):
+    def test_conversation_and_turn_entity_accuracy_are_scored_separately(self):
         reference = {"dialogues": [{
             "id": "D01", "full_text": "một máy", "entities": {"qty": 1},
-            "turns": [{"idx": 1, "text": "một máy", "entities": {"qty": 1}}],
+            "turns": [{"idx": 1, "text": "một máy", "entities": {"qty": 2}}],
         }]}
         hypotheses = {"D01": {
             "text": "một máy", "entities": {"qty": 1},
@@ -63,8 +63,8 @@ class ASREvaluationTests(unittest.TestCase):
             write_json(out / "hypotheses.json", hypotheses)
             result = score(out, reference, hypotheses)
         self.assertEqual(result["entity_accuracy"], 100.0)
-        self.assertNotIn("entity_accuracy_per_turn", result)
-        self.assertNotIn("n_entities_per_turn", result)
+        self.assertEqual(result["entity_accuracy_per_turn"], 0.0)
+        self.assertEqual(result["n_entities_per_turn"], 1)
 
     def test_explicit_subset_preserves_source_and_requires_unambiguous_audio(self):
         source = {"reference_date": "2026-10-15", "dialogues": [

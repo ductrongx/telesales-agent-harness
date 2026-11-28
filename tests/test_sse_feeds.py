@@ -1,10 +1,4 @@
-"""Server-sent events: one feed per conversation and one global feed for the lists.
-
-SSE is the only realtime channel in the product: the browser sends HTTP and the server
-pushes every change back. These tests pin the wire format the UI depends on, the resume
-behaviour after a dropped connection, and that the global feed does not replay the whole
-history to a reader that has just loaded the lists over HTTP.
-"""
+"""Conversation SSE payloads, replay cursors and isolation between conversations."""
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -150,35 +144,21 @@ class SseFeedTests(unittest.IsolatedAsyncioTestCase):
         url = f"/conversations/{self.conversation['id']}/events"
         self.assertEqual((await self.http.get(url, headers={"Last-Event-ID": "abc"})).status_code, 422)
         self.assertEqual((await self.http.get(url, params={"after_id": -1})).status_code, 422)
-        self.assertEqual((await self.http.get("/events", headers={"Last-Event-ID": "abc"})).status_code, 422)
 
-    async def test_the_global_feed_starts_at_now_and_carries_every_conversation(self):
+    async def test_the_conversation_feed_does_not_replay_another_conversation(self):
         other = (await self.http.post("/conversations", json={
             "channel": "web_chat", "call_date": "2026-10-20", "identifiers": {}})).json()["conversation"]
-        # History from before the reader connected: it already has that from the HTTP lists.
-        await self.http.post(f"/conversations/{self.conversation['id']}/messages",
-                             json={"client_message_id": "old", "content": "tin cu"})
-        before = self.store.last_event_id()
-
-        async def send_later():
-            await asyncio.sleep(0.4)
-            await self.http.post(f"/conversations/{other['id']}/messages",
-                                 json={"client_message_id": "new", "content": "tin moi"})
-
-        task = asyncio.ensure_future(send_later())
-        frames = await self._read("/events", minimum=1)
-        await task
-        self.assertTrue(frames)
-        self.assertTrue(all(int(frame["id"]) > before for frame in frames))
-        self.assertEqual({frame["data"]["conversation_id"] for frame in frames}, {other["id"]})
-
-    async def test_the_global_feed_replays_from_an_explicit_cursor(self):
+        await self.http.post(f"/conversations/{other['id']}/messages",
+                             json={"client_message_id": "other", "content": "khach khac"})
         await self.http.post(f"/conversations/{self.conversation['id']}/messages",
                              json={"client_message_id": "t1", "content": "xin chao"})
-        frames = await self._read("/events?after_id=0", minimum=3)
-        self.assertGreaterEqual(len(frames), 3)
-        self.assertEqual({frame["data"]["conversation_id"] for frame in frames},
-                         {self.conversation["id"]})
+        frames = await self._read(f"/conversations/{self.conversation['id']}/events?after_id=0", minimum=3)
+        self.assertTrue(frames)
+        self.assertEqual({frame["data"]["conversation_id"] for frame in frames}, {self.conversation["id"]})
+        self.assertNotIn("khach khac", json.dumps(frames))
+
+    async def test_conversation_events_are_only_available_from_a_scoped_feed(self):
+        self.assertEqual((await self.http.get("/events?after_id=0")).status_code, 404)
 
 
 if __name__ == "__main__":

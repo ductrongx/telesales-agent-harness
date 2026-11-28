@@ -83,6 +83,9 @@ module.exports = async function run() {
   const staff = createApp({ fetchImpl: server, pathname: '/workspace/calls' });
   await sleep(200);
   s.check('danh sách cuộc gọi đang diễn ra', staff, ['Đang diễn ra', 'call-aaaaaaaaaaa1', '*******567'], ['0901234567']);
+  await server('http://127.0.0.1:8000/voice/calls', {}, { method: 'POST', body: { call_date: '2026-11-24' } });
+  await sleep(4100);
+  s.check('cuộc gọi đến sau tự xuất hiện trong danh sách', staff, ['call-aaaaaaaaaaa1', 'call-aaaaaaaaaaa2']);
   staff.nav('/workspace/calls/call-aaaaaaaaaaa1'); await sleep(150);
   s.check('màn chi tiết cuộc gọi', staff, ['Transcript', 'TÓM TẮT CUỘC GỌI', 'Gửi lời khách'], ['Độ trễ từng lượt']);
   s.assert('menu Cuộc gọi vẫn sáng ở trang chi tiết', staff.html().includes('aria-current="page"><svg') && /navlink active[^>]*data-nav="\/workspace\/calls"/.test(staff.html()));

@@ -647,6 +647,7 @@ _ADDRESS_CUE = re.compile(
     r"(?:\s+(?:vẫn là|van la|hiện là|hien la|đang là|dang la|vẫn|van|là|la|mới là|moi la|mới|moi))?\s*:?\s+"
     # "giao số 66 Nguyễn Văn Linh" or "giao [[ADDR_1]]": the address follows the verb.
     r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"(?:cho\s+(?:\[\[NAME_\d+\]\]|[^\W\d_]+(?:\s+[^\W\d_]+){0,4})\s+(?:tại|tai)\s+)?"
     r"(?:(?:số|so)\s+)?"
     r"(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+"
     r"(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)"
@@ -658,7 +659,7 @@ _POINTER = re.compile(
     r"sau\b|lát\b|lat\b|chút\b|chut\b|khi nào|khi nao|mai\b|tối\b|toi\b|nhắn sau|nhan sau|gửi sau|gui sau|báo sau|bao sau)\b",
     re.IGNORECASE)
 _ADDRESS_TAIL = re.compile(
-    r"(?:\s*,?\s*(?:nhé|nha|nhá|nhe|ạ|a|em|giúp\s+\w+|giup\s+\w+|cho\s+\w+|luôn|luon|với|voi|đi|di|được không|duoc khong|"
+    r"(?:(?:\s*,\s*|\s+)(?:nhé|nha|nhá|nhe|ạ|a|em|giúp\s+\w+|giup\s+\w+|cho\s+\w+|luôn|luon|với|voi|đi|di|được không|duoc khong|"
     r"thì sao|thi sao|có được không|co duoc khong|chứ|chu|à|hả|ha|nhỉ|nhi|đấy|day|đó|thôi|thoi)\s*)+$", re.IGNORECASE)
 _OLD_ADDRESS = re.compile(
     r"\b(?:địa chỉ cũ|dia chi cu|chỗ cũ|cho cu|như cũ|nhu cu|như lần trước|nhu lan truoc|nhà cũ|nha cu)\b",
@@ -706,7 +707,9 @@ _ADDRESS_QUERY_OR_PAYMENT_TAIL = re.compile(
 #: Delivery dates/times ("giao tới ngày 23/10", "giao tới 2026-10-23", "giao đến thứ Hai") are NOT addresses.
 _ADDRESS_DATE_OR_NONPLACE = re.compile(
     r"^(?:ngày|ngay|hôm|hom|thứ|thu|tuần|tuan|tháng|thang|mai|mốt|mot|sáng|sang|chiều|chieu|tối|toi|"
-    r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b"
+    r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})\b"
+    r"|^\d{1,2}/\d{1,2}(?:/\d{1,3})?\b(?![/\d]|\s+(?:đường|duong|phố|pho|ngõ|ngo|hẻm|hem)\b"
+    r"|\s+(?-i:[A-ZĐÀ-Ỹ][^\W\d_]*\s+[A-ZĐÀ-Ỹ]))"
     r"|\b(?:được\s+tặng|duoc\s+tang|màng\s+lọc|mang\s+loc|khuyến\s+mãi|khuyen\s+mai|áp\s+dụng|ap\s+dung)\b",
     re.IGNORECASE,
 )

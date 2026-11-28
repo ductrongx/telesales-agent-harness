@@ -130,7 +130,7 @@ class AfterTheLoopTests(unittest.TestCase):
 
 class ResumeTests(unittest.TestCase):
     def test_once_the_brief_is_known_a_returning_caller_gets_the_stage_to_resume(self):
-        base = chat_state(human("alo em ơi"))
+        base = chat_state(human("Alo em, chị gọi lại về hôm trước."))
         base["call_brief"] = {"is_returning": True,
                               "open_blockers": ["product:SKU-AP-X: hỏi chồng"]}
         resumed = with_resume(decision("S1"), base)

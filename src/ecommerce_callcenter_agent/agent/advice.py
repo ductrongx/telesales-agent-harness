@@ -27,7 +27,7 @@ _CHOICE_NEGATION = re.compile(
     r"\b(?:khong|chua|dung|thoi|khoi|de xem|can nhac|hoi them|chua chac)\b[^.?!,]{0,20}\b(?:chon|chot|lay|dat|mua)\b"
     r"|\b(?:chua|khong) (?:mua|dat|chot|lay|chon)\b")
 _SINGLE_AMBIGUOUS = re.compile(
-    r"\b(?:khong phu hop|chua phu hop|khong dap ung|thieu dieu kien|vuot ngan sach|ngung ban|het hang|bo mau|khong lay)\b")
+    r"\b(?:khong co|khong phu hop|chua phu hop|khong dap ung|thieu dieu kien|vuot ngan sach|ngung ban|het hang|bo mau|khong lay)\b")
 
 ADVICE_PROMPT = """Bạn đọc một lượt hội thoại bán hàng: câu của khách và câu trả lời của nhân viên.
 Chỉ dùng các sản phẩm trong "candidates" (đã được nhắc trong hai câu). Trả về JSON:
