@@ -9,6 +9,7 @@
 | Thành phần | Vị trí | Nguồn |
 |---|---|---|
 | Catalog, khuyến mãi, tồn kho theo ngày, CRM seed | `dataset/btc/catalog/` | BTC phát, giữ nguyên |
+| Catalog M2 (100 SKU cơ sở) | `dataset/generated/catalog/products.json` | 40 SKU BTC và 60 SKU tổng hợp của Team, chia đều cho ba ngành |
 | Chính sách, FAQ, playbook (14 tài liệu, 99 chunk) | `dataset/btc/policy/` | BTC phát, giữ nguyên |
 | Kịch bản test mẫu BTC (7) | `dataset/btc/test_set/public_sample/` | BTC phát |
 | Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/genaration/input_data/` | Team tự thiết kế |
@@ -66,7 +67,12 @@ Nguồn số liệu: `dataset/generated/dataset_summary.json` (tạo bằng `dat
 | Khách có cả gọi + chat | ≥ 10 | ≥ 30 | **39 khách** | M2 |
 | Ngành hàng · vùng miền | 1 · 2 | 3 · 3 | **3 ngành** (gia dụng, thời trang, mẹ & bé) · **3 miền** (Bắc 30, Trung 36, Nam 34 hành trình) | M2 |
 | Audio có nhiễu | — | ≥ 20% | **55 bản nhiễu ghép cặp với 220 WAV sạch** (20% trên tổng 275 WAV; cohort Team 100 có 25 audio nhiễu) | M2 |
-| Catalog SKU | ≥ 30 | ≥ 100 | **40 SKU** (catalog BTC) | M1 |
+| Catalog SKU | ≥ 30 | ≥ 100 | **100 SKU cơ sở** trong catalog mở rộng | M2 về số lượng |
+
+Catalog mở rộng giữ nguyên 40 SKU cơ sở của BTC và bổ sung 60 SKU do script sinh, gồm 20 gia dụng,
+20 thời trang và 20 mẹ & bé. Kiểm tra JSON xác nhận đủ 100 mã SKU duy nhất và các mục mới có đủ
+trường sản phẩm, giá nguyên dương và tồn kho nguyên không âm. Số lượng này tính theo mã sản phẩm
+cơ sở, không cộng các biến thể có sẵn trong catalog BTC.
 
 ### 3.2. Theo kênh và số phiên
 
@@ -131,13 +137,17 @@ Số kịch bản khó trong bộ public: _(điền sau)_.
   nói chen, ngập ngừng hơn cuộc gọi thật.
 - **Audio tổng hợp:** WAV sạch và các bản nhiễu đều được tạo nhân tạo; nhiễu tổng hợp không bao quát hết điều kiện mạng và môi trường thực tế.
 - **Tập audio:** có 220 WAV sạch, tổng thời lượng 195,3 phút và 55 WAV nhiễu ghép cặp. Các bản nhiễu là biến thể của audio sạch, không phải hội thoại độc lập.
-- **Catalog 40 SKU:** dùng nguyên catalog BTC để giá/KM khớp với bộ chấm; chưa đạt M2 (≥ 100 SKU).
+- **Phạm vi catalog:** catalog mở rộng đạt 100 SKU cơ sở. Luồng runtime và scorer BTC hiện đọc catalog BTC gốc, nên 60 SKU mới chưa được dùng trong các lượt chạy đã báo cáo.
 - **Giọng vùng miền** thể hiện qua giọng TTS, không chèn từ địa phương vào lời thoại.
 - **Cùng họ model sinh và chạy:** hội thoại sinh bằng LLM có thể dễ hơn với agent dùng LLM tương tự;
   bộ private giữ riêng để giảm thiên lệch này.
 - _(điền thêm sau khi phân tích)_
 
 ## 6. Tái tạo dữ liệu
+
+Sinh lại catalog mở rộng bằng `python scripts/dataset/generate_catalog.py`.
+Script đọc 40 SKU gốc và bổ sung 60 SKU từ dữ liệu giả lập khai báo trong mã.
+Giá và tồn kho của các SKU mới là dữ liệu mô phỏng được tạo cục bộ.
 
 ```powershell
 # Hội thoại (cần API key trong .env)
