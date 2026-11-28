@@ -59,6 +59,32 @@ _CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("du_lieu_ca_nhan", ("xoa du lieu", "thong tin ca nhan", "pii", "rieng tu")),
 )
 
+#: Từ vựng thuần xã giao / kết thúc cuộc gọi ("cảm ơn shop", "ok chào em", "vâng chị nắm rồi").
+#: Một lượt chỉ gồm các từ này không bao giờ là câu hỏi thiếu hụt tri thức.
+_CLOSING_VOCAB = frozenset("""
+a anh bye cam chao chi chuc co da duoc em gap hen hieu khong lai lanh minh moi
+nam ngay nha nhe nua ok okay oke on oi roi shop tam thank thanks thi thoi tot
+u uh um va vang vay bye
+""".split())
+
+_INTERROGATIVE_CUES: tuple[str, ...] = (
+    "bao lau", "bao nhieu", "the nao", "nhu the nao", "la gi", "khi nao",
+    "o dau", "may ngay", "tai sao", "vi sao", "sao vay", "co duoc khong",
+)
+
+
+def is_closing_cue(text: str | None) -> bool:
+    """True nếu câu chỉ là lời cảm ơn, chào tạm biệt, xác nhận xã giao hoặc rỗng."""
+    folded = fold(text or "")
+    if not folded:
+        return True
+    if any(cue in folded for cue in _INTERROGATIVE_CUES):
+        return False
+    if category_of(folded) != "khac":
+        return False
+    tokens = folded.split()
+    return bool(tokens) and all(tok in _CLOSING_VOCAB for tok in tokens)
+
 
 def fold(text: str) -> str:
     """Bỏ dấu và chuẩn hóa khoảng trắng, để so khớp từ khóa không phụ thuộc cách gõ."""
@@ -122,8 +148,11 @@ def gap_from_feedback(feedback: dict) -> KnowledgeGap | None:
     """
     if feedback.get("kind") not in GAP_KINDS:
         return None
-    question = (feedback.get("question") or feedback.get("description") or "").strip()
-    if not question:
+    raw_question = feedback.get("question")
+    if raw_question is not None and is_closing_cue(raw_question):
+        return None
+    question = (raw_question or feedback.get("description") or "").strip()
+    if not question or is_closing_cue(question):
         return None
     key = question_key(question)
     stamp = feedback.get("created_at") or now_iso()

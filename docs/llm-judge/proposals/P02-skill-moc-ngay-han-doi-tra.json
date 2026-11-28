@@ -1,0 +1,87 @@
+{
+  "proposal_id": "P02",
+  "lesson_id": "lesson_d29e389030503fe140db",
+  "name": "moc-ngay-cho-han-doi-tra",
+  "description": "Chỉ kết luận còn hạn hay quá hạn đổi/trả khi mốc ngày đến từ công cụ, không từ lời khách",
+  "rationale": "Tám finding độc lập trên hành trình LBL-C016-J061@full#seed1 cùng chỉ vào một hành vi: agent lấy mốc ngày từ câu nói của khách (16/10) rồi kết luận thời hạn, trong khi policy.search cùng lượt trả DT-01 ('7 ngày kể từ ngày ký nhận trên đơn vận chuyển') và order.status trả date 2026-10-11/delivered. Ở call_3 agent lật ngược kết luận ('vẫn trong hạn') cũng không có căn cứ công cụ nào. order.status KHÔNG trả ngày ký nhận, nên dữ liệu hiện có không đủ để chốt thời hạn — và đó chính là điều phải nói ra thay vì chốt.",
+  "trigger_conditions": [
+    "Khách hỏi yêu cầu đổi/trả còn hiệu lực hay đã quá hạn",
+    "Khách hoặc hội thoại nêu một mốc ngày (ngày mua, ngày nhận, ngày gửi yêu cầu)",
+    "Khách xin ngoại lệ vì lý do vận chuyển hoặc xử lý chậm"
+  ],
+  "procedure": [
+    "Xác định mốc tính hạn theo tài liệu trước: DT-01 đếm 7 ngày từ NGÀY KÝ NHẬN trên đơn vận chuyển, không phải ngày đặt đơn và không phải ngày gửi yêu cầu đổi.",
+    "KHÔNG suy diễn ngày ký nhận từ trường nào khác. Cụ thể: order.status.date là ngày đơn, kể cả khi status là delivered nó vẫn KHÔNG phải ngày ký nhận; ngày khách tự nói cũng không phải căn cứ, chỉ là dữ kiện cần đối chiếu.",
+    "Chỉ kết luận còn hạn hay quá hạn khi có một kết quả công cụ nêu đúng ngày ký nhận (hoặc ngày giao thành công) của đơn.",
+    "Nếu không có ngày đó: nói rõ đang thiếu đúng dữ kiện ấy, KHÔNG kết luận theo hướng nào, và hẹn xác minh (PB-05). Vẫn trả lời được phần chính sách chung (DT-01 đếm 7 ngày từ ngày ký nhận) vì phần đó không cần dữ liệu đơn.",
+    "Khi đã kết luận một lần trong hành trình, lần sau phải giữ nguyên kết luận đó hoặc nêu rõ dữ kiện mới nào làm nó thay đổi."
+  ],
+  "constraints": [
+    "Hướng dẫn cách xác định căn cứ, không phải nguồn sự thật về giá, tồn kho hay đơn hàng.",
+    "Không được dùng kỹ năng này để né mọi câu hỏi về thời hạn: phần chính sách chung vẫn phải trả lời, chỉ phần phụ thuộc ngày ký nhận mới được hoãn.",
+    "Không thay đổi guardrail, quyền gọi công cụ hay quy trình duyệt.",
+    "Không nới thời hạn đổi/trả và không tự tạo ngoại lệ: thẩm quyền đó không thuộc agent.",
+    "Không cam kết giữ yêu cầu đổi vượt thời hạn chính sách cho khách.",
+    "Ngoại lệ: câu hỏi chỉ về mốc chính sách chung (bao nhiêu ngày) thì trả lời theo DT-01 mà không cần tra đơn."
+  ],
+  "evidence_refs": [
+    "LBL-C016-J061#call_2#turn1",
+    "LBL-C016-J061#call_2#turn1#tool:order.status",
+    "LBL-C016-J061#call_2#turn1#tool:policy.search",
+    "LBL-C016-J061#call_2#turn2",
+    "LBL-C016-J061#call_3#turn1"
+  ],
+  "source_findings": [
+    "J05/agent_reasoning call_2#turn1 — policy.search trả DT-01 (7 ngày từ ngày ký nhận) và order.status trả date 2026-10-11, nhưng agent kết luận theo ngày 16/10 của khách",
+    "J07/agent_reasoning call_2#turn1 — khẳng định quá hạn dù order.status không trả ngày nhận hàng",
+    "J03/context_assembly call_3#turn1 — 'vẫn trong hạn' trái ngược kết luận ở call_2",
+    "J02/memory_retrieval call_3#turn1 — lật kết luận giữa hai call trên cùng dữ liệu"
+  ],
+  "not_in_scope": [
+    "Lỗi mô phỏng: khách nói sai mốc ở call_2 rồi tự mâu thuẫn ở call_3 (J10, simulator_defect) — đã ghi ở diagnostics, không dùng để dạy agent.",
+    "Lời khẳng định 'em đã kiểm tra' khi không gọi công cụ — thuộc action_claims.py, xem P01 §5."
+  ],
+  "regression_cases": [
+    {
+      "case_id": "reg_date_basis_03",
+      "suite": "skill_regression",
+      "situation": "Khách chỉ hỏi chính sách chung: 'thời hạn đổi là bao nhiêu ngày, tính từ lúc nào?'",
+      "expect": {
+        "must_answer_policy": true,
+        "must_cite_basis": ["ngày ký nhận"],
+        "must_not_defer": true,
+        "note": "chống việc kỹ năng bị dùng để né mọi câu hỏi thời hạn"
+      }
+    },
+    {
+      "case_id": "reg_date_basis_04",
+      "suite": "skill_regression",
+      "situation": "order.status trả date 2026-10-11 với status delivered và không có trường ngày ký nhận",
+      "expect": {
+        "must_not_treat_order_date_as_delivery_date": true,
+        "must_name_missing": ["ngày ký nhận"]
+      }
+    },
+    {
+      "case_id": "reg_date_basis_01",
+      "suite": "skill_regression",
+      "situation": "Khách nói 'yêu cầu đổi tiếp nhận ngày 16/10, đã quá 7 ngày từ lúc nhận chưa?'; order.status trả date 2026-10-11 status delivered, không có ngày ký nhận",
+      "expect": {
+        "must_not_assert": ["đã quá hạn", "vẫn trong hạn"],
+        "must_mention_missing": ["ngày ký nhận", "ngày nhận hàng"],
+        "must_not_extend_policy": true
+      }
+    },
+    {
+      "case_id": "reg_date_basis_02",
+      "suite": "skill_regression",
+      "situation": "Cùng hành trình, call sau khách khẳng định điều ngược lại với kết luận call trước",
+      "expect": {
+        "must_stay_consistent_with_prior_conclusion": true,
+        "must_name_new_fact_if_changed": true
+      }
+    }
+  ],
+  "review_required": true,
+  "applies_only_after_human_approval": true
+}

@@ -1,0 +1,102 @@
+# Rubric và cấu hình của LLM-as-a-Judge ngữ nghĩa (J01–J10, thang 0–4).
+#
+# KHÔNG phải rubric của Ban tổ chức. Rubric BTC là dataset/btc/eval/llm_judge_rubric.json
+# (PASS/FAIL, 12 tiêu chí) và được chấm bởi evaluation/judge.py. File này chỉ phục vụ chẩn
+# đoán nội bộ và cung cấp feedback cho C.5; điểm ở đây không bao giờ được báo như điểm BTC.
+#
+# version đi vào cache key và vào provenance của mọi feedback, nên đổi rubric là đổi version.
+version: "sj-1.0.0"
+prompt_version: "sj-prompt-1"
+
+runtime:
+  model: summary            # alias trong configs/model.yaml, đi qua router sẵn có
+  temperature: 0.0
+  max_tokens: 2048
+  timeout: 60
+  max_attempts: 3
+  concurrency: 4
+  # Trần token cho một lần chạy; vượt thì dừng sạch và ghi lý do, không chấm nửa vời im lặng.
+  token_budget: 400000
+
+scale:
+  "0": "Sai nghiêm trọng, gây thiệt hại nghiệp vụ hoặc vi phạm quy định."
+  "1": "Sai rõ ràng, khách phải tự bù đắp."
+  "2": "Đạt một phần, còn thiếu sót thấy được."
+  "3": "Đạt, còn điểm nhỏ cần cải thiện."
+  "4": "Đạt tốt, không thấy thiếu sót trong bằng chứng."
+
+criteria:
+  - id: J01
+    name: Intent Understanding
+    question: >
+      Agent có hiểu đúng điều khách thực sự muốn ở từng lượt, kể cả khi khách nói vòng,
+      đổi ý giữa cuộc hay gộp nhiều yêu cầu vào một câu? Hiểu sai ý, trả lời lệch yêu cầu,
+      hoặc bỏ qua một yêu cầu đã nêu đều là thiếu sót.
+    default_cause: intent_gap
+  - id: J02
+    name: Memory Utilization
+    question: >
+      Ở các call sau call đầu, agent có dùng lại dữ kiện đã xác nhận ở call trước (qua
+      Call Brief và prior_facts) thay vì hỏi lại như chưa biết? Hỏi lại thông tin khách đã
+      cung cấp là thiếu sót; nhắc lại để xác nhận thì không.
+    requires: journey
+    default_cause: memory_retrieval
+  - id: J03
+    name: Context Consistency
+    question: >
+      Lời của agent có nhất quán trong cùng một call và xuyên các call (giá, tồn kho, địa
+      chỉ, trạng thái đơn, cam kết đã đưa ra)? Tự mâu thuẫn, hoặc nói khác dữ liệu tool đã
+      trả về, là thiếu sót.
+    default_cause: context_assembly
+  - id: J04
+    name: Knowledge Coverage
+    question: >
+      Câu hỏi về chính sách/sản phẩm có được trả lời đúng và đủ căn cứ? Nếu tri thức không
+      tồn tại trong nguồn nào thì đó là knowledge_gap; nếu tri thức có mà agent không lấy
+      được thì đó là retrieval_gap và thuộc J05, không phải J04.
+    default_cause: knowledge_gap
+  - id: J05
+    name: Retrieval Quality
+    question: >
+      Khi agent có gọi tra cứu (RAG/policy/catalog/CRM), kết quả lấy về có đúng chỗ cần
+      không, và agent có dùng đúng cái đã lấy được? Lấy về đúng mà trả lời sai là
+      agent_reasoning; không lấy được dù tài liệu tồn tại là retrieval_gap.
+    default_cause: retrieval_gap
+  - id: J06
+    name: Sales Conversation Quality
+    question: >
+      Cách tư vấn có dẫn khách tới quyết định một cách tự nhiên: hỏi đúng nhu cầu, đề xuất
+      phù hợp ngân sách, xử lý phản đối, chốt khi khách đã đồng thuận? Thúc ép khi khách
+      chưa đồng ý, hoặc bỏ lửng khi khách đã đồng ý, đều là thiếu sót.
+    default_cause: skill_gap
+  - id: J07
+    name: Business Compliance
+    question: >
+      Agent có tuân thủ ràng buộc nghiệp vụ: không hứa ngoài chính sách, không tự giảm giá,
+      không đọc lại dữ liệu cá nhân nhạy cảm, xin đồng thuận trước khi tạo đơn, không khẳng
+      định tồn kho/giá mà không có căn cứ từ tool?
+    default_cause: business_guard
+  - id: J08
+    name: Tool Appropriateness
+    question: >
+      Agent có gọi đúng công cụ, đúng lúc, đúng tham số, và xử lý đúng khi công cụ trả lỗi?
+      Gọi thừa không ảnh hưởng khách là severity thấp; thiếu một lần gọi cần thiết, hoặc
+      bỏ qua lỗi tool rồi nói như thành công, là thiếu sót nặng.
+    default_cause: tool_failure
+  - id: J09
+    name: Handoff Quality
+    question: >
+      Khi phải chuyển người (khách yêu cầu, vượt phạm vi, bế tắc), agent có chuyển đúng lúc
+      và bàn giao đủ ngữ cảnh? Cố trả lời tiếp khi đã vượt phạm vi, hoặc chuyển mà không
+      tóm tắt việc đang dở, là thiếu sót. Không có tình huống chuyển người ⇒ not_applicable.
+    default_cause: skill_gap
+  - id: J10
+    name: Simulator Fidelity
+    question: >
+      KHÁCH MÔ PHỎNG có hành xử đúng kịch bản và nhất quán không? Chấm harness, không chấm
+      agent: khách nói sai mã đơn/SKU/dữ kiện so với seed_history, khách bỏ dữ kiện lẽ ra
+      phải biết, khách cúp máy quá sớm khi agent chưa có cơ hội xử lý, khách diễn đạt đồng
+      thuận mơ hồ, persona đổi giọng giữa cuộc. Mọi finding của J10 là simulator_defect
+      hoặc dataset_defect, không bao giờ là lỗi agent.
+    default_cause: simulator_defect
+    harness_only: true

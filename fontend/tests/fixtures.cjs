@@ -519,7 +519,10 @@ function makeServer(state = {}) {
     if (p === '/improvement/releases' && m === 'GET') {
       return json({ releases: db.c5Releases, active_release: 'rel_a1',
         activations: [{ id: 'act_1', from_release_id: null, to_release_id: 'rel_a1',
-          actor_id: 'qa-01', reason: 'Vòng 1', created_at: NOW }], restart_required: true });
+          actor_id: 'qa-01', reason: 'Vòng 1', created_at: NOW }],
+        /* api/improvement.py trả kèm kỹ năng đã duyệt (đã hoặc chưa vào bản phát hành). */
+        approved_skills: db.c5Lessons.flatMap(l => l.skills || []).filter(s => s.status === 'approved'),
+        restart_required: true });
     }
     /* C.5 · bài học và kỹ năng ứng viên */
     if (p === '/improvement/lessons' && m === 'GET') {
