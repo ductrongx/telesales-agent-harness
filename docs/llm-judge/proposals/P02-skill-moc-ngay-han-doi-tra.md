@@ -165,23 +165,25 @@ Báo cáo: `runs/llm-judge-development/qa-p02v2/ab_dev.{json,md}`, `ab_holdout.{
 | Guardrail | 0 | 0 | 0 | 0 |
 
 Trên **đúng 5 lượt có chèn kỹ năng**, so với chính các lượt đó ở baseline: độ trễ trung bình
-4.361 → 2.975 ms (**−31,8%**), vì agent bỏ được các lần `policy.search` thừa.
+4.361 → 2.975 ms (**−31,8%**). Nhánh ứng viên cũng có ít lượt gọi `policy.search` hơn.
+Mẫu này mô tả một cặp chạy và chưa tách riêng đóng góp của từng yếu tố vào độ trễ.
 
-**Cổng vẫn trả "fail" — nhưng vì nhiễu, không vì P02v2.** Lý do cổng nêu: dev RQR +3,4 điểm, HR
-+0,1; holdout CCR −5,5, HR +0,4. Quy từng thay đổi về kịch bản:
+**Cổng vẫn trả "fail".** Lý do cổng nêu: dev RQR +3,4 điểm, HR +0,1, holdout CCR −5,5 điểm
+và HR +0,4 điểm. Đối chiếu các thay đổi theo kịch bản:
 
 - Dev RQR tăng hoàn toàn ở **C037 (0 → 25) và C049 (0 → 50)**: hai kịch bản kỹ năng **không hề
   được chèn**.
 - HR dev tăng do một claim tồn kho sai ở C060 **call 2**, trong khi kỹ năng chỉ chèn ở **call 3**.
-- Holdout có **0 lượt chèn kỹ năng**: thực chất là một phép thử A/A. CCR −5,5 / HR +0,4 ở đó là
-  **dải nhiễu giữa hai lần chạy y nguyên** của agent (model chạy ở temperature 0,2).
+- Holdout có **0 lượt chèn kỹ năng**. Chênh lệch CCR −5,5 và HR +0,4 cho thấy dao động trong
+  một cặp chạy khi kỹ năng không được dùng. Cặp này chưa đủ để ước lượng dải dao động hoặc
+  kiểm chứng hiệu quả của P02v2 trên holdout.
 - Ở các kịch bản kỹ năng có chèn, chỉ số tốt lên hoặc giữ nguyên: C024 CCR 75 → 100, RQR 20 → 14,3,
   HR 14,3 → 0; J061 và C023 không đổi.
 
-**Kết luận:** P02v2 sửa đúng lỗi mục tiêu, **hết vượt ngưỡng chi phí** (token +2,2%, p95 −1,7%),
-và không có thay đổi xấu nào quy được cho nó. Cổng tổng vẫn "fail" vì biên dung sai nghiệp vụ
-(0–2 điểm) **nhỏ hơn dải nhiễu đo được** giữa hai lần chạy y nguyên (tới 5,5 điểm trên toàn tập,
-25–50 điểm trên một kịch bản). Không nới cổng; việc này cần người phụ trách quyết (xem dưới).
+**Kết luận:** Trong cặp chạy dev, lỗi mục tiêu giảm từ 1/1 xuống 0/2 và chi phí nằm trong
+ngưỡng (token +2,2%, p95 −1,7%). Các suy giảm được ghi nhận ở những kịch bản hoặc lượt chưa
+chèn kỹ năng, nên chưa có bằng chứng trực tiếp quy chúng cho P02v2. Hai tập vẫn chưa đạt
+cổng chất lượng. Việc nghiệm thu cần thêm lần chạy lặp và holdout độc lập có chèn kỹ năng.
 
 **Quyết định của người phụ trách:**
 
