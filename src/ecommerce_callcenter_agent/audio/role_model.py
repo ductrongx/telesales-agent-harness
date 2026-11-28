@@ -23,7 +23,8 @@ class LocalRoleModel:
                 or not np.isfinite(self.weights).all() or not math.isfinite(self.intercept)):
             raise ValueError("Invalid local role model")
 
-    def infer(self, turns: list[tuple[str, str]]) -> dict[str, str]:
+    def infer(self, turns: list[tuple[str, str]], *,
+              dominant_pair: frozenset[str] = frozenset()) -> dict[str, str]:
         known = [(speaker, text) for speaker, text in turns if speaker != "unknown" and text.strip()]
         if len({speaker for speaker, _ in known}) < 2:
             return {}
@@ -33,4 +34,14 @@ class LocalRoleModel:
             evidence[speaker] += score
         roles = {speaker: ("customer" if score > 0 else "agent")
                  for speaker, score in evidence.items() if abs(score) >= 1.0}
-        return roles if set(roles.values()) == {"customer", "agent"} else {}
+        if set(roles.values()) == {"customer", "agent"}:
+            return roles
+        # A short extra cluster can leave a clear two-party call without any roles.
+        # Require opposite signs and at least one strong score on the dominant pair.
+        if len(dominant_pair) == 2 and dominant_pair <= evidence.keys():
+            low, high = sorted(dominant_pair, key=evidence.__getitem__)
+            if evidence[low] <= -0.5 and evidence[high] >= 0.5 and (
+                evidence[low] <= -1.0 or evidence[high] >= 1.0
+            ):
+                return {low: "agent", high: "customer"}
+        return {}

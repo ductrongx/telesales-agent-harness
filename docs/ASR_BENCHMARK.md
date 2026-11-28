@@ -9,7 +9,7 @@ Báo cáo này trình bày hai tập đánh giá cuối: **Team 100** gồm 75 a
 | Tập | Audio | WER | CER | WER sạch | WER nhiễu | Entity hội thoại | Entity tiền | Điện thoại | Diarization turn | Giây ASR / phút audio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Team 100 (75 sạch, 25 nhiễu) | 100 | **10,8%** | **6,1%** | 10,6% | 9,9% | **85,6% (267/312)** | **85,0% (51/60)** | 100% (1/1) | **82,0% (341/416)** | 0,975 |
-| BTC public D01–D04 | 4 | **9,0%** | **5,6%** | 8,9% | 9,0% | **89,7% (26/29)** | **100% (8/8)** | 100% (1/1) | **94,1%** | 1,228 |
+| BTC public D01–D04 | 4 | **9,0%** | **5,6%** | 8,9% | 9,0% | **89,7% (26/29)** | **100% (8/8)** | 100% (1/1) | **91,2% (31/34)** | 1,228 |
 
 Tập BTC có một audio nhiễu (D02); ba audio còn lại sạch. Mẫu số entity chỉ gồm các trường có ground truth. Điểm điện thoại đạt 100% nhưng chỉ dựa trên một trường trong mỗi tập, nên chưa đại diện cho độ chính xác trên tập điện thoại lớn. Điểm diarization ở bảng này là con số tổng; cách tính và bảng chi tiết được trình bày riêng bên dưới.
 
@@ -24,7 +24,7 @@ Tập BTC có một audio nhiễu (D02); ba audio còn lại sạch. Mẫu số 
 
 ## Kết quả diarization
 
-Độ chính xác vai được tính trên 70 audio Team có nhãn thời gian, gồm 416 lượt tham chiếu. Kết quả cuối của Team dùng cấu hình diarization đang được đánh giá trong giao diện; transcript không thay đổi trong lượt tinh chỉnh diarization.
+Độ chính xác vai được tính trên 70 audio Team có nhãn thời gian, gồm 416 lượt tham chiếu. Kết quả cuối của Team dùng cấu hình diarization hiện tại của giao diện.
 
 | Chỉ số Team 100 | Kết quả cuối |
 | --- | ---: |
@@ -36,7 +36,23 @@ Tập BTC có một audio nhiễu (D02); ba audio còn lại sạch. Mẫu số 
 | F1 ranh giới đổi vai (dung sai 0,5 giây) | **80,0%** |
 | Thời lượng lời thoại tham chiếu gán đúng vai | **80,3%** |
 
-BTC public D01–D04 đạt **94,1% diarization turn** theo lượt chấm cuối. Kết quả diarization BTC và Team được tính riêng trên từng tập, không gộp mẫu số.
+Lượt kiểm tra ngày 28/11/2026 đối chiếu **vai do pipeline xuất** tại trung điểm lượt tham chiếu.
+Trên Team 100, chạy lại tách giọng và gán vai trên đủ 100 WAV (75 sạch, 25 nhiễu), đối chiếu SHA-256
+và dùng checkpoint nhận dạng của từng WAV. Các chỉ số trên 416 lượt có nhãn giữ nguyên.
+So với checkpoint đối chứng, 7 bản transcript Team khác ở đầu ra sau hiệu chỉnh tên sản phẩm.
+Transcript của cả 4 file BTC public giữ nguyên. Kết quả Team nằm trong
+`runs/local-asr/diar-dominant-full-team100-20261128-113019`.
+
+| Chỉ số BTC public | Trước sửa | Sau sửa |
+| --- | ---: | ---: |
+| Đúng vai tại trung điểm trên D01–D04 | 24/34 (70,6%) | **31/34 (91,2%)** |
+| Riêng D03 | 0/9 | **7/9 (77,8%)** |
+| Gán sai / chưa rõ vai / không có lượt phủ | 1 / 9 / 0 | **1 / 2 / 0** |
+| F1 ranh giới đổi giọng (dung sai 0,5 giây) | 94,7% | **94,7%** |
+| F1 ranh giới đổi vai (dung sai 0,5 giây) | 80,0% | **90,9%** |
+
+Điểm 94,1% trước đây của BTC public thuộc checkpoint chấm khác. Bảng tổng hợp dùng điểm
+91,2% của vai xuất từ pipeline hiện tại. WER/CER, entity và thời gian ASR trong bảng vẫn lấy từ lượt benchmark đã lưu.
 
 ## Entity theo trường
 

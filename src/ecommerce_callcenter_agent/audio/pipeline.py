@@ -189,13 +189,13 @@ def _refine_unassigned_segments(segments, words, intervals, recording_id):
     return refined
 
 
-def _has_two_substantial_speakers(groups):
+def _substantial_speakers(groups):
     durations = Counter()
     for group in groups:
         if group["speaker_id"] != "unknown":
             durations[group["speaker_id"]] += group["end"] - group["start"]
     minimum = 0.15 * sum(durations.values())
-    return sum(duration >= minimum for duration in durations.values()) == 2
+    return frozenset(speaker for speaker, duration in durations.items() if duration >= minimum)
 
 
 def _fill_fragmented_speaker_roles(groups, alternative):
@@ -454,7 +454,7 @@ class AudioPipeline:
         groups, raw_turn_texts = prepare_speaker_turns(
             words, intervals, metadata.recording_id, self.corrector, bridge_short_gaps=True,
         )
-        needs_acoustic_fallback = self.windowed_fallback is not None and not _has_two_substantial_speakers(groups)
+        needs_acoustic_fallback = self.windowed_fallback is not None and len(_substantial_speakers(groups)) != 2
         fragmented_roles = (
             self.windowed_fallback is not None
             and len({group["speaker_id"] for group in groups} - {"unknown"}) > 2
@@ -484,9 +484,15 @@ class AudioPipeline:
         known_speakers = {group["speaker_id"] for group in groups if group["role"] != "unknown"}
         unassigned_speakers = {group["speaker_id"] for group in groups} - known_speakers - {"unknown"}
         if self.local_role_model is not None and unassigned_speakers:
-            roles = self.local_role_model.infer([
-                (group["speaker_id"], raw_turn_texts[group["turn_id"]]) for group in groups
-            ])
+            # Relax role evidence only for two dominant speakers plus a short fragment.
+            dominant_pair = (
+                _substantial_speakers(groups)
+                if not known_speakers and len(unassigned_speakers) > 2 else frozenset()
+            )
+            roles = self.local_role_model.infer(
+                [(group["speaker_id"], raw_turn_texts[group["turn_id"]]) for group in groups],
+                dominant_pair=dominant_pair,
+            )
             if all(roles.get(group["speaker_id"]) == group["role"]
                    for group in groups if group["role"] != "unknown"):
                 for group in groups:
