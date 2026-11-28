@@ -9,12 +9,12 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 
 - **Đã làm:** giao diện khách (`/chat`) và nhân viên (`/workspace`), hội thoại, hàng đợi, cuộc gọi, kênh, liên hệ, audio, tài liệu Policy, skills, cải tiến và Playground. Có chế độ demo cục bộ với dữ liệu mẫu.
 - **Đã nối một phần với FastAPI:** mã frontend gọi các endpoint hội thoại, bàn giao, audio và đề xuất cải tiến. FastAPI và Agent Harness đã có mã nguồn trong repo; việc có mã tích hợp không có nghĩa là toàn bộ luồng đã được kiểm thử đầu-cuối.
-- **Chưa hoàn thiện:** tổng đài / thoại thời gian thực; API xuất bản tài liệu Policy, skills và tiếp nhận phản hồi. Trang cuộc gọi, kênh và liên hệ hiện tổng hợp từ hội thoại đã tải; không phải công cụ quản trị riêng.
+- **Hotline:** có WebRTC, transcript, bàn giao và Copilot. Cài hai extra và model theo [hướng dẫn setup](../docs/SETUP.md#voice-realtime).
 - **Đã nghiệm thu đầu-cuối với FastAPI thật (2026-11-22):** khách nhắn tin → Agent trả lời có dùng commerce/RAG; Identity Resolver nhận ra khách có hồ sơ trong CRM và Memory trả hồ sơ, lịch sử, giá đã báo; **AI tự tạo bàn giao** → nhân viên nhận phiên → trả lời → kết thúc; SSE thật đẩy sự kiện `conversation.closed`; phân trang trên 61 hội thoại; duyệt đề xuất C.5 ghi đúng người duyệt và lý do.
 - **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
 - **Audio:** trang Bản ghi dùng pipeline ASR local của benchmark. Xem [Phân tích bản ghi](#phân-tích-bản-ghi) để cài model và chạy.
-- **Giới hạn còn lại:** Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint.
-- **Bộ kiểm thử:** `node frontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
+- **C.5:** cấu hình `API_IMPROVEMENT_DB` để dùng phần phản hồi và cải tiến.
+- **Bộ kiểm thử:** `node frontend/tests/run.cjs`.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
 
@@ -38,9 +38,7 @@ FastAPI phục vụ luôn `index.html`, `assets/` và mọi route của giao di�
 một cổng** là đủ. Tại thư mục gốc dự án:
 
 ```powershell
-$env:API_CHAT_DB = "data/chat.sqlite3"
-$env:API_MEMORY_DB = "data/memory.sqlite3"
-.\.venv\Scripts\python.exe -m ecommerce_callcenter_agent.main
+uv run --no-sync python -m ecommerce_callcenter_agent.main
 ```
 
 Rồi mở:
@@ -53,27 +51,25 @@ Rồi mở:
 nhập gì, và không cần `API_CORS_ORIGINS`. Chỉ nhập địa chỉ khi backend nằm ở origin khác. Mã nhân
 viên vẫn phải tự khai: theo phạm vi đã chốt, hệ thống không có đăng nhập (xem **Phạm vi** bên dưới).
 
-Phần phục vụ tĩnh nằm trong `api/app.py` (`mount_ui`): route nghiệp vụ đăng ký trước nên giao diện
-không che endpoint nào, `/openapi.json` vẫn đúng 20 operation, và đường dẫn asset không tồn tại
-trả 404 chứ không trả HTML.
+Phần phục vụ tĩnh nằm trong `api/app.py` (`mount_ui`). Hợp đồng API hiện tại có ở `/openapi.json`.
 
 ## Phân tích bản ghi
 
-Tại thư mục gốc, cài model upload bằng PowerShell:
+Setup đầy đủ đã cài model cho upload. Để chuẩn bị riêng hai nhóm model này, chạy từ thư mục gốc.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\voice\setup_models.py --stt-only
-.\.venv\Scripts\python.exe scripts\download_diarization_models.py
+uv run --no-sync python scripts/voice/setup_models.py --stt-only
+uv run --no-sync python scripts/download_diarization_models.py
 ```
 
-Khởi động lại backend và mở `/workspace/recordings`. Chọn tệp, kênh và ngày cuộc gọi rồi gửi để xem transcript, người nói và mốc thời gian từng lượt, cùng các entity đã trích. Mặc định dùng Zipformer, Sherpa adaptive và luật trích xuất cục bộ như benchmark `--local-extractor`. Biến `API_AUDIO_EXTRACTOR=llm` bật trích xuất qua model đã cấu hình.
+Khởi động lại backend và mở `/workspace/recordings`. Chọn tệp, kênh và ngày cuộc gọi rồi gửi để xem transcript, người nói, thời gian và entity. Mặc định dùng Zipformer, Sherpa adaptive và trích xuất qua LLM. Đặt `API_AUDIO_EXTRACTOR=local-rules` để trích xuất cục bộ.
 
 ## Xem UI không cần backend
 
 Chỉ để xem bố cục, không có dữ liệu:
 
 ```powershell
-python .ontend\serve.py 5173
+uv run --no-sync python frontend/serve.py 5173
 ```
 
 Ở chế độ này trang nằm trên cổng 5173 còn API ở cổng khác, nên phải vào **Cài đặt & Giao diện**

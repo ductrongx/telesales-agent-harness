@@ -429,5 +429,21 @@ Judge không nằm trong đường xử lý runtime của khách.
 cache / bị gate), số request, số lỗi, thời gian chạy, token usage và thống kê latency
 (min/median/p95/max).
 
-Lệnh chạy nằm ở [run-eval.md](run-eval.md#8-llm-as-a-judge-m2). Kết quả thật, lệnh đã chạy
-và trạng thái nghiệm thu M2 nằm ở [EVALUATION_REPORT.md](EVALUATION_REPORT.md) mục 2.5.
+Dùng thư mục con chứa `full.jsonl` và `baseline_no_memory.jsonl`. Ví dụ dưới đây dùng lượt đầu tiên của bộ mẫu BTC từ [lệnh chạy A.6](EVALUATION_REPORT.md#91-hội-thoại-a6).
+
+```powershell
+$judgeRun = 'runs/submission-bench/btc/run-1'
+$scenarios = 'dataset/btc/test_set/public_sample'
+uv run --no-sync python -X utf8 scripts/run_judge.py evaluate --run-dir $judgeRun --scenarios $scenarios --variant full
+uv run --no-sync python -X utf8 scripts/run_judge.py evaluate --run-dir $judgeRun --scenarios $scenarios --variant baseline_no_memory
+uv run --no-sync python -X utf8 scripts/run_judge.py sample --run-dir $judgeRun --scenarios $scenarios --count 20 --seed 42
+```
+
+Sau khi người chấm điền `judge/human_annotations.csv`, tính tỷ lệ đồng thuận và Cohen’s kappa rồi xuất báo cáo.
+
+```powershell
+uv run --no-sync python -X utf8 scripts/run_judge.py agreement --run-dir $judgeRun
+uv run --no-sync python -X utf8 scripts/run_judge.py report --run-dir $judgeRun
+```
+
+Kết quả đã xác minh được ghi tại [trạng thái bằng chứng M2](EVALUATION_REPORT.md#8-các-phép-đo-m2-bổ-sung-và-trạng-thái-chứng-cứ).

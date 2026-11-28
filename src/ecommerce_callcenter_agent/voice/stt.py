@@ -1,4 +1,4 @@
-"""Speech to text for a live call: Zipformer-30M RNN-T through sherpa-onnx, on CUDA when available or CPU (design §7.3).
+"""Speech to text for a live call using the configured Whisper or Zipformer backend.
 
 The recognizer decodes a whole utterance at once, so a *partial* transcript is a re-decode of the utterance so
 far, and the *final* one is a decode of the whole utterance when the turn is committed. One model serves every
@@ -26,7 +26,7 @@ from typing import Any, Callable
 import numpy as np
 
 from ecommerce_callcenter_agent.voice.barge_in import words
-from ecommerce_callcenter_agent.voice.config import SttConfig
+from ecommerce_callcenter_agent.voice.config import REPO_ROOT, SttConfig
 
 LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ ENCODER, DECODER, JOINER = "encoder-epoch-20-avg-10.onnx", "decoder-epoch-20-avg
 #: The token table. The repository names it config.json (it is a plain "<token> <id>" list, not a JSON config).
 TOKENS = "config.json"
 MODEL_FILES = (ENCODER, DECODER, JOINER, TOKENS)
+WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json")
 _FINAL, _PARTIAL = 0, 1
 
 
@@ -215,6 +216,7 @@ def _has_sherpa_cuda_provider() -> bool:
     return (lib_dir / "onnxruntime_providers_cuda.dll").is_file() or (lib_dir / "libonnxruntime_providers_cuda.so").is_file()
 
 
+@lru_cache(maxsize=1)
 def _expose_cuda_dlls() -> None:
     """Add NVIDIA wheel DLL folders (cuBLAS, cuDNN, cuFFT, CUDA runtime) to Windows search path."""
     import os
@@ -223,55 +225,47 @@ def _expose_cuda_dlls() -> None:
 
     for directory in nvidia_bin_dirs():
         if sys.platform == "win32":
-            os.add_dll_directory(str(directory))
-        os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+            _register_dll_directory(directory)
+        else:
+            os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
 
 
-_dlls_prepared = False
+_dll_handles: list[Any] = []
+
+
+@lru_cache(maxsize=None)
+def _register_dll_directory(directory: Path) -> None:
+    import os
+
+    _dll_handles.append(os.add_dll_directory(str(directory)))
+    os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
 
 
 def preload_sherpa_dlls() -> None:
-    """Pin sherpa-onnx's own onnxruntime.dll + CUDA runtime DLLs before ``onnxruntime`` or System32 loads.
-
-    On Windows, only one ``onnxruntime.dll`` base name can live in a process:
-    - System32 ships ORT 1.17.1 (too old -> API [28] error);
-    - Python ``onnxruntime`` (1.31.x, used by Pipecat SmartTurn / ZeroTTS) ships its own C API DLL whose ABI
-      differs from ``sherpa-onnx`` 2.0.1+cuda (ORT 1.24.4), causing Error 1114 when ``onnxruntime_providers_cuda.dll``
-      initializes after ``onnxruntime`` was imported first.
-    Preloading ``sherpa_onnx/lib/onnxruntime.dll`` first satisfies ``sherpa_onnx``'s CUDA provider while
-    ``onnxruntime``'s self-contained ``onnxruntime_pybind11_state.pyd`` continues working normally.
-    """
-    global _dlls_prepared
-    if _dlls_prepared or sys.platform != "win32":
+    """Load Sherpa's bundled ORT only before using Sherpa (Zipformer or diarization)."""
+    if sys.platform != "win32":
         return
+    with _sherpa_dll_lock:
+        _preload_sherpa_windows()
+
+
+_sherpa_dll_lock = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _preload_sherpa_windows() -> None:
     import ctypes
-    import os
 
     lib_dir = _sherpa_lib_dir()
+    if lib_dir is None or not (lib_dir / "onnxruntime.dll").is_file():
+        return
     if _has_sherpa_cuda_provider():
         _expose_cuda_dlls()
-    if lib_dir is not None and (lib_dir / "onnxruntime.dll").is_file():
-        os.add_dll_directory(str(lib_dir))
-        os.environ["PATH"] = str(lib_dir) + os.pathsep + os.environ.get("PATH", "")
-        ctypes.WinDLL(str(lib_dir / "onnxruntime.dll"))
-        shared = lib_dir / "onnxruntime_providers_shared.dll"
-        if shared.is_file():
-            ctypes.WinDLL(str(shared))
-        _dlls_prepared = True
-        return
-    try:
-        import onnxruntime
-
-        ort_dll = Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"
-        if ort_dll.is_file():
-            ctypes.WinDLL(str(ort_dll))
-            _dlls_prepared = True
-    except Exception:  # noqa: BLE001
-        pass
-
-
-# Pin DLL search order as soon as voice.stt is imported (before pipecat/zerotts import onnxruntime).
-preload_sherpa_dlls()
+    _register_dll_directory(lib_dir)
+    _dll_handles.append(ctypes.WinDLL(str(lib_dir / "onnxruntime.dll")))
+    shared = lib_dir / "onnxruntime_providers_shared.dll"
+    if shared.is_file():
+        _dll_handles.append(ctypes.WinDLL(str(shared)))
 
 
 def _warmup_recognizer(recognizer: Any) -> None:
@@ -414,34 +408,54 @@ def _decode_whisper(model: Any, audio: np.ndarray, config: SttConfig, *, final: 
     return raw
 
 
+def resolve_whisper_model(config: SttConfig, *, local_only: bool = True) -> Path:
+    """Resolve the selected CTranslate2 model, downloading only during explicit setup."""
+    from faster_whisper.utils import download_model
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    name = config.whisper_model
+    candidate = Path(name).expanduser()
+    if not candidate.is_absolute():
+        candidate = REPO_ROOT / candidate
+    if candidate.is_dir() or Path(name).is_absolute() or name.startswith((".", "~")) or "\\" in name:
+        path = candidate
+    else:
+        try:
+            path = Path(download_model(name, local_files_only=local_only))
+        except LocalEntryNotFoundError as exc:
+            raise FileNotFoundError(f"Whisper model {name!r} is not in the local cache") from exc
+    if not all((path / file).is_file() for file in WHISPER_FILES) or not any(path.glob("vocabulary.*")):
+        raise FileNotFoundError(f"Whisper model {name!r} is incomplete at {path}")
+    return path
+
+
+def stt_model_present(config: SttConfig) -> bool:
+    if config.backend.lower() == "zipformer":
+        return all((config.model_dir / name).is_file() for name in MODEL_FILES)
+    if config.backend.lower() != "whisper":
+        raise ValueError(f"Unsupported STT backend: {config.backend}")
+    try:
+        resolve_whisper_model(config)
+        return True
+    except FileNotFoundError:
+        return False
+
+
 def _load_whisper(config: SttConfig):
-    preload_sherpa_dlls()
-    _expose_cuda_dlls()
     import ctranslate2
     from faster_whisper import WhisperModel
 
     wanted = (config.provider or "auto").lower()
-    has_cuda = ctranslate2.get_cuda_device_count() > 0
-    use_cuda = wanted in ("auto", "cuda") and has_cuda
+    if wanted in ("auto", "cuda"):
+        _expose_cuda_dlls()
+    use_cuda = wanted in ("auto", "cuda") and ctranslate2.get_cuda_device_count() > 0
     device = "cuda" if use_cuda else "cpu"
     compute_type = config.compute_type if use_cuda else "int8"
 
-    model = None
-    last_err: Exception | None = None
-    for local_only in (True, False):
-        try:
-            model = WhisperModel(
-                config.whisper_model,
-                device=device,
-                compute_type=compute_type,
-                cpu_threads=config.num_threads,
-                local_files_only=local_only,
-            )
-            break
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-    if model is None:
-        raise RuntimeError(f"Could not load Whisper STT model {config.whisper_model!r}: {last_err}") from last_err
+    model = WhisperModel(
+        str(resolve_whisper_model(config)), device=device, compute_type=compute_type,
+        cpu_threads=config.num_threads, local_files_only=True,
+    )
     list(model.transcribe(
         np.zeros(SAMPLE_RATE // 2, dtype=np.float32),
         language="vi", beam_size=1, temperature=0.0, vad_filter=False, without_timestamps=True,

@@ -1,8 +1,6 @@
-# Kho Lưu Trữ Đối Chiếu — Nhật Ký Benchmark & Tài Liệu Kỹ Thuật Gốc
+# Nhật ký benchmark và thiết kế trước đây
 
-> Thư mục này lưu giữ **nguyên bản 100%** toàn bộ nhật ký chạy thực nghiệm, bảng phân rã số đo từng lần chạy và các bản đặc tả chi tiết ban đầu để nhóm đối chiếu số liệu khi biên soạn báo cáo, slide thuyết trình và kịch bản demo.
->
-> Bộ tài liệu chính thức đã được biên tập gọn, sạch và chuẩn hóa theo đúng yêu cầu nộp BTC nằm ở thư mục cha (`../ARCHITECTURE.md`, `../DATASET.md`, `../EVALUATION_REPORT.md`, `../SETUP.md`) và `../specs/`.
+Các tệp ở đây mô tả từng thời điểm triển khai và từng lần đo. Để cài đặt hoặc chấm bản hiện tại, bắt đầu từ [README](../../README.md#1-hồ-sơ-nộp-bài) và [báo cáo đánh giá](../EVALUATION_REPORT.md).
 
 ---
 
@@ -10,11 +8,11 @@
 
 | Tài liệu gốc lưu trữ | Nội dung số liệu chi tiết bên trong | Đã tổng hợp vào tài liệu nộp chính |
 | :--- | :--- | :--- |
-| [benchmarks/BENCHMARK.md](benchmarks/BENCHMARK.md) | Toàn bộ lịch sử đo Agent qua các vòng tối ưu, bảng chính thức `2026-11-28` (`full` vs `baseline_no_memory` trên BTC & Public), chi phí KV-cache và phân tích từng cờ lỗi | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 2, 5, 7, 8) |
-| [benchmarks/ASR_BENCHMARK.md](benchmarks/ASR_BENCHMARK.md) | Bảng đo `WER`, `CER`, `Entity Accuracy`, `Diarization` trên `D01–D04` của BTC, tập 220 WAV sạch và 55 WAV nhiễu | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 4) & [../specs/voice-and-copilot.md](../specs/voice-and-copilot.md) |
+| [benchmarks/BENCHMARK.md](benchmarks/BENCHMARK.md) | Kết quả Full/Baseline, chi phí và nhật ký tối ưu Agent | [Hội thoại A.6](../EVALUATION_REPORT.md#12-kết-quả-bảng-a6-full-và-baseline) |
+| [benchmarks/ASR_BENCHMARK.md](benchmarks/ASR_BENCHMARK.md) | Kết quả ASR từng đợt và kiểm kê gói WAV của nhóm | [ASR offline](../EVALUATION_REPORT.md#3-asr-offline-entity-và-diarization) |
 | [benchmarks/BENCHMARK_VOICE.md](benchmarks/BENCHMARK_VOICE.md) | Nhật ký đo từng chặng (waterfall) Voice Realtime WebRTC, `TTFA p50/p95`, `Call Brief`, câu đệm và Barge-in với 2 phiên đồng thời | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 5) & [../specs/voice-and-copilot.md](../specs/voice-and-copilot.md) |
 | [benchmarks/BTC_REACHABILITY_AUDIT.md](benchmarks/BTC_REACHABILITY_AUDIT.md) | Kiểm toán độc lập tính khả đạt của 7 kịch bản mẫu BTC trên dữ liệu seed gốc (`SAMPLE-03/call_2`) | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 1.1) |
-| [benchmarks/C5_EXPANDED_EXPERIMENT.md](benchmarks/C5_EXPANDED_EXPERIMENT.md) | Kết quả thực nghiệm mở rộng 65 kịch bản của cơ chế C.5 và quyết định giữ cổng an toàn `Quality Gate` | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 6.2) & [../specs/self-improvement.md](../specs/self-improvement.md) |
+| [benchmarks/C5_EXPANDED_EXPERIMENT.md](benchmarks/C5_EXPANDED_EXPERIMENT.md) | Kết quả thực nghiệm mở rộng 65 kịch bản của C.5 | [Đối chứng Exemplar Bank](../EVALUATION_REPORT.md#73-thử-nghiệm-đối-chứng-exemplar-bank-16112026) |
 | `benchmarks/evidence/` | Các tệp JSON báo cáo gốc (`baseline-v0`, `issue-23`) phục vụ tra cứu chi tiết từng ca | Tư liệu gốc đối chiếu số liệu |
 
 ---
@@ -32,4 +30,4 @@
 | [legacy-specs/dataset_generation.md](legacy-specs/dataset_generation.md) | Quy trình chi tiết sinh hội thoại 2 vai, hậu kiểm, trộn nhiễu TTS và tách public/private | [../DATASET.md](../DATASET.md) |
 | [legacy-specs/run-eval.md](legacy-specs/run-eval.md) | Sổ tay các lệnh CLI chạy đánh giá Agent, RAG, ASR và Voice | [../SETUP.md](../SETUP.md) & [../../README.md](../../README.md) |
 | [legacy-specs/evaluation-trace-flow.md](legacy-specs/evaluation-trace-flow.md) | Luồng sinh trace `.jsonl` và ánh xạ trường chấm điểm với `reference_eval.py` | [../EVALUATION_REPORT.md](../EVALUATION_REPORT.md) (Mục 1.3) |
-| [legacy-specs/PROPOSAL_CONTEXT_CACHE.md](legacy-specs/PROPOSAL_CONTEXT_CACHE.md) | Thiết kế cố định tiền tố prompt để đạt tỷ lệ trúng KV-cache ~89–90% | [../ARCHITECTURE.md](../ARCHITECTURE.md) (Mục 3.3 & 8) |
+| [legacy-specs/PROPOSAL_CONTEXT_CACHE.md](legacy-specs/PROPOSAL_CONTEXT_CACHE.md) | Đề xuất cố định tiền tố prompt để tăng tỷ lệ trúng KV cache | [Chi phí LLM](../EVALUATION_REPORT.md#15-chi-phí-llm) |

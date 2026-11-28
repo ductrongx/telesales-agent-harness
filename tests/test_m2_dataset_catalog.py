@@ -13,9 +13,9 @@ from unittest.mock import patch
 
 from ecommerce_callcenter_agent.catalog.provider import MODE_ENV, active_catalog
 
-from test_generate_dataset import generation
-from test_label_test import Judge, Labeler, build_context, load_contracts, pipeline, row_for
-from test_load_ground_truth import FakeLLM, exporter
+from tests.test_generate_dataset import generation
+from tests.test_label_test import Judge, Labeler, build_context, load_contracts, pipeline, row_for
+from tests.test_load_ground_truth import FakeLLM, exporter
 from catalog_metadata import check_output_profile, record_output_profile
 
 
@@ -75,7 +75,7 @@ class DatasetCatalogTests(unittest.TestCase):
             references.write_text(json.dumps({"conversation_source": "conversation/conversations.jsonl",
                                               "scenarios": [reference]}), encoding="utf-8")
             self.assertEqual(pipeline.run(references, labeler=Labeler(), reviewer=Judge()), 0)
-            label_meta = root / "test_set/public/_reviews/catalog_metadata.json"
+            label_meta = root / "test_set/_reviews/public/catalog_metadata.json"
             self.assertEqual(json.loads(label_meta.read_bytes()), catalog.metadata())
 
             turns = [{"idx": 1, "speaker": "C", "text": "Cho hỏi mẫu này.", "entities": {"sku": sku}},

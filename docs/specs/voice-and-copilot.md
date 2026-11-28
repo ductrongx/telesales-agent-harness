@@ -12,8 +12,8 @@ Hệ thống chủ động tách thành **hai đường ống âm thanh độc l
 | :--- | :--- | :--- |
 | **Đầu vào âm thanh** | Luồng âm thanh trực tiếp 2 chiều qua `SmallWebRTC` (48 kHz) | Tệp ghi âm `.wav`/`.mp3` đã thu sẵn nhiều người nói |
 | **Ràng buộc thời gian** | Nghiêm ngặt: `TTFA p95 ≤ 2,5 s`, phản hồi tức thì khi khách ngắt lời | Xử lý theo lô tốc độ cao (~`3,07 s` xử lý / `1 phút` audio trên CPU) |
-| **Nhận diện người nói** | Tách sẵn theo kênh truyền (luồng micro khách vs luồng micro nhân viên) | Tách người nói (`Diarization`) bằng `sherpa-onnx` / `pyannote` + gióng hàng mức từ |
-| **Mô hình STT chính** | **`Whisper Large-v3-Turbo`** (`float16` trên GPU CUDA) + đối chiếu âm vị SP | `faster-whisper` / `sherpa-onnx` local + trích xuất thực thể lai (Hybrid Extractor) |
+| **Nhận diện người nói** | Tách theo kênh truyền của khách và nhân viên | `sherpa-onnx-adaptive` mặc định, có tùy chọn `pyannote`, kết hợp với gióng hàng mức từ |
+| **Mô hình STT chính** | **Whisper Large-v3 Turbo** qua faster-whisper, FP16 trên CUDA hoặc INT8 trên CPU | **Zipformer 30M RNN-T** qua Sherpa-ONNX cho cả upload và benchmark ASR. API mặc định dùng LLM để trích entity, có chế độ luật cục bộ. |
 
 ---
 
@@ -59,6 +59,8 @@ flowchart TB
 ## 4. Kiến trúc Copilot Đa kênh Thời gian thực (`voice/copilot.py`)
 
 Khi cuộc gọi hoặc cuộc trò chuyện chat chuyển sang nhân viên (`handoff.transfer`), module `Copilot` khởi tạo một phiên `CommerceMCPClient` riêng biệt (không tranh chấp trạng thái với Agent) để hỗ trợ nhân viên đồng nhất trên cả **3 kênh: Hotline (`/workspace/calls/:id`), Zalo OA và Facebook Fanpage (`/workspace`)**.
+
+Trên giao diện chat của nhân viên, Copilot xuất hiện trong tab **Bàn giao**. Cuộc gọi thoại hiển thị Copilot tại trang chi tiết cuộc gọi.
 
 ```mermaid
 flowchart LR

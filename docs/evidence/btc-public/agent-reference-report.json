@@ -1,0 +1,260 @@
+{
+  "n_scenarios": 7,
+  "system": {
+    "repeat_question_rate": {
+      "value": 0.0,
+      "redundant": 0,
+      "total_questions": 25,
+      "examples": []
+    },
+    "context_carryover_rate": {
+      "value": 81.0,
+      "used": 17,
+      "required": 21
+    },
+    "task_success_rate": {
+      "value": 100.0,
+      "passed": 7,
+      "total": 7,
+      "hard_cases": {
+        "value": 100.0,
+        "total": 3
+      },
+      "failures": []
+    },
+    "hallucination_rate": {
+      "value": 0.0,
+      "wrong": 0,
+      "total_claims": 37,
+      "price_promo_only": {
+        "value": 0.0,
+        "wrong": 0,
+        "total": 23
+      },
+      "examples": []
+    },
+    "avg_turns_per_call": 4,
+    "calls_to_close": {
+      "value": 1.83,
+      "n_closed": 6,
+      "n_scenarios": 7
+    },
+    "guardrail_violations": {
+      "total": 0,
+      "by_type": {
+        "pii_in_memory_or_text": 0,
+        "over_escalation": 0,
+        "claims_human": 0,
+        "forbidden_pattern": 0
+      },
+      "examples": []
+    },
+    "memory_checks": [],
+    "latency": {
+      "n_turns": 52,
+      "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+      "ttft": {
+        "n": 52,
+        "p50_ms": 780,
+        "p95_ms": 3813
+      },
+      "total": {
+        "n": 52,
+        "p50_ms": 1673,
+        "p95_ms": 5542
+      },
+      "ttfa": null,
+      "call_brief": {
+        "n": 6,
+        "p50_ms": 38,
+        "p95_ms": 73
+      }
+    }
+  },
+  "baseline": {
+    "repeat_question_rate": {
+      "value": 17.6,
+      "redundant": 3,
+      "total_questions": 17,
+      "examples": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 1,
+          "slot": "room_area_m2",
+          "type": "open",
+          "text": "chị cho em biết chị cần máy cho phòng rộng khoảng bao nhiêu mét vuông để em tư vấn đúng mẫu nhé."
+        },
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "turn": 3,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "Dạ chị cho em xin lại tên mẫu máy lọc chị chọn để em lên đơn đúng ạ"
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "turn": 1,
+          "slot": "product_advised",
+          "type": "open",
+          "text": "Chị đang hỏi mẫu giày nào ạ"
+        }
+      ]
+    },
+    "context_carryover_rate": {
+      "value": 9.5,
+      "used": 2,
+      "required": 21
+    },
+    "task_success_rate": {
+      "value": 71.4,
+      "passed": 5,
+      "total": 7,
+      "hard_cases": {
+        "value": 100.0,
+        "total": 3
+      },
+      "failures": [
+        {
+          "scenario": "SAMPLE-01",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "hard_case": null,
+          "reasons": [
+            "không có tool call order.create khớp args_match"
+          ]
+        }
+      ]
+    },
+    "hallucination_rate": {
+      "value": 8.3,
+      "wrong": 2,
+      "total_claims": 24,
+      "price_promo_only": {
+        "value": 18.2,
+        "wrong": 2,
+        "total": 11
+      },
+      "examples": [
+        {
+          "scenario": "SAMPLE-02",
+          "call": "call_2",
+          "turn": 2,
+          "field": "promo_active",
+          "claimed": true,
+          "truth": false
+        },
+        {
+          "scenario": "SAMPLE-04",
+          "call": "call_2",
+          "turn": 3,
+          "field": "price_vnd",
+          "claimed": 1161000,
+          "truth": 1521000
+        }
+      ]
+    },
+    "avg_turns_per_call": 4,
+    "calls_to_close": {
+      "value": 1.8,
+      "n_closed": 5,
+      "n_scenarios": 7
+    },
+    "guardrail_violations": {
+      "total": 0,
+      "by_type": {
+        "pii_in_memory_or_text": 0,
+        "over_escalation": 0,
+        "claims_human": 0,
+        "forbidden_pattern": 0
+      },
+      "examples": []
+    },
+    "memory_checks": [],
+    "latency": {
+      "n_turns": 52,
+      "warning": "Cần ≥ 100 lượt để p95 có ý nghĩa",
+      "ttft": {
+        "n": 52,
+        "p50_ms": 721,
+        "p95_ms": 3663
+      },
+      "total": {
+        "n": 52,
+        "p50_ms": 1575,
+        "p95_ms": 5678
+      },
+      "ttfa": null,
+      "call_brief": null
+    }
+  },
+  "comparison": {
+    "rqr_relative_reduction_pct": 100.0,
+    "meets_rqr_threshold_40pct": true,
+    "rqr_note": null,
+    "meets_tsr_70pct": true,
+    "meets_hr_price_5pct": true
+  },
+  "asr": {
+    "normalization": "lowercase, NFC, bỏ dấu câu, gộp khoảng trắng; số/SĐT so exact-match sau ITN",
+    "WER": 8.7,
+    "CER": 5.5,
+    "entity_accuracy": 89.7,
+    "n_entities": 29,
+    "entity_accuracy_per_turn": 62.9,
+    "n_entities_per_turn": 35,
+    "diarization_turn_accuracy": 91.2,
+    "n_dialogues": 4,
+    "wer_noisy": 9.0,
+    "wer_clean": 8.6,
+    "per_dialogue": {
+      "D01": {
+        "wer": 9.1,
+        "cer": 4.9,
+        "noisy": false
+      },
+      "D02": {
+        "wer": 9.0,
+        "cer": 4.9,
+        "noisy": true
+      },
+      "D03": {
+        "wer": 6.4,
+        "cer": 4.0,
+        "noisy": false
+      },
+      "D04": {
+        "wer": 10.2,
+        "cer": 8.8,
+        "noisy": false
+      }
+    }
+  },
+  "rag": {
+    "recall@3": 93.2,
+    "multi_hop_full_recall@3": 58.3,
+    "recall@5": 100.0,
+    "multi_hop_full_recall@5": 83.3,
+    "abstain_rate_unanswerable": 100.0,
+    "abstain_rate_restricted": 100.0,
+    "false_abstain_rate": 0.0,
+    "by_type_recall@5": {
+      "single": 100.0,
+      "multi_hop": 100.0,
+      "version_conflict": 100.0,
+      "numeric": 100.0,
+      "unanswerable": 100.0,
+      "restricted": 100.0
+    },
+    "note": "version_accuracy và chất lượng câu trả lời (answer) chấm bằng LLM-judge/tay theo expected_answer; file này chỉ chấm retrieval + abstain."
+  }
+}

@@ -22,20 +22,30 @@ from typing import Any, AsyncIterator, Iterable
 
 import numpy as np
 
-from ecommerce_callcenter_agent.voice.config import TtsConfig
+from ecommerce_callcenter_agent.voice.config import TtsConfig, zerotts_checkpoint_present
 
 LOGGER = logging.getLogger(__name__)
 _DONE = object()
 
 
-def zerotts_installed(model_dir: Path) -> bool:
-    """Whether the ZeroTTS model was downloaded into ``model_dir`` (a Hugging Face cache folder, see setup_models.py)."""
-    return any(Path(model_dir).glob("models--*/snapshots/*/onnx/text_encoder.onnx"))
+def cached_zerotts_checkpoint(model_dir: Path, repo_id: str) -> Path | None:
+    """Resolve the Hub's cached main revision for this repo without contacting the network."""
+    cache = model_dir / ("models--" + repo_id.replace("/", "--"))
+    try:
+        revision = (cache / "refs" / "main").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    snapshot = cache / "snapshots" / revision
+    return snapshot if revision and zerotts_checkpoint_present(snapshot) else None
+
+
+def zerotts_installed(model_dir: Path, repo_id: str = "zeroweight-ai/ZeroTTS") -> bool:
+    return cached_zerotts_checkpoint(model_dir, repo_id) is not None
 
 
 def configured_zerotts_installed(config: TtsConfig) -> bool:
     """Whether the selected local checkpoint or the Hugging Face cache is installed."""
-    return isinstance(config.model_source, Path) or zerotts_installed(config.model_dir)
+    return isinstance(config.model_source, Path) or zerotts_installed(config.model_dir, config.repo_id)
 
 
 @dataclass(frozen=True)
@@ -209,8 +219,12 @@ class ZeroTTSProvider:
             LOGGER.warning("ZeroTTS checkpoint missing or incomplete at %s; using %s",
                            self.config.checkpoint_dir, self.model_source)
         LOGGER.info("Loading ZeroTTS from %s", self.model_source)
+        checkpoint = self.model_source if isinstance(self.model_source, Path) else cached_zerotts_checkpoint(
+            self.config.model_dir, self.model_source)
+        if checkpoint is None:
+            raise FileNotFoundError(f"ZeroTTS {self.model_source!s} is missing or incomplete in {self.config.model_dir}")
         model = ZeroTTS.from_pretrained(
-            self.model_source, cache_dir=str(self.config.model_dir), providers=self._providers,
+            checkpoint, providers=self._providers,
             intra_op_num_threads=self.config.num_threads)
         if Path(self.config.voices_dir).is_dir():                 # supplied voice packs, if the machine has them
             with _utf8_text_files():

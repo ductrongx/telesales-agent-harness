@@ -1,19 +1,19 @@
 # Đặc tả Bộ nhớ Khách hàng Xuyên phiên & Xuyên kênh
 
-> Đặc tả kỹ thuật chi tiết cho Mục 4 của [ARCHITECTURE.md](../ARCHITECTURE.md) và kết quả đo lường tại [EVALUATION_REPORT.md](../EVALUATION_REPORT.md).
+> Xem [sơ đồ bộ nhớ và Call Brief](../ARCHITECTURE.md#3-identity-memory-và-call-brief) và [kết quả nhớ xuyên phiên](../EVALUATION_REPORT.md#12-kết-quả-bảng-a6-full-và-baseline).
 
 ---
 
-## 1. Mô hình Bộ nhớ Phân tầng (4 Tầng trong SQLite & AgentState)
+## 1. Ba tầng bộ nhớ và lịch sử báo giá
 
-Hệ thống tách biệt bộ nhớ khách hàng thành **4 tầng chuyên biệt** có vòng đời, phạm vi khóa và quy tắc kiểm duyệt riêng nhằm giải quyết đồng thời hai yêu cầu đối lập: **nhớ chính xác bối cảnh xuyên phiên** nhưng **không dùng lại giá/khuyến mãi cũ đã hết hiệu lực** và **không cho thông tin nhiễu làm bẩn hồ sơ dài hạn**.
+Ba tầng Working, Episodic và Profile có khóa, thời hạn và điều kiện ghi riêng. Lịch sử báo giá lưu riêng trong SQLite để đối chiếu những gì khách đã nghe ở phiên trước.
 
-| Tầng bộ nhớ | Nơi lưu trữ | Khóa định danh | Nội dung lưu trữ | Quy tắc vòng đời |
+| Thành phần | Nơi lưu trữ | Khóa định danh | Nội dung lưu trữ | Quy tắc vòng đời |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Working Memory** | `AgentState` (RAM theo phiên) | `conversation_id` | Các slot trong phiên (`stated → pending → confirmed`), giỏ hàng tạm, `quote_snapshot`, danh sách `retracted_skus` và `Call Brief` | Chỉ tồn tại trong phiên hiện tại; khách đổi ý hủy ngay trạng thái xác nhận cũ. |
 | **2. Episodic & Journey Memory** | `memory.sqlite3` (`episode`, `journey`) | `customer_ref` + `journey_id` | Tóm tắt từng cuộc liên hệ, kênh tương tác (`hotline`, `zalo`, `facebook`), kết quả (`ordered`, `callback`, `handoff`), việc còn mở (`open_items`) | Bền vững xuyên phiên; các phiên có cùng nhu cầu sản phẩm xác thực được gom chung vào một `Journey`. |
 | **3. Profile Memory** | `memory.sqlite3` (`profile_fact`) | `customer_ref` + `(kind, key, scope_sku)` | Sự thật bền vững hoặc bán bền vững của khách (diện tích phòng, gia đình có trẻ nhỏ, cỡ giày theo dòng SP, khu vực giao hàng, ngân sách…) | Kèm nguồn trích dẫn gốc (`provenance`), số phiên bản (`revision`) và thời hạn sống (`TTL`). |
-| **4. Quote History** | `memory.sqlite3` (`quote_record`) | `customer_ref` + `sku` + `quoted_on` | Lịch sử các mức giá và mã khuyến mãi mà **agent đã thực sự đọc ra cho khách** ở các phiên trước | **Không bao giờ** dùng trực tiếp để báo giá ở phiên mới; chỉ dùng để đối chiếu độ tươi với `pricing.get_quote(on=call_date)`. |
+| **Lịch sử báo giá** | `memory.sqlite3` (`quote_record`) | `customer_ref` + `sku` + `quoted_on` | Mức giá và mã khuyến mãi agent đã báo cho khách | Báo giá phiên mới dùng kết quả `pricing.get_quote(on=call_date)`. |
 
 ---
 

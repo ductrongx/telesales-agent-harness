@@ -1,8 +1,6 @@
-"""Download every model the project runs on, ahead of the first call that needs it.
+"""Prepare individual RAG and diarization assets, or a legacy Whisper installation.
 
-Without this the downloads happen lazily -- Jina v3 the first time the agent calls
-``policy.search``, Whisper the first time an audio file is uploaded -- which turns a first
-evaluation turn or a first demo upload into a multi-minute wait, or a failure offline.
+For the current API and BTC ASR runner, use scripts/setup.py. Both use Zipformer.
 
     uv run python -X utf8 scripts/download_models.py              # rag + asr
     uv run python -X utf8 scripts/download_models.py --only rag   # one group
@@ -15,6 +13,7 @@ per-turn policy retrieval (``SUDO_POLICY_MODE=linked``, lexical); see README §3
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -27,37 +26,50 @@ GROUPS = ("rag", "asr", "diarization")
 DEFAULT_GROUPS = ("rag", "asr")
 
 
-def _rag(check: bool) -> str:
-    """Jina v3 for the ``policy.search`` tool (pinned revision, CPU), plus passage cache."""
+def _rag(check: bool, *, use_runtime_config: bool = False) -> str:
+    """Prepare the CPU encoder and passage cache for policy.search."""
     from ecommerce_callcenter_agent.rag.model_encoders import MODELS, offline_model_dir
-    from ecommerce_callcenter_agent.rag.selected import DEFAULT_DATA, DEFAULT_INDEX, SELECTED_MODEL
+    from ecommerce_callcenter_agent.rag.selected import DEFAULT_DATA, DEFAULT_INDEX, SELECTED_MODE, SELECTED_MODEL
 
-    spec = MODELS[SELECTED_MODEL]
-    offline = offline_model_dir(SELECTED_MODEL, DEFAULT_DATA / "models-offline")
-    cached = any((DEFAULT_DATA / "models").glob(
-        "models--" + spec["id"].replace("/", "--")))
+    model, mode, index = SELECTED_MODEL, SELECTED_MODE, DEFAULT_INDEX
+    if use_runtime_config:
+        model = os.environ.get("SUDO_RAG_MCP_MODEL", model)
+        mode = os.environ.get("SUDO_RAG_MCP_MODE", mode)
+        index = Path(os.environ.get("SUDO_RAG_INDEX", index))
+        if model not in {"linked", *MODELS} or mode not in {"dense", "hybrid"} or (model == "linked" and mode != "hybrid"):
+            raise RuntimeError("invalid SUDO_RAG_MCP_MODEL or SUDO_RAG_MCP_MODE")
+    if not index.is_file():
+        return f"policy index at {index} MISSING"
+    if model == "linked":
+        return "linked: lexical retrieval, no encoder download"
+    spec = MODELS[model]
+    offline = offline_model_dir(model, Path(os.environ.get("SUDO_RAG_OFFLINE_MODELS", DEFAULT_DATA / "models-offline")))
     if check:
-        where = offline or (DEFAULT_DATA / "models" if cached else None)
+        snapshot = (DEFAULT_DATA / "models" / ("models--" + spec["id"].replace("/", "--"))
+                    / "snapshots" / spec["revision"])
+        where = offline or snapshot
+        has_weights = any(path.is_file() and path.stat().st_size for pattern in ("*.safetensors", "pytorch_model*.bin")
+                          for path in where.glob(pattern))
         passages_ready = any((DEFAULT_DATA / "embeddings").glob("*.npz")) or any(
             (DEFAULT_DATA / "embeddings").rglob("*.npy"))
-        if where and not passages_ready:
-            return f"{SELECTED_MODEL}: weights at {where}, passage cache MISSING"
-        return f"{SELECTED_MODEL}: " + (f"present at {where}" if where else "MISSING")
+        if not (where / "config.json").is_file() or not has_weights:
+            return f"{model}: weights at {where} MISSING"
+        if not passages_ready:
+            return f"{model}: weights at {where}, passage cache MISSING"
+        return f"{model}: present at {where}"
     try:
         import torch  # noqa: F401
     except ImportError:
-        raise RuntimeError("the RAG encoder needs the rag-e5 extra: uv sync --extra rag-e5") from None
-    if not DEFAULT_INDEX.exists():
-        raise RuntimeError("policy index missing: run scripts/ingest_policy.py first")
+        raise RuntimeError("the RAG encoder needs the project dependencies; run uv sync --locked") from None
     from ecommerce_callcenter_agent.rag.schemas import AccessContext, PolicyContext
     from ecommerce_callcenter_agent.rag.selected import EmbeddingPolicySearch
 
     # Building the search loads the encoder (downloading it if absent); one query then
     # encodes and caches every passage, which is the slow part of a first real call.
-    search = EmbeddingPolicySearch(DEFAULT_INDEX)
+    search = EmbeddingPolicySearch(index, model=model, mode=mode)
     search.search_policy("chính sách đổi trả", context=PolicyContext(call_date="2026-10-15"),
                          top_k=1, access_context=AccessContext())
-    return f"{SELECTED_MODEL}: ready ({spec['id']}@{spec['revision'][:8]})"
+    return f"{model}: ready ({spec['id']}@{spec['revision'][:8]})"
 
 
 def _asr(check: bool, model: str) -> str:
@@ -75,15 +87,29 @@ def _asr(check: bool, model: str) -> str:
     return f"whisper-{model}: {'present' if check else 'ready'} at {path}"
 
 
-def _diarization(check: bool) -> str:
-    """sherpa-onnx segmentation + speaker embedding, via the existing setup script."""
-    target = ROOT / "models" / "diarization" / "sherpa-onnx"
+def _diarization(check: bool, *, use_runtime_config: bool = False) -> str:
+    """Prepare the configured speaker segmentation and embedding files."""
+    from ecommerce_callcenter_agent.audio.diarization import DiarizationConfig
+
+    config = DiarizationConfig()
+    if use_runtime_config:
+        from ecommerce_callcenter_agent.api.settings import Settings
+
+        config = Settings.from_env().audio_diarization_config()
+    target = config.resolved_model_dir()
+    backend = "pyannote" if config.backend == "pyannote" else "sherpa-onnx"
     if check:
-        return "sherpa-onnx: " + ("present" if target.exists() and any(target.iterdir())
-                                  else "MISSING")
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "download_diarization_models.py")],
-                   check=True)
-    return f"sherpa-onnx: ready at {target}"
+        required = ["nemo_en_titanet_small.onnx"]
+        if config.backend != "sherpa-onnx-windowed":
+            required.append("sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
+        if backend == "pyannote":
+            required = ["speaker-diarization-3.1/config.yaml", "segmentation-3.0/pytorch_model.bin",
+                        "pyannote-wespeaker-voxceleb-resnet34-LM/pytorch_model.bin"]
+        missing = [name for name in required if not (target / name).is_file()]
+        return f"{backend}: {', '.join(missing)} at {target} MISSING" if missing else f"{backend}: present at {target}"
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "download_diarization_models.py"),
+                    "--backend", backend, "--model-dir", str(target)], check=True)
+    return f"{backend}: ready at {target}"
 
 
 def main(argv=None) -> int:
@@ -103,8 +129,9 @@ def main(argv=None) -> int:
         started = time.perf_counter()
         try:
             line = jobs[group]()
-            print(f"[ok]   {line}  ({time.perf_counter() - started:.0f}s)")
-            failed += line.endswith("MISSING")
+            missing = line.endswith("MISSING")
+            print(f"{'[fail]' if missing else '[ok]  '} {line}  ({time.perf_counter() - started:.0f}s)")
+            failed += missing
         except Exception as error:  # noqa: BLE001 - report every group, then fail once
             failed += 1
             print(f"[fail] {group}: {error}")

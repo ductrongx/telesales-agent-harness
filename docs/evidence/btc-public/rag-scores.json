@@ -1,0 +1,18 @@
+{
+  "recall@3": 93.2,
+  "multi_hop_full_recall@3": 58.3,
+  "recall@5": 100.0,
+  "multi_hop_full_recall@5": 83.3,
+  "abstain_rate_unanswerable": 100.0,
+  "abstain_rate_restricted": 100.0,
+  "false_abstain_rate": 0.0,
+  "by_type_recall@5": {
+    "single": 100.0,
+    "multi_hop": 100.0,
+    "version_conflict": 100.0,
+    "numeric": 100.0,
+    "unanswerable": 100.0,
+    "restricted": 100.0
+  },
+  "note": "version_accuracy và chất lượng câu trả lời (answer) chấm bằng LLM-judge/tay theo expected_answer; file này chỉ chấm retrieval + abstain."
+}

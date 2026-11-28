@@ -1,4 +1,6 @@
-# C.5 — Ma trận đối chiếu: Local Implementation vs `c5-cai-tien.md`
+# C.5 — Ma trận đối chiếu triển khai với thiết kế ban đầu
+
+Ma trận này lưu kết quả đối chiếu với bản thiết kế C.5 dùng trong đợt `R01`–`R10`. Xem [đặc tả C.5 hiện tại](../specs/self-improvement.md) và [báo cáo ba vòng](../EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026).
 
 Cập nhật trong **R01–R10 (2026-11-28)** dựa trên đối chiếu trực tiếp mã nguồn thật tại `src/ecommerce_callcenter_agent/improvement/{store,service,feedback,gaps,lessons,candidates,quality_gate,judge_feedback,runtime_signals,knowledge_publish,qa_tickets,governance}.py`, `src/ecommerce_callcenter_agent/api/improvement.py`, `run_simulator.py`, `scripts/{c5_runtime_feedback,c5_knowledge_loop,improvement_purge,run_judge_eval,dev_workspace}.py`.
 

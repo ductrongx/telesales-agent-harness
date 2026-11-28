@@ -713,14 +713,14 @@ chưa chạy trên hạ tầng Kaggle.
 
 ### Notebook Kaggle
 
-Import [`kaggle_tts.ipynb`](../dataset/genaration/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
+Import [`kaggle_tts.ipynb`](../../../dataset/genaration/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
 (không cần GPU); chạy các cell theo thứ tự. Notebook clone public/private
 (Kaggle Secret `GITHUB_TOKEN`), cài môi trường uv Python 3.12, tạo config riêng,
 dry-run, gen/nghe mẫu, gen full và nén WAV. Mặc định `RUN_FULL = False`; chỉ bật
 sau khi nghe mẫu. Model cache ở `/kaggle/working/models/zerotts` qua
 `model.model_dir`. Output có thể tải ZIP và đưa lại vào Kaggle Input để resume
 ở phiên mới.
-Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn generation hiện có](../dataset/genaration/README.md).
+Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn generation hiện có](../../../dataset/genaration/README.md).
 
 ## 9. Label conversation thành testset BTC
 
@@ -752,16 +752,19 @@ mỗi manifest; không đổi manifest gốc. Chạy tuần tự theo scenario, 
 <output-root>/
   public/
     LBL-C003-J070.json
-    _reviews/
+  private/
+    ...
+  _reviews/
+    public/
       judge_reviews.jsonl
       judge_summary.json
       provenance.jsonl
-  private/
-    ...
+    private/
+      ...
 ```
 
-Chỉ file scenario BTC nằm trực tiếp trong public/private. Review đặt dưới
-`_reviews/` để runner `*.json` không hiểu nhầm summary là một kịch bản. Summary
+Chỉ file scenario BTC nằm trực tiếp trong public/private. Pipeline sinh nhãn dùng
+`_reviews/<split>/` để lưu kết quả chấm và tiếp tục từ lần chạy trước. Summary
 thống kê toàn manifest, không chỉ sample đang chạy; `all_passed: false` là bình
 thường nếu mới label pilot và còn scenario chưa chạy.
 

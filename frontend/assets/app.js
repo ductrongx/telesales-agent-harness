@@ -118,7 +118,9 @@ const ERROR_TEXT={
   proposal_review_conflict:'Đề xuất đã được xử lý ở nơi khác. Hãy tải lại danh sách.',
   managed_conversation_requires_chat_api:'Phiên này phải dùng API hội thoại.',
   voice_not_configured:'Máy chủ chưa bật dịch vụ cuộc gọi (cần API_CHAT_DB).',
-  voice_unavailable:'Máy chủ chưa có model giọng nói (STT/TTS).',
+  voice_unavailable:'Thiếu model giọng nói. Chạy scripts/voice/setup_models.py trên máy chủ.',
+  voice_dependencies:'Môi trường Python thiếu hoặc lỗi thư viện thoại. Kiểm tra .venv, Pipecat và ONNX Runtime.',
+  voice_engine_failed:'Máy chủ không khởi tạo được Audio Engine. Kiểm tra log voice để xem thành phần lỗi.',
   voice_busy:'Tổng đài đang có quá nhiều cuộc gọi cùng lúc. Vui lòng gọi lại sau.',
   offer_failed:'Không thiết lập được kết nối âm thanh với tổng đài.',
   audio_connected:'Cuộc gọi này đã có kết nối âm thanh.',
@@ -1958,7 +1960,7 @@ const VC_STATE={connecting:['Đang kết nối','grey'],identifying:['Đang nh�
   handoff_pending:['Chờ nhân viên','amber'],staff_active:['Nhân viên đang nghe máy','green'],ended:['Đã kết thúc','grey']};
 const VC_REGIONS=['vc-status','vc-transcript','vc-side','vc-brief','vc-latency','vc-staff'];
 const vc={callId:null,call:null,events:[],lastId:0,es:null,demoUnsub:null,starting:false,error:null,sending:false,
-  routeKey:null,list:[],listLoaded:false,listLoading:false,listError:null,audioReady:null};
+  routeKey:null,list:[],listLoaded:false,listLoading:false,listError:null,audioReady:null,audioError:null};
 
 /* ── Âm thanh của cuộc gọi: micro hoặc file kịch bản → WebRTC → tổng đài; giọng bot về qua track WebRTC ──
    Một AudioContext với MediaStreamDestination là track gửi đi duy nhất; nguồn (micro / file) chỉ đổi cách nối vào nó,
@@ -2112,10 +2114,12 @@ async function vcaPlayFile(file){
 }
 function vcSourceHtml(){
   if(!vc.audioReady||!vcaSupported()){
+    const unavailable=vc.audioReady===false?errText(vc.audioError||'voice_unavailable',503):'Trình duyệt này không hỗ trợ gọi bằng âm thanh.';
     return `<span class="tiny muted">Nguồn âm:</span>
-      <button class="btn btn-sm" disabled title="${esc(vc.audioReady===false?'Máy chủ chưa có model giọng nói (chạy scripts/voice/setup_models.py)':'Trình duyệt này không hỗ trợ gọi bằng âm thanh')}">${ic('audio',14)} Micro</button>
-      <button class="btn btn-sm" disabled title="Cần model giọng nói trên máy chủ">${ic('file',14)} File kịch bản</button>
-      <span class="tag grey">Nói bằng chữ</span>`;
+      <button class="btn btn-sm" disabled>${ic('audio',14)} Micro</button>
+      <button class="btn btn-sm" disabled>${ic('file',14)} File kịch bản</button>
+      <span class="tag grey">Nói bằng chữ</span>
+      <span class="tiny muted">${esc(unavailable)}</span>`;
   }
   const live=vca.status==='live';
   const state={connecting:['Đang kết nối âm thanh…','amber'],live:vca.muted?['Mic đang tắt','amber']:[vca.source==='file'?'Đang phát: '+vca.fileName:vca.source==='mic'?'Đang nghe micro':'Đã kết nối','green'],
@@ -2439,7 +2443,7 @@ async function vcStart(){
   vc.starting=false;
   if(!res.ok){vc.error=res.message||'Không gọi được tổng đài.';render();return}
   cx.identifier='';
-  vc.call=res.data.call;vc.audioReady=!!res.data.audio_ready;vc.callId=null;
+  vc.call=res.data.call;vc.audioReady=!!res.data.audio_ready;vc.audioError=res.data.audio_error||null;vc.callId=null;
   go('/chat/call/'+vc.call.call_id);
 }
 async function vcSay(){
@@ -2471,7 +2475,7 @@ async function vcHangup(){
 /* Cúp máy: dừng mọi thứ của cuộc gọi (SSE, WebRTC, micro) và quên nó, để /chat về khung ban đầu. */
 function vcResetCall(){
   vcStop();vcaStop();vcsStopMic();
-  Object.assign(vc,{callId:null,call:null,events:[],lastId:0,error:null,sending:false,starting:false,audioReady:null});
+  Object.assign(vc,{callId:null,call:null,events:[],lastId:0,error:null,sending:false,starting:false,audioReady:null,audioError:null});
 }
 async function vcLoadList(){
   vc.listLoading=true;vc.listError=null;

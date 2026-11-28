@@ -1,6 +1,6 @@
 # Đặc tả Vòng lặp Tự cải tiến Có Kiểm duyệt (Mục C.5)
 
-> Đặc tả kỹ thuật chi tiết cho phân hệ học hỏi và cải tiến liên tục (`src/ecommerce_callcenter_agent/improvement/` và giao diện quản trị `/workspace/learning`), bổ trợ cho [ARCHITECTURE.md](../ARCHITECTURE.md) và Mục 6 của [EVALUATION_REPORT.md](../EVALUATION_REPORT.md).
+> Đặc tả phân hệ cải tiến (`src/ecommerce_callcenter_agent/improvement/` và `/workspace/learning`). Xem [kiến trúc](../ARCHITECTURE.md) và [kết quả ba vòng](../EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026).
 
 ---
 
@@ -47,7 +47,7 @@ flowchart LR
 
 ### 3.1. Vòng lặp Bổ sung Tri thức (`Knowledge Gap Loop`)
 - Các câu hỏi chưa trả lời được hoặc bị nhân viên đánh dấu thiếu chính sách được chuẩn hóa từ khóa và gom cụm tự động (`gap_key`), đếm số lần khách hỏi (`occurrence_count`) để ưu tiên xử lý các vấn đề phổ biến nhất.
-- Khi quản trị viên cập nhật tài liệu chính sách và đóng một `Knowledge Gap`, hệ thống **bắt buộc yêu cầu mã tham chiếu điều khoản chính thức** (`source_doc_ref`) và tự động sinh một ca kiểm thử hồi quy (`knowledge_regression`) để đảm bảo các bản cập nhật sau không làm mất khả năng trả lời câu hỏi này. Các ca hồi quy mới được lưu tách biệt hoàn toàn, **không bao giờ chạm vào bộ kịch bản test đóng băng** dùng để đo benchmark.
+- Khi đóng một `Knowledge Gap` dưới trạng thái đã xử lý, hệ thống yêu cầu tham chiếu nguồn chính sách (`policy_source_refs`). Có thể sinh ca hồi quy và xuất tài liệu đã duyệt ra thư mục riêng. Index RAG mặc định hiện chưa nạp thư mục xuất bản này. Bộ test đóng băng được dùng riêng cho benchmark.
 
 ### 3.2. Ngân hàng Ví dụ Mẫu (`Exemplar Bank`) & Ứng viên Kỹ năng (`Skill Candidates`)
 - **Chống rò rỉ tập kiểm thử (`Benchmark Leakage Guard`)**: Công cụ rút trích từ chối cứng mọi đường dẫn dữ liệu nằm trong thư mục `test_set/` — chỉ được phép khai thác từ nhật ký vận hành hoặc tập hội thoại phát triển.
@@ -62,10 +62,7 @@ flowchart LR
 1. **Bắt buộc con người phê duyệt (`Human-in-the-loop`)**: Mọi mục mới trong `Exemplar Bank` hay `Skill Candidate` đều khởi tạo ở trạng thái `pending` và hoàn toàn vô hình với `AgentRuntime`. Quản trị viên xét duyệt trên trang `/workspace/learning` (hoặc qua CLI) với thao tác `approve` / `reject` kèm ghi chú lý do lưu vết kiểm toán.
 2. **Đóng gói Bản phát hành Bất biến (`Immutable Release`)**: Các mục đã `approved` được đóng gói thành một bản phát hành có mã băm toàn vẹn `SHA-256`. Khi kích hoạt một bản phát hành, nội dung của nó không thể bị sửa lén giữa chừng.
 3. **Truy hồi Khớp chặt Ý định lượt hiện tại (`Strict Current-Turn Intent Matching`)**: Tại thời điểm chạy, `orchestrator` chỉ truy vấn `Exemplar Bank` dựa trên **duy nhất `HumanMessage` của lượt khách vừa nói** và chỉ bơm tối đa các ví dụ trùng khớp chính xác nhãn `intent` hiện tại — ngăn hiện tượng bơm nhầm ví dụ chốt đơn vào lúc khách mới đang hỏi thông số kỹ thuật.
-4. **Cổng chất lượng đối chứng (`A/B Quality Gate`) & Quay lui tức thời (`Rollback`)**:
-   - Mọi bản phát hành mới được chạy đo đối chứng với bản `baseline` trên cùng bộ kịch bản đóng băng.
-   - Bản phát hành chỉ vượt cổng `Quality Gate` khi đồng thời thỏa: `guardrail_violation_rate == 0`, `repeat_question_rate` không tăng, và `task_success_rate` cải thiện hoặc giữ vững trong biên dung sai.
-   - Nếu bất kỳ chỉ số an toàn nào suy giảm (như đã phân tích minh bạch ở Mục 6.2 của [EVALUATION_REPORT.md](../EVALUATION_REPORT.md)), hệ thống giữ nguyên trạng thái tắt hoặc quay lui về bản ổn định trước đó trong **< 1 giây** bằng lệnh `rollback`.
+4. **Cổng chất lượng A/B và rollback.** Công cụ đối chứng tính kết luận dựa trên chỉ số an toàn, chất lượng và chi phí. Người phụ trách đọc kết quả trước khi chọn release. Đường kích hoạt hiện kiểm trạng thái duyệt của nội dung release và chưa bắt buộc có kết quả A/B đạt. Agent ghim release khi khởi động, nên sau khi kích hoạt hoặc rollback cần khởi động lại backend để áp dụng.
 
 ---
 
@@ -84,7 +81,7 @@ flowchart LR
 .\.venv\Scripts\python.exe -X utf8 -m ecommerce_callcenter_agent.improvement.cli proposal approve <proposal_id> --reason "Xử lý chuẩn tình huống mã KM hết hạn"
 .\.venv\Scripts\python.exe -X utf8 -m ecommerce_callcenter_agent.improvement.cli release create release-v1 --approved-proposals <proposal_id>
 
-# 4. Kích hoạt hoặc quay lui tức thời về bản chuẩn khi cần
+# 4. Kích hoạt hoặc quay lui về bản chuẩn rồi khởi động lại backend
 .\.venv\Scripts\python.exe -X utf8 -m ecommerce_callcenter_agent.improvement.cli release activate release-v1 --reason "Vượt cổng chất lượng A/B"
 .\.venv\Scripts\python.exe -X utf8 -m ecommerce_callcenter_agent.improvement.cli release rollback --to baseline --reason "Quay lui an toàn về baseline"
 ```

@@ -34,6 +34,8 @@ HEARTBEAT_S = 15.0
 _MESSAGES = {
     "voice_not_configured": "Dịch vụ cuộc gọi chưa được cấu hình.",
     "voice_unavailable": "Model giọng nói (STT/TTS) chưa sẵn sàng; chạy scripts/voice/setup_models.py.",
+    "voice_dependencies": "Môi trường Python thiếu hoặc lỗi thư viện thoại. Kiểm tra .venv, Pipecat và ONNX Runtime.",
+    "voice_engine_failed": "Máy chủ không khởi tạo được Audio Engine. Kiểm tra log voice để xem thành phần lỗi.",
     "voice_busy": "Đang có quá nhiều cuộc gọi cùng lúc.",
     "call_not_found": "Không tìm thấy cuộc gọi.",
     "call_ended": "Cuộc gọi đã kết thúc.",
@@ -140,7 +142,8 @@ async def create_call(body: CallInput, request: Request):
         call = await service.start_call(call_date=body.call_date, phone=body.phone)
     except CallLimitError:
         _fail(503, "voice_busy")
-    return {"call": _public(call, _vault(request, call)), "audio_ready": service.audio_ready}
+    return {"call": _public(call, _vault(request, call)), "audio_ready": service.audio_ready,
+            "audio_error": service.audio_error}
 
 
 @router.get("/calls", summary="Calls in progress")
@@ -218,7 +221,7 @@ def _needs_audio(request: Request, call_id: str) -> None:
     service = _service(request)
     _call(service, call_id)
     if not service.audio_ready:
-        _fail(503, "voice_unavailable")
+        _fail(503, service.audio_error or "voice_unavailable")
     _fail(501, "not_implemented")
 
 
@@ -238,7 +241,8 @@ async def offer(call_id: CallId, body: OfferInput, request: Request):
 
 _STAFF_STATUS = {"call_not_found": 404, "call_ended": 409, "already_assigned": 409, "not_waiting": 409,
                  "no_handoff": 409, "not_staff_active": 409, "no_audio": 409, "audio_connected": 409,
-                 "voice_unavailable": 503, "offer_failed": 503, "conversation_closed": 409}
+                 "voice_unavailable": 503, "voice_dependencies": 503, "voice_engine_failed": 503,
+                 "offer_failed": 503, "conversation_closed": 409}
 
 
 @router.post("/calls/{call_id}/staff/offer", responses=_ERRORS, summary="Staff microphone (audio)")

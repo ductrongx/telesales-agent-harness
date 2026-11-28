@@ -81,7 +81,7 @@ Heuristic âm gom các chữ dễ nhầm như C/Q/K và F/V, quy các nguyên â
 | Luồng | BTC mặc định | Extended |
 | --- | --- | --- |
 | Đọc seed và sinh hội thoại | CLI `--full --dry-run` đọc 40 sản phẩm từ `Products.jsonl`, chọn 62 khách và 260 phiên. | CLI `--full --dry-run` đọc 100 sản phẩm, chọn cùng 62 khách và 260 phiên. Một bản seed tạm đổi SKU đích của phiên `S001-1` sang SKU synthetic. Payload vai khách chứa SKU mới, payload vai tư vấn có đủ 100 sản phẩm và dry-run xử lý được phiên đó. Cùng bản seed tạm bị từ chối khi quay về BTC. |
-| Gán nhãn test set | CLI dry-run chọn được 3/50 scenario public hiện có. | Với fixture tạm có nhắc SKU synthetic, label oracle lấy giá từ catalog extended và pipeline xuất một scenario qua model stub. Metadata nằm trong `test_set/public/_reviews/catalog_metadata.json`. |
+| Gán nhãn test set | CLI dry-run chọn được 3/50 scenario public hiện có. | Với fixture tạm có nhắc SKU synthetic, label oracle lấy giá từ catalog extended và pipeline xuất một scenario qua model stub. Pipeline lưu metadata tại `test_set/_reviews/public/catalog_metadata.json`. |
 | Xuất ground truth hotline | CLI dry-run chọn được `S001-1` và `S001-3`, dùng đường output tạm. | Với fixture tạm và model stub, exporter giữ đúng SKU synthetic trong entity và ghi metadata vào `asr/catalog_metadata.json`. |
 | Cách ly output | Dry-run chạy tiếp bằng BTC sau khi gỡ override. BTC từ chối thư mục đã ghi metadata extended. | CLI từ chối ghi vào thư mục dataset BTC hiện có. Dry-run dùng seed tạm không tạo thư mục output. |
 

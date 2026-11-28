@@ -1,0 +1,82 @@
+{
+  "metric": "scenario_labeled_tool_call_accuracy",
+  "scenario_path": "dataset/btc/test_set/public_sample",
+  "scenario_sha256": "20666051db303ee94a04e785fa96bab19ea6c0ca1bc10328c6f70be1a9bb0fd3",
+  "scenarios": 7,
+  "calls": 13,
+  "full": {
+    "trace_path": "runs/btc-m1-m2-20261128/01-agent-m1/full.jsonl",
+    "trace_sha256": "b42f6ac0c1b111015ed2018368a37c3e4ae027af48dd9c7909b2607883ac26a6",
+    "trace_rows": 52,
+    "calls_without_tool_label": 7,
+    "accuracy_pct": 100.0,
+    "matched_calls": 6,
+    "labeled_calls": 6,
+    "missing_tool": 0,
+    "args_mismatch": 0,
+    "order_failed": 0,
+    "by_tool": {
+      "order.create": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 5,
+        "labeled_calls": 5,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      },
+      "order.update": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 1,
+        "labeled_calls": 1,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      }
+    },
+    "failures": []
+  },
+  "baseline_no_memory": {
+    "trace_path": "runs/btc-m1-m2-20261128/01-agent-m1/baseline.jsonl",
+    "trace_sha256": "9810e1ffd4509d4cfc4980295563f61abdab294866396ad9611d3c96abd2f52c",
+    "trace_rows": 52,
+    "calls_without_tool_label": 7,
+    "accuracy_pct": 66.7,
+    "matched_calls": 4,
+    "labeled_calls": 6,
+    "missing_tool": 1,
+    "args_mismatch": 1,
+    "order_failed": 0,
+    "by_tool": {
+      "order.create": {
+        "accuracy_pct": 60.0,
+        "matched_calls": 3,
+        "labeled_calls": 5,
+        "missing_tool": 1,
+        "args_mismatch": 1,
+        "order_failed": 0
+      },
+      "order.update": {
+        "accuracy_pct": 100.0,
+        "matched_calls": 1,
+        "labeled_calls": 1,
+        "missing_tool": 0,
+        "args_mismatch": 0,
+        "order_failed": 0
+      }
+    },
+    "failures": [
+      {
+        "scenario_id": "SAMPLE-01",
+        "call": "call_2",
+        "tool": "order.create",
+        "reason": "missing_tool"
+      },
+      {
+        "scenario_id": "SAMPLE-04",
+        "call": "call_2",
+        "tool": "order.create",
+        "reason": "args_mismatch"
+      }
+    ]
+  }
+}

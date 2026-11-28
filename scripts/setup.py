@@ -1,22 +1,16 @@
-"""One command to get a fresh clone ready: config, policy index and models (the hotline voice too, when installed).
+"""Prepare a fresh checkout for the API, demo and BTC evaluation.
 
-    uv run --no-sync python scripts/setup.py            # everything evaluation and the demo need
-    uv run --no-sync python scripts/setup.py --all      # also the speaker-diarization models
-    uv run --no-sync python scripts/setup.py --check    # report only; change and download nothing
+    uv run --no-sync python scripts/setup.py            # config, RAG, Zipformer and diarization
+    uv run --no-sync python scripts/setup.py --check    # check local files without downloading
 
-Steps, each reported as ok / fail with what to do next:
-
-1. ``.env`` exists (copied from ``.env.example`` when missing) and the runtime model has a key.
-2. The policy index is built (``outputs/rag/index.json``).
-3. Local models are downloaded: Jina v3 for policy search, Whisper for ASR.
-4. The hotline voice models (speech recognition and the bot's voice, about 1.1 GB) are downloaded and tried out, but only
-   when the voice libraries are installed (``uv sync --extra tts --extra voice``); otherwise the step says it was skipped.
-
-Exits non-zero while anything evaluation needs is missing.
+ZeroTTS is prepared when both the tts and voice extras are installed.
+The API key check is local and does not call the model provider.
 """
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import shutil
@@ -28,8 +22,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-RUNTIME_ALIAS = "fast"
-
 
 def _env(check: bool) -> tuple[bool, str]:
     env, example = ROOT / ".env", ROOT / ".env.example"
@@ -37,21 +29,20 @@ def _env(check: bool) -> tuple[bool, str]:
         if check:
             return False, ".env missing: copy .env.example to .env and set your API key"
         shutil.copyfile(example, env)
-        return False, ".env created from .env.example: set the key for API_MODEL (DEEPSEEK_API_KEY for fast), then rerun setup"
-    from dotenv import load_dotenv
+        return False, ".env created from .env.example: set DEEPSEEK_API_KEY for the default model, then rerun setup"
     import yaml
+    from ecommerce_callcenter_agent.api.settings import Settings
 
-    load_dotenv(env)
-    config = yaml.safe_load((ROOT / "configs" / "model.yaml").read_text(encoding="utf-8"))
+    settings = Settings.from_env()
+    config_path = ROOT / settings.model_config_path
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     needed = {d["litellm_params"]["api_key"] for d in config["model_list"]
-              if d["model_name"] == os.environ.get("API_MODEL", RUNTIME_ALIAS)}
-    optional = {d["litellm_params"]["api_key"] for d in config["model_list"]} - needed
-    missing = sorted(name for name in needed if not os.environ.get(name, "").strip())
-    if missing:
-        return False, f"set {', '.join(missing)} in .env (key for the runtime model)"
-    unset = sorted(name for name in optional if not os.environ.get(name, "").strip())
-    note = f"; fallback disabled, no {', '.join(unset)}" if unset else ""
-    return True, f"API key for '{RUNTIME_ALIAS}' present{note}"
+              if d["model_name"] == settings.model}
+    if not needed:
+        return False, f"API_MODEL alias '{settings.model}' is not defined in {config_path}"
+    if not any(os.environ.get(name, "").strip() for name in needed):
+        return False, f"set {' or '.join(sorted(needed))} for API_MODEL '{settings.model}'"
+    return True, f"API key for '{settings.model}' present (not tested against the provider)"
 
 
 def _index(check: bool) -> tuple[bool, str]:
@@ -63,53 +54,64 @@ def _index(check: bool) -> tuple[bool, str]:
     return True, f"policy index ready at {DEFAULT_INDEX.relative_to(ROOT)}"
 
 
-def _voice(check: bool) -> tuple[bool, str]:
-    """Hotline voice: download what is missing and load every model once (scripts/voice/setup_models.py does the work)."""
-    try:
-        import pipecat  # noqa: F401 - installed by the `voice` extra
-    except ImportError:
-        return True, "skipped: voice libraries not installed (uv sync --extra tts --extra voice, then rerun, to enable the hotline voice)"
-    import importlib.util
+def _zipformer(check: bool) -> tuple[bool, str]:
+    from voice import setup_models
+    from ecommerce_callcenter_agent.voice.config import load_voice_config
 
-    spec = importlib.util.spec_from_file_location("voice_setup_models", ROOT / "scripts" / "voice" / "setup_models.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    config = replace(load_voice_config().stt, backend="zipformer")
+    if not check:
+        setup_models.prepare_stt(config)
+    ok = setup_models.stt_model_present(config) if check else setup_models.check_stt(config)
+    return ok, f"Zipformer files {'present' if ok else 'missing or unusable'} at {config.model_dir}"
+
+
+def _voice(check: bool) -> tuple[bool, str]:
+    has_voice = find_spec("pipecat") is not None
+    has_tts = find_spec("zerotts") is not None
+    install = "uv sync --locked --extra tts --extra voice"
+    if not has_voice:
+        return True, f"skipped: to enable hotline audio, run {install} and rerun setup"
+    if not has_tts:
+        return False, f"voice extra is installed but tts is missing; run {install}"
+    from voice import setup_models
     from ecommerce_callcenter_agent.voice.config import load_voice_config
 
     config = load_voice_config()
+    setup_models.check_onnx_runtime()
     if not check:
-        if not module.stt_installed(config.stt.model_dir):
-            module.download_stt(config.stt.source_repo, config.stt.model_dir)
-        if not module.zerotts_installed(config.tts.model_dir):
-            module.download_tts(config.tts.repo_id, config.tts.model_dir)
-    if module.check_stt(config) & module.check_tts(config):
-        return True, "speech recognition and the bot's voices load and run"
-    return False, "see the [FAIL] lines above (python scripts/voice/setup_models.py shows the same check)"
+        setup_models.prepare_stt(config.stt)
+    if not setup_models.stt_model_present(config.stt):
+        return False, f"hotline {config.stt.backend} files missing; rerun setup without --check"
+    if not setup_models.configured_zerotts_installed(config.tts):
+        if check:
+            return False, f"ZeroTTS files missing at {config.tts.model_dir}"
+        setup_models.download_tts(config.tts.repo_id, config.tts.model_dir)
+    ok = check or ((config.stt.backend.lower() == "zipformer" or setup_models.check_stt(config.stt))
+                   and setup_models.check_tts(config))
+    return ok, f"hotline STT={config.stt.backend}; ZeroTTS source={config.tts.model_source}"
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--all", action="store_true", help="also download diarization models")
+    parser.add_argument("--all", action="store_true", help="legacy option; full setup is now the default")
     parser.add_argument("--check", action="store_true", help="report only; change nothing")
-    parser.add_argument("--skip-models", action="store_true", help="skip model downloads")
+    parser.add_argument("--skip-models", action="store_true", help="prepare/check only config and policy index")
     args = parser.parse_args(argv)
 
     import download_models
 
     steps = [("config", lambda: _env(args.check)), ("index", lambda: _index(args.check))]
     if not args.skip_models:
-        steps_voice = ("voice", lambda: _voice(args.check))
-        groups = download_models.GROUPS if args.all else download_models.DEFAULT_GROUPS
-        jobs = {"rag": lambda: download_models._rag(args.check),
-                "asr": lambda: download_models._asr(args.check, "small"),
-                "diarization": lambda: download_models._diarization(args.check)}
-        for group in groups:
-            def run(job=jobs[group]):
-                line = job()
-                return not line.endswith("MISSING"), line
-            steps.append((group, run))
-        steps.append(steps_voice)
+        def model_result(line: str) -> tuple[bool, str]:
+            return not line.endswith("MISSING"), line
+
+        steps += [
+            ("rag", lambda: model_result(download_models._rag(args.check, use_runtime_config=True))),
+            ("asr", lambda: _zipformer(args.check)),
+            ("diarization", lambda: model_result(download_models._diarization(args.check, use_runtime_config=True))),
+            ("voice", lambda: _voice(args.check)),
+        ]
 
     failed = 0
     for name, step in steps:
@@ -125,7 +127,10 @@ def main(argv=None) -> int:
     if failed:
         print("\nSetup incomplete; fix the [FAIL] lines above and rerun.")
         return 1
-    print("\nReady. Next: README section 2 (evaluation) or section 4 (demo).")
+    if args.skip_models:
+        print("\nConfig and index ready. Model checks were skipped.")
+    else:
+        print("\nReady. See README.md for app startup, cross-grading, and the demo.")
     return 0
 
 

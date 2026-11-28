@@ -1,0 +1,262 @@
+{
+  "rounds": [
+    {
+      "run_id": "c5-m2-current-round0",
+      "git_commit": "dac459d8b579809c61a985e6d1a010b03407d093",
+      "release": "baseline",
+      "release_id": null,
+      "release_hash": null,
+      "status": "completed",
+      "trace_sha256": "4c31ab317d175358b96c49a55172640539bf40fd6ab106b8ead2e3f8410aa272",
+      "turns": 27,
+      "turns_failed": 0
+    },
+    {
+      "run_id": "c5-m2-current-round1",
+      "git_commit": "dac459d8b579809c61a985e6d1a010b03407d093",
+      "release": "rel_76fca4258d1aa26c",
+      "release_id": "rel_76fca4258d1aa26c",
+      "release_hash": "0faa9cf3374af05dd26b8a01b670a472bc14ca140d0273f8ea54f987eec00354",
+      "status": "completed",
+      "trace_sha256": "cb10abd66e81db8714c78efc6d303da9b651c184e70aebd3303b42a9e983eda5",
+      "turns": 27,
+      "turns_failed": 0
+    },
+    {
+      "run_id": "c5-m2-current-round2",
+      "git_commit": "dac459d8b579809c61a985e6d1a010b03407d093",
+      "release": "rel_fe632767fdcc22ab",
+      "release_id": "rel_fe632767fdcc22ab",
+      "release_hash": "9b49f4ba55fa4a58b294de7f7223a57054d3a5c6aee7ab9fcdc4002819df5789",
+      "status": "completed",
+      "trace_sha256": "8a0b77a9eb2ad6ffca67c5a9d8e71d42f4a655ad8c780527d9f9ca33cc8a4dae",
+      "turns": 27,
+      "turns_failed": 0
+    }
+  ],
+  "conditions": {
+    "dataset_sha256": "da2e734af385539aa4e96401a6a6a7af631163ab22317b898de5070ed05525e5",
+    "n_scenarios": 9,
+    "config": "full",
+    "memory_mode": "full",
+    "model_alias": "fast",
+    "model_config_sha256": "504fef88a217826ac2f67de97040ad193cf43cf2c4f6b1829f1eb34c217cfb1f",
+    "mcp_config_sha256": "872baa88edbbed43b572c14012b4214c169036a686720955ef27529dc319e168",
+    "scorer_sha256": "a70173cef8a2747a0fed24b6eb9ab2ef3229a2a61c8d729c4784b7c84369c4b5",
+    "implementation_sha256": "7d9a875b3f2f251c021bd39ad33b0b4fb6a6dfb85862d83f219c5abf4cf5523f",
+    "runtime_settings": null,
+    "execution_settings": null,
+    "turn_timeout": 120.0
+  },
+  "metrics": [
+    {
+      "metric": "RQR",
+      "round0": null,
+      "round1": null,
+      "round2": null
+    },
+    {
+      "metric": "CCR",
+      "round0": null,
+      "round1": null,
+      "round2": null
+    },
+    {
+      "metric": "TSR",
+      "round0": 88.9,
+      "round1": 88.9,
+      "round2": 88.9
+    },
+    {
+      "metric": "HR overall",
+      "round0": 0.0,
+      "round1": 0.0,
+      "round2": 0.0
+    },
+    {
+      "metric": "HR price/promo",
+      "round0": 0.0,
+      "round1": 0.0,
+      "round2": 0.0
+    },
+    {
+      "metric": "Guardrail violations",
+      "round0": 0,
+      "round1": 0,
+      "round2": 0
+    },
+    {
+      "metric": "Latency p50 ms",
+      "round0": 1645,
+      "round1": 1486,
+      "round2": 1359
+    },
+    {
+      "metric": "Latency p95 ms",
+      "round0": 3670,
+      "round1": 3374,
+      "round2": 2582
+    }
+  ],
+  "exemplar_usage": {
+    "round0": {
+      "turns": 27,
+      "turns_with_examples": 0,
+      "coverage_pct": 0.0,
+      "used_exemplar_count": 0,
+      "no_match_turns": 27,
+      "wrong_intent_retrievals": []
+    },
+    "round1": {
+      "turns": 27,
+      "turns_with_examples": 12,
+      "coverage_pct": 44.4,
+      "used_exemplar_count": 12,
+      "no_match_turns": 15,
+      "wrong_intent_retrievals": []
+    },
+    "round2": {
+      "turns": 27,
+      "turns_with_examples": 18,
+      "coverage_pct": 66.7,
+      "used_exemplar_count": 18,
+      "no_match_turns": 9,
+      "wrong_intent_retrievals": []
+    }
+  },
+  "cases": [
+    {
+      "scenario_id": "C5OK-001",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-002",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-003",
+      "call": "call_1",
+      "round0_pass": false,
+      "round1_pass": false,
+      "round2_pass": false
+    },
+    {
+      "scenario_id": "C5OK-004",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-005",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-006",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-008",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-009",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    },
+    {
+      "scenario_id": "C5OK-010",
+      "call": "call_1",
+      "round0_pass": true,
+      "round1_pass": true,
+      "round2_pass": true
+    }
+  ],
+  "round2_release": {
+    "release_id": "rel_fe632767fdcc22ab",
+    "version": "c5-m2-r2",
+    "approved_by": "Nguyễn trọng đức",
+    "exemplar_ids": [
+      "ex_22d34b25504bd234",
+      "ex_e1dcfc9bc64aea0d"
+    ],
+    "manifest_hash": "9b49f4ba55fa4a58b294de7f7223a57054d3a5c6aee7ab9fcdc4002819df5789",
+    "received_approval": [
+      {
+        "id": "rev_dd3df270347140e8",
+        "reviewer_id": "Nguyễn trọng đức",
+        "decision": "approve",
+        "reason": "Duyệt bổ sung mẫu xác nhận đơn COD vào vòng đo R2.",
+        "created_at": "2026-11-28T12:38:16+00:00"
+      }
+    ],
+    "added_proposal": "ex_e1dcfc9bc64aea0d"
+  },
+  "round1_vs_round2_gate": {
+    "control_metrics": {
+      "task_success_rate": 0.889,
+      "hallucination_rate": 0.0,
+      "guardrail_violation_rate": 0.0,
+      "deadline_unsupported_rate": 0.0,
+      "latency_p95_ms": 3374.0,
+      "token_usage": 391786,
+      "llm_calls": 40
+    },
+    "candidate_metrics": {
+      "task_success_rate": 0.889,
+      "hallucination_rate": 0.0,
+      "guardrail_violation_rate": 0.0,
+      "deadline_unsupported_rate": 0.0,
+      "latency_p95_ms": 2582.0,
+      "token_usage": 409294,
+      "llm_calls": 41
+    },
+    "keys_used": [
+      "deadline_unsupported_rate",
+      "guardrail_violation_rate",
+      "hallucination_rate",
+      "latency_p95_ms",
+      "llm_calls",
+      "task_success_rate",
+      "token_usage"
+    ],
+    "result": {
+      "status": "pass",
+      "reasons": [],
+      "improvements": [
+        "latency_p95_ms"
+      ],
+      "regressions": [
+        "llm_calls",
+        "token_usage"
+      ],
+      "deltas": {
+        "task_success_rate": 0.0,
+        "hallucination_rate": 0.0,
+        "guardrail_violation_rate": 0.0,
+        "deadline_unsupported_rate": 0.0,
+        "latency_p95_ms": -792.0,
+        "token_usage": 17508,
+        "llm_calls": 1
+      }
+    }
+  },
+  "scope": "Nine synthetic order-confirmation scenarios. R2 incrementally adds one approved exemplar to R1. Each round pins its release without activation."
+}

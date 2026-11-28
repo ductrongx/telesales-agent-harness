@@ -95,7 +95,7 @@ class LabelTestTests(unittest.TestCase):
 
     @staticmethod
     def log(root, split="public"):
-        path = root / "test_set" / split / "_reviews/judge_reviews.jsonl"
+        path = root / "test_set" / "_reviews" / split / "judge_reviews.jsonl"
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
     def test_publish_preserves_exact_identity_turns_dates_and_separates_reviews_from_runner(self):
@@ -111,7 +111,7 @@ class LabelTestTests(unittest.TestCase):
                          root / "conversation/conversations.jsonl": (root / "conversation/conversations.jsonl").read_bytes()}
             self.assertEqual(pipeline.run(manifest, labeler=Labeler(), reviewer=Judge()), 0)
             dest = root / "test_set/public"
-            paths = list(dest.glob("*.json"))
+            paths = list(dest.iterdir())
             self.assertEqual({p.name for p in paths}, {"B1-EXISTING.json", "LBL-C001-J001.json"})
             doc = json.loads((dest / "LBL-C001-J001.json").read_text(encoding="utf-8"))
             self.assertEqual(doc["customer_phone"], rows[0]["phone"])
@@ -122,8 +122,19 @@ class LabelTestTests(unittest.TestCase):
                 self.assertEqual(call["customer_turns"], [session["turns"][0]["text"]])
                 self.assertEqual(dates[name].isoformat(), session["call_date"])
             self.assertEqual({p: p.read_bytes() for p in originals}, originals)
-            self.assertEqual(pipeline._read(dest / "_reviews/judge_summary.json")["passed_scenarios"], 1)
+            journal = dest.parent / "_reviews" / "public"
+            self.assertEqual(pipeline._read(journal / "judge_summary.json")["passed_scenarios"], 1)
             self.assertFalse((root / "test_set/private").exists())
+
+            legacy = dest / "_reviews"
+            journal.rename(legacy)
+            history_before = (legacy / "judge_reviews.jsonl").read_bytes()
+            with patch.object(pipeline, "JsonLLM", side_effect=AssertionError("Migration called LLM")):
+                self.assertEqual(pipeline.run(manifest, dry_run=True), 0)
+                self.assertTrue(legacy.is_dir())
+                self.assertEqual(pipeline.run(manifest), 0)
+            self.assertFalse(legacy.exists())
+            self.assertEqual((journal / "judge_reviews.jsonl").read_bytes(), history_before)
 
     def test_reclassification_changes_export_and_invalidates_old_review(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -179,7 +190,7 @@ class LabelTestTests(unittest.TestCase):
             self.assertTrue(feedback["validation_errors"])
             self.assertEqual(other.read_bytes(), before)
             self.assertEqual([r["scenario_id"] for r in self.log(root)], ["LBL-C001-J001", "LBL-C004-J004", "LBL-C001-J001"])
-            self.assertTrue(pipeline._read(other.parent / "_reviews/judge_summary.json")["all_passed"])
+            self.assertTrue(pipeline._read(root / "test_set/_reviews/public/judge_summary.json")["all_passed"])
 
     def test_failed_overwrite_retains_old_good_file_and_noop_does_not_call_models_or_write(self):
         with tempfile.TemporaryDirectory() as directory:

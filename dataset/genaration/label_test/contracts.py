@@ -57,7 +57,7 @@ def load_contracts() -> dict:
         "objection_meaning": OBJECTION_MEANINGS,
         "must_not_ask_keys": sorted(name for name, spec in BY_EXPORT.items()
                                     if spec.consumer in {"both", "must_not_ask"}),
-        "tool_execution_contract": (ROOT / "docs/tool_contract.md").read_text(encoding="utf-8"),
+        "tool_execution_contract": (ROOT / "docs/archive/legacy-specs/tool_contract.md").read_text(encoding="utf-8"),
         "example": samples[0],
         "example_warning": "Samples define format, not numeric truth: SAMPLE-01 says budget 5 million but labels 5700000. Use actual evidence, never copy this discrepancy.",
         "evaluator_semantics": {

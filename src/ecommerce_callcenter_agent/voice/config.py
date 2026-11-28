@@ -1,6 +1,7 @@
 """Load configs/voice.yaml into typed settings; relative paths resolve against the repo root."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,19 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "voice.yaml"
+
+
+def zerotts_checkpoint_present(path: Path) -> bool:
+    required = ("config.json", "tokenizer.json", "null_voice_emb.npy", "onnx/text_encoder.onnx",
+                "onnx/prefix_step.onnx", "onnx/local_frame_decode.onnx")
+    if not all((path / name).is_file() for name in required):
+        return False
+    codec = path / "onnx" / "codec"
+    try:
+        files = json.loads((codec / "codec_browser_onnx_meta.json").read_text(encoding="utf-8"))["files"]
+        return all((codec / files[key]).is_file() for key in ("decode_full", "decode_step"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 @dataclass(frozen=True)
@@ -56,11 +70,7 @@ class TtsConfig:
     @property
     def model_source(self) -> str | Path:
         checkpoint = self.checkpoint_dir
-        if checkpoint is not None and all(
-            (checkpoint / name).is_file()
-            for name in ("config.json", "tokenizer.json", "null_voice_emb.npy", "onnx/text_encoder.onnx",
-                         "onnx/prefix_step.onnx", "onnx/local_frame_decode.onnx")
-        ):
+        if checkpoint is not None and zerotts_checkpoint_present(checkpoint):
             return checkpoint
         return self.repo_id
 

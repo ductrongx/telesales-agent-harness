@@ -516,7 +516,7 @@ kiểm chứng trên dữ liệu thật**, không còn là cột `not_applicable
 
 # Phần III — Đợt 3: C.5 Selective Enhancement & Resume (`R01`–`R10`, 2026-11-28)
 
-Hoàn tất khôi phục trạng thái, lấp các khoảng trống kỹ thuật của C.5 và đóng gói đối chiếu theo `c5-cai-tien.md` trên nhánh `sync-main-preserve-local` (HEAD `2b3cd17`, không commit/push, 0 LLM call trong các bước kiểm thử/xác minh).
+Hoàn tất khôi phục trạng thái, lấp các khoảng trống kỹ thuật của C.5 và đóng gói kết quả so với thiết kế ban đầu trên nhánh `sync-main-preserve-local` (HEAD `2b3cd17`, không commit/push, 0 LLM call trong các bước kiểm thử/xác minh). Xem [ma trận đối chiếu của đợt này](reference_matrix.md) và [đặc tả C.5 hiện tại](../specs/self-improvement.md).
 
 ## III.1 Tổng hợp kết quả `R01`–`R10`
 

@@ -1,6 +1,6 @@
 # Đặc tả Hợp đồng 3 MCP Server & Ranh giới Phân quyền
 
-> Đặc tả kỹ thuật chi tiết cho tầng giao tiếp công cụ theo chuẩn **Model Context Protocol (MCP)** (`src/ecommerce_callcenter_agent/mcp_servers/`, `src/ecommerce_callcenter_agent/tools/` và `configs/mcp.json`), bổ trợ cho Mục 5 của [ARCHITECTURE.md](../ARCHITECTURE.md).
+> Hợp đồng tool và quyền truy cập của ba máy chủ MCP. Xem [cách agent gọi tool](../ARCHITECTURE.md#4-skills-mcp-và-nghiệp-vụ).
 
 ---
 
@@ -12,7 +12,7 @@ Toàn bộ năng lực tra cứu dữ liệu, giao dịch đơn hàng, tìm ki�
 | :--- | :--- | :---: | :--- | :--- |
 | **`mcp-commerce`** | `mcp_servers/commerce_server.py` | 10 | Bọc trực tiếp `dataset/btc/eval/mock_tools.py` | 9 tool `model_safe` (qua `Action Guard`) + 1 tool `trusted` |
 | **`mcp-rag`** | `mcp_servers/rag_server.py` | 1 | Chỉ mục `outputs/rag/index.json` + Jina v3 Hybrid | `model_safe` (Host tự tiêm ngày hiệu lực) |
-| **`mcp-memory`** | `mcp_servers/memory_server.py` | 8 | Kho `memory.sqlite3` (4 tầng bộ nhớ) | **100% `trusted`** (chỉ Harness gọi, ẩn khỏi LLM) |
+| **`mcp-memory`** | `mcp_servers/memory_server.py` | 8 | Bộ nhớ dài hạn trong SQLite | **100% `trusted`** (chỉ Harness gọi, ẩn khỏi LLM) |
 
 ### Ánh xạ 2 chiều định danh công cụ (LLM/MCP ↔ Chuẩn chấm BTC)
 Các API gọi hàm của nhà cung cấp LLM yêu cầu tên hàm chỉ chứa chữ cái, số và dấu gạch dưới (`^[a-zA-Z0-9_-]+$`), trong khi bộ chấm `evals/reference_eval.py` của BTC kiểm tra tên công cụ phân cấp có dấu chấm:

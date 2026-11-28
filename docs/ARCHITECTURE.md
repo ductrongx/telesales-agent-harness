@@ -441,7 +441,7 @@ flowchart TB
 
 [api/improvement.py](../src/ecommerce_callcenter_agent/api/improvement.py) phục vụ workspace learning và quản lý đề xuất/release. Các kịch bản đóng băng bị chặn publish vào C.5. Kiểm thử có thể dùng store phát triển riêng; review tự động hoặc được ủy quyền phải được ghi đúng provenance, không được coi là chấm độc lập của con người.
 
-**Trạng thái kiểm chứng:** repo có cầu nối release skill, knowledge publish, technical QA, data governance và regression tests. Kết quả C.5 lịch sử chưa chứng minh tăng TSR; lượt V2 mới còn chờ duyệt và chạy holdout. Vì vậy phân biệt rõ năng lực triển khai với hiệu quả đã được đo. Xem [đặc tả C.5](specs/self-improvement.md), [báo cáo Semantic Judge](llm-judge/FINAL_REPORT.md) và [kết quả đánh giá](EVALUATION_REPORT.md#7-c5-vòng-lặp-cải-tiến).
+**Trạng thái kiểm chứng.** Exemplar Bank đã chạy R0, R1 và R2 trên cùng 9 ca. Tần suất sử dụng ví dụ thay đổi và TSR giữ 88,9%. Phần Knowledge Gap xuất tài liệu ra vùng riêng, hiện chưa nối với index RAG mặc định. Cổng A/B hiện báo kết quả để người phụ trách quyết định kích hoạt release. [Đặc tả C.5](specs/self-improvement.md) · [Báo cáo Semantic Judge](llm-judge/FINAL_REPORT.md) · [Kết quả ba vòng](EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026)
 
 ## 9. Kiến trúc đánh giá
 

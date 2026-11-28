@@ -5,6 +5,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$originalProjectEnvironment = $env:UV_PROJECT_ENVIRONMENT
+$originalCacheDirectory = $env:UV_CACHE_DIR
 Push-Location $repoRoot
 try {
     $environment = Join-Path $repoRoot ".venv-rag-cpu"
@@ -23,9 +25,9 @@ try {
             uv venv --python 3.12 $environment
             if ($LASTEXITCODE -ne 0) { throw "Could not create the isolated CPU environment" }
         }
-        $env:VIRTUAL_ENV = $environment
-        # Keep the project's regular .venv untouched; create this env only once.
-        uv sync --active --locked --extra rag-e5 --no-install-package torch --no-install-project
+        # Target the isolated RAG venv explicitly, even from an activated app shell.
+        $env:UV_PROJECT_ENVIRONMENT = $environment
+        uv sync --locked --extra rag-e5 --no-install-package torch --no-install-project
         if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
         uv pip install --python $python --index-url https://download.pytorch.org/whl/cpu "torch==2.6.0+cpu"
         if ($LASTEXITCODE -ne 0) { throw "CPU-only PyTorch installation failed" }
@@ -73,5 +75,7 @@ try {
     }
     Write-Host "Setup complete. Search with: .\.venv-rag-cpu\Scripts\python.exe scripts\dev\search_rag.py '...'"
 } finally {
+    $env:UV_PROJECT_ENVIRONMENT = $originalProjectEnvironment
+    $env:UV_CACHE_DIR = $originalCacheDirectory
     Pop-Location
 }

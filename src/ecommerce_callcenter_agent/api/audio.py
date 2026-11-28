@@ -70,7 +70,7 @@ async def _process_upload(request: Request, file: UploadFile, metadata: str) -> 
                 "audio_too_long": (413, "Audio vượt giới hạn thời lượng."),
                 "no_speech": (422, "Không nhận dạng được lời nói trong audio."),
                 "asr_unavailable": (
-                    503, "Zipformer chưa sẵn sàng hoặc nhận dạng thất bại. Kiểm tra scripts/voice/setup_models.py --stt-only."),
+                    503, "Zipformer chưa sẵn sàng hoặc nhận dạng thất bại. Chạy scripts/voice/setup_models.py --stt-only --backend zipformer."),
                 "diarization_unavailable": (
                     503, "Model tách người nói chưa sẵn sàng. Chạy scripts/download_diarization_models.py."),
                 "diarization_failed": (503, "Không thể phân tách người nói trong audio."),

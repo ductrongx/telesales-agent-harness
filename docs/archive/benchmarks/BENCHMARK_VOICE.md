@@ -1,8 +1,8 @@
 # Benchmark voice realtime: từ đo thành phần đến số cuối
 
 Nhật ký các lần đo của kênh hotline bằng giọng (M2), theo thứ tự đã làm: mỗi lần đo là gì, kết quả, và vì sao đổi
-cấu hình. Số chính thức nằm ở [mục 5](#5-giai-đoạn-3--đo-100-lượt-và-từng-bước-tinh-chỉnh); các mục trước giải thích
-vì sao cấu hình ra như hiện nay. Thiết kế đầy đủ: [VOICE_REALTIME_DESIGN.md](VOICE_REALTIME_DESIGN.md); bảng tóm tắt
+cấu hình. Số chính thức nằm ở [mục 5](#5-giai-đoạn-3-đo--100-lượt-và-từng-bước-tinh-chỉnh); các mục trước giải thích
+vì sao cấu hình ra như hiện nay. Thiết kế đầy đủ: [VOICE_REALTIME_DESIGN.md](../legacy-specs/VOICE_REALTIME_DESIGN.md); bảng tóm tắt
 cho báo cáo: [BENCHMARK.md](BENCHMARK.md) mục B.
 
 ## 0. Đọc số thế nào
@@ -318,7 +318,7 @@ Giọng bot `A1qIjbHfvxQW59Ob0CvG` và nhân viên `scrLAi6oWfqId99l7yt6` là g�
 
 ## 9. Đo lại loopback end-to-end với cấu hình mới (2026-11-25)
 
-Chạy lại đúng bộ đo của [mục 5](#5-giai-đoạn-3--đo-100-lượt-và-từng-bước-tinh-chỉnh) (`dataset/generated/test_set/public`, 110 lượt, 2 cuộc song song, 25 % nhiễu, WebRTC thật, bỏ 3 lượt đầu) sau khi đổi cấu hình sang **Zipformer-30M RNN-T (CPU, 2 luồng) + chuẩn hóa số `voice/itn.py`**, **giọng bot Kim Oanh (`kimoanh`)**, **`lead_ms` động 300–3.000 ms**, và **câu đệm theo tool (`first_after_ms: 2000`, `repeat_every_ms: 4000`)**. Agent vẫn là `fast` (`deepseek/deepseek-flash`, tắt thinking). Dữ liệu gốc: `runs/voice/zipformer-20261125/`.
+Chạy lại đúng bộ đo của [mục 5](#5-giai-đoạn-3-đo--100-lượt-và-từng-bước-tinh-chỉnh) (`dataset/generated/test_set/public`, 110 lượt, 2 cuộc song song, 25 % nhiễu, WebRTC thật, bỏ 3 lượt đầu) sau khi đổi cấu hình sang **Zipformer-30M RNN-T (CPU, 2 luồng) + chuẩn hóa số `voice/itn.py`**, **giọng bot Kim Oanh (`kimoanh`)**, **`lead_ms` động 300–3.000 ms**, và **câu đệm theo tool (`first_after_ms: 2000`, `repeat_every_ms: 4000`)**. Agent vẫn là `fast` (`deepseek/deepseek-flash`, tắt thinking). Dữ liệu gốc: `runs/voice/zipformer-20261125/`.
 
 ### 9.1. Kết quả tổng hợp (n = 105 dùng / 109, bỏ 3 lượt đầu, 1 lỗi)
 

@@ -1,6 +1,6 @@
 # Đặc tả Truy hồi Chính sách Có Phiên bản (Policy RAG)
 
-> Đặc tả kỹ thuật chi tiết cho phân hệ `mcp-rag` (`src/ecommerce_callcenter_agent/rag/`), bổ trợ cho [ARCHITECTURE.md](../ARCHITECTURE.md) và Mục 3 của [EVALUATION_REPORT.md](../EVALUATION_REPORT.md).
+> Mô tả cách lập chỉ mục, lọc phiên bản và truy hồi chính sách của `mcp-rag`. Xem [kiến trúc Policy RAG](../ARCHITECTURE.md#5-policy-rag) và [kết quả đánh giá](../EVALUATION_REPORT.md#4-policy-rag).
 
 ---
 
@@ -53,13 +53,15 @@ Bộ kiểm thử gồm 60 câu hỏi chia thành 6 nhóm tình huống thực t
 
 | Nhóm câu hỏi kiểm thử | Số câu | Chỉ số đánh giá chính | Kết quả đạt được |
 | :--- | ---: | :--- | :---: |
-| **`single`** *(Tra cứu 1 điều khoản trực tiếp)* | 15 | `Recall@5` | **100,0% (15/15)** |
-| **`numeric`** *(Câu hỏi con số: phí, ngày hạn, ngưỡng tiền)* | 14 | `Recall@5` | **100,0% (14/14)** |
+| **`single`** *(Tra cứu 1 điều khoản trực tiếp)* | 25 | `Recall@5` | **100,0% (25/25)** |
+| **`numeric`** *(Câu hỏi con số: phí, ngày hạn, ngưỡng tiền)* | 4 | `Recall@5` | **100,0% (4/4)** |
 | **`multi_hop`** *(Tổng hợp từ ≥ 2 điều khoản/văn bản)* | 12 | `Any-Recall@5` / `Full-Recall@5` | **100,0%** / **83,3% (10/12)** |
-| **`version_conflict`** *(Xung đột chính sách cũ – mới theo ngày)* | 6 | `Version Accuracy` & `Recall@5` | **100,0% (6/6)** |
+| **`version_conflict`** *(Xung đột chính sách cũ – mới theo ngày)* | 6 | `Recall@5` và đối chiếu phiên bản thủ công | **100,0% (6/6)** cho từng phép đo |
 | **`unanswerable`** *(Câu hỏi ngoài phạm vi 14 tài liệu)* | 8 | `Abstain Accuracy` (Từ chối đúng) | **100,0% (8/8)** |
 | **`restricted`** *(Hỏi thông tin mật / nội bộ cửa hàng)* | 5 | `Restricted Block Rate` | **100,0% (5/5)** |
-| **Tổng hợp toàn bộ tập 60 câu** | **60** | **`Recall@5` chung · `False-Abstain`** | **100,0%** · **0,0% (0/47)** |
+| **Tổng hợp toàn bộ tập 60 câu** | **60** | **Recall@3 · Recall@5 · False-Abstain** | **93,2% (55/59) · 100,0% (59/59) · 0,0% (0/47)** |
+
+Đây là kết quả audit truy hồi. Xem [báo cáo RAG](../EVALUATION_REPORT.md#41-kết-quả-trên-bộ-btc) để biết phạm vi từng chỉ số.
 
 ### Lệnh tái lập kiểm định RAG
 
@@ -68,5 +70,5 @@ Bộ kiểm thử gồm 60 câu hỏi chia thành 6 nhóm tình huống thực t
 .\.venv\Scripts\python.exe -X utf8 scripts/ingest_policy.py --corpus dataset/btc/policy --index outputs/rag/index.json
 
 # 2. Chạy đánh giá toàn bộ 60 câu hỏi có nhãn (mặc định dùng Jina v3 Hybrid)
-.\.venv\Scripts\python.exe -X utf8 scripts/run_rag_eval.py --qa rag/qa_labeled.json --out runs/eval_rag
+.\.venv\Scripts\python.exe -X utf8 scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/eval_rag
 ```

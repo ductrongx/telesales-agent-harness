@@ -24,8 +24,9 @@ from .bridge import HarnessBridge, SpeechSynth
 from .call import CallLimitError, CallRegistry, VoiceCall
 from .config import VoiceConfig
 from .copilot import Alert, Copilot, catalog_products, compose_opening_suggestion
+from .dependencies import VoiceDependencyError
 from .metrics import TurnClock
-from .stt import MODEL_FILES
+from .stt import stt_model_present
 from .tts import AudioChunk, configured_zerotts_installed
 
 if TYPE_CHECKING:  # the audio stack (aiortc, models) is imported only when a call has audio
@@ -72,7 +73,24 @@ def catalog_product_name(sku: str, *, path: Path | None = None) -> str | None:
 
 def audio_models_present(config: VoiceConfig) -> bool:
     """Whether the STT and TTS models are installed (scripts/voice/setup_models.py)."""
-    return all((config.stt.model_dir / name).is_file() for name in MODEL_FILES) and configured_zerotts_installed(config.tts)
+    return stt_model_present(config.stt) and configured_zerotts_installed(config.tts)
+
+
+def _audio_preflight(config: VoiceConfig) -> str | None:
+    stt_package = "faster_whisper" if config.stt.backend.lower() == "whisper" else "sherpa_onnx"
+    required = ("pipecat", "aiortc", "av", "onnxruntime", "zerotts", stt_package)
+    missing = [package for package in required if importlib.util.find_spec(package) is None]
+    if missing:
+        LOGGER.warning("Voice dependencies missing: %s", ", ".join(missing))
+        return "voice_dependencies"
+    try:
+        return None if audio_models_present(config) else "voice_unavailable"
+    except (ImportError, OSError):
+        LOGGER.exception("Voice dependencies could not be imported")
+        return "voice_dependencies"
+    except ValueError:
+        LOGGER.exception("Voice STT config is invalid")
+        return "voice_engine_failed"
 
 
 class SilentTTS:
@@ -111,7 +129,11 @@ class VoiceService:
                  engine_loader: Callable[[VoiceConfig], Awaitable[AudioEngine]] | None = None) -> None:
         self.chat = chat
         self.config = config
-        self.audio_ready = (engine is not None or audio_models_present(config)) if audio_ready is None             else audio_ready
+        self.audio_error = (
+            _audio_preflight(config) if audio_ready is None and engine is None
+            else "voice_unavailable" if audio_ready is False else None
+        )
+        self.audio_ready = self.audio_error is None
         self._engine = engine
         self.copilot = copilot
         self._staff_pipelines: dict[str, StaffPipeline] = {}
@@ -165,28 +187,41 @@ class VoiceService:
     def warm_up(self) -> None:
         """Start loading the STT/TTS models in the background so the first call does not pay for it."""
         if self.audio_ready and self._engine is None and self._engine_task is None:
+            if self._engine_loader is None and self._stack_task is None:
+                self._stack_task = asyncio.create_task(_audio_stack())
             self._engine_task = asyncio.create_task(self._load_engine())
-        if self.audio_ready and self._stack_task is None:
-            self._stack_task = asyncio.create_task(_audio_stack())
+            self._engine_task.add_done_callback(lambda task: None if task.cancelled() else task.exception())
 
     async def _load_engine(self) -> AudioEngine:
-        loader = self._engine_loader
-        if loader is None:
-            from .pipeline import load_audio_engine as loader
-        self._engine = await loader(self.config)
+        try:
+            loader = self._engine_loader
+            if loader is None:
+                loader = (await self._stack_task).load_audio_engine
+            self._engine = await loader(self.config)
+        except FileNotFoundError:
+            LOGGER.exception("Voice model files are missing")
+            raise VoiceError("voice_unavailable") from None
+        except (VoiceDependencyError, ImportError):
+            LOGGER.exception("Voice dependencies could not be loaded")
+            raise VoiceError("voice_dependencies") from None
+        except Exception:
+            LOGGER.exception("Voice Audio Engine initialization failed")
+            raise VoiceError("voice_engine_failed") from None
         return self._engine
 
     async def audio_engine(self) -> AudioEngine:
         if not self.audio_ready:
-            raise VoiceError("voice_unavailable")
+            raise VoiceError(self.audio_error or "voice_unavailable")
         if self._engine is None:
             self.warm_up()
+            task = self._engine_task
             try:
-                await asyncio.shield(self._engine_task)
-            except Exception:  # noqa: BLE001 - reported as unavailable; the cause is logged
-                LOGGER.exception("loading the voice models failed")
-                self._engine_task = None
-                raise VoiceError("voice_unavailable") from None
+                await asyncio.shield(task)
+            except VoiceError:
+                if self._engine_task is task:
+                    self._engine_task = None
+                    self._stack_task = None
+                raise
         # While the stock lines are still being made (the first minutes after the models load) the CPU is busy
         # enough to starve a WebRTC handshake (1 call in 40 never connected, none once it was done): wait for it.
         warmed = getattr(self._engine.tts, "warmed", None)

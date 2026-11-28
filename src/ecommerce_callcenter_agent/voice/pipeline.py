@@ -251,23 +251,31 @@ class AudioEngine:
 
 
 async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
-    """Load the Zipformer STT (CUDA when available, else CPU), ZeroTTS and Smart Turn."""
-    from .stt import preload_sherpa_dlls
-
-    preload_sherpa_dlls()
+    """Load the configured STT, ZeroTTS and Smart Turn."""
     from .denoise import Denoiser
+    from .dependencies import check_onnx_runtime
     from .itn import Itn, catalog_codes
     from .phonetics import VoiceTranscriptResolver
     from .tts import CachedSpeech, ZeroTTSProvider
     from .turn import SileroActivity, SmartTurnV3
 
-    # Load STT first so sherpa-onnx initializes CUDA cleanly before other ONNX sessions start.
+    # Zipformer may need Sherpa's CUDA libraries loaded before creating Python ORT sessions.
+    if config.stt.backend.lower() == "whisper":
+        check_onnx_runtime()
     stt = ZipformerSTT(config.stt, corrector=VoiceTranscriptResolver(),
                        normalizer=Itn(codes=catalog_codes()))
-    await stt.load()
-    tts = ZeroTTSProvider(config.tts)
-    smart_future = asyncio.get_running_loop().run_in_executor(None, SmartTurnV3)
-    smart, _ = await asyncio.gather(smart_future, tts.load())
+    try:
+        await stt.load()
+        if config.stt.backend.lower() == "zipformer":
+            check_onnx_runtime()
+        loop = asyncio.get_running_loop()
+        smart = await loop.run_in_executor(None, SmartTurnV3)
+        await loop.run_in_executor(None, SileroActivity)
+        tts = ZeroTTSProvider(config.tts)
+        await tts.load()
+    except BaseException:
+        stt.close()
+        raise
     from .config import REPO_ROOT
 
     raw_cache_dir = getattr(config.tts, "cache_dir", "") or ""

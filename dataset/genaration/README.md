@@ -311,9 +311,7 @@ Chỉnh level thủ công làm review/hash cũ của case đó stale. Không s�
 `level_reason` của manifest; không đổi hội thoại hoặc assertions.
 Đã kiểm tra cả 62 case: level manifest = JSON đã xuất = skeleton khi dựng lại,
 `validate_scenario` không lỗi; 34 test label pipeline/projection/evidence đạt.
-CLI `validate_test_set.py` vẫn từ chối thư mục `_reviews/` ở cả hai split vì
-validator directory của luồng import Excel chỉ nhận file JSON trực tiếp.
-Đó là giới hạn kiểm tra thư mục hiện tại, không phải lỗi format của 62 scenario.
+CLI `validate_test_set.py` kiểm tra các thư mục kịch bản `public/` và `private/`.
 
 ```powershell
 uv run python scripts/dataset/generate_label_test.py --references dataset/generated/testset.json --sample 3 --dry-run
@@ -323,10 +321,11 @@ uv run python scripts/dataset/generate_label_test.py --references dataset/genera
 ```
 
 Output root mặc định `dataset/generated/test_set`, thêm public/private;
-đổi root bằng `--output-dir`. File scenario ở đầu split, review/summary/provenance
-nằm trong `_reviews/` để runner không đọc nhầm summary. Chỉ xuất sau validator
-và judge độc lập đạt; giữ file đạt nếu lần gen thay thế thất bại. Retry đưa
+đổi root bằng `--output-dir`. File scenario nằm trong `<split>/`. Pipeline sinh nhãn
+lưu review, summary và provenance trong `_reviews/<split>/` cùng cấp với các split.
+Khi chạy tiếp trên output cũ, pipeline chuyển thư mục review cũ sang vị trí mới.
+Chỉ xuất sau khi kiểm định và judge độc lập đạt. Giữ file đạt nếu lần gen thay thế thất bại. Retry đưa
 candidate/feedback trước vào labeler và giữ nguyên các case không chọn.
 
 Chi tiết contract, oracle, key mở rộng, fixture và lệnh chạy:
-[Label test BTC](../../docs/dataset_generation.md#9-label-conversation-thành-testset-btc).
+[Label test BTC](../../docs/archive/legacy-specs/dataset_generation.md#9-label-conversation-thành-testset-btc).

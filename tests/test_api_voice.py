@@ -15,6 +15,7 @@ from ecommerce_callcenter_agent.api.settings import Settings
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.voice.config import load_voice_config
+from ecommerce_callcenter_agent.voice.dependencies import VoiceDependencyError
 from ecommerce_callcenter_agent.voice.service import VoiceService, catalog_product_name
 
 
@@ -143,6 +144,20 @@ class VoiceApiTests(unittest.IsolatedAsyncioTestCase):
         response = await self.http.post(f"/voice/calls/{call['call_id']}/staff/offer", json=staff)
         self.assertEqual((response.status_code, response.json()["error"]["code"]), (409, "not_staff_active"))
         self.assertEqual((await self.http.post(f"/voice/calls/{call['call_id']}/release")).status_code, 501)
+
+    async def test_offer_distinguishes_dependency_and_engine_failures(self):
+        call = await self.start()
+        self.voice.audio_ready = True
+        for failure, code in ((VoiceDependencyError("SessionOptions missing"), "voice_dependencies"),
+                              (RuntimeError("initialization failed"), "voice_engine_failed")):
+            async def broken_loader(_config):
+                raise failure
+
+            self.voice._engine_loader = broken_loader
+            with self.assertLogs("ecommerce_callcenter_agent.voice.service", level="ERROR"):
+                response = await self.http.post(f"/voice/calls/{call['call_id']}/offer",
+                                                json={"sdp": "v=0", "type": "offer"})
+            self.assertEqual((response.status_code, response.json()["error"]["code"]), (503, code))
 
     async def test_staff_endpoints_follow_the_handoff(self):
         call = await self.start()

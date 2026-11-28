@@ -15,7 +15,7 @@
 | Hội thoại đã sinh | `dataset/generated/conversation/conversations.jsonl` | Team sinh bằng LLM |
 | Ground truth ASR (transcript dạng nói + entity) | `dataset/generated/asr/ground_truth.json` | Team sinh bằng LLM, LLM thứ hai review |
 | Audio ASR (220 sạch + 55 bản nhiễu ghép cặp) | `dataset/generated/asr/audio/{clean,noisy}/` — tải [gói WAV trên Google Drive](https://drive.google.com/file/d/1YP6P9KSG1NSgmJV4iULDqiz7SyOHh6Ez/view?usp=drive_link), giải nén theo hướng dẫn tại [`dataset/generated/README.md`](../dataset/generated/README.md) | WAV tổng hợp từ ground truth; bộ nhiễu được tạo bổ sung |
-| Bộ test của team: public (51) / private (12) | `dataset/generated/test_set/` | Gán nhãn từ hội thoại đã sinh |
+| Bộ test của team: public (50) / private (12) | `dataset/generated/test_set/` | Gán nhãn từ hội thoại đã sinh |
 
 ## 2. Cách sinh
 
@@ -54,17 +54,17 @@ Toàn bộ dữ liệu hội thoại được sinh bằng LLM đóng vai + TTS (
 
 ## 3. Phân bố
 
-Nguồn số liệu: `dataset/generated/dataset_summary.json` (tạo bằng `dataset/genaration/dataset_stats.py`).
+Tổng hợp trực tiếp từ `dataset/generated/conversation/conversations.jsonl` và hai manifest WAV sạch, nhiễu trong `dataset/generated/asr/`.
 
 ### 3.1. Đối chiếu yêu cầu C.1
 
 | Hạng mục | M1 | M2 | Team | Đạt |
 |---|---|---|---|---|
-| Số cuộc hội thoại (transcript) | ≥ 120 | ≥ 250 | **260 phiên** (1.400 lượt) | M2 |
+| Số cuộc hội thoại (transcript) | ≥ 120 | ≥ 250 | **282 phiên** (1.536 lượt) | M2 |
 | Audio sạch | ≥ 40 cuộc / ≥ 1 giờ | ≥ 100 / ≥ 3 giờ | **220 file / 195,3 phút** | M2 |
-| Khách đa phiên (≥ 2 cuộc) | ≥ 30 | ≥ 60, có khách ≥ 3 phiên | **62 khách**, 61 khách ≥ 3 phiên | M2 |
+| Khách đa phiên (≥ 2 cuộc) | ≥ 30 | ≥ 60, có khách ≥ 3 phiên | **62 khách**, cả 62 có ≥ 3 phiên khi gộp theo mã khách | M2 |
 | Khách có cả gọi + chat | ≥ 10 | ≥ 30 | **39 khách** | M2 |
-| Ngành hàng · vùng miền | 1 · 2 | 3 · 3 | **3 ngành** (gia dụng, thời trang, mẹ & bé) · **3 miền** (Bắc 30, Trung 36, Nam 34 hành trình) | M2 |
+| Ngành hàng · vùng miền | 1 · 2 | 3 · 3 | **3 ngành** (gia dụng, thời trang, mẹ & bé) · Nhãn **3 miền** (Bắc 36, Trung 43, Nam 43 hành trình) | M2 về phân bố nhãn |
 | Audio có nhiễu | — | ≥ 20% | **55 bản nhiễu ghép cặp với 220 WAV sạch** (20% trên tổng 275 WAV; cohort Team 100 có 25 audio nhiễu) | M2 |
 | Catalog SKU | ≥ 30 | ≥ 100 | **100 SKU cơ sở** trong catalog mở rộng | M2 về số lượng |
 
@@ -77,13 +77,13 @@ cơ sở, không cộng các biến thể có sẵn trong catalog BTC.
 
 | Kênh | Số phiên |
 |---|---|
-| Hotline | 198 |
+| Hotline | 220 |
 | Zalo OA | 35 |
 | Fanpage | 27 |
 
 | Số phiên / hành trình | Số hành trình |
 |---|---|
-| 1 | 10 |
+| 1 | 32 |
 | 2 | 20 |
 | 3 | 70 |
 
@@ -91,14 +91,14 @@ cơ sở, không cộng các biến thể có sẵn trong catalog BTC.
 
 | Persona | Mức đề | Khách | Hành trình | Phiên |
 |---|---|---|---|---|
-| Khách do dự cần hỏi người nhà | M1 | 14 | 14 | 40 |
-| Khách so giá | M1 | 15 | 15 | 39 |
-| Khách đã mua gọi lại đổi size / khiếu nại | M1 | 7 | 12 | 36 |
-| Khách hỏi nhiều không mua | M2 | 10 | 12 | 31 |
-| Khách gọi lần 3 hết kiên nhẫn | M2 | 10 | 12 | 36 |
+| Khách do dự cần hỏi người nhà | M1 | 14 | 15 | 41 |
+| Khách so giá | M1 | 15 | 23 | 47 |
+| Khách đã mua gọi lại đổi size / khiếu nại | M1 | 7 | 21 | 45 |
+| Khách hỏi nhiều không mua | M2 | 10 | 14 | 33 |
+| Khách gọi lần 3 hết kiên nhẫn | M2 | 10 | 13 | 37 |
 | Khách đa kênh có thông tin mâu thuẫn | thêm | 8 | 8 | 22 |
 | Khách hỏi ngoài tài liệu | thêm | 8 | 8 | 15 |
-| Khách mua nhiều món | thêm | 5 | 5 | 8 |
+| Khách mua nhiều món | thêm | 5 | 6 | 9 |
 | Khách đa kênh Fanpage → hotline | thêm | 3 | 4 | 9 |
 | Hai người dùng chung SĐT | thêm | 3 | 5 | 14 |
 | Khách ngoài phạm vi, cần chuyển máy | thêm | 3 | 3 | 5 |
@@ -113,8 +113,8 @@ thông tin nội bộ không được lộ, ranh giới tư vấn y tế.
 | Bộ | Số kịch bản | Dùng để |
 |---|---|---|
 | BTC public sample | 7 | Kiểm tra script chạy đúng định dạng BTC |
-| Team public | 51 (68 cuộc gọi) | Bộ test chính: bảng so sánh baseline, đo vòng 0 → vòng 1 |
-| Team private | 12 | Holdout, không dùng để sửa hệ thống |
+| Team public | 50 (140 cuộc gọi) | Bộ test chính của đội để so full với baseline không bộ nhớ |
+| Team private | 12 (35 cuộc gọi) | Holdout của đội |
 | Kịch bản mở rộng (`dataset/btc/scenarios_extended/`) | 7 | Tổng hợp để thử hành vi bộ mẫu không có (đổi ý 3 lần, đổi trả); báo cáo riêng |
 
 Số kịch bản khó trong bộ public: **12 kịch bản** (đối chiếu kết quả chi tiết tại [EVALUATION_REPORT.md](EVALUATION_REPORT.md)).
@@ -160,4 +160,4 @@ uv run python dataset/genaration/dataset_stats.py
 uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
 ```
 
-Toàn bộ tham số và cách resume: [dataset_generation.md](archive/legacy-specs/dataset_generation.md).
+Validator đã kiểm tra thành công 50 kịch bản Public và 12 kịch bản Private. Pipeline sinh nhãn dùng `test_set/_reviews/<split>/` để lưu kết quả review và chạy tiếp. [Tham số sinh dữ liệu và cách chạy tiếp](archive/legacy-specs/dataset_generation.md)

@@ -210,9 +210,13 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
     check_output_profile(references.parent, seed.catalog)
     split, refs, rows = read_sources(references, split)
     directory = (Path(output_dir) if output_dir is not None else references.parent / "test_set") / split
-    review_dir = directory / "_reviews"
-    check_output_profile(directory, seed.catalog, metadata_dir=review_dir)
-    log_path = review_dir / REVIEW_LOG
+    review_dir = directory.parent / "_reviews" / split
+    legacy_review_dir = directory / "_reviews"
+    if legacy_review_dir.exists() and review_dir.exists():
+        raise ValueError(f"Review history exists in both {legacy_review_dir} and {review_dir}")
+    existing_reviews = legacy_review_dir if legacy_review_dir.exists() else review_dir
+    check_output_profile(directory, seed.catalog, metadata_dir=existing_reviews)
+    log_path = existing_reviews / REVIEW_LOG
     latest, requests_by_scenario = {}, {}
     if log_path.exists():
         for line in log_path.read_text(encoding="utf-8").splitlines():
@@ -251,7 +255,13 @@ def run(references: Path, output_dir: Path | None = None, split=None, input_dir:
     print(f"{split}: selected {len(selected)}/{len(contexts)} scenario(s); output {directory}")
     for sid in selected:
         print(sid + (f" [context blocked: {contexts[sid]['context_error']}]" if "context_error" in contexts[sid] else ""))
-    if dry_run or not selected:
+    if dry_run:
+        return 0
+    if existing_reviews == legacy_review_dir:
+        review_dir.parent.mkdir(parents=True, exist_ok=True)
+        legacy_review_dir.rename(review_dir)
+        log_path = review_dir / REVIEW_LOG
+    if not selected:
         return 0
     record_output_profile(directory, seed.catalog, metadata_dir=review_dir)
     owned = []

@@ -58,7 +58,7 @@ if ($LASTEXITCODE -ne 0) { throw "Eval Agent lỗi; xem $out/agent/run.json" }
 ### Chạy với memory mới
 
 Mặc định `full` dùng SQLite, semantic tắt; baseline không có memory.
-Muốn nghiệm thu Mem0 thật, chuẩn bị backend theo [MEMORY.md — mục Mem0](MEMORY.md#mem0--tích-hợp-với-memory-nghiệp-vụ):
+Muốn nghiệm thu Mem0 thật, chuẩn bị backend theo [MEMORY.md — mục Mem0](MEMORY.md#mem0--đã-gỡ-2026-11-21):
 
 ```powershell
 $env:SUDO_MEM0_RUNTIME = "1"

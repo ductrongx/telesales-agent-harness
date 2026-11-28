@@ -1,0 +1,8 @@
+{
+  "WER": 8.7,
+  "CER": 5.5,
+  "entity_accuracy": 89.7,
+  "entity_accuracy_per_turn": 62.9,
+  "diarization_turn_accuracy": 91.2,
+  "n_dialogues": 4
+}

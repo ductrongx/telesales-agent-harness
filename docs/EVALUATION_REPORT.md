@@ -148,6 +148,8 @@ Mục này phân tích các tình huống mà agent xử lý chưa tốt, kể c
 
 Hai dòng đầu thuộc đợt sinh trace tại commit `6aa2f06`, là số liệu sử dụng trong mục 1.2. Dòng cuối thuộc một lượt sinh trace khác; chỉ dùng làm bằng chứng chẩn đoán bổ sung, không thay thế bảng A.6. Baseline của lần kiểm tra sau đạt 4/7, khác baseline 5/7 của đợt A.6.
 
+README còn trích một report JSON đính kèm trên 7 mẫu BTC. Report đó có RQR Full 0/25 và HR giá/KM Full 0/23. Dùng đúng mẫu số của từng nguồn khi trích kết quả. [Report JSON đính kèm](evidence/btc-public/agent-reference-report.json)
+
 **Giới hạn bằng chứng.** Trace Public 50 gốc chưa được tìm thấy trong checkout và các thư mục kết quả đã kiểm tra. Vì vậy phân tích Public dựa trên quan sát đã lưu trong báo cáo benchmark và đối chiếu kịch bản, không phải kiểm tra lại toàn bộ nguyên văn lời đáp. Phân tích BTC lần sau dựa trên transcript, tool call và kết quả chấm được ghi nhận còn lưu tại `%TEMP%/btc-final-audit-mgx43qb_/` trên máy chạy. Báo cáo này chưa chạy lại hoặc truy xuất trực tiếp các artifact đó. BTC ở đây chỉ gồm bảy mẫu công khai, không đại diện cho bộ chấm kín.
 
 Nguồn: [nhật ký benchmark, mục 9](archive/benchmarks/BENCHMARK.md#9-benchmark-chính-thức-full-vs-baseline-trên-bộ-btc-và-bộ-public-2026-11-28) và bản phân tích ca lỗi ngày 28/11/2026.
@@ -297,6 +299,20 @@ Diarization Turn Accuracy lấy số lượt tham chiếu có vai đúng tại t
 
 Các chỉ số boundary và role accuracy đo khía cạnh khác nhau: phát hiện đúng ranh giới đổi người nói không bảo đảm gán đúng vai khách/nhân viên. Kết quả nhận dạng cũng không tự bảo đảm entity tiền, SKU hoặc ngày hết hạn đúng. **Nhận xét:** Entity Accuracy trên Team100 đạt 85,6%; SKU là nhóm cần ưu tiên cải thiện (72/90 khớp). Điểm SĐT 100% ở cả hai tập chỉ dựa trên một trường có nhãn mỗi tập, nên chưa đủ để suy rộng. WER sạch và nhiễu là kết quả theo hai nhóm file khác nhau, không phải thí nghiệm nhiễu ghép cặp.
 
+### 3.3. Giao thức tái chạy ASR
+
+1. **Kiểm kê trước khi chạy.** Dùng WAV và ground truth do BTC cung cấp cho lần chấm chính thức. Bộ mẫu công khai nằm ở `dataset/btc/asr/synthetic_audio/`. Audio của nhóm sau khi giải nén nằm ở `dataset/generated/asr/audio/clean/` và `dataset/generated/asr/audio/noisy/`. Kiểm tra từng WAV có ID và nhãn tương ứng, loại bản ghi trùng theo ID và SHA-256, đo thời lượng từ WAV và dùng nhãn nhiễu đã xác minh. Ghi riêng số hội thoại, số WAV, tổng thời lượng và mẫu số của tỷ lệ nhiễu khi đối chiếu M2 (tối thiểu 3 giờ audio sạch và tối thiểu 20% audio có nhiễu). [Điều chỉnh đề BTC](../dataset/btc/DIEU-CHINH-DE.md) · [Dữ liệu nhóm và tỷ lệ nhiễu](DATASET.md#31-đối-chiếu-yêu-cầu-c1)
+2. **Chốt tập đo.** Lưu `selection.json` với seed, danh sách ID, nhóm sạch/nhiễu, giọng vùng miền nếu có nhãn, số mẫu có nhãn tiền/điện thoại, và phần trùng với tập từng dùng để tinh chỉnh. Chọn theo metadata và nhãn trước khi chạy. Kế hoạch mở rộng đề xuất seed `20261126`, 100 ID Full từ 40 ID cũ và 60 ID mới có nhãn segment, với mục tiêu 80 sạch/20 nhiễu. Phép đo Team 100 ở mục 3.1 dùng 75 sạch/25 nhiễu. Nếu chạy tiếp chỉ số nhận dạng trên phần còn lại, dùng `asr-only` trên các ID ngoài tập Full và ghi rõ số thực chạy. Khi thiếu nhãn hoặc thiếu mẫu, ghi số lượng và nguyên nhân.
+3. **Chạy và lưu cấu hình thực tế.** Dùng `full-pipeline` cho bộ BTC và tập Full của nhóm, mỗi bộ trong một thư mục output mới. Ghi revision ASR, thiết bị, decoder, cấu hình voice, bộ quy tắc hậu xử lý, cấu hình và batch size của extractor, cùng backend gán vai. Dùng một worker. Khi tận dụng checkpoint với `--replay-asr` và `--replay-asr-if-matching`, kiểm tra WAV, revision và cấu hình nhận dạng/hậu xử lý vẫn khớp với lần tạo checkpoint. Nhãn dùng để chọn mẫu và chấm điểm. Đặt nhãn `<ID>.segments.json` gốc cạnh WAV để runner đưa vào `audio/` trong output.
+4. **Chấm và đối chiếu độ phủ.** Lưu danh sách ID/manifest, `ground_truth.json`, `hypotheses.json`, `run.json`, `report.json` và báo cáo reference. Kiểm tra ID thiếu hoặc lỗi bằng log và chỉ báo số thực hoàn tất. Báo số mẫu và mẫu số của WER/CER, WER sạch/nhiễu, entity (gồm tiền và điện thoại), và số lượt có nhãn vai. Entity và diarization dùng phạm vi Full tương ứng. So vai dự đoán ở trung điểm đoạn có nhãn và giữ nhãn tham chiếu ngoài bước gán vai. Chỉ gộp WER/CER của hai mode khi nhận dạng và chuẩn hóa giống nhau. Báo riêng nhóm và BTC, điểm runner và điểm reference nếu hai cách tính khác nhau, và phép đo TTFA của hotline.
+
+Ví dụ chạy D01–D04 từ root với môi trường đã cài theo [SETUP.md](SETUP.md). Đổi `--ground-truth`, `--audio-dir` và `--ids` theo bộ chấm thực tế, và chọn `--out` mới cho mỗi lần chạy.
+
+```powershell
+uv run --no-sync python -X utf8 scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/synthetic_audio --out runs/submission-asr-public --mode full-pipeline --ids D01 D02 D03 D04 --workers 1
+uv run --no-sync python -X utf8 evals/reference_eval.py --asr runs/submission-asr-public --out runs/submission-asr-public/reference-report.json
+```
+
 ## 4. Policy RAG
 
 Phép đo phân biệt **audit retrieval**, khả năng trả lời/từ chối có căn cứ và độ tổng quát hóa trên bộ độc lập. Recall được chấm theo ID của BTC, không phải tỷ lệ câu trả lời cuối của agent chính xác.
@@ -384,9 +400,7 @@ Phép đo ngày 26/11 dùng **Zipformer CUDA và ZeroTTS CPU**, hai cuộc đồ
 | Call Brief p95 | 2,009 s |
 | WER / CER qua WebRTC | 8,03% / 4,83% |
 
-**Time to First Audio (TTFA)** tính từ lúc khách dừng nói đến byte âm thanh đầu, kể cả câu đệm. TTFA server p95 đạt ngưỡng 2,5 giây ở hai phiên đồng thời. Call Brief p95 2,009 giây nằm trong ngưỡng 3 giây. Thời gian tới câu mang nội dung được báo riêng để phản ánh khoảng chờ trước khi khách nghe được thông tin.
-
-TTFA đầu tiên có thể là câu đệm đã cache, do đó cần báo song song thời gian tới nội dung thực sự. p95 35,972 giây ở mốc có nội dung cho thấy vẫn cần tối ưu đường ASR–agent–tool–TTS; không gọi TTFA đạt ngưỡng là toàn bộ phản hồi đạt ngưỡng. Phép đo này chưa xác nhận kết quả của Whisper Turbo mặc định hiện tại. Nguồn: [BENCHMARK_VOICE.md](archive/benchmarks/BENCHMARK_VOICE.md) và [BENCHMARK.md](archive/benchmarks/BENCHMARK.md).
+**TTFA** tính từ lúc khách dừng nói đến audio đầu tiên, kể cả câu đệm. Trên Zipformer CUDA, TTFA server p95 đạt ngưỡng 2,5 giây và Call Brief p95 đạt ngưỡng 3 giây. Khách chờ tới **35,972 giây ở p95** để nghe câu mang nội dung. Whisper Turbo mặc định hiện chưa có số đo tương ứng trong báo cáo này. [Nhật ký đo](archive/benchmarks/BENCHMARK_VOICE.md) · [Cách chạy lại](SETUP.md#đo-độ-trễ-hotline)
 
 ### 5.2. Đối chiếu bổ sung về hotline và preflight
 Ngoài phép đo 103 lượt ở mục 5.1, nhật ký benchmark có thêm biến thể v4 với **52 lượt**, TTFA p95 **2,163 giây**, nội dung p95 **21,488 giây**. Cỡ mẫu v4 dưới 100 lượt nên giữ kết quả 103 lượt làm mốc so với yêu cầu BTC.
@@ -413,6 +427,27 @@ Bằng chứng: [M2_SKU_CATALOG_REPORT.md](M2_SKU_CATALOG_REPORT.md). Kết lu�
 
 ## 7. C5 — Kết quả cuối Exemplar Bank
 
+### 7.1. Từ feedback đến cải tiến
+
+C.5 dùng **Exemplar Bank** để biến feedback từ ca phát triển thành ví dụ hội thoại có kiểm duyệt. Agent dùng những ví dụ phù hợp khi trả lời. Cơ chế giữ nguyên trọng số mô hình.
+
+1. **Thu feedback.** Runner ghi kết quả nghiệp vụ từ tool, chẳng hạn mã đơn mà `order.create` trả về, và kết quả từ bộ chấm tự động. Nhân viên có thể đánh giá câu trả lời hoặc báo câu hỏi thiếu tài liệu trong `/workspace/learning`. Hai nguồn dùng trong phép đo ở mục 7.2 là kết quả nghiệp vụ và điểm chấm tự động.
+2. **Tạo đề xuất.** LLM rút trích cách xử lý từ ca phát triển có bằng chứng. Bước kiểm định đối chiếu hành động và trích dẫn với trace, kiểm tra định danh cá nhân và dữ kiện nghiệp vụ, rồi đưa ví dụ đạt kiểm tra vào hàng đợi chờ duyệt. Tập đo đóng băng được giữ riêng để đánh giá.
+3. **Duyệt và phát hành.** Người phụ trách duyệt hoặc từ chối, hệ thống ghi lại người duyệt và lý do. Release chỉ chứa mục đã duyệt, có mã băm và có thể được chọn riêng cho mỗi vòng đo. Agent truy hồi ví dụ theo ý định của lượt khách hiện tại. Giá, khuyến mãi và tồn kho tiếp tục được xác minh bằng tool.
+4. **Đo lại và quay lui.** Chạy cùng kịch bản, mô hình và bộ chấm trước và sau khi ghim release. So kết quả từng ca và số lượt dùng ví dụ. Khi vận hành, người phụ trách có thể quay lui về baseline hoặc release trước đó và khởi động lại backend để áp dụng lựa chọn.
+
+Chi tiết về feedback, kiểm định và quy trình duyệt nằm trong [đặc tả C.5](specs/self-improvement.md).
+
+### 7.2. Đánh giá ba vòng trên tập đóng băng (28/11/2026)
+
+Ba vòng chạy cùng commit `dac459d`, alias `fast`, cấu hình `full` có bộ nhớ và cùng 9 kịch bản xác nhận đơn. R0 dùng release C.5 `baseline`. R1 dùng một ví dụ được duyệt từ ca phát triển `C5OK-007`, có hai bản ghi feedback gồm kết quả tool và điểm tự động. Đợt phát triển R2 thu 10 bản ghi từ 5 ca, gồm 5 kết quả nghiệp vụ và 5 kết quả chấm tự động. R2 giữ ví dụ R1 và thêm một ví dụ được duyệt từ `C5ORD-002` về kiểm tra giá, tồn kho và xác nhận đặt COD trước khi tạo đơn. Cả hai ca nguồn nằm ngoài tập đo.
+
+RQR và CCR không có mẫu phù hợp để tính trên bộ đo này. `C5OK-003` trượt ở cả ba vòng. Kết quả xác nhận feedback đã đi qua khâu duyệt và tác động đến ví dụ agent sử dụng. TSR giữ nguyên trên bộ đo.
+
+R0–R1 là bằng chứng hai vòng cho C.5 M1. R0–R1–R2 đáp ứng số vòng đo C.5 M2 cho Exemplar Bank. Knowledge Gap có bước xuất tài liệu và sinh ca hồi quy, còn thiếu tích hợp với index RAG mặc định. Cổng A/B hiện ghi kết luận để người phụ trách cân nhắc và chưa chặn thao tác kích hoạt release.
+
+Xem [số liệu, mã release, quyết định duyệt R2 và mã băm trace](evidence/c5/three-round-report.json). Gói đối chiếu `C5-M1-M2-DOI-CHIEU.zip` nộp kèm chứa kịch bản, trace và hướng dẫn chấm lại từng vòng.
+
 Kết quả cuối là thực nghiệm ba vòng M1/M2 trên cùng 9 kịch bản xác nhận đơn đóng băng, 27 lượt mỗi vòng. R0 tắt Exemplar Bank; R1 dùng release `rel_76fca4258d1aa26c`; R2 dùng release `rel_fe632767fdcc22ab`, bổ sung exemplar đã duyệt. Bảng dưới đây là kết quả cuối được chấm lại trên trace đã đối chiếu hash.
 
 | Chỉ số | R0 | R1 | R2 (cuối) |
@@ -429,7 +464,38 @@ Kết quả cuối là thực nghiệm ba vòng M1/M2 trên cùng 9 kịch bản
 
 Ở R2, 8/9 kịch bản đạt; `C5OK-003/call_1` trượt do thiếu `order.create` khớp `args_match`. So với R0, Total p95 giảm 1.088 ms (29,6%); so với R1, giảm 792 ms (23,5%). Release R2 được ghim trong lượt đo. Mỗi vòng có 27 lượt, dưới mốc 100 lượt hướng dẫn cho p95, nên độ trễ chỉ mô tả lần chạy này. Chưa có bằng chứng cải thiện TSR so với R0, cũng chưa đủ bằng chứng về Knowledge Gap Loop và cổng A/B trước khi kích hoạt.
 
-Nguồn: [báo cáo ba vòng](../07-c5/07-c5/current/three-round-report.json), [kết quả R0–R2](../07-c5/07-c5/current/round0-vs-round2.json), [cổng R1–R2](../07-c5/07-c5/current/round1-vs-round2-gate.json).
+### 7.3. Thử nghiệm đối chứng Exemplar Bank (16/11/2026)
+
+| Metric | Round 0 · baseline release | Round 1 · approved release | Δ |
+| --- | ---: | ---: | ---: |
+| TSR | 15,4% (10/65) | 9,2% (6/65) | −6,2 điểm % |
+| RQR | 5,9% | 10,0% | +4,1 điểm % |
+| CCR | 21,0% | 20,5% | −0,5 điểm % |
+| HR · toàn bộ claim | 26,9% | 20,2% | −6,7 điểm % |
+| HR · giá/KM | 34,4% | 25,5% | −8,9 điểm % |
+| Guardrail violations | 0 | 0 | 0 |
+| Latency p50 / p95 | 3.748 / 7.821 ms | 3.605 / 7.439 ms | −143 / −382 ms |
+
+48 feedback events → 9 draft → 3 exemplar được duyệt theo cơ chế review ủy quyền (`codex-delegated-review`, không phải human review độc lập). Release được dùng ở 10/437 lượt khách thuộc 9 kịch bản. Không có kịch bản mới thành công; 4 kịch bản hồi quy, trong đó 3 không nhận exemplar. Hai arm có 0 failed turn và 0 lỗi validation trace. Chi phí LLM ước tính 1,649189 USD và 1,645645 USD, không gồm phát triển và lượt chẩn đoán lỗi.
+
+**Quyết định:** không kích hoạt release này làm mặc định. HR giảm và RQR tăng, còn TSR và CCR giảm. Một cặp chạy không chứng minh quan hệ nhân quả vì biến động model và độ phủ exemplar thấp. Nguồn: [báo cáo paired C.5](archive/benchmarks/evidence/issue-23/expanded-20261116-report.md), [giao thức chạy](archive/benchmarks/C5_EXPANDED_EXPERIMENT.md).
+
+### 7.4. Semantic Judge và vòng phản hồi mới (27–28/11/2026)
+
+Luồng chẩn đoán mới dùng trace thật để sinh finding có bằng chứng, tách nguyên nhân knowledge/retrieval, reasoning, memory, process và lỗi harness. Kết quả ghi trong [FINAL_REPORT.md](llm-judge/FINAL_REPORT.md), không thay điểm A.6.
+
+| Hạng mục | Kết quả theo báo cáo |
+| --- | --- |
+| Semantic Judge trên 7 hành trình mẫu BTC | 76 finding, 0 lỗi, 54 model call; chỉ chẩn đoán, không publish vào C.5 |
+| Feedback từ simulator development | 19 feedback được publish; 4 finding chỉ chẩn đoán (3 simulator defect, 1 insufficient evidence) |
+| Dedup khi publish lại | 0 feedback mới, 19 trùng; không tăng occurrence |
+| Evidence validity | 99/99 evidence ref hợp lệ trên 8 hành trình thật; không đồng nghĩa 99 finding đúng |
+| Human calibration pack | 24 mẫu finding + 18 mẫu điểm tiêu chí; chờ nhãn người |
+| Hồi quy R01–R10 | 352/352 test pass, gồm 127 test BTC Judge; theo báo cáo lượt chạy, không cộng với các bộ test khác |
+| Release V2, holdout | Chưa có kết quả: chờ approval và chạy đối chứng V2 |
+
+Luồng C.5 đã bổ sung cầu nối skill release, runtime signal filtering, knowledge publish/regression cô lập, technical QA và data governance. Test xác minh không tự duyệt, không tự kích hoạt release trong đợt mới. Tuy nhiên chưa có finding precision/attribution accuracy từ nhãn người; cũng chưa có kết quả V2 đủ điều kiện để kết luận cải tiến. Không lấy TSR Full vs Baseline ở mục 1 làm số đo trước/sau C.5.
+
 ## 8. Các phép đo M2 bổ sung và trạng thái chứng cứ
 
 ### 8.1. Customer simulator (M2)
@@ -447,6 +513,26 @@ Log hoàn chỉnh ghi 30 cuộc gồm 17 chốt đơn, 10 hẹn gọi lại, 2 c
 
 Nguồn: [simulator_report.json](../04-simulator-m2/04-simulator-m2/simulator_report.json), [log đủ 30 cuộc](../04-simulator-m2/04-simulator-m2/simulator_log_complete.jsonl).
 
+### 8.2. Tool-Call Accuracy
+
+Đề gốc BTC liệt kê Tool-Call Accuracy ở mục C.4, trang 7. Script của nhóm chấm offline từ trace đã lưu. Mẫu số là số cuộc có `success_if.tool_called`. Một cuộc đạt khi có tool đúng tên và tham số khớp `args_match` trong cùng cuộc. Script dùng lại quy tắc so tham số, mã đơn từ cuộc trước và dòng hàng `order.create` của bộ chấm tham chiếu. Kết quả chỉ đo các yêu cầu tool có nhãn. [Đề gốc](<SUDO CODE 2026 - Đề Bài Dự Án Cuối Kì.pdf>) · [Script chấm bổ sung](../tool_call_accuracy.py)
+
+| Tập đánh giá | Baseline | Full | Phạm vi |
+| --- | ---: | ---: | --- |
+| Mẫu BTC công khai | **66,7% (4/6)** | **100% (6/6)** | 6/13 cuộc có nhãn, gồm 5 `order.create` và 1 `order.update`. |
+| Public của nhóm, 50 kịch bản | — | — | Chưa tìm thấy cặp trace gốc trong `runs/bench_20261128_public_live/public/run-1/`. |
+
+Ở mẫu BTC, Baseline thiếu `order.create` ở `SAMPLE-01/call_2` và gọi `order.create` sai tham số ở `SAMPLE-04/call_2`. Kết quả lấy từ cặp trace còn lưu tại `runs/btc-m1-m2-20261128/01-agent-m1/`, mỗi cấu hình có 52 dòng. [Report JSON, chi tiết theo tool và SHA-256 của đầu vào](evidence/btc-public/tool-call-accuracy.json)
+
+Chạy từ thư mục gốc để chấm lại cặp BTC đã lưu.
+
+```powershell
+$run = 'runs/btc-m1-m2-20261128/01-agent-m1'
+uv run --no-sync python -X utf8 tool_call_accuracy.py --scenarios dataset/btc/test_set/public_sample --trace "$run/full.jsonl" --baseline "$run/baseline.jsonl" --out runs/tool-call-accuracy/btc-public.json
+```
+
+Với Public 50, truyền `--scenarios dataset/generated/test_set/public` cùng `full.jsonl` và `baseline_no_memory.jsonl` của lượt chạy đó. Script kiểm tra cả hai trace bao phủ đúng các cuộc gọi trong thư mục kịch bản.
+
 ## 9. Tái lập và nguồn bằng chứng
 
 ### 9.1. Hội thoại A.6
@@ -457,7 +543,7 @@ Từ gốc repo sau khi [cài đặt](SETUP.md), dùng thư mục mới cho mỗ
 uv run --no-sync python -X utf8 scripts/eval/bench.py --model fast --with-baseline --runs 1 --set btc --set public --out runs/submission-bench
 ```
 
-Xem [cách chạy ASR, RAG, voice và chấm trace](archive/legacy-specs/run-eval.md). Khi chấm chính thức, BTC đưa bộ kịch bản và audio riêng qua các điểm vào tương ứng. Bộ D01–D04 trong báo cáo là audio tự tạo theo kịch bản mẫu công khai. [Giải đáp gói v2 của BTC](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx).
+Khi chấm chính thức, BTC truyền bộ kịch bản và audio riêng. Bộ D01–D04 trong báo cáo do nhóm tạo theo mẫu công khai. [Lệnh chấm chéo](../README.md#3-chạy-chấm-chéo) · [Cách đo hotline](SETUP.md#đo-độ-trễ-hotline) · [Giải đáp gói v2](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx)
 
 ### 9.2. Các entrypoint bổ sung
 
@@ -466,7 +552,7 @@ Chạy từ thư mục gốc sau khi cài model/dependency và cấu hình provi
 ```powershell
 # RAG: ingest và đánh giá bộ có nhãn BTC
 uv run python scripts/ingest_policy.py --corpus dataset/btc/policy --index outputs/rag/index.json
-uv run python scripts/run_rag_eval.py --qa rag/qa_labeled.json --out runs/submission-rag
+uv run --no-sync python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/submission-rag
 
 # ASR: chọn đúng ID, ground truth và manifest của từng đợt Team100, Team 220 hoặc D01–D04
 uv run python scripts/run_asr_eval.py --help
@@ -480,3 +566,15 @@ uv run python scripts/run_judge.py --help
 # Semantic Judge: offline, không publish mặc định
 uv run python scripts/run_judge_eval.py --run-dir <dev-run>
 ```
+
+| Phép đo | Nguồn / artifact cần lưu cùng submission |
+| --- | --- |
+| A.6 và latency | Trace JSONL, annotations, reference report, model/fixture config; [BENCHMARK.md](archive/benchmarks/BENCHMARK.md) |
+| ASR | [Giao thức và lệnh tái chạy](#33-giao-thức-tái-chạy-asr), WAV manifest + SHA-256, ground truth, predictions/checkpoint; `runs/local-asr/btc-team-final-75-25/report.json`, `runs/local-asr/btc-final-public4/report.json` |
+| Policy RAG | Index/config, per-question result, split manifest; [policy-rag.md](specs/policy-rag.md) |
+| WebRTC | Voice config, hardware, số phiên, mốc TTFA/content, trace; [BENCHMARK_VOICE.md](archive/benchmarks/BENCHMARK_VOICE.md) |
+| Catalog | Seed, template, synthetic JSON, manifest/validation; [M2_SKU_CATALOG_REPORT.md](M2_SKU_CATALOG_REPORT.md) |
+| BTC Judge / Simulator | Rubric, trace, human samples/annotations, agreement, simulator log/report; [LLM_JUDGE_DESIGN.md](LLM_JUDGE_DESIGN.md), [simulator README](../src/ecommerce_callcenter_agent/simulator/README.md) |
+| C.5 | [Báo cáo ba vòng](evidence/c5/three-round-report.json), gói `C5-M1-M2-DOI-CHIEU.zip` nộp kèm, [thí nghiệm 65 ca](archive/benchmarks/evidence/issue-23/expanded-20261116-report.md), [báo cáo Semantic Judge](llm-judge/FINAL_REPORT.md) |
+
+Một số artifact `runs/` chỉ tồn tại ở máy chạy benchmark theo tài liệu repo; cần đóng gói hoặc cung cấp cho BTC theo quy định thay vì tạo đường dẫn giả. Riêng phân tích mục 2, cần khôi phục trace Public 50 gốc và lưu riêng trace của hai lượt BTC ngày 28/11 (lượt kiểm tra cài đặt được ghi nhận tại `%TEMP%/btc-final-audit-mgx43qb_/`), kèm report và phiên bản extractor để kiểm chứng các quan sát. Mã nguồn đối chiếu của bản tổng hợp: [`333d38f`](https://github.com/ductrongx/ecommerce-callcenter-agent/commit/333d38f39c5d241b99a28c1d203ec88598c412d4). Các bảng giữ nguyên số liệu theo tài liệu nguồn; chưa chạy lại benchmark trong quá trình biên soạn báo cáo này.

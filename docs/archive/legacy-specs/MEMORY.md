@@ -210,11 +210,11 @@ riêng: vòng đời của tầng này là một phiên.
 
 | File | Dòng | Việc |
 |---|---|---|
-| [`agent/working.py`](../src/ecommerce_callcenter_agent/agent/working.py) | 477 | Slot, cart, hiệu lực quote, và projection model được thấy |
-| [`agent/budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 180 | Gom block, cắt lịch sử theo ngân sách, giữ lại giá cũ |
-| [`agent/nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 24 | `working_node` (slot+cart) và `quote_node` (chụp quote) |
-| [`agent/brief.py`](../src/ecommerce_callcenter_agent/agent/brief.py) | 170 | Nén profile/episodic/commerce thành Compact Call Brief trong ngân sách |
-| [`agent/nodes/brief.py`](../src/ecommerce_callcenter_agent/agent/nodes/brief.py) | 21 | Chạy brief một lần mỗi lượt, ngay sau retrieval |
+| [`agent/working.py`](../../../src/ecommerce_callcenter_agent/agent/working.py) | 477 | Slot, cart, hiệu lực quote, và projection model được thấy |
+| [`agent/budget.py`](../../../src/ecommerce_callcenter_agent/agent/budget.py) | 180 | Gom block, cắt lịch sử theo ngân sách, giữ lại giá cũ |
+| [`agent/nodes/working.py`](../../../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 24 | `working_node` (slot+cart) và `quote_node` (chụp quote) |
+| [`agent/brief.py`](../../../src/ecommerce_callcenter_agent/agent/brief.py) | 170 | Nén profile/episodic/commerce thành Compact Call Brief trong ngân sách |
+| [`agent/nodes/brief.py`](../../../src/ecommerce_callcenter_agent/agent/nodes/brief.py) | 21 | Chạy brief một lần mỗi lượt, ngay sau retrieval |
 
 ### 2.1. Ba trạng thái, và không nhãn nào do LLM gán
 
@@ -355,10 +355,10 @@ flowchart TB
 
 | File | Dòng | Làm gì |
 |---|---|---|
-| [`working.py`](../src/ecommerce_callcenter_agent/agent/working.py) | 336 | Slot `stated/pending/confirmed`, scope theo sản phẩm, cart, hiệu lực quote, và projection model được thấy |
-| [`budget.py`](../src/ecommerce_callcenter_agent/agent/budget.py) | 233 | Gom message thành block không cắt lẻ cặp tool, kế hoạch tóm tắt, validator, giữ lại giá cũ trong lịch sử |
-| [`memory.py`](../src/ecommerce_callcenter_agent/agent/memory.py) | 488 | Cầu nối agent ↔ memory: dựng subject, thu candidate, chụp quote, nối journey, đọc recall, đóng phiên |
-| [`nodes/working.py`](../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 11 | Hai node: ghi slot/cart, và chụp quote giữa `tool` với `observe` |
+| [`working.py`](../../../src/ecommerce_callcenter_agent/agent/working.py) | 336 | Slot `stated/pending/confirmed`, scope theo sản phẩm, cart, hiệu lực quote, và projection model được thấy |
+| [`budget.py`](../../../src/ecommerce_callcenter_agent/agent/budget.py) | 233 | Gom message thành block không cắt lẻ cặp tool, kế hoạch tóm tắt, validator, giữ lại giá cũ trong lịch sử |
+| [`memory.py`](../../../src/ecommerce_callcenter_agent/agent/memory.py) | 488 | Cầu nối agent ↔ memory: dựng subject, thu candidate, chụp quote, nối journey, đọc recall, đóng phiên |
+| [`nodes/working.py`](../../../src/ecommerce_callcenter_agent/agent/nodes/working.py) | 11 | Hai node: ghi slot/cart, và chụp quote giữa `tool` với `observe` |
 | ``nodes/summarise.py`` (đã gỡ) | 42 | Gấp block cũ trước khi cắt; thất bại thì không đánh dấu gì |
 
 **Migration SQL — `src/ecommerce_callcenter_agent/memory/migrations/`**
@@ -373,28 +373,28 @@ flowchart TB
 
 | File | Dòng | Làm gì |
 |---|---|---|
-| [`chat_memory.py`](../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
-| [`watch_memory.py`](../scripts/dev/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
-| [`run_memory_eval.py`](../scripts/dev/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
-| [`audit_memory.py`](../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
-| [`demo_memory.py`](../scripts/dev/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
+| [`chat_memory.py`](../../../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
+| [`watch_memory.py`](../../../scripts/dev/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
+| [`run_memory_eval.py`](../../../scripts/dev/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
+| [`audit_memory.py`](../../../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
+| [`demo_memory.py`](../../../scripts/dev/demo_memory.py) | 162 | Hai cuộc gọi dựng sẵn, **không cần** credentials |
 
 **Test — 816 test, ~4 600 dòng**
 
 | File | Dòng | Khoá điều gì |
 |---|---|---|
-| [`tests/test_working_memory.py`](../tests/test_working_memory.py) | 665 | Slot, scope, cart, hiệu lực quote, projection |
-| [`tests/test_context_budget.py`](../tests/test_context_budget.py) | 499 | Gom block, tóm tắt trước khi cắt, giữ lại giá cũ |
-| [`tests/test_terminal_uat.py`](../tests/test_terminal_uat.py) | 333 | Hợp đồng lệnh, phân quyền `/memory`, restart |
-| [`tests/memory/e2e/test_acceptance.py`](../tests/memory/e2e/test_acceptance.py) | 342 | A1 restart · A2 SĐT dùng chung · A3 baseline |
-| [`tests/memory/e2e/test_runtime_wiring.py`](../tests/memory/e2e/test_runtime_wiring.py) | 352 | Nối vào runtime thật, xoá dữ liệu, phiên orphan |
-| [`tests/memory/e2e/test_evaluation_adapter.py`](../tests/memory/e2e/test_evaluation_adapter.py) | 509 | Adapter đánh giá và chiếu sang trace BTC |
-| [`tests/memory/e2e/test_runtime_memory.py`](../tests/memory/e2e/test_runtime_memory.py) | 391 | Cầu nối với state dựng tay |
-| [`tests/memory/e2e/test_three_tier_audit.py`](../tests/memory/e2e/test_three_tier_audit.py) | 289 | Ba tầng trên một kịch bản nghiệp vụ hai cuộc gọi |
-| [`tests/memory/e2e/test_source_aware_ingestion.py`](../tests/memory/e2e/test_source_aware_ingestion.py) | 334 | Chỉ ghi quote khi agent **đã nói** con số |
-| [`tests/memory/e2e/test_journey_runtime.py`](../tests/memory/e2e/test_journey_runtime.py) | 351 | Gắn cuộc cùng nhu cầu, không gộp nhu cầu khác nhau |
-| [`tests/memory/integration/test_specificity.py`](../tests/memory/integration/test_specificity.py) | 225 | Lời nhắc mơ hồ không đẩy mất giá trị cụ thể |
-| [`tests/memory/integration/test_perception_contract.py`](../tests/memory/integration/test_perception_contract.py) | 150 | Khoảng trống perception ↔ registry, khoá thành con số |
+| [`tests/test_working_memory.py`](../../../tests/test_working_memory.py) | 665 | Slot, scope, cart, hiệu lực quote, projection |
+| [`tests/test_context_budget.py`](../../../tests/test_context_budget.py) | 499 | Gom block, tóm tắt trước khi cắt, giữ lại giá cũ |
+| [`tests/test_terminal_uat.py`](../../../tests/test_terminal_uat.py) | 333 | Hợp đồng lệnh, phân quyền `/memory`, restart |
+| [`tests/memory/e2e/test_acceptance.py`](../../../tests/memory/e2e/test_acceptance.py) | 342 | A1 restart · A2 SĐT dùng chung · A3 baseline |
+| [`tests/memory/e2e/test_runtime_wiring.py`](../../../tests/memory/e2e/test_runtime_wiring.py) | 352 | Nối vào runtime thật, xoá dữ liệu, phiên orphan |
+| [`tests/memory/e2e/test_evaluation_adapter.py`](../../../tests/memory/e2e/test_evaluation_adapter.py) | 509 | Adapter đánh giá và chiếu sang trace BTC |
+| [`tests/memory/e2e/test_runtime_memory.py`](../../../tests/memory/e2e/test_runtime_memory.py) | 391 | Cầu nối với state dựng tay |
+| [`tests/memory/e2e/test_three_tier_audit.py`](../../../tests/memory/e2e/test_three_tier_audit.py) | 289 | Ba tầng trên một kịch bản nghiệp vụ hai cuộc gọi |
+| [`tests/memory/e2e/test_source_aware_ingestion.py`](../../../tests/memory/e2e/test_source_aware_ingestion.py) | 334 | Chỉ ghi quote khi agent **đã nói** con số |
+| [`tests/memory/e2e/test_journey_runtime.py`](../../../tests/memory/e2e/test_journey_runtime.py) | 351 | Gắn cuộc cùng nhu cầu, không gộp nhu cầu khác nhau |
+| [`tests/memory/integration/test_specificity.py`](../../../tests/memory/integration/test_specificity.py) | 225 | Lời nhắc mơ hồ không đẩy mất giá trị cụ thể |
+| [`tests/memory/integration/test_perception_contract.py`](../../../tests/memory/integration/test_perception_contract.py) | 150 | Khoảng trống perception ↔ registry, khoá thành con số |
 
 Còn lại trong `tests/memory/{unit,integration}/` là test cho từng module ở bảng trên.
 
@@ -567,7 +567,7 @@ Rule có thể có false positive/false negative, cần kiểm tay evidence; kh�
 
 ### 9.1. Baseline đầu tiên — `runs/baseline-01`, 7 kịch bản công khai
 
-Chạy bằng [`scripts/dev/run_memory_eval.py`](../scripts/dev/run_memory_eval.py), chấm bằng script của BTC
+Chạy bằng [`scripts/dev/run_memory_eval.py`](../../../scripts/dev/run_memory_eval.py), chấm bằng script của BTC
 (`reference_eval.py`). Hai cấu hình **cùng graph, cùng tool, cùng prompt**, khác đúng một
 thứ: `memory=None`.
 
@@ -659,7 +659,7 @@ như dự đoán: nó nối và truy hồi lịch sử, không trích thêm fact
 
 ### 9.5. PR-13 — audit từng khoá: 14 mục thiếu, bốn lý do khác nhau
 
-Một con số CCR không nói được nên sửa gì. [`scripts/dev/audit_memory.py`](../scripts/dev/audit_memory.py)
+Một con số CCR không nói được nên sửa gì. [`scripts/dev/audit_memory.py`](../../../scripts/dev/audit_memory.py)
 đọc một lần chạy đã xong rồi phân loại **từng** kỳ vọng theo bước nó dừng lại.
 
 ```powershell
@@ -764,7 +764,7 @@ Ghi `runs/<label>/{full,baseline_no_memory}.jsonl`, raw/evidence sidecar và man
 Chạy `evals/reference_eval.py` riêng để tạo report điểm; không gộp bước chấm vào
 harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — đây là artifact.
 
-**Chat tay để nghiệm thu** — xem [`MEMORY_TERMINAL_UAT.md`](archive/MEMORY_TERMINAL_UAT.md):
+**Chat tay để nghiệm thu** — xem các bước bên dưới, trích từ `MEMORY_TERMINAL_UAT.md`:
 
 ```powershell
 python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db
@@ -882,7 +882,7 @@ Quan sát thật: khách nói *"Nhà chị có bé nhỏ, ngân sách tầm 5 tr
 ghi. `must_not_ask` thiếu `has_children`, nên agent được tự do hỏi lại điều khách đã trả lời.
 
 Mọi test vẫn xanh vì **test memory tự dựng thực thể với tên đúng sẵn**, chưa bao giờ chạm prompt
-thật. [`test_perception_contract.py`](../tests/memory/integration/test_perception_contract.py)
+thật. [`test_perception_contract.py`](../../../tests/memory/integration/test_perception_contract.py)
 khoá con số lại: thêm tên slot vào prompt sẽ làm test đỏ kèm yêu cầu đo lại trước khi gỡ khoá.
 
 #### Đã thử thêm 7 tên slot vào prompt — và nó làm CCR tệ đi

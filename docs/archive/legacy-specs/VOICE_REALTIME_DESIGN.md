@@ -5,7 +5,7 @@
 | Trạng thái | **Bản chốt công nghệ và kiến trúc**, chưa code |
 | Ngày | 2026-11-23 |
 | Phạm vi | Gọi thoại realtime cho kênh **Hotline** qua softphone trình duyệt. Chat Zalo OA / Fanpage giữ nguyên |
-| Tài liệu liên quan | [ARCHITECTURE.md](ARCHITECTURE.md) · [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md) · [huong-dan-do-latency.md](../evals/huong-dan-do-latency.md) · [BENCHMARK.md](BENCHMARK.md) |
+| Tài liệu liên quan | [ARCHITECTURE.md](../../ARCHITECTURE.md) · [ASR_AND_EVAL_ARCHITECTURE.md](ASR_AND_EVAL_ARCHITECTURE.md) · [huong-dan-do-latency.md](../../../evals/huong-dan-do-latency.md) · [BENCHMARK.md](../benchmarks/BENCHMARK.md) |
 
 ---
 
@@ -47,8 +47,8 @@ nhân viên nhận cuộc gọi (chat/voice), copilot cảnh báo, khử nhiễu
 
 ## 2. Yêu cầu BTC và chỉ tiêu nghiệm thu
 
-Nguồn: đề PDF mục C.1, C.2, G; [huong-dan-do-latency.md](../evals/huong-dan-do-latency.md);
-[dataset/btc/DIEU-CHINH-DE.md](../dataset/btc/DIEU-CHINH-DE.md).
+Nguồn: đề PDF mục C.1, C.2, G; [huong-dan-do-latency.md](../../../evals/huong-dan-do-latency.md);
+[dataset/btc/DIEU-CHINH-DE.md](../../../dataset/btc/DIEU-CHINH-DE.md).
 
 | Yêu cầu | Chỉ tiêu | Cách đo |
 |---|---|---|
@@ -698,7 +698,7 @@ lệch xa loopback, báo cáo nêu rõ và giải thích.
 
 Báo cáo gồm: n lượt (sau khi bỏ 3), TTFA và TTFA-nội dung p50/p95, waterfall từng chặng, Call Brief p95, tách theo
 sạch/nhiễu và theo miền; máy, GPU, model STT/LLM/TTS, ngày chạy — đúng mục "Quy tắc đo" của
-[huong-dan-do-latency.md](../evals/huong-dan-do-latency.md).
+[huong-dan-do-latency.md](../../../evals/huong-dan-do-latency.md).
 
 ---
 
@@ -962,6 +962,6 @@ riêng, tối đa 1 lần / 5 s, không vào lịch sử hay transcript. Chưa c
 
 **Loopback và TTFA (bước 10–11).** `voice/loopback.py` + `voice/report.py` + `scripts/voice/latency_report.py`. Số đo đầu
 tiên với STT/TTS/VAD thật và agent giả (chỉ phần voice, 10 lượt, 2 cuộc song song, nhiễu): TTFA p50 1,46 s / p95 1,77 s,
-sau khi chặn chunk ZeroTTS ở 4 khung và thêm cache câu đệm; số đo hiện hành với LLM thật xem tại [BENCHMARK_VOICE.md](BENCHMARK_VOICE.md).
+sau khi chặn chunk ZeroTTS ở 4 khung và thêm cache câu đệm; số đo hiện hành với LLM thật xem tại [BENCHMARK_VOICE.md](../benchmarks/BENCHMARK_VOICE.md).
 Sửa kèm: ZeroTTS đọc `meta.json` của giọng bằng cp1252 trên Windows nên không nạp được giọng có tên tiếng Việt
 (`_utf8_text_files()` trong `voice/tts.py`).
