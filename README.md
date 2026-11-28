@@ -158,7 +158,7 @@ Tùy chọn khác và cách đọc kết quả: [docs/run-eval.md](docs/run-eval
 Hai biến `API_CHAT_DB` và `API_MEMORY_DB` trong `.env.example` bật hội thoại và bộ nhớ. Nếu đang dùng
 `.env` từ phiên bản cũ, chép hai dòng này vào file hiện tại khi chúng còn thiếu.
 
-Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
+Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `frontend/`:
 
 ```powershell
 uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
@@ -171,7 +171,7 @@ uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0
 | http://127.0.0.1:8000/docs | OpenAPI |
 
 Giao diện gọi API cùng origin nên không cần `API_CORS_ORIGINS` và không cần server tĩnh riêng.
-Chi tiết trong [fontend/README.md](fontend/README.md).
+Chi tiết trong [frontend/README.md](frontend/README.md).
 
 Giao diện Streamlit cũ vẫn chạy được, ở terminal thứ hai:
 

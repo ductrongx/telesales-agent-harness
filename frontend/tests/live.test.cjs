@@ -1,5 +1,5 @@
 /* Kiểm thử với FastAPI thật. Chỉ chạy khi có biến môi trường:
-     SUDO_API_BASE=http://127.0.0.1:8096 node fontend/tests/run.cjs
+     SUDO_API_BASE=http://127.0.0.1:8096 node frontend/tests/run.cjs
    Các bước ghi dữ liệu đều nằm trong database kiểm thử riêng; không gọi mô hình
    (không gửi tin của khách) nên không phát sinh chi phí LLM.
    Tuỳ chọn: SUDO_TEST_HANDOFF=<handoff_id> để kiểm thử nhận phiên và trả lời. */

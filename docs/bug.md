@@ -25,7 +25,7 @@ Căn cứ kiểm tra gồm [đề gốc](SUDO%20CODE%202026%20-%20%C4%90%E1%BB%8
 
 **Đang mở.** README còn 16 đường dẫn tệp hỏng ở lần rà, gồm `docs/run-eval.md`. Lệnh Streamlit trỏ tới `apps/streamlit_app.py` đã xóa. Link video demo và slide còn trống.
 
-**Cách kiểm tra sau khi xử lý.** Các link mở được, lệnh demo trỏ tới web hiện tại, và BTC xem được video **5–8 phút** có kịch bản hai cuộc gọi ở C.6 cùng slide **tối đa 15 trang**. Nếu đã nộp video và slide riêng, kiểm tra quyền xem trên cổng nộp. [README](../README.md) · [Hướng dẫn web](../fontend/README.md)
+**Cách kiểm tra sau khi xử lý.** Các link mở được, lệnh demo trỏ tới web hiện tại, và BTC xem được video **5–8 phút** có kịch bản hai cuộc gọi ở C.6 cùng slide **tối đa 15 trang**. Nếu đã nộp video và slide riêng, kiểm tra quyền xem trên cổng nộp. [README](../README.md) · [Hướng dẫn web](../frontend/README.md)
 
 ## ASR
 
@@ -83,7 +83,7 @@ Lệnh `validate_test_set.py` trả mã 1 do thư mục `_reviews` trong hai spl
 
 ### Mục 13. Hai ca hiển thị diarization chưa qua
 
-**Đang mở.** Chat, workspace và trang bản ghi trả HTTP 200 khi thử FastAPI. Test UI trên GitHub qua **455/457**. Hai ca đỏ kiểm tra cách hiển thị số người nói và trạng thái chưa xác định vai. Cần chạy lại bản ghi thật trên UI và trình diễn trọn hai cuộc gọi theo C.6 trước khi quay video nộp. [Test UI](../fontend/tests/ui.test.cjs) · [Hướng dẫn web](../fontend/README.md)
+**Đang mở.** Chat, workspace và trang bản ghi trả HTTP 200 khi thử FastAPI. Test UI trên GitHub qua **455/457**. Hai ca đỏ kiểm tra cách hiển thị số người nói và trạng thái chưa xác định vai. Cần chạy lại bản ghi thật trên UI và trình diễn trọn hai cuộc gọi theo C.6 trước khi quay video nộp. [Test UI](../frontend/tests/ui.test.cjs) · [Hướng dẫn web](../frontend/README.md)
 
 ### Mục 14. Thiếu số đo cho một số hạng mục M2
 

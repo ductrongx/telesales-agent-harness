@@ -1,8 +1,8 @@
 """Static server with SPA fallback for the contact center frontend.
 
-Usage:  python fontend/serve.py [port]
+Usage:  python frontend/serve.py [port]
 
-Serves fontend/ and rewrites unknown paths (/workspace/..., /chat/<id>) to
+Serves frontend/ and rewrites unknown paths (/workspace/..., /chat/<id>) to
 index.html so deep links and page refresh work. Development use only:
 no TLS, no auth, no rate limiting.
 """

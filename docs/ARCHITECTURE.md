@@ -33,7 +33,7 @@ Giải pháp sử dụng **harness điều phối theo trạng thái (code-first
 
 ## 1. Kiến trúc tổng thể
 
-FastAPI là điểm vào chung cho API và giao diện web trong `fontend/`. `/chat` phục vụ khách qua chat hoặc hotline; `/workspace` cung cấp lịch sử hội thoại, hồ sơ, Call Brief và hàng chờ cho nhân viên. Chat và voice cùng đi vào `AgentRuntime` qua `ChatService`. Upload audio là luồng nhận dạng riêng, không đồng nhất với hotline trực tiếp.
+FastAPI là điểm vào chung cho API và giao diện web trong `frontend/`. `/chat` phục vụ khách qua chat hoặc hotline; `/workspace` cung cấp lịch sử hội thoại, hồ sơ, Call Brief và hàng chờ cho nhân viên. Chat và voice cùng đi vào `AgentRuntime` qua `ChatService`. Upload audio là luồng nhận dạng riêng, không đồng nhất với hotline trực tiếp.
 
 ```mermaid
 flowchart TB
@@ -489,7 +489,7 @@ src/ecommerce_callcenter_agent/
 ├── evaluation/, simulator/      # Trace, reference inputs, judges, simulator
 └── ...
 configs/                         # Model, MCP, voice, catalog, evaluation
-fontend/                         # Web UI
+frontend/                         # Web UI
 scripts/                         # Dataset, benchmark, judge, C.5 operations
 run_eval.py, run_simulator.py     # Entrypoints
 evals/                          # Reference scorer và rubric

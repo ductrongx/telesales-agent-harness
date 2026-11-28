@@ -1,6 +1,6 @@
 # Frontend — SUDO CODE 2026
 
-Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng bằng HTML, CSS và JavaScript thuần. Thư mục có tên `fontend/` theo cấu trúc hiện tại của dự án.
+Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng bằng HTML, CSS và JavaScript thuần. Thư mục có tên `frontend/` theo cấu trúc hiện tại của dự án.
 
 > **Báo cáo tích hợp đầy đủ** (bảng mapping từng màn hình ↔ endpoint ↔ bằng chứng kiểm thử):
 > [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md). Kiểm thử: [tests/README.md](tests/README.md).
@@ -14,7 +14,7 @@ Giao diện Customer Operations cho khách hàng và nhân viên, xây dựng b�
 - **Chạy chung với backend bằng một lệnh (2026-11-22):** FastAPI phục vụ luôn HTML/CSS/JS và mọi route `/chat`, `/workspace/*`; giao diện gọi API cùng origin nên không cần `serve.py` và không cần CORS.
 - **Audio:** trang Bản ghi dùng pipeline ASR local của benchmark. Xem [Phân tích bản ghi](#phân-tích-bản-ghi) để cài model và chạy.
 - **Giới hạn còn lại:** Playground chạy thật và `POST /improvement/c5-demo` không nối vì tốn chi phí mô hình; phản hồi, xuất bản RAG/Skills, release C.5 chưa có endpoint.
-- **Bộ kiểm thử:** `node fontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
+- **Bộ kiểm thử:** `node frontend/tests/run.cjs` — 98 trường hợp ngoại tuyến, 121 khi có backend thật kèm dữ liệu kiểm thử.
 
 Trong Playground, **xem trước cục bộ** phân tích bằng luật, không phải câu trả lời của Agent. Chế độ chạy thật dùng API, chỉ chạy sau khi bật cho phép ghi và có thể tạo dữ liệu, phát sinh chi phí.
 
@@ -100,7 +100,7 @@ $env:API_CORS_ORIGINS = "http://127.0.0.1:5173"
 
 ```powershell
 # Terminal 2 — từ thư mục gốc dự án
-python .\fontend\serve.py 5173
+python .\frontend\serve.py 5173
 ```
 
 Mở [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) để kiểm tra FastAPI. Trong UI nhân viên, vào **Cài đặt & Giao diện**, nhập địa chỉ `http://127.0.0.1:8000`, mã nhân viên và bấm **Lưu & kết nối**. Dùng đúng origin frontend đã cấu hình CORS. Mã nhân viên hiện chỉ là mã tự khai, không phải đăng nhập.

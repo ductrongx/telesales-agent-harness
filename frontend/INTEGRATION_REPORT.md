@@ -83,7 +83,7 @@ bằng chứng danh tính, hệ thống nên chạy trong môi trường phát t
 ## 3b. Phục vụ UI cùng origin với API
 
 FastAPI phục vụ luôn giao diện: `mount_ui` trong `api/app.py` gắn `/assets` (StaticFiles) và trả
-`fontend/index.html` cho `/`, `/chat`, `/chat/{path}`, `/workspace`, `/workspace/{path}`. Không có
+`frontend/index.html` cho `/`, `/chat`, `/chat/{path}`, `/workspace`, `/workspace/{path}`. Không có
 endpoint nghiệp vụ nào được thêm và `/openapi.json` vẫn đúng 18 path / 20 operation; các route UI
 đặt `include_in_schema=False`.
 
@@ -161,14 +161,14 @@ Hai chỗ chặn đã gặp và cách xử lý:
 
 ```
 # Không cần backend
-node fontend/tests/run.cjs
+node frontend/tests/run.cjs
   ui.test.cjs        45/45      contract.test.cjs  20/20
   states.test.cjs    30/30      demo.test.cjs      10/10
   ═══ 105/105 ═══
 
 # Có FastAPI thật + dữ liệu kiểm thử (handoff đang chờ, đề xuất pending, tệp audio)
 SUDO_API_BASE=http://127.0.0.1:8095 SUDO_TEST_HANDOFF=... SUDO_TEST_HANDOFF_CONV=... \
-SUDO_TEST_PROPOSAL=... SUDO_TEST_AUDIO=... node fontend/tests/run.cjs
+SUDO_TEST_PROPOSAL=... SUDO_TEST_AUDIO=... node frontend/tests/run.cjs
   live.test.cjs      23/23
   ═══ 121/121 ═══
 ```
