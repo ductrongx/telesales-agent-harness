@@ -19,16 +19,22 @@ Dự án cuối kỳ SUDO CODE 2026 — Vòng 1.
 
 ## 1. Chạy nhanh
 
-Cần: [uv](https://docs.astral.sh/uv/) và `DEEPSEEK_API_KEY` để dùng LLM mặc định, bao gồm trích xuất entity từ audio. Không cần GPU.
+Cần [uv](https://docs.astral.sh/uv/) và một API key DeepSeek. Có thể chạy trên CPU.
 
 ```powershell
 git clone <repo-url>
 cd ecommerce-callcenter-agent
-uv sync --extra tts --extra voice    # bỏ hai extra nếu không cần hotline giọng nói
-Copy-Item .env.example .env          # Linux/macOS: cp .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # Mở .env, điền DEEPSEEK_API_KEY
+uv sync --extra tts --extra voice
 uv run --no-sync python scripts/setup.py
+uv run --no-sync python -m ecommerce_callcenter_agent.main
 ```
+
+`.env.example` đặt key cần điền và hai đường dẫn SQLite ngay đầu file. Các tùy chọn nằm theo nhóm bên dưới.
+Trên Linux/macOS, dùng `test -e .env || cp .env.example .env` để tạo file lần đầu.
+
+Khi server chạy, mở [trang khách](http://127.0.0.1:8000/chat) và [Workspace](http://127.0.0.1:8000/workspace).
 
 `setup.py` kiểm tra key, dựng index chính sách và tải model (Jina v3, Whisper — khoảng 1,6 GB; thêm khoảng 1,1 GB
 cho giọng nói nếu đã cài extra `voice`), in `[ok]` / `[FAIL]` cho từng bước. Thấy `Ready.` là chạy được.
@@ -46,7 +52,7 @@ Kích hoạt môi trường một lần (`.\.venv\Scripts\Activate.ps1`, Linux/m
 ```powershell
 python run_eval.py --scenarios <thư mục kịch bản> --config full --out <trace full.jsonl>
 python run_eval.py --scenarios <thư mục kịch bản> --config baseline_no_memory --out <trace baseline.jsonl>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
+python -X utf8 dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
 ```
 
 - `<thư mục kịch bản>`: định dạng như `dataset/btc/test_set/public_sample/`.
@@ -59,7 +65,7 @@ python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <tr
 ```powershell
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config full --out full.jsonl
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config baseline_no_memory --out baseline.jsonl
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
+python -X utf8 dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
 ```
 
 Bộ test có sẵn (thay vào `--scenarios`):
@@ -71,8 +77,9 @@ Bộ test có sẵn (thay vào `--scenarios`):
 | 12 kịch bản holdout của team | `dataset/generated/test_set/private` |
 | 7 kịch bản mở rộng (đổi ý, đổi trả) — báo cáo riêng | `dataset/btc/scenarios_extended` |
 
-Trace ghi đúng file `--out`; manifest và DB bộ nhớ nằm ở thư mục cạnh đó (`full.run/`). Mỗi lần
-chạy cần tên file mới. Chạy nhanh hơn: thêm `--workers 4`.
+Mỗi lệnh với `--out <tên>.jsonl` chỉ xuất file trace đã kiểm tra. Dùng tên file mới cho mỗi lần chạy.
+Thêm `--keep-run-artifacts` nếu cần giữ manifest, log và DB của lượt chạy trong thư mục `<tên>.run/`.
+Khi dùng `--sample`, runner giữ thư mục này để lưu các kịch bản được chọn.
 
 ## 3. Đánh giá RAG và ASR
 
@@ -84,8 +91,8 @@ ra terminal. `<...>` là chỗ cần thay; thư mục kết quả phải là th�
 **Lệnh mẫu:**
 
 ```powershell
-python scripts/run_rag_eval.py --qa <file câu hỏi có nhãn> --out <thư mục kết quả RAG>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json
+python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --call-date 2026-10-15 --model jina-v3 --mode hybrid --out <thư mục kết quả RAG>
+python evals/reference_eval.py --rag <thư mục kết quả RAG>/results/rag_results.json --out <thư mục kết quả RAG>/btc-report.json
 ```
 
 | Tham số | Ý nghĩa | Mặc định |
@@ -94,15 +101,17 @@ python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <tr
 | `--out` | Thư mục kết quả, chứa `results/rag_results.json` | `outputs/rag/eval/<model>-<mode>-<thời gian>` |
 | `--model`, `--mode` | Encoder và cách xếp hạng | `jina-v3`, `hybrid` |
 | `--call-date` | Ngày nghiệp vụ để lọc phiên bản chính sách | `2026-10-15` |
+| `--audit-evidence` | Xuất thứ hạng ID metadata cho phép chấm cả câu restricted/abstain; không đưa nội dung restricted vào câu trả lời | Tắt (public ranking) |
 
-Bộ chấm BTC bắt buộc có `--scenarios` và `--trace`, nên lệnh chấm cần một trace agent (mục 2).
-Bộ chấm luôn so với nhãn ở `rag/qa_labeled.json`; đổi `--qa` chỉ đổi điểm runner in ra.
+Lệnh scorer RAG độc lập không cần trace agent. Scorer đọc labels BTC chuẩn tại `rag/qa_labeled.json`,
+nên `--qa` phải là chính file này để manifest, nhãn và phép chấm cùng một bộ. Runner lưu metric tại
+`scores.json`; scorer tạo báo cáo kiểm tra tại đường dẫn `--out`.
 
 **Ví dụ** với bộ câu hỏi của BTC:
 
 ```powershell
-python scripts/run_rag_eval.py --qa rag/qa_labeled.json --out runs/rag
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --rag runs/rag/results/rag_results.json
+python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --call-date 2026-10-15 --model jina-v3 --mode hybrid --out runs/rag-btc
+python evals/reference_eval.py --rag runs/rag-btc/results/rag_results.json --out runs/rag-btc/btc-report.json
 ```
 
 ### 3.2. ASR — WER, CER, Entity Accuracy
@@ -111,7 +120,7 @@ python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --
 
 ```powershell
 python scripts/run_asr_eval.py --ground-truth <file ground_truth.json> --audio-dir <thư mục audio> --out <thư mục kết quả ASR>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --asr <thư mục kết quả ASR>
+python evals/reference_eval.py --asr <thư mục kết quả ASR> --out <file báo cáo BTC>
 ```
 
 Audio đặt phẳng trong một thư mục, **tên file trùng ID trong ground truth** (`D01.wav`, `S001-1.wav`…),
@@ -129,11 +138,11 @@ mỗi ID một file.
 
 ```powershell
 # Audio BTC
-python scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/audio --out runs/asr-btc
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --asr runs/asr-btc
+python scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/synthetic_audio --out runs/asr-btc
+python evals/reference_eval.py --asr runs/asr-btc --out runs/asr-btc/btc-report.json
 
-# 20 file ngẫu nhiên của team (audio tải ở docs/SETUP.md §4)
-python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/audio_zerotts/cloned --sample-size 20 --out runs/asr-team
+# 20 file ngẫu nhiên của Team set (audio tải và giải nén theo dataset/generated/README.md)
+python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/asr/audio/clean --sample-size 20 --out runs/asr-team
 ```
 
 ### 3.3. Chấm gộp Agent + RAG + ASR vào một report
@@ -146,14 +155,10 @@ Tùy chọn khác và cách đọc kết quả: [docs/run-eval.md](docs/run-eval
 
 ## 4. Chạy demo
 
-Thêm vào `.env` để bật bộ nhớ và hội thoại:
+Hai biến `API_CHAT_DB` và `API_MEMORY_DB` trong `.env.example` bật hội thoại và bộ nhớ. Nếu đang dùng
+`.env` từ phiên bản cũ, chép hai dòng này vào file hiện tại khi chúng còn thiếu.
 
-```dotenv
-API_MEMORY_DB=data/memory.sqlite3
-API_CHAT_DB=data/chat.sqlite3
-```
-
-Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `fontend/`:
+Một lệnh, một cổng — FastAPI phục vụ cả API và giao diện Customer Operations trong `frontend/`:
 
 ```powershell
 uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0.1:8000
@@ -166,7 +171,7 @@ uv run --no-sync python -m ecommerce_callcenter_agent.main      # http://127.0.0
 | http://127.0.0.1:8000/docs | OpenAPI |
 
 Giao diện gọi API cùng origin nên không cần `API_CORS_ORIGINS` và không cần server tĩnh riêng.
-Chi tiết trong [fontend/README.md](fontend/README.md).
+Chi tiết trong [frontend/README.md](frontend/README.md).
 
 Giao diện Streamlit cũ vẫn chạy được, ở terminal thứ hai:
 

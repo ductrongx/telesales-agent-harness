@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ecommerce_callcenter_agent.audio.corrections import DEFAULT_CORRECTIONS_PATH
 from ecommerce_callcenter_agent.audio.diarization import DiarizationConfig
+from ecommerce_callcenter_agent.callback_rules import parse as parse_callback_time
 from ecommerce_callcenter_agent.rag.ingestion import DEFAULT_CORPUS as DEFAULT_POLICY_DIR, DEFAULT_INDEX as DEFAULT_RAG_INDEX
 from ecommerce_callcenter_agent.skills import registry as _skill_registry
 
@@ -34,6 +35,7 @@ class Settings(BaseModel):
     default_reviewer: str = ""
     c5_demo_enabled: bool = False
     chat_db: Path | None = None
+    callback_simulation_now: str | None = None
     agent_timeout: float = 120.0
     audio_timeout: float = 120.0
     upload_max_bytes: int = 52_428_800
@@ -57,6 +59,15 @@ class Settings(BaseModel):
     skills_dir: Path = DEFAULT_SKILLS_DIR
     json_max_bytes: int = 65_536
     cors_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("callback_simulation_now")
+    @classmethod
+    def validate_callback_simulation_now(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        parse_callback_time(value)
+        return value
 
     @field_validator("memory_db", "improvement_db", "chat_db", mode="before")
     @classmethod
@@ -134,6 +145,7 @@ class Settings(BaseModel):
             ("default_reviewer", "API_DEFAULT_REVIEWER"),
             ("c5_demo_enabled", "API_C5_DEMO_ENABLED"),
             ("chat_db", "API_CHAT_DB"),
+            ("callback_simulation_now", "API_CALLBACK_SIMULATION_NOW"),
             ("agent_timeout", "API_AGENT_TIMEOUT"), ("audio_timeout", "API_AUDIO_TIMEOUT"),
             ("asr_model", "API_ASR_MODEL"), ("asr_device", "API_ASR_DEVICE"),
             ("asr_compute_type", "API_ASR_COMPUTE_TYPE"),

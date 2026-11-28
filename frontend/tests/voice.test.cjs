@@ -134,6 +134,8 @@ module.exports = async function run() {
   talk.click({ appAction: 'vc-call' }); await sleep(300);
   const aid = talk.path().replace('/chat/call/', '');
   const peer = talk.media.peers[0];
+  s.assert('WebRTC kết nối trước khi yêu cầu quyền micro', !!peer.remoteDescription && talk.media.getUserMedia.length === 0);
+  talk.click({ appAction: 'vc-mic' }); await sleep(100);
   s.assert('xin micro chỉ khử vọng (khử ồn và tự chỉnh âm lượng của trình duyệt làm STT nghe sai)', talk.media.getUserMedia.length === 1
     && talk.media.getUserMedia[0].audio.echoCancellation === true && talk.media.getUserMedia[0].audio.noiseSuppression === false
     && talk.media.getUserMedia[0].audio.autoGainControl === false);
@@ -181,8 +183,10 @@ module.exports = async function run() {
   await sleep(120);
   noMic.globals.navigator.mediaDevices.getUserMedia = async () => { throw new Error('NotAllowedError'); };
   noMic.click({ appAction: 'vc-call' }); await sleep(300);
-  s.assert('không có micro vẫn nối âm thanh để nghe tổng đài', noMic.media.peers.length === 1
-    && noMic.region('vc-source').includes('Không có micro'));
+  noMic.click({ appAction: 'vc-mic' }); await sleep(80);
+  s.assert('từ chối micro giữ kết nối âm thanh và báo cách thử lại', noMic.media.peers.length === 1
+    && noMic.media.peers[0].connectionState === 'connected'
+    && noMic.region('vc-source').includes('Không mở được micro'));
   s.collectErrors(noMic);
   noMic.restore();
 

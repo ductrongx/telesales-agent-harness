@@ -9,7 +9,7 @@ from ecommerce_callcenter_agent.evaluation import judge_context as C
 
 def scenario(**overrides):
     base = {
-        "scenario_id": "T-01", "customer_phone": "0984726714", "customer_name": "Hoa",
+        "scenario_id": "T-01", "customer_phone": "0900009999", "customer_name": "Hoa",
         "honorific": "chị", "hard_case": None,
         "calls": {
             "call_1": {"customer_goal": "hoi may loc khong khi",
@@ -223,10 +223,10 @@ class ApplicabilityTests(unittest.TestCase):
 class RedactionTests(unittest.TestCase):
     def test_identifiers_and_addresses_are_masked_but_commerce_values_survive(self):
         text = ("Em xác nhận AirPure Y, giá cuối 5.200.000đ, địa chỉ: 25 Nguyễn Trãi, "
-                "phường 7, giao trong 2 ngày, thanh toán COD, SĐT 0984726714, "
+                "phường 7, giao trong 2 ngày, thanh toán COD, SĐT 0900009999, "
                 "CCCD 001234567890 ạ")
         masked = C.redact_for_judge(text)
-        self.assertNotIn("0984726714", masked)
+        self.assertNotIn("0900009999", masked)
         self.assertNotIn("001234567890", masked)
         self.assertNotIn("Nguyễn Trãi", masked)
         self.assertIn(C.ADDRESS_MARKER, masked)

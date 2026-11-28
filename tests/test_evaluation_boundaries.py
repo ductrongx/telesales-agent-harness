@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ecommerce_callcenter_agent.evaluation import runner as evaluation_runner
 from ecommerce_callcenter_agent.evaluation.runner import FULL, RunConfig, ScenarioRunner
 from tests.memory.e2e.test_evaluation_adapter import (
     SCENARIO, ScriptedClient, ResolvingCRM,
@@ -43,6 +44,35 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         audit_by_turn = {(row["call"], row["turn"]): row for row in audit}
         self.assertEqual(audit_by_turn[("call_1", 2)]["prior_facts"], [])
         self.assertEqual(audit_by_turn[("call_2", 1)]["prior_facts"][0]["value"], 22)
+
+    async def test_trace_uses_first_token_for_streaming_and_total_otherwise(self):
+        original_stream = evaluation_runner.AgentRuntime.run_stream
+        clock_ms = 0
+
+        async def stream(runtime, request):
+            nonlocal clock_ms
+            started = clock_ms
+            if request.turn_id == "call_1-t1":
+                clock_ms = started + 1200
+                yield {"type": "first_token"}
+                clock_ms = started + 2800
+                yield {"type": "sentence"}
+            async for event in original_stream(runtime, request):
+                clock_ms = started + 5000
+                yield event
+
+        with patch.object(evaluation_runner, "time") as clock, \
+                patch.object(evaluation_runner.AgentRuntime, "run_stream", stream):
+            clock.perf_counter_ns.side_effect = lambda: clock_ms * 1_000_000
+            await self.runner().run(self.scenarios, self.trace)
+
+        rows = [json.loads(line) for line in self.trace.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(rows[0]["latency"]["ttft_ms"], 1200)
+        self.assertEqual(rows[0]["latency"]["total_ms"], 5000)
+        self.assertEqual(rows[1]["latency"]["ttft_ms"], 5000)
+        self.assertEqual(rows[1]["latency"]["total_ms"], 5000)
+        audit = self.trace.with_suffix(".annotations.jsonl").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(audit.splitlines()[0])["first_sentence_ms"], 2800)
 
     async def test_existing_store_is_rejected_before_trace_is_created(self):
         await self.runner().run(self.scenarios, self.trace)
@@ -93,9 +123,10 @@ class EvaluationBoundaryTests(unittest.IsolatedAsyncioTestCase):
         runner.config.client_factory = FailedClient
         report = await runner.run(self.scenarios, self.trace)
         written = [event for event in events if event.status == "written"]
-        self.assertEqual(report.turns_failed, 5)
+        self.assertEqual(report.turns_failed, 3)
+        # The three customer turns need the model. Both continuation turns complete locally.
         self.assertEqual([(event.completed, event.turns_failed) for event in written],
-                         [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)])
+                         [(1, 1), (2, 2), (3, 2), (4, 3), (5, 3)])
 
     async def test_seed_history_is_not_silently_dropped(self):
         path = self.scenarios / "scenario.json"

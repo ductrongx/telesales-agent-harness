@@ -71,6 +71,12 @@ class ConfiguredPhoneticTests(unittest.TestCase):
     def setUpClass(cls):
         cls.corrector = ProductNameCorrector.from_json(DEFAULT_CORRECTIONS_PATH)
 
+    def test_airpure_sound_without_model_cue_does_not_guess_x_or_y(self):
+        self.assertEqual(self.corrector.correct("mẫu apa này"), "mẫu AirPure này")
+        self.assertEqual(self.corrector.correct("mẫu a p a ích"), "mẫu AirPure X")
+        self.assertEqual(self.corrector.correct("mẫu apa y"), "mẫu AirPure Y")
+        self.assertEqual(self.corrector.correct("từ apa trong đoạn"), "từ apa trong đoạn")
+
     def test_ro_and_filter_count_do_not_invent_brand_or_change_other_models(self):
         for spoken in ("chín", "chính", "9"):
             with self.subTest(spoken=spoken):

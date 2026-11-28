@@ -645,8 +645,9 @@ _ADDRESS_CUE = re.compile(
     r"(?:địa chỉ\s+|dia chi\s+)?"
     r"|\b(?:địa chỉ|dia chi)(?:\s+(?:giao|nhận|nhan)(?:\s+(?:hàng|hang))?)?(?:\s+(?:hiện tại|hien tai))?(?:\s+(?:của|cua)\s+\w+)?"
     r"(?:\s+(?:vẫn là|van la|hiện là|hien la|đang là|dang la|vẫn|van|là|la|mới là|moi la|mới|moi))?\s*:?\s+"
-    # "giao 66 Nguyễn Văn Linh" or masked "giao [[ADDR_1]]": no "về", address starts right after the verb.
+    # "giao số 66 Nguyễn Văn Linh" or "giao [[ADDR_1]]": the address follows the verb.
     r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"(?:(?:số|so)\s+)?"
     r"(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+"
     r"(?!(?:cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|món|mon|sản\s+phẩm|san\s+pham)\b)"
     r"(?:(?:ngõ|ngo|hẻm|hem|đường|duong|phố|pho)\b|(?-i:[A-ZĐÀ-Ỹ])))",

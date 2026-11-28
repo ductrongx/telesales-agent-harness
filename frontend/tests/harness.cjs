@@ -1,4 +1,4 @@
-/* Harness chạy fontend/assets/app.js trong Node bằng một DOM tối giản.
+/* Harness chạy frontend/assets/app.js trong Node bằng một DOM tối giản.
    Mục đích: kiểm thử luồng giao diện và hợp đồng API mà không cần trình duyệt. */
 const fs = require('fs');
 const path = require('path');

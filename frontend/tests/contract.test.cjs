@@ -7,7 +7,7 @@ const ENDPOINTS = [
   'GET /conversations', 'POST /conversations', 'GET /conversations/{id}',
   'GET /conversations/{id}/messages', 'POST /conversations/{id}/messages', 'POST /conversations/{id}/close',
   'GET /conversations/{id}/events', 'GET /staff/conversations/{id}/context', 'POST /staff/conversations/{id}/messages',
-  'GET /staff/handoffs', 'GET /staff/handoffs/{id}', 'POST /staff/handoffs/{id}/accept',
+  'GET /staff/handoffs', 'GET /staff/handoffs/{id}', 'POST /staff/handoffs/{id}/accept', 'GET /staff/handoff-events',
   'POST /audio/recordings', 'GET /improvement/status', 'GET /improvement/proposals',
   'GET /improvement/proposals/{id}', 'POST /improvement/proposals/{id}/review',
   'GET /policy/documents', 'GET /policy/documents/{doc_id}',
@@ -117,7 +117,16 @@ module.exports = async function run() {
   ];
   const unknown = app.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));
   s.assert('không gọi endpoint lạ' + (unknown.length ? ' (' + unknown.slice(0, 3).join(', ') + ')' : ''), unknown.length === 0);
-  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 26);
+  const queue = createApp({ fetchImpl: makeServer(), pathname: '/workspace/queue' });
+  await sleep(150);
+  const queueStream = queue.sse.find(x => x.url.endsWith('/staff/handoff-events'));
+  const queueReads = queue.callsMatching('/staff/handoffs\\?').length;
+  queue.emitSse('handoff.changed', {}, '91');
+  await sleep(250);
+  s.assert('hàng đợi tự tải lại sau sự kiện bàn giao', !!queueStream &&
+    queue.callsMatching('/staff/handoffs\\?').length === queueReads + 1);
+  queue.restore();
+  s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 27);
 
   /* /voice: body đúng schema của voice/app.py (CallInput, UtteranceInput: extra=forbid) */
   const voice = createApp({ fetchImpl: makeServer(), pathname: '/chat' });

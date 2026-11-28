@@ -300,6 +300,35 @@ async def get_handoff(handoff_id: OpaqueId, request: Request):
                          scope=(service, service.conversation_of_handoff(handoff_id)))
 
 
+@router.get("/staff/handoff-events")
+async def handoff_events(request: Request,
+                         last_event_id: str | None = Header(default=None, alias="Last-Event-ID")):
+    """Invalidate the staff queue without exposing customer data in the feed."""
+    try:
+        cursor = event_cursor(None, last_event_id)
+    except ValueError:
+        raise ApiError(422, "validation_error", "Yêu cầu không hợp lệ.") from None
+    store = _service(request).store
+
+    async def stream():
+        nonlocal cursor
+        yield ": connected\n\n"
+        heartbeat = asyncio.get_running_loop().time()
+        while not await request.is_disconnected():
+            latest = store.latest_handoff_change(after_id=cursor)
+            if latest is not None:
+                cursor = latest
+                yield f"id: {cursor}\nevent: handoff.changed\ndata: {{}}\n\n"
+            now = asyncio.get_running_loop().time()
+            if now - heartbeat >= 15:
+                yield ": heartbeat\n\n"
+                heartbeat = now
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.get("/staff/callbacks")
 async def list_callbacks(request: Request,
                          status: str = Query(default="open",
@@ -314,7 +343,8 @@ async def list_callbacks(request: Request,
     return {"callbacks": await _invoke_scoped(service, service.list_callbacks,
                                               key="conversation_id", status=status,
                                               after=after, limit=limit, conversation_id=conversation_id),
-            "rules": rules_summary()}
+            "rules": rules_summary(),
+            "simulation_now": service.callback_simulation_now}
 
 
 @router.get("/staff/callback-events")

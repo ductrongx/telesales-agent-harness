@@ -94,7 +94,10 @@ async def open_services(settings: Settings):
             chat_store = resources.enter_context(ChatStore(catalog_db_path(settings.chat_db, catalog)))
             chat_store.migrate()
             chat_store.recover_interrupted()
-            from ecommerce_callcenter_agent.callback_rules import business_now
+            from ecommerce_callcenter_agent.callback_rules import business_now, parse
+
+            simulation_now = (parse(settings.callback_simulation_now)
+                              if settings.callback_simulation_now else None)
 
             # Text calls work without any voice model; audio endpoints check audio_ready.
             # The copilot reads current prices through its own tool session, so the agent's is never contended.
@@ -111,7 +114,8 @@ async def open_services(settings: Settings):
                 chat_store,
                 runtime,
                 memory=memory,
-                callback_clock=business_now,
+                callback_clock=(lambda: simulation_now) if simulation_now is not None else business_now,
+                callback_simulation_now=settings.callback_simulation_now,
                 copilot=copilot,
             )
             voice = VoiceService(chat, load_voice_config(), copilot=copilot)

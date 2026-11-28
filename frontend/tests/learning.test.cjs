@@ -208,6 +208,9 @@ module.exports = async function run() {
     resolved.length === 1 && resolved[0].body.policy_source_refs.length === 1
     && resolved[0].body.add_regression_case === true && resolved[0].body.resolved_by === 'sale-01',
     JSON.stringify(resolved[0] && resolved[0].body));
+  s.assert('khép câu hỏi đang mở tự chuyển sang bản ghi đã xử lý',
+    app.html().includes('Đã xử lý') && !app.html().includes('Không đọc được danh sách')
+    && !app.called('GET', '/improvement/gaps/null'));
   app.click({ appAction: 'c5-gap-filter', value: 'resolved' }); await sleep(300);
   app.click({ appAction: 'c5-gap-open', pid: 'gap_cod02' }); await sleep(300);
   html = app.html();

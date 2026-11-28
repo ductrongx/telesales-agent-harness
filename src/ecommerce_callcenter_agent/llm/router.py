@@ -14,6 +14,8 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "configs" / "model.y
 def load_model_list(path: str | Path = DEFAULT_CONFIG_PATH) -> list[dict[str, Any]]:
     """Return deployments suitable for ``litellm.Router(model_list=...)``.
 
+    ``DEEPSEEK_BASE_URL`` overrides the API base for DeepSeek deployments when set.
+
     YAML's ``litellm_params.api_key`` contains an environment variable name. A deployment
     whose variable is unset or empty is left out, so a provider used only as a fallback
     does not stop the whole system from starting. ``KeyError`` is raised only when no
@@ -25,6 +27,7 @@ def load_model_list(path: str | Path = DEFAULT_CONFIG_PATH) -> list[dict[str, An
 
     model_list: list[dict[str, Any]] = []
     missing: set[str] = set()
+    deepseek_base = os.environ.get("DEEPSEEK_BASE_URL", "").strip()
     for deployment in config["model_list"]:
         params = deployment["litellm_params"]
         value = os.environ.get(params["api_key"], "").strip()
@@ -32,6 +35,8 @@ def load_model_list(path: str | Path = DEFAULT_CONFIG_PATH) -> list[dict[str, An
             missing.add(params["api_key"])
             continue
         params["api_key"] = value
+        if deepseek_base and params["model"].startswith("deepseek/"):
+            params["api_base"] = deepseek_base
         model_list.append(deployment)
     if not model_list:
         raise KeyError("No model has an API key; set one of: " + ", ".join(sorted(missing)))

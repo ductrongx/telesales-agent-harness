@@ -92,6 +92,18 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.choices[0].message.content, "backup answer")
         self.assertEqual(response.usage.total_tokens, 7)
 
+    async def test_deepseek_base_url_routes_completion_to_the_environment_endpoint(self):
+        from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
+
+        endpoint = f"http://127.0.0.1:{self.server.server_port}/v1"
+        with patch.dict(os.environ, {"DEEPSEEK_BASE_URL": endpoint,
+                                     "DEEPSEEK_API_KEY": "local-test-key"}):
+            client = LLMClient(DEFAULT_CONFIG_PATH)
+            response = await client.acompletion(
+                model="fast", messages=[{"role": "user", "content": "hello"}])
+        self.assertEqual([request["model"] for request in self.requests], ["deepseek-flash"])
+        self.assertEqual(response.choices[0].message.content, "backup answer")
+
     def test_sync_provider_error_is_not_replaced_with_empty_success(self):
         self.primary_status = 400
         client = self.client(fallback=False)

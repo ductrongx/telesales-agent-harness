@@ -607,6 +607,14 @@ class ChatStore:
         ).fetchall()
         return [self._event(row) for row in rows]
 
+    def latest_handoff_change(self, *, after_id: int = 0) -> int | None:
+        """Cursor only. Staff reload the queue after committed changes."""
+        return self._conn.execute(
+            "SELECT MAX(id) FROM events WHERE id>? AND type IN "
+            "('handoff.queued','handoff.unknown','handoff.accepted','handoff.failed','conversation.closed')",
+            (after_id,),
+        ).fetchone()[0]
+
     def recover_interrupted(self):
         with self._tx():
             now = _now()

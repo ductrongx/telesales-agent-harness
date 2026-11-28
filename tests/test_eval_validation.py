@@ -76,6 +76,26 @@ class TraceValidationTests(unittest.TestCase):
 
 
 class EvaluationCommandStatusTests(unittest.TestCase):
+    def test_evaluation_tracing_requires_an_explicit_opt_in(self):
+        import run_eval
+        from langsmith.utils import tracing_is_enabled
+
+        async def check_tracing(args):
+            self.assertEqual(tracing_is_enabled(), args.langsmith)
+            return {}
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", {"LANGSMITH_TRACING": "true",
+                                          "LANGCHAIN_TRACING_V2": "true",
+                                          "LANGSMITH_API_KEY": "local-test-key"}), \
+                patch.object(run_eval, "_conditions", return_value={}), \
+                patch.object(run_eval, "run_both", side_effect=check_tracing), \
+                redirect_stdout(io.StringIO()):
+            for name, flags in (("default", []), ("opt-in", ["--langsmith"])):
+                with self.subTest(name=name):
+                    self.assertEqual(run_eval.main([
+                        "--out", str(Path(directory) / name), "--config", "full", *flags]), 0)
+
     def test_a_failed_run_returns_a_failure_manifest_without_secondary_crash(self):
         import run_eval
 
@@ -94,22 +114,52 @@ class EvaluationCommandStatusTests(unittest.TestCase):
         """`--config <arm> --out trace.jsonl` is the command BTC runs on the hidden set."""
         import run_eval
 
-        with tempfile.TemporaryDirectory() as directory:
-            produced = Path(directory) / "produced.jsonl"
-            produced.write_text('{"row": 1}\n', encoding="utf-8")
-            target = Path(directory) / "out" / "baseline.jsonl"
-            arm = run_eval.BASELINE
-            runs = {arm: {"trace": str(produced), "rows": 1, "scenarios": 1,
+        async def produce_trace(args):
+            arm, = args.configs
+            trace = Path(args.out) / f"{arm}.jsonl"
+            trace.write_text('{"row": 1}\n', encoding="utf-8")
+            trace.with_suffix(".annotations.jsonl").write_text("{}\n", encoding="utf-8")
+            return {arm: {"trace": str(trace), "rows": 1, "scenarios": 1,
                           "turns_failed": 0, "failures": [], "usage": {}}}
-            with patch.object(run_eval, "_conditions", return_value={}), \
-                    patch.object(run_eval, "run_both", new=AsyncMock(return_value=runs)) as run, \
-                    patch.object(run_eval, "validate_evaluation", return_value=[]), \
-                    redirect_stdout(io.StringIO()):
-                result = run_eval.main(["--config", arm, "--out", str(target)])
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(run_eval, "_conditions", return_value={}), \
+                patch.object(run_eval, "run_both", new=AsyncMock(side_effect=produce_trace)), \
+                patch.object(run_eval, "validate_evaluation", return_value=[]), \
+                redirect_stdout(io.StringIO()):
+            output = Path(directory) / "out"
+            for arm, filename in ((run_eval.FULL, "full.jsonl"),
+                                  (run_eval.BASELINE, "baseline.jsonl")):
+                with self.subTest(arm=arm):
+                    target = output / filename
+                    result = run_eval.main(["--config", arm, "--out", str(target)])
+                    self.assertEqual(result, 0)
+                    self.assertEqual(target.read_text(encoding="utf-8"), '{"row": 1}\n')
+            self.assertEqual(sorted(path.name for path in output.iterdir()),
+                             ["baseline.jsonl", "full.jsonl"])
+
+            target = output / "debug.jsonl"
+            result = run_eval.main(["--config", run_eval.FULL, "--out", str(target),
+                                    "--keep-run-artifacts"])
             self.assertEqual(result, 0)
-            self.assertEqual(target.read_text(encoding="utf-8"), '{"row": 1}\n')
-            self.assertEqual(run.call_args.args[0].configs, [arm])
-            self.assertTrue((target.with_suffix(".run") / "run.json").exists())
+            self.assertTrue(target.is_file())
+            diagnostics = target.with_suffix(".run")
+            self.assertTrue((diagnostics / "run.json").is_file())
+            self.assertTrue((diagnostics / "full.annotations.jsonl").is_file())
+
+    def test_failed_btc_run_leaves_no_trace_or_diagnostics(self):
+        import run_eval
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(run_eval, "_conditions", return_value={}), \
+                patch.object(run_eval, "run_both",
+                             new=AsyncMock(side_effect=RuntimeError("boom"))), \
+                redirect_stdout(io.StringIO()) as stdout:
+            target = Path(directory) / "full.jsonl"
+            result = run_eval.main(["--config", run_eval.FULL, "--out", str(target)])
+            self.assertEqual(result, 1)
+            self.assertIn("boom", stdout.getvalue())
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_a_trace_file_with_both_arms_is_refused(self):
         import run_eval

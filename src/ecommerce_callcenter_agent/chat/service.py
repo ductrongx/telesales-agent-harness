@@ -164,9 +164,11 @@ def _resolve_context_product_names(memory_data: dict) -> dict:
 class ChatService:
     """Persist chat around the runtime; coordinate from explicit handoff state only."""
 
-    def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None, copilot=None):
+    def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None,
+                 callback_simulation_now: str | None = None, copilot=None):
         self.store = store
         self.callback_clock = callback_clock
+        self.callback_simulation_now = callback_simulation_now
         self.runtime = runtime
         self.memory = memory
         self.copilot = copilot

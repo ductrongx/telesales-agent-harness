@@ -30,10 +30,17 @@ def mask_crm(value, vault):
              "zalo_id": "ZALO", "name": "NAME", "customer_name": "NAME",
              "address": "ADDRESS", "email": "EMAIL"}
     if isinstance(value, dict):
-        return {key: vault.token(item, kinds[key])
-                if key in kinds and isinstance(item, str) and item
-                else mask_crm(item, vault)
-                for key, item in value.items() if not key.startswith("_")}
+        field = value.get("field")
+        # Seed history encodes structured facts as {"field": "address", "value": ...}.
+        masked = {}
+        for key, item in value.items():
+            if key.startswith("_"):
+                continue
+            field_name = field if key == "value" and isinstance(field, str) else key
+            kind = kinds.get(field_name)
+            masked[key] = (vault.token(item, kind) if kind and isinstance(item, str) and item
+                           else mask_crm(item, vault))
+        return masked
     if isinstance(value, list):
         return [mask_crm(item, vault) for item in value]
     return vault.redact(value) if isinstance(value, str) else value

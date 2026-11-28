@@ -49,6 +49,16 @@ class CommerceInvariantTests(unittest.TestCase):
         messages[-1].content = "Nếu giao 15 ngõ Chùa Láng, Đống Đa thì tốn bao nhiêu?"
         self.assertIsNone(pending_address_update(state))
 
+    def test_checkout_keeps_stated_address_after_phone_and_assent(self):
+        state = {"messages": [
+            HumanMessage(content="Em lên đơn một máy COD. Giao số 123 đường Kiểm Thử, Quận 7, TP.HCM."),
+            AIMessage(content="Chị cho em xin số điện thoại đặt đơn nhé."),
+            HumanMessage(content="Số đặt đơn là [[PHONE_1]] em nhé."),
+            AIMessage(content="Chị xác nhận giúp em nhé."),
+            HumanMessage(content="Oke em, lên đơn đi."),
+        ]}
+        self.assertEqual(stated_delivery_address(state), "123 đường Kiểm Thử, Quận 7, TP.HCM")
+
     def test_callback_write_is_bound_to_current_customer_authorization(self):
         def state(text, prior=""):
             return {"turn_id": "now", "call_date": "2026-10-15", "messages": [

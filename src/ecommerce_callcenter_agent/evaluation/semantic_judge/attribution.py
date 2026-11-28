@@ -66,8 +66,8 @@ _HEDGED = re.compile(
     r"chưa|chua|không biết|khong biet|tính sau|tinh sau|hỏi (?:chồng|vợ|nhà)|"
     r"hoi (?:chong|vo|nha)|có lẽ|co le|hình như|hinh nhu)\b")
 
-#: Business identifiers as this project writes them: ``OD600001``, ``SRC-OD-C016-01``,
-#: ``SKU-SN-RUN1``, ``ORD-1234``. Matched case-sensitively and only with a digit in them,
+#: Business identifiers as this project writes them: plain or dashed order codes,
+#: and SKU codes. Matched case-sensitively and only with a digit in them,
 #: so prose ("COD", "HEPA H13", "PM2.5") cannot be mistaken for an order id -- a false
 #: positive here would accuse the simulator of a defect it did not have.
 _ORDER_ID = re.compile(r"\b(?=[A-Z0-9][A-Z0-9-]{4,})[A-Z]{2,5}(?:[-_]?\d{3,}|(?:-[A-Z0-9]{2,}){1,3})\b")

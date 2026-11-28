@@ -3,7 +3,7 @@
 Chạy bằng Node (không cần cài thêm gói):
 
 ```bash
-node fontend/tests/run.cjs
+node frontend/tests/run.cjs
 ```
 
 Thêm kiểm thử với FastAPI thật (nên dùng database kiểm thử riêng):
@@ -15,7 +15,7 @@ API_IMPROVEMENT_DB=.tmp/improvement.sqlite3 API_PORT=8096 \
 ./.venv/Scripts/python.exe -m ecommerce_callcenter_agent.main
 
 # Terminal 2
-SUDO_API_BASE=http://127.0.0.1:8096 node fontend/tests/run.cjs
+SUDO_API_BASE=http://127.0.0.1:8096 node frontend/tests/run.cjs
 ```
 
 Biến môi trường tuỳ chọn cho `live.test.cjs`:
