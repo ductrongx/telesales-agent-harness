@@ -65,7 +65,7 @@ Whisper offline: chép thư mục model faster-whisper vào máy, đặt `API_AS
 
 **Chạy không cần model nào:** thêm `SUDO_RAG_MCP_MODEL=linked` vào `.env`. Tool `policy.search`
 chuyển sang BM25. Hệ thống vẫn chạy đủ, nhưng tìm chính sách kém Jina (Recall@5 88,1% so với 93,2%,
-[RAG.md](RAG.md)), nên số đánh giá có thể khác cấu hình mặc định. Baseline và full phải cùng cấu hình.
+[specs/policy-rag.md](specs/policy-rag.md)), nên số đánh giá có thể khác cấu hình mặc định. Baseline và full phải cùng cấu hình.
 
 ## 4. Dữ liệu không nằm trong git
 
@@ -127,7 +127,7 @@ Cần mạng ở lần đầu (tải tổng ~1,2 GB, không nằm trong git). C�
 | Silero VAD, Smart Turn v3 (ONNX), RNNoise | đi kèm gói `pipecat-ai`, `pyrnnoise` | trong `.venv` | có sẵn sau `uv sync`, không tải riêng |
 
 Các gói giọng riêng của nhóm (5 file zip, `models/zerotts/custom_voices`) là **tùy chọn**: chỉ phần đo loopback (khách giả các vùng miền) dùng,
-thiếu thì loopback bỏ qua. Cách nhập gói: [dataset_generation.md](dataset_generation.md).
+thiếu thì loopback bỏ qua. Cách nhập gói: [dataset_generation.md](archive/legacy-specs/dataset_generation.md).
 
 Server không tự tải model (cùng quy tắc với diarization): chưa có model thì các endpoint âm thanh trả 503 `voice_unavailable`, còn cuộc gọi bằng
 chữ vẫn chạy. Cần thêm như khi chạy agent: khóa LLM trong `.env` (model chính `deepseek/deepseek-flash`: `DEEPSEEK_API_KEY`), `API_CHAT_DB`

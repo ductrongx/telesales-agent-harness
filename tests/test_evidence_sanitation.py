@@ -131,7 +131,7 @@ class EvidenceSanitationTests(unittest.TestCase):
         self.assertGreater(len(self.files), 20, "file discovery looks broken")
         self.assertGreater(len(self.identifiers), 40, "CRM identifier set looks empty")
         scanned = {p.relative_to(REPO_ROOT).as_posix() for p in self.files}
-        for expected in ("README.md", "docs/tool_contract.md", "configs/mcp.json"):
+        for expected in ("README.md", "docs/ARCHITECTURE.md", "docs/specs/mcp-tools.md", "configs/mcp.json"):
             self.assertIn(expected, scanned)
         # A credential template is tracked by git and is the classic place a real key is pasted.
         # It has no scanned suffix, so it is included by name; assert it really is in scope.
