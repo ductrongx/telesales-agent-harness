@@ -18,6 +18,7 @@ from rich.text import Text
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest, Channel, Identifiers
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+from ecommerce_callcenter_agent.catalog.provider import active_catalog, catalog_db_path
 from ecommerce_callcenter_agent.llm.client import LLMClient
 from ecommerce_callcenter_agent.llm.router import DEFAULT_CONFIG_PATH
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
@@ -49,7 +50,7 @@ async def _run(turn_timeout: float = DEFAULT_CLI_TIMEOUT, memory_db: Path | None
                 from ecommerce_callcenter_agent.agent.memory import MemoryServices
                 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore
 
-                store = resources.enter_context(SqliteMemoryStore(memory_db))
+                store = resources.enter_context(SqliteMemoryStore(catalog_db_path(memory_db, active_catalog())))
                 store.migrate()
                 memory = MemoryServices(store)
             runtime = AgentRuntime(client, crm_client=crm, rag_client=rag, memory=memory,

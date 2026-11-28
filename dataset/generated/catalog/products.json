@@ -1195,723 +1195,878 @@
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-GD-01-BASIC",
-      "name": "Bếp từ NhaViet Basic",
-      "category": "gia-dung/bep-tu",
-      "brand": "NhaViet",
-      "list_price_vnd": 1190000,
-      "attributes": {
-        "model": "GD-01-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-01-PLUS",
-      "name": "Bếp từ NhaViet Plus",
-      "category": "gia-dung/bep-tu",
-      "brand": "NhaViet",
-      "list_price_vnd": 1340000,
-      "attributes": {
-        "model": "GD-01-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-02-BASIC",
-      "name": "Nồi cơm điện NhaViet Basic",
-      "category": "gia-dung/noi-com-dien",
-      "brand": "NhaViet",
-      "list_price_vnd": 790000,
-      "attributes": {
-        "model": "GD-02-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-02-PLUS",
-      "name": "Nồi cơm điện NhaViet Plus",
-      "category": "gia-dung/noi-com-dien",
-      "brand": "NhaViet",
-      "list_price_vnd": 940000,
-      "attributes": {
-        "model": "GD-02-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-03-BASIC",
-      "name": "Nồi chiên không dầu NhaViet Basic",
-      "category": "gia-dung/noi-chien-khong-dau",
-      "brand": "NhaViet",
-      "list_price_vnd": 1390000,
-      "attributes": {
-        "model": "GD-03-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-03-PLUS",
-      "name": "Nồi chiên không dầu NhaViet Plus",
-      "category": "gia-dung/noi-chien-khong-dau",
-      "brand": "NhaViet",
-      "list_price_vnd": 1540000,
-      "attributes": {
-        "model": "GD-03-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-04-BASIC",
-      "name": "Máy xay sinh tố NhaViet Basic",
+      "sku": "SKU-MIX-TOPAZ95",
+      "name": "Máy xay sinh tố NhaSang TOPAZ95",
       "category": "gia-dung/may-xay",
-      "brand": "NhaViet",
-      "list_price_vnd": 590000,
+      "brand": "NhaSang",
+      "list_price_vnd": 694000,
       "attributes": {
-        "model": "GD-04-Basic"
+        "capacity_l": 1.2,
+        "power_w": 500,
+        "model": "TOPAZ95",
+        "warranty_months": 24
       },
-      "stock": 30,
+      "stock": 63,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-GD-04-PLUS",
-      "name": "Máy xay sinh tố NhaViet Plus",
-      "category": "gia-dung/may-xay",
-      "brand": "NhaViet",
-      "list_price_vnd": 740000,
+      "sku": "SKU-RICE-AMBER32",
+      "name": "Nồi cơm điện NhaSang AMBER32",
+      "category": "gia-dung/noi-com-dien",
+      "brand": "NhaSang",
+      "list_price_vnd": 822000,
       "attributes": {
-        "model": "GD-04-Plus"
+        "capacity_l": 1.8,
+        "power_w": 700,
+        "model": "AMBER32",
+        "warranty_months": 12
       },
-      "stock": 20,
+      "stock": 60,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-GD-05-BASIC",
-      "name": "Ấm đun siêu tốc NhaViet Basic",
-      "category": "gia-dung/am-dun",
-      "brand": "NhaViet",
-      "list_price_vnd": 290000,
-      "attributes": {
-        "model": "GD-05-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-05-PLUS",
-      "name": "Ấm đun siêu tốc NhaViet Plus",
-      "category": "gia-dung/am-dun",
-      "brand": "NhaViet",
-      "list_price_vnd": 440000,
-      "attributes": {
-        "model": "GD-05-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-06-BASIC",
-      "name": "Quạt đứng NhaViet Basic",
-      "category": "gia-dung/quat-dung",
-      "brand": "NhaViet",
-      "list_price_vnd": 690000,
-      "attributes": {
-        "model": "GD-06-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-06-PLUS",
-      "name": "Quạt đứng NhaViet Plus",
-      "category": "gia-dung/quat-dung",
-      "brand": "NhaViet",
-      "list_price_vnd": 840000,
-      "attributes": {
-        "model": "GD-06-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-07-BASIC",
-      "name": "Máy hút bụi NhaViet Basic",
-      "category": "gia-dung/may-hut-bui",
-      "brand": "NhaViet",
-      "list_price_vnd": 1490000,
-      "attributes": {
-        "model": "GD-07-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-07-PLUS",
-      "name": "Máy hút bụi NhaViet Plus",
-      "category": "gia-dung/may-hut-bui",
-      "brand": "NhaViet",
-      "list_price_vnd": 1640000,
-      "attributes": {
-        "model": "GD-07-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-08-BASIC",
-      "name": "Máy sấy tóc NhaViet Basic",
-      "category": "gia-dung/may-say-toc",
-      "brand": "NhaViet",
-      "list_price_vnd": 390000,
-      "attributes": {
-        "model": "GD-08-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-08-PLUS",
-      "name": "Máy sấy tóc NhaViet Plus",
-      "category": "gia-dung/may-say-toc",
-      "brand": "NhaViet",
-      "list_price_vnd": 540000,
-      "attributes": {
-        "model": "GD-08-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-09-BASIC",
-      "name": "Bàn ủi hơi nước NhaViet Basic",
-      "category": "gia-dung/ban-ui",
-      "brand": "NhaViet",
-      "list_price_vnd": 490000,
-      "attributes": {
-        "model": "GD-09-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-09-PLUS",
-      "name": "Bàn ủi hơi nước NhaViet Plus",
-      "category": "gia-dung/ban-ui",
-      "brand": "NhaViet",
-      "list_price_vnd": 640000,
-      "attributes": {
-        "model": "GD-09-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-GD-10-BASIC",
-      "name": "Lò vi sóng NhaViet Basic",
+      "sku": "SKU-MICRO-GARNET25",
+      "name": "Lò vi sóng WaveKitchen GARNET25",
       "category": "gia-dung/lo-vi-song",
-      "brand": "NhaViet",
-      "list_price_vnd": 1890000,
+      "brand": "WaveKitchen",
+      "list_price_vnd": 2119000,
       "attributes": {
-        "model": "GD-10-Basic"
+        "capacity_l": 23,
+        "model": "GARNET25",
+        "warranty_months": 12
       },
-      "stock": 30,
+      "stock": 34,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-GD-10-PLUS",
-      "name": "Lò vi sóng NhaViet Plus",
-      "category": "gia-dung/lo-vi-song",
-      "brand": "NhaViet",
-      "list_price_vnd": 2040000,
-      "attributes": {
-        "model": "GD-10-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-01-BASIC",
-      "name": "Áo thun VietForm Basic",
-      "category": "thoi-trang/ao-thun",
-      "brand": "VietForm",
-      "list_price_vnd": 159000,
-      "attributes": {
-        "model": "TT-01-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-01-PLUS",
-      "name": "Áo thun VietForm Plus",
-      "category": "thoi-trang/ao-thun",
-      "brand": "VietForm",
-      "list_price_vnd": 209000,
-      "attributes": {
-        "model": "TT-01-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-02-BASIC",
-      "name": "Áo polo VietForm Basic",
-      "category": "thoi-trang/ao-polo",
-      "brand": "VietForm",
-      "list_price_vnd": 249000,
-      "attributes": {
-        "model": "TT-02-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-02-PLUS",
-      "name": "Áo polo VietForm Plus",
-      "category": "thoi-trang/ao-polo",
-      "brand": "VietForm",
-      "list_price_vnd": 299000,
-      "attributes": {
-        "model": "TT-02-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-03-BASIC",
-      "name": "Áo sơ mi VietForm Basic",
-      "category": "thoi-trang/ao-so-mi",
-      "brand": "VietForm",
-      "list_price_vnd": 319000,
-      "attributes": {
-        "model": "TT-03-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-03-PLUS",
-      "name": "Áo sơ mi VietForm Plus",
-      "category": "thoi-trang/ao-so-mi",
-      "brand": "VietForm",
-      "list_price_vnd": 369000,
-      "attributes": {
-        "model": "TT-03-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-04-BASIC",
-      "name": "Áo khoác VietForm Basic",
-      "category": "thoi-trang/ao-khoac",
-      "brand": "VietForm",
-      "list_price_vnd": 419000,
-      "attributes": {
-        "model": "TT-04-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-04-PLUS",
-      "name": "Áo khoác VietForm Plus",
-      "category": "thoi-trang/ao-khoac",
-      "brand": "VietForm",
-      "list_price_vnd": 469000,
-      "attributes": {
-        "model": "TT-04-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-05-BASIC",
-      "name": "Quần jeans VietForm Basic",
-      "category": "thoi-trang/quan-jeans",
-      "brand": "VietForm",
+      "sku": "SKU-DRY-RAVEN45",
+      "name": "Máy sấy tóc WindCare RAVEN45",
+      "category": "gia-dung/may-say-toc",
+      "brand": "WindCare",
       "list_price_vnd": 449000,
       "attributes": {
-        "model": "TT-05-Basic"
+        "power_w": 1920,
+        "model": "RAVEN45",
+        "warranty_months": 18
       },
-      "stock": 30,
+      "stock": 19,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-TT-05-PLUS",
-      "name": "Quần jeans VietForm Plus",
-      "category": "thoi-trang/quan-jeans",
-      "brand": "VietForm",
-      "list_price_vnd": 499000,
-      "attributes": {
-        "model": "TT-05-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-06-BASIC",
-      "name": "Quần jogger VietForm Basic",
-      "category": "thoi-trang/quan-jogger",
-      "brand": "VietForm",
-      "list_price_vnd": 289000,
-      "attributes": {
-        "model": "TT-06-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-06-PLUS",
-      "name": "Quần jogger VietForm Plus",
-      "category": "thoi-trang/quan-jogger",
-      "brand": "VietForm",
-      "list_price_vnd": 339000,
-      "attributes": {
-        "model": "TT-06-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-07-BASIC",
-      "name": "Giày sneaker VietForm Basic",
-      "category": "thoi-trang/giay-sneaker",
-      "brand": "VietForm",
-      "list_price_vnd": 499000,
-      "attributes": {
-        "model": "TT-07-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-07-PLUS",
-      "name": "Giày sneaker VietForm Plus",
-      "category": "thoi-trang/giay-sneaker",
-      "brand": "VietForm",
-      "list_price_vnd": 549000,
-      "attributes": {
-        "model": "TT-07-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-08-BASIC",
-      "name": "Dép quai ngang VietForm Basic",
-      "category": "thoi-trang/dep",
-      "brand": "VietForm",
-      "list_price_vnd": 189000,
-      "attributes": {
-        "model": "TT-08-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-08-PLUS",
-      "name": "Dép quai ngang VietForm Plus",
-      "category": "thoi-trang/dep",
-      "brand": "VietForm",
-      "list_price_vnd": 239000,
-      "attributes": {
-        "model": "TT-08-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-09-BASIC",
-      "name": "Túi đeo chéo VietForm Basic",
-      "category": "thoi-trang/tui-deo-cheo",
-      "brand": "VietForm",
-      "list_price_vnd": 259000,
-      "attributes": {
-        "model": "TT-09-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-09-PLUS",
-      "name": "Túi đeo chéo VietForm Plus",
-      "category": "thoi-trang/tui-deo-cheo",
-      "brand": "VietForm",
-      "list_price_vnd": 309000,
-      "attributes": {
-        "model": "TT-09-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-10-BASIC",
-      "name": "Ba lô VietForm Basic",
-      "category": "thoi-trang/ba-lo",
-      "brand": "VietForm",
-      "list_price_vnd": 349000,
-      "attributes": {
-        "model": "TT-10-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-TT-10-PLUS",
-      "name": "Ba lô VietForm Plus",
-      "category": "thoi-trang/ba-lo",
-      "brand": "VietForm",
-      "list_price_vnd": 399000,
-      "attributes": {
-        "model": "TT-10-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-01-BASIC",
-      "name": "Bình sữa BeNha Basic",
-      "category": "me-be/binh-sua",
-      "brand": "BeNha",
-      "list_price_vnd": 159000,
-      "attributes": {
-        "model": "MB-01-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-01-PLUS",
-      "name": "Bình sữa BeNha Plus",
-      "category": "me-be/binh-sua",
-      "brand": "BeNha",
-      "list_price_vnd": 209000,
-      "attributes": {
-        "model": "MB-01-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-02-BASIC",
-      "name": "Cốc tập uống BeNha Basic",
-      "category": "me-be/coc-tap-uong",
-      "brand": "BeNha",
-      "list_price_vnd": 129000,
-      "attributes": {
-        "model": "MB-02-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-02-PLUS",
-      "name": "Cốc tập uống BeNha Plus",
-      "category": "me-be/coc-tap-uong",
-      "brand": "BeNha",
-      "list_price_vnd": 179000,
-      "attributes": {
-        "model": "MB-02-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-03-BASIC",
-      "name": "Khăn tắm BeNha Basic",
-      "category": "me-be/khan-tam",
-      "brand": "BeNha",
-      "list_price_vnd": 139000,
-      "attributes": {
-        "model": "MB-03-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-03-PLUS",
-      "name": "Khăn tắm BeNha Plus",
-      "category": "me-be/khan-tam",
-      "brand": "BeNha",
-      "list_price_vnd": 189000,
-      "attributes": {
-        "model": "MB-03-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-04-BASIC",
-      "name": "Yếm ăn dặm BeNha Basic",
-      "category": "me-be/yem-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 79000,
-      "attributes": {
-        "model": "MB-04-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-04-PLUS",
-      "name": "Yếm ăn dặm BeNha Plus",
-      "category": "me-be/yem-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 129000,
-      "attributes": {
-        "model": "MB-04-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-05-BASIC",
-      "name": "Bộ thìa ăn dặm BeNha Basic",
-      "category": "me-be/thia-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 89000,
-      "attributes": {
-        "model": "MB-05-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-05-PLUS",
-      "name": "Bộ thìa ăn dặm BeNha Plus",
-      "category": "me-be/thia-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 139000,
-      "attributes": {
-        "model": "MB-05-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-06-BASIC",
-      "name": "Hộp chia sữa BeNha Basic",
-      "category": "me-be/hop-chia-sua",
-      "brand": "BeNha",
-      "list_price_vnd": 99000,
-      "attributes": {
-        "model": "MB-06-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-06-PLUS",
-      "name": "Hộp chia sữa BeNha Plus",
-      "category": "me-be/hop-chia-sua",
-      "brand": "BeNha",
-      "list_price_vnd": 149000,
-      "attributes": {
-        "model": "MB-06-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-07-BASIC",
-      "name": "Thảm chơi BeNha Basic",
-      "category": "me-be/tham-choi",
-      "brand": "BeNha",
+      "sku": "SKU-SCALE-IVORY22",
+      "name": "Cân điện tử AnBep IVORY22",
+      "category": "gia-dung/can-dien-tu",
+      "brand": "AnBep",
       "list_price_vnd": 329000,
       "attributes": {
-        "model": "MB-07-Basic"
+        "max_load_kg": 180,
+        "model": "IVORY22",
+        "warranty_months": 24
       },
-      "stock": 30,
+      "stock": 57,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-MB-07-PLUS",
-      "name": "Thảm chơi BeNha Plus",
+      "sku": "SKU-VAC-BAMBOO17",
+      "name": "Máy hút bụi NhaViet BAMBOO17",
+      "category": "gia-dung/may-hut-bui",
+      "brand": "NhaViet",
+      "list_price_vnd": 1510000,
+      "attributes": {
+        "suction_pa": 16000,
+        "model": "BAMBOO17",
+        "warranty_months": 12
+      },
+      "stock": 18,
+      "variants": []
+    },
+    {
+      "sku": "SKU-JUICER-IVORY47",
+      "name": "Máy ép chậm NhaSang IVORY47",
+      "category": "gia-dung/may-ep",
+      "brand": "NhaSang",
+      "list_price_vnd": 1598000,
+      "attributes": {
+        "power_w": 180,
+        "model": "IVORY47",
+        "warranty_months": 18
+      },
+      "stock": 35,
+      "variants": []
+    },
+    {
+      "sku": "SKU-HOB-HAZEL38",
+      "name": "Bếp từ AnBep HAZEL38",
+      "category": "gia-dung/bep-tu",
+      "brand": "AnBep",
+      "list_price_vnd": 1207000,
+      "attributes": {
+        "power_w": 2400,
+        "child_safe_lock": true,
+        "model": "HAZEL38",
+        "warranty_months": 24
+      },
+      "stock": 46,
+      "variants": []
+    },
+    {
+      "sku": "SKU-COFFEE-ZEPHYR43",
+      "name": "Máy pha cà phê NhaViet ZEPHYR43",
+      "category": "gia-dung/may-pha-ca-phe",
+      "brand": "NhaViet",
+      "list_price_vnd": 2268000,
+      "attributes": {
+        "pressure_bar": 15,
+        "model": "ZEPHYR43",
+        "warranty_months": 18
+      },
+      "stock": 52,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CHOP-MAPLE30",
+      "name": "Máy xay thịt AnBep MAPLE30",
+      "category": "gia-dung/may-xay-thit",
+      "brand": "AnBep",
+      "list_price_vnd": 615000,
+      "attributes": {
+        "capacity_l": 1.6,
+        "power_w": 240,
+        "model": "MAPLE30",
+        "warranty_months": 24
+      },
+      "stock": 46,
+      "variants": []
+    },
+    {
+      "sku": "SKU-GRILL-FALCON86",
+      "name": "Bếp nướng điện NhaSang FALCON86",
+      "category": "gia-dung/bep-nuong",
+      "brand": "NhaSang",
+      "list_price_vnd": 737000,
+      "attributes": {
+        "power_w": 2160,
+        "model": "FALCON86",
+        "warranty_months": 18
+      },
+      "stock": 26,
+      "variants": []
+    },
+    {
+      "sku": "SKU-OVEN-COMET77",
+      "name": "Lò nướng NhaSang COMET77",
+      "category": "gia-dung/lo-nuong",
+      "brand": "NhaSang",
+      "list_price_vnd": 1624000,
+      "attributes": {
+        "capacity_l": 24.0,
+        "model": "COMET77",
+        "warranty_months": 12
+      },
+      "stock": 21,
+      "variants": []
+    },
+    {
+      "sku": "SKU-TOAST-RUBY32",
+      "name": "Máy nướng bánh mì NhaSang RUBY32",
+      "category": "gia-dung/may-nuong-banh-mi",
+      "brand": "NhaSang",
+      "list_price_vnd": 584000,
+      "attributes": {
+        "slots": 2,
+        "heat_levels": 6,
+        "model": "RUBY32",
+        "warranty_months": 18
+      },
+      "stock": 41,
+      "variants": []
+    },
+    {
+      "sku": "SKU-LAMP-ONYX44",
+      "name": "Đèn bàn GlowDesk ONYX44",
+      "category": "gia-dung/den-ban",
+      "brand": "GlowDesk",
+      "list_price_vnd": 447000,
+      "attributes": {
+        "light_type": "LED",
+        "brightness_levels": 3,
+        "model": "ONYX44",
+        "warranty_months": 24
+      },
+      "stock": 19,
+      "variants": []
+    },
+    {
+      "sku": "SKU-MOP-FLINT67",
+      "name": "Cây lau nhà phun sương NhaViet FLINT67",
+      "category": "gia-dung/cay-lau-nha",
+      "brand": "NhaViet",
+      "list_price_vnd": 324000,
+      "attributes": {
+        "tank_ml": 450,
+        "model": "FLINT67",
+        "warranty_months": 12
+      },
+      "stock": 58,
+      "variants": []
+    },
+    {
+      "sku": "SKU-STEAM-FALCON76",
+      "name": "Nồi hấp điện NhaViet FALCON76",
+      "category": "gia-dung/noi-hap",
+      "brand": "NhaViet",
+      "list_price_vnd": 891000,
+      "attributes": {
+        "tiers": 3,
+        "capacity_l": 10.8,
+        "model": "FALCON76",
+        "warranty_months": 18
+      },
+      "stock": 50,
+      "variants": []
+    },
+    {
+      "sku": "SKU-KET-DELTA31",
+      "name": "Ấm siêu tốc AnBep DELTA31",
+      "category": "gia-dung/am-dun",
+      "brand": "AnBep",
+      "list_price_vnd": 338000,
+      "attributes": {
+        "capacity_l": 1.4,
+        "material": "inox 304",
+        "model": "DELTA31",
+        "warranty_months": 24
+      },
+      "stock": 43,
+      "variants": []
+    },
+    {
+      "sku": "SKU-DEHUM-AMBER26",
+      "name": "Máy hút ẩm AnBep AMBER26",
+      "category": "gia-dung/may-hut-am",
+      "brand": "AnBep",
+      "list_price_vnd": 2750000,
+      "attributes": {
+        "capacity_l_per_day": 12,
+        "model": "AMBER26",
+        "warranty_months": 12
+      },
+      "stock": 27,
+      "variants": []
+    },
+    {
+      "sku": "SKU-IRON-QUARTZ22",
+      "name": "Bàn ủi hơi nước CloudPress QUARTZ22",
+      "category": "gia-dung/ban-ui",
+      "brand": "CloudPress",
+      "list_price_vnd": 409000,
+      "attributes": {
+        "power_w": 2160,
+        "model": "QUARTZ22",
+        "warranty_months": 18
+      },
+      "stock": 60,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BLANK-ORBIT28",
+      "name": "Chăn điện NhaViet ORBIT28",
+      "category": "gia-dung/chan-dien",
+      "brand": "NhaViet",
+      "list_price_vnd": 1102000,
+      "attributes": {
+        "width_cm": 150,
+        "length_cm": 180,
+        "heat_levels": 3,
+        "model": "ORBIT28",
+        "warranty_months": 24
+      },
+      "stock": 39,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SKIRT-AMBER21",
+      "name": "Chân váy LilyStyle AMBER21",
+      "category": "thoi-trang/chan-vay",
+      "brand": "LilyStyle",
+      "list_price_vnd": 339000,
+      "attributes": {
+        "style": "chữ A",
+        "size": "S",
+        "model": "AMBER21",
+        "warranty_months": 0
+      },
+      "stock": 25,
+      "variants": []
+    },
+    {
+      "sku": "SKU-VEST-ONYX42",
+      "name": "Áo vest PhoMay ONYX42",
+      "category": "thoi-trang/ao-vest",
+      "brand": "PhoMay",
+      "list_price_vnd": 1516000,
+      "attributes": {
+        "fit": "slim",
+        "size": "M",
+        "model": "ONYX42",
+        "warranty_months": 0
+      },
+      "stock": 47,
+      "variants": []
+    },
+    {
+      "sku": "SKU-GLOVE-NOVA64",
+      "name": "Găng tay VietForm NOVA64",
+      "category": "thoi-trang/gang-tay",
+      "brand": "VietForm",
+      "list_price_vnd": 188000,
+      "attributes": {
+        "thermal": true,
+        "size": "S",
+        "model": "NOVA64",
+        "warranty_months": 0
+      },
+      "stock": 70,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BOOT-JADE71",
+      "name": "Giày boots RockStep JADE71",
+      "category": "thoi-trang/giay-boots",
+      "brand": "RockStep",
+      "list_price_vnd": 918000,
+      "attributes": {
+        "size": 41,
+        "material": "da tổng hợp",
+        "model": "JADE71",
+        "warranty_months": 0
+      },
+      "stock": 59,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BELT-CEDAR43",
+      "name": "Thắt lưng VietForm CEDAR43",
+      "category": "thoi-trang/that-lung",
+      "brand": "VietForm",
+      "list_price_vnd": 253000,
+      "attributes": {
+        "material": "da",
+        "length_cm": 110,
+        "model": "CEDAR43",
+        "warranty_months": 0
+      },
+      "stock": 39,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BAG-FALCON71",
+      "name": "Ba lô VietForm FALCON71",
+      "category": "thoi-trang/ba-lo",
+      "brand": "VietForm",
+      "list_price_vnd": 484000,
+      "attributes": {
+        "capacity_l": 20.0,
+        "water_resistant": true,
+        "model": "FALCON71",
+        "warranty_months": 0
+      },
+      "stock": 85,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SCARF-AMBER23",
+      "name": "Khăn choàng VietForm AMBER23",
+      "category": "thoi-trang/khan-choang",
+      "brand": "VietForm",
+      "list_price_vnd": 236000,
+      "attributes": {
+        "width_cm": 70,
+        "length_cm": 180,
+        "model": "AMBER23",
+        "warranty_months": 0
+      },
+      "stock": 43,
+      "variants": []
+    },
+    {
+      "sku": "SKU-DRESS-IVORY19",
+      "name": "Váy VietForm IVORY19",
+      "category": "thoi-trang/vay",
+      "brand": "VietForm",
+      "list_price_vnd": 434000,
+      "attributes": {
+        "style": "midi",
+        "size": "S",
+        "model": "IVORY19",
+        "warranty_months": 0
+      },
+      "stock": 74,
+      "variants": []
+    },
+    {
+      "sku": "SKU-HOOD-FLINT66",
+      "name": "Áo hoodie NetViet FLINT66",
+      "category": "thoi-trang/ao-hoodie",
+      "brand": "NetViet",
+      "list_price_vnd": 414000,
+      "attributes": {
+        "material": "nỉ bông",
+        "size": "M",
+        "model": "FLINT66",
+        "warranty_months": 0
+      },
+      "stock": 23,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SAND-QUARTZ81",
+      "name": "Sandal BreezeWalk QUARTZ81",
+      "category": "thoi-trang/sandal",
+      "brand": "BreezeWalk",
+      "list_price_vnd": 237000,
+      "attributes": {
+        "size": 39,
+        "sole_material": "cao su",
+        "model": "QUARTZ81",
+        "warranty_months": 0
+      },
+      "stock": 90,
+      "variants": []
+    },
+    {
+      "sku": "SKU-PURSE-NOVA76",
+      "name": "Ví nữ VietForm NOVA76",
+      "category": "thoi-trang/vi",
+      "brand": "VietForm",
+      "list_price_vnd": 215000,
+      "attributes": {
+        "material": "da PU",
+        "compartments": 6,
+        "model": "NOVA76",
+        "warranty_months": 0
+      },
+      "stock": 24,
+      "variants": []
+    },
+    {
+      "sku": "SKU-POLO-SABLE42",
+      "name": "Áo polo NetViet SABLE42",
+      "category": "thoi-trang/ao-polo",
+      "brand": "NetViet",
+      "list_price_vnd": 310000,
+      "attributes": {
+        "material": "cotton pique",
+        "size": "M",
+        "model": "SABLE42",
+        "warranty_months": 0
+      },
+      "stock": 26,
+      "variants": []
+    },
+    {
+      "sku": "SKU-JEAN-JADE96",
+      "name": "Quần jeans PhoMay JADE96",
+      "category": "thoi-trang/quan-jeans",
+      "brand": "PhoMay",
+      "list_price_vnd": 452000,
+      "attributes": {
+        "fit": "slim",
+        "size": 29,
+        "model": "JADE96",
+        "warranty_months": 0
+      },
+      "stock": 49,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CAP-IVORY28",
+      "name": "Nón lưỡi trai PhoMay IVORY28",
+      "category": "thoi-trang/non",
+      "brand": "PhoMay",
+      "list_price_vnd": 136000,
+      "attributes": {
+        "adjustable": true,
+        "model": "IVORY28",
+        "warranty_months": 0
+      },
+      "stock": 17,
+      "variants": []
+    },
+    {
+      "sku": "SKU-TEE-MAPLE91",
+      "name": "Áo thun OceanWear MAPLE91",
+      "category": "thoi-trang/ao-thun",
+      "brand": "OceanWear",
+      "list_price_vnd": 167000,
+      "attributes": {
+        "material": "cotton 100%",
+        "size": "M",
+        "model": "MAPLE91",
+        "warranty_months": 0
+      },
+      "stock": 60,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SHIRT-BAMBOO43",
+      "name": "Áo sơ mi PhoMay BAMBOO43",
+      "category": "thoi-trang/ao-so-mi",
+      "brand": "PhoMay",
+      "list_price_vnd": 434000,
+      "attributes": {
+        "material": "Oxford",
+        "size": "M",
+        "model": "BAMBOO43",
+        "warranty_months": 0
+      },
+      "stock": 54,
+      "variants": []
+    },
+    {
+      "sku": "SKU-GLASS-RAVEN95",
+      "name": "Kính mát SkyVision RAVEN95",
+      "category": "thoi-trang/kinh-mat",
+      "brand": "SkyVision",
+      "list_price_vnd": 346000,
+      "attributes": {
+        "uv_rating": "UV400",
+        "model": "RAVEN95",
+        "warranty_months": 0
+      },
+      "stock": 49,
+      "variants": []
+    },
+    {
+      "sku": "SKU-JOG-CEDAR25",
+      "name": "Quần jogger VietForm CEDAR25",
+      "category": "thoi-trang/quan-jogger",
+      "brand": "VietForm",
+      "list_price_vnd": 350000,
+      "attributes": {
+        "material": "thun co giãn",
+        "size": "L",
+        "model": "CEDAR25",
+        "warranty_months": 0
+      },
+      "stock": 42,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SHORT-SABLE93",
+      "name": "Quần short PhoMay SABLE93",
+      "category": "thoi-trang/quan-short",
+      "brand": "PhoMay",
+      "list_price_vnd": 194000,
+      "attributes": {
+        "material": "kaki",
+        "size": "L",
+        "model": "SABLE93",
+        "warranty_months": 0
+      },
+      "stock": 70,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SLEEP-FALCON17",
+      "name": "Bộ đồ ngủ DreamSoft FALCON17",
+      "category": "thoi-trang/do-ngu",
+      "brand": "DreamSoft",
+      "list_price_vnd": 328000,
+      "attributes": {
+        "material": "modal",
+        "size": "M",
+        "model": "FALCON17",
+        "warranty_months": 0
+      },
+      "stock": 72,
+      "variants": []
+    },
+    {
+      "sku": "SKU-POTTY-DELTA43",
+      "name": "Bô vệ sinh FrogPotty DELTA43",
+      "category": "me-be/bo-ve-sinh",
+      "brand": "FrogPotty",
+      "list_price_vnd": 262000,
+      "attributes": {
+        "anti_slip": true,
+        "model": "DELTA43",
+        "warranty_months": 0
+      },
+      "stock": 61,
+      "variants": []
+    },
+    {
+      "sku": "SKU-PILLOW-COMET42",
+      "name": "Gối ôm BeNha COMET42",
+      "category": "me-be/goi-om",
+      "brand": "BeNha",
+      "list_price_vnd": 181000,
+      "attributes": {
+        "material": "cotton",
+        "length_cm": 45,
+        "model": "COMET42",
+        "warranty_months": 0
+      },
+      "stock": 61,
+      "variants": []
+    },
+    {
+      "sku": "SKU-GATE-GARNET64",
+      "name": "Thanh chắn cửa BeNha GARNET64",
+      "category": "me-be/thanh-chan-cua",
+      "brand": "BeNha",
+      "list_price_vnd": 827000,
+      "attributes": {
+        "min_width_cm": 75,
+        "max_width_cm": 80,
+        "model": "GARNET64",
+        "warranty_months": 0
+      },
+      "stock": 69,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CUP-ATLAS72",
+      "name": "Cốc tập uống BeNha ATLAS72",
+      "category": "me-be/coc-tap-uong",
+      "brand": "BeNha",
+      "list_price_vnd": 166000,
+      "attributes": {
+        "capacity_ml": 200,
+        "spill_resistant": true,
+        "model": "ATLAS72",
+        "warranty_months": 0
+      },
+      "stock": 66,
+      "variants": []
+    },
+    {
+      "sku": "SKU-MAT-EMBER40",
+      "name": "Thảm chơi RainbowKids EMBER40",
       "category": "me-be/tham-choi",
-      "brand": "BeNha",
-      "list_price_vnd": 379000,
+      "brand": "RainbowKids",
+      "list_price_vnd": 409000,
       "attributes": {
-        "model": "MB-07-Plus"
+        "length_cm": 180,
+        "width_cm": 150,
+        "material": "XPE",
+        "model": "EMBER40",
+        "warranty_months": 0
       },
-      "stock": 20,
+      "stock": 75,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-MB-08-BASIC",
-      "name": "Chậu tắm BeNha Basic",
+      "sku": "SKU-BIB-FALCON56",
+      "name": "Yếm ăn dặm NhaGau FALCON56",
+      "category": "me-be/yem-an-dam",
+      "brand": "NhaGau",
+      "list_price_vnd": 78000,
+      "attributes": {
+        "material": "silicone",
+        "model": "FALCON56",
+        "warranty_months": 0
+      },
+      "stock": 70,
+      "variants": []
+    },
+    {
+      "sku": "SKU-THERMO-FALCON34",
+      "name": "Nhiệt kế điện tử MamXanh FALCON34",
+      "category": "me-be/nhiet-ke",
+      "brand": "MamXanh",
+      "list_price_vnd": 308000,
+      "attributes": {
+        "measurement": "hong ngoai",
+        "model": "FALCON34",
+        "warranty_months": 0
+      },
+      "stock": 41,
+      "variants": []
+    },
+    {
+      "sku": "SKU-SPOON-HAZEL52",
+      "name": "Bộ thìa ăn dặm NhaGau HAZEL52",
+      "category": "me-be/thia-an-dam",
+      "brand": "NhaGau",
+      "list_price_vnd": 115000,
+      "attributes": {
+        "pieces": 3,
+        "model": "HAZEL52",
+        "warranty_months": 0
+      },
+      "stock": 26,
+      "variants": []
+    },
+    {
+      "sku": "SKU-TOY-FALCON17",
+      "name": "Đồ chơi NhaGau FALCON17",
+      "category": "me-be/do-choi",
+      "brand": "NhaGau",
+      "list_price_vnd": 356000,
+      "attributes": {
+        "min_age_years": 3,
+        "model": "FALCON17",
+        "warranty_months": 0
+      },
+      "stock": 41,
+      "variants": []
+    },
+    {
+      "sku": "SKU-NAIL-BAMBOO97",
+      "name": "Máy giũa móng MamXanh BAMBOO97",
+      "category": "me-be/may-giua-mong",
+      "brand": "MamXanh",
+      "list_price_vnd": 291000,
+      "attributes": {
+        "heads": 4,
+        "model": "BAMBOO97",
+        "warranty_months": 0
+      },
+      "stock": 71,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CHAIR-FLINT76",
+      "name": "Ghế ăn dặm MamXanh FLINT76",
+      "category": "me-be/ghe-an-dam",
+      "brand": "MamXanh",
+      "list_price_vnd": 918000,
+      "attributes": {
+        "removable_tray": true,
+        "model": "FLINT76",
+        "warranty_months": 0
+      },
+      "stock": 58,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BOOK-FLINT82",
+      "name": "Sách vải BeNha FLINT82",
+      "category": "me-be/sach-vai",
+      "brand": "BeNha",
+      "list_price_vnd": 161000,
+      "attributes": {
+        "pages": 8,
+        "model": "FLINT82",
+        "warranty_months": 0
+      },
+      "stock": 74,
+      "variants": []
+    },
+    {
+      "sku": "SKU-TEETH-IVORY98",
+      "name": "Gặm nướu BeNha IVORY98",
+      "category": "me-be/gam-nuou",
+      "brand": "BeNha",
+      "list_price_vnd": 130000,
+      "attributes": {
+        "material": "silicone",
+        "model": "IVORY98",
+        "warranty_months": 0
+      },
+      "stock": 67,
+      "variants": []
+    },
+    {
+      "sku": "SKU-FOOD-AMBER50",
+      "name": "Hộp đựng thức ăn MamXanh AMBER50",
+      "category": "me-be/hop-thuc-an",
+      "brand": "MamXanh",
+      "list_price_vnd": 225000,
+      "attributes": {
+        "compartments": 3,
+        "model": "AMBER50",
+        "warranty_months": 0
+      },
+      "stock": 52,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CARRIER-RUBY53",
+      "name": "Địu em bé NhaGau RUBY53",
+      "category": "me-be/diu-em-be",
+      "brand": "NhaGau",
+      "list_price_vnd": 661000,
+      "attributes": {
+        "max_load_kg": 15,
+        "model": "RUBY53",
+        "warranty_months": 0
+      },
+      "stock": 46,
+      "variants": []
+    },
+    {
+      "sku": "SKU-WIPE-NOVA33",
+      "name": "Khăn ướt PureTouch NOVA33",
+      "category": "me-be/khan-uot",
+      "brand": "PureTouch",
+      "list_price_vnd": 57000,
+      "attributes": {
+        "pieces": 160,
+        "model": "NOVA33",
+        "warranty_months": 0
+      },
+      "stock": 66,
+      "variants": []
+    },
+    {
+      "sku": "SKU-CRIB-EMBER98",
+      "name": "Nôi em bé MamXanh EMBER98",
+      "category": "me-be/noi-em-be",
+      "brand": "MamXanh",
+      "list_price_vnd": 1662000,
+      "attributes": {
+        "foldable": true,
+        "model": "EMBER98",
+        "warranty_months": 0
+      },
+      "stock": 15,
+      "variants": []
+    },
+    {
+      "sku": "SKU-DIAPER-ATLAS43",
+      "name": "Tã NhaGau ATLAS43",
+      "category": "me-be/ta",
+      "brand": "NhaGau",
+      "list_price_vnd": 260000,
+      "attributes": {
+        "size": "L",
+        "pieces": 48,
+        "model": "ATLAS43",
+        "warranty_months": 0
+      },
+      "stock": 70,
+      "variants": []
+    },
+    {
+      "sku": "SKU-BATH-RUBY85",
+      "name": "Chậu tắm BeNha RUBY85",
       "category": "me-be/chau-tam",
       "brand": "BeNha",
-      "list_price_vnd": 249000,
+      "list_price_vnd": 374000,
       "attributes": {
-        "model": "MB-08-Basic"
+        "foldable": true,
+        "capacity_l": 30,
+        "model": "RUBY85",
+        "warranty_months": 0
       },
-      "stock": 30,
+      "stock": 23,
       "variants": []
     },
     {
-      "sku": "SKU-TEAM-MB-08-PLUS",
-      "name": "Chậu tắm BeNha Plus",
-      "category": "me-be/chau-tam",
-      "brand": "BeNha",
-      "list_price_vnd": 299000,
+      "sku": "SKU-STROLLER-RUBY12",
+      "name": "Xe đẩy FoxRide RUBY12",
+      "category": "me-be/xe-day",
+      "brand": "FoxRide",
+      "list_price_vnd": 2172000,
       "attributes": {
-        "model": "MB-08-Plus"
+        "max_load_kg": 22,
+        "model": "RUBY12",
+        "warranty_months": 0
       },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-09-BASIC",
-      "name": "Ghế ăn dặm BeNha Basic",
-      "category": "me-be/ghe-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 699000,
-      "attributes": {
-        "model": "MB-09-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-09-PLUS",
-      "name": "Ghế ăn dặm BeNha Plus",
-      "category": "me-be/ghe-an-dam",
-      "brand": "BeNha",
-      "list_price_vnd": 749000,
-      "attributes": {
-        "model": "MB-09-Plus"
-      },
-      "stock": 20,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-10-BASIC",
-      "name": "Máy tiệt trùng bình sữa BeNha Basic",
-      "category": "me-be/may-tiet-trung",
-      "brand": "BeNha",
-      "list_price_vnd": 1090000,
-      "attributes": {
-        "model": "MB-10-Basic"
-      },
-      "stock": 30,
-      "variants": []
-    },
-    {
-      "sku": "SKU-TEAM-MB-10-PLUS",
-      "name": "Máy tiệt trùng bình sữa BeNha Plus",
-      "category": "me-be/may-tiet-trung",
-      "brand": "BeNha",
-      "list_price_vnd": 1140000,
-      "attributes": {
-        "model": "MB-10-Plus"
-      },
-      "stock": 20,
+      "stock": 65,
       "variants": []
     }
   ]

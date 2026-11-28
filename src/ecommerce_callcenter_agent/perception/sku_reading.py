@@ -7,12 +7,11 @@ This module accepts those forms without per-SKU rules.
 from __future__ import annotations
 
 from functools import lru_cache
-import json
-from pathlib import Path
 import re
 import unicodedata
 
-_CATALOG = Path(__file__).resolve().parents[3] / "dataset" / "btc" / "catalog" / "products.json"
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
+
 SKU_READING_MODES = ("both", "spelled", "joined")
 
 # Vietnamese names commonly returned by ASR when callers spell Latin letters.
@@ -45,12 +44,11 @@ def _fold_code(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value)
 
 
-@lru_cache(maxsize=1)
-def _sku_patterns() -> tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...]:
-    data = json.loads(_CATALOG.read_text(encoding="utf-8"))
+@lru_cache(maxsize=4)
+def _sku_patterns(catalog: Catalog) -> tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...]:
     patterns = []
     seen = set()
-    for row in data.get("products", []):
+    for row in catalog.products():
         sku = row.get("sku")
         if not isinstance(sku, str) or not sku.upper().startswith("SKU-"):
             continue
@@ -80,7 +78,7 @@ def find_spoken_sku_mentions(text: str, mode: str = "both") -> list[tuple[int, i
     if not isinstance(text, str) or not text:
         return []
     found = []
-    for sku, joined, spelled in _sku_patterns():
+    for sku, joined, spelled in _sku_patterns(active_catalog()):
         if mode in ("both", "joined"):
             found.extend((m.start(), m.end(), sku) for m in joined.finditer(text))
         if mode in ("both", "spelled"):
@@ -101,14 +99,15 @@ def normalize_sku_value(value: object, mode: str = "both") -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
     canonical = value.strip().upper()
-    if any(canonical == sku for sku, _, _ in _sku_patterns()):
+    patterns = _sku_patterns(active_catalog())
+    if any(canonical == sku for sku, _, _ in patterns):
         return canonical
     if mode in ("both", "joined"):
         # Also accept a separator between the SKU prefix and a joined suffix.
         joined = re.fullmatch(r"sku[ -]?([a-z0-9]+)", value.strip(), re.I)
         if joined:
             compact = _fold_code(value)
-            for sku, _, _ in _sku_patterns():
+            for sku, _, _ in patterns:
                 if _fold_code(sku) == compact:
                     return sku
     mentions = find_spoken_sku_mentions(value, mode)

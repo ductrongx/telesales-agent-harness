@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import itertools
-import json
 import logging
 import queue
 import re
@@ -19,6 +18,8 @@ import threading
 import time
 from dataclasses import dataclass
 from functools import lru_cache
+
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 from pathlib import Path
 from typing import Any, Callable
 
@@ -321,15 +322,13 @@ _SHORT_NOISE_PHRASES = frozenset({"no way", "thank you", "thanks for watching", 
 _SPACED_PHONE_RE = re.compile(r"(?<!\d)(0\d(?:[\s-]*\d){8,9})(?!\d)")
 
 
-@lru_cache(maxsize=1)
-def _catalog_whisper_prompt() -> tuple[str, dict[str, str]]:
-    from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
-
+@lru_cache(maxsize=4)
+def _catalog_whisper_prompt(catalog: Catalog) -> tuple[str, dict[str, str]]:
     names: list[str] = []
     skus: list[str] = []
     by_sku: dict[str, str] = {}
     try:
-        products = json.loads(Path(DEFAULT_CATALOG).read_text(encoding="utf-8"))["products"]
+        products = catalog.products()
         for p in products:
             if p.get("attributes", {}).get("discontinued") or p.get("attributes", {}).get("bundle_of"):
                 continue
@@ -361,7 +360,7 @@ def _catalog_whisper_prompt() -> tuple[str, dict[str, str]]:
 
 
 def _build_whisper_prompt(_context: Any = None) -> str:
-    base_prompt, _ = _catalog_whisper_prompt()
+    base_prompt, _ = _catalog_whisper_prompt(active_catalog())
     return base_prompt
 
 

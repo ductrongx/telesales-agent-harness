@@ -141,3 +141,9 @@ router_settings:
     # - fast: [fast-fallback-1]
     # - summary: [summary-fallback-1]
     # - reasoning: [reasoning-fallback-1]
+
+catalog:
+  mode: btc
+  generation:
+    seed: 42
+    synthetic_count: 60

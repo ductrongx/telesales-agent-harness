@@ -1,0 +1,1323 @@
+{
+  "generator_version": "1.0.0",
+  "seed": 42,
+  "template_version": "1.0.0",
+  "template_sha256": "91b1bce609b1d92a854627b40e230cd2608b98676edaf2b00cfd4f51eede48dc",
+  "source_btc_sha256": "ba8f86b5bf80d6570d2cc84649c66d12a2a7050c4622458af942b41232adc2cd",
+  "synthetic_catalog_sha256": "96b6a405f9402802eb6c159f78dc50b5ffc979099ac4e9ac6987a446443cf33b",
+  "generated_catalog_sha256": "48391729ae0c116e08ed2dfc6b0c860dea1306fe78413af5f26b48a3aed98f85",
+  "products": [
+    {
+      "product_type": "may-xay",
+      "template_id": "gia-dung/may-xay",
+      "sampled_values": {
+        "sku": "SKU-MIX-TOPAZ95",
+        "name": "Máy xay sinh tố NhaSang TOPAZ95",
+        "category": "gia-dung/may-xay",
+        "brand": "NhaSang",
+        "list_price_vnd": 694000,
+        "attributes": {
+          "capacity_l": 1.2,
+          "power_w": 500,
+          "model": "TOPAZ95",
+          "warranty_months": 24
+        },
+        "stock": 63,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "noi-com-dien",
+      "template_id": "gia-dung/noi-com-dien",
+      "sampled_values": {
+        "sku": "SKU-RICE-AMBER32",
+        "name": "Nồi cơm điện NhaSang AMBER32",
+        "category": "gia-dung/noi-com-dien",
+        "brand": "NhaSang",
+        "list_price_vnd": 822000,
+        "attributes": {
+          "capacity_l": 1.8,
+          "power_w": 700,
+          "model": "AMBER32",
+          "warranty_months": 12
+        },
+        "stock": 60,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "lo-vi-song",
+      "template_id": "gia-dung/lo-vi-song",
+      "sampled_values": {
+        "sku": "SKU-MICRO-GARNET25",
+        "name": "Lò vi sóng WaveKitchen GARNET25",
+        "category": "gia-dung/lo-vi-song",
+        "brand": "WaveKitchen",
+        "list_price_vnd": 2119000,
+        "attributes": {
+          "capacity_l": 23,
+          "model": "GARNET25",
+          "warranty_months": 12
+        },
+        "stock": 34,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-say-toc",
+      "template_id": "gia-dung/may-say-toc",
+      "sampled_values": {
+        "sku": "SKU-DRY-RAVEN45",
+        "name": "Máy sấy tóc WindCare RAVEN45",
+        "category": "gia-dung/may-say-toc",
+        "brand": "WindCare",
+        "list_price_vnd": 449000,
+        "attributes": {
+          "power_w": 1920,
+          "model": "RAVEN45",
+          "warranty_months": 18
+        },
+        "stock": 19,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "can-dien-tu",
+      "template_id": "gia-dung/can-dien-tu",
+      "sampled_values": {
+        "sku": "SKU-SCALE-IVORY22",
+        "name": "Cân điện tử AnBep IVORY22",
+        "category": "gia-dung/can-dien-tu",
+        "brand": "AnBep",
+        "list_price_vnd": 329000,
+        "attributes": {
+          "max_load_kg": 180,
+          "model": "IVORY22",
+          "warranty_months": 24
+        },
+        "stock": 57,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-hut-bui",
+      "template_id": "gia-dung/may-hut-bui",
+      "sampled_values": {
+        "sku": "SKU-VAC-BAMBOO17",
+        "name": "Máy hút bụi NhaViet BAMBOO17",
+        "category": "gia-dung/may-hut-bui",
+        "brand": "NhaViet",
+        "list_price_vnd": 1510000,
+        "attributes": {
+          "suction_pa": 16000,
+          "model": "BAMBOO17",
+          "warranty_months": 12
+        },
+        "stock": 18,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-ep",
+      "template_id": "gia-dung/may-ep",
+      "sampled_values": {
+        "sku": "SKU-JUICER-IVORY47",
+        "name": "Máy ép chậm NhaSang IVORY47",
+        "category": "gia-dung/may-ep",
+        "brand": "NhaSang",
+        "list_price_vnd": 1598000,
+        "attributes": {
+          "power_w": 180,
+          "model": "IVORY47",
+          "warranty_months": 18
+        },
+        "stock": 35,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "bep-tu",
+      "template_id": "gia-dung/bep-tu",
+      "sampled_values": {
+        "sku": "SKU-HOB-HAZEL38",
+        "name": "Bếp từ AnBep HAZEL38",
+        "category": "gia-dung/bep-tu",
+        "brand": "AnBep",
+        "list_price_vnd": 1207000,
+        "attributes": {
+          "power_w": 2400,
+          "child_safe_lock": true,
+          "model": "HAZEL38",
+          "warranty_months": 24
+        },
+        "stock": 46,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-pha-ca-phe",
+      "template_id": "gia-dung/may-pha-ca-phe",
+      "sampled_values": {
+        "sku": "SKU-COFFEE-ZEPHYR43",
+        "name": "Máy pha cà phê NhaViet ZEPHYR43",
+        "category": "gia-dung/may-pha-ca-phe",
+        "brand": "NhaViet",
+        "list_price_vnd": 2268000,
+        "attributes": {
+          "pressure_bar": 15,
+          "model": "ZEPHYR43",
+          "warranty_months": 18
+        },
+        "stock": 52,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-xay-thit",
+      "template_id": "gia-dung/may-xay-thit",
+      "sampled_values": {
+        "sku": "SKU-CHOP-MAPLE30",
+        "name": "Máy xay thịt AnBep MAPLE30",
+        "category": "gia-dung/may-xay-thit",
+        "brand": "AnBep",
+        "list_price_vnd": 615000,
+        "attributes": {
+          "capacity_l": 1.6,
+          "power_w": 240,
+          "model": "MAPLE30",
+          "warranty_months": 24
+        },
+        "stock": 46,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "bep-nuong",
+      "template_id": "gia-dung/bep-nuong",
+      "sampled_values": {
+        "sku": "SKU-GRILL-FALCON86",
+        "name": "Bếp nướng điện NhaSang FALCON86",
+        "category": "gia-dung/bep-nuong",
+        "brand": "NhaSang",
+        "list_price_vnd": 737000,
+        "attributes": {
+          "power_w": 2160,
+          "model": "FALCON86",
+          "warranty_months": 18
+        },
+        "stock": 26,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "lo-nuong",
+      "template_id": "gia-dung/lo-nuong",
+      "sampled_values": {
+        "sku": "SKU-OVEN-COMET77",
+        "name": "Lò nướng NhaSang COMET77",
+        "category": "gia-dung/lo-nuong",
+        "brand": "NhaSang",
+        "list_price_vnd": 1624000,
+        "attributes": {
+          "capacity_l": 24.0,
+          "model": "COMET77",
+          "warranty_months": 12
+        },
+        "stock": 21,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-nuong-banh-mi",
+      "template_id": "gia-dung/may-nuong-banh-mi",
+      "sampled_values": {
+        "sku": "SKU-TOAST-RUBY32",
+        "name": "Máy nướng bánh mì NhaSang RUBY32",
+        "category": "gia-dung/may-nuong-banh-mi",
+        "brand": "NhaSang",
+        "list_price_vnd": 584000,
+        "attributes": {
+          "slots": 2,
+          "heat_levels": 6,
+          "model": "RUBY32",
+          "warranty_months": 18
+        },
+        "stock": 41,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "den-ban",
+      "template_id": "gia-dung/den-ban",
+      "sampled_values": {
+        "sku": "SKU-LAMP-ONYX44",
+        "name": "Đèn bàn GlowDesk ONYX44",
+        "category": "gia-dung/den-ban",
+        "brand": "GlowDesk",
+        "list_price_vnd": 447000,
+        "attributes": {
+          "light_type": "LED",
+          "brightness_levels": 3,
+          "model": "ONYX44",
+          "warranty_months": 24
+        },
+        "stock": 19,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "cay-lau-nha",
+      "template_id": "gia-dung/cay-lau-nha",
+      "sampled_values": {
+        "sku": "SKU-MOP-FLINT67",
+        "name": "Cây lau nhà phun sương NhaViet FLINT67",
+        "category": "gia-dung/cay-lau-nha",
+        "brand": "NhaViet",
+        "list_price_vnd": 324000,
+        "attributes": {
+          "tank_ml": 450,
+          "model": "FLINT67",
+          "warranty_months": 12
+        },
+        "stock": 58,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "noi-hap",
+      "template_id": "gia-dung/noi-hap",
+      "sampled_values": {
+        "sku": "SKU-STEAM-FALCON76",
+        "name": "Nồi hấp điện NhaViet FALCON76",
+        "category": "gia-dung/noi-hap",
+        "brand": "NhaViet",
+        "list_price_vnd": 891000,
+        "attributes": {
+          "tiers": 3,
+          "capacity_l": 10.8,
+          "model": "FALCON76",
+          "warranty_months": 18
+        },
+        "stock": 50,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "am-dun",
+      "template_id": "gia-dung/am-dun",
+      "sampled_values": {
+        "sku": "SKU-KET-DELTA31",
+        "name": "Ấm siêu tốc AnBep DELTA31",
+        "category": "gia-dung/am-dun",
+        "brand": "AnBep",
+        "list_price_vnd": 338000,
+        "attributes": {
+          "capacity_l": 1.4,
+          "material": "inox 304",
+          "model": "DELTA31",
+          "warranty_months": 24
+        },
+        "stock": 43,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-hut-am",
+      "template_id": "gia-dung/may-hut-am",
+      "sampled_values": {
+        "sku": "SKU-DEHUM-AMBER26",
+        "name": "Máy hút ẩm AnBep AMBER26",
+        "category": "gia-dung/may-hut-am",
+        "brand": "AnBep",
+        "list_price_vnd": 2750000,
+        "attributes": {
+          "capacity_l_per_day": 12,
+          "model": "AMBER26",
+          "warranty_months": 12
+        },
+        "stock": 27,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ban-ui",
+      "template_id": "gia-dung/ban-ui",
+      "sampled_values": {
+        "sku": "SKU-IRON-QUARTZ22",
+        "name": "Bàn ủi hơi nước CloudPress QUARTZ22",
+        "category": "gia-dung/ban-ui",
+        "brand": "CloudPress",
+        "list_price_vnd": 409000,
+        "attributes": {
+          "power_w": 2160,
+          "model": "QUARTZ22",
+          "warranty_months": 18
+        },
+        "stock": 60,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "chan-dien",
+      "template_id": "gia-dung/chan-dien",
+      "sampled_values": {
+        "sku": "SKU-BLANK-ORBIT28",
+        "name": "Chăn điện NhaViet ORBIT28",
+        "category": "gia-dung/chan-dien",
+        "brand": "NhaViet",
+        "list_price_vnd": 1102000,
+        "attributes": {
+          "width_cm": 150,
+          "length_cm": 180,
+          "heat_levels": 3,
+          "model": "ORBIT28",
+          "warranty_months": 24
+        },
+        "stock": 39,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "chan-vay",
+      "template_id": "thoi-trang/chan-vay",
+      "sampled_values": {
+        "sku": "SKU-SKIRT-AMBER21",
+        "name": "Chân váy LilyStyle AMBER21",
+        "category": "thoi-trang/chan-vay",
+        "brand": "LilyStyle",
+        "list_price_vnd": 339000,
+        "attributes": {
+          "style": "chữ A",
+          "size": "S",
+          "model": "AMBER21",
+          "warranty_months": 0
+        },
+        "stock": 25,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ao-vest",
+      "template_id": "thoi-trang/ao-vest",
+      "sampled_values": {
+        "sku": "SKU-VEST-ONYX42",
+        "name": "Áo vest PhoMay ONYX42",
+        "category": "thoi-trang/ao-vest",
+        "brand": "PhoMay",
+        "list_price_vnd": 1516000,
+        "attributes": {
+          "fit": "slim",
+          "size": "M",
+          "model": "ONYX42",
+          "warranty_months": 0
+        },
+        "stock": 47,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "gang-tay",
+      "template_id": "thoi-trang/gang-tay",
+      "sampled_values": {
+        "sku": "SKU-GLOVE-NOVA64",
+        "name": "Găng tay VietForm NOVA64",
+        "category": "thoi-trang/gang-tay",
+        "brand": "VietForm",
+        "list_price_vnd": 188000,
+        "attributes": {
+          "thermal": true,
+          "size": "S",
+          "model": "NOVA64",
+          "warranty_months": 0
+        },
+        "stock": 70,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "giay-boots",
+      "template_id": "thoi-trang/giay-boots",
+      "sampled_values": {
+        "sku": "SKU-BOOT-JADE71",
+        "name": "Giày boots RockStep JADE71",
+        "category": "thoi-trang/giay-boots",
+        "brand": "RockStep",
+        "list_price_vnd": 918000,
+        "attributes": {
+          "size": 41,
+          "material": "da tổng hợp",
+          "model": "JADE71",
+          "warranty_months": 0
+        },
+        "stock": 59,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "that-lung",
+      "template_id": "thoi-trang/that-lung",
+      "sampled_values": {
+        "sku": "SKU-BELT-CEDAR43",
+        "name": "Thắt lưng VietForm CEDAR43",
+        "category": "thoi-trang/that-lung",
+        "brand": "VietForm",
+        "list_price_vnd": 253000,
+        "attributes": {
+          "material": "da",
+          "length_cm": 110,
+          "model": "CEDAR43",
+          "warranty_months": 0
+        },
+        "stock": 39,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ba-lo",
+      "template_id": "thoi-trang/ba-lo",
+      "sampled_values": {
+        "sku": "SKU-BAG-FALCON71",
+        "name": "Ba lô VietForm FALCON71",
+        "category": "thoi-trang/ba-lo",
+        "brand": "VietForm",
+        "list_price_vnd": 484000,
+        "attributes": {
+          "capacity_l": 20.0,
+          "water_resistant": true,
+          "model": "FALCON71",
+          "warranty_months": 0
+        },
+        "stock": 85,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "khan-choang",
+      "template_id": "thoi-trang/khan-choang",
+      "sampled_values": {
+        "sku": "SKU-SCARF-AMBER23",
+        "name": "Khăn choàng VietForm AMBER23",
+        "category": "thoi-trang/khan-choang",
+        "brand": "VietForm",
+        "list_price_vnd": 236000,
+        "attributes": {
+          "width_cm": 70,
+          "length_cm": 180,
+          "model": "AMBER23",
+          "warranty_months": 0
+        },
+        "stock": 43,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "vay",
+      "template_id": "thoi-trang/vay",
+      "sampled_values": {
+        "sku": "SKU-DRESS-IVORY19",
+        "name": "Váy VietForm IVORY19",
+        "category": "thoi-trang/vay",
+        "brand": "VietForm",
+        "list_price_vnd": 434000,
+        "attributes": {
+          "style": "midi",
+          "size": "S",
+          "model": "IVORY19",
+          "warranty_months": 0
+        },
+        "stock": 74,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ao-hoodie",
+      "template_id": "thoi-trang/ao-hoodie",
+      "sampled_values": {
+        "sku": "SKU-HOOD-FLINT66",
+        "name": "Áo hoodie NetViet FLINT66",
+        "category": "thoi-trang/ao-hoodie",
+        "brand": "NetViet",
+        "list_price_vnd": 414000,
+        "attributes": {
+          "material": "nỉ bông",
+          "size": "M",
+          "model": "FLINT66",
+          "warranty_months": 0
+        },
+        "stock": 23,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "sandal",
+      "template_id": "thoi-trang/sandal",
+      "sampled_values": {
+        "sku": "SKU-SAND-QUARTZ81",
+        "name": "Sandal BreezeWalk QUARTZ81",
+        "category": "thoi-trang/sandal",
+        "brand": "BreezeWalk",
+        "list_price_vnd": 237000,
+        "attributes": {
+          "size": 39,
+          "sole_material": "cao su",
+          "model": "QUARTZ81",
+          "warranty_months": 0
+        },
+        "stock": 90,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "vi",
+      "template_id": "thoi-trang/vi",
+      "sampled_values": {
+        "sku": "SKU-PURSE-NOVA76",
+        "name": "Ví nữ VietForm NOVA76",
+        "category": "thoi-trang/vi",
+        "brand": "VietForm",
+        "list_price_vnd": 215000,
+        "attributes": {
+          "material": "da PU",
+          "compartments": 6,
+          "model": "NOVA76",
+          "warranty_months": 0
+        },
+        "stock": 24,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ao-polo",
+      "template_id": "thoi-trang/ao-polo",
+      "sampled_values": {
+        "sku": "SKU-POLO-SABLE42",
+        "name": "Áo polo NetViet SABLE42",
+        "category": "thoi-trang/ao-polo",
+        "brand": "NetViet",
+        "list_price_vnd": 310000,
+        "attributes": {
+          "material": "cotton pique",
+          "size": "M",
+          "model": "SABLE42",
+          "warranty_months": 0
+        },
+        "stock": 26,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "quan-jeans",
+      "template_id": "thoi-trang/quan-jeans",
+      "sampled_values": {
+        "sku": "SKU-JEAN-JADE96",
+        "name": "Quần jeans PhoMay JADE96",
+        "category": "thoi-trang/quan-jeans",
+        "brand": "PhoMay",
+        "list_price_vnd": 452000,
+        "attributes": {
+          "fit": "slim",
+          "size": 29,
+          "model": "JADE96",
+          "warranty_months": 0
+        },
+        "stock": 49,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "non",
+      "template_id": "thoi-trang/non",
+      "sampled_values": {
+        "sku": "SKU-CAP-IVORY28",
+        "name": "Nón lưỡi trai PhoMay IVORY28",
+        "category": "thoi-trang/non",
+        "brand": "PhoMay",
+        "list_price_vnd": 136000,
+        "attributes": {
+          "adjustable": true,
+          "model": "IVORY28",
+          "warranty_months": 0
+        },
+        "stock": 17,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ao-thun",
+      "template_id": "thoi-trang/ao-thun",
+      "sampled_values": {
+        "sku": "SKU-TEE-MAPLE91",
+        "name": "Áo thun OceanWear MAPLE91",
+        "category": "thoi-trang/ao-thun",
+        "brand": "OceanWear",
+        "list_price_vnd": 167000,
+        "attributes": {
+          "material": "cotton 100%",
+          "size": "M",
+          "model": "MAPLE91",
+          "warranty_months": 0
+        },
+        "stock": 60,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ao-so-mi",
+      "template_id": "thoi-trang/ao-so-mi",
+      "sampled_values": {
+        "sku": "SKU-SHIRT-BAMBOO43",
+        "name": "Áo sơ mi PhoMay BAMBOO43",
+        "category": "thoi-trang/ao-so-mi",
+        "brand": "PhoMay",
+        "list_price_vnd": 434000,
+        "attributes": {
+          "material": "Oxford",
+          "size": "M",
+          "model": "BAMBOO43",
+          "warranty_months": 0
+        },
+        "stock": 54,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "kinh-mat",
+      "template_id": "thoi-trang/kinh-mat",
+      "sampled_values": {
+        "sku": "SKU-GLASS-RAVEN95",
+        "name": "Kính mát SkyVision RAVEN95",
+        "category": "thoi-trang/kinh-mat",
+        "brand": "SkyVision",
+        "list_price_vnd": 346000,
+        "attributes": {
+          "uv_rating": "UV400",
+          "model": "RAVEN95",
+          "warranty_months": 0
+        },
+        "stock": 49,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "quan-jogger",
+      "template_id": "thoi-trang/quan-jogger",
+      "sampled_values": {
+        "sku": "SKU-JOG-CEDAR25",
+        "name": "Quần jogger VietForm CEDAR25",
+        "category": "thoi-trang/quan-jogger",
+        "brand": "VietForm",
+        "list_price_vnd": 350000,
+        "attributes": {
+          "material": "thun co giãn",
+          "size": "L",
+          "model": "CEDAR25",
+          "warranty_months": 0
+        },
+        "stock": 42,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "quan-short",
+      "template_id": "thoi-trang/quan-short",
+      "sampled_values": {
+        "sku": "SKU-SHORT-SABLE93",
+        "name": "Quần short PhoMay SABLE93",
+        "category": "thoi-trang/quan-short",
+        "brand": "PhoMay",
+        "list_price_vnd": 194000,
+        "attributes": {
+          "material": "kaki",
+          "size": "L",
+          "model": "SABLE93",
+          "warranty_months": 0
+        },
+        "stock": 70,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "do-ngu",
+      "template_id": "thoi-trang/do-ngu",
+      "sampled_values": {
+        "sku": "SKU-SLEEP-FALCON17",
+        "name": "Bộ đồ ngủ DreamSoft FALCON17",
+        "category": "thoi-trang/do-ngu",
+        "brand": "DreamSoft",
+        "list_price_vnd": 328000,
+        "attributes": {
+          "material": "modal",
+          "size": "M",
+          "model": "FALCON17",
+          "warranty_months": 0
+        },
+        "stock": 72,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "bo-ve-sinh",
+      "template_id": "me-be/bo-ve-sinh",
+      "sampled_values": {
+        "sku": "SKU-POTTY-DELTA43",
+        "name": "Bô vệ sinh FrogPotty DELTA43",
+        "category": "me-be/bo-ve-sinh",
+        "brand": "FrogPotty",
+        "list_price_vnd": 262000,
+        "attributes": {
+          "anti_slip": true,
+          "model": "DELTA43",
+          "warranty_months": 0
+        },
+        "stock": 61,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "goi-om",
+      "template_id": "me-be/goi-om",
+      "sampled_values": {
+        "sku": "SKU-PILLOW-COMET42",
+        "name": "Gối ôm BeNha COMET42",
+        "category": "me-be/goi-om",
+        "brand": "BeNha",
+        "list_price_vnd": 181000,
+        "attributes": {
+          "material": "cotton",
+          "length_cm": 45,
+          "model": "COMET42",
+          "warranty_months": 0
+        },
+        "stock": 61,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "thanh-chan-cua",
+      "template_id": "me-be/thanh-chan-cua",
+      "sampled_values": {
+        "sku": "SKU-GATE-GARNET64",
+        "name": "Thanh chắn cửa BeNha GARNET64",
+        "category": "me-be/thanh-chan-cua",
+        "brand": "BeNha",
+        "list_price_vnd": 827000,
+        "attributes": {
+          "min_width_cm": 75,
+          "max_width_cm": 80,
+          "model": "GARNET64",
+          "warranty_months": 0
+        },
+        "stock": 69,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "coc-tap-uong",
+      "template_id": "me-be/coc-tap-uong",
+      "sampled_values": {
+        "sku": "SKU-CUP-ATLAS72",
+        "name": "Cốc tập uống BeNha ATLAS72",
+        "category": "me-be/coc-tap-uong",
+        "brand": "BeNha",
+        "list_price_vnd": 166000,
+        "attributes": {
+          "capacity_ml": 200,
+          "spill_resistant": true,
+          "model": "ATLAS72",
+          "warranty_months": 0
+        },
+        "stock": 66,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "tham-choi",
+      "template_id": "me-be/tham-choi",
+      "sampled_values": {
+        "sku": "SKU-MAT-EMBER40",
+        "name": "Thảm chơi RainbowKids EMBER40",
+        "category": "me-be/tham-choi",
+        "brand": "RainbowKids",
+        "list_price_vnd": 409000,
+        "attributes": {
+          "length_cm": 180,
+          "width_cm": 150,
+          "material": "XPE",
+          "model": "EMBER40",
+          "warranty_months": 0
+        },
+        "stock": 75,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "yem-an-dam",
+      "template_id": "me-be/yem-an-dam",
+      "sampled_values": {
+        "sku": "SKU-BIB-FALCON56",
+        "name": "Yếm ăn dặm NhaGau FALCON56",
+        "category": "me-be/yem-an-dam",
+        "brand": "NhaGau",
+        "list_price_vnd": 78000,
+        "attributes": {
+          "material": "silicone",
+          "model": "FALCON56",
+          "warranty_months": 0
+        },
+        "stock": 70,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "nhiet-ke",
+      "template_id": "me-be/nhiet-ke",
+      "sampled_values": {
+        "sku": "SKU-THERMO-FALCON34",
+        "name": "Nhiệt kế điện tử MamXanh FALCON34",
+        "category": "me-be/nhiet-ke",
+        "brand": "MamXanh",
+        "list_price_vnd": 308000,
+        "attributes": {
+          "measurement": "hong ngoai",
+          "model": "FALCON34",
+          "warranty_months": 0
+        },
+        "stock": 41,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "thia-an-dam",
+      "template_id": "me-be/thia-an-dam",
+      "sampled_values": {
+        "sku": "SKU-SPOON-HAZEL52",
+        "name": "Bộ thìa ăn dặm NhaGau HAZEL52",
+        "category": "me-be/thia-an-dam",
+        "brand": "NhaGau",
+        "list_price_vnd": 115000,
+        "attributes": {
+          "pieces": 3,
+          "model": "HAZEL52",
+          "warranty_months": 0
+        },
+        "stock": 26,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "do-choi",
+      "template_id": "me-be/do-choi",
+      "sampled_values": {
+        "sku": "SKU-TOY-FALCON17",
+        "name": "Đồ chơi NhaGau FALCON17",
+        "category": "me-be/do-choi",
+        "brand": "NhaGau",
+        "list_price_vnd": 356000,
+        "attributes": {
+          "min_age_years": 3,
+          "model": "FALCON17",
+          "warranty_months": 0
+        },
+        "stock": 41,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "may-giua-mong",
+      "template_id": "me-be/may-giua-mong",
+      "sampled_values": {
+        "sku": "SKU-NAIL-BAMBOO97",
+        "name": "Máy giũa móng MamXanh BAMBOO97",
+        "category": "me-be/may-giua-mong",
+        "brand": "MamXanh",
+        "list_price_vnd": 291000,
+        "attributes": {
+          "heads": 4,
+          "model": "BAMBOO97",
+          "warranty_months": 0
+        },
+        "stock": 71,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ghe-an-dam",
+      "template_id": "me-be/ghe-an-dam",
+      "sampled_values": {
+        "sku": "SKU-CHAIR-FLINT76",
+        "name": "Ghế ăn dặm MamXanh FLINT76",
+        "category": "me-be/ghe-an-dam",
+        "brand": "MamXanh",
+        "list_price_vnd": 918000,
+        "attributes": {
+          "removable_tray": true,
+          "model": "FLINT76",
+          "warranty_months": 0
+        },
+        "stock": 58,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "sach-vai",
+      "template_id": "me-be/sach-vai",
+      "sampled_values": {
+        "sku": "SKU-BOOK-FLINT82",
+        "name": "Sách vải BeNha FLINT82",
+        "category": "me-be/sach-vai",
+        "brand": "BeNha",
+        "list_price_vnd": 161000,
+        "attributes": {
+          "pages": 8,
+          "model": "FLINT82",
+          "warranty_months": 0
+        },
+        "stock": 74,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "gam-nuou",
+      "template_id": "me-be/gam-nuou",
+      "sampled_values": {
+        "sku": "SKU-TEETH-IVORY98",
+        "name": "Gặm nướu BeNha IVORY98",
+        "category": "me-be/gam-nuou",
+        "brand": "BeNha",
+        "list_price_vnd": 130000,
+        "attributes": {
+          "material": "silicone",
+          "model": "IVORY98",
+          "warranty_months": 0
+        },
+        "stock": 67,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "hop-thuc-an",
+      "template_id": "me-be/hop-thuc-an",
+      "sampled_values": {
+        "sku": "SKU-FOOD-AMBER50",
+        "name": "Hộp đựng thức ăn MamXanh AMBER50",
+        "category": "me-be/hop-thuc-an",
+        "brand": "MamXanh",
+        "list_price_vnd": 225000,
+        "attributes": {
+          "compartments": 3,
+          "model": "AMBER50",
+          "warranty_months": 0
+        },
+        "stock": 52,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "diu-em-be",
+      "template_id": "me-be/diu-em-be",
+      "sampled_values": {
+        "sku": "SKU-CARRIER-RUBY53",
+        "name": "Địu em bé NhaGau RUBY53",
+        "category": "me-be/diu-em-be",
+        "brand": "NhaGau",
+        "list_price_vnd": 661000,
+        "attributes": {
+          "max_load_kg": 15,
+          "model": "RUBY53",
+          "warranty_months": 0
+        },
+        "stock": 46,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "khan-uot",
+      "template_id": "me-be/khan-uot",
+      "sampled_values": {
+        "sku": "SKU-WIPE-NOVA33",
+        "name": "Khăn ướt PureTouch NOVA33",
+        "category": "me-be/khan-uot",
+        "brand": "PureTouch",
+        "list_price_vnd": 57000,
+        "attributes": {
+          "pieces": 160,
+          "model": "NOVA33",
+          "warranty_months": 0
+        },
+        "stock": 66,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "noi-em-be",
+      "template_id": "me-be/noi-em-be",
+      "sampled_values": {
+        "sku": "SKU-CRIB-EMBER98",
+        "name": "Nôi em bé MamXanh EMBER98",
+        "category": "me-be/noi-em-be",
+        "brand": "MamXanh",
+        "list_price_vnd": 1662000,
+        "attributes": {
+          "foldable": true,
+          "model": "EMBER98",
+          "warranty_months": 0
+        },
+        "stock": 15,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "ta",
+      "template_id": "me-be/ta",
+      "sampled_values": {
+        "sku": "SKU-DIAPER-ATLAS43",
+        "name": "Tã NhaGau ATLAS43",
+        "category": "me-be/ta",
+        "brand": "NhaGau",
+        "list_price_vnd": 260000,
+        "attributes": {
+          "size": "L",
+          "pieces": 48,
+          "model": "ATLAS43",
+          "warranty_months": 0
+        },
+        "stock": 70,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "chau-tam",
+      "template_id": "me-be/chau-tam",
+      "sampled_values": {
+        "sku": "SKU-BATH-RUBY85",
+        "name": "Chậu tắm BeNha RUBY85",
+        "category": "me-be/chau-tam",
+        "brand": "BeNha",
+        "list_price_vnd": 374000,
+        "attributes": {
+          "foldable": true,
+          "capacity_l": 30,
+          "model": "RUBY85",
+          "warranty_months": 0
+        },
+        "stock": 23,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    },
+    {
+      "product_type": "xe-day",
+      "template_id": "me-be/xe-day",
+      "sampled_values": {
+        "sku": "SKU-STROLLER-RUBY12",
+        "name": "Xe đẩy FoxRide RUBY12",
+        "category": "me-be/xe-day",
+        "brand": "FoxRide",
+        "list_price_vnd": 2172000,
+        "attributes": {
+          "max_load_kg": 22,
+          "model": "RUBY12",
+          "warranty_months": 0
+        },
+        "stock": 65,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "accepted"
+    }
+  ],
+  "rejected_candidates": [
+    {
+      "product_type": "may-xay-thit",
+      "template_id": "gia-dung/may-xay-thit",
+      "sampled_values": {
+        "sku": "SKU-CHOP-TOPAZ83",
+        "name": "Máy xay thịt NhaViet TOPAZ83",
+        "category": "gia-dung/may-xay-thit",
+        "brand": "NhaViet",
+        "list_price_vnd": 530000,
+        "attributes": {
+          "capacity_l": 2.4,
+          "power_w": 300,
+          "model": "TOPAZ83",
+          "warranty_months": 12
+        },
+        "stock": 64,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "rejected",
+      "reasons": [
+        "constraint:capacity_l<=power_w"
+      ],
+      "sku_conflicts": []
+    },
+    {
+      "product_type": "may-xay-thit",
+      "template_id": "gia-dung/may-xay-thit",
+      "sampled_values": {
+        "sku": "SKU-CHOP-ATLAS52",
+        "name": "Máy xay thịt NhaSang ATLAS52",
+        "category": "gia-dung/may-xay-thit",
+        "brand": "NhaSang",
+        "list_price_vnd": 705000,
+        "attributes": {
+          "capacity_l": 2,
+          "power_w": 240,
+          "model": "ATLAS52",
+          "warranty_months": 12
+        },
+        "stock": 48,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "rejected",
+      "reasons": [
+        "constraint:capacity_l<=power_w"
+      ],
+      "sku_conflicts": []
+    },
+    {
+      "product_type": "may-xay-thit",
+      "template_id": "gia-dung/may-xay-thit",
+      "sampled_values": {
+        "sku": "SKU-CHOP-TOPAZ52",
+        "name": "Máy xay thịt NhaViet TOPAZ52",
+        "category": "gia-dung/may-xay-thit",
+        "brand": "NhaViet",
+        "list_price_vnd": 698000,
+        "attributes": {
+          "capacity_l": 2.4,
+          "power_w": 300,
+          "model": "TOPAZ52",
+          "warranty_months": 18
+        },
+        "stock": 53,
+        "variants": []
+      },
+      "sku_rule": "SKU-{type}-{model}",
+      "validation": "rejected",
+      "reasons": [
+        "constraint:capacity_l<=power_w"
+      ],
+      "sku_conflicts": []
+    }
+  ]
+}

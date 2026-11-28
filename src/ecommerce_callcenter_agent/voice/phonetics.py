@@ -29,7 +29,7 @@ from ecommerce_callcenter_agent.audio.corrections import (
     DEFAULT_CORRECTIONS_PATH,
     ProductNameCorrector,
 )
-from ecommerce_callcenter_agent.catalog.search import DEFAULT_CATALOG
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 
 _PHONETICS_PATH = Path(__file__).resolve().parents[3] / "configs" / "asr_name_phonetics.json"
 
@@ -375,14 +375,22 @@ class VoiceTranscriptResolver:
         self,
         *,
         patterns_path: Path = DEFAULT_CORRECTIONS_PATH,
-        catalog_path: Path = DEFAULT_CATALOG,
+        catalog_path: Path | None = None,
+        catalog: Catalog | None = None,
         phonetics_path: Path = _PHONETICS_PATH,
     ) -> None:
         self.base_corrector = ProductNameCorrector.from_json(patterns_path)
         self._sku_by_key: dict[str, str] = {}
         self._entries: list[_CatalogEntry] = []
         self._sku_category: dict[str, str] = {}
-        self._load_catalog(catalog_path, phonetics_path)
+        if catalog_path is None:
+            products = (catalog or active_catalog()).products()
+        else:
+            try:
+                products = json.loads(Path(catalog_path).read_text(encoding="utf-8"))["products"]
+            except (OSError, ValueError, KeyError):
+                products = []
+        self._load_catalog(products, phonetics_path)
 
         # Cue-anchored disambiguation patterns (require explicit product cue so ordinary VN is never touched)
         _cue = r"\b(?:mẫu|máy|cái|con|chiếc|dòng|bản|lọc|khí|của|giá|lấy|chọn|mua|đặt|sang|hỏi|tìm)"
@@ -404,11 +412,7 @@ class VoiceTranscriptResolver:
             (re.compile(r"(\b(?:đôi|giày|mẫu)\s+)u\s*b\s+c[oó]\s+x[ií]ch\b", re.I), r"\1Urban Classic"),
         ]
 
-    def _load_catalog(self, catalog_path: Path, phonetics_path: Path) -> None:
-        try:
-            products = json.loads(Path(catalog_path).read_text(encoding="utf-8"))["products"]
-        except (OSError, ValueError, KeyError):
-            products = []
+    def _load_catalog(self, products: list[dict], phonetics_path: Path) -> None:
         try:
             phonetics = json.loads(Path(phonetics_path).read_text(encoding="utf-8"))
         except (OSError, ValueError):

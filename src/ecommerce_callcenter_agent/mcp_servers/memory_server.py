@@ -113,7 +113,9 @@ def store() -> SqliteMemoryStore:
                 f"configuration_error: set {DB_PATH_ENV} to the memory database path; "
                 "this server will not invent one, because an empty database looks exactly "
                 "like a customer with no history")
-        _STORE = SqliteMemoryStore(Path(path))
+        from ecommerce_callcenter_agent.catalog.provider import active_catalog, catalog_db_path
+
+        _STORE = SqliteMemoryStore(catalog_db_path(Path(path), active_catalog()))
         _STORE.migrate()
     return _STORE
 

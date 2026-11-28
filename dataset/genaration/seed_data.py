@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
 from typing import Any
+
+if str(Path(__file__).resolve().parents[2] / "src") not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 
 INPUT_DIR = Path(__file__).resolve().parent / "input_data"
 INPUT_NAMES = ("CRM", "Inventory", "Products", "Promotions", "Policy", "Personal",
@@ -37,8 +43,9 @@ def fold(text: str) -> str:
 
 
 class SeedData:
-    def __init__(self, rows: dict[str, list[dict[str, Any]]]):
+    def __init__(self, rows: dict[str, list[dict[str, Any]]], catalog: Catalog | None = None):
         self.rows = rows
+        self.catalog = catalog or active_catalog()
         for attribute, sheet, key in (
             ("customers", "CRM", "customer_id"),
             ("sessions", "session", "session_id"), ("personas", "Personal", "persona_id"),
@@ -56,7 +63,12 @@ class SeedData:
 
     @classmethod
     def load(cls, input_dir: Path = INPUT_DIR) -> "SeedData":
-        data = cls({name: read_jsonl(input_dir / f"{name}.jsonl") for name in INPUT_NAMES})
+        catalog = active_catalog()
+        rows = {name: read_jsonl(input_dir / f"{name}.jsonl") for name in INPUT_NAMES
+                if name != "Products" or catalog.mode == "btc"}
+        if catalog.mode == "extended":
+            rows["Products"] = catalog.products()
+        data = cls(rows, catalog)
         for cid in data.customers:
             if not re.fullmatch(r"[A-Za-z0-9_-]+", cid):
                 raise ValueError(f"Invalid customer ID for output filename: {cid}")

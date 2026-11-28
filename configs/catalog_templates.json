@@ -1,0 +1,1639 @@
+{
+  "version": "1.0.0",
+  "model_rule": "{series}{number}",
+  "series": [
+    "AMBER",
+    "ATLAS",
+    "BAMBOO",
+    "CEDAR",
+    "COMET",
+    "CORAL",
+    "DELTA",
+    "EMBER",
+    "FALCON",
+    "FLINT",
+    "GARNET",
+    "HAZEL",
+    "IVORY",
+    "JADE",
+    "MAPLE",
+    "NOVA",
+    "ONYX",
+    "ORBIT",
+    "QUARTZ",
+    "RAVEN",
+    "RUBY",
+    "SABLE",
+    "TOPAZ",
+    "ZEPHYR"
+  ],
+  "model_number": [
+    12,
+    98
+  ],
+  "sku_rule": "SKU-{type}-{model}",
+  "validation": {
+    "min_edit_distance": 3,
+    "max_token_similarity": 0.6,
+    "min_phonetic_distance": 2,
+    "max_attempts_per_type": 100
+  },
+  "categories": {
+    "gia-dung": {
+      "count": 20,
+      "stock": [
+        12,
+        65
+      ],
+      "warranty_months": [
+        12,
+        18,
+        24
+      ],
+      "templates": [
+        {
+          "id": "gia-dung/noi-com-dien",
+          "product_type": "noi-com-dien",
+          "name_template": "Nồi cơm điện {brand} {model}",
+          "brand_pool": [
+            "MoonCook",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "RICE",
+          "price_vnd": [
+            712000,
+            1068000
+          ],
+          "attributes": {
+            "capacity_l": [
+              1.4,
+              1.8,
+              2.2
+            ],
+            "power_w": [
+              560,
+              700,
+              840
+            ]
+          },
+          "constraints": [
+            {
+              "left": "capacity_l",
+              "operator": "<=",
+              "right": "power_w",
+              "left_multiplier": 340
+            }
+          ]
+        },
+        {
+          "id": "gia-dung/bep-tu",
+          "product_type": "bep-tu",
+          "name_template": "Bếp từ {brand} {model}",
+          "brand_pool": [
+            "FireHome",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "HOB",
+          "price_vnd": [
+            1032000,
+            1548000
+          ],
+          "attributes": {
+            "power_w": [
+              1600,
+              2000,
+              2400
+            ],
+            "child_safe_lock": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-hut-bui",
+          "product_type": "may-hut-bui",
+          "name_template": "Máy hút bụi {brand} {model}",
+          "brand_pool": [
+            "StormClean",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "VAC",
+          "price_vnd": [
+            1272000,
+            1908000
+          ],
+          "attributes": {
+            "suction_pa": [
+              16000
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-xay",
+          "product_type": "may-xay",
+          "name_template": "Máy xay sinh tố {brand} {model}",
+          "brand_pool": [
+            "FreshMix",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "MIX",
+          "price_vnd": [
+            552000,
+            828000
+          ],
+          "attributes": {
+            "capacity_l": [
+              1.2,
+              1.5,
+              1.8
+            ],
+            "power_w": [
+              400,
+              500,
+              600
+            ]
+          },
+          "constraints": [
+            {
+              "left": "capacity_l",
+              "operator": "<=",
+              "right": "power_w",
+              "left_multiplier": 283
+            }
+          ]
+        },
+        {
+          "id": "gia-dung/am-dun",
+          "product_type": "am-dun",
+          "name_template": "Ấm siêu tốc {brand} {model}",
+          "brand_pool": [
+            "SwanHeat",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "KET",
+          "price_vnd": [
+            256000,
+            384000
+          ],
+          "attributes": {
+            "capacity_l": [
+              1.4,
+              1.7,
+              2.0
+            ],
+            "material": [
+              "inox 304"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/ban-ui",
+          "product_type": "ban-ui",
+          "name_template": "Bàn ủi hơi nước {brand} {model}",
+          "brand_pool": [
+            "CloudPress",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "IRON",
+          "price_vnd": [
+            392000,
+            588000
+          ],
+          "attributes": {
+            "power_w": [
+              1440,
+              1800,
+              2160
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/lo-nuong",
+          "product_type": "lo-nuong",
+          "name_template": "Lò nướng {brand} {model}",
+          "brand_pool": [
+            "BakeMaster",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "OVEN",
+          "price_vnd": [
+            1512000,
+            2268000
+          ],
+          "attributes": {
+            "capacity_l": [
+              24.0,
+              30,
+              36.0
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-say-toc",
+          "product_type": "may-say-toc",
+          "name_template": "Máy sấy tóc {brand} {model}",
+          "brand_pool": [
+            "WindCare",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "DRY",
+          "price_vnd": [
+            312000,
+            468000
+          ],
+          "attributes": {
+            "power_w": [
+              1280,
+              1600,
+              1920
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/lo-vi-song",
+          "product_type": "lo-vi-song",
+          "name_template": "Lò vi sóng {brand} {model}",
+          "brand_pool": [
+            "WaveKitchen",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "MICRO",
+          "price_vnd": [
+            1752000,
+            2628000
+          ],
+          "attributes": {
+            "capacity_l": [
+              18.4,
+              23,
+              27.6
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/noi-hap",
+          "product_type": "noi-hap",
+          "name_template": "Nồi hấp điện {brand} {model}",
+          "brand_pool": [
+            "LotusSteam",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "STEAM",
+          "price_vnd": [
+            632000,
+            948000
+          ],
+          "attributes": {
+            "tiers": [
+              3
+            ],
+            "capacity_l": [
+              7.2,
+              9,
+              10.8
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-pha-ca-phe",
+          "product_type": "may-pha-ca-phe",
+          "name_template": "Máy pha cà phê {brand} {model}",
+          "brand_pool": [
+            "BeanHouse",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "COFFEE",
+          "price_vnd": [
+            1992000,
+            2988000
+          ],
+          "attributes": {
+            "pressure_bar": [
+              15
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-ep",
+          "product_type": "may-ep",
+          "name_template": "Máy ép chậm {brand} {model}",
+          "brand_pool": [
+            "SunJuice",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "JUICER",
+          "price_vnd": [
+            1432000,
+            2148000
+          ],
+          "attributes": {
+            "power_w": [
+              120,
+              150,
+              180
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/bep-nuong",
+          "product_type": "bep-nuong",
+          "name_template": "Bếp nướng điện {brand} {model}",
+          "brand_pool": [
+            "FlameCook",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "GRILL",
+          "price_vnd": [
+            552000,
+            828000
+          ],
+          "attributes": {
+            "power_w": [
+              1440,
+              1800,
+              2160
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/cay-lau-nha",
+          "product_type": "cay-lau-nha",
+          "name_template": "Cây lau nhà phun sương {brand} {model}",
+          "brand_pool": [
+            "Spark",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "MOP",
+          "price_vnd": [
+            232000,
+            348000
+          ],
+          "attributes": {
+            "tank_ml": [
+              450
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-hut-am",
+          "product_type": "may-hut-am",
+          "name_template": "Máy hút ẩm {brand} {model}",
+          "brand_pool": [
+            "DryNest",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "DEHUM",
+          "price_vnd": [
+            2632000,
+            3948000
+          ],
+          "attributes": {
+            "capacity_l_per_day": [
+              12
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/den-ban",
+          "product_type": "den-ban",
+          "name_template": "Đèn bàn {brand} {model}",
+          "brand_pool": [
+            "GlowDesk",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "LAMP",
+          "price_vnd": [
+            360000,
+            540000
+          ],
+          "attributes": {
+            "light_type": [
+              "LED"
+            ],
+            "brightness_levels": [
+              3
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/can-dien-tu",
+          "product_type": "can-dien-tu",
+          "name_template": "Cân điện tử {brand} {model}",
+          "brand_pool": [
+            "FitBalance",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "SCALE",
+          "price_vnd": [
+            280000,
+            420000
+          ],
+          "attributes": {
+            "max_load_kg": [
+              180
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/may-xay-thit",
+          "product_type": "may-xay-thit",
+          "name_template": "Máy xay thịt {brand} {model}",
+          "brand_pool": [
+            "QuickChef",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "CHOP",
+          "price_vnd": [
+            472000,
+            708000
+          ],
+          "attributes": {
+            "capacity_l": [
+              1.6,
+              2,
+              2.4
+            ],
+            "power_w": [
+              240,
+              300,
+              360
+            ]
+          },
+          "constraints": [
+            {
+              "left": "capacity_l",
+              "operator": "<=",
+              "right": "power_w",
+              "left_multiplier": 128
+            }
+          ]
+        },
+        {
+          "id": "gia-dung/may-nuong-banh-mi",
+          "product_type": "may-nuong-banh-mi",
+          "name_template": "Máy nướng bánh mì {brand} {model}",
+          "brand_pool": [
+            "GoldToast",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "TOAST",
+          "price_vnd": [
+            432000,
+            648000
+          ],
+          "attributes": {
+            "slots": [
+              2
+            ],
+            "heat_levels": [
+              6
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "gia-dung/chan-dien",
+          "product_type": "chan-dien",
+          "name_template": "Chăn điện {brand} {model}",
+          "brand_pool": [
+            "WarmNest",
+            "NhaViet",
+            "AnBep",
+            "NhaSang"
+          ],
+          "sku_type": "BLANK",
+          "price_vnd": [
+            792000,
+            1188000
+          ],
+          "attributes": {
+            "width_cm": [
+              150
+            ],
+            "length_cm": [
+              180
+            ],
+            "heat_levels": [
+              3
+            ]
+          },
+          "constraints": [
+            {
+              "left": "width_cm",
+              "operator": "<",
+              "right": "length_cm"
+            }
+          ]
+        }
+      ]
+    },
+    "thoi-trang": {
+      "count": 20,
+      "stock": [
+        16,
+        90
+      ],
+      "warranty_months": [
+        0
+      ],
+      "templates": [
+        {
+          "id": "thoi-trang/ao-thun",
+          "product_type": "ao-thun",
+          "name_template": "Áo thun {brand} {model}",
+          "brand_pool": [
+            "OceanWear",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "TEE",
+          "price_vnd": [
+            151000,
+            227000
+          ],
+          "attributes": {
+            "material": [
+              "cotton 100%"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/ao-polo",
+          "product_type": "ao-polo",
+          "name_template": "Áo polo {brand} {model}",
+          "brand_pool": [
+            "GreenField",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "POLO",
+          "price_vnd": [
+            231000,
+            347000
+          ],
+          "attributes": {
+            "material": [
+              "cotton pique"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/ao-so-mi",
+          "product_type": "ao-so-mi",
+          "name_template": "Áo sơ mi {brand} {model}",
+          "brand_pool": [
+            "IvoryLine",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SHIRT",
+          "price_vnd": [
+            295000,
+            443000
+          ],
+          "attributes": {
+            "material": [
+              "Oxford"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/quan-jeans",
+          "product_type": "quan-jeans",
+          "name_template": "Quần jeans {brand} {model}",
+          "brand_pool": [
+            "DenimCraft",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "JEAN",
+          "price_vnd": [
+            391000,
+            587000
+          ],
+          "attributes": {
+            "fit": [
+              "slim"
+            ],
+            "size": [
+              29,
+              30,
+              31
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/quan-jogger",
+          "product_type": "quan-jogger",
+          "name_template": "Quần jogger {brand} {model}",
+          "brand_pool": [
+            "UrbanMove",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "JOG",
+          "price_vnd": [
+            263000,
+            395000
+          ],
+          "attributes": {
+            "material": [
+              "thun co giãn"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/vay",
+          "product_type": "vay",
+          "name_template": "Váy {brand} {model}",
+          "brand_pool": [
+            "RoseBloom",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "DRESS",
+          "price_vnd": [
+            367000,
+            551000
+          ],
+          "attributes": {
+            "style": [
+              "midi"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/chan-vay",
+          "product_type": "chan-vay",
+          "name_template": "Chân váy {brand} {model}",
+          "brand_pool": [
+            "LilyStyle",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SKIRT",
+          "price_vnd": [
+            255000,
+            383000
+          ],
+          "attributes": {
+            "style": [
+              "chữ A"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/ao-hoodie",
+          "product_type": "ao-hoodie",
+          "name_template": "Áo hoodie {brand} {model}",
+          "brand_pool": [
+            "FrostWear",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "HOOD",
+          "price_vnd": [
+            359000,
+            539000
+          ],
+          "attributes": {
+            "material": [
+              "nỉ bông"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/sandal",
+          "product_type": "sandal",
+          "name_template": "Sandal {brand} {model}",
+          "brand_pool": [
+            "BreezeWalk",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SAND",
+          "price_vnd": [
+            231000,
+            347000
+          ],
+          "attributes": {
+            "size": [
+              37,
+              38,
+              39
+            ],
+            "sole_material": [
+              "cao su"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/giay-boots",
+          "product_type": "giay-boots",
+          "name_template": "Giày boots {brand} {model}",
+          "brand_pool": [
+            "RockStep",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "BOOT",
+          "price_vnd": [
+            712000,
+            1068000
+          ],
+          "attributes": {
+            "size": [
+              39,
+              40,
+              41
+            ],
+            "material": [
+              "da tổng hợp"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/ba-lo",
+          "product_type": "ba-lo",
+          "name_template": "Ba lô {brand} {model}",
+          "brand_pool": [
+            "TravelMate",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "BAG",
+          "price_vnd": [
+            472000,
+            708000
+          ],
+          "attributes": {
+            "capacity_l": [
+              20.0,
+              25,
+              30.0
+            ],
+            "water_resistant": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/vi",
+          "product_type": "vi",
+          "name_template": "Ví nữ {brand} {model}",
+          "brand_pool": [
+            "PearlPocket",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "PURSE",
+          "price_vnd": [
+            207000,
+            311000
+          ],
+          "attributes": {
+            "material": [
+              "da PU"
+            ],
+            "compartments": [
+              6,
+              7
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/that-lung",
+          "product_type": "that-lung",
+          "name_template": "Thắt lưng {brand} {model}",
+          "brand_pool": [
+            "OakCraft",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "BELT",
+          "price_vnd": [
+            199000,
+            299000
+          ],
+          "attributes": {
+            "material": [
+              "da"
+            ],
+            "length_cm": [
+              110
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/non",
+          "product_type": "non",
+          "name_template": "Nón lưỡi trai {brand} {model}",
+          "brand_pool": [
+            "EagleSport",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "CAP",
+          "price_vnd": [
+            127000,
+            191000
+          ],
+          "attributes": {
+            "adjustable": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/khan-choang",
+          "product_type": "khan-choang",
+          "name_template": "Khăn choàng {brand} {model}",
+          "brand_pool": [
+            "SilkTouch",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SCARF",
+          "price_vnd": [
+            175000,
+            263000
+          ],
+          "attributes": {
+            "width_cm": [
+              70
+            ],
+            "length_cm": [
+              180
+            ]
+          },
+          "constraints": [
+            {
+              "left": "width_cm",
+              "operator": "<",
+              "right": "length_cm"
+            }
+          ]
+        },
+        {
+          "id": "thoi-trang/kinh-mat",
+          "product_type": "kinh-mat",
+          "name_template": "Kính mát {brand} {model}",
+          "brand_pool": [
+            "SkyVision",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "GLASS",
+          "price_vnd": [
+            312000,
+            468000
+          ],
+          "attributes": {
+            "uv_rating": [
+              "UV400"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/quan-short",
+          "product_type": "quan-short",
+          "name_template": "Quần short {brand} {model}",
+          "brand_pool": [
+            "CoastLine",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SHORT",
+          "price_vnd": [
+            183000,
+            275000
+          ],
+          "attributes": {
+            "material": [
+              "kaki"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/ao-vest",
+          "product_type": "ao-vest",
+          "name_template": "Áo vest {brand} {model}",
+          "brand_pool": [
+            "ClassicForm",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "VEST",
+          "price_vnd": [
+            1032000,
+            1548000
+          ],
+          "attributes": {
+            "fit": [
+              "slim"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/do-ngu",
+          "product_type": "do-ngu",
+          "name_template": "Bộ đồ ngủ {brand} {model}",
+          "brand_pool": [
+            "DreamSoft",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "SLEEP",
+          "price_vnd": [
+            287000,
+            431000
+          ],
+          "attributes": {
+            "material": [
+              "modal"
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "thoi-trang/gang-tay",
+          "product_type": "gang-tay",
+          "name_template": "Găng tay {brand} {model}",
+          "brand_pool": [
+            "SnowGuard",
+            "VietForm",
+            "PhoMay",
+            "NetViet"
+          ],
+          "sku_type": "GLOVE",
+          "price_vnd": [
+            143000,
+            215000
+          ],
+          "attributes": {
+            "thermal": [
+              true
+            ],
+            "size": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ]
+          },
+          "constraints": []
+        }
+      ]
+    },
+    "me-be": {
+      "count": 20,
+      "stock": [
+        14,
+        75
+      ],
+      "warranty_months": [
+        0
+      ],
+      "templates": [
+        {
+          "id": "me-be/coc-tap-uong",
+          "product_type": "coc-tap-uong",
+          "name_template": "Cốc tập uống {brand} {model}",
+          "brand_pool": [
+            "PandaKids",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "CUP",
+          "price_vnd": [
+            127000,
+            191000
+          ],
+          "attributes": {
+            "capacity_ml": [
+              200,
+              250,
+              300
+            ],
+            "spill_resistant": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/yem-an-dam",
+          "product_type": "yem-an-dam",
+          "name_template": "Yếm ăn dặm {brand} {model}",
+          "brand_pool": [
+            "HappyMeal",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "BIB",
+          "price_vnd": [
+            71000,
+            107000
+          ],
+          "attributes": {
+            "material": [
+              "silicone"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/thia-an-dam",
+          "product_type": "thia-an-dam",
+          "name_template": "Bộ thìa ăn dặm {brand} {model}",
+          "brand_pool": [
+            "DuckBaby",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "SPOON",
+          "price_vnd": [
+            79000,
+            119000
+          ],
+          "attributes": {
+            "pieces": [
+              3,
+              6
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/tham-choi",
+          "product_type": "tham-choi",
+          "name_template": "Thảm chơi {brand} {model}",
+          "brand_pool": [
+            "RainbowKids",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "MAT",
+          "price_vnd": [
+            392000,
+            588000
+          ],
+          "attributes": {
+            "length_cm": [
+              180
+            ],
+            "width_cm": [
+              150
+            ],
+            "material": [
+              "XPE"
+            ]
+          },
+          "constraints": [
+            {
+              "left": "width_cm",
+              "operator": "<",
+              "right": "length_cm"
+            }
+          ]
+        },
+        {
+          "id": "me-be/chau-tam",
+          "product_type": "chau-tam",
+          "name_template": "Chậu tắm {brand} {model}",
+          "brand_pool": [
+            "TurtleBath",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "BATH",
+          "price_vnd": [
+            312000,
+            468000
+          ],
+          "attributes": {
+            "foldable": [
+              true
+            ],
+            "capacity_l": [
+              24.0,
+              30,
+              36.0
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/ghe-an-dam",
+          "product_type": "ghe-an-dam",
+          "name_template": "Ghế ăn dặm {brand} {model}",
+          "brand_pool": [
+            "BunnySeat",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "CHAIR",
+          "price_vnd": [
+            712000,
+            1068000
+          ],
+          "attributes": {
+            "removable_tray": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/xe-day",
+          "product_type": "xe-day",
+          "name_template": "Xe đẩy {brand} {model}",
+          "brand_pool": [
+            "FoxRide",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "STROLLER",
+          "price_vnd": [
+            1992000,
+            2988000
+          ],
+          "attributes": {
+            "max_load_kg": [
+              22
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/noi-em-be",
+          "product_type": "noi-em-be",
+          "name_template": "Nôi em bé {brand} {model}",
+          "brand_pool": [
+            "CozyNest",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "CRIB",
+          "price_vnd": [
+            1512000,
+            2268000
+          ],
+          "attributes": {
+            "foldable": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/do-choi",
+          "product_type": "do-choi",
+          "name_template": "Đồ chơi {brand} {model}",
+          "brand_pool": [
+            "RobotBuddy",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "TOY",
+          "price_vnd": [
+            263000,
+            395000
+          ],
+          "attributes": {
+            "min_age_years": [
+              3
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/ta",
+          "product_type": "ta",
+          "name_template": "Tã {brand} {model}",
+          "brand_pool": [
+            "CottonBaby",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "DIAPER",
+          "price_vnd": [
+            207000,
+            311000
+          ],
+          "attributes": {
+            "size": [
+              "S",
+              "M",
+              "L"
+            ],
+            "pieces": [
+              48,
+              96
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/khan-uot",
+          "product_type": "khan-uot",
+          "name_template": "Khăn ướt {brand} {model}",
+          "brand_pool": [
+            "PureTouch",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "WIPE",
+          "price_vnd": [
+            55000,
+            83000
+          ],
+          "attributes": {
+            "pieces": [
+              80,
+              160
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/nhiet-ke",
+          "product_type": "nhiet-ke",
+          "name_template": "Nhiệt kế điện tử {brand} {model}",
+          "brand_pool": [
+            "BearCare",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "THERMO",
+          "price_vnd": [
+            232000,
+            348000
+          ],
+          "attributes": {
+            "measurement": [
+              "hong ngoai"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/gam-nuou",
+          "product_type": "gam-nuou",
+          "name_template": "Gặm nướu {brand} {model}",
+          "brand_pool": [
+            "AppleSmile",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "TEETH",
+          "price_vnd": [
+            95000,
+            143000
+          ],
+          "attributes": {
+            "material": [
+              "silicone"
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/goi-om",
+          "product_type": "goi-om",
+          "name_template": "Gối ôm {brand} {model}",
+          "brand_pool": [
+            "StarHug",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "PILLOW",
+          "price_vnd": [
+            159000,
+            239000
+          ],
+          "attributes": {
+            "material": [
+              "cotton"
+            ],
+            "length_cm": [
+              45
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/diu-em-be",
+          "product_type": "diu-em-be",
+          "name_template": "Địu em bé {brand} {model}",
+          "brand_pool": [
+            "KoalaCarry",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "CARRIER",
+          "price_vnd": [
+            552000,
+            828000
+          ],
+          "attributes": {
+            "max_load_kg": [
+              15
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/hop-thuc-an",
+          "product_type": "hop-thuc-an",
+          "name_template": "Hộp đựng thức ăn {brand} {model}",
+          "brand_pool": [
+            "BabyLunch",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "FOOD",
+          "price_vnd": [
+            151000,
+            227000
+          ],
+          "attributes": {
+            "compartments": [
+              3,
+              4
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/may-giua-mong",
+          "product_type": "may-giua-mong",
+          "name_template": "Máy giũa móng {brand} {model}",
+          "brand_pool": [
+            "SafeBaby",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "NAIL",
+          "price_vnd": [
+            199000,
+            299000
+          ],
+          "attributes": {
+            "heads": [
+              4
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/bo-ve-sinh",
+          "product_type": "bo-ve-sinh",
+          "name_template": "Bô vệ sinh {brand} {model}",
+          "brand_pool": [
+            "FrogPotty",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "POTTY",
+          "price_vnd": [
+            183000,
+            275000
+          ],
+          "attributes": {
+            "anti_slip": [
+              true
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/sach-vai",
+          "product_type": "sach-vai",
+          "name_template": "Sách vải {brand} {model}",
+          "brand_pool": [
+            "FairyBook",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "BOOK",
+          "price_vnd": [
+            119000,
+            179000
+          ],
+          "attributes": {
+            "pages": [
+              8
+            ]
+          },
+          "constraints": []
+        },
+        {
+          "id": "me-be/thanh-chan-cua",
+          "product_type": "thanh-chan-cua",
+          "name_template": "Thanh chắn cửa {brand} {model}",
+          "brand_pool": [
+            "BabyFence",
+            "BeNha",
+            "MamXanh",
+            "NhaGau"
+          ],
+          "sku_type": "GATE",
+          "price_vnd": [
+            632000,
+            948000
+          ],
+          "attributes": {
+            "min_width_cm": [
+              65,
+              70,
+              75,
+              80
+            ],
+            "max_width_cm": [
+              75,
+              80,
+              85,
+              90
+            ]
+          },
+          "constraints": [
+            {
+              "left": "min_width_cm",
+              "operator": "<",
+              "right": "max_width_cm"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

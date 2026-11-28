@@ -27,6 +27,7 @@ from ecommerce_callcenter_agent.audio.postprocess import postprocess_transcript
 from ecommerce_callcenter_agent.audio.recognition import (
     RecognitionResult, RecognitionSegment, RecognitionWord, ZipformerRecognizer,
 )
+from ecommerce_callcenter_agent.catalog.provider import active_catalog
 from ecommerce_callcenter_agent.evaluation.asr_normalize import NORMALIZATION_POLICY, normalize_asr_text
 from ecommerce_callcenter_agent.perception.sku_reading import SKU_READING_MODES, normalize_sku_value
 from ecommerce_callcenter_agent.llm.client import LLMClient
@@ -219,6 +220,7 @@ async def run(args: argparse.Namespace) -> dict:
     reference, audio_files, call_date = load_inputs(args)
     METER.reset()
     settings = Settings.from_env()
+    catalog = active_catalog()
     overrides = {
         name: getattr(args, name) for name in (
             "diarization_backend", "diarization_model_dir", "diarization_device",
@@ -241,6 +243,7 @@ async def run(args: argparse.Namespace) -> dict:
     (args.out / "postprocessed").mkdir()
     (args.out / "baseline").mkdir()
     manifest = {
+        **catalog.metadata(),
         "status": "failed", "normalization": NORMALIZATION_POLICY,
         "postprocessing": POSTPROCESSING_POLICY,
         "vad_filter": "local RMS gate (Silero bypassed to avoid Windows ONNX Runtime DLL collision)",

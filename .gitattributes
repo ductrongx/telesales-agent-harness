@@ -5,3 +5,6 @@
 # This does not change scorer logic or label contents.
 /dataset/btc/rag/qa_labeled.json text eol=crlf
 /dataset/btc/eval/reference_eval.py text eol=crlf
+/configs/catalog_templates.json text eol=lf
+/dataset/generated/catalog/*.json text eol=lf
+/dataset/generated/catalog/*.csv text eol=lf

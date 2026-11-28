@@ -1,16 +1,14 @@
 """Immutable scenario shell, dated evidence, and isolated BTC business oracle."""
 from __future__ import annotations
 
-from contextlib import ExitStack
 from copy import deepcopy
 from datetime import date
 from hashlib import sha256
-import importlib.util
 import json
-from pathlib import Path
 
-from llm import ROOT
 from seed_data import INTERNAL_POLICIES, SeedData, fold
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
+from ecommerce_callcenter_agent.catalog.reference import load_reference
 from ecommerce_callcenter_agent.mcp_servers.crm_fixtures import FixtureManager
 from ecommerce_callcenter_agent.memory.clock import REFERENCE_DATE
 from .rubric import RUBRIC_VERSION
@@ -65,19 +63,6 @@ def _session_outcome(seed_session: dict, session: dict) -> str | None:
 
 def digest(value) -> str:
     return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
-
-
-def _btc_module():
-    path = ROOT / "dataset/btc/eval/mock_tools.py"
-    spec = importlib.util.spec_from_file_location("_label_test_btc_oracle", path)
-    module = importlib.util.module_from_spec(spec)
-    # BTC's bootstrap opens JSON without context managers; own those handles locally.
-    # Keep the canonical BTC file unchanged and its actual business functions intact.
-    with ExitStack() as handles:
-        module.open = lambda *args, **kwargs: handles.enter_context(open(*args, **kwargs))
-        spec.loader.exec_module(module)
-    del module.open
-    return module
 
 
 def _public(value):
@@ -154,7 +139,7 @@ def build_context(reference: dict, rows: list[dict], seed: SeedData, contracts: 
         else:
             call["days_later"] = (call_dates[i - 1] - call_dates[i - 2]).days
         skeleton["calls"][f"call_{i}"] = call
-    backend = _btc_module()
+    backend = load_reference(catalog=seed.catalog)
     fixtures = FixtureManager(backend)
     fixtures.begin_scenario(scenario_id)
     orders = {}
@@ -270,9 +255,12 @@ def build_context(reference: dict, rows: list[dict], seed: SeedData, contracts: 
                "evidence_sources": evidence, "oracle_by_call": oracle_by_call,
                "call_dates": {f"call_{i}": d.isoformat() for i, d in enumerate(call_dates, 1)},
                "contracts": contracts, "warnings": warnings, "delivery_address": address}
+    fingerprint = {"payload": payload, "rubric_version": RUBRIC_VERSION}
+    if seed.catalog.mode == "extended":
+        fingerprint.update(seed.catalog.metadata())
     return {"scenario_id": scenario_id, "customer_id": cid, "journey_id": jid,
             "skeleton": skeleton, "payload": payload,
-            "source_hash": digest({"payload": payload, "rubric_version": RUBRIC_VERSION})}
+            "source_hash": digest(fingerprint)}
 
 
 def prompt_context(payload: dict) -> dict:
@@ -298,9 +286,9 @@ def prompt_context(payload: dict) -> dict:
     return result
 
 
-def resolve_oracle_requests(context: dict, requests) -> None:
+def resolve_oracle_requests(context: dict, requests, *, catalog: Catalog | None = None) -> None:
     """Enrich a labeler's grounded basket request with an actual BTC quote, never a mutation."""
-    backend = _btc_module()
+    backend = load_reference(catalog=catalog or active_catalog())
     shell, payload = context["skeleton"], context["payload"]
     fixtures = FixtureManager(backend)
     fixtures.begin_scenario(shell["scenario_id"])

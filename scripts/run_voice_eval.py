@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 
 from ecommerce_callcenter_agent.api.services import open_services
 from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.catalog.provider import active_catalog
 from ecommerce_callcenter_agent.voice.config import DEFAULT_CONFIG_PATH, load_voice_config
 from ecommerce_callcenter_agent.voice.loopback import run_suite, scripts_from_scenarios
 from ecommerce_callcenter_agent.voice.report import build, load_rows, markdown
@@ -157,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         started = perf_counter()
         voice_cfg = load_voice_config(args.voice_config)
         manifest = {
+            **active_catalog().metadata(),
             "status": "running",
             "config": {
                 "scenarios_dir": str(args.scenarios_dir),

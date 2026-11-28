@@ -13,12 +13,13 @@ from typing import Any
 
 from generation_progress import GenerationProgress
 
-from llm import ROOT, JsonLLM, get_llm_config
+from llm import JsonLLM, get_llm_config
 from prompts import CUSTOMER_SYSTEM, HOTLINE_SPEECH_RULES, JUDGE_SYSTEM, SALES_SYSTEM
 from schemas import (ScenarioConversation, CustomerReply, HotlineReply, HotlineSalesReply,
                      SalesReply, SessionReview)
 from seed_data import (INPUT_DIR, SeedData, communication_profile, customer_payload,
                        read_jsonl, sales_payload, speaker_profile, visible_history)
+from catalog_metadata import BTC_OUTPUT, EXTENDED_OUTPUT, check_output_profile, record_output_profile
 from dataset_stats import write_dataset_summary
 from conversation_store import read_conversations, write_conversations
 
@@ -311,6 +312,9 @@ def failed_session_ids(data, args, customer_ids, persisted):
 
 def run(args) -> int:
     data = SeedData.load(args.input_dir)
+    if args.output_dir is None:
+        args.output_dir = EXTENDED_OUTPUT if data.catalog.mode == "extended" else BTC_OUTPUT
+    check_output_profile(args.output_dir, data.catalog)
     customer_ids = select_customers(data, args)
     target_session_ids = None
     persisted = None
@@ -340,12 +344,14 @@ def run(args) -> int:
     else:
         print(f"Selected {len(customer_ids)} customers, {sum(len(data.sessions_for_customer(c)) for c in customer_ids)} sessions")
     if args.dry_run:
+        print(f"Catalog {data.catalog.mode}, SHA-256 {data.catalog.hash}, {len(data.products)} base products")
         if not args.retry_failed:
             for cid in customer_ids:
                 print(f"{cid}: {', '.join(s['session_id'] + '/' + s['channel'] for s in data.sessions_for_customer(cid))}")
         return 0
     if persisted is None:
         persisted = read_conversations(args.output_dir)  # Reject corrupt output before any API call.
+    record_output_profile(args.output_dir, data.catalog)
     if args.review_existing:
         judge = JsonLLM(get_llm_config("JUDGE"))
         try:
@@ -430,7 +436,7 @@ def run(args) -> int:
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=INPUT_DIR)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "dataset" / "generated",
+    parser.add_argument("--output-dir", type=Path,
                         help="Dataset root; raw conversations are stored under conversation/conversations.jsonl")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--customer", action="append", help="Customer ID; repeat to select several")

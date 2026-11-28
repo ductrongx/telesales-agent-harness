@@ -12,11 +12,11 @@ Nothing here is wired into the graph yet.
 """
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from pathlib import Path
+
+from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 from typing import Literal
 
 from ecommerce_callcenter_agent.agent.contracts import Stage
@@ -250,16 +250,9 @@ _PRODUCT_ENTITIES = frozenset({"sku", "product_name", "product"})
 _CATEGORY_ENTITIES = frozenset({"category", "product_category"})
 
 
-@lru_cache(maxsize=1)
-def _catalog() -> tuple[dict[str, str], tuple[str, ...]]:
-    """``sku -> category`` and the known categories, read once from the catalogue file."""
-    path = Path(__file__).resolve().parents[3] / "dataset" / "btc" / "catalog" / "products.json"
-    try:
-        products = json.loads(path.read_text(encoding="utf-8")).get("products") or []
-        by_sku = {str(p["sku"]): str(p["category"]) for p in products
-                  if p.get("sku") and p.get("category")}
-    except (OSError, ValueError, TypeError, KeyError):
-        return {}, ()
+@lru_cache(maxsize=4)
+def _catalog(catalog: Catalog) -> tuple[dict[str, str], tuple[str, ...]]:
+    by_sku = {p["sku"]: p["category"] for p in catalog.products()}
     return by_sku, tuple(sorted(set(by_sku.values())))
 
 
@@ -268,7 +261,7 @@ def _category_of(value: object) -> str | None:
     text = str(value or "").strip()
     if not text:
         return None
-    by_sku, categories = _catalog()
+    by_sku, categories = _catalog(active_catalog())
     if text in by_sku:
         return by_sku[text]
     folded = normalise(text).replace(" ", "-")
@@ -286,7 +279,7 @@ def _customer_texts(state: dict) -> list[tuple[str, str]]:
 
 def _category_in_words(text: str) -> str | None:
     """A category named in plain words ("máy lọc không khí", "giày"), or None."""
-    _, categories = _catalog()
+    _, categories = _catalog(active_catalog())
     folded = f" {re.sub(r'[^\w\s]', ' ', normalise(text))} "
     for category in categories:
         phrase = category.rsplit("/", 1)[-1].replace("-", " ")

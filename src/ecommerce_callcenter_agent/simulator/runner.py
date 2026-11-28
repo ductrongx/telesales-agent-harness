@@ -18,7 +18,6 @@ from typing import Any
 from ecommerce_callcenter_agent.evaluation.runner import ScenarioRunner
 from ecommerce_callcenter_agent.evaluation.scenarios import CallPlan, ScenarioPlan
 from ecommerce_callcenter_agent.simulator.personas import (
-    REPO_ROOT,
     Persona,
     load_personas,
     resolve_persona,
@@ -30,16 +29,15 @@ from ecommerce_callcenter_agent.simulator.rules import (
     TurnAnalysis,
     is_question_item,
 )
+from ecommerce_callcenter_agent.catalog.provider import active_catalog
 from ecommerce_callcenter_agent.simulator.speaker import CustomerSpeaker, render_facts
 from ecommerce_callcenter_agent.simulator.state import CallLog
 
-CATALOG = REPO_ROOT / "dataset" / "btc" / "catalog" / "products.json"
-
-
-def product_names(path: Path = CATALOG) -> dict[str, str]:
+def product_names(path: Path | None = None) -> dict[str, str]:
     """SKU -> product name, so the customer says the product name, not its "SKU-..." code."""
     names: dict[str, str] = {}
-    for product in json.loads(path.read_text(encoding="utf-8")).get("products", []):
+    products = active_catalog().products() if path is None else json.loads(path.read_bytes())["products"]
+    for product in products:
         names[product["sku"]] = product["name"]
         for variant in product.get("variants") or []:
             if variant.get("sku"):

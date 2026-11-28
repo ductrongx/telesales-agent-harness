@@ -1,0 +1,29 @@
+{
+  "result": "pass",
+  "distribution": {
+    "gia-dung": 20,
+    "thoi-trang": 20,
+    "me-be": 20
+  },
+  "btc_base_count": 40,
+  "btc_variant_count": 96,
+  "synthetic_count": 60,
+  "extended_base_count": 100,
+  "exact_duplicates": 0,
+  "normalized_duplicates": 0,
+  "schema_errors": 0,
+  "synthetic_identity_duplicates": 0,
+  "accepted_comparisons": 9930,
+  "rejected_candidates": 3,
+  "thresholds": {
+    "min_edit_distance": 3,
+    "max_token_similarity": 0.6,
+    "min_phonetic_distance": 2,
+    "max_attempts_per_type": 100
+  },
+  "observed": {
+    "min_edit_distance": 4,
+    "max_token_similarity": 0.3333333333333333,
+    "min_phonetic_distance": 2
+  }
+}
