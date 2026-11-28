@@ -2,7 +2,7 @@
 
     uv run python run_eval.py --scenarios dataset/btc/test_set/public_sample --out runs/new-run
 
-Run evals/reference_eval.py separately to grade the exported JSONL files.
+Run dataset/btc/eval/reference_eval.py separately to grade the exported JSONL files.
 Extraction uses rules only; model credentials are needed for the agent itself.
 """
 from __future__ import annotations
@@ -12,8 +12,10 @@ import os
 import asyncio
 from datetime import datetime, timezone
 import json
+import shutil
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from rich.console import Console
@@ -258,7 +260,6 @@ def _draw_sample(source: Path, n: int, seed: int, target: Path) -> dict:
     sample stays gradeable with ``evals/reference_eval.py --scenarios <target>``.
     """
     import random
-    import shutil
 
     pool = sorted(path for path in source.glob("*.json") if not path.name.startswith("_"))
     if not pool:
@@ -278,7 +279,10 @@ def main(argv=None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenarios", default="dataset/btc/test_set/public_sample")
-    parser.add_argument("--out", default="runs/btc-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    parser.add_argument("--out", default="runs/btc-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+                        help="output directory, or a .jsonl file for a single BTC trace")
+    parser.add_argument("--keep-run-artifacts", action="store_true",
+                        help="with --out <file>.jsonl, also save diagnostics in <file>.run/")
     parser.add_argument("--run-id", default="local")
     parser.add_argument("--model", default="fast")
     parser.add_argument("--mcp-config", type=Path, default=REPO_ROOT / "configs/mcp.json")
@@ -300,7 +304,7 @@ def main(argv=None) -> int:
                              "server (default 1: one after another)")
     parser.add_argument("--sample", type=int, default=None,
                         help="run N scenarios drawn at random from --scenarios; the chosen "
-                             "files are copied to <out>/sample_scenarios for grading")
+                             "files are saved with the run artifacts for grading")
     parser.add_argument("--seed", type=int, default=0,
                         help="random seed for --sample, so a sample can be drawn again")
     args = parser.parse_args(argv)
@@ -308,13 +312,26 @@ def main(argv=None) -> int:
         parser.error("--sample must be a positive number")
     if args.config:
         args.configs = [args.config]
-    # BTC form: `--out trace.jsonl`. The trace lands at that path; the manifest, memory
-    # databases and annotations go to a sibling `<name>.run/` directory.
-    trace_file = Path(args.out) if args.out.endswith(".jsonl") else None
-    if trace_file is not None:
-        if len(args.configs) != 1:
-            parser.error("--out <file>.jsonl needs exactly one arm: pass --config")
-        args.out = str(trace_file.with_suffix(".run"))
+    out = Path(args.out)
+    if not args.out.endswith(".jsonl"):
+        return _evaluate(args, parser, out)
+    if len(args.configs) != 1:
+        parser.error("--out <file>.jsonl needs exactly one arm: pass --config")
+    if out.exists():
+        parser.error(f"Output trace already exists: {out}; choose a new file")
+    if args.keep_run_artifacts or args.sample is not None:
+        return _evaluate(args, parser, out.with_suffix(".run"), trace_file=out)
+
+    # Keep temporary files on the same filesystem so the validated trace can be
+    # moved into place in one operation, including on Windows.
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent, prefix=".btc-eval-") as scratch:
+        return _evaluate(args, parser, Path(scratch), trace_file=out, keep_artifacts=False)
+
+
+def _evaluate(args: argparse.Namespace, parser: argparse.ArgumentParser, out: Path, *,
+              trace_file: Path | None = None, keep_artifacts: bool = True) -> int:
+    args.out = str(out)
     from dotenv import load_dotenv
     load_dotenv(REPO_ROOT / ".env")
     # The brief's token budget is counted with the tokenizer of the model the run uses.
@@ -322,7 +339,6 @@ def main(argv=None) -> int:
     # Before the manifest reads the index hash, so a fresh clone records the index it ran on.
     from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
     ensure_policy_index()
-    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "run.json").exists():
         parser.error(f"Output already contains run.json: {out}; choose a new directory")
@@ -344,7 +360,8 @@ def main(argv=None) -> int:
         "conditions": _conditions(args),
         "limitations": [
             "Rule extraction is not exhaustive natural-language understanding; audit evidence manually.",
-            "Non-streaming: ttft_ms equals measured total_ms; ttfa_ms is not measured.",
+            "TTFT measures the first generated token or equals total_ms without streaming.",
+            "TTFA is not measured.",
             "Call brief timing measures the runtime from identity resolution to a constructed brief; UI rendering is excluded.",
         ],
     }
@@ -369,22 +386,27 @@ def main(argv=None) -> int:
         manifest["status"] = "completed"
     except Exception as error:
         manifest["error"] = f"{type(error).__name__}: {error}"
-    (out / "run.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    if keep_artifacts:
+        (out / "run.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     if manifest["status"] != "completed":
         print("Trace export failed: " + manifest["error"])
-        print(f"Diagnostic artifacts: {out}")
+        if keep_artifacts:
+            print(f"Diagnostic artifacts: {out}")
+        else:
+            print("Use --keep-run-artifacts to save diagnostics on retry.")
         return 1
     for name, info in manifest["runs"].items():
         if trace_file is not None:
-            import shutil
-
-            trace_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(info["trace"], trace_file)
+            if keep_artifacts:
+                shutil.copyfile(info["trace"], trace_file)
+            else:
+                Path(info["trace"]).replace(trace_file)
             info["trace"] = str(trace_file)
         print(f"{name}: {info['scenarios']} scenarios, {info['rows']} turns -> {info['trace']}")
-    print(f"Run manifest (not a grading report): {out / 'run.json'}")
-    print("Grade separately with evals/reference_eval.py.")
+    if keep_artifacts:
+        print(f"Run manifest: {out / 'run.json'}")
+    print("Grade separately with python -X utf8 dataset/btc/eval/reference_eval.py.")
     return 0
 
 

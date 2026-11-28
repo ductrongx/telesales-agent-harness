@@ -87,7 +87,7 @@ def run_once(name: str, scenarios: Path, baseline: Path, out: Path, config: str,
     trace = out / f"{config}.jsonl"
     done = _python("run_eval.py", "--scenarios", str(scenarios), "--config", config,
                    "--model", model, "--workers", "1", "--run-id", f"bench-{name}-{out.name}",
-                   "--out", str(trace), log=out / f"{config}.log")
+                   "--out", str(trace), "--keep-run-artifacts", log=out / f"{config}.log")
     if done.returncode != 0:
         return {"error": f"run_eval exited {done.returncode}; see {out / (config + '.log')}"}
     report_path = out / f"{config}.report.json"
@@ -104,6 +104,7 @@ def run_once(name: str, scenarios: Path, baseline: Path, out: Path, config: str,
     latency = _python("scripts/eval/latency_report.py", str(trace), "--json")
     if latency.returncode == 0:
         rule = json.loads(latency.stdout).get("btc_rule_drop_first_3") or {}
+        rule.setdefault("ttft_first_token", rule.get("ttft"))
         (out / f"{config}.latency.json").write_text(latency.stdout, encoding="utf-8")
         row.update({label: _dig(rule, path) for label, path in LATENCY})
     row["usage"] = _usage(trace, config)

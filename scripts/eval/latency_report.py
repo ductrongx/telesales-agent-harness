@@ -9,16 +9,17 @@ Total without streaming), and state the hardware, model, provider and time. BTC'
 
 The trace is read in file order, which is the order turns finished: "the first three" are
 the first three customer turns to complete. ``run.json`` and the audit file are found next to
-the trace (``<name>.run/`` for ``--out <name>.jsonl``, or the trace's own directory).
+the trace (``<name>.run/`` with ``--keep-run-artifacts``, or the trace's own directory
+when ``--out`` names a directory).
 
 Only customer turns are measured under the BTC rule: the guide times "request lượt chat đến API
 backend", and the host's end-of-call continuation (a row with no customer words, about a
 quarter of all rows) is no such request. Counting it pulled p50 down by about a second.
 ``reference_eval.py`` still counts every row, and that view is reported too.
 
-TTFT under the BTC rule is the first generated token of the turn, joined to its own row; a turn
-that streamed no token has TTFT = Total (guide rule 7). The trace's own ``ttft_ms`` is the first
-sentence that passed the guards and reached the customer, which is later; both are reported.
+New traces store the first generated token in ``ttft_ms``, or Total when the turn streamed
+no token (guide rule 7). The audit file supplies token timings when rescoring older traces
+that stored time to the first sentence.
 """
 from __future__ import annotations
 
@@ -103,8 +104,7 @@ def report(trace: Path) -> dict:
         "warnings": warnings,
     }
     if first_token:
-        # BTC's TTFT is the first generated token; the trace's ttft_ms is the first sentence
-        # that passed the guards, which is later.
+        # Retain token timings when rescoring traces exported before the TTFT fix.
         result["btc_rule_drop_first_3"]["ttft_first_token"] = _stats(generated)
     btc = result["btc_rule_drop_first_3"]
     ttft_key = "ttft_first_token" if "ttft_first_token" in btc else "ttft"
@@ -146,11 +146,10 @@ def main(argv=None) -> int:
         btc = result["btc_rule_drop_first_3"]
         print("  Theo quy tắc BTC (lượt khách, bỏ 3 lượt đầu):")
         print(_line("Total", btc["total"]))
-        if "ttft_first_token" in btc:
-            print(_line("TTFT (token đầu)", btc["ttft_first_token"]))
-            print(_line("TTFT (câu đầu tới khách)", btc["ttft"]))
-        else:
-            print(_line("TTFT (= Total, không stream)", btc["ttft"]))
+        token_ttft = btc.get("ttft_first_token")
+        if token_ttft and token_ttft != btc["ttft"]:
+            print(_line("TTFT (token đầu)", token_ttft))
+        print(_line("TTFT (trace)", btc["ttft"]))
         print("  Như reference_eval.py (mọi dòng, kể cả lượt kết thúc của host):")
         print(_line("Total", result["reference_eval_all_turns"]["total"]))
         targets = result["meets_m1_targets"]

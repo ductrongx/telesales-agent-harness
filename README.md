@@ -46,7 +46,7 @@ Kích hoạt môi trường một lần (`.\.venv\Scripts\Activate.ps1`, Linux/m
 ```powershell
 python run_eval.py --scenarios <thư mục kịch bản> --config full --out <trace full.jsonl>
 python run_eval.py --scenarios <thư mục kịch bản> --config baseline_no_memory --out <trace baseline.jsonl>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
+python -X utf8 dataset/btc/eval/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --baseline <trace baseline.jsonl>
 ```
 
 - `<thư mục kịch bản>`: định dạng như `dataset/btc/test_set/public_sample/`.
@@ -59,7 +59,7 @@ python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <tr
 ```powershell
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config full --out full.jsonl
 python run_eval.py --scenarios dataset/btc/test_set/public_sample --config baseline_no_memory --out baseline.jsonl
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
+python -X utf8 dataset/btc/eval/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --baseline baseline.jsonl
 ```
 
 Bộ test có sẵn (thay vào `--scenarios`):
@@ -71,8 +71,9 @@ Bộ test có sẵn (thay vào `--scenarios`):
 | 12 kịch bản holdout của team | `dataset/generated/test_set/private` |
 | 7 kịch bản mở rộng (đổi ý, đổi trả) — báo cáo riêng | `dataset/btc/scenarios_extended` |
 
-Trace ghi đúng file `--out`; manifest và DB bộ nhớ nằm ở thư mục cạnh đó (`full.run/`). Mỗi lần
-chạy cần tên file mới. Chạy nhanh hơn: thêm `--workers 4`.
+Mỗi lệnh với `--out <tên>.jsonl` chỉ xuất file trace đã kiểm tra. Dùng tên file mới cho mỗi lần chạy.
+Thêm `--keep-run-artifacts` nếu cần giữ manifest, log và DB của lượt chạy trong thư mục `<tên>.run/`.
+Khi dùng `--sample`, runner giữ thư mục này để lưu các kịch bản được chọn.
 
 ## 3. Đánh giá RAG và ASR
 

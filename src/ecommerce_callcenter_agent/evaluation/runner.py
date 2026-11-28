@@ -406,10 +406,8 @@ class ScenarioRunner:
             call=call.call, turn=index,
             customer_text=self._trace_vault.render_audit(customer_text),
             agent_text=runtime.redact_for_trace(call.session_id, agent_text), tool_calls=tool_calls,
-            # ttft is when the first sentence reached the customer -- the thing the latency
-            # guide asks for. A turn that sent no sentence early (a host continuation, a reply
-            # rewritten after a bad first sentence) has one measurement for both.
-            ttft_ms=int(first_sentence_ms if first_sentence_ms is not None else total_ms),
+            # BTC measures the first generated token. Without streaming TTFT equals total.
+            ttft_ms=int(first_token_ms if first_token_ms is not None else total_ms),
             total_ms=int(total_ms),
             customer_input_mode=call.input_mode)
         await self._observe_identity(call, runtime)
@@ -453,8 +451,8 @@ class ScenarioRunner:
             "prior_facts": candidates, "history": history,
             "customer_text": row.customer_text, "agent_text": row.agent_text,
             "tool_calls": audit_tool_calls, "annotation": annotation.model_dump(mode="json"),
-            # Time to the model's first token: internal only, never part of the BTC trace row.
             "ttft_gen_ms": first_token_ms,
+            "first_sentence_ms": first_sentence_ms,
             # Every model and tool call of the turn, timed, with the prompt tokens the
             # provider served from its cache (agent/timeline.py).
             "timeline": runtime.turn_timeline(call.session_id),
