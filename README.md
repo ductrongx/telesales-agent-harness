@@ -91,8 +91,8 @@ ra terminal. `<...>` là chỗ cần thay; thư mục kết quả phải là th�
 **Lệnh mẫu:**
 
 ```powershell
-python scripts/run_rag_eval.py --qa <file câu hỏi có nhãn> --out <thư mục kết quả RAG>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --rag <thư mục kết quả RAG>/results/rag_results.json
+python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --call-date 2026-10-15 --model jina-v3 --mode hybrid --out <thư mục kết quả RAG>
+python evals/reference_eval.py --rag <thư mục kết quả RAG>/results/rag_results.json --out <thư mục kết quả RAG>/btc-report.json
 ```
 
 | Tham số | Ý nghĩa | Mặc định |
@@ -101,15 +101,17 @@ python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <tr
 | `--out` | Thư mục kết quả, chứa `results/rag_results.json` | `outputs/rag/eval/<model>-<mode>-<thời gian>` |
 | `--model`, `--mode` | Encoder và cách xếp hạng | `jina-v3`, `hybrid` |
 | `--call-date` | Ngày nghiệp vụ để lọc phiên bản chính sách | `2026-10-15` |
+| `--audit-evidence` | Xuất thứ hạng ID metadata cho phép chấm cả câu restricted/abstain; không đưa nội dung restricted vào câu trả lời | Tắt (public ranking) |
 
-Bộ chấm BTC bắt buộc có `--scenarios` và `--trace`, nên lệnh chấm cần một trace agent (mục 2).
-Bộ chấm luôn so với nhãn ở `rag/qa_labeled.json`; đổi `--qa` chỉ đổi điểm runner in ra.
+Lệnh scorer RAG độc lập không cần trace agent. Scorer đọc labels BTC chuẩn tại `rag/qa_labeled.json`,
+nên `--qa` phải là chính file này để manifest, nhãn và phép chấm cùng một bộ. Runner lưu metric tại
+`scores.json`; scorer tạo báo cáo kiểm tra tại đường dẫn `--out`.
 
 **Ví dụ** với bộ câu hỏi của BTC:
 
 ```powershell
-python scripts/run_rag_eval.py --qa rag/qa_labeled.json --out runs/rag
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --rag runs/rag/results/rag_results.json
+python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --call-date 2026-10-15 --model jina-v3 --mode hybrid --out runs/rag-btc
+python evals/reference_eval.py --rag runs/rag-btc/results/rag_results.json --out runs/rag-btc/btc-report.json
 ```
 
 ### 3.2. ASR — WER, CER, Entity Accuracy
@@ -118,7 +120,7 @@ python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --
 
 ```powershell
 python scripts/run_asr_eval.py --ground-truth <file ground_truth.json> --audio-dir <thư mục audio> --out <thư mục kết quả ASR>
-python evals/reference_eval.py --scenarios <thư mục kịch bản> --trace <trace full.jsonl> --asr <thư mục kết quả ASR>
+python evals/reference_eval.py --asr <thư mục kết quả ASR> --out <file báo cáo BTC>
 ```
 
 Audio đặt phẳng trong một thư mục, **tên file trùng ID trong ground truth** (`D01.wav`, `S001-1.wav`…),
@@ -136,11 +138,11 @@ mỗi ID một file.
 
 ```powershell
 # Audio BTC
-python scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/audio --out runs/asr-btc
-python evals/reference_eval.py --scenarios dataset/btc/test_set/public_sample --trace full.jsonl --asr runs/asr-btc
+python scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/synthetic_audio --out runs/asr-btc
+python evals/reference_eval.py --asr runs/asr-btc --out runs/asr-btc/btc-report.json
 
-# 20 file ngẫu nhiên của team (audio tải ở docs/SETUP.md §4)
-python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/audio_zerotts/cloned --sample-size 20 --out runs/asr-team
+# 20 file ngẫu nhiên của Team set (audio tải và giải nén theo dataset/generated/README.md)
+python scripts/run_asr_eval.py --ground-truth dataset/generated/asr/ground_truth.json --audio-dir dataset/generated/asr/audio/clean --sample-size 20 --out runs/asr-team
 ```
 
 ### 3.3. Chấm gộp Agent + RAG + ASR vào một report

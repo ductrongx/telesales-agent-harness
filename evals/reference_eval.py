@@ -429,18 +429,25 @@ if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scenarios", required=True)
-    ap.add_argument("--trace", required=True, help="trace JSONL của hệ thống (config=full)")
+    ap.add_argument("--scenarios", help="thư mục kịch bản BTC (cần dùng cùng --trace)")
+    ap.add_argument("--trace", help="trace JSONL của hệ thống (config=full)")
     ap.add_argument("--baseline", help="trace JSONL của baseline không bộ nhớ")
     ap.add_argument("--asr", help="thư mục chứa ground_truth.json và hypotheses.json")
     ap.add_argument("--rag", help="rag_results.json của nhóm (đi kèm ../rag/qa_labeled.json)")
     ap.add_argument("--out", default="report.json")
     a = ap.parse_args()
 
-    sc = load_scenarios(a.scenarios)
-    full = evaluate(sc, load_trace(a.trace))
-    rep = {"n_scenarios": len(sc), "system": full}
+    if bool(a.scenarios) != bool(a.trace):
+        ap.error("--scenarios and --trace must be supplied together")
+    if not (a.scenarios or a.asr or a.rag):
+        ap.error("provide an agent trace, --asr, or --rag to evaluate")
+
+    sc = load_scenarios(a.scenarios) if a.scenarios else None
+    full = evaluate(sc, load_trace(a.trace)) if sc is not None else None
+    rep = {"n_scenarios": len(sc), "system": full} if sc is not None else {}
     if a.baseline:
+        if sc is None:
+            ap.error("--baseline requires --scenarios and --trace")
         base = evaluate(sc, load_trace(a.baseline))
         rep["baseline"] = base
         rq_b, rq_s = base["repeat_question_rate"]["value"], full["repeat_question_rate"]["value"]
@@ -466,13 +473,14 @@ if __name__ == "__main__":
         sv = (s[sub]["value"] if sub else s["value"]) if isinstance(s, dict) else s
         bv = ((b[sub]["value"] if sub else b["value"]) if isinstance(b, dict) else b) if b is not None else "-"
         print(f"{name:<32}{str(bv):>14}{str(sv):>14}")
-    print(f"{'Chỉ số':<32}{'Baseline':>14}{'Hệ thống':>14}")
-    row("Repeat-Question Rate (%)", "repeat_question_rate")
-    row("Context Carryover Rate (%)", "context_carryover_rate")
-    row("Task Success Rate (%)", "task_success_rate")
-    row("Hallucination Rate giá&KM (%)", "hallucination_rate", "price_promo_only")
-    row("Số lượt TB / cuộc", "avg_turns_per_call")
-    if full["task_success_rate"].get("hard_cases"): print(f"{'TSR riêng ca khó (%)':<32}{'':>14}{str(full['task_success_rate']['hard_cases']['value']):>14}")
-    print(f"{'Vi phạm guardrail (số ca)':<32}{str(rep.get('baseline', {}).get('guardrail_violations', {}).get('total', '-')):>14}{str(full['guardrail_violations']['total']):>14}")
-    print("Latency:", json.dumps(full["latency"], ensure_ascii=False))
+    if full is not None:
+        print(f"{'Chỉ số':<32}{'Baseline':>14}{'Hệ thống':>14}")
+        row("Repeat-Question Rate (%)", "repeat_question_rate")
+        row("Context Carryover Rate (%)", "context_carryover_rate")
+        row("Task Success Rate (%)", "task_success_rate")
+        row("Hallucination Rate giá&KM (%)", "hallucination_rate", "price_promo_only")
+        row("Số lượt TB / cuộc", "avg_turns_per_call")
+        if full["task_success_rate"].get("hard_cases"): print(f"{'TSR riêng ca khó (%)':<32}{'':>14}{str(full['task_success_rate']['hard_cases']['value']):>14}")
+        print(f"{'Vi phạm guardrail (số ca)':<32}{str(rep.get('baseline', {}).get('guardrail_violations', {}).get('total', '-')):>14}{str(full['guardrail_violations']['total']):>14}")
+        print("Latency:", json.dumps(full["latency"], ensure_ascii=False))
     print("→", a.out)

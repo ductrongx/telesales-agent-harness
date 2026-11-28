@@ -63,8 +63,9 @@ Truy hồi chính sách **tự động mỗi lượt** dùng BM25 (`SUDO_POLICY_
 .\scripts\setup_offline_rag_models.ps1 -JinaZip .\sudo-jina-v3-cpu.zip
 ```
 
-Whisper offline: chép thư mục model faster-whisper vào máy, đặt `API_ASR_MODEL=<đường dẫn>` trong
-`.env` (hoặc `--asr-model` khi chạy `run_asr_eval.py`).
+**ASR benchmark:** `scripts/run_asr_eval.py` dùng Zipformer local từ `configs/voice.yaml`; cài/check bằng
+`python scripts/voice/setup_models.py --stt-only` và không có cờ `--asr-model`. Biến `API_ASR_MODEL`
+chỉ cấu hình backend Whisper của API audio, không đổi model của benchmark runner.
 
 **Chạy không cần model nào:** thêm `SUDO_RAG_MCP_MODEL=linked` vào `.env`. Tool `policy.search`
 chuyển sang BM25. Hệ thống vẫn chạy đủ, nhưng tìm chính sách kém Jina (Recall@5 88,1% so với 93,2%,
@@ -74,7 +75,7 @@ chuyển sang BM25. Hệ thống vẫn chạy đủ, nhưng tìm chính sách k�
 
 | Dữ liệu | Đặt vào | Tải |
 |---|---|---|
-| 100 file audio của team (WAV, ~450 MB) | `dataset/generated/audio_zerotts/cloned/` | [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) |
+| Audio Team set (220 WAV sạch + 55 WAV nhiễu) | `dataset/generated/asr/audio/clean/` và `dataset/generated/asr/audio/noisy/` | [Hướng dẫn tải và kiểm SHA-256](../dataset/generated/README.md) |
 
 Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth và bộ test đã có trong git.
 
@@ -91,7 +92,7 @@ Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth
 | `API_CHAT_DB` | tắt | File SQLite hội thoại/bàn giao (khác file bộ nhớ) |
 | `API_CALLBACK_SIMULATION_NOW` | giờ hiện tại của tổng đài | Tuỳ chọn cho demo trên database thử, ví dụ `2026-10-15T09:00`. Agent và Workspace cùng dùng mốc này để kiểm tra lịch đã qua. Chọn ngày phiên trùng ngày mô phỏng khi thử câu có “mai”, “ngày kia”. |
 | `API_AGENT_TIMEOUT` | `120` | Ngân sách thời gian mỗi lượt (giây) |
-| `API_ASR_MODEL` | `small` | Model Whisper hoặc thư mục weights local |
+| `API_ASR_MODEL` | `small` | Model Whisper của API audio; không áp dụng cho `scripts/run_asr_eval.py` |
 | `SUDO_RAG_MCP_MODEL` | `jina-v3` | `linked` để chạy không cần model |
 | `SUDO_POLICY_MODE` | `linked` | Truy hồi tự động mỗi lượt: `linked`, `hybrid`, `dense`, `off` |
 

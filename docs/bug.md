@@ -1,14 +1,14 @@
 # Các vấn đề cần xử lý trước khi nộp BTC
 
-**Trạng thái.** Mục 5, 6, 8, 9 và 12 đã xử lý. Mục 6, 8 và 9 có trong commit `511de8d`. Các mục còn lại đang mở hoặc cần thêm bằng chứng.
+**Trạng thái.** Mục 2, 3, 4, 5, 6, 8, 9 và 12 đã xử lý. Các mục 1, 7, 10, 11, 13 và 14 còn mở hoặc cần thêm bằng chứng.
 
 Căn cứ kiểm tra gồm [đề gốc](SUDO%20CODE%202026%20-%20%C4%90%E1%BB%81%20B%C3%A0i%20D%E1%BB%B1%20%C3%81n%20Cu%E1%BB%91i%20K%C3%AC.pdf), [Điều chỉnh đề](../dataset/btc/DIEU-CHINH-DE.md), [giải đáp gói v2](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx) và [quy trình chấm chéo](../dataset/btc/README.md#quy-trình-chấm-chéo). Số mục cũ được giữ để tiện đối chiếu.
 
 | Phần | Các mục đang mở |
 | --- | --- |
 | Hồ sơ nộp và quyền tải | 1, 7 |
-| ASR | 2, 3 |
-| RAG | 4 |
+| ASR | Đã xử lý: 2, 3 |
+| RAG | Đã xử lý: 4 |
 | C.5 và Judge | 10 |
 | Dataset | 11 |
 | Website và bằng chứng M2 | 13, 14 |
@@ -31,32 +31,33 @@ Căn cứ kiểm tra gồm [đề gốc](SUDO%20CODE%202026%20-%20%C4%90%E1%BB%8
 
 ### Mục 2. Hypotheses và nhãn thời gian chưa đúng định dạng bộ chấm
 
-**Đang mở.** Chạy đủ 4 mẫu D01–D04 với WAV và ground truth đặt ngoài repo. Bộ chấm đọc được transcript nhưng kết quả entity và diarization lệch với báo cáo nội bộ. [Runner ASR](../scripts/run_asr_eval.py) · [Bộ chấm gốc](../dataset/btc/eval/reference_eval.py)
+**Đã sửa.** Runner xuất adapter theo contract BTC: `turns[].idx`, speaker `A`/`C`, thời gian, entity theo lượt; sidecar `audio/<id>.segments.json` được đặt cạnh hypotheses để scorer tìm thấy. Entity Accuracy và diarization trong report runner dùng cùng cách tính của scorer BTC. Ví dụ chạy mặc định dùng thư mục WAV BTC hiện có. [Runner ASR](../scripts/run_asr_eval.py) · [Bộ chấm gốc](../dataset/btc/eval/reference_eval.py)
 
-| Bộ chấm đọc | Runner đang xuất | Ảnh hưởng đã đo |
-| --- | --- | --- |
-| `ground_truth.json`, `hypotheses.json` ngay trong thư mục `--asr` | Có cả hai | WER 9,0% và CER 5,6% ở cả hai bộ chấm trên 4 mẫu |
-| `turns[].idx` để ghép lượt | `turn_id` | Entity theo lượt ra 0% |
-| `turns[].speaker` và `audio/<id>.segments.json` | `role`, `speaker_id` và nhãn thời gian ở thư mục WAV đầu vào | Diarization ra `null`. Chỉ chép nhãn sang vẫn ra 0% |
-| Entity dạng giá trị đơn cho phép so exact-match | Một số trường như `price_vnd` xuất danh sách | Entity Accuracy **93,1%** nội bộ và **89,7%** trên bộ chấm BTC, tính trên cùng 4 mẫu |
+| Metric BTC trên D01–D04 | Kết quả lần chạy 2026-11-28 |
+| --- | ---: |
+| WER / CER | **9,0% / 5,6%** |
+| Entity Accuracy | **89,7% (26/29)** |
+| Entity Accuracy per turn | **62,9% (22/35)** |
+| Diarization turn accuracy | **91,2% (31/34)** |
+| Lượt chạy lỗi | **0/4** |
 
-**Cách kiểm tra sau khi sửa.** Dùng đầu ra trực tiếp từ runner với `--asr`. Bộ chấm tính đúng entity và diarization khi đầu vào có nhãn. Kiểm thử riêng D01 đã cho diarization 100% sau khi bổ sung `idx`, quy đổi `speaker` sang `A`/`C` và đặt nhãn thời gian đúng thư mục trên bản sao kết quả.
+**Kiểm chứng.** Chạy full-pipeline với Zipformer và local entity extractor trên D01–D04. Kết quả được đối chiếu bằng hàm `wer_cer()` từ scorer BTC trong `dataset/btc/eval/reference_eval.py` và `evals/reference_eval.py`; hai bên khớp toàn bộ metric. Diarization đạt 91,2%; adapter đúng định dạng nhưng phân loại còn sai 3/34 lượt. Artifact local: `runs/asr-btc-d01-d04-verified-20261128/`.
 
 ### Mục 3. Lệnh ASR mẫu trỏ sai thư mục và model
 
-**Đang mở.** README trỏ `dataset/btc/asr/audio` trong khi WAV mẫu ở `dataset/btc/asr/synthetic_audio`. Cài theo lệnh cũ rồi chạy ví dụ có thể thoát mã 1. SETUP còn hướng dẫn Whisper và cờ `--asr-model`, trong khi runner chấm dùng Zipformer và không có cờ này. Lệnh cho WAV của đội cũng trỏ thư mục cũ `dataset/generated/audio_zerotts/cloned`. [README](../README.md) · [SETUP](SETUP.md) · [Gói WAV hiện tại](../dataset/generated/README.md)
+**Đã sửa.** README dùng `dataset/btc/asr/synthetic_audio`; hướng dẫn phân biệt Zipformer của benchmark với Whisper cấu hình cho API; đường dẫn Team audio theo archive hiện hành `dataset/generated/asr/audio/clean` và `audio/noisy`. [README](../README.md) · [SETUP](SETUP.md) · [Gói WAV](../dataset/generated/README.md)
 
-**Cách kiểm tra sau khi sửa.** Cài bằng `python scripts/voice/setup_models.py --stt-only` và `python scripts/download_diarization_models.py`, rồi chạy mẫu trên bản clone mới. Chỉ rõ thư mục WAV của đội tại `dataset/generated/asr/audio/clean` hoặc `noisy` và hướng dẫn dùng `--ground-truth` cùng `--audio-dir` cho bộ BTC.
+**Kiểm chứng.** Lệnh BTC D01–D04 ở mục 2 chạy thành công với đúng đường dẫn, không cần cờ `--asr-model`. Team audio chỉ được tải ngoài Git theo checksum trong hướng dẫn dataset.
 
 ## RAG
 
 ### Mục 4. Lệnh README thiếu chế độ xuất bằng chứng để chấm
 
-**Đang mở.** Chạy đủ 60 câu BTC theo README cho Recall@3/@5 **84,7% / 89,8%**. Thêm `--audit-evidence` cho runner thì bộ chấm gốc cho **93,2% / 100%**, khớp báo cáo. Chế độ này xuất cả ID truy hồi ở câu bị từ chối. [Runner RAG](../scripts/run_rag_eval.py) · [Báo cáo](EVALUATION_REPORT.md)
+**Đã sửa.** Lệnh benchmark ghi rõ `--audit-evidence`, ngày nghiệp vụ `2026-10-15`, `jina-v3` và `hybrid`. Scorer có thể chạy độc lập với `--rag`, không cần trace Agent; runner lưu thêm `scores.json`. Chế độ audit lưu ID metadata để chấm câu restricted/abstain; nội dung restricted không được lưu vào index.
 
 **Bố trí khi chấm.** Khi dùng `--rag`, bộ chấm tìm `../rag/qa_labeled.json` tính từ vị trí script. Giữ `dataset/btc/eval/` và `dataset/btc/rag/` cùng thư mục cha. `rag_results.json` có thể đặt ở bất kỳ đâu và truyền qua `--rag`. [Bộ chấm gốc](../dataset/btc/eval/reference_eval.py)
 
-**Cách kiểm tra sau khi sửa.** Thực hiện nguyên văn lệnh README trên bộ nhãn BTC và tái lập được Recall@3/@5 đã nộp.
+**Kiểm chứng.** Chạy đủ **60/60**, 0 query lỗi. Các metric khớp hàm `rag_eval()` của scorer BTC trên đúng file nhãn (SHA-256 giống nhau): Recall@3 **93,2%**, Recall@5 **100%**, Multi-hop Full Recall@3/@5 **58,3% / 83,3%**, Abstain Rate unanswerable/restricted **100% / 100%**, False-Abstain Rate **0%**; Recall@5 từng nhóm đều 100%. Rà nhất quán thủ công 6 câu version-conflict đạt **6/6** trên evidence extractive; đây là kiểm tra riêng, không phải metric do scorer tự tính. Corpus manifest ghi `raw_restricted_content_stored: false`. Artifact local: `runs/rag-btc-audit-20261128-retry/`.
 
 ## C.5 và Judge
 

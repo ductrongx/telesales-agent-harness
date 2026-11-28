@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 import random
 import re
+import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,15 +165,32 @@ def entity_matches(expected, predicted, sku_reading_mode="both", name=None) -> b
     return any(equal(value, target) for value in values for target in targets)
 
 
+def btc_hypothesis(prediction: dict) -> dict:
+    """Adapt trusted pipeline turns to the exact public BTC hypothesis contract."""
+    roles = {"agent": "A", "customer": "C"}
+    turns = []
+    for index, turn in enumerate(prediction.get("turns") or [], start=1):
+        turns.append({
+            "idx": index,
+            "speaker": roles.get(str(turn.get("role", "")).casefold(), "unknown"),
+            "role": turn.get("role", "unknown"),
+            "speaker_id": turn.get("speaker_id", "unknown"),
+            "start": turn.get("start"),
+            "end": turn.get("end"),
+            "text": normalize_asr_text(str(turn.get("text") or "")),
+            "entities": turn.get("entities") or {},
+        })
+    return {"text": normalize_asr_text(str(prediction.get("text") or "")),
+            "entities": prediction.get("entities") or {}, "turns": turns}
+
+
 def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | None = None,
           sku_reading_mode="both") -> dict:
     result = wer_cer(str(out))
     if result is None:
         raise RuntimeError("Reference scorer did not produce a result")
-    result.pop("entity_accuracy_per_turn", None)
-    result.pop("n_entities_per_turn", None)
-    # BTC allows any distinct conversation-level occurrence. The bundled scorer
-    # handles reference lists but compares predicted lists as string literals.
+    # Match the BTC reference evaluator exactly: a list of references is accepted,
+    # but a predicted list is compared as its serialized value.
     correct = total = 0
     entity_fields = {}
     for row in reference["dialogues"]:
@@ -187,17 +205,18 @@ def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | Non
             if name not in predicted:
                 counts["missing"] += 1
                 continue
-            matched = entity_matches(expected, predicted[name], sku_reading_mode, name)
+            predicted_value = predicted[name]
+            expected_values = expected if isinstance(expected, list) else [expected]
+            matched = any(str(predicted_value) == str(value) for value in expected_values)
             counts["matched" if matched else "wrong"] += 1
             correct += matched
     result["entity_accuracy"] = round(100 * correct / total, 1) if total else 0.0
     result["n_entities"] = total
     result["entity_fields"] = dict(sorted(entity_fields.items()))
     result["normalization"] = NORMALIZATION_POLICY
-    result["entity_matching"] = ("Exact-match after ITN; any predicted occurrence against any reference occurrence; "
-                                  f"SKU reading={sku_reading_mode}")
+    result["entity_matching"] = ("BTC exact-match after ITN; reference lists accept any listed value; "
+                                  f"predicted values are compared as serialized; SKU reading={sku_reading_mode}")
     result["sku_reading_mode"] = sku_reading_mode
-    result["diarization_turn_accuracy"] = None
     if segments_dir is not None:
         per_file = {}
         for row in reference["dialogues"]:
@@ -208,11 +227,11 @@ def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | Non
                 per_file[row["id"]] = score_roles(turns, segments)
         counts = {key: sum(item[key] for item in per_file.values())
                   for key in ("correct", "assigned", "total")}
-        result["diarization_turn_accuracy"] = (
-            round(100 * counts["correct"] / counts["total"], 1) if counts["total"] else None
-        )
-        result["role_scoring"] = {**counts, "files": len(per_file), "per_file": per_file}
-        result["turn_scoring"] = "Diarization roles are scored by time overlap; entity accuracy is conversation-level."
+        result["role_scoring_diagnostic"] = {
+            **{key: value for key, value in counts.items()},
+            "method": "pipeline speaker-role overlap diagnostic; official BTC value remains diarization_turn_accuracy",
+            "files": len(per_file), "per_file": per_file}
+        result["turn_scoring"] = "Official BTC reference scorer: speaker label at segment midpoint; per-turn entities matched by turns[].idx."
     return result
 
 
@@ -403,13 +422,7 @@ async def run(args: argparse.Namespace) -> dict:
                     manifest["extractor_fallback_ids"].append(dialogue_id)
             raw[dialogue_id] = raw_prediction
             postprocessed[dialogue_id] = prediction
-            hypotheses[dialogue_id] = {
-                **prediction, "text": normalize_asr_text(prediction["text"]),
-                "turns": [
-                    {**turn, "text": normalize_asr_text(turn["text"])}
-                    for turn in prediction["turns"]
-                ],
-            }
+            hypotheses[dialogue_id] = btc_hypothesis(prediction)
             baseline[dialogue_id] = {
                 **raw_prediction, "text": normalize_asr_text(raw_prediction["text"])}
         write_json(args.out / "raw" / "ground_truth.json", reference)
@@ -423,6 +436,13 @@ async def run(args: argparse.Namespace) -> dict:
                 turn["text"] = normalize_asr_text(turn["text"])
         write_json(args.out / "ground_truth.json", normalized_reference)
         write_json(args.out / "hypotheses.json", hypotheses)
+        if not asr_only:
+            sidecars = args.out / "audio"
+            sidecars.mkdir()
+            for row in reference["dialogues"]:
+                source = args.audio_dir / f"{row['id']}.segments.json"
+                if source.is_file():
+                    shutil.copy2(source, sidecars / source.name)
         write_json(args.out / "baseline" / "ground_truth.json", normalized_reference)
         write_json(args.out / "baseline" / "hypotheses.json", baseline)
         baseline_report = wer_cer(str(args.out / "baseline"))
@@ -433,7 +453,7 @@ async def run(args: argparse.Namespace) -> dict:
                            ("WER", "CER", "n_dialogues", "wer_noisy", "wer_clean", "per_dialogue")}
         write_json(args.out / "baseline" / "report.json", baseline_report)
         report = score(args.out, normalized_reference, hypotheses,
-                       None if asr_only else args.audio_dir, settings.asr_sku_reading_mode)
+                       None if asr_only else args.out / "audio", settings.asr_sku_reading_mode)
         if asr_only:
             report["entity_accuracy"] = None
             report["n_entities"] = 0
@@ -463,7 +483,7 @@ async def run(args: argparse.Namespace) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ground-truth", type=Path, default=ROOT / "dataset/btc/asr/ground_truth.json")
-    parser.add_argument("--audio-dir", type=Path, default=ROOT / "dataset/btc/asr/audio",
+    parser.add_argument("--audio-dir", type=Path, default=ROOT / "dataset/btc/asr/synthetic_audio",
                         help="Flat directory of <dialogue_id>.<audio extension> files")
     parser.add_argument("--out", type=Path, required=True, help="New private output directory; must not already exist")
     selection = parser.add_mutually_exclusive_group()

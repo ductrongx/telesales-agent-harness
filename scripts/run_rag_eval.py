@@ -203,6 +203,7 @@ def main(argv=None) -> int:
     print(f"Manifest: {args.out / 'run.json'}")
     metrics = rag_eval(str(args.out / "labels/qa_labeled.json"),
                        str(args.out / "results/rag_results.json"))
+    _write_json(args.out / "scores.json", metrics)
     print("\nReference metric                         Value (%)")
     for metric, value in metrics.items():
         if isinstance(value, dict):
@@ -210,7 +211,7 @@ def main(argv=None) -> int:
                 print(f"{metric + '/' + group:<40} {score if score is not None else 'n/a'}")
         elif not isinstance(value, str):
             print(f"{metric:<40} {value if value is not None else 'n/a'}")
-    print("Scores shown only; no grading report or metrics were written to artifacts.")
+    print(f"Scores:   {args.out / 'scores.json'}")
     return 0
 
 
