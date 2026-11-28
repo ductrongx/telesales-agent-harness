@@ -1,6 +1,8 @@
 """Local speaker diarization and conservative word-to-speaker alignment."""
 from __future__ import annotations
 
+from collections import Counter
+
 from dataclasses import dataclass
 import math
 import re
@@ -16,6 +18,7 @@ class DiarizationConfig:
     device: str = "cpu"
     num_speakers: int | None = None
     num_threads: int = 2
+    role_model_path: Path | None = None
 
     def resolved_model_dir(self) -> Path:
         if self.model_dir is not None:
@@ -256,21 +259,64 @@ _AGENT_GREETING = re.compile(
 )
 
 
+_STAFF_SERVICE_CUE = re.compile(
+    r"\b(?:hiện (?:còn hàng|tồn|còn \w+ (?:đôi|chiếc|cái|bộ))|áp dụng đến hết|"
+    r"(?:em|bên em) (?:tra thấy|đã kiểm tra|xác nhận lại|ghi nhận lại)|"
+    r"dạ (?:đúng rồi|vâng) (?:anh|chị|cô|chú|bác))\b"
+)
+_CUSTOMER_REQUEST_CUE = re.compile(
+    r"\b(?:(?:còn hàng|được|phải) không em|"
+    r"(?:chị|anh|cô|chú|bác|tôi|mình) (?:gọi lại hỏi|xác nhận lấy|muốn hỏi)|"
+    r"(?:em|cháu) (?:báo|xem|kiểm tra) (?:giúp|cho) (?:chị|anh|cô|chú|bác|tôi))\b"
+)
+
+
 def infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
+    roles = _infer_speaker_roles(turns)
+    if roles:
+        return roles
+    evidence: dict[str, set[str]] = {}
+    for speaker, text in turns:
+        if speaker == "unknown":
+            continue
+        text = text.casefold()
+        seen = evidence.setdefault(speaker, set())
+        if _STAFF_SERVICE_CUE.search(text):
+            seen.add("agent")
+        if _CUSTOMER_REQUEST_CUE.search(text):
+            seen.add("customer")
+    # Require positive evidence for both roles on separate clusters. This
+    # also allows a third, ambiguous fragment to remain unassigned.
+    inferred = {speaker: next(iter(seen)) for speaker, seen in evidence.items() if len(seen) == 1}
+    return inferred if set(inferred.values()) == {"customer", "agent"} else {}
+
+
+def _infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
     """Infer roles from transcript cues and abstain on conflicting speaker evidence."""
     cues: dict[str, set[str]] = {}
+    acknowledgements: Counter[str] = Counter()
     greetings = set()
     for speaker, text in turns:
         if speaker == "unknown":
             continue
         seen = cues.setdefault(speaker, set())
         text = text.casefold()
+        if re.match(r"^\s*dạ\b", text):
+            acknowledgements[speaker] += 1
         if _AGENT_GREETING.search(text):
             greetings.add(speaker)
         if _AGENT_CUE.search(text):
             seen.add("agent")
         if _CUSTOMER_CUE.search(text):
             seen.add("customer")
+    if len(cues) > 2:
+        # Acoustic clustering may split one person into several clusters.
+        # Label only clusters with their own clear evidence in that case.
+        return {
+            speaker: "agent" if speaker in greetings else next(iter(seen))
+            for speaker, seen in cues.items()
+            if speaker in greetings or len(seen) == 1
+        }
     if len(cues) != 2:
         return {}
     # Staff often repeat a customer's request as a question. An explicit shop
@@ -284,12 +330,16 @@ def infer_speaker_roles(turns: list[tuple[str, str]]) -> dict[str, str]:
     if len(roles) == 1:
         other = next(iter(cues.keys() - roles.keys()))
         roles[other] = "customer" if "agent" in roles.values() else "agent"
+    if not roles:
+        first, second = sorted(cues, key=lambda speaker: acknowledgements[speaker], reverse=True)
+        if acknowledgements[first] >= 2 and acknowledgements[first] >= acknowledgements[second] + 2:
+            return {first: "agent", second: "customer"}
     return roles if len(set(roles.values())) == 2 else {}
 
 
 def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_id: str,
                 gap_seconds: float = 1.0, bridge_short_gaps: bool = False) -> tuple[DiarizedWord, ...]:
-    """Assign only unambiguous temporal overlaps; preserve unknown for gaps/overlap."""
+    """Assign clear speaker matches and preserve unknown when evidence is weak."""
     ordered = sorted(words, key=lambda w: (float(w.start), float(w.end)))
     speakers = []
     for word in ordered:
@@ -305,26 +355,35 @@ def align_words(words, intervals: tuple[DiarizationInterval, ...], *, recording_
                     overlaps[interval.speaker_id] = overlaps.get(interval.speaker_id, 0.0) + amount
                     overlap_speakers.add(interval.speaker_id)
             ranked = sorted(overlaps.items(), key=lambda item: item[1], reverse=True)
-            covered = sum(overlaps.values())
             duration = end - start
             single_speaker = len(overlap_speakers) == 1 and ranked[0][1] >= duration * 0.5
             # ASR timestamps may cover phrases that extend slightly across a speaker boundary.
             minor_boundary_overlap = (len(ranked) == 2 and ranked[0][1] >= duration * 0.75
                                       and ranked[1][1] <= duration * 0.2)
-            speaker = (ranked[0][0] if (single_speaker or minor_boundary_overlap)
-                       and covered <= duration + 1e-6 else "unknown")
+            # Speaker intervals can overlap. Summing their coverage double-counts
+            # shared time and can reject a clear match near a turn boundary.
+            speaker = ranked[0][0] if single_speaker or minor_boundary_overlap else "unknown"
         speakers.append(speaker)
 
     if bridge_short_gaps:
-        for index in range(1, len(ordered) - 1):
-            previous, current, following = ordered[index - 1:index + 2]
+        index = 1
+        while index < len(ordered) - 1:
+            if speakers[index] != "unknown":
+                index += 1
+                continue
+            stop = index + 1
+            while stop < len(ordered) and speakers[stop] == "unknown":
+                stop += 1
             neighbor = speakers[index - 1]
-            if (speakers[index] == "unknown" and neighbor != "unknown" and neighbor == speakers[index + 1]
-                    and 0 < current.end - current.start <= 0.35
-                    and 0 <= following.start - previous.end <= 0.8
-                    and not any(interval.speaker_id != neighbor and interval.end > current.start
-                                and interval.start < current.end for interval in intervals)):
-                speakers[index] = neighbor
+            start = ordered[index].start
+            end = max(word.end for word in ordered[index:stop])
+            if (stop < len(ordered) and neighbor != "unknown" and neighbor == speakers[stop]
+                    and 0 < end - start <= 0.65
+                    and 0 <= ordered[stop].start - ordered[index - 1].end <= 0.8
+                    and not any(interval.speaker_id != neighbor and interval.end > start
+                                and interval.start < end for interval in intervals)):
+                speakers[index:stop] = [neighbor] * (stop - index)
+            index = stop
 
     aligned: list[DiarizedWord] = []
     previous_speaker = None

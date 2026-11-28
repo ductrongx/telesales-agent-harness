@@ -904,15 +904,14 @@ function renderRecordings(){
   const r=audio.result;
   return `<div class="page-head"><div><div class="eyebrow">VOICE OPERATIONS</div><h1>Audio</h1>
     <div class="desc">Phân tích bản ghi đã có bằng pipeline offline của hệ thống: nhận dạng tiếng nói, tách người nói, chuẩn hoá và trích xuất thông tin. Không chạy luồng bán hàng, không ghi bộ nhớ khách.</div></div></div>
-  <div class="two-cols" style="margin-top:0">
-    <div class="panel"><div class="panel-head"><h2>Tải tệp audio</h2>${ic('audio')}</div>
+  <div class="two-cols recording-layout">
+    <div class="panel recording-upload"><div class="panel-head"><h2>Tải tệp audio</h2>${ic('audio')}</div>
       <div class="panel-body stack">
         <label class="field"><span class="field-label">Chọn tệp audio</span><input id="audio-upload" class="input" type="file" accept="audio/*" ${audio.running?'disabled':''} /></label>
         <div id="audio-preview" class="notice">${ic('file')} ${audio.file?esc(audio.file.name)+' · '+(audio.file.size/1048576).toFixed(2)+' MiB':'Chưa chọn tệp.'}</div>
         ${audio.error?inlineNotice(audio.error,'warning'):''}
-        <div class="cols2">
-          <label class="field"><span class="field-label">Ngày ghi âm</span><input class="input" type="date" value="${esc(audio.date)}" data-app-input="audio-date" /><small>Ngày cuộc gọi diễn ra, dùng để tính “mai”, “ngày kia” và các ngày thiếu năm.</small></label>
-          <label class="field"><span class="field-label">Kênh</span><select class="select" data-app-change="audio-channel">${CHANNELS.map(c=>`<option value="${c.id}" ${audio.channel===c.id?'selected':''}>${c.label}</option>`).join('')}</select></label></div>
+        <label class="field"><span class="field-label">Ngày ghi âm</span><input class="input" type="date" value="${esc(audio.date)}" data-app-input="audio-date" /><small>Ngày cuộc gọi diễn ra, dùng để tính “mai”, “ngày kia” và các ngày thiếu năm.</small></label>
+        <label class="field"><span class="field-label">Kênh</span><select class="select" data-app-change="audio-channel">${CHANNELS.map(c=>`<option value="${c.id}" ${audio.channel===c.id?'selected':''}>${c.label}</option>`).join('')}</select></label>
         <label class="field"><span class="field-label">Mã bản ghi</span><input class="input" value="${esc(audio.recId)}" placeholder="để trống sẽ tự sinh" data-app-input="audio-id" /></label>
         <button class="btn btn-primary" data-app-action="audio-run" ${!audio.file||audio.running?'disabled':''}>${ic('arrow')} ${audio.running?'Đang xử lý…':'Gửi phân tích'}</button>
         <span class="tiny muted">Tối đa 50 MiB. Tên tệp gốc không được gửi đi (luôn là uploaded-audio). Quá trình chạy trên máy chủ, có thể mất tới 2 phút.</span></div></div>
@@ -3274,6 +3273,13 @@ function audioEntityLabel(name){
 }
 function audioResult(res){
   const t=res.timing||{},asr=res.asr||{},per=res.perception||{},turns=res.turns||[];
+  const uncertainties=[...new Set((per.uncertainties||[]).map(note=>{
+    if(!note.startsWith('regex fallback:'))return note;
+    if(/Rate\s*Limit/i.test(note))return 'Dịch vụ trích xuất đang giới hạn lượt gọi. Kết quả có thể thiếu vì hệ thống dùng quy tắc dự phòng. Bạn có thể thử lại sau.';
+    if(note.includes('model authentication failure'))return 'Dịch vụ trích xuất từ chối xác thực. Kiểm tra API key. Kết quả hiện dựa trên quy tắc dự phòng.';
+    if(/model\/JSON failure/.test(note))return 'Dịch vụ trích xuất không trả về kết quả hợp lệ. Kết quả hiện dựa trên quy tắc dự phòng và có thể thiếu thông tin.';
+    return 'Một số thông tin trích xuất chưa qua kiểm tra. Hệ thống đã dùng quy tắc dự phòng cho các phần đó.';
+  }))];
   const seenEntities=new Set();
   const entities=(per.entities||[]).filter(entity=>{
     const key=JSON.stringify([entity.name||entity.type||'',entity.value,entity.polarity||'assert'],
@@ -3286,16 +3292,21 @@ function audioResult(res){
   const sec=v=>Number.isFinite(v)?v.toFixed(1)+'s':'—';
   const speakers=new Set();
   (res.segments||[]).concat(turns).forEach(x=>{if(x.speaker_id&&x.speaker_id!=='unknown')speakers.add(x.speaker_id)});
+  const speakerRole=role=>({
+    agent:'Nhân viên',staff:'Nhân viên',customer:'Khách hàng'
+  }[role]||'Chưa xác định vai');
   const tabs=[['transcript','Lời thoại'],['turns','Lượt nói'],['entities','Trích xuất'],['unsure','Điểm chưa rõ']];
   const body={
     transcript:`<div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.text))}</div>
       ${res.normalized_text&&res.normalized_text!==res.text?`<div class="ops-subhead" style="margin-top:12px">SAU CHUẨN HOÁ</div><div style="line-height:1.75;white-space:pre-wrap">${esc(safeText(res.normalized_text))}</div>`:''}
       ${inlineNotice('Mã người nói không xác định ai là khách, ai là nhân viên.','warning')}`,
-    turns:turns.length?turns.map(x=>`<div class="ops-status-row" style="align-items:flex-start"><span>${x.speaker_id&&speakers.has(x.speaker_id)?'Người nói '+([...speakers].indexOf(x.speaker_id)+1):'Người nói chưa xác định'} · ${esc(x.role==='agent'||x.role==='staff'?'Nhân viên':displayLabel(x.role,'Vai trò chưa xác định'))}</span>
-      <div style="max-width:62%;text-align:right">
-        <div class="tiny muted">${sec(x.start)} – ${sec(x.end)}</div>
+    turns:turns.length?turns.map(x=>`<div class="ops-status-row recording-turn"><span>${x.speaker_id&&speakers.has(x.speaker_id)?'Người nói '+([...speakers].indexOf(x.speaker_id)+1):'Chưa xác định giọng'} · ${esc(speakerRole(x.role))}</span>
+      <span class="tiny muted">${sec(x.start)} – ${sec(x.end)}</span>
+      <div class="recording-turn-text">
         <div>${esc(safeText(x.normalized_text||x.text))}</div>
-      </div></div>`).join('')+inlineNotice('Vai trò chưa xác minh không được suy ra từ thứ tự nói.','warning')
+      </div></div>`).join('')+inlineNotice(speakers.size>2
+        ?'Hệ thống tách được hơn hai cụm giọng. Nhiễu hoặc giọng thay đổi có thể khiến cùng một người bị tách thành nhiều cụm.'
+        :'Vai trò chưa xác minh không được suy ra từ thứ tự nói.','warning')
       :inlineNotice('Không có lượt nói nào.'),
     entities:`${per.intent&&per.intent!=='recording'?`<div class="ops-status-row"><span>Ý định</span><b>${esc(displayReason(per.intent))}</b></div>`:''}
       ${entities.length?entities.map(e=>{
@@ -3305,13 +3316,13 @@ function audioResult(res){
         <b style="max-width:62%;text-align:right">${esc(value)}${e.source_text?`<br><span class="tiny muted" style="font-weight:400">“${esc(safeText(e.source_text))}”</span>`:''}</b></div>`;
       }).join('')
         :inlineNotice('Không trích xuất được thông tin nào.')}`,
-    unsure:(per.uncertainties||[]).length?per.uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
+    unsure:uncertainties.length?uncertainties.map(u=>`<div class="ops-status-row"><span>${ic('alert',14)}</span><b style="max-width:80%;text-align:right;font-weight:500">${esc(u)}</b></div>`).join('')
       :inlineNotice('Không có điểm nào cần làm rõ.')
   }[audio.tab];
   return `<div class="panel-body stack">
     <div class="ops-status-row"><span>Thời lượng</span><b>${sec(asr.duration_seconds)} · ${esc(asr.language||'')}</b></div>
     <div class="ops-status-row"><span>Nhận dạng</span><b>${sec(t.asr_seconds)}${asr.model?` · ${esc(asr.model)}`:''}</b></div>
-    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size||'?'} người · ${turns.length} lượt</b></div>
+    <div class="ops-status-row"><span>Tách người nói</span><b>${sec(t.diarization_seconds)} · ${speakers.size} cụm giọng · ${turns.length} lượt</b></div>
     <div class="ops-status-row"><span>Căn chỉnh lượt</span><b>${sec(t.alignment_seconds)}</b></div>
     <div class="ops-status-row"><span>Chuẩn hoá và trích xuất</span><b>${sec(t.preparation_extraction_seconds)}</b></div>
     <div class="ops-status-row"><span>Tổng thời gian</span><b>${sec(t.total_seconds)}</b></div>

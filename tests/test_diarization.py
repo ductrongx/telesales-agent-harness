@@ -4,7 +4,9 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from ecommerce_callcenter_agent.audio.diarization import DiarizationInterval, align_words, infer_speaker_roles
-from ecommerce_callcenter_agent.audio.recognition import RecognitionWord, ZipformerRecognizer, _valid_words
+from ecommerce_callcenter_agent.audio.pipeline import _fill_fragmented_speaker_roles, _refine_unassigned_segments
+from ecommerce_callcenter_agent.audio.recognition import RecognitionSegment, RecognitionWord, ZipformerRecognizer, _valid_words
+from ecommerce_callcenter_agent.audio.role_model import LocalRoleModel
 
 
 class ValidWordsTests(unittest.TestCase):
@@ -30,6 +32,57 @@ class ValidWordsTests(unittest.TestCase):
 
 
 class WordAlignmentTests(unittest.TestCase):
+    def test_local_role_model_abstains_without_both_roles(self):
+        import numpy as np
+
+        model = LocalRoleModel.__new__(LocalRoleModel)
+        model.weights = np.array([1.0])
+        model.intercept = 0
+        model.features = SimpleNamespace(transform=lambda texts: np.array(
+            [[float(text)] for text in texts]
+        ))
+        turns = [("speaker_0", "-4"), ("speaker_1", "0.5"), ("unknown", "8")]
+        self.assertEqual(model.infer(turns), {})
+        turns.append(("speaker_1", "0.5"))
+        self.assertEqual(model.infer(turns), {"speaker_0": "agent", "speaker_1": "customer"})
+
+    def test_cluster_role_transfer_requires_agreement_with_known_role(self):
+        primary = [
+            dict(start=0, end=5, speaker_id="speaker_0", role="agent"),
+            dict(start=5, end=10, speaker_id="speaker_1", role="unknown"),
+            dict(start=10, end=11, speaker_id="unknown", role="unknown"),
+        ]
+        alternate = [dict(start=0, end=5, role="customer"), dict(start=5, end=11, role="agent")]
+        _fill_fragmented_speaker_roles(primary, alternate)
+        self.assertEqual([t["role"] for t in primary], ["agent", "unknown", "unknown"])
+        alternate[0]["role"], alternate[1]["role"] = "agent", "customer"
+        _fill_fragmented_speaker_roles(primary, alternate)
+        self.assertEqual([t["role"] for t in primary], ["agent", "customer", "unknown"])
+
+    def test_role_fallback_requires_independent_service_and_request_cues(self):
+        turns = [("speaker_0", "Mẫu này còn hàng không em"),
+                 ("speaker_1", "Mẫu này hiện còn hàng"),
+                 ("speaker_2", "ừm")]
+        self.assertEqual(infer_speaker_roles(turns), {"speaker_0": "customer", "speaker_1": "agent"})
+        self.assertEqual(infer_speaker_roles(turns[:1] + turns[2:]), {})
+
+    def test_refinement_splits_unknown_segment_without_changing_text(self):
+        segments = (RecognitionSegment(0.0, 1.0, "dạ được"),
+                    RecognitionSegment(1.0, 2.0, "cảm ơn"))
+        words = (RecognitionWord(0.15, 0.3, "dạ"), RecognitionWord(0.65, 0.85, "được"),
+                 RecognitionWord(1.1, 1.3, "cảm"), RecognitionWord(1.4, 1.6, "ơn"))
+        intervals = (DiarizationInterval(0.0, 0.5, "speaker_0"),
+                     DiarizationInterval(0.5, 2.0, "speaker_1"))
+        refined = _refine_unassigned_segments(segments, words, intervals, "refinement")
+        self.assertEqual([(word.start, word.text) for word in refined],
+                         [(0.15, "dạ"), (0.65, "được"), (1.0, "cảm ơn")])
+        self.assertEqual([word.speaker_id for word in align_words(
+            refined, intervals, recording_id="refinement")], ["speaker_0", "speaker_1", "speaker_1"])
+
+        incomplete_words = words[1:]
+        refined = _refine_unassigned_segments(segments, incomplete_words, intervals, "refinement")
+        self.assertEqual([word.text for word in refined], ["dạ được", "cảm ơn"])
+
     def test_staff_greeting_disambiguates_repeated_customer_request(self):
         turns = [("speaker_0", "Chị mới nhận hàng hôm qua"),
                  ("speaker_1", "Em chào chị. Chị muốn đổi sang màu đen đúng không ạ")]
@@ -74,6 +127,22 @@ class WordAlignmentTests(unittest.TestCase):
                      DiarizationInterval(0.4, 1.0, "speaker_1"))
         result = align_words((word,), intervals, recording_id="call-c")
         self.assertEqual(result[0].speaker_id, "unknown")
+
+    def test_short_gap_can_bridge_two_words_without_competing_speech(self):
+        words = (
+            RecognitionWord(0.0, 0.3, "bán"), RecognitionWord(0.4, 0.5, "giá"),
+            RecognitionWord(0.5, 0.65, "chỉ"), RecognitionWord(0.7, 0.9, "một"),
+        )
+        same_voice = (DiarizationInterval(0.0, 0.3, "speaker_0"),
+                      DiarizationInterval(0.7, 1.0, "speaker_0"))
+        result = align_words(words, same_voice, recording_id="gap", bridge_short_gaps=True)
+        self.assertEqual({word.speaker_id for word in result}, {"speaker_0"})
+        self.assertEqual(len({word.turn_id for word in result}), 1)
+
+        interrupted = same_voice + (DiarizationInterval(0.4, 0.5, "speaker_1"),)
+        result = align_words(words, interrupted, recording_id="gap", bridge_short_gaps=True)
+        self.assertEqual([word.speaker_id for word in result],
+                         ["speaker_0", "speaker_1", "unknown", "speaker_0"])
 
     def test_empty_speech_has_no_invented_words_or_turns(self):
         self.assertEqual(align_words((), (), recording_id="call-d"), ())

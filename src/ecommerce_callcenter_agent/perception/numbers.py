@@ -411,7 +411,7 @@ def spoken_budget_shorthand(text: str):
     """Yield evidence for forms like ‘ngân sách tầm một triệu hai’ (1.2M)."""
     digit = r"[1-9]|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín"
     for match in re.finditer(
-            r"(?<!\w)ngân\s+sách\s+(?:(?:của|anh|chị|trị|em|tôi|mình|là|t[ầâ]m|khoảng|tối đa)\s+){0,4}"
+            r"(?<!\w)ngân\s+sách\s+(?:(?:của|anh|chị|trị|em|tôi|mình|là|t[ầâ]m|khoảng|tối đa|trí\s+tâm)\s+){0,4}"
             rf"(?P<millions>{digit})\s+triệu\s+(?P<tenths>{digit})(?!\w)"
             rf"(?!\s+(?:{digit}|\d+|trăm|nghìn|ngàn|mươi|mười|triệu|đồng|vnd)\b)",
             text, re.I):

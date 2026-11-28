@@ -8,6 +8,22 @@ These files use different row counts because the ASR rows identify recordings,
 while the conversation export identifies source conversations. Audio is
 generated locally.
 
+## Download the benchmark audio archive
+
+Download the ZIP from [Google Drive](https://drive.google.com/file/d/1YP6P9KSG1NSgmJV4iULDqiz7SyOHh6Ez/view?usp=drive_link). It contains 220 clean WAVs, 55 paired noisy WAVs, and `audio/SHA256SUMS.txt`. The archive is about 1.15 GB. Extract it at `dataset/generated/asr/`; its `audio/clean/` and `audio/noisy/` directories will then sit alongside the existing ASR metadata.
+
+From the repository root in PowerShell, after downloading the ZIP to `runs/asr-team-audio-clean220-noisy55.zip`, verify and extract it with:
+
+```powershell
+Get-FileHash runs/asr-team-audio-clean220-noisy55.zip -Algorithm SHA256
+Expand-Archive `
+  -LiteralPath runs/asr-team-audio-clean220-noisy55.zip `
+  -DestinationPath dataset/generated/asr `
+  -Force
+```
+
+Expected archive SHA-256: `d54b47bf6a837aa075d3aebd138d1ba71bd4872784cc3eb5eac6c1d8d7785468`. After extraction, the audio paths are `dataset/generated/asr/audio/clean/` and `dataset/generated/asr/audio/noisy/`. Keep the extracted audio local; the corpus is not checked into Git.
+
 ## VieNeu clean WAVs
 
 The isolated project at `dataset/genaration/tts/vieneu_env` pins VieNeu and its

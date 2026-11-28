@@ -14,7 +14,7 @@
 | Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/genaration/input_data/` | Team tự thiết kế |
 | Hội thoại đã sinh | `dataset/generated/conversation/conversations.jsonl` | Team sinh bằng LLM |
 | Ground truth ASR (transcript dạng nói + entity) | `dataset/generated/asr/ground_truth.json` | Team sinh bằng LLM, LLM thứ hai review |
-| Audio (100 WAV) | `dataset/generated/audio_zerotts/cloned/` — không nằm trong git, tải tại [Google Drive](https://drive.google.com/drive/folders/1rox2A3FAajEIlRGcWF7OzLOwRe2MW5Rd?usp=sharing) | TTS từ ground truth |
+| Audio ASR (220 sạch + 55 bản nhiễu ghép cặp) | `dataset/generated/asr/audio/{clean,noisy}/` — tải [gói WAV trên Google Drive](https://drive.google.com/file/d/1YP6P9KSG1NSgmJV4iULDqiz7SyOHh6Ez/view?usp=drive_link), giải nén theo hướng dẫn tại [`dataset/generated/README.md`](../dataset/generated/README.md) | WAV tổng hợp từ ground truth; bộ nhiễu được tạo bổ sung |
 | Bộ test của team: public (51) / private (12) | `dataset/generated/test_set/` | Gán nhãn từ hội thoại đã sinh |
 
 ## 2. Cách sinh
@@ -27,7 +27,8 @@ flowchart LR
     JUDGE --> CONV["conversations.jsonl"]
     CONV --> GT["Ground truth ASR<br/>dạng nói + entity"]
     GT --> TTS["ZeroTTS local<br/>giọng clone theo vùng miền"]
-    TTS --> WAV["100 file WAV"]
+    TTS --> WAV["220 WAV sạch"]
+    WAV --> NOISE["55 WAV nhiễu ghép cặp"]
     CONV --> LBL["Gán nhãn kịch bản<br/>must_not_ask · must_carry_over · success_if"]
     LBL --> TEST["test_set public / private"]
 ```
@@ -60,11 +61,11 @@ Nguồn số liệu: `dataset/generated/dataset_summary.json` (tạo bằng `dat
 | Hạng mục | M1 | M2 | Team | Đạt |
 |---|---|---|---|---|
 | Số cuộc hội thoại (transcript) | ≥ 120 | ≥ 250 | **260 phiên** (1.400 lượt) | M2 |
-| Audio | ≥ 40 cuộc / ≥ 1 giờ | ≥ 100 / ≥ 3 giờ | **100 file / 81,7 phút** | M1 |
+| Audio sạch | ≥ 40 cuộc / ≥ 1 giờ | ≥ 100 / ≥ 3 giờ | **220 file / 195,3 phút** | M2 |
 | Khách đa phiên (≥ 2 cuộc) | ≥ 30 | ≥ 60, có khách ≥ 3 phiên | **62 khách**, 61 khách ≥ 3 phiên | M2 |
 | Khách có cả gọi + chat | ≥ 10 | ≥ 30 | **39 khách** | M2 |
 | Ngành hàng · vùng miền | 1 · 2 | 3 · 3 | **3 ngành** (gia dụng, thời trang, mẹ & bé) · **3 miền** (Bắc 30, Trung 36, Nam 34 hành trình) | M2 |
-| Audio có nhiễu | — | ≥ 20% | _(điền sau — chưa trộn nhiễu)_ | — |
+| Audio có nhiễu | — | ≥ 20% | **55 bản nhiễu ghép cặp với 220 WAV sạch** (20% trên tổng 275 WAV; cohort Team 100 có 25 audio nhiễu) | M2 |
 | Catalog SKU | ≥ 30 | ≥ 100 | **40 SKU** (catalog BTC) | M1 |
 
 ### 3.2. Theo kênh và số phiên
@@ -128,8 +129,8 @@ Số kịch bản khó trong bộ public: _(điền sau)_.
 
 - **Dữ liệu tổng hợp:** hội thoại do LLM sinh nên mượt và đúng ngữ pháp hơn thực tế; ít câu cụt,
   nói chen, ngập ngừng hơn cuộc gọi thật.
-- **Audio sạch:** chưa trộn nhiễu đường phố/sóng yếu, nên WER đo được là cận dưới so với thực tế.
-- **Tổng thời lượng audio 81,7 phút:** đạt M1 (≥ 1 giờ), chưa đạt M2 (≥ 3 giờ).
+- **Audio tổng hợp:** WAV sạch và các bản nhiễu đều được tạo nhân tạo; nhiễu tổng hợp không bao quát hết điều kiện mạng và môi trường thực tế.
+- **Tập audio:** có 220 WAV sạch, tổng thời lượng 195,3 phút và 55 WAV nhiễu ghép cặp. Các bản nhiễu là biến thể của audio sạch, không phải hội thoại độc lập.
 - **Catalog 40 SKU:** dùng nguyên catalog BTC để giá/KM khớp với bộ chấm; chưa đạt M2 (≥ 100 SKU).
 - **Giọng vùng miền** thể hiện qua giọng TTS, không chèn từ địa phương vào lời thoại.
 - **Cùng họ model sinh và chạy:** hội thoại sinh bằng LLM có thể dễ hơn với agent dùng LLM tương tự;

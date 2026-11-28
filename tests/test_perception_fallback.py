@@ -80,6 +80,25 @@ class FallbackEntityTests(unittest.TestCase):
         ])
         self.assertEqual(self.recover("Chuyển khoảng sân rồi đi"), [])
 
+    def test_asr_phonetics_for_stock_cod_and_free_shipping_threshold(self):
+        text = ("Hi\u1ec7n c\u00f2n \u0111\u1ee7 ba m\u1ea5y; t\u1ed5ng x\u00ea \u00f4 d\u00ea. "
+                "C\u1ea3 hai \u0111\u01a1n \u0111\u1ec1u tr\u00ean hai tri\u1ec7u "
+                "n\u00ean \u0111\u01b0\u1ee3c mi\u1ec5n ph\u00ed v\u1eadn chuy\u1ec3n")
+        recovered = self.recover(text)
+        self.assertIn(("in_stock", True), recovered)
+        self.assertIn(("payment", "COD"), recovered)
+        self.assertIn(("min_free_ship_vnd", 2000000), recovered)
+
+    def test_recovers_cod_fee_question_and_asr_misheard_exchange_window(self):
+        recovered = self.recover(
+            "Đơn dưới 10 triệu thanh toán cpt có miễn phí thu hộ không em; "
+            "đổi sai lần đầu, vẫn trong hàng bảy ngày")
+        self.assertIn(("payment", "COD"), recovered)
+        self.assertIn(("return_days", 7), recovered)
+
+    def test_promo_expiry_with_expired_from_date_cue(self):
+        self.assertIn(("promo_expiry", "2026-10-07"),
+                      self.recover("Mã ưu đãi hết hạn từ ngày bảy tháng mười"))
     def test_budget_punctuation_shipping_threshold_and_negative_free_exchange(self):
         self.assertIn(("budget_vnd", 5690500),
                       self.recover("Ngân sách tối đa của chị, khoảng 5690500 đồng"))

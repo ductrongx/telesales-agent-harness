@@ -24,6 +24,7 @@ def _client(router, fallback=None):
     client = llm_client.LLMClient.__new__(llm_client.LLMClient)
     client._router = router
     client._stall_fallback = fallback or {}
+    client.attempted_aliases = []
     return client
 
 
@@ -34,11 +35,13 @@ class AttemptTimeoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_stalled_attempt_is_retried_on_the_fallback(self):
         router = _Router("fast")
+        client = _client(router, {"fast": "fast-fallback-openai"})
         started = time.perf_counter()
-        response = await _client(router, {"fast": "fast-fallback-openai"}).acompletion(
+        response = await client.acompletion(
             model="fast", messages=[{"role": "user", "content": "x"}])
         self.assertEqual(response, "answer from fast-fallback-openai")
         self.assertEqual(router.calls, ["fast", "fast-fallback-openai"])
+        self.assertEqual(client.attempted_aliases, ["fast", "fast-fallback-openai"])
         self.assertLess(time.perf_counter() - started, 2)
 
     async def test_without_a_fallback_the_stall_is_cut_and_raised(self):
@@ -48,12 +51,15 @@ class AttemptTimeoutTests(unittest.IsolatedAsyncioTestCase):
                 model="fast", messages=[{"role": "user", "content": "x"}])
         self.assertLess(time.perf_counter() - started, 2)
 
-    async def test_a_fallback_that_stalls_too_is_not_retried_again(self):
-        router = _Router("fast", "fast-fallback-openai")
+    async def test_stalled_fallbacks_continue_through_configured_chain(self):
+        router = _Router("fast", "fast-fallback-2", "fast-fallback-3")
         with self.assertRaises(TimeoutError):
-            await _client(router, {"fast": "fast-fallback-openai"}).acompletion(
+            await _client(router, {
+                "fast": "fast-fallback-2",
+                "fast-fallback-2": "fast-fallback-3",
+            }).acompletion(
                 model="fast", messages=[{"role": "user", "content": "x"}])
-        self.assertEqual(len(router.calls), 2)
+        self.assertEqual(router.calls, ["fast", "fast-fallback-2", "fast-fallback-3"])
 
     async def test_a_normal_request_is_unchanged(self):
         router = _Router()

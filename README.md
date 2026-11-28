@@ -19,14 +19,14 @@ Dự án cuối kỳ SUDO CODE 2026 — Vòng 1.
 
 ## 1. Chạy nhanh
 
-Cần: [uv](https://docs.astral.sh/uv/) và một OpenAI API key. Không cần GPU.
+Cần: [uv](https://docs.astral.sh/uv/) và `DEEPSEEK_API_KEY` để dùng LLM mặc định, bao gồm trích xuất entity từ audio. Không cần GPU.
 
 ```powershell
 git clone <repo-url>
 cd ecommerce-callcenter-agent
 uv sync --extra tts --extra voice    # bỏ hai extra nếu không cần hotline giọng nói
 Copy-Item .env.example .env          # Linux/macOS: cp .env.example .env
-# Mở .env, điền OPENAI_API_KEY
+# Mở .env, điền DEEPSEEK_API_KEY
 uv run --no-sync python scripts/setup.py
 ```
 

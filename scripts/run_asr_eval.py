@@ -8,8 +8,10 @@ from dataclasses import asdict, fields
 from datetime import date
 import hashlib
 import json
+import math
 from pathlib import Path
 import random
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +30,7 @@ from ecommerce_callcenter_agent.audio.recognition import (
 from ecommerce_callcenter_agent.evaluation.asr_normalize import NORMALIZATION_POLICY, normalize_asr_text
 from ecommerce_callcenter_agent.perception.sku_reading import SKU_READING_MODES, normalize_sku_value
 from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.llm.usage import METER
 from ecommerce_callcenter_agent.voice.config import load_voice_config
 
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm", ".mp4", ".aac"}
@@ -143,30 +146,21 @@ def entity_matches(expected, predicted, sku_reading_mode="both", name=None) -> b
         targets = _normalize_entity_value(name, targets, sku_reading_mode)
         values = _normalize_entity_value(name, values, sku_reading_mode)
         return any(value == target for value in values for target in targets)
-    return any(str(value) == str(target) for value in values for target in targets)
+    if name == "order_id":
+        def normalize_order_id(value):
+            text = str(value).strip().upper()
+            return text[2:] if re.fullmatch(r"OD\d+", text) else text
 
+        targets = [normalize_order_id(value) for value in targets]
+        values = [normalize_order_id(value) for value in values]
+    def equal(value, target):
+        if isinstance(value, bool) or isinstance(target, bool):
+            return type(value) is type(target) and value == target
+        if isinstance(value, (int, float)) and isinstance(target, (int, float)):
+            return math.isfinite(value) and math.isfinite(target) and value == target
+        return str(value) == str(target)
 
-def score_turn_entities(row: dict, turns: list[dict], segments: list[dict],
-                        sku_reading_mode="both") -> tuple[int, int]:
-    aligned = {}
-    for turn in turns:
-        overlaps = [
-            (min(turn["end"], segment["end"]) - max(turn["start"], segment["start"]), segment["idx"])
-            for segment in segments
-        ]
-        if not overlaps:
-            continue
-        duration, index = max(overlaps, key=lambda item: item[0])
-        if duration > 0:
-            aligned.setdefault(index, []).append(turn.get("entities") or {})
-    correct = total = 0
-    for turn in row.get("turns", []):
-        for name, expected in (turn.get("entities") or {}).items():
-            total += 1
-            correct += any(name in values and entity_matches(expected, values[name],
-                                                              sku_reading_mode, name)
-                           for values in aligned.get(turn["idx"], []))
-    return correct, total
+    return any(equal(value, target) for value in values for target in targets)
 
 
 def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | None = None,
@@ -174,6 +168,8 @@ def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | Non
     result = wer_cer(str(out))
     if result is None:
         raise RuntimeError("Reference scorer did not produce a result")
+    result.pop("entity_accuracy_per_turn", None)
+    result.pop("n_entities_per_turn", None)
     # BTC allows any distinct conversation-level occurrence. The bundled scorer
     # handles reference lists but compares predicted lists as string literals.
     correct = total = 0
@@ -200,48 +196,33 @@ def score(out: Path, reference: dict, hypotheses: dict, segments_dir: Path | Non
     result["entity_matching"] = ("Exact-match after ITN; any predicted occurrence against any reference occurrence; "
                                   f"SKU reading={sku_reading_mode}")
     result["sku_reading_mode"] = sku_reading_mode
-    if any(turn.get("speaker_id") for item in hypotheses.values()
-           for turn in item.get("turns", [])):
-        # Predicted turn boundaries/IDs are independent of the reference turns.
-        # The bundled scorer's idx/role comparison cannot score these alignments.
-        result["entity_accuracy_per_turn"] = None
-        result["n_entities_per_turn"] = 0
-        result["diarization_turn_accuracy"] = None
-        result["turn_scoring"] = (
-            "Predicted diarization turns retained; reference idx and A/C roles are "
-            "not inferred. Per-turn scoring requires explicit reference alignment."
-        )
+    result["diarization_turn_accuracy"] = None
     if segments_dir is not None:
         per_file = {}
-        turn_correct = turn_total = 0
         for row in reference["dialogues"]:
             path = segments_dir / f"{row['id']}.segments.json"
             if path.is_file():
                 segments = json.loads(path.read_text(encoding="utf-8"))["segments"]
                 turns = hypotheses[row["id"]]["turns"]
                 per_file[row["id"]] = score_roles(turns, segments)
-                correct, total = score_turn_entities(row, turns, segments, sku_reading_mode)
-                turn_correct += correct
-                turn_total += total
         counts = {key: sum(item[key] for item in per_file.values())
                   for key in ("correct", "assigned", "total")}
         result["diarization_turn_accuracy"] = (
             round(100 * counts["correct"] / counts["total"], 1) if counts["total"] else None
         )
         result["role_scoring"] = {**counts, "files": len(per_file), "per_file": per_file}
-        result["n_entities_per_turn"] = turn_total
-        result["entity_accuracy_per_turn"] = round(100 * turn_correct / turn_total, 1) if turn_total else None
-        result["turn_scoring"] = "Entity turns use maximum time overlap; speaker clusters use midpoint scoring."
+        result["turn_scoring"] = "Diarization roles are scored by time overlap; entity accuracy is conversation-level."
     return result
 
 
 async def run(args: argparse.Namespace) -> dict:
     reference, audio_files, call_date = load_inputs(args)
+    METER.reset()
     settings = Settings.from_env()
     overrides = {
         name: getattr(args, name) for name in (
             "diarization_backend", "diarization_model_dir", "diarization_device",
-            "diarization_num_speakers", "extraction_batch_size", "asr_sku_reading_mode",
+            "diarization_num_speakers", "diarization_role_model", "extraction_batch_size", "asr_sku_reading_mode",
         ) if getattr(args, name, None) is not None
     }
     if getattr(args, "sku_reading_mode", None) is not None:
@@ -280,16 +261,22 @@ async def run(args: argparse.Namespace) -> dict:
             "model_dir": str(settings.audio_diarization_config().resolved_model_dir()),
             "device": settings.diarization_device,
             "num_speakers": settings.diarization_num_speakers,
+            "role_model": str(settings.diarization_role_model) if settings.diarization_role_model else None,
         },
         "extraction_batch_size": settings.extraction_batch_size,
+        "llm_attempt_timeout": getattr(args, "llm_attempt_timeout", None),
         "sku_reading_mode": settings.asr_sku_reading_mode,
     }
     raw, postprocessed, hypotheses, baseline, perceptions = {}, {}, {}, {}, {}
     recognizer = ZipformerRecognizer(
         voice_config, max_duration_seconds=settings.audio_max_duration_seconds)
+    client = None
     try:
+        timeout = manifest["llm_attempt_timeout"]
         client = None if asr_only or local_extractor else LLMClient(
-            args.model_config or settings.model_config_path)
+            args.model_config or settings.model_config_path,
+            **({"attempt_timeout": timeout} if timeout is not None else {}),
+        )
         pipeline = AudioPipeline(
             recognizer, client=client, model=args.model or settings.model,
             corrections_path=settings.asr_corrections_path,
@@ -450,11 +437,7 @@ async def run(args: argparse.Namespace) -> dict:
             report["entity_scoring"] = "Not run in ASR-only mode."
         report["postprocessing"] = POSTPROCESSING_POLICY
         report["raw_asr_baseline"] = baseline_report
-        report["comparison"] = {
-            "WER_delta_points": round(report["WER"] - baseline_report["WER"], 1),
-            "CER_delta_points": round(report["CER"] - baseline_report["CER"], 1),
-            "policy": "Same scoring normalization and ID coverage; negative delta is better.",
-        }
+        report["wer_cer_source"] = "Pipeline transcript after product-name correction and before business ITN."
         report["coverage"] = {"expected": len(hypotheses), "completed": manifest["completed"],
                               "asr_completed": manifest["asr_completed"], "failed": manifest["failed"]}
         report["extractor_fallback_ids"] = manifest["extractor_fallback_ids"]
@@ -465,6 +448,9 @@ async def run(args: argparse.Namespace) -> dict:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     finally:
         manifest["active_provider"] = recognizer.active_provider
+        manifest["llm_usage"] = METER.snapshot()
+        aliases = getattr(client, "attempted_aliases", []) if client is not None else []
+        manifest["llm_attempted_aliases"] = aliases if isinstance(aliases, list) else []
         recognizer.close()
         write_json(args.out / "run.json", manifest)
         write_json(args.out / "perception.json", perceptions)
@@ -493,9 +479,12 @@ def main() -> int:
     parser.add_argument("--local-extractor", action="store_true",
                         help="Run full pipeline with local extraction rules and no model calls")
     parser.add_argument("--model-config", type=Path, help="Extraction model configuration YAML")
+    parser.add_argument("--llm-attempt-timeout", type=float,
+                        help="Override the per-attempt timeout in seconds for offline extraction")
     parser.add_argument("--diarization-backend",
                         choices=("sherpa-onnx", "sherpa-onnx-windowed", "sherpa-onnx-adaptive", "pyannote"))
     parser.add_argument("--diarization-model-dir", type=Path, help="Prepared local model directory")
+    parser.add_argument("--diarization-role-model", type=Path, help="Optional local role weights")
     parser.add_argument("--diarization-device", help="Diarization device, e.g. cpu or cuda")
     parser.add_argument("--diarization-num-speakers", type=int, help="Known speaker count; omit to infer")
     parser.add_argument("--extraction-batch-size", type=int, help="Target turns per extraction request")

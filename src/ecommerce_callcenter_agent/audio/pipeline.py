@@ -70,9 +70,37 @@ def _protect_turn_number_runs(text: str, vault: PIIVault) -> str:
 
 
 def _local_order_ids(text: str) -> list[str]:
-    label = r"(?<!\w)đơn(?:\s+hàng)?(?:\s+của\s+(?:anh|chị|em|tôi|mình))?(?:\s+là)?\s+"
+    label = (
+        r"(?<!\w)(?:đơn(?:\s+hàng)?(?:\s+của\s+(?:anh|chị|em|tôi|mình))?"
+        r"(?:\s+mã)?|mã)(?:\s+là)?\s+"
+    )
     normalized = normalize_spoken_codes(text)
     codes = re.findall(label + r"(OD\d{6})(?![\w-])", normalized, re.I)
+    # Some callers spell out the longer SRC-OD-Cxxx-xx reference with the
+    # separators spoken as "gạch ngang". Decode only this explicit structure;
+    # loose letter/number sequences elsewhere are not order IDs.
+    digit_word = (r"(?:0|1|2|3|4|5|6|7|8|9|không|zero|oh|o|một|mot|hai|ba|"
+                  r"bốn|bon|tư|năm|nam|lăm|sáu|sau|bảy|bay|tám|tam|chín|chin)")
+    spelled_id = re.compile(
+        r"(?<!\w)(?:src|s\s+r\s+c|sờ\s+c|sờ\s+rờ\s+xê|ét\s+e\s+rờ\s+xê)\s+"
+        r"(?:gạch(?:\s+ngang)?|[-–])\s+(?:od|o\s+d|ôz?|ô\s+đê|ô\s+dê|o\s+đê)\s+"
+        r"(?:gạch(?:\s+ngang)?|[-–])\s+(?:c|xê|cờ)\s+"
+        rf"(?P<a>{digit_word})\s+(?P<b>{digit_word})\s+(?P<c>{digit_word})\s+"
+        r"(?:gạch(?:\s+ngang)?|[-–])\s+(?P<d>" + digit_word + r")\s+(?P<e>" + digit_word + r")(?!\w)",
+        re.I,
+    )
+    digit_map = {
+        "0": "0", "không": "0", "zero": "0", "oh": "0", "o": "0",
+        "1": "1", "một": "1", "mot": "1", "2": "2", "hai": "2",
+        "3": "3", "ba": "3", "4": "4", "bốn": "4", "bon": "4", "tư": "4",
+        "5": "5", "năm": "5", "nam": "5", "lăm": "5", "6": "6", "sáu": "6", "sau": "6",
+        "7": "7", "bảy": "7", "bay": "7", "8": "8", "tám": "8", "tam": "8",
+        "9": "9", "chín": "9", "chin": "9",
+    }
+    for match in spelled_id.finditer(text):
+        mid = "".join(digit_map[match[name].casefold()] for name in ("a", "b", "c"))
+        tail = "".join(digit_map[match[name].casefold()] for name in ("d", "e"))
+        codes.append(f"SRC-OD-C{mid}-{tail}")
     # The numeric part may be read as one cardinal instead of six digits.
     word = rf"(?:{_DIGIT_WORDS}|mốt|tư|lăm|mười|mươi|trăm|nghìn|ngàn|linh|lẻ)"
     for match in re.finditer(
@@ -139,6 +167,28 @@ def prepare_speaker_turns(words, intervals, recording_id, corrector, *, bridge_s
     return _recover_agent_question(groups, raw_turn_texts, corrector)
 
 
+def _refine_unassigned_segments(segments, words, intervals, recording_id):
+    """Use finer timestamps only where a whole speech segment has no speaker."""
+    coarse = align_words(segments, intervals, recording_id=recording_id)
+    refined = []
+    word_index = 0
+    for segment in coarse:
+        while word_index < len(words) and words[word_index].start < segment.start:
+            word_index += 1
+        end_index = word_index
+        while end_index < len(words) and words[end_index].end <= segment.end:
+            end_index += 1
+        local_words = words[word_index:end_index]
+        word_index = end_index
+        if (segment.speaker_id == "unknown" and len(local_words) > 1
+                and _join_word_texts([word.text for word in local_words])
+                == " ".join(segment.text.split())):
+            refined.extend(local_words)
+        else:
+            refined.append(segment)
+    return refined
+
+
 def _has_two_substantial_speakers(groups):
     durations = Counter()
     for group in groups:
@@ -146,6 +196,41 @@ def _has_two_substantial_speakers(groups):
             durations[group["speaker_id"]] += group["end"] - group["start"]
     minimum = 0.15 * sum(durations.values())
     return sum(duration >= minimum for duration in durations.values()) == 2
+
+
+def _fill_fragmented_speaker_roles(groups, alternative):
+    """Borrow a role only when the alternate clustering agrees with known roles."""
+    labels = {turn["role"] for turn in alternative if turn["role"] != "unknown"}
+    if labels != {"agent", "customer"}:
+        return
+    anchors = Counter()
+    votes: dict[str, Counter] = {}
+    known_speakers = {group["speaker_id"] for group in groups if group["role"] != "unknown"}
+    for group in groups:
+        speaker = group["speaker_id"]
+        if speaker == "unknown":
+            continue
+        for turn in alternative:
+            role = turn["role"]
+            if role == "unknown":
+                continue
+            overlap = min(group["end"], turn["end"]) - max(group["start"], turn["start"])
+            if overlap <= 0:
+                continue
+            if group["role"] != "unknown":
+                anchors[group["role"] == role] += overlap
+            elif speaker not in known_speakers:
+                votes.setdefault(speaker, Counter())[role] += overlap
+    if anchors[True] < 2 or anchors[True] < 0.9 * sum(anchors.values()):
+        return
+    roles = {}
+    for speaker, weights in votes.items():
+        role, support = weights.most_common(1)[0]
+        if support >= 2 and support >= 0.9 * sum(weights.values()):
+            roles[speaker] = role
+    for group in groups:
+        if group["role"] == "unknown":
+            group["role"] = roles.get(group["speaker_id"], "unknown")
 
 
 def _recover_collapsed_dialogue(group, corrector):
@@ -311,6 +396,11 @@ class AudioPipeline:
                  diarizer: LocalDiarizer | None = None, extraction_batch_size: int = 12,
                  recover_roles_with_llm: bool = False, sku_reading_mode: str = "both"):
         self.recognizer = recognizer
+        self.local_role_model = None
+        if diarization_config is not None and diarization_config.role_model_path is not None:
+            from ecommerce_callcenter_agent.audio.role_model import LocalRoleModel
+
+            self.local_role_model = LocalRoleModel(diarization_config.role_model_path)
         self.windowed_fallback = None
         if diarizer is None and diarization_config is not None and diarization_config.backend == "sherpa-onnx-adaptive":
             self.windowed_fallback = LocalDiarizer(replace(diarization_config, backend="sherpa-onnx-windowed"))
@@ -357,12 +447,20 @@ class AudioPipeline:
         alignment_started = time.perf_counter()
         if not recognition.words:
             raise RecognitionError("alignment_failed", "Word timestamps are unavailable for speaker alignment")
-        words = (recognition.segments if self.windowed_fallback is not None
-                 and isinstance(self.recognizer, ZipformerRecognizer) else recognition.words)
+        words = recognition.words
+        if (self.windowed_fallback is not None and isinstance(self.recognizer, ZipformerRecognizer)
+                and recognition.segments):
+            words = _refine_unassigned_segments(recognition.segments, words, intervals, metadata.recording_id)
         groups, raw_turn_texts = prepare_speaker_turns(
-            words, intervals, metadata.recording_id, self.corrector, bridge_short_gaps=windowed,
+            words, intervals, metadata.recording_id, self.corrector, bridge_short_gaps=True,
         )
-        if self.windowed_fallback is not None and not _has_two_substantial_speakers(groups):
+        needs_acoustic_fallback = self.windowed_fallback is not None and not _has_two_substantial_speakers(groups)
+        fragmented_roles = (
+            self.windowed_fallback is not None
+            and len({group["speaker_id"] for group in groups} - {"unknown"}) > 2
+            and len({group["role"] for group in groups} - {"unknown"}) == 1
+        )
+        if needs_acoustic_fallback or fragmented_roles:
             fallback_started = time.perf_counter()
             try:
                 fallback_intervals = await _wait_worker(
@@ -375,10 +473,25 @@ class AudioPipeline:
             diarization_seconds += fallback_seconds
             alignment_started += fallback_seconds
             if fallback_intervals:
-                groups, raw_turn_texts = prepare_speaker_turns(
+                fallback_groups, fallback_texts = prepare_speaker_turns(
                     recognition.words, fallback_intervals, metadata.recording_id, self.corrector,
                     bridge_short_gaps=True,
                 )
+                if needs_acoustic_fallback:
+                    groups, raw_turn_texts = fallback_groups, fallback_texts
+                else:
+                    _fill_fragmented_speaker_roles(groups, fallback_groups)
+        known_speakers = {group["speaker_id"] for group in groups if group["role"] != "unknown"}
+        unassigned_speakers = {group["speaker_id"] for group in groups} - known_speakers - {"unknown"}
+        if self.local_role_model is not None and unassigned_speakers:
+            roles = self.local_role_model.infer([
+                (group["speaker_id"], raw_turn_texts[group["turn_id"]]) for group in groups
+            ])
+            if all(roles.get(group["speaker_id"]) == group["role"]
+                   for group in groups if group["role"] != "unknown"):
+                for group in groups:
+                    if group["speaker_id"] in unassigned_speakers:
+                        group["role"] = roles.get(group["speaker_id"], "unknown")
         vault = PIIVault()
         if (self.recover_roles_with_llm and all(group["role"] == "unknown" for group in groups)
                 and self.client is not None):
@@ -431,8 +544,17 @@ class AudioPipeline:
             # The privacy guard masks short digit runs before provider calls.
             # Recover explicit order codes locally, only in the trusted hypothesis.
             order_ids = _local_order_ids(raw_turn_texts[group["turn_id"]])
-            if order_ids and "order_id" not in per_turn_entities:
-                per_turn_entities["order_id"] = order_ids[0] if len(order_ids) == 1 else order_ids
+            if order_ids:
+                current_order_id = per_turn_entities.get("order_id")
+                current_values = (current_order_id if isinstance(current_order_id, list)
+                                  else [current_order_id])
+                has_complete_id = any(
+                    isinstance(value, str)
+                    and re.fullmatch(r"(?:SRC-OD-C\d{3}-\d{2}|OD\d{6})", value, re.I)
+                    for value in current_values
+                )
+                if not has_complete_id:
+                    per_turn_entities["order_id"] = order_ids[0] if len(order_ids) == 1 else order_ids
             projected_turn_entities.append(per_turn_entities)
             trusted_turns.append({
                 "turn_id": recording_turn.turn_id, "start": group["start"], "end": group["end"],
