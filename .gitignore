@@ -15,6 +15,7 @@ checkpoints/
 data/generated/audio/
 .cache/
 dataset/generated/audio/
+/dataset/generated/asr/audio/
 dataset/generated/audio_zerotts/
 
 # ZeroTTS downloads and custom voice packs stay local.

@@ -80,14 +80,13 @@ def _voice(check: bool) -> tuple[bool, str]:
     setup_models.check_onnx_runtime()
     if not check:
         setup_models.prepare_stt(config.stt)
+        setup_models.prepare_tts(config.tts)
     if not setup_models.stt_model_present(config.stt):
         return False, f"hotline {config.stt.backend} files missing; rerun setup without --check"
-    if not setup_models.configured_zerotts_installed(config.tts):
-        if check:
-            return False, f"ZeroTTS files missing at {config.tts.model_dir}"
-        setup_models.download_tts(config.tts.repo_id, config.tts.model_dir)
+    if not setup_models.tts_model_present(config.tts):
+        return False, f"ZeroTTS checkpoint missing at {config.tts.checkpoint_dir or config.tts.model_dir}"
     ok = check or ((config.stt.backend.lower() == "zipformer" or setup_models.check_stt(config.stt))
-                   and setup_models.check_tts(config))
+                   and setup_models.check_tts(config.tts))
     return ok, f"hotline STT={config.stt.backend}; ZeroTTS source={config.tts.model_source}"
 
 
