@@ -14,19 +14,38 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import shutil
 import sys
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ecommerce_callcenter_agent.voice.config import DEFAULT_CONFIG_PATH, SttConfig, load_voice_config  # noqa: E402
+from ecommerce_callcenter_agent.voice.config import (  # noqa: E402
+    DEFAULT_CONFIG_PATH, SttConfig, TtsConfig, load_voice_config, zerotts_checkpoint_present,
+)
 from ecommerce_callcenter_agent.voice.dependencies import check_onnx_runtime  # noqa: E402
 from ecommerce_callcenter_agent.voice.stt import (  # noqa: E402
     MODEL_FILES, ZipformerSTT, resolve_whisper_model, stt_model_present,
 )
-from ecommerce_callcenter_agent.voice.tts import configured_zerotts_installed, zerotts_installed  # noqa: E402
+from ecommerce_callcenter_agent.voice.tts import cached_zerotts_checkpoint  # noqa: E402
+
+_INT8_GRAPHS = ("text_encoder.onnx", "prefix_step.onnx", "local_frame_decode.onnx")
+
+
+@contextmanager
+def staging_directory(parent: Path):
+    # Windows can give TemporaryDirectory an owner-only ACL. Renaming its
+    # contents into place preserves that ACL, so inherit permissions from parent.
+    staging = parent / f".zerotts-int8-{uuid4().hex}"
+    staging.mkdir()
+    try:
+        yield staging
+    finally:
+        shutil.rmtree(staging)
 
 
 def prepare_stt(config: SttConfig) -> None:
@@ -66,8 +85,68 @@ def download_tts(repo_id: str, model_dir: Path) -> None:
     model_dir.mkdir(parents=True, exist_ok=True)
     print(f"Downloading TTS {repo_id} -> {model_dir} (about 1 GB, once)")
     hub.resolve_model_dir(repo_id, cache_dir=str(model_dir))
-    if not zerotts_installed(model_dir, repo_id):
-        raise RuntimeError(f"Download finished but {model_dir} has no ZeroTTS model")
+
+
+def prepare_tts(config: TtsConfig) -> None:
+    checkpoint = config.checkpoint_dir
+    if checkpoint is not None and zerotts_checkpoint_present(checkpoint):
+        return
+
+    source = cached_zerotts_checkpoint(config.model_dir, config.repo_id)
+    if source is None:
+        download_tts(config.repo_id, config.model_dir)
+        source = cached_zerotts_checkpoint(config.model_dir, config.repo_id)
+        if source is None:
+            raise RuntimeError(f"Download finished but {config.model_dir} has no complete ZeroTTS model")
+    if checkpoint is None:
+        return
+    destination, original = checkpoint.resolve(), source.resolve()
+    if destination.is_relative_to(original) or original.is_relative_to(destination):
+        raise ValueError(f"ZeroTTS INT8 destination must be separate from the source checkpoint: {source}")
+
+    try:
+        from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
+        from onnxruntime.quantization import QuantType, quantize_dynamic
+    except ImportError as exc:
+        raise RuntimeError("ZeroTTS INT8 build requires ONNX. Run uv sync --locked --extra tts --extra voice.") from exc
+
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    with staging_directory(checkpoint.parent) as temporary:
+        staging = temporary / "model"
+        graphs = source / "onnx"
+        shutil.copytree(source, staging, copy_function=shutil.copyfile,
+                        ignore=lambda directory, _: _INT8_GRAPHS if Path(directory) == graphs else ())
+        options = SessionOptions()
+        options.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_BASIC
+        options.intra_op_num_threads = config.num_threads
+        # ZeroTTS folds Identity nodes before quantizing constant MatMul weights.
+        # https://github.com/zeroweight-ai/ZeroTTS/blob/main/tools/quantize_onnx_int8.py
+        for graph in _INT8_GRAPHS:
+            print(f"Building ZeroTTS INT8: {graph}", flush=True)
+            folded = temporary / graph
+            options.optimized_model_filepath = str(folded)
+            InferenceSession(str(graphs / graph), options, providers=["CPUExecutionProvider"])
+            quantize_dynamic(folded, staging / "onnx" / graph, weight_type=QuantType.QInt8,
+                             op_types_to_quantize=["MatMul"])
+            folded.unlink()
+        if not check_tts(replace(config, checkpoint_dir=staging)):
+            raise RuntimeError("Generated ZeroTTS INT8 checkpoint failed verification")
+        if zerotts_checkpoint_present(checkpoint):
+            return
+        backup = None
+        if checkpoint.exists():
+            backup = checkpoint.with_name(f".zerotts-incomplete-{uuid4().hex}")
+            checkpoint.rename(backup)
+        try:
+            staging.rename(checkpoint)
+        except OSError:
+            if backup is not None and not checkpoint.exists():
+                backup.rename(checkpoint)
+            if not zerotts_checkpoint_present(checkpoint):
+                raise
+        if backup is not None and backup.exists():
+            print(f"Previous incomplete checkpoint saved at {backup}")
+        print(f"Installed ZeroTTS INT8 at {checkpoint}")
 
 
 def check_stt(config: SttConfig) -> bool:
@@ -92,23 +171,31 @@ def check_stt(config: SttConfig) -> bool:
         return False
 
 
-def check_tts(config) -> bool:
+def tts_model_present(config: TtsConfig) -> bool:
+    if config.checkpoint_dir is not None:
+        return zerotts_checkpoint_present(config.checkpoint_dir)
+    return cached_zerotts_checkpoint(config.model_dir, config.repo_id) is not None
+
+
+def check_tts(config: TtsConfig) -> bool:
     """Load the voice model and every voice the config names (built-in ones come with the model)."""
     from ecommerce_callcenter_agent.voice.tts import ZeroTTSProvider
 
-    if not configured_zerotts_installed(config.tts):
-        print(f"[FAIL] ZeroTTS model missing at {config.tts.model_dir}; run without --check")
-        return False
     try:
-        provider = ZeroTTSProvider(config.tts)
+        if not tts_model_present(config):
+            location = config.checkpoint_dir or config.model_dir
+            print(f"[FAIL] Configured ZeroTTS checkpoint missing or incomplete at {location}; run without --check")
+            return False
+        provider = ZeroTTSProvider(config)
         asyncio.run(provider.load())
+    except PermissionError as exc:
+        print(f"[FAIL] ZeroTTS checkpoint access denied. Check folder permissions: {exc}")
+        return False
     except Exception as exc:  # noqa: BLE001
         print(f"[FAIL] ZeroTTS model: {exc}")
         return False
     print(f"[OK]   TTS model: {provider.model_source}")
-    if config.tts.checkpoint_dir and provider.model_source != config.tts.checkpoint_dir:
-        print(f"[INFO] INT8 checkpoint missing or incomplete at {config.tts.checkpoint_dir}; using cached ZeroTTS")
-    for role, voice in config.tts.voices.items():
+    for role, voice in config.voices.items():
         print(f"[OK]   TTS voice {role}: {voice}")
     return True
 
@@ -128,14 +215,14 @@ def main() -> int:
             check_onnx_runtime()
         if not args.check:
             prepare_stt(config.stt)
-            if not args.stt_only and not configured_zerotts_installed(config.tts):
-                download_tts(config.tts.repo_id, config.tts.model_dir)
+            if not args.stt_only:
+                prepare_tts(config.tts)
     except Exception as exc:  # CLI error carries exactly which dependency or asset failed.
         print(f"[FAIL] {exc}")
         return 1
     if args.stt_only:
         return 0 if check_stt(config.stt) else 1
-    ok = check_stt(config.stt) & check_tts(config)
+    ok = check_stt(config.stt) & check_tts(config.tts)
     print("Voice models ready." if ok else "Voice models NOT ready.")
     return 0 if ok else 1
 

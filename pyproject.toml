@@ -61,6 +61,7 @@ audio-pyannote = [
 ]
 tts = [
     "zerotts==0.1.5",
+    "onnx>=1.20,<2",
     "numpy>=1.23",
     "soundfile>=0.12.1",
 ]

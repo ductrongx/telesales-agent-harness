@@ -13,7 +13,7 @@ Hệ thống chủ động tách thành **hai đường ống âm thanh độc l
 | **Đầu vào âm thanh** | Luồng âm thanh trực tiếp 2 chiều qua `SmallWebRTC` (48 kHz) | Tệp ghi âm `.wav`/`.mp3` đã thu sẵn nhiều người nói |
 | **Ràng buộc thời gian** | Nghiêm ngặt: `TTFA p95 ≤ 2,5 s`, phản hồi tức thì khi khách ngắt lời | Xử lý theo lô tốc độ cao (~`3,07 s` xử lý / `1 phút` audio trên CPU) |
 | **Nhận diện người nói** | Tách theo kênh truyền của khách và nhân viên | `sherpa-onnx-adaptive` mặc định, có tùy chọn `pyannote`, kết hợp với gióng hàng mức từ |
-| **Mô hình STT chính** | **Whisper Large-v3 Turbo** qua faster-whisper, FP16 trên CUDA hoặc INT8 trên CPU | **Zipformer 30M RNN-T** qua Sherpa-ONNX cho cả upload và benchmark ASR. API mặc định dùng LLM để trích entity, có chế độ luật cục bộ. |
+| **Mô hình STT chính** | **Whisper Large-v3 Turbo** qua faster-whisper, `int8_float16` mặc định trên CUDA hoặc INT8 trên CPU | **Zipformer 30M RNN-T** qua Sherpa-ONNX cho cả upload và benchmark ASR. API mặc định dùng LLM để trích entity, có chế độ luật cục bộ. |
 
 ---
 
@@ -24,7 +24,7 @@ flowchart TB
     MIC["Trình duyệt WebRTC (48 kHz)<br/>echoCancellation: true · noiseSuppression: false"] --> RES["Hạ mẫu 48 kHz → 16 kHz PCM"]
     RES --> RN["RNNoise (Chỉ lọc cho nhánh VAD)"]
     RN --> VAD["Silero VAD + Smart Turn v3<br/>(Ngưỡng 0,95 · Chốt 500–1000 ms)"]
-    RES -- "PCM gốc không biến dạng phổ" --> STT["Whisper Large-v3-Turbo (CUDA float16)<br/>+ Phonetic Product Resolver + ITN"]
+    RES -- "PCM gốc không biến dạng phổ" --> STT["Whisper Large-v3-Turbo (CUDA int8_float16)<br/>+ Phonetic Product Resolver + ITN"]
     VAD -- "Tín hiệu kết thúc lượt / Barge-in" --> STT
     STT --> BR["HarnessBridge<br/>(output_mode = speech · run_stream)"]
     BR --> FILL["FillerComposer<br/>(Câu đệm ngữ cảnh khi chờ tool)"]

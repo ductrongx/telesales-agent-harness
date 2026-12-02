@@ -445,20 +445,26 @@ def _load_whisper(config: SttConfig):
     import ctranslate2
     from faster_whisper import WhisperModel
 
+    model_path = str(resolve_whisper_model(config))
+
+    def load_and_warm_up(device: str, compute_type: str):
+        model = WhisperModel(
+            model_path, device=device, compute_type=compute_type,
+            cpu_threads=config.num_threads, local_files_only=True,
+        )
+        list(model.transcribe(
+            np.zeros(SAMPLE_RATE // 2, dtype=np.float32),
+            language="vi", beam_size=1, temperature=0.0, vad_filter=False, without_timestamps=True,
+        )[0])
+        LOGGER.info("Loaded Whisper STT %r on %s (%s)", config.whisper_model, device, compute_type)
+        return model, f"{device}:{compute_type}"
+
     wanted = (config.provider or "auto").lower()
     if wanted in ("auto", "cuda"):
-        _expose_cuda_dlls()
-    use_cuda = wanted in ("auto", "cuda") and ctranslate2.get_cuda_device_count() > 0
-    device = "cuda" if use_cuda else "cpu"
-    compute_type = config.compute_type if use_cuda else "int8"
-
-    model = WhisperModel(
-        str(resolve_whisper_model(config)), device=device, compute_type=compute_type,
-        cpu_threads=config.num_threads, local_files_only=True,
-    )
-    list(model.transcribe(
-        np.zeros(SAMPLE_RATE // 2, dtype=np.float32),
-        language="vi", beam_size=1, temperature=0.0, vad_filter=False, without_timestamps=True,
-    )[0])
-    LOGGER.info("Loaded Whisper STT %r on %s (%s)", config.whisper_model, device, compute_type)
-    return model, f"{device}:{compute_type}"
+        try:
+            _expose_cuda_dlls()
+            if ctranslate2.get_cuda_device_count() > 0:
+                return load_and_warm_up("cuda", config.compute_type)
+        except (OSError, RuntimeError) as exc:
+            LOGGER.warning("Whisper CUDA initialization failed (%s). Falling back to CPU INT8.", exc)
+    return load_and_warm_up("cpu", "int8")

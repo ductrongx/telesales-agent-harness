@@ -2,11 +2,11 @@
 # Models are installed explicitly by scripts/voice/setup_models.py; the server never downloads them.
 
 stt:
-  # Pure Whisper Large-v3-Turbo (CTranslate2 float16 on CUDA) for accurate Vietnamese + English brands/SKUs.
+  # Whisper Large-v3-Turbo (CTranslate2 int8_float16 on CUDA) for Vietnamese + English brands/SKUs.
   # Zipformer paths remain for offline audio M2 / setup checks; switch backend: zipformer to revert.
   backend: whisper
   whisper_model: turbo
-  compute_type: float16
+  compute_type: int8_float16
   beam_size: 2
   min_logprob: -1.15
   source_repo: hynt/Zipformer-30M-RNNT-6000h
@@ -20,7 +20,7 @@ tts:
   provider: zerotts
   repo_id: zeroweight-ai/ZeroTTS
   model_dir: models/zerotts
-  checkpoint_dir: models/zerotts/voice-int8  # prefer INT8 when installed; otherwise use the FP32 repo
+  checkpoint_dir: models/zerotts/voice-int8  # built from the cached FP32 model by setup
   voices_dir: models/zerotts/custom_voices
   # 2 threads measured best on the hybrid P/E-core CPU (design Appendix B); more is slower.
   num_threads: 2

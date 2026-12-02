@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from ecommerce_callcenter_agent.memory.clock import BUSINESS_TZ
 
 #: LN-01: khung giờ gọi theo ngày trong tuần, [giờ mở, giờ đóng).
 WEEK_HOURS = (8, 21)
@@ -58,7 +58,7 @@ def stamp(moment: datetime) -> str:
 
 
 def business_now() -> datetime:
-    return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).replace(tzinfo=None)
+    return datetime.now(BUSINESS_TZ).replace(tzinfo=None)
 
 
 @dataclass(frozen=True)

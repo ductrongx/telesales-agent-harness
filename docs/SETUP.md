@@ -113,7 +113,7 @@ của [.env.example](../.env.example). Chỉnh các mục cần dùng trong `.en
 |---|---|
 | `audio-pyannote` | Backend tách người nói pyannote |
 | `tts` | Sinh audio dataset bằng ZeroTTS; cũng là giọng của voice realtime |
-| `voice` | Voice realtime: Pipecat + SmallWebRTC (aiortc), Silero VAD, Smart Turn v3, RNNoise (STT và TTS chạy trên CPU, không cần CUDA) |
+| `voice` | Voice realtime: Pipecat + SmallWebRTC (aiortc), Silero VAD, Smart Turn v3, RNNoise. CUDA là tùy chọn cho STT. |
 
 Cài bằng `uv sync --extra <tên>`. Lưu ý: `uv sync` không kèm extra (và `uv run` không kèm `--no-sync`) sẽ **gỡ** các extra đã cài
 trước đó; cần giữ thì liệt kê lại (ví dụ `uv sync --extra audio-pyannote --extra tts`) hoặc dùng `uv run --no-sync` / `.\.venv\Scripts\python.exe`.
@@ -127,8 +127,9 @@ Cần mạng để chuẩn bị model lần đầu. Cài thư viện với `uv s
 uv run --no-sync python scripts/voice/setup_models.py
 ```
 
-`setup_models.py` chuẩn bị ZeroTTS và model STT được chọn trong `configs/voice.yaml`.
-`--check` chạy thử STT đã chọn và nạp ZeroTTS từ đĩa. Nếu thiếu checkpoint INT8 hoặc file codec, ZeroTTS dùng bản FP32 đã lưu trong cache. Backend cần model có sẵn trước khi nhận cuộc gọi.
+Cả `scripts/setup.py` và `scripts/voice/setup_models.py` đều chuẩn bị model STT theo `configs/voice.yaml` và tạo checkpoint ZeroTTS INT8 từ bản FP32 đã tải. Checkpoint nằm ở `models/zerotts/voice-int8` và được tái sử dụng từ lần setup tiếp theo. Máy đã có bản FP32 trong cache có thể tạo INT8 từ cache.
+
+`scripts/voice/setup_models.py --check` chạy thử STT và ZeroTTS. Nếu thiếu checkpoint được cấu hình, lệnh báo lỗi. Hãy chạy lại setup rồi khởi động lại backend để các cuộc gọi dùng checkpoint mới.
 
 | Thành phần | Nguồn | Chỗ đặt | Cách có |
 |---|---|---|---|
@@ -154,12 +155,28 @@ Trong phần `stt` của [configs/voice.yaml](../configs/voice.yaml), giữ `bac
 
 | Chế độ | `stt.provider` | `stt.compute_type` |
 | --- | --- | --- |
-| Mặc định tự chọn thiết bị | `auto` | `float16` chạy FP16 khi phát hiện CUDA, CPU tự dùng INT8 |
-| CUDA INT8 | `cuda` | `int8` |
+| Mặc định tự chọn thiết bị | `auto` | `int8_float16` trên CUDA, dự phòng INT8 trên CPU |
+| CUDA INT8 | `cuda` | `int8_float16` |
+| CUDA FP16 | `cuda` | `float16` |
 | CUDA FP32 | `cuda` | `float32` |
 | Ép chạy CPU INT8 | `cpu` | Giữ giá trị hiện tại, loader tự dùng `int8` |
 
-Khi không phát hiện CUDA, kể cả với `provider: cuda`, Whisper dùng CPU INT8. Để thử CPU FP32 cần sửa nhánh CPU trong [loader Whisper](../src/ecommerce_callcenter_agent/voice/stt.py), vì nhánh đó hiện cố định `int8`. Sau khi lưu YAML, khởi động lại backend và xem dòng `Loaded Whisper STT` để xác nhận thiết bị và kiểu tính toán thực tế, ví dụ `on cuda (float32)` hoặc `on cpu (int8)`.
+Whisper dùng CPU INT8 khi không phát hiện GPU hoặc khi CUDA lỗi lúc khởi tạo hay giải mã thử, kể cả với `provider: cuda`. Trên Windows, có thể thấy lỗi `cublas64_12.dll is not found or cannot be loaded` dù máy nhận GPU NVIDIA. Extra `voice` cài các gói Python cho hotline, còn chạy Whisper trên GPU cần cuBLAS 12 và cuDNN 9. Nếu đã cài các thư viện này, có thể khai báo thư mục chứa DLL bằng `VOICE_CUDA_DLL_DIRS` (phân cách bằng dấu `;` trên Windows).
+
+Với driver hỗ trợ CUDA 12.6, có thể cài các thư viện NVIDIA ngay trong `.venv` từ PowerShell. Chạy các lệnh sau sau khi đã cài extra `tts` và `voice`.
+
+```powershell
+uv pip install --python .\.venv\Scripts\python.exe --index-url https://pypi.org/simple `
+  nvidia-cublas-cu12==12.6.4.1 nvidia-cudnn-cu12==9.6.0.74 `
+  nvidia-cuda-runtime-cu12==12.6.77 nvidia-cuda-nvrtc-cu12==12.6.85
+
+$env:VOICE_STT_PROVIDER = "cuda"
+uv run --no-sync python scripts/voice/setup_models.py --check --stt-only --backend whisper
+```
+
+Kết quả `[OK] STT whisper (cuda:int8_float16)` xác nhận giải mã trên GPU với cấu hình mặc định. Các gói NVIDIA ở trên được cài riêng trong `.venv`. Nếu chạy lại `uv sync --locked --extra tts --extra voice`, cài lại các gói NVIDIA trước khi thử GPU.
+
+Để chọn CPU ngay từ đầu, đặt `provider: cpu` trong YAML hoặc chạy `$env:VOICE_STT_PROVIDER = "cpu"` trong PowerShell trước khi chạy setup và khởi động app. Sau khi khởi động lại backend, xem dòng `Loaded Whisper STT` để xác nhận thiết bị và kiểu tính toán thực tế, ví dụ `on cuda (float32)` hoặc `on cpu (int8)`.
 
 Các tùy chọn trên áp dụng cho Whisper của hotline. ASR upload và `scripts/run_asr_eval.py` dùng các file ONNX FP32 của Zipformer.
 
