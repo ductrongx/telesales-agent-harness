@@ -79,7 +79,7 @@ module.exports = async function run() {
   await sleep(120);
   hotlineApp.nav('/workspace/calls'); await sleep(120);
   s.check('Phiên hotline gần đây hiện đuôi SĐT và tên khi đã xác minh', hotlineApp,
-    ['******4567', 'Minh Anh · ******1122', 'Khách chưa xác định']);
+    ['******4567', 'Minh Anh · ******1122', 'Khách mới'], ['Khách chưa xác định']);
   hotlineApp.restore();
   app.nav('/workspace/channels'); await sleep(120);
   s.check('/workspace/channels', app, ['Kênh tương tác', 'Zalo OA']);

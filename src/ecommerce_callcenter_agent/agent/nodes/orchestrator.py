@@ -23,11 +23,22 @@ from ecommerce_callcenter_agent.agent.turn_kind import classify_turn
 
 #: Origin of a write the host makes itself, because what to write is already decided.
 HOST_WRITE = "host_write"
+_VOICE_STOCK_QUESTION = re.compile(
+    r"(?:(?:da|alo|shop oi|em oi|cho (?:anh|chi|em|minh) hoi)\s+)*"
+    r"(?:(?P<product>.+?)\s+)?(?:con hang|co hang|co san|het hang|con(?=\s+(?:khong|chua)\b))"
+    r"(?:\s+(?P<question>khong|chua))?"
+    r"(?:\s+(?:a|em|anh|chi|shop|nha|vay))*"
+)
 
 _CANCEL_CALLBACK = re.compile(
     r"\b(?:huy|bo)\s+(?:giup\s+(?:(?:anh|chi|em|minh|toi)\s+)?)?(?:lich(?: hen)?|cuoc hen|hen)\b")
 _CONDITIONAL_CANCEL = re.compile(r"\b(?:khong|dung|chua|khoi can|neu|co nen|co the)\b")
 _CALLBACK_LOOKUP = re.compile(r"\b(?:lich (?:hen )?|cuoc hen )goi lai\b")
+_MISSED_VOICE_CALLBACK = re.compile(
+    r"\b(?:hen|cho|lich)\b.{0,45}\bgoi lai\b.{0,65}\b(?:chua (?:thay|duoc|co)|khong thay)"
+    r".{0,25}\b(?:goi|lien he)\b"
+)
+_NEW_CALLBACK_TIME = re.compile(r"\b(?:goi lai|hen)\b.{0,20}\b(?:hom nay|ngay mai|mai|ngay kia|\d+ gio)\b")
 _STATUS_QUESTION = re.compile(
     r"\b(?:may gio|gio nao|ngay nao|luc nao|khi nao|hien tai|hien dang|dang la|bi (?:thay )?doi|"
     r"kiem tra lai|xac nhan lai|nhac lai|con dung)\b")
@@ -131,8 +142,11 @@ def _callback_status(state: AgentState, context: LLMContext) -> dict | None:
         return None
     text = current_customer_message(state)
     words = normalise(text)
-    if not _CALLBACK_LOOKUP.search(words) or not _STATUS_QUESTION.search(words) \
-            or callback_move_parts(text) or classify_turn(state)["handoff"]["verdict"] == "required":
+    asks_status = _CALLBACK_LOOKUP.search(words) and _STATUS_QUESTION.search(words)
+    missed_voice = (getattr(context, "output_mode", None) == "speech" and _MISSED_VOICE_CALLBACK.search(words)
+                    and not _NEW_CALLBACK_TIME.search(words))
+    if (not (asks_status or missed_voice) or callback_move_parts(text)
+            or classify_turn(state)["handoff"]["verdict"] == "required"):
         return None
     identity = state["identity"]
     ref = identity.get("customer_ref") if identity["status"] == "resolved" else None
@@ -383,6 +397,92 @@ def _route(state: AgentState, target: str) -> dict:
         **state["orchestration"], "next_action": target, "task": None,
         "step_count": state["orchestration"]["step_count"] + 1,
     }}
+
+
+async def _voice_inventory(state: AgentState, context: LLMContext) -> dict | None:
+    """Route an explicit one-product availability question through the guarded inventory read."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import tool_events
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, previous_agent_reply
+    from ecommerce_callcenter_agent.agent.working import normalise
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    if context.output_mode != "speech" or context.final_continuation or context.crm_client is None:
+        return None
+    raw = current_customer_message(state)
+    text = normalise(re.sub(r"[,.!?…]+", " ", raw))
+    match = _VOICE_STOCK_QUESTION.fullmatch(text)
+    if match is None:
+        return None
+    product_text = match["product"] or ""
+    if classify_turn(state)["handoff"]["verdict"] == "required":
+        return None
+    resolver = default_resolver()
+    clarifying = "Dạ, mình muốn kiểm tra tồn kho mẫu nào ạ?"
+    referring = not product_text or re.fullmatch(r"(?:(?:mau|may|san pham|cai) )?(?:do|nay|kia)", product_text)
+    is_question = bool(match["question"] or "?" in raw)
+    if referring and not is_question:
+        return None
+    spoken = previous_agent_reply(state) if referring else product_text
+    skus = {sku for _, sku in product_mentions(spoken)}
+    if referring and len(skus) != 1:
+        return _voice_inventory_reply(state, clarifying)
+    if len(skus) != 1:
+        if is_question and re.fullmatch(r"[a-z0-9]{2,}(?:-[a-z0-9]+)+", product_text):
+            return _voice_inventory_reply(state, "Dạ, em chưa nghe rõ mã sản phẩm. Mình nhắc lại giúp em ạ?")
+        if _brand_only(product_text, resolver):
+            return _voice_inventory_reply(state, clarifying)
+        return None
+    sku, = skus
+    product = resolver.product(sku)
+    if product is None or resolver.has_variants(sku):
+        return None
+    name = product["name"]
+    brand = product.get("brand")
+    brand_match = re.search(rf"\b{re.escape(brand)}\b", name, re.I) if brand else None
+    short_name = name[brand_match.start():] if brand_match else name
+    # A product mention inside a longer request is insufficient for a one-sentence answer.
+    if not referring and product_text not in {normalise(name), normalise(short_name), normalise(sku)}:
+        if _brand_only(product_text, resolver):
+            return _voice_inventory_reply(state, clarifying)
+        return None
+
+    orchestration = state["orchestration"]
+    turn_id = state["turn_id"]
+    attempts = [e for e in tool_events(state) if e["turn_id"] == turn_id
+                and e["name"] == "inventory_check" and e["args"].get("sku") == sku]
+    if attempts:
+        last = attempts[-1]
+        data = last["data"]
+        if not last["ok"] or data.get("sku") != sku or not isinstance(data.get("in_stock"), bool):
+            return None
+        availability = ("đã ngừng bán" if data.get("discontinued") is True
+                        else "còn hàng" if data["in_stock"] else "hiện hết hàng")
+        return _voice_inventory_reply(state, f"Dạ, {short_name} {availability} ạ.")
+    if orchestration.get("prefetched") or orchestration.get("tool_rounds", 0):
+        return None
+    if not any(spec.mcp_name == "inventory_check" for spec in await context.crm_client.list_tools()):
+        return None
+    patch = _route(state, "tools")
+    patch["orchestration"]["prefetched"] = True
+    return {**patch, "messages": [AIMessage(content="", tool_calls=[{
+        "id": f"call_{uuid4().hex}", "name": "inventory_check",
+        "args": {"sku": sku, "on": state["call_date"]},
+    }], additional_kwargs={"turn_id": turn_id, "origin": "voice_inventory",
+                            "visibility": "conversation"})]}
+
+
+def _brand_only(text: str, resolver) -> bool:
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    label = re.sub(r"^(?:mau|may|san pham|cai) | (?:do|nay|kia)$", "", text)
+    return bool(label and any(normalise(product.get("brand", "")) == label
+                              for product in resolver.products.values()))
+
+
+def _voice_inventory_reply(state: AgentState, text: str) -> dict:
+    return {**_route(state, "respond"), "messages": [AIMessage(
+        content=text, additional_kwargs={"turn_id": state["turn_id"], "visibility": "conversation"})]}
 
 
 async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | None:
@@ -703,6 +803,8 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         return _route(state, "retrieval")
     if context.opening_call:
         return _route(state, "agent")
+    if stock := await _voice_inventory(state, context):
+        return stock
     # Reads the stage says this turn needs, made by the host before the model is asked.
     # A tool error is not answered here with a fixed sentence: the agent node calls the
     # model with tool_choice=none and the model explains it in the shop's voice.

@@ -33,6 +33,23 @@ def result(name, args, payload, *, turn="previous"):
 
 
 class ReleaseDialogueTests(unittest.TestCase):
+    def test_missed_voice_callback_reads_the_old_schedule_without_booking(self):
+        from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_status
+        from ecommerce_callcenter_agent.agent.state import initial_orchestration
+
+        request = state("Hôm qua hẹn gọi lại mà em chưa thấy ai gọi.")
+        request["identity"]["customer_ref"] = "qa"
+        request["orchestration"] = initial_orchestration()
+        trust = SimpleNamespace(open_callbacks=lambda customer_ref: [{"callback_at": "2026-10-24T09:30"}])
+        context = SimpleNamespace(final_continuation=False, output_mode="speech", trust=trust)
+        reply = _callback_status(request, context)
+        self.assertEqual(reply["orchestration"]["next_action"], "respond")
+        self.assertIn("09:30", reply["messages"][0].content)
+        self.assertFalse(reply["messages"][0].tool_calls)
+
+        request["messages"][-1].content = "Hôm qua hẹn gọi lại mà chưa thấy ai gọi. Hẹn lại ngày mai giúp chị."
+        self.assertIsNone(_callback_status(request, context))
+
     def test_a_clock_repetition_uses_same_call_customer_context(self):
         text = "Ok em, 8h gọi anh nhé."
         self.assertIsNone(_callback_moment(state(text)))

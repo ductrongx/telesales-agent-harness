@@ -203,7 +203,7 @@ function briefValue(key,value){
   if(value&&typeof value==='object')return Object.entries(value).map(([k,v])=>esc(k)+': '+esc(typeof v==='object'?JSON.stringify(v):v)).join('<br>');
   return esc(value);
 }
-const convTitle=c=>!c?'Cuộc hội thoại':(c.identity_status==='resolved'?'Khách đã xác minh':'Khách chưa xác định');
+const convTitle=c=>!c?'Cuộc hội thoại':(c.identity_status==='resolved'?'Khách đã xác minh':'Khách mới');
 function hotlineLabel(c){
   if(!c)return 'Cuộc hội thoại';
   const rawPhone=c.phone||(c.identifiers&&c.identifiers.phone)||'';
@@ -218,7 +218,7 @@ function hotlineLabel(c){
     if(phone)return phone;
     return 'Khách đã xác minh';
   }
-  return phone||'Khách chưa xác định';
+  return phone||convTitle(c);
 }
 /* trạng thái hội thoại = status + owner_type, đúng như backend trả về */
 function convBadge(c){
@@ -885,7 +885,7 @@ function ctxProfile(ctx){
     error:'Không đọc được hồ sơ. Đây KHÔNG có nghĩa khách chưa có lịch sử — hãy thử lại.'}[mem.status];
   const who=id.customer_ref||(mem.data&&mem.data.profile&&mem.data.profile.customer_ref)||'';
   const verified=id.status==='resolved'||!!who;
-  const hero=ctxHero(who?'Khách đã xác minh':'Khách chưa xác định','',
+  const hero=ctxHero(who?'Khách đã xác minh':'Khách mới','',
     `<span class="tag ${verified?'green':'grey'}">${verified?'Đã xác minh':'Chưa xác minh'}</span>`);
   if(msg||!mem.data)return `<div class="panel-body ctx-stack">${hero}${inlineNotice(msg||'Khách chưa có hồ sơ được ghi nhớ.','warning')}</div>`;
   const p=mem.data.profile||{},facts=p.data||{},keys=Object.keys(facts);
@@ -972,7 +972,7 @@ function renderQueue(){
       <span class="tag grey">${source.status==='connected'?rows.length+' bản ghi':'Chưa tải'}</span></div>
       ${source.queueError?inlineNotice(source.queueError,'warning'):''}
       ${rows.length?rows.map(h=>{const b=h.brief_snapshot||{};
-        const name=displayText(b.customer_name,'Khách chưa xác định');
+        const name=displayText(b.customer_name,'Khách mới');
         const reason=displayReason(b.escalation_reason||b.reason||b.intent);
         const next=briefPick(b,'next_action','next_step');
         const open=source.handoffDetail&&source.handoffDetail.id===h.id;

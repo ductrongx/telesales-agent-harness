@@ -410,7 +410,7 @@ OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu the
 #: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
 SPEECH_NOTE = (
     "Câu này được đọc thành tiếng qua điện thoại. Nói như tư vấn viên đang nghe khách: câu đầu "
-    "ngắn, vào đúng điều khách vừa nói; chia ý bằng dấu phẩy hoặc dấu chấm để có nhịp nghỉ tự nhiên. "
+    "ngắn, nói ngay kết quả khách cần bằng dữ kiện đã xác minh; mỗi câu một ý. "
     "Có thể dùng một tiếng dạ hoặc vâng khi cần xác nhận; tránh lặp và tránh chèn ừm, à hay dấu "
     "ba chấm để tạo nhịp. Khoảng hai câu ngắn là đủ cho lượt thường. Chỉ hỏi một việc còn thiếu "
     "nếu cần để giúp khách mua. Khi khách cảm ơn, tự hẹn gọi lại hoặc chào kết thúc, đáp ngắn rồi "

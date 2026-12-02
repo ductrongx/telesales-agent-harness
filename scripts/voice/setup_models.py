@@ -5,7 +5,7 @@
     python scripts/voice/setup_models.py --config path/to/voice.yaml   # another config (other model folders)
 
 * STT: Whisper or Zipformer, as selected in the YAML. Use --stt-only --backend zipformer for file ASR.
-* TTS: zeroweight-ai/ZeroTTS, with the built-in voices the config names (``kimoanh``, ``quangminh``).
+* TTS: zeroweight-ai/ZeroTTS, with the built-in voices the config names (``baotrang``, ``quangminh``).
 * Silero VAD, Smart Turn v3 and RNNoise come with the Python packages (``uv sync --extra tts --extra voice``).
 
 Run this script with the project's .venv. Downloads happen here, not during calls.
@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
+import os
 import shutil
+import subprocess
 import sys
+import sysconfig
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -30,12 +34,19 @@ from ecommerce_callcenter_agent.voice.config import (  # noqa: E402
     DEFAULT_CONFIG_PATH, SttConfig, TtsConfig, load_voice_config, zerotts_checkpoint_present,
 )
 from ecommerce_callcenter_agent.voice.dependencies import check_onnx_runtime  # noqa: E402
+from ecommerce_callcenter_agent.voice.gpu import nvidia_bin_dirs  # noqa: E402
 from ecommerce_callcenter_agent.voice.stt import (  # noqa: E402
     MODEL_FILES, ZipformerSTT, resolve_whisper_model, stt_model_present,
 )
 from ecommerce_callcenter_agent.voice.tts import cached_zerotts_checkpoint  # noqa: E402
 
 _INT8_GRAPHS = ("text_encoder.onnx", "prefix_step.onnx", "local_frame_decode.onnx")
+_WINDOWS_CUDA_PACKAGES = (
+    "nvidia-cublas-cu12==12.6.4.1",
+    "nvidia-cudnn-cu12==9.6.0.74",
+    "nvidia-cuda-runtime-cu12==12.6.77",
+    "nvidia-cuda-nvrtc-cu12==12.6.85",
+)
 
 
 @contextmanager
@@ -50,7 +61,40 @@ def staging_directory(parent: Path):
         shutil.rmtree(staging)
 
 
+def _prepare_windows_whisper_cuda(config: SttConfig) -> None:
+    """Install the tested CUDA libraries in the setup interpreter on NVIDIA Windows hosts."""
+    if sysconfig.get_platform() != "win-amd64" or config.provider.lower() not in {"auto", "cuda"}:
+        return
+    import ctranslate2
+
+    try:
+        if ctranslate2.get_cuda_device_count() == 0:
+            return
+    except (OSError, RuntimeError):
+        return  # The runtime STT check reports the CPU fallback if the driver is unavailable.
+    dirs = [*nvidia_bin_dirs(), *(Path(p) for p in os.get_exec_path() if p)]
+    if all(any((directory / dll).is_file() for directory in dirs)
+           for dll in ("cublas64_12.dll", "cudnn64_9.dll", "cudart64_12.dll")):
+        return
+    uv = shutil.which("uv")
+    if uv is None:
+        print("[WARN] CUDA libraries missing. Run setup through uv to install them.", flush=True)
+        return
+    print("Installing NVIDIA CUDA libraries for Whisper (about 1 GB, once)", flush=True)
+    try:
+        subprocess.run(
+            [uv, "pip", "install", "--python", sys.executable, "--index-url",
+             "https://pypi.org/simple", *_WINDOWS_CUDA_PACKAGES], check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"[WARN] CUDA library installation failed ({exc}); checking Whisper with CPU fallback.", flush=True)
+    finally:
+        importlib.invalidate_caches()
+
+
 def prepare_stt(config: SttConfig) -> None:
+    if config.backend.lower() == "whisper":
+        _prepare_windows_whisper_cuda(config)
     if stt_model_present(config):
         return
     if config.backend.lower() == "whisper":

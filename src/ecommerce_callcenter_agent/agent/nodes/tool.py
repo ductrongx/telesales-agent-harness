@@ -1092,38 +1092,41 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         sku = args.get("sku")
         event = {"type": "tool_planned", "name": specs[name].business_name,
                  "sku": sku if isinstance(sku, str) else None}
+        if context.output_mode == "speech":
+            event["tool_id"] = call["id"]
         if origin != "model":
             event["origin"] = origin
         announce(event)
         began = time.perf_counter()
-        if name == "catalog_search":
-            result, args = await search_catalog(client, args, state, timeout=remaining,
-                                                correlation_id=call["id"])
-            trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]
-        elif name in rag_specs:
-            # The dense policy search gets its own cap; past it, the same question goes to the
-            # BM25 index, which answers in milliseconds. A slow model then costs a little
-            # ranking quality instead of the turn (one search was measured at 28 s).
-            result = await client.call_tool(
-                name, args, timeout=min(remaining or T_POLICY_S, T_POLICY_S),
-                correlation_id=call["id"], trusted_context=trusted_context)
-            if not result.ok and result.error is not None and result.error.kind == "timeout":
-                # Not through the same server: it runs one search at a time, so a fallback
-                # sent there waits behind the stalled one (measured: 37 s). The lexical index
-                # is searched in this process, as the per-turn retrieval already does.
-                timeline.record("tool", began=began, name=name, ok=False, origin="timeout")
-                began = time.perf_counter()
-                result = _policy_fallback(name, args, result, call["id"])
-        else:
-            # A tool gets its own cap inside what is left of the turn.
-            cap = T_WRITE_S if name in WRITE_TOOLS else T_READ_S
-            provider_args = args
-            if name == "schedule_callback" and "exact_time" in getattr(
-                    specs[name], "input_schema", {}).get("properties", {}):
-                provider_args = {**args, "exact_time": True}
-            result = await client.call_tool(
-                name, provider_args, timeout=min(remaining or cap, cap),
-                correlation_id=call["id"], trusted_context=trusted_context)
+        try:
+            if name == "catalog_search":
+                result, args = await search_catalog(client, args, state, timeout=remaining,
+                                                    correlation_id=call["id"])
+                trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]
+            elif name in rag_specs:
+                # The dense policy search gets its own cap; past it, the same question goes to the
+                # BM25 index, which answers in milliseconds. A slow model then costs a little
+                # ranking quality instead of the turn (one search was measured at 28 s).
+                result = await client.call_tool(
+                    name, args, timeout=min(remaining or T_POLICY_S, T_POLICY_S),
+                    correlation_id=call["id"], trusted_context=trusted_context)
+                if not result.ok and result.error is not None and result.error.kind == "timeout":
+                    # Run the lexical fallback locally so it does not queue behind the timed-out search.
+                    timeline.record("tool", began=began, name=name, ok=False, origin="timeout")
+                    began = time.perf_counter()
+                    result = _policy_fallback(name, args, result, call["id"])
+            else:
+                cap = T_WRITE_S if name in WRITE_TOOLS else T_READ_S
+                provider_args = args
+                if name == "schedule_callback" and "exact_time" in getattr(
+                        specs[name], "input_schema", {}).get("properties", {}):
+                    provider_args = {**args, "exact_time": True}
+                result = await client.call_tool(
+                    name, provider_args, timeout=min(remaining or cap, cap),
+                    correlation_id=call["id"], trusted_context=trusted_context)
+        finally:
+            if context.output_mode == "speech":
+                announce({"type": "tool_finished", "tool_id": call["id"]})
         timeline.record("tool", began=began, name=name, ok=bool(result.ok),
                         origin=origin)
         data = result.data

@@ -29,13 +29,15 @@ from .barge_in import split_heard
 from .call import VoiceCall
 from .config import VoiceConfig
 from .filler import (
-    FAILURE_FRAMES, REPEAT_FRAMES, TOOL_KINDS, FillerContext, address_title,
+    FAILURE_FRAMES, REPEAT_FRAMES, wait_line,
 )
 from .metrics import TurnClock
 from .tts import AudioChunk, PlayoutBuffer
 from .tts_text import to_spoken
 
 LOGGER = logging.getLogger(__name__)
+PLAYBACK_LOGGER = logging.getLogger("uvicorn.error")
+_MIN_TOOL_WAIT_S = 1.2
 
 _UNSAFE_CANCEL_TOOLS = frozenset({
     "order.create", "order.update", "schedule.callback", "crm.register_customer", "handoff.transfer",
@@ -148,11 +150,20 @@ class _Turn:
     #: Gaps (ms) in the voice after the turn's first sound: the track had run dry when the next audio came.
     gaps: list[int] = field(default_factory=list)
     underruns: list[int] = field(default_factory=list)
+    sentence_ready_at: dict[int, float] = field(default_factory=dict)
+    sentence_timings: dict[int, dict] = field(default_factory=dict)
+    wait_tools: dict[str, tuple[str, float]] = field(default_factory=dict)
+    wait_tool_id: str | None = None
+    suppress_wait: bool = False
     heard_any: bool = False
     heard_content: bool = False
     content_begun: bool = False
     unsafe_to_cancel: bool = False
     agent_task: asyncio.Task | None = None
+
+    @property
+    def filler_blocked(self) -> bool:
+        return self.suppress_wait or bool(self.content_text) or self.wait_tool_id not in self.wait_tools
 
 
 @dataclass
@@ -165,6 +176,7 @@ class _CallAudio:
     who: str = DEFAULT_ADDRESS
     repeats: int = 0                   # consecutive unusable transcripts
     turns: int = 0
+    last_wait_line: str | None = None
 
 
 def learn_address(text: str) -> str | None:
@@ -270,6 +282,11 @@ class HarnessBridge:
         if audio.turn is turn and not turn.interrupted:
             await self._after_turn(call, audio)
         return receipt
+
+    def suppress_wait_audio(self, call: VoiceCall) -> None:
+        audio = self._calls.get(call.call_id)
+        if audio is not None and audio.turn is not None:
+            audio.turn.suppress_wait = True
 
     async def customer_turn(self, call: VoiceCall, transcript: str, clock: TurnClock, *,
                             garbage: bool = False) -> dict | None:
@@ -394,19 +411,55 @@ class HarnessBridge:
         if track_live:
             speech._live += 1
         speaker = asyncio.create_task(self._speak_loop(call, audio, turn))
+        delayed_filler: asyncio.Task | None = None
+        stock_read = False
+
+        async def play_wait_line(tool_id: str, line: str, due: float) -> None:
+            await asyncio.sleep(max(0, due - time.perf_counter()))
+            if (not call.active or turn.queued_any or turn.suppress_wait or turn.cancel.is_set()
+                    or tool_id not in turn.wait_tools or turn.agent_task.done()):
+                return
+            spoken = to_spoken(line, product_name=self.product_name)
+            if not hasattr(speech, "__contains__") or ("bot", spoken) in speech:
+                turn.wait_tool_id = tool_id
+                self._enqueue(turn, line, "filler")
+
+        def schedule_wait_line() -> None:
+            nonlocal delayed_filler
+            if delayed_filler is not None:
+                delayed_filler.cancel()
+            if not fillers or turn.queued_any or turn.suppress_wait or not turn.wait_tools:
+                return
+            tool_id, (line, due) = min(turn.wait_tools.items(), key=lambda item: item[1][1])
+            delayed_filler = asyncio.create_task(play_wait_line(tool_id, line, due))
 
         def on_event(event: dict) -> None:
+            nonlocal stock_read
             if turn.interrupted:
                 return
             if event["type"] == "tool_planned":
                 if event.get("name") in _UNSAFE_CANCEL_TOOLS:
                     turn.unsafe_to_cancel = True
                 call.bus.publish("tool.call", turn_id=turn.turn_id, name=event["name"], status="planned")
-                kind = TOOL_KINDS.get(event["name"])
-                if fillers and not turn.queued_any and kind is not None and event.get("origin", "model") == "model":
-                    self._filler(call, audio, turn, kind=kind)
+                origin = event.get("origin")
+                if origin == "voice_inventory":
+                    stock_read = True
+                if fillers and not turn.queued_any and not turn.suppress_wait and (tool_id := event.get("tool_id")):
+                    line = wait_line(turn.transcript, event["name"], sku=event.get("sku"),
+                                     origin=origin, previous=audio.last_wait_line)
+                    if line:
+                        now = time.perf_counter()
+                        since_commit = turn.clock.marks.get("turn_commit", now)
+                        due = max(since_commit + self.config.filler.first_after_ms / 1000, now + _MIN_TOOL_WAIT_S)
+                        turn.wait_tools[tool_id] = (line, due)
+                        schedule_wait_line()
+            elif event["type"] == "tool_finished":
+                if turn.wait_tools.pop(event["tool_id"], None) is not None:
+                    schedule_wait_line()
             elif event["type"] == "sentence":
                 self._enqueue(turn, event["text"], "content")
+            elif event["type"] == "reply_ready" and stock_read and not turn.content_text:
+                self._enqueue_rest(turn, event.get("reply"))
             elif event["type"] == "final":
                 turn.response = event["response"]
 
@@ -449,6 +502,8 @@ class HarnessBridge:
             await speaker
             return receipt
         finally:
+            if delayed_filler is not None:
+                delayed_filler.cancel()
             if track_live:
                 speech._live -= 1
 
@@ -461,6 +516,13 @@ class HarnessBridge:
         text = (response.reply if response is not None else None) or reply.get("content")
         status = (receipt or {}).get("status")
         if text:
+            self._enqueue_rest(turn, text)
+        elif status == "failed" and not turn.content_text:
+            index = audio.turns % len(FAILURE_FRAMES)
+            self._enqueue(turn, FAILURE_FRAMES[index].format(who=audio.who), "content")
+
+    def _enqueue_rest(self, turn: _Turn, text: str | None) -> None:
+        if text:
             said = " ".join(turn.content_text)
             rest = text[len(said):].strip() if said and text.startswith(said) else (None if said else text)
             if rest:
@@ -468,9 +530,6 @@ class HarnessBridge:
                 for sentence in [*splitter.feed(rest + " "), splitter.flush()]:
                     if sentence:
                         self._enqueue(turn, sentence, "content")
-        elif status == "failed" and not turn.content_text:
-            index = audio.turns % len(FAILURE_FRAMES)
-            self._enqueue(turn, FAILURE_FRAMES[index].format(who=audio.who), "content")
 
     def _enqueue(self, turn: _Turn, text: str, kind: str) -> None:
         if kind == "content":
@@ -485,13 +544,8 @@ class HarnessBridge:
             turn.content_text.append(text)
         turn.seq += 1
         turn.queued_any = True
+        turn.sentence_ready_at[turn.seq] = time.perf_counter()
         turn.queue.put_nowait((turn.seq, text, kind))
-
-    def _filler(self, call: VoiceCall, audio: _CallAudio, turn: _Turn, *, kind: str) -> None:
-        line = call.filler.compose(FillerContext(
-            transcript=turn.transcript, who=address_title(audio.who), kind=kind))
-        if line:
-            self._enqueue(turn, line, "filler")
 
     def _repeat_line(self, audio: _CallAudio) -> str:
         step = min(audio.repeats, len(REPEAT_FRAMES) - 1)
@@ -560,7 +614,7 @@ class HarnessBridge:
             if item in turn.upcoming:
                 turn.upcoming.remove(item)
             seq, text, kind = item
-            if not turn.cancel.is_set() and (kind != "filler" or not turn.content_text):
+            if not turn.cancel.is_set() and (kind != "filler" or not turn.filler_blocked):
                 turn.clock.sentence(kind)
                 call.bus.publish("agent.sentence", turn_id=turn.turn_id, seq=seq,
                                  speaker="bot", kind=kind, text=text)
@@ -585,7 +639,7 @@ class HarnessBridge:
             return
         if item in turn.upcoming:
             turn.upcoming.remove(item)
-        if kind == "filler" and turn.content_text:
+        if kind == "filler" and turn.filler_blocked:
             synth.cancel()
             return
         if kind == "content":
@@ -595,8 +649,13 @@ class HarnessBridge:
         spoken = to_spoken(text, product_name=self.product_name)
         speech = audio.tts or self.tts
         cached = hasattr(speech, "__contains__") and ("bot", spoken) in speech
-        turn.clock.extra.setdefault("first_sentence_cached", cached)
-        turn.clock.sentence(kind)
+        ready_at = turn.sentence_ready_at[seq]
+        speech_end = turn.clock.marks.get("speech_end", ready_at)
+        timing = turn.sentence_timings[seq] = {
+            "seq": seq, "kind": kind, "cached": cached,
+            "text_ready_ms": round((ready_at - speech_end) * 1000),
+            "tts_requested_ms": round((synth.created_at - speech_end) * 1000),
+        }
         entry = [spoken, audio.sent_ms, 0.0]
         turn.played.append(entry)
         started = False
@@ -605,9 +664,13 @@ class HarnessBridge:
         buffer = PlayoutBuffer(lead)
         try:
             async for raw in synth.chunks():
-                if kind == "filler" and not started and turn.content_text:
+                if kind == "filler" and not started and turn.filler_blocked:
                     return
-                turn.clock.mark("tts_first_chunk")
+                if "first_chunk_ready_ms" not in timing:
+                    timing["first_chunk_ready_ms"] = round((synth.first_at - speech_end) * 1000)
+                    worker_started = raw.synthesis_started_at
+                    if not cached and worker_started is not None and worker_started >= synth.created_at:
+                        timing["tts_worker_started_ms"] = round((worker_started - speech_end) * 1000)
                 if started and not recovering and not synth.complete and getattr(audio.sink, "starved", False):
                     # A slowdown after streaming began gets one pause, followed by the complete tail.
                     recovering = True
@@ -616,12 +679,12 @@ class HarnessBridge:
                     queued_ms = audio.sent_ms - audio.sink.position_ms()
                     lead = self._lead_for(spoken, synth, queued_ms=queued_ms)
                 for chunk in buffer.feed(raw, lead_ms=None if recovering else lead):
-                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text)
+                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text, synth)
                 if turn.cancel.is_set():
                     break
-            if not turn.cancel.is_set() and (kind != "filler" or started or not turn.content_text):
+            if not turn.cancel.is_set() and (kind != "filler" or started or not turn.filler_blocked):
                 for chunk in buffer.finish():
-                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text)
+                    started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text, synth)
         except Exception:  # noqa: BLE001 - one sentence failing must not kill the call
             LOGGER.exception("TTS failed for sentence %s of %s", seq, turn.turn_id)
         finally:
@@ -637,11 +700,12 @@ class HarnessBridge:
             call.bus.publish("agent.audio", turn_id=turn.turn_id, seq=seq,
                              state="cut" if turn.cancel.is_set() else "end")
 
-    async def _send(self, call, audio, turn, entry, chunk, seq, kind, started, text) -> bool:
+    async def _send(self, call, audio, turn, entry, chunk, seq, kind, started, text, synth: _Synth) -> bool:
         if turn.cancel.is_set():
             return started
         await audio.sink.send(chunk)
         gap = getattr(audio.sink, "last_gap_ms", 0)
+        gap_before = gap if turn.heard_any else 0
         if turn.heard_any and gap >= 40:
             turn.gaps.append(gap)
             if started:
@@ -651,6 +715,18 @@ class HarnessBridge:
         audio.sent_ms += chunk.duration_ms
         entry[2] += chunk.duration_ms
         if not started:
+            timing = turn.sentence_timings[seq]
+            sent_at = time.perf_counter()
+            ready_at = turn.sentence_ready_at[seq]
+            speech_end = turn.clock.marks.get("speech_end", ready_at)
+            turn.clock.sentence(kind, at=ready_at)
+            turn.clock.mark("tts_first_chunk", at=synth.first_at)
+            turn.clock.extra.setdefault("first_sentence_cached", timing["cached"])
+            if kind == "filler":
+                audio.last_wait_line = text
+            timing.update(audio_sent_ms=round((sent_at - speech_end) * 1000),
+                          gap_before_ms=gap_before)
+            PLAYBACK_LOGGER.info("Hotline sentence timing: turn=%s %s", turn.turn_id, timing)
             audio.recent.append(entry[0])
             # The words appear on screen when their sound starts, not while the voice is still being made (that was
             # 1-2 s of text without sound), and a sentence cut before any sound never appears.
@@ -675,6 +751,7 @@ class HarnessBridge:
             return
         turn.clock.extra["voice_gaps_ms"] = list(turn.gaps)
         turn.clock.extra["voice_underruns_ms"] = list(turn.underruns)
+        turn.clock.extra["sentence_timings"] = list(turn.sentence_timings.values())
         trace = turn.clock.to_trace()
         call.bus.publish("latency.turn", turn_id=turn.turn_id, ttfa_ms=trace["ttfa_ms"],
                          ttfa_content_ms=trace["ttfa_content_ms"], voice=trace["voice"])

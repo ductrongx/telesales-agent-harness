@@ -7,6 +7,7 @@ import numpy as np
 
 from ecommerce_callcenter_agent.voice.config import SttConfig, TurnConfig
 from ecommerce_callcenter_agent.voice.denoise import FRAME, Denoiser, denoise_16k
+from ecommerce_callcenter_agent.voice.stt import SttResult
 from ecommerce_callcenter_agent.voice.turn import (
     RATE, Commit, Dropped, Partial, SpeechStart, TurnManager,
 )
@@ -71,6 +72,54 @@ def kinds(events, cls):
 
 
 class TurnManagerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_final_decode_is_reused_after_commit_even_while_pending(self):
+        release = asyncio.Event()
+        started = []
+
+        async def decode(audio):
+            started.append(audio.copy())
+            await release.wait()
+            return SttResult(text="cho chị hỏi giá", decode_ms=500)
+
+        tm = TurnManager(TURN, STT, AmplitudeVad(), None, None, final_transcribe=decode)
+        await tm.feed(tone(1))
+        await tm.feed(tone(0.3, loud=False))
+        await asyncio.sleep(0)
+        self.assertEqual(len(started), 1)
+        events = await tm.feed(tone(1.1, loud=False))
+        commit = kinds(events, Commit)[0]
+        self.assertFalse(commit.final_result.done())
+        np.testing.assert_array_equal(commit.audio, started[0])
+        release.set()
+        self.assertEqual((await commit.final_result).text, "cho chị hỏi giá")
+        self.assertEqual(len(started), 1)
+
+    async def test_speech_resuming_cancels_the_previous_pause_final(self):
+        finished = asyncio.Event()
+        started = []
+
+        async def decode(audio):
+            started.append(len(audio))
+            if len(started) == 1:
+                try:
+                    await asyncio.Future()
+                finally:
+                    finished.set()
+            return SttResult(text="dạ cho chị hỏi giá nhé", decode_ms=10)
+
+        tm = TurnManager(TURN, STT, AmplitudeVad(), None, None, final_transcribe=decode)
+        await tm.feed(tone(1))
+        await tm.feed(tone(0.3, loud=False))
+        await asyncio.sleep(0)
+        self.assertEqual(len(started), 1)
+        self.assertEqual(kinds(await tm.feed(tone(1)), Commit), [])
+        await asyncio.wait_for(finished.wait(), timeout=1)
+        events = await play(tm, tone(0.8, loud=False))
+        commit = kinds(events, Commit)[0]
+        self.assertEqual(len(started), 2)
+        self.assertGreater(started[1], started[0])
+        self.assertEqual((await commit.final_result).text, "dạ cho chị hỏi giá nhé")
+
     async def test_a_closed_sentence_commits_soon_after_the_pause(self):
         tm, _ = manager((5.0, ["giá", "máy", "này", "bao", "nhiêu", "vậy", "em"]), probability=0.9)
         events = await play(tm, tone(1.5), tone(1.0, loud=False))

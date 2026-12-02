@@ -42,6 +42,7 @@ class SttConfig:
     compute_type: str = "float16"
     beam_size: int = 2
     min_logprob: float = -1.0
+    overlap_final_decode: bool = True
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ class TurnConfig:
 @dataclass(frozen=True)
 class FillerConfig:
     # Accept the legacy timer keys in existing configuration files.
-    #: No sentence from the agent this long after the turn was committed (and no tool announced): one neutral line.
+    #: Minimum time after turn commit before a matching, active lookup can get a wait line.
     first_after_ms: int = 850
     #: Longer wait on purely conversational / closing / acknowledgement turns before a brief "Dạ vâng ạ."
     conversational_after_ms: int = 1300

@@ -13,6 +13,7 @@ before committing the turn. Pure functions; the pipeline feeds them.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Literal, Protocol
 
@@ -20,7 +21,9 @@ import numpy as np
 
 from ecommerce_callcenter_agent.voice.barge_in import words
 from ecommerce_callcenter_agent.voice.config import SttConfig, TurnConfig
-from ecommerce_callcenter_agent.voice.stt import SttCancelled, stable_prefix_words
+from ecommerce_callcenter_agent.voice.stt import SttCancelled, SttResult, stable_prefix_words
+
+LOGGER = logging.getLogger(__name__)
 
 Signal = Literal["hold", "close", "neutral"]
 
@@ -103,6 +106,7 @@ class VoiceActivity(Protocol):
 
 SmartTurnFn = Callable[[np.ndarray], Awaitable[float]]
 TranscribeFn = Callable[..., Awaitable[Any]]
+FinalTranscribeFn = Callable[[np.ndarray], Awaitable[SttResult]]
 
 
 @dataclass(frozen=True)
@@ -125,6 +129,7 @@ class Commit:
     endpoint_ms: int         # silence waited after it before committing
     text: str                # the latest partial, for hold/close decisions and the transcript line
     smart_turn: float | None
+    final_result: asyncio.Task[SttResult | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -183,6 +188,7 @@ class _Silence:
     smart_started: bool = False
     text_for_samples: int = -1          # length of the audio the latest partial covers
     cued: bool = False                  # a backchannel cue was already offered in this pause
+    final_result: asyncio.Task[SttResult | None] | None = None
 
 
 class TurnManager:
@@ -194,14 +200,16 @@ class TurnManager:
     results join the next ``feed`` (or ``drain`` for offline runs).
 
     A pause of ``vad_min_silence_ms`` opens the end-of-turn check: Smart Turn is asked once and a
-    fresh partial transcript is read for its last words; ``endpoint_wait_ms`` turns the pair into
+    fresh transcript is read for its last words; ``endpoint_wait_ms`` turns the pair into
     how long to wait. Silence beyond ``commit_max_ms`` commits whatever the models are doing.
     """
 
     def __init__(self, turn: TurnConfig, stt: SttConfig, vad: VoiceActivity, smart_turn: SmartTurnFn | None,
-                 transcribe: TranscribeFn | None, *, call_id: str = "call", settle: bool = False) -> None:
+                 transcribe: TranscribeFn | None, *, call_id: str = "call", settle: bool = False,
+                 final_transcribe: FinalTranscribeFn | None = None) -> None:
         self.turn, self.stt = turn, stt
         self.vad, self.smart_turn, self.transcribe = vad, smart_turn, transcribe
+        self.final_transcribe = final_transcribe
         self.call_id = call_id
         #: Offline runs: wait for the model calls after every window, so they answer "instantly" in
         #: stream time. Live, they run alongside the audio and answer when they are done.
@@ -223,6 +231,7 @@ class TurnManager:
         self._previous_text = ""
         self._generation = 0
         self._partial_at = 0                        # utterance length at the last partial request
+        self._partial_task: asyncio.Task | None = None
         self._tasks: set[asyncio.Future] = set()
         self._ready: list[Event] = []
 
@@ -285,6 +294,8 @@ class TurnManager:
         self._audio.append(window)
         self._total += WINDOW
         if voiced:
+            if self._silence.final_result is not None:
+                self._silence.final_result.cancel()
             self._speech_samples += WINDOW
             self._voiced = self._total
             self._last_voice = self._samples
@@ -331,17 +342,25 @@ class TurnManager:
             self._ready.append(Dropped("too_short"))
             self._end_utterance()
             return
-        self._maybe_partial(force=True)
+        pause = self._silence
+        if self.final_transcribe is None:
+            self._maybe_partial(force=True)
+        elif pause.final_result is None:
+            self._generation += 1
+            if self._partial_task is not None:
+                self._partial_task.cancel()
+            pause.final_result = self._spawn(self._ask_final(self._utterance_audio()[:self._voiced], pause))
         if self.smart_turn is not None and not self._silence.smart_started:
             self._silence.smart_started = True
-            self._spawn(self._ask_smart_turn(self._utterance_audio()))
+            self._spawn(self._ask_smart_turn(self._utterance_audio(), pause))
         speech_ms = self._speech_samples * 1000 / RATE
         if (not self._silence.cued and self._silence.smart_turn is not None
                 and silent_ms <= self.turn.cue_max_pause_ms and speech_ms >= self.turn.cue_min_speech_ms
                 and self._silence.smart_turn < self.turn.cue_max_smart_turn):
             self._silence.cued = True
             self._ready.append(Cue(at_ms=self.now_ms, speech_ms=round(speech_ms), smart_turn=self._silence.smart_turn))
-        text_fresh = self.transcribe is None or self._silence.text_for_samples == self._voiced
+        text_fresh = ((self.transcribe is None and self.final_transcribe is None)
+                      or self._silence.text_for_samples == self._voiced)
         smart_ready = self.smart_turn is None or self._silence.smart_turn is not None
         if silent_ms >= self.turn.commit_max_ms:
             self._commit(silent_ms)
@@ -369,7 +388,8 @@ class TurnManager:
         self._partial_at = length
         self._generation += 1
         tail = round(self.stt.max_utterance_s * RATE)
-        self._spawn(self._ask_partial(self._utterance_audio()[:length][-tail:], self._generation, length))
+        self._partial_task = self._spawn(
+            self._ask_partial(self._utterance_audio()[:length][-tail:], self._generation, length))
 
     async def _ask_partial(self, audio: np.ndarray, generation: int, length: int) -> None:
         try:
@@ -378,29 +398,47 @@ class TurnManager:
             return
         if not self._speaking or generation != self._generation:
             return                                   # a newer partial, or the turn is over
-        text = getattr(result, "text", str(result)).strip()
+        self._accept_transcript(getattr(result, "text", str(result)).strip(), generation, length)
+
+    def _accept_transcript(self, text: str, generation: int, length: int) -> None:
         self._previous_text, self._text = self._text, text
         if length == self._voiced:
             self._silence.text_for_samples = length
         self._ready.append(Partial(text=text, stable_until=stable_prefix_words(self._previous_text, text),
                                    generation=generation, at_ms=self.now_ms))
 
-    async def _ask_smart_turn(self, audio: np.ndarray) -> None:
-        probability = await self.smart_turn(audio)
-        if self._speaking and self._silence.smart_started:
-            self._silence.smart_turn = probability
+    async def _ask_final(self, audio: np.ndarray, pause: _Silence) -> SttResult | None:
+        try:
+            result = await self.final_transcribe(audio)
+        except Exception:
+            LOGGER.warning("Early final STT failed for %s; retrying after commit", self.call_id, exc_info=True)
+            return None
+        if self._silence is pause:
+            self._accept_transcript(result.text.strip(), self._generation, len(audio))
+        return result
 
-    def _spawn(self, coro) -> None:
+    async def _ask_smart_turn(self, audio: np.ndarray, pause: _Silence) -> None:
+        probability = await self.smart_turn(audio)
+        if self._silence is pause:
+            pause.smart_turn = probability
+
+    def _spawn(self, coro) -> asyncio.Task:
         task = asyncio.ensure_future(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
     # -- commit ----------------------------------------------------------------------------
 
     def _commit(self, silent_ms: float) -> None:
+        final_result = self._silence.final_result
+        audio = self._utterance_audio()
+        if final_result is not None:
+            audio = audio[:self._voiced]
         self._ready.append(Commit(
-            audio=self._utterance_audio(), speech_end_ms=round(self._last_voice * 1000 / RATE),
-            endpoint_ms=round(silent_ms), text=self._text, smart_turn=self._silence.smart_turn))
+            audio=audio, speech_end_ms=round(self._last_voice * 1000 / RATE),
+            endpoint_ms=round(silent_ms), text=self._text, smart_turn=self._silence.smart_turn,
+            final_result=final_result))
         self._end_utterance()
 
     def _end_utterance(self) -> None:

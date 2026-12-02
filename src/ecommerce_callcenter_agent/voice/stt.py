@@ -148,6 +148,8 @@ class ZipformerSTT:
             job = self._jobs.get()
             if job.priority < 0:
                 return
+            if job.future.cancelled():
+                continue
             if job.priority == _PARTIAL and job.generation < self._latest_partial.get(job.call_id, 0):
                 job.loop.call_soon_threadsafe(_set_exception, job.future, SttCancelled())
                 continue

@@ -111,6 +111,8 @@ class FakeVad:
 
 
 class FakeStt:
+    active_provider = "cuda:int8_float16"
+
     def __init__(self):
         self.text = "cho chị hỏi giá"
         self.calls = []
@@ -227,6 +229,7 @@ class PipelineTests(RealtimeTestCase):
             self.assertIn(later, order[position + 1:], f"{later} must follow the customer's words")
             position = order.index(later, position + 1)
         latency = next(e for e in events if e["type"] == "latency.turn" and e["turn_id"].endswith("-t1"))
+        self.assertEqual(sum(final for _, final, _ in self.stt.calls), 1)
         self.assertIsNotNone(latency["ttfa_ms"])
         self.assertLess(latency["ttfa_ms"], 2500)
         self.assertGreater(browser.loud_ms, 400)               # the greeting and the answer

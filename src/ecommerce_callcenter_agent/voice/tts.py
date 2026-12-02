@@ -16,8 +16,9 @@ import logging
 import os
 import struct
 import threading
+import time
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Iterable
 
 import numpy as np
@@ -53,6 +54,7 @@ class AudioChunk:
     pcm: bytes              # 16-bit little-endian mono
     sample_rate: int
     offset_ms: int          # where this chunk starts inside its sentence
+    synthesis_started_at: float | None = field(default=None, compare=False, repr=False)
 
     @property
     def duration_ms(self) -> float:
@@ -245,12 +247,22 @@ class ZeroTTSProvider:
         out: asyncio.Queue = asyncio.Queue()
         stop = threading.Event()
 
+        def emit(item) -> None:
+            if stop.is_set():
+                return
+            try:
+                loop.call_soon_threadsafe(out.put_nowait, item)
+            except RuntimeError:
+                if not loop.is_closed():
+                    raise
+
         def work() -> None:
             acquired = False
             try:
                 acquired = self._gate.acquire(priority, stop)
                 if not acquired or stop.is_set():
                     return
+                started_at = time.perf_counter()
                 sent = 0
                 for samples in self._model.synthesize_stream(
                         text, voice=voice, first_chunk_frames=self.config.first_chunk_frames,
@@ -259,15 +271,16 @@ class ZeroTTSProvider:
                         break
                     pcm = to_pcm16(samples)
                     chunk = AudioChunk(pcm=pcm, sample_rate=self.sample_rate,
-                                       offset_ms=round(sent / self.sample_rate * 1000))
+                                       offset_ms=round(sent / self.sample_rate * 1000),
+                                       synthesis_started_at=started_at if sent == 0 else None)
                     sent += len(pcm) // 2
-                    loop.call_soon_threadsafe(out.put_nowait, chunk)
+                    emit(chunk)
             except Exception as exc:  # noqa: BLE001 - raised to the consumer below
-                loop.call_soon_threadsafe(out.put_nowait, exc)
+                emit(exc)
             finally:
                 if acquired:
                     self._gate.release()
-                loop.call_soon_threadsafe(out.put_nowait, _DONE)
+                emit(_DONE)
 
         thread = threading.Thread(target=work, name="tts-worker", daemon=True)
         thread.start()

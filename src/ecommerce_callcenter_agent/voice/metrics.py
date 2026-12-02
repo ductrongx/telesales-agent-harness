@@ -30,11 +30,11 @@ class TurnClock:
         self.marks.setdefault(name, self.clock() if at is None else at)
         return self.marks[name]
 
-    def sentence(self, kind: str) -> None:
+    def sentence(self, kind: str, *, at: float | None = None) -> None:
         """Note that an agent sentence reached TTS; the first one sets ``first_sentence_kind``."""
         if self.first_sentence_kind is None:
             self.first_sentence_kind = kind
-            self.mark("first_sentence")
+            self.mark("first_sentence", at=at)
 
     def audio_started(self, kind: str) -> None:
         """The first byte of a sentence's audio left the server.

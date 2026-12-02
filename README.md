@@ -67,7 +67,7 @@ uv run --no-sync python scripts/setup.py
 uv run --no-sync python -m ecommerce_callcenter_agent.main
 ```
 
-Dùng `uv run --no-sync python scripts/setup.py --check` để kiểm tra file local. Xem cách cài offline và xử lý lỗi tải model trong [hướng dẫn setup](docs/SETUP.md).
+Hotline mặc định dùng Whisper Large-v3 Turbo và ZeroTTS INT8. Trên Windows x64 có GPU NVIDIA, setup chuẩn bị thư viện CUDA còn thiếu trong môi trường dự án. Dùng `uv run --no-sync python scripts/setup.py --check` để kiểm tra file local. Xem [hướng dẫn setup](docs/SETUP.md) để cài offline hoặc xử lý lỗi.
 
 Xem cách dùng hotline và nhận bàn giao trong [hướng dẫn giao diện](frontend/README.md) và [Voice và Copilot](docs/specs/voice-and-copilot.md).
 

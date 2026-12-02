@@ -56,6 +56,62 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
     def runtime(self, model, **kwargs):
         return AgentRuntime(model, crm_client=self.crm, turn_timeout=30, **kwargs)
 
+    async def test_voice_inventory_answers_a_single_exact_sku_from_one_tool_read(self):
+        model = Model()
+        runtime = self.runtime(model)
+        voice = request().model_copy(update={
+            "channel": "hotline", "output_mode": "speech", "message": "AirPure X còn hàng không em?",
+        })
+        streamed = [event async for event in runtime.run_stream(voice)]
+        result = next(event["response"] for event in streamed if event["type"] == "final")
+        self.assertEqual(result.status, "completed")
+        self.assertEqual([event["name"] for event in result.tool_calls], ["inventory.check"])
+        self.assertEqual(result.tool_calls[0]["args"]["sku"], "SKU-AP-X")
+        self.assertEqual(result.reply, "Dạ, AirPure X còn hàng ạ.")
+        self.assertIn(result.reply, [event["reply"] for event in streamed if event["type"] == "reply_ready"])
+        start = next(event for event in streamed if event["type"] == "tool_planned")
+        end = next(event for event in streamed if event["type"] == "tool_finished")
+        self.assertEqual(start["tool_id"], end["tool_id"])
+        self.assertLess(streamed.index(start), streamed.index(end))
+        self.assertEqual(model.requests, [])
+
+    async def test_voice_inventory_leaves_a_compound_question_with_the_agent(self):
+        model = Model("Dạ, em kiểm tra giá và tình trạng còn hàng cho chị ạ.")
+        voice = request().model_copy(update={
+            "channel": "hotline", "output_mode": "speech",
+            "message": "AirPure X còn hàng không em, với lại giá bao nhiêu?",
+        })
+        result = await self.runtime(model).run(voice)
+        self.assertEqual(result.status, "completed")
+        self.assertTrue(model.requests)
+
+    async def test_voice_inventory_clarifies_unknown_brand_and_misheard_code(self):
+        for text, clarification in (
+            ("Mẫu AirPure đó còn hàng không em?", "Dạ, mình muốn kiểm tra tồn kho mẫu nào ạ?"),
+            ("APU-X còn hàng không em?", "Dạ, em chưa nghe rõ mã sản phẩm. Mình nhắc lại giúp em ạ?"),
+        ):
+            with self.subTest(text=text):
+                model = Model()
+                voice = request().model_copy(update={
+                    "channel": "hotline", "output_mode": "speech", "message": text,
+                })
+                result = await self.runtime(model).run(voice)
+                self.assertEqual(result.reply, clarification)
+                self.assertEqual(result.tool_calls, [])
+                self.assertEqual(model.requests, [])
+
+    async def test_voice_inventory_resolves_a_single_product_from_the_previous_reply(self):
+        model = Model()
+        runner = self.runtime(model)
+        first = request().model_copy(update={
+            "channel": "hotline", "output_mode": "speech", "message": "AirPure X còn hàng không em?",
+        })
+        await runner.run(first)
+        followup = first.model_copy(update={"turn_id": "two", "message": "Mẫu đó còn hàng không em?"})
+        result = await runner.run(followup)
+        self.assertEqual(result.reply, "Dạ, AirPure X còn hàng ạ.")
+        self.assertEqual([event["args"]["sku"] for event in result.tool_calls], ["SKU-AP-X"])
+
     async def test_multi_tool_pairing_business_date_and_replay(self):
         model = Model(call("catalog_search", {"query": "SKU-AP-X"}),
                       call("inventory_check", {"sku": "SKU-AP-X", "on": "2099-01-01"}),

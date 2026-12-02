@@ -36,11 +36,12 @@ from .call import VoiceCall
 from .config import VoiceConfig
 from .metrics import TurnClock
 from .phonetics import extract_call_stt_context
-from .stt import ZipformerSTT
+from .stt import SttResult, ZipformerSTT
 from .turn import Commit, Cue, Dropped, Partial, SmartTurnFn, SpeechStart, TurnManager, VoiceActivity
 from .tts import AudioChunk
 
 LOGGER = logging.getLogger(__name__)
+STARTUP_LOGGER = logging.getLogger("uvicorn.error")
 
 OUT_RATE = 48000
 _OUT_FRAME = OUT_RATE // 50            # 20 ms: what Opus takes
@@ -259,20 +260,35 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     from .tts import CachedSpeech, ZeroTTSProvider
     from .turn import SileroActivity, SmartTurnV3
 
+    started = time.monotonic()
+    backend = config.stt.backend.lower()
+    model_name = config.stt.whisper_model if backend == "whisper" else Path(config.stt.model_dir).name
+    STARTUP_LOGGER.info("Hotline STT loading: backend=%s model=%s requested_device=%s",
+                        backend, model_name, config.stt.provider)
     # Zipformer may need Sherpa's CUDA libraries loaded before creating Python ORT sessions.
-    if config.stt.backend.lower() == "whisper":
+    if backend == "whisper":
         check_onnx_runtime()
     stt = ZipformerSTT(config.stt, corrector=VoiceTranscriptResolver(),
                        normalizer=Itn(codes=catalog_codes()))
     try:
         await stt.load()
-        if config.stt.backend.lower() == "zipformer":
+        device, _, compute = stt.active_provider.partition(":")
+        STARTUP_LOGGER.info("Hotline STT loaded: backend=%s model=%s device=%s compute=%s beam=%s",
+                            backend, model_name, device, compute or "default",
+                            config.stt.beam_size if backend == "whisper" else "greedy")
+        if backend == "zipformer":
             check_onnx_runtime()
         loop = asyncio.get_running_loop()
         smart = await loop.run_in_executor(None, SmartTurnV3)
         await loop.run_in_executor(None, SileroActivity)
         tts = ZeroTTSProvider(config.tts)
+        STARTUP_LOGGER.info("Hotline TTS loading: model=%s source=%s", config.tts.repo_id, tts.model_source)
         await tts.load()
+        STARTUP_LOGGER.info(
+            "Hotline TTS loaded: model=%s source=%s device=cpu threads=%d sample_rate=%d Hz lead_ms=%d voices=%s",
+            config.tts.repo_id, tts.model_source, config.tts.num_threads, tts.sample_rate,
+            config.tts.lead_ms, ", ".join(f"{role}={voice}" for role, voice in config.tts.voices.items()),
+        )
     except BaseException:
         stt.close()
         raise
@@ -288,9 +304,15 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
     # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.
     urgent = _stock_lines(urgent_only=True)
-    warming = asyncio.ensure_future(speech.warm([*urgent, *config.backchannel.words, *_stock_lines()],
-                                                ready_after=len(urgent) + len(config.backchannel.words)))
-    LOGGER.info("voice engine ready")
+    backchannels = config.backchannel.words
+
+    async def warm_stock_audio() -> None:
+        await speech.warm([*urgent, *backchannels, *_stock_lines()], ready_after=len(urgent) + len(backchannels))
+        STARTUP_LOGGER.info("Hotline stock audio warmup complete")
+
+    STARTUP_LOGGER.info("Hotline audio engine ready in %.1f s; warming stock audio in the background",
+                        time.monotonic() - started)
+    warming = asyncio.create_task(warm_stock_audio())
     return AudioEngine(stt=stt, tts=speech, smart_turn=smart, vad_factory=SileroActivity,
                        denoiser_factory=Denoiser, closer=warming.cancel)
 
@@ -299,7 +321,10 @@ def _stock_lines(*, urgent_only: bool = False) -> list[str]:
     """The lines the bot says to a customer, as spoken text, for each title it can use (``address_title``: "anh" or
     "chị"; "anh chị" before the greeting names one is also "anh"). ``urgent_only``: just the fillers, which a turn
     can begin with; the rest are the "nói lại" and failure lines."""
-    from .filler import APOLOGY_FRAMES, FAILURE_FRAMES, FRAMES, REPEAT_FRAMES
+    from .filler import (
+        ALTERNATE_STOCK_WAIT_LINE, APOLOGY_FRAMES, CHECK_WAIT_LINE, FAILURE_FRAMES, FRAMES,
+        REPEAT_FRAMES, WAIT_LINES,
+    )
     from .tts_text import to_spoken
 
     fillers = (
@@ -313,6 +338,7 @@ def _stock_lines(*, urgent_only: bool = False) -> list[str]:
     frames = fillers if urgent_only else [*fillers, *FAILURE_FRAMES, *[f for level in REPEAT_FRAMES for f in level]]
     frames = [f for f in frames if "{product}" not in f]
     lines = [to_spoken(f.format(who=who)) for who in ("anh", "chị") for f in frames]
+    lines.extend(to_spoken(line) for line in (CHECK_WAIT_LINE, ALTERNATE_STOCK_WAIT_LINE, *WAIT_LINES.values()))
     lines.append(to_spoken("Dạ em chào anh chị, em là trợ lý ảo của shop."))
     return list(dict.fromkeys(lines))
 
@@ -364,8 +390,12 @@ class CallPipeline:
         vad = await loop.run_in_executor(None, self.engine.vad_factory)
         if self.engine.denoiser_factory is not None:
             self._denoiser = await loop.run_in_executor(None, self.engine.denoiser_factory)
-        self.turns = TurnManager(self.config.turn, self.config.stt, vad, self.engine.smart_turn,
-                                 self.engine.stt.transcribe, call_id=self.call.call_id)
+        stt = self.config.stt
+        overlap = (stt.backend.lower() == "whisper" and stt.overlap_final_decode
+                   and getattr(self.engine.stt, "active_provider", "").startswith("cuda:"))
+        self.turns = TurnManager(self.config.turn, stt, vad, self.engine.smart_turn,
+                                 self.engine.stt.transcribe, call_id=self.call.call_id,
+                                 final_transcribe=self._transcribe_final if overlap else None)
         self._down, self._down_clean, self._aligned = Downsampler(), Downsampler(), _Aligned()
         self._to_mono48 = _to_mono_resampler()
 
@@ -462,6 +492,8 @@ class CallPipeline:
         if isinstance(event, SpeechStart):
             self._speech_start, self._partial, self._cut = event.at_ms, "", False
             self._over_bot = self.bridge.turn_active(self.call)
+            if self._over_bot:
+                self.bridge.suppress_wait_audio(self.call)
         elif isinstance(event, Partial):
             self._partial = event.text
             if (not self._over_bot or self._cut) and event.text and self.call.active:
@@ -537,13 +569,19 @@ class CallPipeline:
         self._over_bot = self._cut = False
         # t0 of TTFA: the last speech window, which is ``endpoint_ms`` of audio ago
         clock = TurnClock()
-        clock.mark("speech_end", at=time.perf_counter() - (self.turns.now_ms - commit.speech_end_ms) / 1000)
+        speech_end = clock.mark(
+            "speech_end", at=time.perf_counter() - (self.turns.now_ms - commit.speech_end_ms) / 1000)
+        clock.mark("turn_commit", at=speech_end + commit.endpoint_ms / 1000)
         self._spawn(self._finish_turn(commit, clock, over_bot))
 
-    async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool) -> None:
+    async def _transcribe_final(self, audio: np.ndarray) -> SttResult:
         extra = {"context": extract_call_stt_context(self.call)} if getattr(self.engine.stt, "accepts_context", False) else {}
-        result = await self.engine.stt.transcribe(commit.audio, call_id=self.call.call_id,
-                                                  final=True, **extra)
+        return await self.engine.stt.transcribe(audio, call_id=self.call.call_id, final=True, **extra)
+
+    async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool) -> None:
+        result = await commit.final_result if commit.final_result is not None else None
+        if result is None:
+            result = await self._transcribe_final(commit.audio)
         clock.mark("stt_final")
         text = result.text.strip()
         clock.extra["asr_raw"] = (result.raw or text).strip()

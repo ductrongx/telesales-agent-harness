@@ -135,7 +135,7 @@ Cả `scripts/setup.py` và `scripts/voice/setup_models.py` đều chuẩn bị 
 |---|---|---|---|
 | STT mặc định: Whisper Large-v3 Turbo qua faster-whisper | Hugging Face | Cache Hugging Face | `setup_models.py` với `stt.backend: whisper` |
 | STT tùy chọn: Zipformer-30M RNN-T | Hugging Face | `models/asr/zipformer-30m-rnnt-6000h` (~100 MB) | `setup_models.py --stt-only --backend zipformer` |
-| TTS: ZeroTTS (`zeroweight-ai/ZeroTTS`) kèm các giọng có sẵn của model; dự án dùng bot Kim Oanh (`kimoanh`) và nhân viên Quang Minh (`quangminh`) | Hugging Face | `models/zerotts/` (~1 GB) | `setup_models.py` |
+| TTS: ZeroTTS (`zeroweight-ai/ZeroTTS`) kèm các giọng có sẵn của model. Bot dùng Bảo Trang (`baotrang`), nhân viên dùng Quang Minh (`quangminh`). | Hugging Face | `models/zerotts/` (~1 GB) | `setup_models.py` |
 | Silero VAD, Smart Turn v3 (ONNX), RNNoise | đi kèm gói `pipecat-ai`, `pyrnnoise` | trong `.venv` | có sẵn sau `uv sync`, không tải riêng |
 
 Các gói giọng riêng của nhóm (5 file zip, `models/zerotts/custom_voices`) là **tùy chọn**: chỉ phần đo loopback (khách giả các vùng miền) dùng,
@@ -151,7 +151,11 @@ micro qua HTTPS hoặc `localhost`.
 
 #### Chọn thiết bị và kiểu tính toán cho Whisper Turbo
 
-Trong phần `stt` của [configs/voice.yaml](../configs/voice.yaml), giữ `backend: whisper` và `whisper_model: turbo`. Sửa `provider` và `compute_type` theo chế độ muốn chạy.
+Các lệnh setup mặc định chuẩn bị Whisper Large-v3 Turbo và dựng checkpoint ZeroTTS INT8. Whisper dùng beam 2. Trên CUDA, Whisper bắt đầu giải mã lượt cuối trong khoảng lặng kiểm tra chốt lượt, rồi dùng kết quả đó nếu khách đã nói xong. ZeroTTS INT8 dùng hai luồng CPU, một tác vụ tạo audio đồng thời và đệm phát tối thiểu 300 ms. [Cấu hình hotline](../configs/voice.yaml)
+
+Trên Windows x64 có GPU NVIDIA và driver tương thích CUDA 12.6, setup tải các gói CUDA còn thiếu vào môi trường dự án (khoảng 1 GB). Khi chạy lại `uv sync --locked --extra tts --extra voice`, chạy tiếp `scripts/setup.py` để chuẩn bị lại CUDA nếu cần.
+
+Để thử cấu hình khác, sửa `provider` hoặc `compute_type` trong phần `stt`.
 
 | Chế độ | `stt.provider` | `stt.compute_type` |
 | --- | --- | --- |
@@ -163,18 +167,7 @@ Trong phần `stt` của [configs/voice.yaml](../configs/voice.yaml), giữ `bac
 
 Whisper dùng CPU INT8 khi không phát hiện GPU hoặc khi CUDA lỗi lúc khởi tạo hay giải mã thử, kể cả với `provider: cuda`. Trên Windows, có thể thấy lỗi `cublas64_12.dll is not found or cannot be loaded` dù máy nhận GPU NVIDIA. Extra `voice` cài các gói Python cho hotline, còn chạy Whisper trên GPU cần cuBLAS 12 và cuDNN 9. Nếu đã cài các thư viện này, có thể khai báo thư mục chứa DLL bằng `VOICE_CUDA_DLL_DIRS` (phân cách bằng dấu `;` trên Windows).
 
-Với driver hỗ trợ CUDA 12.6, có thể cài các thư viện NVIDIA ngay trong `.venv` từ PowerShell. Chạy các lệnh sau sau khi đã cài extra `tts` và `voice`.
-
-```powershell
-uv pip install --python .\.venv\Scripts\python.exe --index-url https://pypi.org/simple `
-  nvidia-cublas-cu12==12.6.4.1 nvidia-cudnn-cu12==9.6.0.74 `
-  nvidia-cuda-runtime-cu12==12.6.77 nvidia-cuda-nvrtc-cu12==12.6.85
-
-$env:VOICE_STT_PROVIDER = "cuda"
-uv run --no-sync python scripts/voice/setup_models.py --check --stt-only --backend whisper
-```
-
-Kết quả `[OK] STT whisper (cuda:int8_float16)` xác nhận giải mã trên GPU với cấu hình mặc định. Các gói NVIDIA ở trên được cài riêng trong `.venv`. Nếu chạy lại `uv sync --locked --extra tts --extra voice`, cài lại các gói NVIDIA trước khi thử GPU.
+Kết quả `[OK] STT whisper (cuda:int8_float16)` trong log setup xác nhận giải mã trên GPU với cấu hình mặc định.
 
 Để chọn CPU ngay từ đầu, đặt `provider: cpu` trong YAML hoặc chạy `$env:VOICE_STT_PROVIDER = "cpu"` trong PowerShell trước khi chạy setup và khởi động app. Sau khi khởi động lại backend, xem dòng `Loaded Whisper STT` để xác nhận thiết bị và kiểu tính toán thực tế, ví dụ `on cuda (float32)` hoặc `on cpu (int8)`.
 

@@ -8,6 +8,7 @@ stt:
   whisper_model: turbo
   compute_type: int8_float16
   beam_size: 2
+  overlap_final_decode: true  # start final decoding during the silence check
   min_logprob: -1.15
   source_repo: hynt/Zipformer-30M-RNNT-6000h
   model_dir: models/asr/zipformer-30m-rnnt-6000h
@@ -40,7 +41,7 @@ tts:
   voices:
     # Voices that come with the ZeroTTS model (downloaded with it, nothing else to install). The supplied packs in
     # voices_dir (custom_voices) are optional: only the loopback's regional customers use them.
-    bot: kimoanh                  # Kim Oanh: female, middle-aged, warm
+    bot: baotrang                 # Bảo Trang
     staff: quangminh              # Quang Minh: male, young, clear, decisive
 
 turn:

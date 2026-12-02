@@ -21,6 +21,16 @@ KINDS = ("callback", "order_change", "order_create", "order_status", "search", "
 # Frames: {who} is how the agent addresses the customer ("chị Hoa", "anh"); {product} is the
 # product the customer named, when the voice layer resolved one. A frame that needs {product}
 # is only used when there is one.
+STOCK_WAIT_LINE = "Dạ, em xem kho ạ."
+ALTERNATE_STOCK_WAIT_LINE = "Dạ, em kiểm tra kho ạ."
+CHECK_WAIT_LINE = "Dạ, em kiểm tra một chút ạ."
+WAIT_LINES = {
+    "price": "Dạ, em xem giá ạ.",
+    "stock": STOCK_WAIT_LINE,
+    "policy": "Dạ, em xem chính sách ạ.",
+    "order_status": "Dạ, em kiểm tra đơn ạ.",
+}
+
 FRAMES: dict[str, tuple[str, ...]] = {
     "price": (
         "Dạ, để em xem giá cho {who} nhé.",
@@ -34,6 +44,7 @@ FRAMES: dict[str, tuple[str, ...]] = {
         "Dạ em xem kho giúp {who} ngay đây ạ.",
         "Dạ {who} đợi em chút, em xem {product} còn hàng không nhé.",
         "Dạ để em kiểm tra {product} trong kho cho {who} ạ.",
+        STOCK_WAIT_LINE,
     ),
     "order_status": (
         "Dạ {who} chờ em tra đơn một chút nhé.",
@@ -120,7 +131,7 @@ _CUES: tuple[tuple[str, re.Pattern], ...] = (
                                 r"hủy\s+đơn|sửa\s+đơn")),
     ("order_status", re.compile(r"vận\s+đơn|đơn\s+(?:hàng|của|em|chị|anh|đó|kia|hôm)|giao\s+(?:tới|đến)\s+đâu|"
                                 r"tình\s+trạng\s+đơn|tra\s+đơn|bao\s+giờ\s+(?:nhận|giao|tới)")),
-    ("stock", re.compile(r"còn\s+hàng|hết\s+hàng|tồn\s+kho|có\s+sẵn|còn\s+không|còn\s+màu|còn\s+size|còn\s+cỡ")),
+    ("stock", re.compile(r"còn\s+hàng|có\s+hàng|hết\s+hàng|tồn\s+kho|có\s+sẵn|còn\s+không|còn\s+màu|còn\s+size|còn\s+cỡ")),
     ("policy", re.compile(r"bảo\s+hành|chính\s+sách|đổi\s+trả|quy\s+định|điều\s+kiện|freeship|phí\s+(?:ship|giao)")),
     ("price", re.compile(r"\bgiá\b|bao\s+nhiêu|khuyến\s+mãi|ưu\s+đãi|giảm\s+giá|\bsale\b|rẻ\s+hơn|mắc|đắt")),
 )
@@ -157,6 +168,28 @@ def topic_of(transcript: str) -> str:
         if cue.search(text):
             return kind
     return "generic"
+
+
+def wait_line(transcript: str, tool: str, *, sku: str | None = None,
+              origin: str | None = None, previous: str | None = None) -> str | None:
+    """Name only work that matches the request and is safe to announce before a result."""
+    kind = TOOL_KINDS.get(tool)
+    topic = topic_of(transcript)
+    if kind == "search":
+        return CHECK_WAIT_LINE if topic == "generic" and not is_conversational_turn(transcript) else None
+    if kind != topic or kind not in WAIT_LINES:
+        return None
+    if kind == "stock":
+        if not sku:
+            return None
+        if origin != "voice_inventory":
+            from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+            if {item for _, item in product_mentions(transcript)} != {sku}:
+                return None
+        if previous == STOCK_WAIT_LINE:
+            return ALTERNATE_STOCK_WAIT_LINE
+    return WAIT_LINES[kind]
 
 
 def is_conversational_turn(transcript: str) -> bool:

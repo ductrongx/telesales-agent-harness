@@ -19,7 +19,7 @@ async def observe_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     issued = next((m for m in reversed(state["messages"])
                    if getattr(m, "type", None) == "ai" and getattr(m, "tool_calls", None)), None)
     host_round = bool(issued and issued.additional_kwargs.get("origin") in (
-        "prefetch", "harness_handoff", "host_write"))
+        "prefetch", "voice_inventory", "harness_handoff", "host_write"))
     visibility = "private" if state["identity"]["status"] == "resolved" else "conversation"
     messages = [ToolMessage(content=json.dumps(outcome["payload"], ensure_ascii=False),
                 tool_call_id=outcome["id"], name=outcome["name"],
