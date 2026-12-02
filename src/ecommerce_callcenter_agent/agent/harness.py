@@ -90,7 +90,21 @@ def _guarded_node(name: str, node):
     return run
 
 
-def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
+def _copilot_after_dispatch(state: AgentState):
+    """As ``_after_dispatch``, but a commerce batch goes through ``confirm`` first."""
+    target = _after_dispatch(state)
+    return "confirm" if target == "tool" else target
+
+
+def _after_confirm(state: AgentState):
+    # A refused batch is already paired with outcomes: settle it like any tool result.
+    if state["orchestration"]["tool_outcomes"]:
+        return "observe"
+    return "tool" if _active(state) else END
+
+
+def build_graph(checkpointer: BaseCheckpointSaver, *, copilot: bool = False) -> CompiledStateGraph:
+    """The turn graph. ``copilot=True`` adds ``confirm`` before ``tool`` (C.6); default unchanged."""
     graph = StateGraph(AgentState, context_schema=LLMContext)
     for name, node in (("orchestrator", orchestrator_node), ("agent", agent_node),
                        ("identity", identity_node), ("retrieval", retrieval_node),
@@ -106,7 +120,14 @@ def build_graph(checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
     graph.add_conditional_edges("stage", _next_node("orchestrator"))
     graph.add_conditional_edges("orchestrator", _after_orchestrator)
     graph.add_conditional_edges("agent", _after_agent)
-    graph.add_conditional_edges("dispatch", _after_dispatch)
+    if copilot:
+        from ecommerce_callcenter_agent.agent.copilot import confirm_node
+
+        graph.add_node("confirm", _guarded_node("confirm", confirm_node))
+        graph.add_conditional_edges("dispatch", _copilot_after_dispatch)
+        graph.add_conditional_edges("confirm", _after_confirm)
+    else:
+        graph.add_conditional_edges("dispatch", _after_dispatch)
     graph.add_edge("identity", "capability_result")
     # Compact what retrieval just loaded before the orchestrator can ask for a prompt.
     graph.add_edge("retrieval", "brief")

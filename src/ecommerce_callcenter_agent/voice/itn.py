@@ -192,7 +192,7 @@ def _starts_compound(t: list[str], j: int) -> bool:
 class Itn:
     """Rewrites spoken numbers, dates, times, amounts and spelled codes in a lower-case sentence."""
 
-    #: Catalog codes ("SKU-AP-X"): a spelled code that matches one (ignoring dashes and case) is written as it.
+    #: Catalog codes ("SKU-AB-1"): a spelled code that matches one (ignoring dashes and case) is written as it.
     codes: frozenset[str] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
@@ -306,7 +306,7 @@ class Itn:
     # -- spelled codes ---------------------------------------------------------------------------------------------
 
     def _code(self, tokens: list[str], low: list[str], i: int) -> tuple[list[str], int] | None:
-        """"mã ét ca u ây pi ích" → "SKU-AP-X": letters (and the digits among them) read after a cue word."""
+        """"mã ét ca u a bê một" → "SKU-AB-1": letters (and the digits among them) read after a cue word."""
         cue_len = 1 if low[i] in _CODE_CUE else 2 if any(low[i:i + 2] == list(pair) for pair in _CODE_CUE_PAIRS) else 0
         if not cue_len:
             return None
@@ -344,7 +344,7 @@ class Itn:
 
 
 def catalog_codes(path=None) -> frozenset[str]:
-    """The product codes of the catalog ("SKU-AP-X"), so a spelled code can be written the way the catalog has it."""
+    """The product codes of the catalog ("SKU-AB-1"), so a spelled code can be written the way the catalog has it."""
     import json
 
     from ecommerce_callcenter_agent.catalog.provider import active_catalog

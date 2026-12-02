@@ -1003,6 +1003,68 @@ class ChatStore:
                 raise ChatError("callback_change_unidentified")
             return self.resolve_callback(target_id, outcome="cancelled")
 
+    # ------------------------------------------------------------ C.6 copilot
+    # Side tables, created on first use: the versioned chat schema is unchanged.
+
+    def _copilot_tables(self, *, create=True):
+        exists = self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='copilot_modes'").fetchone()
+        if exists or not create:
+            return bool(exists)
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS copilot_modes (conversation_id TEXT PRIMARY KEY, "
+            "mode TEXT NOT NULL, updated_at TEXT NOT NULL)")
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS copilot_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL, author TEXT, data TEXT NOT NULL, "
+            "created_at TEXT NOT NULL)")
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS copilot_feedback_conversation "
+            "ON copilot_feedback(conversation_id, id)")
+        return True
+
+    def conversation_mode(self, conversation_id):
+        self.get_conversation(conversation_id)
+        if not self._copilot_tables(create=False):
+            return "auto"
+        row = self._conn.execute("SELECT mode FROM copilot_modes WHERE conversation_id=?",
+                                 (conversation_id,)).fetchone()
+        return row["mode"] if row is not None else "auto"
+
+    def set_conversation_mode(self, conversation_id, mode):
+        if mode not in ("auto", "copilot"):
+            raise ChatError("invalid_mode")
+        with self._tx():
+            self.get_conversation(conversation_id)
+            self._copilot_tables()
+            self._conn.execute(
+                "INSERT INTO copilot_modes(conversation_id,mode,updated_at) VALUES(?,?,?) "
+                "ON CONFLICT(conversation_id) DO UPDATE SET mode=excluded.mode,updated_at=excluded.updated_at",
+                (conversation_id, mode, _now()))
+        return mode
+
+    def record_copilot_feedback(self, conversation_id, *, turn_id, author, data):
+        with self._tx():
+            self._copilot_tables()
+            self._conn.execute(
+                "INSERT INTO copilot_feedback(conversation_id,turn_id,author,data,created_at) "
+                "VALUES(?,?,?,?,?)", (conversation_id, turn_id, author, _dump(data), _now()))
+
+    def list_copilot_feedback(self, conversation_id=None, *, limit=200):
+        if not self._copilot_tables(create=False):
+            return []
+        cap = _limit(limit, 1000)
+        if conversation_id is None:
+            rows = self._conn.execute(
+                "SELECT * FROM copilot_feedback ORDER BY id DESC LIMIT ?", (cap,)).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM copilot_feedback WHERE conversation_id=? ORDER BY id LIMIT ?",
+                (conversation_id, cap)).fetchall()
+        return [{"conversation_id": row["conversation_id"], "turn_id": row["turn_id"],
+                 "author": row["author"], "created_at": row["created_at"], **_load(row["data"])}
+                for row in rows]
+
     def has_open_callback(self, conversation_id):
         return self._conn.execute(
             f"SELECT 1 FROM callbacks WHERE conversation_id=? AND status IN {self.CALLBACK_OPEN} LIMIT 1",
@@ -1109,6 +1171,9 @@ class ChatStore:
             )
             for conversation_id in conversations:
                 self._conn.execute("DELETE FROM events WHERE conversation_id=?", (conversation_id,))
+                if self._copilot_tables(create=False):
+                    self._conn.execute("DELETE FROM copilot_feedback WHERE conversation_id=?", (conversation_id,))
+                    self._conn.execute("DELETE FROM copilot_modes WHERE conversation_id=?", (conversation_id,))
                 self._conn.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
                 self._conn.execute("DELETE FROM handoffs WHERE conversation_id=?", (conversation_id,))
                 # Lịch hẹn gọi lại cũng là dữ liệu của khách này: lý do hẹn do Agent ghi, và

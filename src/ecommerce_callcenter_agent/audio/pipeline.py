@@ -69,6 +69,18 @@ def _protect_turn_number_runs(text: str, vault: PIIVault) -> str:
     return _SPOKEN_NUMBER_RUN.sub(protect, text)
 
 
+_ORDER_REFERENCE_PREFIX: str | None = None
+
+
+def _order_reference_prefix() -> str:
+    """Prefix of the longer spelled source order reference; data in configs/, not in code."""
+    global _ORDER_REFERENCE_PREFIX
+    if _ORDER_REFERENCE_PREFIX is None:
+        path = Path(__file__).resolve().parents[3] / "configs" / "spoken_sku_aliases.json"
+        _ORDER_REFERENCE_PREFIX = json.loads(path.read_text(encoding="utf8"))["order_reference_prefix"]
+    return _ORDER_REFERENCE_PREFIX
+
+
 def _local_order_ids(text: str) -> list[str]:
     label = (
         r"(?<!\w)(?:đơn(?:\s+hàng)?(?:\s+của\s+(?:anh|chị|em|tôi|mình))?"
@@ -76,7 +88,7 @@ def _local_order_ids(text: str) -> list[str]:
     )
     normalized = normalize_spoken_codes(text)
     codes = re.findall(label + r"(OD\d{6})(?![\w-])", normalized, re.I)
-    # Some callers spell out the longer SRC-OD-Cxxx-xx reference with the
+    # Some callers spell out the longer source order reference (prefix in configs/spoken_sku_aliases.json) with the
     # separators spoken as "gạch ngang". Decode only this explicit structure;
     # loose letter/number sequences elsewhere are not order IDs.
     digit_word = (r"(?:0|1|2|3|4|5|6|7|8|9|không|zero|oh|o|một|mot|hai|ba|"
@@ -100,7 +112,7 @@ def _local_order_ids(text: str) -> list[str]:
     for match in spelled_id.finditer(text):
         mid = "".join(digit_map[match[name].casefold()] for name in ("a", "b", "c"))
         tail = "".join(digit_map[match[name].casefold()] for name in ("d", "e"))
-        codes.append(f"SRC-OD-C{mid}-{tail}")
+        codes.append(f"{_order_reference_prefix()}{mid}-{tail}")
     # The numeric part may be read as one cardinal instead of six digits.
     word = rf"(?:{_DIGIT_WORDS}|mốt|tư|lăm|mười|mươi|trăm|nghìn|ngàn|linh|lẻ)"
     for match in re.finditer(
@@ -556,7 +568,7 @@ class AudioPipeline:
                                   else [current_order_id])
                 has_complete_id = any(
                     isinstance(value, str)
-                    and re.fullmatch(r"(?:SRC-OD-C\d{3}-\d{2}|OD\d{6})", value, re.I)
+                    and re.fullmatch(rf"(?:{re.escape(_order_reference_prefix())}\d{{3}}-\d{{2}}|OD\d{{6}})", value, re.I)
                     for value in current_values
                 )
                 if not has_complete_id:

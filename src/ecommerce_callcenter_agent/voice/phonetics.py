@@ -3,7 +3,7 @@
 Why a dedicated voice layer on top of ``ProductNameCorrector``:
 1. Monolingual Vietnamese RNN-T (``Zipformer-30M``) projects English brand/model acoustics onto
    nearest Vietnamese syllables or loanwords ("AirPure X" -> "everest" / "eber i x" / "em x",
-   "4 Pro" -> "bốn rồ" / "bún rồ", "SKU-AP-X" -> "sk u a b x" / "s u a b x").
+   "4 Pro" -> "bốn rồ" / "bún rồ", "SKU-AB-X" -> "sk u a b x" / "s u a b x").
 2. Rewriting bare words blindly would corrupt ordinary Vietnamese sentences ("ăn bún rồi",
    "đỉnh Everest", "chưa có", "xem nhà"). Therefore every non-obvious phonetic resolution here
    is guarded by three independent constraints:
@@ -329,7 +329,7 @@ _LETTER_TO_CHAR: dict[str, str] = {
     "sk": "SK", "ski": "SK", "sc": "SK", "su": "SKU", "sku": "SKU",
 }
 
-# Vietnamese regional phonetic equivalents inside spelled codes (e.g. "s u a b x" -> SKU-AP-X)
+# Vietnamese regional phonetic equivalents inside spelled codes (e.g. "s u a b x" -> SKU-AB-X)
 _CONFUSABLE_CODE_CHARS = {"B": ("B", "P"), "P": ("P", "B"), "S": ("S", "X"), "X": ("X", "S"), "I": ("I", "Y"), "Y": ("Y", "I")}
 
 
@@ -432,7 +432,7 @@ class VoiceTranscriptResolver:
             self._sku_category[sku] = cat
             key = re.sub(r"[^A-Z0-9]", "", sku.upper())
             self._sku_by_key[key] = sku
-            # Also index short SKU without "SKU-" prefix (e.g. "APX" -> "SKU-AP-X") for cued code reads
+            # Also index short SKU without "SKU-" prefix (e.g. "ABX" -> "SKU-AB-X") for cued code reads
             if key.startswith("SKU") and len(key) > 3:
                 self._sku_by_key.setdefault(key[3:], sku)
             # And unambiguous "SKU-<MODEL>" when speaker omits the middle brand code (e.g. "SKU-AX40" -> "SKU-SS-AX40")

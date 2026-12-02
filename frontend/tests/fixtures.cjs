@@ -430,7 +430,7 @@ function makeServer(state = {}) {
     if (parts[0] === 'voice' && parts[1] === 'calls' && parts[2]) {
       const call = (db.voiceCalls || []).find(c => c.call_id === parts[2]);
       if (!call) return err('call_not_found', 404);
-      if (m === 'GET' && !parts[3]) return json({ call });
+      if (m === 'GET' && !parts[3]) return json({ call, audio_ready: !!db.audioReady });
       if (m === 'POST' && parts[3] === 'utterance') {
         if (call.state === 'ended') return err('call_ended', 409);
         if (!parsed.body || typeof parsed.body.text !== 'string' || !parsed.body.text.trim()) return err('validation_error', 422);

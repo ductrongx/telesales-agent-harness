@@ -1,0 +1,63 @@
+{
+  "_comment": "Catalog-specific spoken aliases (perception/extract.py), Whisper prompt codes (voice/stt.py) and the spelled order-reference prefix (audio/pipeline.py).",
+  "spoken_aliases": {
+    "SKU-AP-X": [
+      "\\b(?:e\\s*pi\\s*a|epia|eps?)\\s+(?:x|ích)\\b",
+      "\\bmẫu\\s+ích\\b"
+    ],
+    "SKU-AP-Y": [
+      "\\b(?:e\\s*pi\\s*a|epia|epa|ep)\\s+(?:y|ý|thế\\s*pi)\\b"
+    ],
+    "SKU-AP-MINI": [
+      "\\b(?:e\\s*pi\\s*a|epia|ep)\\s+mini\\b"
+    ],
+    "SKU-AP-PRO": [
+      "\\b(?:e\\s*pi\\s*a|epia|ep)\\s+pr[oô]\\b"
+    ],
+    "SKU-XM-4L": [
+      "\\b(?:xi\\s*ao\\s*mi|xiaomi|cmart|ciam)\\s+(?:smart|s\\s*m[aá]t)\\s+(?:4|bốn|b[ơo]n)\\s+(?:lite|lai|like)\\b"
+    ],
+    "SKU-XM-4P": [
+      "\\b(?:xi\\s*ao\\s*mi|xiaomi)\\s+(?:smart|s\\s*m[aá]t)\\s+(?:4|bốn|b[ơo]n)\\s+(?:pro|pr[oô]|pr[oô]?)\\b"
+    ],
+    "SKU-SS-AX40": [
+      "\\b(?:sam\\s*sung|samsung)\\s+a\\s*(?:x|ích)\\s*(?:40|bốn\\s*mươi)\\b"
+    ],
+    "SKU-WF-RO9": [
+      "\\b(?:a\\s*r[oô]|ro)\\s+(?:chín|9)\\s+lõi\\b|\\bkar[oô]fi\\s+(?:chín|9)\\s+lõi\\b"
+    ],
+    "SKU-WF-RO10": [
+      "\\b(?:ken\\s*gu\\s*ru|kangaroo)\\s+(?:r[oô]\\s*)?(?:mười|10)\\s+lõi\\b"
+    ],
+    "SKU-WF-UF": [
+      "\\b(?:u\\s*ép|uf)\\s+(?:sân|xân|sun|hao|thao)\\b",
+      "\\bdu\\s+ép\\s+xuống\\s+hao\\b"
+    ],
+    "SKU-JK-DWN": [
+      "\\b(?:áo\\s+)?w[aà]l{1,2}[eê]y\\b"
+    ],
+    "SKU-WF-CORE": [
+      "\\b(?:bộ\\s*)?lõi\\s+(?:lọc\\s+)?(?:ro\\s*)?(?:một|1)\\s*(?:đến|-)?\\s*(?:ba|3)\\b"
+    ],
+    "SKU-FAN-DC1": [
+      "\\bpanasonic\\s+f\\s*(?:bốn|4)\\s*(?:không|0)\\s*(?:chín|9)\\b"
+    ],
+    "SKU-FAN-SEN": [
+      "\\b(?:sen\\s*c[oô]|senko|cent?s?)\\s+(?:ts\\s*)?(?:một\\s*sáu|1\\s*6|mười\\s*sáu)\\b|\\b(?:sen\\s*c[oô]|senko|central)\\b"
+    ],
+    "SKU-SN-RUN1": [
+      "\\b(?:run\\s*lite|run\\s*lai|rung\\s*lite|rung\\s*lai)\\s+(?:1|một|lên\\s+một)\\b"
+    ]
+  },
+  "whisper_prompt_skus": [
+    "SKU-AP-X",
+    "SKU-AP-Y",
+    "SKU-XM-4P",
+    "SKU-SS-AX40",
+    "SKU-SN-RUN1",
+    "SKU-SN-RUN2",
+    "SKU-SN-CAS",
+    "SKU-MB-PUMP1"
+  ],
+  "order_reference_prefix": "SRC-OD-C"
+}

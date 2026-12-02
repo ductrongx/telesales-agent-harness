@@ -2114,7 +2114,8 @@ async function vcaPlayFile(file){
 }
 function vcSourceHtml(){
   if(!vc.audioReady||!vcaSupported()){
-    const unavailable=vc.audioReady===false?errText(vc.audioError||'voice_unavailable',503):'Trình duyệt này không hỗ trợ gọi bằng âm thanh.';
+    const unavailable=vc.audioReady===null&&vcaSupported()?'Đang kiểm tra kết nối âm thanh…':
+      vc.audioReady===false?errText(vc.audioError||'voice_unavailable',503):'Trình duyệt này không hỗ trợ gọi bằng âm thanh.';
     return `<span class="tiny muted">Nguồn âm:</span>
       <button class="btn btn-sm" disabled>${ic('audio',14)} Micro</button>
       <button class="btn btn-sm" disabled>${ic('file',14)} File kịch bản</button>
@@ -2495,7 +2496,23 @@ function vcEnterRoute(){
   vc.routeKey=route;
   vcStopListPolling();
   if(route==='/workspace/queue')queueStartEvents();else queueStopEvents();
-  if(route.startsWith('/chat/call/')){vcFollow(route.slice('/chat/call/'.length));vcaConnect()}
+  if(route.startsWith('/chat/call/')){
+    const callRoute=route,id=route.slice('/chat/call/'.length);
+    if(vc.call?.call_id!==id){vc.audioReady=null;vc.audioError=null}
+    vcFollow(id);
+    if(!demoMode&&vc.audioReady===null){
+      api('/voice/calls/'+encodeURIComponent(id)).then(res=>{
+        if(route!==callRoute||vc.callId!==id)return;
+        if(!res.ok){
+          vc.audioReady=false;vc.audioError=res.code||'voice_unavailable';vcPaint();return;
+        }
+        vc.call=res.data.call;
+        vc.audioReady=res.data.audio_ready===true;
+        vc.audioError=res.data.audio_error||null;
+        vcPaint();vcaConnect();
+      });
+    }else vcaConnect();
+  }
   else if(route.startsWith('/workspace/calls/')){
     vcaStop();
     const id=route.slice('/workspace/calls/'.length);
@@ -4094,5 +4111,11 @@ async function reviewProposal(decision){
 }
 
 route=getPath();render();
+window.SudoCopilot?.init({
+  root,
+  request: api,
+  conversationId: () => route === '/workspace' ? conv.id : null,
+  staffId: () => settings.staffId,
+});
 if(demoMode||apiBaseUrl())refreshData(true);
 })();

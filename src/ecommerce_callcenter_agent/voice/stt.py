@@ -313,6 +313,14 @@ _HALLUCINATION_RE = re.compile(
     re.I,
 )
 _SHORT_NOISE_PHRASES = frozenset({"no way", "thank you", "thanks for watching", "bye", "you"})
+@lru_cache(maxsize=1)
+def _whisper_prompt_skus() -> frozenset[str]:
+    """Catalog codes worth naming in the Whisper prompt; data in configs/, not in code."""
+    import json
+    path = REPO_ROOT / "configs" / "spoken_sku_aliases.json"
+    return frozenset(json.loads(path.read_text(encoding="utf8"))["whisper_prompt_skus"])
+
+
 _SPACED_PHONE_RE = re.compile(r"(?<!\d)(0\d(?:[\s-]*\d){8,9})(?!\d)")
 
 
@@ -345,10 +353,7 @@ def _catalog_whisper_prompt(catalog: Catalog) -> tuple[str, dict[str, str]]:
         pass
     if not names:
         return "Khách gọi mua hàng tại shop.", {}
-    key_skus = ", ".join(s for s in skus if s in {
-        "SKU-AP-X", "SKU-AP-Y", "SKU-XM-4P", "SKU-SS-AX40",
-        "SKU-SN-RUN1", "SKU-SN-RUN2", "SKU-SN-CAS", "SKU-MB-PUMP1",
-    })
+    key_skus = ", ".join(s for s in skus if s in _whisper_prompt_skus())
     prompt = f"Khách gọi mua hàng tại shop: {', '.join(names)}, mã {key_skus}."
     return prompt, by_sku
 
@@ -442,12 +447,13 @@ def stt_model_present(config: SttConfig) -> bool:
 
 
 def _load_whisper(config: SttConfig):
-    import ctranslate2
-    from faster_whisper import WhisperModel
-
     wanted = (config.provider or "auto").lower()
     if wanted in ("auto", "cuda"):
         _expose_cuda_dlls()
+
+    import ctranslate2
+    from faster_whisper import WhisperModel
+
     use_cuda = wanted in ("auto", "cuda") and ctranslate2.get_cuda_device_count() > 0
     device = "cuda" if use_cuda else "cpu"
     compute_type = config.compute_type if use_cuda else "int8"

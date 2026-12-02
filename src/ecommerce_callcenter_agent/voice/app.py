@@ -154,8 +154,10 @@ async def list_calls(request: Request):
 
 @router.get("/calls/{call_id}", responses=_ERRORS, summary="Read a hotline call")
 async def get_call(call_id: CallId, request: Request):
-    call = _call(_service(request), call_id)
-    return {"call": _public(call, _vault(request, call))}
+    service = _service(request)
+    call = _call(service, call_id)
+    return {"call": _public(call, _vault(request, call)), "audio_ready": service.audio_ready,
+            "audio_error": service.audio_error}
 
 
 @router.get("/calls/{call_id}/events", responses=_ERRORS, summary="Server-sent events of a call")

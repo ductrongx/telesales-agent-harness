@@ -18,6 +18,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -120,6 +122,7 @@ def main() -> int:
     parser.add_argument("--backend", choices=("whisper", "zipformer"), help="override STT for this command only")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="voice config (default configs/voice.yaml)")
     args = parser.parse_args()
+    load_dotenv(ROOT / ".env", override=False)
     config = load_voice_config(args.config)
     if args.backend:
         config = replace(config, stt=replace(config.stt, backend=args.backend))

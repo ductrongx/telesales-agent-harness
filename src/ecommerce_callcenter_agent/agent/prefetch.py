@@ -92,7 +92,7 @@ def _focus_sku(state: dict) -> str | None:
     said = _this_turn(state, "sku")
     if len(named) == 1:
         # Match checkout._focus_product precedence: an unambiguous catalog product mention
-        # (including combos like "combo AirPure Y kèm 2 màng lọc" -> SKU-BDL-AIR) takes
+        # (including combos like "combo AirPure Y kèm 2 màng lọc" -> the bundle SKU) takes
         # priority over a narrower perception SKU (keep ``said`` only if it is a variant of
         # that exact same parent product).
         named_sku = named_mentions[-1][1]

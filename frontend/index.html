@@ -22,8 +22,8 @@ document.write('<link rel="stylesheet" href="' + window.SUDO_ASSET_BASE + 'style
 <noscript>Giao diện cần JavaScript để hoạt động.</noscript>
 <script>
 /* Chèn ở cuối body để DOM đã có #app trước khi app.js chạy; async = false giữ thứ tự
-   demo.js trước app.js. */
-['demo.js', 'app.js'].forEach(function (file) {
+   demo.js và copilot.js trước app.js. */
+['demo.js', 'copilot.js', 'app.js'].forEach(function (file) {
   var script = document.createElement('script');
   script.src = window.SUDO_ASSET_BASE + file;
   script.async = false;

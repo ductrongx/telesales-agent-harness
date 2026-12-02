@@ -238,7 +238,7 @@ def product_mentions(text: str) -> list[tuple[int, str]]:
     normalized = normalize(name_digits(text))
     words = re.findall(r"[a-z0-9]+", normalized)
     found = []
-    # Also recognize explicit catalog SKU codes (e.g. "SKU-SN-RUN1") at their token position.
+    # Also recognize explicit catalog SKU codes (e.g. "SKU-AB-1") at their token position.
     catalog = active_catalog()
     rows = _catalog(catalog)
     sku_lookup = {row[0].lower(): row[0] for row in rows}

@@ -10,6 +10,7 @@ from ecommerce_callcenter_agent.agent.contracts import AgentRequest, CallOpening
 from ecommerce_callcenter_agent.agent.memory import recall_patch
 from ecommerce_callcenter_agent.guardrails.output import HIDDEN, display_text, render_chat_payload
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+from .copilot import CopilotMixin
 from .coordinator import ConversationCoordinator
 from .errors import ChatError
 from .store import ChatStore
@@ -161,7 +162,7 @@ def _resolve_context_product_names(memory_data: dict) -> dict:
     return memory_data
 
 
-class ChatService:
+class ChatService(CopilotMixin):
     """Persist chat around the runtime; coordinate from explicit handoff state only."""
 
     def __init__(self, store: ChatStore, runtime, *, memory=None, callback_clock=None,
@@ -347,6 +348,10 @@ class ChatService:
 
     async def send_message(self, conversation_id: str, *,
                            client_message_id: str, content: str) -> dict:
+        if self.conversation_mode(conversation_id) == "copilot":
+            # C.6: drafted for the staff member, answered when they send it.
+            return await self._copilot_customer_turn(
+                conversation_id, client_message_id=client_message_id, content=content)
         with self.store.transaction():
             incoming = self.store.begin_message(
                 conversation_id, client_message_id=client_message_id,
@@ -447,6 +452,7 @@ class ChatService:
         Writes a ``system`` marker row (the opening replies to it, like a customer turn), so a
         retried connect with the same ``client_message_id`` is idempotent.
         """
+        self.check_copilot_mode(conversation_id)
         incoming = self.store.begin_call_opening(conversation_id, client_message_id=client_message_id)
 
         def stream(current):
@@ -464,6 +470,7 @@ class ChatService:
         Persisted exactly like a chat message (same receipt, lock and ownership checks); every
         runtime event is also handed to ``on_event`` as it happens, for the voice pipeline.
         """
+        self.check_copilot_mode(conversation_id)
         with self.store.transaction():
             incoming = self.store.begin_message(
                 conversation_id, client_message_id=client_message_id,
@@ -852,6 +859,8 @@ class ChatService:
         return _public_handoff(await self.coordinator.accept(handoff_id, staff_id=staff_id))
 
     async def close_conversation(self, conversation_id: str) -> dict:
+        # Ending the call drops a copilot draft that was never sent.
+        await self.copilot_discard_pending(conversation_id)
         return self._public(await self.coordinator.close(conversation_id))
 
     async def list_events(self, conversation_id: str, *,

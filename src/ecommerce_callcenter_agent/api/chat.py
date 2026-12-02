@@ -162,6 +162,8 @@ def _raise_chat(exc: ChatError) -> None:
         "callback_time_required": "Chọn ngày và giờ hẹn mới.",
         "invalid_callback_time": "Giờ hẹn không hợp lệ.",
         "callback_in_past": "Giờ hẹn mới đã ở quá khứ.",
+        "copilot_mode": "Cuộc trò chuyện đang ở chế độ copilot; thoại vẫn tự động nên tạm không nhận.",
+        "copilot_pending": "Đang có câu gợi ý chờ nhân viên gửi.",
     }
     raise ApiError(status, code, messages.get(code, "Yêu cầu trò chuyện không thể được xử lý.")) from None
 

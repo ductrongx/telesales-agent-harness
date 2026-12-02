@@ -36,6 +36,27 @@ from ecommerce_callcenter_agent.guardrails.result import check_result
 
 logger = logging.getLogger("uvicorn.error")
 
+
+class CopilotPaused(BaseException):
+    """A copilot draft stopped at ``confirm``: a write tool waits for the staff member.
+
+    A ``BaseException`` so the turn's failure path (which restores the checkpoint) does not
+    treat the pause as an error: the pending proposal must stay in the checkpoint.
+    """
+
+    def __init__(self, actions: list[dict]):
+        super().__init__("copilot_paused")
+        self.actions = actions
+
+
+def _interrupt_actions(snapshot) -> list[dict]:
+    for task in getattr(snapshot, "tasks", ()) or ():
+        for item in getattr(task, "interrupts", ()) or ():
+            value = getattr(item, "value", None)
+            if isinstance(value, dict) and value.get("kind") == "action":
+                return list(value.get("actions") or [])
+    return []
+
 #: Pure social/greeting/farewell utterances that carry no slots, blockers or objections.
 _TRIVIAL_SOCIAL_PERCEPTION = re.compile(
     r"^(?:da|vang|ok|oke|okay|u|um|roi|thoi|chao|alo|cam on|tks|thanks|tam biet|bye)"
@@ -93,6 +114,11 @@ class AgentRuntime:
         self.checkpointer = InMemorySaver()
         self._timelines: dict[str, dict] = {}
         self.graph = build_graph(self.checkpointer)
+        #: C.6: same checkpointer, plus ``confirm`` before write tools. Only copilot calls use it.
+        self.copilot_graph = build_graph(self.checkpointer, copilot=True)
+        #: Memory writes of copilot drafts, held until the staff member sends the reply.
+        self._copilot_deferred: dict[str, tuple[dict, asyncio.Task | None]] = {}
+        self._copilot_extraction: dict[str, asyncio.Task | None] = {}
         # memory defaults to None: an agent with no long-term memory is the evaluation's
         # baseline condition, so it must be the default rather than a disabled special case.
         self.context = LLMContext(client=client, model=model, crm_client=crm_client,
@@ -282,7 +308,8 @@ class AgentRuntime:
 
     async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                         fingerprint: str, *, continuation: bool = False, opening: bool = False,
-                        emit=None, brief_ack: asyncio.Event | None = None) -> AgentResponse:
+                        emit=None, brief_ack: asyncio.Event | None = None,
+                        copilot: bool = False) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
         # Every model and tool call of this turn, timed (read back with turn_timeline).
@@ -292,13 +319,15 @@ class AgentRuntime:
         watcher = asyncio.create_task(timeline.watch_loop())
         try:
             return await self._run_turn_body(request, fingerprint, continuation=continuation,
-                                             opening=opening, emit=emit, brief_ack=brief_ack)
+                                             opening=opening, emit=emit, brief_ack=brief_ack,
+                                             copilot=copilot)
         finally:
             watcher.cancel()
 
     async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                              fingerprint: str, *, continuation: bool = False, opening: bool = False,
-                             emit=None, brief_ack: asyncio.Event | None = None) -> AgentResponse:
+                             emit=None, brief_ack: asyncio.Event | None = None,
+                             copilot: bool = False) -> AgentResponse:
         from ecommerce_callcenter_agent.agent import timeline
 
         # A continuation and a call opening both have no customer words this turn.
@@ -512,7 +541,9 @@ class AgentRuntime:
                             "next_action": None,
                         },
                     }, context))
-                if emit is None:
+                if copilot:
+                    result = await self.copilot_graph.ainvoke(turn, config=config, context=context)
+                elif emit is None:
                     result = await self.graph.ainvoke(turn, config=config, context=context)
                 else:
                     result = None
@@ -541,6 +572,13 @@ class AgentRuntime:
                                             pass
                                     else:
                                         await asyncio.sleep(0)
+            if copilot:
+                paused = await self.copilot_graph.aget_state(config)
+                if paused.next:
+                    # The draft waits at ``confirm``; perception's reading waits with it.
+                    self._copilot_extraction[request.session_id] = extraction
+                    trust.session_request = context.turn_request
+                    raise CopilotPaused(_interrupt_actions(paused))
             latest = (await self.graph.aget_state(config)).values
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
@@ -719,10 +757,161 @@ class AgentRuntime:
             }},
             as_node="orchestrator",
         )
+        if copilot and remember_later is not None:
+            # Memory reads what the customer heard: written when the staff member sends.
+            self._copilot_deferred[request.session_id] = remember_later
+            remember_later = None
         if remember_later is not None:
             self._memory_tasks[request.session_id] = asyncio.create_task(
                 self._remember_in_background(request.session_id, *remember_later))
         return response
+
+    # ------------------------------------------------------------------ C.6 copilot
+
+    async def copilot_suggest(self, request: AgentRequest) -> dict:
+        """Draft the reply to a customer turn without sending it.
+
+        Every step of an automatic turn runs (perception, identity, retrieval, read tools,
+        guards) on the copilot graph. Returns ``{"kind": "reply", "text", "response"}`` or,
+        when the agent wants a write tool, ``{"kind": "action", "actions"}``; the action then
+        waits in the checkpoint for :meth:`copilot_resume`. Nothing is remembered yet.
+        """
+        request, fingerprint = prepare_request(request)
+        lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
+        async with lock:
+            try:
+                response = await self._run_turn(request, fingerprint, copilot=True)
+            except CopilotPaused as paused:
+                return {"kind": "action", "actions": paused.actions}
+            if response.status == "completed":
+                await self._mark_draft(request.session_id)
+            return {"kind": "reply", "text": response.reply, "response": response}
+
+    async def _mark_draft(self, session_id: str) -> None:
+        """Tag the turn's reply as a pending draft and keep it out of ``final_response``.
+
+        With ``final_response`` empty, the chat coordinator does not settle this turn (a
+        callback notice or a transfer is applied when the reply is sent, not before).
+        """
+        from langchain_core.messages import AIMessage
+
+        config = {"configurable": {"thread_id": session_id}}
+        state = (await self.graph.aget_state(config)).values
+        last = state["messages"][-1] if state.get("messages") else None
+        if last is None or last.type != "ai":
+            return
+        await self.graph.aupdate_state(config, {
+            "messages": [AIMessage(id=last.id, content=last.content, additional_kwargs={
+                **last.additional_kwargs, "copilot": "pending"})],
+            "final_response": None,
+        }, as_node="orchestrator")
+
+    async def copilot_pending_actions(self, session_id: str) -> list[dict]:
+        snapshot = await self.copilot_graph.aget_state({"configurable": {"thread_id": session_id}})
+        return _interrupt_actions(snapshot) if snapshot.next else []
+
+    async def copilot_resume(self, session_id: str, decision: dict) -> dict:
+        """Continue a draft held at ``confirm`` with the staff member's decision.
+
+        ``decision`` is ``{"approve": bool, "reason": str | None, "edits": {...}}``. Approved
+        calls run (with the edits applied); a refusal is returned to the model as a tool
+        result, and the agent drafts another answer. Same return shape as ``copilot_suggest``.
+        """
+        from langgraph.types import Command
+        from ecommerce_callcenter_agent.agent import timeline
+
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            config = {"configurable": {"thread_id": session_id}, "recursion_limit": 64}
+            snapshot = await self.copilot_graph.aget_state(config)
+            if not snapshot.next:
+                raise ValueError("copilot_nothing_pending")
+            state = snapshot.values
+            trust = self._trust.setdefault(session_id, SessionTrust())
+            owner, owner_epoch = self._owner_updates.get(session_id, (state["owner"], 0))
+            context = LLMContext(client=self.context.client, model=self.context.model,
+                                 crm_client=self.context.crm_client,
+                                 rag_client=self.context.rag_client,
+                                 memory=self.context.memory,
+                                 policy_search=self.context.policy_search,
+                                 improvement_service=self.context.improvement_service,
+                                 improvement_release_id=self.context.improvement_release_id,
+                                 trust=trust,
+                                 deadline=asyncio.get_running_loop().time() + self.turn_timeout,
+                                 owner_guard=lambda: self._owner_updates.get(
+                                     session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
+                                 output_mode="text",
+                                 turn_request=trust.session_request)
+            self._timelines[session_id] = timeline.start()
+            async with asyncio.timeout(self.turn_timeout):
+                result = await self.copilot_graph.ainvoke(
+                    Command(resume=decision), config=config, context=context)
+            after = await self.copilot_graph.aget_state(config)
+            if after.next:
+                return {"kind": "action", "actions": _interrupt_actions(after)}
+            reply = render_output(trust.vault, validate_output(result["final_response"]))
+            self._copilot_deferred[session_id] = (
+                result, self._copilot_extraction.pop(session_id, None))
+            trust.session_request = context.turn_request
+            await self._mark_draft(session_id)
+            return {"kind": "reply", "text": reply,
+                    "tool_calls": result.get("tool_calls") or []}
+
+    async def copilot_send(self, session_id: str, text: str, *, edited: bool) -> dict:
+        """The staff member sent ``text``: it replaces the draft and memory reads it.
+
+        The draft keeps its message id, so the tool results of the turn stay in history
+        beside the sentence the customer actually received.
+        """
+        from langchain_core.messages import AIMessage
+
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            config = {"configurable": {"thread_id": session_id}}
+            state = (await self.graph.aget_state(config)).values
+            last = state["messages"][-1] if state.get("messages") else None
+            if last is None or last.type != "ai" or last.additional_kwargs.get("copilot") != "pending":
+                raise ValueError("copilot_nothing_pending")
+            trust = self._trust.setdefault(session_id, SessionTrust())
+            masked = mask_input(trust.vault, text)
+            await self.graph.aupdate_state(config, {
+                "messages": [AIMessage(id=last.id, content=masked, additional_kwargs={
+                    **last.additional_kwargs, "copilot": "sent",
+                    # Words a person wrote are never a source for a later figure.
+                    "author": "staff" if edited else "agent"})],
+                "final_response": masked,
+            }, as_node="orchestrator")
+            deferred = self._copilot_deferred.pop(session_id, None)
+            if deferred is not None:
+                result = (await self.graph.aget_state(config)).values
+                self._memory_tasks[session_id] = asyncio.create_task(
+                    self._remember_in_background(session_id, result, deferred[1]))
+            return {"text": render_output(trust.vault, masked)}
+
+    async def copilot_discard(self, session_id: str) -> None:
+        """Drop a draft or a pending action (the call ended, or the mode went back to auto)."""
+        from langchain_core.messages import AIMessage
+
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            config = {"configurable": {"thread_id": session_id}}
+            snapshot = await self.copilot_graph.aget_state(config)
+            state = snapshot.values or {}
+            last = state["messages"][-1] if state.get("messages") else None
+            extraction = self._copilot_extraction.pop(session_id, None)
+            deferred = self._copilot_deferred.pop(session_id, None)
+            for task in (extraction, deferred[1] if deferred else None):
+                if task is not None:
+                    task.cancel()
+            if snapshot.next and isinstance(last, AIMessage) and last.tool_calls:
+                await self.copilot_graph.aupdate_state(config, {
+                    "messages": [RemoveMessage(id=last.id)], "final_response": None,
+                    "orchestration": initial_orchestration(),
+                }, as_node="respond")
+            elif isinstance(last, AIMessage) and last.additional_kwargs.get("copilot") == "pending":
+                await self.graph.aupdate_state(config, {
+                    "messages": [RemoveMessage(id=last.id)], "final_response": None,
+                }, as_node="orchestrator")
 
     def _link_channels(self, session_id: str, trust: SessionTrust) -> None:
         """Remember which chat account a resolved phone was confirmed on."""

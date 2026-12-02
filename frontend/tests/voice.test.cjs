@@ -193,6 +193,15 @@ module.exports = async function run() {
   s.collectErrors(noMic);
   noMic.restore();
 
+  const reloadServer = makeServer({ audioReady: true });
+  await reloadServer('http://127.0.0.1:8000/voice/calls', {}, { method: 'POST', body: { call_date: '2026-10-16' } });
+  const reloaded = createApp({ fetchImpl: reloadServer, pathname: '/chat/call/call-aaaaaaaaaaa1' });
+  await sleep(300);
+  s.assert('tải lại cuộc gọi đang mở khôi phục kết nối âm thanh',
+    reloaded.media.peers.length === 1 && reloaded.media.peers[0].connectionState === 'connected');
+  s.collectErrors(reloaded);
+  reloaded.restore();
+
   const refused = createApp({ fetchImpl: async (url, init) => {
     if (/\/voice\/calls$/.test(url) && (init && init.method) === 'POST') {
       return { ok: true, status: 201, json: async () => ({ call: { call_id: 'call-000000000001', state: 'connecting', phone: null, turns: 0 }, audio_ready: true }) };

@@ -27,6 +27,8 @@ CRM_SEED = REPO_ROOT / "dataset" / "btc" / "catalog" / "crm_seed.json"
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache", ".ruff_cache",
     "dataset", "outputs", "logs", "runs", "checkpoints", ".mypy_cache", ".uv-cache",
+    ".tmp",  # git-ignored local scratch (clones, throwaway DBs), never committed
+    ".worktrees",  # other branches checked out as git worktrees; each is scanned in its own tree
 }
 SCANNED_SUFFIXES = {".md", ".py", ".json", ".txt", ".yaml", ".yml", ".cfg", ".toml", ".ini",
                     ".jsonl", ".csv", ".sh", ".ps1", ".bat", ".env", ".example", ".sample",

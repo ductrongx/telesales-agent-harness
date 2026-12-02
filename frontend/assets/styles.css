@@ -1688,6 +1688,22 @@ select.select::picker-icon {
   .playground-layout > .pg-panel:last-child,
   .playground-layout > .splitter:nth-of-type(2) { display: none; }
 }
+@media (min-width: 761px) and (max-width: 1120px) {
+  .workspace-grid > #context-card {
+    display: flex;
+    grid-column: 1 / -1;
+    min-height: 280px;
+    border-radius: var(--radius);
+  }
+  .workspace-grid > [data-split="ws-right"] { display: none; }
+  .workspace-grid {
+    height: auto;
+    max-height: none;
+    grid-template-rows: minmax(520px, calc(100vh - 122px)) auto;
+    row-gap: 16px;
+  }
+  body[data-header="compact"] .workspace-grid { max-height: none; }
+}
 @media (max-width: 1050px) {
   .v11-search-wrap { display: none; }
 }
@@ -2221,3 +2237,14 @@ body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · H�
 @media (max-width: 1120px) {
   .two-cols.recording-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* C.6 Copilot (assets/copilot.js) */
+#c6-copilot textarea,#c6-copilot input{width:100%;box-sizing:border-box;margin:6px 0;font:inherit}
+#c6-copilot .c6-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#c6-copilot .c6-card{border:1px solid rgba(0,0,0,.12);border-radius:10px;padding:10px;margin-top:8px}
+#c6-copilot .c6-findings{margin:6px 0;padding-left:18px}
+#c6-copilot .c6-error,#c6-copilot li.c6-error{color:#b42318}
+#c6-copilot li.c6-warning{color:#b54708}
+#c6-copilot .c6-muted{opacity:.75;font-size:.9em}
+#c6-copilot .c6-param{display:flex;gap:8px;align-items:center}
+#c6-copilot .c6-param span{min-width:90px}

@@ -151,7 +151,7 @@ def _disambiguate_from_turn_clues(
     if not by_parent:
         return None
 
-    # 1) Product-specific promo code clue ("mã RUN-10", "mã GIFT-FILTER").
+    # 1) Product-specific promo code clue ("mã RUN-10", "mã TANG-QUA").
     codes = mentioned_promo_codes(text)
     promo_hits: set[str] = set()
     for code in codes:

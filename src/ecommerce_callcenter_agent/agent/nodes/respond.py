@@ -64,7 +64,14 @@ def finalize_reply(text: str, state: AgentState, *, continuation: bool = False, 
     from ecommerce_callcenter_agent.agent.ask_guard import drop_redundant_questions
 
     text = drop_redundant_questions(normalize_style(text), state)
-    reply = validate_output(bound_reply(text, state, prior_reply=prior_reply), state)
+    bound = bound_reply(text, state, prior_reply=prior_reply) if text.strip() else ""
+    if not bound.strip():
+        # Everything left was a re-ask of a known field (or bound away). When part of the
+        # reply is already out, nothing more needs saying; otherwise use the neutral line.
+        if prior_reply.strip():
+            return ""
+        return closing_line(state) if continuation else checking_line(state)
+    reply = validate_output(bound, state)
     checked, missing = drop_unsupported(reply, state)
     if missing:
         if not checked.strip():
