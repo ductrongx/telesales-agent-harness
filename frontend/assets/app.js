@@ -1954,7 +1954,7 @@ function opsBtn(text,action,ico='arrow',extra=''){return `<button class="btn ${e
    Màn khách (/chat/call/:id) và màn nhân viên (/workspace/calls/:id) cùng dựng từ chuỗi đó;
    mỗi sự kiện chỉ vẽ lại vài vùng (#vc-*), không dựng lại cả trang. */
 const VOICE_EVENTS=['call.state','brief.ready','transcript.partial','transcript.final','turn.commit','agent.sentence',
-  'agent.audio','backchannel','tool.call','barge_in','guard.alert','copilot.suggestion','latency.turn','handoff','flush'];
+  'agent.audio','agent.audio_error','turn.queued','backchannel','tool.call','barge_in','guard.alert','copilot.suggestion','latency.turn','handoff','flush'];
 const VC_STATE={connecting:['Đang kết nối','grey'],identifying:['Đang nhận diện','amber'],greeting:['Đang chào','green'],
   listening:['Đang nghe','green'],thinking:['Đang xử lý',''],speaking:['Đang nói','green'],
   handoff_pending:['Chờ nhân viên','amber'],staff_active:['Nhân viên đang nghe máy','green'],ended:['Đã kết thúc','grey']};
@@ -2299,7 +2299,14 @@ function vcModel(){
     case 'brief.ready':m.brief=e;break;
     case 'transcript.partial':m.partial[e.turn_id]=e.text;break;
     case 'transcript.final':delete m.partial[e.turn_id];m.lines.push({who:e.speaker,text:e.text,turn:e.turn_id});break;
-    case 'agent.sentence':m.lines.push({who:e.speaker,kind:e.kind,text:e.text,turn:e.turn_id});break;
+    case 'agent.sentence':m.lines.push({who:e.speaker,kind:e.kind,text:e.text,turn:e.turn_id,seq:e.seq});break;
+    case 'agent.audio_error':{
+      const line=m.lines.find(l=>l.who==='bot'&&l.turn===e.turn_id&&l.seq===e.seq);
+      if(line)line.audioError=true;
+      else m.lines.push({who:'bot',text:e.text,turn:e.turn_id,seq:e.seq,audioError:true});
+      break;
+    }
+    case 'turn.queued':m.lines.push({queued:true});break;
     case 'barge_in':if(e.class==='interrupt')m.lines.push({cut:true,heard:e.heard,unheard:e.unheard,turn:e.turn_id});break;
     case 'tool.call':m.tools.push(e);break;
     case 'guard.alert':if(e.source==='voice')m.alerts.push(e);break;
@@ -2316,9 +2323,10 @@ function vcStateTag(state){const x=VC_STATE[state]||[state||'—','grey'];return
 function vcLines(m,space){
   const rows=m.lines.map(l=>{
     if(l.cut)return `<div class="vc-cut">${ic('alert',13)}<span><b>Khách chen lời.</b> Đã nghe: “${esc(l.heard||'—')}”${l.unheard?` · <s>${esc(l.unheard)}</s>`:''}</span></div>`;
+    if(l.queued)return '<div class="vc-cut" role="status">Đã nhận ý bổ sung và sẽ xử lý ở lượt tiếp theo.</div>';
     const bot=l.who==='bot',self=space==='customer'?l.who==='customer':l.who!=='customer';
     const who=bot?'Trợ lý AI':l.who==='staff'?'Nhân viên':space==='customer'?'Bạn':'Khách hàng';
-    return `<div class="msg-row ${self?'self':''}"><div class="bubble-label">${esc(who)}${l.kind==='filler'?' · <span class="vc-filler-tag">Câu đệm</span>':''}</div>
+    return `<div class="msg-row ${self?'self':''}"><div class="bubble-label">${esc(who)}${l.kind==='filler'?' · <span class="vc-filler-tag">Câu đệm</span>':''}${l.audioError?' · <span role="status">Âm thanh gián đoạn, xem câu trả lời bên dưới</span>':''}</div>
       <div class="bubble ${self?'user':''} ${l.kind==='filler'?'vc-filler':''}">${esc(safeText(l.text))}</div></div>`;
   });
   Object.values(m.partial).forEach(t=>rows.push(`<div class="msg-row ${space==='customer'?'self':''}"><div class="bubble-label">Đang nghe…</div><div class="bubble vc-partial">${esc(safeText(t))}</div></div>`));

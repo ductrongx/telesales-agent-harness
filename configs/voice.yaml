@@ -58,6 +58,9 @@ turn:
 barge_in:
   min_speech_ms: 300
 
+filler:
+  pre_tool_after_ms: 0        # opt in with 2500 for early acknowledgement on slow lookups
+
 backchannel:                  # "dạ" while the customer talks at length (own mixing channel, not in history)
   min_gap_ms: 5000
   gain: 0.5

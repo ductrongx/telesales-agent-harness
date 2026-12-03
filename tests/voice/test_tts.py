@@ -120,6 +120,20 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             [c async for c in provider.speak("Dạ.")]
 
+    async def test_cancelling_the_consumer_cleans_up_its_waiters(self):
+        provider, model = await self.provider()
+        model.release.clear()
+        before = asyncio.all_tasks()
+        consumer = asyncio.create_task(anext(provider.speak("Dạ.", cancel=asyncio.Event())))
+        try:
+            await asyncio.sleep(0.01)
+            consumer.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await consumer
+            self.assertFalse(asyncio.all_tasks() - before)
+        finally:
+            model.release.set()
+
     async def test_speak_with_lead_delays_the_start_not_the_content(self):
         provider, _ = await self.provider(frames=4)
         chunks = [c async for c in speak_with_lead(provider, "Dạ em chào chị.", lead_ms=200)]

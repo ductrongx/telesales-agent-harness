@@ -209,6 +209,13 @@ class VerifierTests(unittest.TestCase):
 
 
 class PersonaTests(unittest.TestCase):
+    def test_hotline_uses_neutral_address_until_the_customer_self_identifies(self):
+        reply = "Anh/chị cần em hỗ trợ gì?"
+        unknown = {**conversation(("c", "Cho hỏi giá")), "channel": "hotline"}
+        known = {**conversation(("c", "Chị muốn hỏi giá mẫu này")), "channel": "hotline"}
+        self.assertEqual(apply_persona(reply, unknown), "Mình cần em hỗ trợ gì?")
+        self.assertEqual(apply_persona(reply, known), "Chị cần em hỗ trợ gì?")
+
     def test_crm_honorific_replaces_generic_address(self):
         state = conversation(("c", "Cho hỏi giá"), honorific="chú")
         self.assertEqual(apply_persona("Anh/chị cần em hỗ trợ gì? Tôi gửi bạn nhé.", state),

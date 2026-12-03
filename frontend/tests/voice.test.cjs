@@ -50,6 +50,13 @@ module.exports = async function run() {
     && app.region('vc-transcript').includes('<s>có ba chế độ.</s>'));
   app.emitSse('barge_in', ev('barge_in', { turn_id: t1, heard: '', unheard: '', class: 'echo' }));
   s.assert('tiếng vọng không vẽ vạch chen lời', (app.region('vc-transcript').match(/Khách chen lời/g) || []).length === 1);
+  app.emitSse('agent.audio_error', ev('agent.audio_error', {turn_id:t1, seq:2, text:'Dạ máy này có ba chế độ.', started:true}));
+  app.emitSse('agent.audio_error', ev('agent.audio_error', {turn_id:t1, seq:3, text:'Giá là bốn triệu đồng.', started:false}));
+  app.emitSse('turn.queued', ev('turn.queued', {}));
+  const recovery=app.region('vc-transcript');
+  s.assert('TTS lỗi vẫn hiện đủ lời đáp và không nhân đôi câu đã phát', recovery.includes('Âm thanh gián đoạn')
+    && recovery.includes('Giá là bốn triệu đồng.') && (recovery.match(/Dạ máy này có ba chế độ\./g)||[]).length===1);
+  s.assert('hiện xác nhận khi khách bổ sung ý', recovery.includes('Đã nhận ý bổ sung'));
 
   /* Sự kiện lặp lại khi nối lại SSE không bị vẽ hai lần */
   app.emitSse('agent.sentence', { id: 2, type: 'agent.sentence', turn_id: open, seq: 1, speaker: 'bot', kind: 'content', text: 'Dạ em chào chị Hoa ạ.' });

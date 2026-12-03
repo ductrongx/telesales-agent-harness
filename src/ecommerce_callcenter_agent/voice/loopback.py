@@ -20,6 +20,7 @@ import json
 import logging
 import random
 import time
+import wave
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -27,7 +28,7 @@ from typing import Any, Awaitable, Callable
 import numpy as np
 from aiortc import RTCBundlePolicy, RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
-from av import AudioFrame
+from av import AudioFrame, AudioResampler
 
 from .tts_text import to_spoken
 
@@ -76,6 +77,7 @@ class TurnRow:
     segments: int = 1
     concurrent: int = 1
     error: str | None = None
+    capture_speech_end_ms: int | None = None
 
     def json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -155,9 +157,41 @@ async def synthesize(tts: Any, text: str, role: str, *, clip_cache_dir: Path | N
 # -- the customer's end of the call -----------------------------------------------------------
 
 
-class _Mic(AudioStreamTrack):
+class _StereoCapture:
+    """Align the sent mic and received bot frames on the loopback client's clock."""
+
     def __init__(self) -> None:
+        self.started = time.monotonic()
+        self.wall_ms = round(time.time() * 1000)
+        self.frames: list[tuple[int, int, np.ndarray]] = []
+        self.cursor = [0, 0]
+
+    def elapsed_ms(self, at: float) -> int:
+        return round((at - self.started) * 1000)
+
+    def add(self, channel: int, samples: np.ndarray, at: float) -> None:
+        offset = max(self.cursor[channel], round((at - self.started) * RATE))
+        self.frames.append((channel, offset, samples.copy()))
+        self.cursor[channel] = offset + len(samples)
+
+    def write(self, path: Path) -> None:
+        stereo = np.zeros((max(self.cursor), 2), dtype="<i2")
+        for channel, offset, samples in self.frames:
+            stereo[offset:offset + len(samples), channel] = samples
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((2, 2, RATE, 0, "NONE", "not compressed"))
+            wav.writeframes(stereo.tobytes())
+        path.with_suffix(".json").write_text(json.dumps({
+            "started_unix_ms": self.wall_ms,
+            "left": "client_mic_sent", "right": "client_bot_received",
+        }), encoding="utf-8")
+
+
+class _Mic(AudioStreamTrack):
+    def __init__(self, capture: _StereoCapture | None = None) -> None:
         super().__init__()
+        self.capture = capture
         self._pcm = bytearray()
         self._pts = 0
         self._start: float | None = None
@@ -183,6 +217,8 @@ class _Mic(AudioStreamTrack):
             self.sent_end = time.monotonic()
         samples = np.zeros(FRAME, np.int16)
         samples[:len(data) // 2] = np.frombuffer(data, dtype="<i2")
+        if data and self.capture is not None:
+            self.capture.add(0, samples, time.monotonic())
         frame = AudioFrame.from_ndarray(samples[None, :], format="s16", layout="mono")
         frame.sample_rate, frame.pts, frame.time_base = RATE, self._pts, fractions.Fraction(1, RATE)
         self._pts += FRAME
@@ -192,10 +228,11 @@ class _Mic(AudioStreamTrack):
 class LoopbackCustomer:
     """An aiortc peer that speaks clips and timestamps the bot's audio."""
 
-    def __init__(self) -> None:
+    def __init__(self, capture: _StereoCapture | None = None) -> None:
         # No ICE servers: aiortc's default is a public STUN server, and gathering waits ~5 s for it when offline.
         self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[], bundlePolicy=RTCBundlePolicy.MAX_BUNDLE))
-        self.mic = _Mic()
+        self.capture = capture
+        self.mic = _Mic(capture)
         self.loud_at: list[float] = []            # monotonic time of every loud frame received
         self._reader: asyncio.Task | None = None
         self.pc.addTrack(self.mic)
@@ -206,11 +243,16 @@ class LoopbackCustomer:
             self._reader = asyncio.ensure_future(self._listen(track))
 
     async def _listen(self, track) -> None:
+        resampler = AudioResampler(format="s16", layout="mono", rate=RATE) if self.capture else None
         try:
             while True:
                 frame = await track.recv()
+                received_at = time.monotonic()
+                if resampler is not None:
+                    for mono in resampler.resample(frame):
+                        self.capture.add(1, mono.to_ndarray().reshape(-1), received_at)
                 if np.sqrt(np.mean(frame.to_ndarray().astype(np.float32) ** 2)) > LOUD:
-                    self.loud_at.append(time.monotonic())
+                    self.loud_at.append(received_at)
         except MediaStreamError:
             return
 
@@ -253,10 +295,11 @@ class LoopbackCustomer:
 
 async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarray, str]], *,
                    rng: random.Random, concurrent: int, reply_timeout: float = 120.0,
-                   events_dir: Path | None = None) -> list[TurnRow]:
+                   events_dir: Path | None = None, capture_dir: Path | None = None) -> list[TurnRow]:
     """One call: greet, then the customer speaks each clip after the bot has finished and a short pause."""
     call = await service.start_call(call_date=script.call_date, phone=script.phone)
-    customer = LoopbackCustomer()
+    capture = _StereoCapture() if capture_dir is not None else None
+    customer = LoopbackCustomer(capture) if capture is not None else LoopbackCustomer()
     rows: list[TurnRow] = []
 
     async def offer(sdp: str) -> dict:
@@ -286,6 +329,8 @@ async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarra
             while customer.mic.sent_end is None and call.active:
                 await asyncio.sleep(0.01)
             t0 = customer.mic.sent_end or time.monotonic()
+            if capture is not None:
+                row.capture_speech_end_ms = capture.elapsed_ms(t0)
             event = await _turn_latency(call, mark, reply_timeout)
             finals = [e for e in call.bus.history()
                       if e["id"] > mark and e["type"] == "transcript.final" and e.get("speaker") == "customer"]
@@ -312,6 +357,8 @@ async def run_call(service: Any, script: CallScript, clips: list[tuple[np.ndarra
     finally:
         await customer.close()
         await service.hangup(call.call_id)
+        if capture is not None and capture_dir is not None and capture.frames:
+            await asyncio.to_thread(capture.write, capture_dir / f"{call.call_id}.wav")
         if events_dir is not None:                      # what the call did, event by event, for a turn that went wrong
             events_dir.mkdir(parents=True, exist_ok=True)
             with (events_dir / f"{script.scenario}-{script.call}.jsonl").open("w", encoding="utf-8") as stream:
@@ -339,7 +386,8 @@ async def _turn_latency(call, after_id: int, timeout: float) -> dict | None:
 
 
 async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path, *, concurrency: int = 2,
-                    noise_ratio: float = 0.25, seed: int = 7, max_turns: int | None = None) -> list[TurnRow]:
+                    noise_ratio: float = 0.25, seed: int = 7, max_turns: int | None = None,
+                    record_stereo: bool = False) -> list[TurnRow]:
     """Every script as a call, ``concurrency`` at a time; clips are made once, noise is seeded."""
     out.mkdir(parents=True, exist_ok=True)
     rng, nrng = random.Random(seed), np.random.default_rng(seed)
@@ -379,7 +427,7 @@ async def run_suite(service: Any, tts: Any, scripts: list[CallScript], out: Path
         async with sem:
             try:
                 made = await run_call(service, script, clips, rng=rng, concurrent=concurrency,
-                                      events_dir=out / "events")
+                                      events_dir=out / "events", capture_dir=out / "audio" if record_stereo else None)
             except Exception as error:  # noqa: BLE001 - one broken call must not end the suite
                 LOGGER.exception("loopback call %s/%s failed", script.scenario, script.call)
                 made = [TurnRow(script.scenario, script.call, "", 0, script.region, "clean", "", 0,
@@ -451,7 +499,7 @@ async def _main(args: argparse.Namespace) -> None:
                    if not args.scenario or any(part in s.scenario for part in args.scenario)][:args.max_calls]
         rows = await run_suite(voice, engine.tts, scripts, out,
                                concurrency=args.concurrency, noise_ratio=args.noise_ratio, seed=args.seed,
-                               max_turns=args.max_turns)
+                               max_turns=args.max_turns, record_stereo=args.record_stereo)
         print(f"{len(rows)} turns → {Path(args.out) / 'turns.jsonl'}")
 
 
@@ -467,6 +515,7 @@ def main() -> None:
     parser.add_argument("--max-calls", type=int, default=None, help="calls to make (smoke runs)")
     parser.add_argument("--env-file", default=None, help="a .env with the model API keys (not read from the repo's own)")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--record-stereo", action="store_true", help="record test mic and received bot audio in OUT/audio")
     asyncio.run(_main(parser.parse_args()))
 
 

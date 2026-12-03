@@ -30,7 +30,7 @@ from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 from av import AudioFrame, AudioResampler
 
 from .backchannel import BackchannelPolicy
-from .barge_in import classify, is_backchannel, is_echo
+from .barge_in import classify, is_backchannel, is_echo, is_explicit_interrupt
 from .bridge import HarnessBridge
 from .call import VoiceCall
 from .config import VoiceConfig
@@ -303,11 +303,13 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
     speech = CachedSpeech(tts, cache_dir=cache_dir, cache_tag=cache_tag)
     # In the background. A call waits only for the fillers (the first thing said when the agent is slow); the
     # rarer lines ("nói lại", failures) are made after, and are synthesized on the spot if needed before then.
-    urgent = _stock_lines(urgent_only=True)
+    include_pre_tool = config.filler.pre_tool_after_ms > 0
+    urgent = _stock_lines(urgent_only=True, include_pre_tool=include_pre_tool)
     backchannels = config.backchannel.words
 
     async def warm_stock_audio() -> None:
-        await speech.warm([*urgent, *backchannels, *_stock_lines()], ready_after=len(urgent) + len(backchannels))
+        await speech.warm([*urgent, *backchannels, *_stock_lines(include_pre_tool=include_pre_tool)],
+                          ready_after=len(urgent) + len(backchannels))
         STARTUP_LOGGER.info("Hotline stock audio warmup complete")
 
     STARTUP_LOGGER.info("Hotline audio engine ready in %.1f s; warming stock audio in the background",
@@ -317,13 +319,11 @@ async def load_audio_engine(config: VoiceConfig) -> AudioEngine:
                        denoiser_factory=Denoiser, closer=warming.cancel)
 
 
-def _stock_lines(*, urgent_only: bool = False) -> list[str]:
-    """The lines the bot says to a customer, as spoken text, for each title it can use (``address_title``: "anh" or
-    "chị"; "anh chị" before the greeting names one is also "anh"). ``urgent_only``: just the fillers, which a turn
-    can begin with; the rest are the "nói lại" and failure lines."""
+def _stock_lines(*, urgent_only: bool = False, include_pre_tool: bool = False) -> list[str]:
+    """Warm fixed lines, starting with the fillers that can open a turn."""
     from .filler import (
         ALTERNATE_STOCK_WAIT_LINE, APOLOGY_FRAMES, CHECK_WAIT_LINE, FAILURE_FRAMES, FRAMES,
-        REPEAT_FRAMES, WAIT_LINES,
+        PRE_TOOL_WAIT_LINE, REPEAT_FRAMES, WAIT_LINES,
     )
     from .tts_text import to_spoken
 
@@ -338,8 +338,14 @@ def _stock_lines(*, urgent_only: bool = False) -> list[str]:
     frames = fillers if urgent_only else [*fillers, *FAILURE_FRAMES, *[f for level in REPEAT_FRAMES for f in level]]
     frames = [f for f in frames if "{product}" not in f]
     lines = [to_spoken(f.format(who=who)) for who in ("anh", "chị") for f in frames]
-    lines.extend(to_spoken(line) for line in (CHECK_WAIT_LINE, ALTERNATE_STOCK_WAIT_LINE, *WAIT_LINES.values()))
-    lines.append(to_spoken("Dạ em chào anh chị, em là trợ lý ảo của shop."))
+    lines.extend(to_spoken(line) for line in (
+        CHECK_WAIT_LINE, ALTERNATE_STOCK_WAIT_LINE, *WAIT_LINES.values(),
+        "Dạ em chào mình, em là trợ lý ảo của shop.",
+    ))
+    if include_pre_tool:
+        lines.append(to_spoken(PRE_TOOL_WAIT_LINE))
+    if not urgent_only:
+        lines.extend(to_spoken(f.format(who="mình")) for f in (*FAILURE_FRAMES, *[f for level in REPEAT_FRAMES for f in level]))
     return list(dict.fromkeys(lines))
 
 
@@ -368,6 +374,7 @@ class CallPipeline:
         self._partial = ""
         self._speech_start = 0                 # stream ms at which the current utterance was confirmed
         self._over_bot = False                 # they talked while the bot was producing or playing speech
+        self._while_thinking = False
         self._cut = False                      # …and that was judged an interruption
         bc = config.backchannel
         self._policy = BackchannelPolicy(min_gap_ms=bc.min_gap_ms, words=tuple(bc.words))
@@ -492,6 +499,7 @@ class CallPipeline:
         if isinstance(event, SpeechStart):
             self._speech_start, self._partial, self._cut = event.at_ms, "", False
             self._over_bot = self.bridge.turn_active(self.call)
+            self._while_thinking = self._over_bot and self.call.state == "thinking"
             if self._over_bot:
                 self.bridge.suppress_wait_audio(self.call)
         elif isinstance(event, Partial):
@@ -504,7 +512,7 @@ class CallPipeline:
         elif isinstance(event, Cue):
             self._spawn(self._backchannel(event))
         elif isinstance(event, Dropped):
-            self._over_bot = self._cut = False
+            self._over_bot = self._cut = self._while_thinking = False
 
     async def _check_barge_in(self) -> None:
         """Customer speech while the bot talks: an interruption stops the bot; an echo or a "dạ" does not."""
@@ -514,6 +522,9 @@ class CallPipeline:
         if self.bridge.turn_active(self.call):
             self._over_bot = True
         if not self._over_bot:
+            return
+        if (self._while_thinking and self.call.state == "thinking"
+                and not is_explicit_interrupt(self._partial)):
             return
         speech_ms = turns.now_ms - self._speech_start + _SPEECH_CONFIRM_MS
         kind = classify(self._partial, speech_ms=speech_ms,
@@ -566,19 +577,20 @@ class CallPipeline:
 
     def _on_commit(self, commit: Commit) -> None:
         over_bot = self._over_bot and not self._cut
-        self._over_bot = self._cut = False
+        while_thinking = self._while_thinking and over_bot
+        self._over_bot = self._cut = self._while_thinking = False
         # t0 of TTFA: the last speech window, which is ``endpoint_ms`` of audio ago
         clock = TurnClock()
         speech_end = clock.mark(
             "speech_end", at=time.perf_counter() - (self.turns.now_ms - commit.speech_end_ms) / 1000)
         clock.mark("turn_commit", at=speech_end + commit.endpoint_ms / 1000)
-        self._spawn(self._finish_turn(commit, clock, over_bot))
+        self._spawn(self._finish_turn(commit, clock, over_bot, while_thinking=while_thinking))
 
     async def _transcribe_final(self, audio: np.ndarray) -> SttResult:
         extra = {"context": extract_call_stt_context(self.call)} if getattr(self.engine.stt, "accepts_context", False) else {}
         return await self.engine.stt.transcribe(audio, call_id=self.call.call_id, final=True, **extra)
 
-    async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool) -> None:
+    async def _finish_turn(self, commit: Commit, clock: TurnClock, over_bot: bool, *, while_thinking: bool = False) -> None:
         result = await commit.final_result if commit.final_result is not None else None
         if result is None:
             result = await self._transcribe_final(commit.audio)
@@ -593,4 +605,6 @@ class CallPipeline:
                 self.call.bus.publish("backchannel", by="customer", text=text)
             return
         if self.call.active:
+            if while_thinking and self.call.state == "thinking":
+                self.call.bus.publish("turn.queued")
             self._submit(self.call, text, clock, result.is_garbage)

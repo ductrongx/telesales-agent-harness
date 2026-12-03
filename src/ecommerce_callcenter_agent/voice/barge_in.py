@@ -19,6 +19,10 @@ _ACKNOWLEDGEMENTS = frozenset({
 })
 _MAX_ACK_WORDS = 3
 _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
+_EXPLICIT_INTERRUPT = re.compile(
+    r"^(?:(?:à|ờ|ừ|dạ|vâng)\s+)*(?:(?:anh|chị|em|mình|tôi)\s+)?"
+    r"(?:khoan|dừng lại|chờ đã|đợi đã|không phải|đừng)\b"
+)
 
 
 def words(text: str) -> list[str]:
@@ -30,6 +34,11 @@ def words(text: str) -> list[str]:
 def is_backchannel(text: str) -> bool:
     tokens = words(text)
     return 0 < len(tokens) <= _MAX_ACK_WORDS and all(t in _ACKNOWLEDGEMENTS for t in tokens)
+
+
+def is_explicit_interrupt(text: str) -> bool:
+    """A spoken instruction to stop or correct the previous turn."""
+    return bool(_EXPLICIT_INTERRUPT.match(" ".join(words(text))))
 
 
 def is_echo(heard: str, recently_played: str, *, threshold: float = 0.7) -> bool:

@@ -24,6 +24,7 @@ KINDS = ("callback", "order_change", "order_create", "order_status", "search", "
 STOCK_WAIT_LINE = "Dạ, em xem kho ạ."
 ALTERNATE_STOCK_WAIT_LINE = "Dạ, em kiểm tra kho ạ."
 CHECK_WAIT_LINE = "Dạ, em kiểm tra một chút ạ."
+PRE_TOOL_WAIT_LINE = "Dạ, em xem ạ."
 WAIT_LINES = {
     "price": "Dạ, em xem giá ạ.",
     "stock": STOCK_WAIT_LINE,
@@ -190,6 +191,18 @@ def wait_line(transcript: str, tool: str, *, sku: str | None = None,
         if previous == STOCK_WAIT_LINE:
             return ALTERNATE_STOCK_WAIT_LINE
     return WAIT_LINES[kind]
+
+
+def pre_tool_wait_line(transcript: str) -> str | None:
+    """Only clear read requests get a neutral line before an actual tool is known."""
+    text = transcript.casefold().strip()
+    if topic_of(text) not in WAIT_LINES or not _INQUIRY_OR_ACTION.search(text) or is_complaint(text):
+        return None
+    if _SELF_DEFERRAL.search(text) or re.search(
+        r"\b(?:lên đơn|ghi đơn|đặt|chốt|hủy|sửa|cập nhật|chuyển máy|gặp nhân viên|gọi lại|đổi|trả|hoàn)\b", text
+    ):
+        return None
+    return PRE_TOOL_WAIT_LINE
 
 
 def is_conversational_turn(transcript: str) -> bool:

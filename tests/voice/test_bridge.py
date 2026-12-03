@@ -219,10 +219,50 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("filler", [e["kind"] for e in self.published("agent.sentence")])
 
     async def test_a_slow_reply_without_a_tool_gets_no_filler(self):
-        await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=1.4)])
+        await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=2.75)])
         await self.turn("máy này giá bao nhiêu")
         self.assertEqual([e["kind"] for e in self.published("agent.sentence")
                           if e["turn_id"].endswith("-t1")], ["content"])
+
+    async def test_a_clear_lookup_waiting_for_the_agent_gets_one_neutral_line(self):
+        self.config = dataclasses.replace(self.config, filler=dataclasses.replace(self.config.filler, pre_tool_after_ms=2500))
+        await self.opened([say("Dạ giá là bốn triệu rưỡi ạ.", delay=2.75)])
+        await self.turn("máy này giá bao nhiêu")
+        self.assertEqual([e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"],
+                         ["Dạ, em xem ạ."])
+
+    async def test_a_slow_purchase_request_has_no_pre_tool_line(self):
+        self.config = dataclasses.replace(self.config, filler=dataclasses.replace(self.config.filler, pre_tool_after_ms=2500))
+        await self.opened([say("Dạ mình xác nhận giúp em thông tin đặt hàng ạ.", delay=2.75)])
+        await self.turn("giá bao nhiêu, đặt hàng luôn giúp chị")
+        self.assertFalse([e for e in self.published("agent.sentence") if e["kind"] == "filler"])
+
+    async def test_tts_failure_leaves_the_rendered_answer_available_as_text(self):
+        class BrokenTTS(FakeTTS):
+            async def speak(self, text, **kwargs):
+                if "bốn triệu" in text:
+                    raise RuntimeError("synthesis failed")
+                async for chunk in super().speak(text, **kwargs):
+                    yield chunk
+
+        text = "Dạ giá là bốn triệu ạ."
+        await self.opened([say(text)], tts=BrokenTTS())
+        clock = await self.turn("máy này giá bao nhiêu")
+        [event] = self.published("agent.audio_error")
+        self.assertEqual(event["text"], text)
+        self.assertFalse(event["started"])
+        self.assertIsNone(clock.ttfa_content_ms)
+
+    async def test_cancelling_while_the_agent_thinks_stops_the_speech_task(self):
+        await self.opened([say("Dạ, em hỗ trợ mình ạ.", delay=5)])
+        work = asyncio.create_task(self.turn("máy này giá bao nhiêu"))
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.call.state, "thinking")
+        work.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await work
+        self.assertFalse(any(task.get_coro().__qualname__.endswith("HarnessBridge._speak_loop")
+                             for task in asyncio.all_tasks()))
 
     async def test_multiple_tools_and_a_long_wait_only_get_one_filler(self):
         await self.opened([tool("inventory.check", "SKU-AP-X"), tool("pricing.get_quote", delay=0.15),
@@ -492,6 +532,7 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(learn_address("Dạ anh chờ em chút nhé."), "anh")
         self.assertEqual(learn_address("Cảm ơn chị đã gọi."), "chị")
         self.assertIsNone(learn_address("Máy này giá tốt ạ."))
+        self.assertIsNone(learn_address("Dạ em chào anh chị ạ."))
 
 
 if __name__ == "__main__":

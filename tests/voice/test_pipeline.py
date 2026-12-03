@@ -2,10 +2,12 @@
 CallPipeline + VoiceService + HarnessBridge. STT/TTS/VAD are fakes (speech = loud tone), so the test
 checks the plumbing: audio in → turn → agent → audio out, barge-in, hangup, and that chat is not slowed."""
 import asyncio
+import random
 import statistics
 import tempfile
 import time
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +19,7 @@ from av import AudioFrame
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from tests.voice.quiet import quiet_config
+from ecommerce_callcenter_agent.voice.loopback import CallScript, run_call
 from ecommerce_callcenter_agent.voice.pipeline import AudioEngine
 from ecommerce_callcenter_agent.voice.service import VoiceService
 from ecommerce_callcenter_agent.voice.stt import SttResult
@@ -235,6 +238,47 @@ class PipelineTests(RealtimeTestCase):
         self.assertGreater(browser.loud_ms, 400)               # the greeting and the answer
         partials = [e for e in events if e["type"] == "transcript.partial"]
         self.assertTrue(partials, "partial transcripts reach the staff screen while the customer talks")
+
+    async def test_loopback_records_both_audio_tracks_and_timing(self):
+        out = Path(self.temp.name)
+        script = CallScript("capture", "1", "2026-10-20", None, ["cho chị hỏi giá"])
+        rows = await run_call(self.voice, script, [(np.frombuffer(tone(900), dtype="<i2"), "clean")],
+                              rng=random.Random(0), concurrent=1, reply_timeout=8,
+                              events_dir=out / "events", capture_dir=out / "audio")
+        [row] = rows
+        self.assertIsNone(row.error)
+        wav_path = out / "audio" / f"{row.call_id}.wav"
+        with wave.open(str(wav_path), "rb") as wav:
+            self.assertEqual((wav.getnchannels(), wav.getframerate()), (2, RATE))
+            samples = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").reshape(-1, 2)
+        self.assertTrue(np.any(samples[:, 0]))
+        self.assertTrue(np.any(samples[:, 1]))
+        self.assertGreater(row.capture_speech_end_ms, 0)
+        self.assertGreater(row.client_ttfa_ms, 0)
+        self.assertTrue(wav_path.with_suffix(".json").is_file())
+
+    async def test_an_explicit_addition_during_thinking_is_queued(self):
+        original = self.runtime.run_stream
+        release_reply = asyncio.Event()
+
+        async def delayed(request):
+            await release_reply.wait()
+            async for event in original(request):
+                yield event
+
+        self.runtime.run_stream = delayed
+        call, browser = await self.dial()
+        self.assertTrue(await until(lambda: call.state == "listening"))
+        browser.mic.say(850)
+        self.assertTrue(await until(lambda: call.state == "thinking"))
+        self.stt.text = "Cho chị hỏi thêm phí giao"
+        browser.mic.say(650)
+        try:
+            self.assertTrue(await until(lambda: "turn.queued" in kinds(call)))
+            self.assertNotIn("barge_in", kinds(call))
+        finally:
+            release_reply.set()
+        self.assertTrue(await until(lambda: sum(e["type"] == "transcript.final" for e in call.bus.history()) == 2))
 
     async def test_cutting_in_stops_the_bot(self):
         self.runtime.answer = "Dạ đây là một câu trả lời rất dài dài dài ạ."

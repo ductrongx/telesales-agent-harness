@@ -196,6 +196,8 @@ uv run --no-sync python scripts/voice/latency_report.py runs/voice/btc-submit
 
 Ghi cấu hình máy, STT thực tế và số lượt hợp lệ. Báo cả thời điểm có audio đầu tiên và thời điểm khách nghe được câu trả lời có nội dung. [Phép đo đã lưu](EVALUATION_REPORT.md#5-hotline-webrtc-m2)
 
+Thêm `--record-stereo` vào lệnh loopback để ghi WAV vào `audio/` trong thư mục kết quả. Kênh trái là tiếng khách gửi, kênh phải là tiếng bot peer WebRTC nhận. Dùng `call_id` để nối file WAV với `turns.jsonl` và log trong `events/`. Trường `capture_speech_end_ms` là mốc kết thúc clip trên trục WAV. Kênh bot đo tại peer thử nghiệm, trước bước phát ra loa.
+
 ## 7. Xử lý lỗi thường gặp
 
 | Triệu chứng | Nguyên nhân | Cách sửa |

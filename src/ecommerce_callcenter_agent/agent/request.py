@@ -409,6 +409,7 @@ OPENING_TRIGGER = "(Cuộc gọi vừa được nối máy. Hãy mở đầu the
 #: Said when the reply will be read aloud on a phone call. How to word it, not what to claim:
 #: the facts, prices and guards are the same as in chat. Only used for ``output_mode="speech"``.
 SPEECH_NOTE = (
+    "Khi chưa rõ cách xưng hô, gọi khách là mình hoặc bỏ đại từ. "
     "Câu này được đọc thành tiếng qua điện thoại. Nói như tư vấn viên đang nghe khách: câu đầu "
     "ngắn, nói ngay kết quả khách cần bằng dữ kiện đã xác minh; mỗi câu một ý. "
     "Có thể dùng một tiếng dạ hoặc vâng khi cần xác nhận; tránh lặp và tránh chèn ừm, à hay dấu "

@@ -29,7 +29,7 @@ from .barge_in import split_heard
 from .call import VoiceCall
 from .config import VoiceConfig
 from .filler import (
-    FAILURE_FRAMES, REPEAT_FRAMES, wait_line,
+    FAILURE_FRAMES, REPEAT_FRAMES, pre_tool_wait_line, wait_line,
 )
 from .metrics import TurnClock
 from .tts import AudioChunk, PlayoutBuffer
@@ -38,12 +38,13 @@ from .tts_text import to_spoken
 LOGGER = logging.getLogger(__name__)
 PLAYBACK_LOGGER = logging.getLogger("uvicorn.error")
 _MIN_TOOL_WAIT_S = 1.2
+_PRE_TOOL_WAIT = ""
 
 _UNSAFE_CANCEL_TOOLS = frozenset({
     "order.create", "order.update", "schedule.callback", "crm.register_customer", "handoff.transfer",
 })
 
-DEFAULT_ADDRESS = "anh chị"
+DEFAULT_ADDRESS = "mình"
 _ADDRESS = re.compile(r"(?:\bchào|\bcảm ơn|\bdạ|\bvâng)\s+(anh|chị)(?:\s+([A-ZĐ][a-zà-ỹđ]+))?\b", re.IGNORECASE)
 _NOT_A_NAME = frozenset({"em", "chị", "anh", "ạ", "nhé", "nha", "vui", "chờ", "đợi", "cho", "đã", "ơi"})
 
@@ -183,6 +184,8 @@ def learn_address(text: str) -> str | None:
     """How the agent addresses the customer in ``text`` ("chị Hoa", "anh"), if it says so."""
     for match in _ADDRESS.finditer(text):
         title, name = match.group(1).lower(), match.group(2)
+        if title == "anh" and re.match(r"\s*[/ ]?\s*chị\b", text[match.end(1):], re.IGNORECASE):
+            return None
         if name and name.lower() not in _NOT_A_NAME:
             return f"{title} {name}"
         return title
@@ -438,6 +441,8 @@ class HarnessBridge:
             if turn.interrupted:
                 return
             if event["type"] == "tool_planned":
+                if turn.wait_tools.pop(_PRE_TOOL_WAIT, None) is not None:
+                    schedule_wait_line()
                 if event.get("name") in _UNSAFE_CANCEL_TOOLS:
                     turn.unsafe_to_cancel = True
                 call.bus.publish("tool.call", turn_id=turn.turn_id, name=event["name"], status="planned")
@@ -470,6 +475,12 @@ class HarnessBridge:
                     self._enqueue(turn, line, "content")
             if start_agent is not None:
                 turn.agent_task = asyncio.create_task(start_agent(on_event))
+                if fillers and self.config.filler.pre_tool_after_ms > 0:
+                    line = pre_tool_wait_line(turn.transcript)
+                    if line and line != audio.last_wait_line:
+                        due = turn.clock.marks["turn_commit"] + self.config.filler.pre_tool_after_ms / 1000
+                        turn.wait_tools[_PRE_TOOL_WAIT] = (line, due)
+                        schedule_wait_line()
                 try:
                     receipt = await turn.agent_task
                 except asyncio.CancelledError:
@@ -504,6 +515,10 @@ class HarnessBridge:
         finally:
             if delayed_filler is not None:
                 delayed_filler.cancel()
+            if not speaker.done():
+                turn.cancel.set()
+                speaker.cancel()
+                await asyncio.gather(speaker, return_exceptions=True)
             if track_live:
                 speech._live -= 1
 
@@ -579,9 +594,16 @@ class HarnessBridge:
             try:
                 await self._play_sentence(call, audio, turn, item, synth)
                 item = await getter
+            except BaseException:
+                if synth is not None:
+                    synth.cancel()
+                for pending in ahead:
+                    pending.cancel()
+                raise
             finally:
                 getter.remove_done_callback(on_next)
-                getter.cancel()
+                if getter.cancel():
+                    await asyncio.gather(getter, return_exceptions=True)
             if not claimed:
                 claimed = True
                 if item is not None:
@@ -660,6 +682,7 @@ class HarnessBridge:
         turn.played.append(entry)
         started = False
         recovering = False
+        failed = False
         lead = 0 if cached else inf
         buffer = PlayoutBuffer(lead)
         try:
@@ -687,8 +710,13 @@ class HarnessBridge:
                     started = await self._send(call, audio, turn, entry, chunk, seq, kind, started, text, synth)
         except Exception:  # noqa: BLE001 - one sentence failing must not kill the call
             LOGGER.exception("TTS failed for sentence %s of %s", seq, turn.turn_id)
+            failed = True
         finally:
             synth.cancel()
+        if kind == "content" and not turn.cancel.is_set() and (failed or not started):
+            timing["audio_failed"] = True
+            turn.clock.sentence(kind, at=ready_at)
+            call.bus.publish("agent.audio_error", turn_id=turn.turn_id, seq=seq, text=text, started=started)
         if synth.complete and synth.audio_ms >= 1500 and not cached:
             self._chars_per_ms = 0.5 * self._chars_per_ms + 0.5 * (len(spoken) / synth.audio_ms)
         if synth.complete and synth.last_at is not None and synth.audio_ms:

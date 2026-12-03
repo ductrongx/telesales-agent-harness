@@ -94,6 +94,7 @@ class FillerConfig:
     # Accept the legacy timer keys in existing configuration files.
     #: Minimum time after turn commit before a matching, active lookup can get a wait line.
     first_after_ms: int = 850
+    pre_tool_after_ms: int = 0
     #: Longer wait on purely conversational / closing / acknowledgement turns before a brief "Dạ vâng ạ."
     conversational_after_ms: int = 1300
     #: Post-playout silence (ms after the previous filler finished playing) before saying a "still working" line.

@@ -284,19 +284,21 @@ class ZeroTTSProvider:
 
         thread = threading.Thread(target=work, name="tts-worker", daemon=True)
         thread.start()
+        cancel_waiter = asyncio.create_task(cancel.wait()) if cancel is not None else None
+        getter = None
         try:
             while True:
-                if cancel is not None and cancel.is_set():
-                    break                    # a barge-in wins over audio already queued
-                getter = asyncio.ensure_future(out.get())
-                waiters = [getter] + ([asyncio.ensure_future(cancel.wait())] if cancel else [])
-                done, pending = await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
-                for task in pending:
-                    task.cancel()
-                if getter not in done or (cancel is not None and cancel.is_set()):
-                    getter.cancel()          # cancelled by the caller (barge-in)
-                    break
-                item = getter.result()
+                if cancel_waiter is None:
+                    item = await out.get()
+                else:
+                    if cancel.is_set():
+                        break
+                    getter = asyncio.create_task(out.get())
+                    await asyncio.wait((getter, cancel_waiter), return_when=asyncio.FIRST_COMPLETED)
+                    if cancel.is_set():
+                        break
+                    item = getter.result()
+                    getter = None
                 if item is _DONE:
                     break
                 if isinstance(item, Exception):
@@ -304,6 +306,9 @@ class ZeroTTSProvider:
                 yield item
         finally:
             stop.set()
+            pending = [task for task in (getter, cancel_waiter) if task is not None and task.cancel()]
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
 
 class CachedSpeech:

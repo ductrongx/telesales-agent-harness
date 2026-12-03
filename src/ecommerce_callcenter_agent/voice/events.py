@@ -18,6 +18,8 @@ EVENT_FIELDS: dict[str, frozenset[str]] = {
     "turn.commit": frozenset({"turn_id", "endpoint_ms"}),
     "agent.sentence": frozenset({"turn_id", "seq", "speaker", "kind", "text"}),
     "agent.audio": frozenset({"turn_id", "seq", "state"}),
+    "agent.audio_error": frozenset({"turn_id", "seq", "text", "started"}),
+    "turn.queued": frozenset(),
     "backchannel": frozenset({"by", "text"}),
     "tool.call": frozenset({"turn_id", "name", "status"}),
     "barge_in": frozenset({"turn_id", "heard", "unheard", "class"}),

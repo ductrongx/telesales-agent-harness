@@ -86,7 +86,8 @@ def persona_projection(state: dict) -> dict:
     crm = crm_honorific(state)
     honorific = direct or crm or self_reference(state)
     source = "crm" if not direct and crm else ("self_reference" if honorific else "unknown")
-    projection = {"agent_self": "em", "address_customer_as": honorific or "anh/chị",
+    default_address = "mình" if state.get("channel") == "hotline" else "anh/chị"
+    projection = {"agent_self": "em", "address_customer_as": honorific or default_address,
                   "source": source}
     if honorific is None:
         projection["note"] = ("Chưa biết xưng hô: tránh dùng 'anh/chị' dạng gạch chéo; "
@@ -110,6 +111,8 @@ def apply_persona(reply: str, state: dict) -> str:
     text = _SELF.sub(lambda m: _cased("em", m.group(0)), reply)
     if honorific:
         text = _GENERIC.sub(lambda m: _cased(honorific, m.group(0)), text)
+    elif state.get("channel") == "hotline":
+        text = re.sub(r"\banh(?:\s*/\s*|\s+)chị\b", lambda m: _cased("mình", m.group(0)), text, flags=re.IGNORECASE)
     else:
         text = re.sub(r"\b([Aa])nh\s*/\s*chị\b", lambda m: m.group(1) + "nh chị", text)
     return text
