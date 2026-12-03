@@ -44,6 +44,7 @@ class Alert:
     sku: str | None
     sentence: str
     status: str = "mismatch"
+    claim_kind: str = "money"
 
     def as_fields(self) -> dict:
         fields = {"rule": self.rule, "expected": self.expected, "sku": self.sku, "said": self.said}
@@ -258,7 +259,8 @@ class Copilot:
         return suggestions
 
     async def check(self, text: str, *, call_date: str, context_sku: str | None = None,
-                    report_unverified: bool = False, allow_questions: bool = False) -> list[Alert]:
+                    report_unverified: bool = False, allow_questions: bool = False,
+                    verified_quotes: dict | None = None) -> list[Alert]:
         """Alerts for money/percent claims in ``text`` that the current quotes do not support."""
         claims = [c for c in extract_claims(text) if c.kind in ("money", "percent")]
         turn_skus = self.products(text)
@@ -291,12 +293,15 @@ class Copilot:
                 if report_unverified and _PRICE_TOPIC.search(sentence):
                     alerts.append(_unverified(first_claim, "quote_unavailable", sku))
                 continue
+            if verified_quotes is not None:
+                verified_quotes[sku] = quote
             state = {"tool_calls": [{"name": "pricing_get_quote", "result": quote}]}
             for claim in unsupported_claims(sentence, state):
                 if claim.kind not in ("money", "percent"):
                     continue
                 alerts.append(Alert(rule=_rule(claim), said=claim.value,
-                                    expected=_expected(quote), sku=sku, sentence=sentence))
+                                    expected=_expected(quote), sku=sku, sentence=sentence,
+                                    claim_kind=claim.kind))
         return alerts
 
 

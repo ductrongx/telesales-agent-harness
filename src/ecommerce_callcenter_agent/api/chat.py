@@ -106,6 +106,10 @@ class MessageInput(StrictModel):
 class StaffMessageInput(MessageInput):
     staff_id: StaffId
     force: bool = False
+    suggestion_id: OpaqueId | None = None
+    suggestion_revision: int | None = None
+    warning_token: OpaqueId | None = None
+    check_only: bool = False
 
 
 class StaffInput(StrictModel):
@@ -275,7 +279,9 @@ async def send_staff_message(conversation_id: OpaqueId, body: StaffMessageInput,
     service = _service(request)
     return await _invoke(service.send_staff_message, conversation_id, staff_id=body.staff_id,
                          client_message_id=body.client_message_id, content=body.content,
-                         force=body.force, scope=(service, conversation_id))
+                         force=body.force, suggestion_id=body.suggestion_id,
+                         suggestion_revision=body.suggestion_revision,
+                         warning_token=body.warning_token, check_only=body.check_only, scope=(service, conversation_id))
 
 
 @router.post("/conversations/{conversation_id}/close")

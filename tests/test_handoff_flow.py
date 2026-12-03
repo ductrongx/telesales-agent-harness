@@ -114,6 +114,35 @@ class HandoffFlowTests(unittest.IsolatedAsyncioTestCase):
                                       base_url="http://test")
         self.addAsyncCleanup(self.http.aclose)
 
+    async def test_valid_phone_sends_schema_valid_brief_to_btc_provider(self):
+        from unittest.mock import patch
+
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": DATE, "identifiers": {"phone": "0901234567"}})
+        cid = created.json()["conversation"]["id"]
+        view = {"focus": {"parent_sku": "SKU-AP-X", "name": "Máy lọc không khí AirPure X"},
+                "quote": {"sku": "SKU-AP-X", "final_price_vnd": 4_890_000,
+                          "applied_promos": ["COD-0", "GIFT-FILTER"]}}
+        from ecommerce_callcenter_agent.agent.checkout import checkout_view as original_checkout
+
+        def checkout(state, *args, **kwargs):
+            return {**original_checkout(state, *args, **kwargs), **view}
+
+        with patch("ecommerce_callcenter_agent.agent.checkout.checkout_view", checkout):
+            asked = await self.http.post(f"/conversations/{cid}/messages", json={
+                "client_message_id": "full-brief",
+                "content": "Tôi đợi khá lâu rồi, cho tôi gặp nhân viên để hỏi bảo hành và ưu đãi tặng màng lọc?"})
+        self.assertEqual(asked.status_code, 200, asked.text)
+        cases = (await self.http.get("/staff/handoffs")).json()["handoffs"]
+        case = next(row for row in cases if row["conversation_id"] == cid)
+        self.assertEqual(case["provider"], "agent-state")
+        self.assertTrue(case["external_ticket_id"].startswith("HO-"))
+        brief = self.chat.store.get_handoff(case["id"])["brief_snapshot"]
+        self.assertEqual(brief["product_advised"], "SKU-AP-X")
+        self.assertEqual(brief["price_quoted_vnd"], 4_890_000)
+        self.assertEqual(brief["promo_code"], "GIFT-FILTER")
+        self.assertEqual(brief["sentiment"], "kho_chiu")
+
     async def test_customer_to_queue_to_staff_and_back(self):
         created = await self.http.post("/conversations", json={
             "channel": "web_chat", "call_date": DATE, "identifiers": {}})
@@ -129,7 +158,9 @@ class HandoffFlowTests(unittest.IsolatedAsyncioTestCase):
         # person is a required transfer, so the host makes it with a brief it builds itself.
         cases = (await self.http.get("/staff/handoffs")).json()["handoffs"]
         case = next(row for row in cases if row["conversation_id"] == cid)
-        self.assertTrue(case["external_ticket_id"].startswith("HO-"))
+        self.assertTrue(case["external_ticket_id"].startswith("LOCAL-"))
+        self.assertEqual(case["provider"], "workspace")
+        self.assertIsNone(case["brief_snapshot"]["customer_phone"])
         self.assertEqual(case["brief_snapshot"]["next_action"],
                          NEXT_ACTION["khach_yeu_cau_gap_nguoi"])
         self.assertEqual(case["brief_snapshot"]["escalation_reason"], "khach_yeu_cau_gap_nguoi")

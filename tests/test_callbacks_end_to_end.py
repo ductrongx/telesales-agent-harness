@@ -556,7 +556,7 @@ class RestartAndRetryTests(CallbackFlowTests):
         before = (await self.listed())["callbacks"][0]
         self.store.close()
         with ChatStore(self.path) as reopened:
-            self.assertEqual(reopened.migrate(), 7)
+            self.assertEqual(reopened.migrate(), 8)
             rows = reopened.list_callbacks()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["callback_at"], before["callback_at"])
@@ -968,7 +968,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.store.close()
         reopened = ChatStore(self.path)
         try:
-            self.assertEqual(reopened.migrate(), 7)
+            self.assertEqual(reopened.migrate(), 8)
             survived = [row for row in reopened.list_callbacks()
                         if row["conversation_id"] == self.conversation_id]
             self.assertEqual(len(survived), 1)

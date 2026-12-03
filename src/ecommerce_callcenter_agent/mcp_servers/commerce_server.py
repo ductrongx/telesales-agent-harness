@@ -710,6 +710,13 @@ def callback_live(*, customer_phone: str, callback_at: str, note: str | None) ->
 def handoff_transfer(
     brief: Annotated[dict[str, Any], Field(description="Brief chuyển nhân viên")],
 ) -> dict[str, Any]:
+    from ecommerce_callcenter_agent.agent.handoff_brief import brief_schema_errors
+
+    invalid_fields = brief_schema_errors(brief)
+    if invalid_fields:
+        missing = [key for key in BTC.REQUIRED_BRIEF if key not in brief]
+        return {"error": "brief_invalid", **({"missing": missing} if missing else {}),
+                **({"invalid_fields": invalid_fields} if not missing else {})}
     if EVAL_FIXTURES:
         return public(BTC.handoff_transfer(brief))
     return public(handoff_live(brief))

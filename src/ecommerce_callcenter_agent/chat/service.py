@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import inspect
+import json
+import logging
 import re
 from collections.abc import Callable
 
@@ -15,6 +18,8 @@ from .coordinator import ConversationCoordinator
 from .errors import ChatError
 from .store import ChatStore
 
+
+logger = logging.getLogger(__name__)
 
 #: Lịch hẹn như nhân viên thấy. Không có số điện thoại thô và không có mã nhà cung cấp:
 #: số đến từ chính hội thoại và vẫn đi qua PII vault như mọi bề mặt khác.
@@ -175,6 +180,8 @@ class ChatService(CopilotMixin):
         self.copilot = copilot
         self.coordinator = ConversationCoordinator(store, runtime)
         self._locks: dict[str, asyncio.Lock] = {}
+        self._copilot_guards: dict[str, object] = {}
+        self._copilot_workers: dict[str, asyncio.Task] = {}
         self._started: set[str] = set()
         self._copilot_openings: dict[tuple[str, str], str] = {}
         self._copilot_replies: dict[tuple[str, str], list[str]] = {}
@@ -229,6 +236,7 @@ class ChatService(CopilotMixin):
         detail = self.store.erase_customer(customer_ref, reason, verified_by=verified_by)
         forget = getattr(self.runtime, "forget_session", None)
         for conversation_id in detail.get("conversations", ()):
+            self._copilot_guards.pop(conversation_id, None)
             self._locks.pop(conversation_id, None)
             self._started.discard(conversation_id)
             if forget is not None:
@@ -340,7 +348,8 @@ class ChatService(CopilotMixin):
         result = {"conversation": self._public(conversation),
                   "handoff": public_handoff,
                   "identity": identity, "memory": memory}
-        if include_copilot and self.copilot is not None and conversation["owner_type"] in ("queue", "staff"):
+        if (include_copilot and self.copilot is not None and conversation["status"] == "active"
+                and conversation["owner_type"] == "staff" and self.conversation_mode(conversation_id) == "copilot"):
             result["copilot"] = await self._build_chat_copilot(
                 conversation, identity=identity, memory=memory, raw_handoff=raw_handoff
             )
@@ -348,15 +357,18 @@ class ChatService(CopilotMixin):
 
     async def send_message(self, conversation_id: str, *,
                            client_message_id: str, content: str) -> dict:
-        if self.conversation_mode(conversation_id) == "copilot":
-            # C.6: drafted for the staff member, answered when they send it.
-            return await self._copilot_customer_turn(
-                conversation_id, client_message_id=client_message_id, content=content)
         with self.store.transaction():
             incoming = self.store.begin_message(
                 conversation_id, client_message_id=client_message_id,
                 content=self._protected(conversation_id, content),
                 sender_type="customer", sender_id=conversation_id)
+            current = self.store.get_conversation(conversation_id)
+            queued = (incoming["is_new"] and current["owner_type"] == "staff"
+                      and self.conversation_mode(conversation_id) == "copilot")
+            if queued:
+                self.store.enqueue_copilot(conversation_id, incoming["message"], current["version"])
+        if queued:
+            self.start_copilot_worker(conversation_id)
         receipt = incoming["receipt"]
         if not incoming["is_new"]:
             conversation = self.store.get_conversation(conversation_id)
@@ -705,7 +717,7 @@ class ChatService(CopilotMixin):
                 or (non_sys[-1]["sender_type"] == "agent" and conversation["owner_type"] in ("queue", "staff"))
             )
         )
-        if should_suggest and last_customer is not None:
+        if should_suggest and last_customer is not None and self.conversation_mode(cid) != "copilot":
             rep_key = (cid, str(last_customer["id"]))
             cached = self._copilot_replies.get(rep_key)
             if cached is None:
@@ -740,42 +752,94 @@ class ChatService(CopilotMixin):
 
     async def send_staff_message(self, conversation_id: str, *, staff_id: str,
                                  client_message_id: str, content: str,
-                                 force: bool = False) -> dict:
-        if self.copilot is not None and not force:
-            conversation = self.store.get_conversation(conversation_id)
-            if (
-                conversation["status"] == "active"
-                and conversation["owner_type"] == "staff"
-                and conversation["assigned_staff_id"] == staff_id
-            ):
-                existing = self.store.list_messages(conversation_id, limit=100)
-                if not any(m.get("client_message_id") == client_message_id for m in existing):
-                    raw_ho = self.store.latest_handoff(conversation_id)
-                    hb = raw_ho.get("brief_snapshot") if isinstance(raw_ho, dict) else None
-                    context_sku = await self._chat_context_sku(conversation_id, handoff_brief=hb)
-                    try:
-                        alerts = await asyncio.wait_for(
-                            self.copilot.check(
-                                content,
-                                call_date=conversation["call_date"],
-                                context_sku=context_sku,
-                                report_unverified=False,
-                            ),
-                            timeout=3.0,
-                        )
-                    except Exception:
-                        alerts = []
-                    if alerts:
-                        return {
-                            "status": "held",
-                            "sent": False,
-                            "alerts": [self._copilot_alert_fields(a) for a in alerts],
-                        }
+                                 force: bool = False, suggestion_id: str | None = None,
+                                 suggestion_revision: int | None = None,
+                                 warning_token: str | None = None, check_only: bool = False) -> dict:
+        from ecommerce_callcenter_agent.agent.copilot import blocking, check_reply
+        from ecommerce_callcenter_agent.chat.copilot import price_patch
+
+        conversation = self.require_copilot_staff(conversation_id, staff_id)
+        copilot_mode = self.conversation_mode(conversation_id) == "copilot"
+        protected = self._protected(conversation_id, content)
+        existing = self.store.message_by_client_id(conversation_id, client_message_id)
+        reference = self.store.copilot_turn(conversation_id, suggestion_id) if suggestion_id else None
+        if reference and reference["owner_version"] != conversation["version"]:
+            reference = None
+        from ecommerce_callcenter_agent.voice.copilot import Copilot
+
+        verified_quotes = {}
+        alerts = []
+        # Retrying still goes through begin_message, which compares the original sender and content.
+        if not existing and (copilot_mode or not force):
+            if self.copilot is not None and conversation["owner_type"] == "staff":
+                raw_ho = self.store.latest_handoff(conversation_id)
+                hb = raw_ho.get("brief_snapshot") if raw_ho else None
+                context_sku = await self._chat_context_sku(conversation_id, handoff_brief=hb)
+                try:
+                    checked = await asyncio.wait_for(self.copilot.check(
+                        content, call_date=conversation["call_date"], context_sku=context_sku,
+                        report_unverified=False, **({"verified_quotes": verified_quotes}
+                                              if isinstance(self.copilot, Copilot) else {})), timeout=3.0)
+                except Exception:
+                    checked = []
+                for alert in checked:
+                    fields = self._copilot_alert_fields(alert)
+                    fields["patch"] = price_patch(content, alert)
+                    alerts.append(fields)
+            if copilot_mode:
+                state = self._check_state(await self.runtime.session_state(conversation_id))
+                state["tool_calls"] = [*(state.get("tool_calls") or []),
+                                       *({"name": "pricing.get_quote", "result": quote}
+                                         for quote in verified_quotes.values())]
+                findings = check_reply(content, state)
+                if blocking(findings):
+                    alerts.extend({"rule": f["label"], "detail": f["detail"]}
+                                  for f in findings if f["severity"] == "error")
+        token = hashlib.sha256(json.dumps(
+            [conversation_id, conversation["version"], staff_id, client_message_id, content, alerts],
+            sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        if check_only:
+            return {"sent": False, "alerts": alerts, "warning_token": token}
+        if alerts and not (force and copilot_mode and warning_token == token):
+            return {"status": "held", "sent": False, "alerts": alerts, "warning_token": token}
         with self.store.transaction():
-            return self.store.begin_message(
-                conversation_id, client_message_id=client_message_id,
-                content=self._protected(conversation_id, content),
-                sender_type="staff", sender_id=staff_id)["receipt"]
+            current = self.require_copilot_staff(conversation_id, staff_id)
+            if not existing and (current["version"] != conversation["version"] or
+                                 self.conversation_mode(conversation_id) != ("copilot" if copilot_mode else "auto")):
+                raise ChatError("staff_not_assigned")
+            incoming = self.store.begin_message(
+                conversation_id, client_message_id=client_message_id, content=protected,
+                sender_type="staff", sender_id=staff_id,
+                in_reply_to=reference["message_id"] if reference else None)
+            latest = self.store.copilot_turn(conversation_id) if copilot_mode else None
+            if incoming["is_new"] and reference:
+                payload = reference["payload"]
+                suggested = payload.get("variants", {}).get(str(suggestion_revision))
+                if suggested is None:
+                    suggested = payload.get("suggested") or ""
+                action_feedback = [
+                    {"name": action["name"],
+                     "decision": ("rejected" if not entry["decision"]["approve"]
+                                  else "edited" if action["id"] in entry["decision"]["edits"] else "approved")}
+                    for entry in payload.get("action_log", []) for action in entry["actions"]
+                ]
+                self.store.record_copilot_feedback(
+                    conversation_id, turn_id=reference["message_id"], author=staff_id, data={
+                        "copilot": {"suggested": suggested, "edited": protected.strip() != suggested.strip(),
+                                    "acknowledged": bool(alerts), "rewrites": reference["payload"].get("rewrites", 0),
+                                    "staff_message_id": incoming["message"]["id"],
+                                    "suggestion_revision": suggestion_revision, "actions": action_feedback}})
+            if incoming["is_new"] and latest and latest["status"] == "ready":
+                self.store.advance_copilot(latest, "sent", latest["payload"])
+        record = getattr(self.runtime, "record_staff_reply", None)
+        if incoming["is_new"] and record is not None and copilot_mode:
+            # Persist the real reply first. Drafting imports it from the transcript as well.
+            try:
+                await record(conversation_id, {**incoming["message"], "content": content},
+                             draft_turn_id=(latest["message_id"] if latest else None))
+            except Exception as exc:
+                logger.error("Staff reply history sync failed: %s", type(exc).__name__)
+        return incoming["receipt"]
 
     # ------------------------------------------------------------ lịch hẹn gọi lại
 
@@ -859,6 +923,8 @@ class ChatService(CopilotMixin):
         return _public_handoff(await self.coordinator.accept(handoff_id, staff_id=staff_id))
 
     async def close_conversation(self, conversation_id: str) -> dict:
+        self._copilot_guards.pop(conversation_id, None)
+        self.store.invalidate_copilot(conversation_id)
         # Ending the call drops a copilot draft that was never sent.
         await self.copilot_discard_pending(conversation_id)
         return self._public(await self.coordinator.close(conversation_id))

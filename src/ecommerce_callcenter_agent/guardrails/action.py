@@ -243,7 +243,8 @@ def _check_against_order_quotes(state, submitted: Counter, quantity: int, observ
 
 
 def execution_allowed(state: AgentState, context: LLMContext | None) -> bool:
-    return (context is not None and state["owner"] == "agent" and
+    return (context is not None and (state["owner"] == "agent" or
+            (context.staff_copilot and state["owner"] == "staff")) and
             (context.owner_guard is None or context.owner_guard()))
 
 

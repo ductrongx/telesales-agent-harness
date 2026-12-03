@@ -45,91 +45,217 @@ class ApiCopilotTests(unittest.IsolatedAsyncioTestCase):
         self.cid = created.json()["conversation"]["id"]
         self.base = f"/conversations/{self.cid}"
 
+    def queue_handoff(self):
+        store = self.chat.store
+        handoff = store.start_handoff(self.cid, turn_id="transfer", call_id="qa",
+                                      brief={}, provider="test")
+        store.settle_handoff(handoff["id"], status="queued", external_ticket_id="QA-1")
+        return handoff["id"]
+
+    async def accept(self):
+        await self.chat.coordinator.accept(self.queue_handoff(), staff_id="staff-1")
+
+    async def test_copilot_requires_accepted_handoff(self):
+        await self.start("Chào chị.")
+        mode = {"mode": "copilot", "staff_id": "staff-1"}
+        for owner in ("agent", "queue"):
+            if owner == "queue":
+                handoff = self.queue_handoff()
+            for body in (mode, {"mode": "copilot"}):
+                response = await self.http.put(f"{self.base}/mode", json=body)
+                self.assertGreaterEqual(response.status_code, 400)
+            self.assertEqual(self.chat.store.get_conversation(self.cid)["owner_type"], owner)
+        await self.chat.coordinator.accept(handoff, staff_id="staff-1")
+        self.assertEqual(self.chat.conversation_mode(self.cid), "copilot")
+        await self.http.put(f"{self.base}/mode", json={**mode, "mode": "auto"})
+        await self.chat.coordinator.accept(handoff, staff_id="staff-1")
+        self.assertEqual(self.chat.conversation_mode(self.cid), "auto")
+        self.assertEqual(self.chat.store.get_conversation(self.cid)["assigned_staff_id"], "staff-1")
+        self.assertEqual((await self.http.put(f"{self.base}/mode", json=mode)).status_code, 200)
+
     async def messages(self):
         return (await self.http.get(f"{self.base}/messages")).json()["messages"]
 
-    async def test_draft_is_not_sent_and_the_sent_text_is_what_history_keeps(self):
-        await self.start("Dạ mẫu này còn hàng ạ.")
-        self.assertEqual((await self.http.get(f"{self.base}/copilot")).json(),
-                         {"mode": "auto", "pending": None})
-        self.assertEqual((await self.http.put(f"{self.base}/mode", json={"mode": "copilot"})).status_code, 200)
-        sent = await self.http.post(f"{self.base}/messages", json={
-            "client_message_id": "c1", "content": "Mẫu này còn hàng không em?"})
-        self.assertEqual(sent.status_code, 202, "the customer waits for the staff member")
+    async def test_staff_copilot_uses_real_customer_message_and_staff_composer(self):
+        await self.start("Dạ em có thể hỗ trợ chị ạ.")
+        await self.accept()
+        self.assertEqual((await self.http.put(f"{self.base}/mode", json={
+            "mode": "copilot", "staff_id": "staff-1"})).status_code, 200)
+        body = {"client_message_id": "c1", "content": "Chào em"}
+        for _ in range(2):
+            received = await self.http.post(f"{self.base}/messages", json=body)
+            self.assertEqual(received.json()["status"], "staff_owned")
         self.assertEqual([m["sender_type"] for m in await self.messages()], ["customer"])
-        pending = (await self.http.get(f"{self.base}/copilot")).json()["pending"]
-        self.assertEqual(pending["kind"], "reply")
-        busy = await self.http.post(f"{self.base}/messages", json={
-            "client_message_id": "c2", "content": "Alo?"})
-        self.assertEqual(busy.status_code, 409)
-        self.assertEqual((await self.http.put(f"{self.base}/mode", json={"mode": "auto"})).status_code, 409)
+        await self.chat._copilot_workers[self.cid]
+        forbidden = await self.http.get(f"{self.base}/copilot?staff_id=staff-2")
+        self.assertGreaterEqual(forbidden.status_code, 400)
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["kind"], "reply", pending)
+        self.assertEqual(pending["message_id"], (await self.messages())[0]["id"])
+        send = {"staff_id": "staff-1", "client_message_id": "reply-1",
+                "suggestion_id": pending["turn_id"], "content": "Dạ em hỗ trợ ngay ạ."}
+        for _ in range(2):
+            result = await self.http.post(f"/staff{self.base}/messages", json=send)
+            self.assertEqual(result.status_code, 200, result.text)
+        messages = await self.messages()
+        self.assertEqual([m["sender_type"] for m in messages], ["customer", "staff"])
+        self.assertEqual(messages[-1]["in_reply_to"], messages[0]["id"])
+        self.assertEqual(len(self.chat.store.list_copilot_feedback(self.cid)), 1)
 
-        wrong = await self.http.post(f"{self.base}/copilot/send", json={
-            "text": "Dạ máy này giá 4.500.000đ chị nhé."})
-        self.assertEqual(wrong.status_code, 422)
-        self.assertIn("unsupported_figure", [f["code"] for f in wrong.json()["findings"]])
-        ok = await self.http.post(f"{self.base}/copilot/send", json={
-            "text": "Dạ em kiểm tra mẫu này rồi báo chị ngay nhé.", "staff_id": "staff-1"})
-        self.assertEqual(ok.status_code, 200, ok.text)
-        history = await self.messages()
-        self.assertEqual([m["sender_type"] for m in history], ["customer", "agent"])
-        self.assertEqual(history[-1]["content"], "Dạ em kiểm tra mẫu này rồi báo chị ngay nhé.")
-        state = await self.runtime.session_state(self.cid)
-        self.assertEqual(state["messages"][-1].content, "Dạ em kiểm tra mẫu này rồi báo chị ngay nhé.")
-        [row] = self.chat.store.list_copilot_feedback(self.cid)
-        self.assertEqual((row["author"], row["copilot"]["edited"]), ("staff-1", True))
-        stats = (await self.http.get("/staff/copilot/stats")).json()
-        self.assertEqual(stats["staff"]["staff-1"]["edited"], 1)
-
-    async def test_an_order_waits_for_approval_then_runs(self):
+    async def test_staff_copilot_approval_runs_only_once(self):
+        import asyncio
         await self.start(tool_call("order_create", {"sku": "SKU-1", "qty": 1, "payment": "COD"}),
                          "Dạ vâng ạ.")
-        await self.http.put(f"{self.base}/mode", json={"mode": "copilot"})
-        draft = (await self.http.post(f"{self.base}/copilot/suggest", json={
-            "text": "Chị lấy 1 cái nhé"})).json()
-        self.assertEqual(draft["kind"], "action")
-        self.assertEqual(self.tools.executed, [], "no order before approval")
-        action_id = draft["actions"][0]["id"]
-        bad = await self.http.post(f"{self.base}/copilot/decide", json={
-            "approve": True, "edits": {action_id: {"sku": "OTHER"}}})
-        self.assertEqual((bad.status_code, bad.json()["error"]["code"]), (409, "bad_edit"))
+        await self.accept()
+        await self.http.put(f"{self.base}/mode", json={"mode": "copilot", "staff_id": "staff-1"})
+        await self.http.post(f"{self.base}/messages", json={"client_message_id": "c1",
+                                                           "content": "Chị lấy một cái nhé"})
+        await self.chat._copilot_workers[self.cid]
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["kind"], "action", pending)
         self.assertEqual(self.tools.executed, [])
-        decided = await self.http.post(f"{self.base}/copilot/decide", json={
-            "approve": True, "edits": {action_id: {"qty": 2}}})
-        self.assertEqual(decided.json()["kind"], "reply", decided.text)
-        self.assertEqual(self.tools.executed[0][0][1]["qty"], 2)
-        check = await self.http.post(f"{self.base}/copilot/check", json={"text": "Dạ vâng ạ."})
-        self.assertEqual(check.json(), {"findings": []})
-        send = await self.http.post(f"{self.base}/copilot/send", json={"text": decided.json()["text"]})
-        self.assertEqual(send.status_code, 200, send.text)
+        decision = {"staff_id": "staff-1", "turn_id": pending["turn_id"],
+                    "revision": pending["revision"], "approve": True}
+        responses = await asyncio.gather(*(self.http.post(f"{self.base}/copilot/decide", json=decision)
+                                           for _ in range(2)))
+        self.assertEqual([r.status_code for r in responses], [200, 200])
+        self.assertEqual(len(self.tools.executed), 1)
+        self.assertEqual([m["sender_type"] for m in await self.messages()], ["customer"])
 
-    async def test_refusal_and_back_to_auto(self):
-        await self.start(tool_call("order_create", {"sku": "SKU-1", "qty": 1}),
-                         "Dạ em chưa lên đơn ạ.", "Dạ chào chị ạ.")
-        await self.http.put(f"{self.base}/mode", json={"mode": "copilot"})
-        await self.http.post(f"{self.base}/copilot/suggest", json={"text": "Lấy 1 cái"})
-        refused = await self.http.post(f"{self.base}/copilot/decide", json={
-            "approve": False, "reason": "khách chưa chốt"})
-        self.assertEqual(refused.json()["kind"], "reply")
+    async def test_text_copilot_mode_does_not_take_over_hotline(self):
+        await self.start()
+        hotline = await self.http.post("/conversations", json={
+            "channel": "hotline", "call_date": "2026-10-15", "identifiers": {}})
+        cid = hotline.json()["conversation"]["id"]
+        response = await self.http.put(f"/conversations/{cid}/mode", json={
+            "mode": "copilot", "staff_id": "staff-1"})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.chat.store.get_conversation(cid)["owner_type"], "agent")
+
+    async def test_inbox_continues_while_agent_is_drafting(self):
+        import asyncio
+
+        await self.start("Gợi ý cũ.", "Gợi ý mới.")
+        received = asyncio.Event()
+        release = asyncio.Event()
+        complete = self.model.acompletion
+
+        async def delayed(**kwargs):
+            if not kwargs.get("response_format") and not received.is_set():
+                received.set()
+                await release.wait()
+            return await complete(**kwargs)
+
+        with patch.object(self.model, "acompletion", delayed):
+            await self.accept()
+            await self.http.put(f"{self.base}/mode", json={
+                "mode": "copilot", "staff_id": "staff-1"})
+            await self.http.post(f"{self.base}/messages", json={
+                "client_message_id": "c1", "content": "Mẫu A."})
+            await asyncio.wait_for(received.wait(), timeout=5)
+            worker = self.chat._copilot_workers[self.cid]
+            try:
+                await self.http.post(f"{self.base}/messages", json={
+                    "client_message_id": "c2", "content": "Em đổi mẫu B."})
+                messages = await self.messages()
+                self.assertEqual([m["sender_type"] for m in messages], ["customer", "customer"])
+                self.assertFalse(worker.done())
+            finally:
+                release.set()
+                await worker
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["message_id"], messages[-1]["id"])
+        self.assertEqual(pending["text"], "Gợi ý mới.")
+
+    async def test_new_message_replaces_a_waiting_proposal(self):
+        await self.start(tool_call("order_create", {"sku": "SKU-1", "qty": 1}), "Em hiểu ạ.")
+        await self.accept()
+        await self.http.put(f"{self.base}/mode", json={"mode": "copilot", "staff_id": "staff-1"})
+        await self.http.post(f"{self.base}/messages", json={"client_message_id": "c1", "content": "Chị lấy mẫu A."})
+        await self.chat._copilot_workers[self.cid]
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["kind"], "action")
+        await self.http.post(f"{self.base}/messages", json={"client_message_id": "c2", "content": "Chị đổi mẫu B."})
+        await self.chat._copilot_workers[self.cid]
+        latest = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertNotEqual(latest["turn_id"], pending["turn_id"])
+        old = await self.http.post(f"{self.base}/copilot/decide", json={
+            "staff_id": "staff-1", "turn_id": pending["turn_id"],
+            "revision": pending["revision"], "approve": True})
+        self.assertEqual(old.status_code, 409)
         self.assertEqual(self.tools.executed, [])
-        await self.http.post(f"{self.base}/copilot/send", json={"text": refused.json()["text"]})
-        [row] = self.chat.store.list_copilot_feedback(self.cid)
-        self.assertEqual(row["copilot"]["actions"][0]["decision"], "rejected")
-        self.assertEqual((await self.http.put(f"{self.base}/mode", json={"mode": "auto"})).status_code, 200)
-        auto = await self.http.post(f"{self.base}/messages", json={
-            "client_message_id": "a1", "content": "Chào em"})
-        self.assertEqual(auto.status_code, 200, auto.text)
-        self.assertEqual(auto.json()["status"], "completed")
+        self.assertEqual([m["sender_type"] for m in await self.messages()], ["customer", "customer"])
+        seen = (await self.runtime.session_state(self.cid))["messages"]
+        self.assertEqual([m.content for m in seen if m.type == "human"],
+                         ["Chị lấy mẫu A.", "Chị đổi mẫu B."])
 
-    async def test_closing_drops_the_draft(self):
-        await self.start("Dạ vâng ạ.")
-        await self.http.put(f"{self.base}/mode", json={"mode": "copilot"})
-        await self.http.post(f"{self.base}/copilot/suggest", json={"text": "Alo"})
-        await self.http.post(f"{self.base}/close")
-        self.assertIsNone((await self.http.get(f"{self.base}/copilot")).json()["pending"])
-        state = await self.runtime.session_state(self.cid)
-        self.assertNotEqual(state["messages"][-1].type, "ai")
+    async def test_local_callback_cancellation_also_needs_approval(self):
+        await self.start("Dạ em đã hủy lịch hẹn gọi lại theo yêu cầu ạ.")
+        store = self.chat.store
+        store.set_identity(self.cid, identity_status="resolved", customer_ref="test-customer")
+        callback = store.record_callback(self.cid, turn_id="original", callback_at="2026-10-16T15:00",
+                                         customer_ref="test-customer")
+        suggest = self.runtime.copilot_suggest
 
+        async def with_cancel_notice(request, **kwargs):
+            result = await suggest(request, **kwargs)
+            await self.runtime.graph.aupdate_state(
+                {"configurable": {"thread_id": self.cid}},
+                {"callback_notices": [{"action": "cancel", "turn_id": request.turn_id,
+                    "customer_ref": "test-customer", "target_id": callback["id"],
+                    "expected_at": callback["callback_at"], "callback_at": callback["callback_at"]}]},
+                as_node="orchestrator")
+            return result
+
+        with patch.object(self.runtime, "copilot_suggest", with_cancel_notice):
+            await self.accept()
+            await self.http.put(f"{self.base}/mode", json={"mode": "copilot", "staff_id": "staff-1"})
+            await self.http.post(f"{self.base}/messages", json={"client_message_id": "c1",
+                                                               "content": "Hủy lịch gọi lại giúp chị."})
+            await self.chat._copilot_workers[self.cid]
+        self.assertEqual(store.get_callback(callback["id"])["status"], "scheduled")
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["actions"][0]["name"], "callback_cancel")
+        approved = await self.http.post(f"{self.base}/copilot/decide", json={
+            "staff_id": "staff-1", "turn_id": pending["turn_id"],
+            "revision": pending["revision"], "approve": True})
+        self.assertEqual(approved.json()["kind"], "reply")
+        self.assertEqual(store.get_callback(callback["id"])["status"], "cancelled")
+        self.assertEqual([m["sender_type"] for m in await self.messages()], ["customer"])
+
+    async def test_recovery_never_replays_uncertain_order(self):
+        async def interrupted_after_tool(*args, **kwargs):
+            raise TimeoutError
+
+        await self.start(tool_call("order_create", {"sku": "SKU-1", "qty": 1}), "Dạ vâng ạ.")
+        await self.accept()
+        await self.http.put(f"{self.base}/mode", json={"mode": "copilot", "staff_id": "staff-1"})
+        await self.http.post(f"{self.base}/messages", json={"client_message_id": "c1", "content": "Chị lấy mẫu A."})
+        await self.chat._copilot_workers[self.cid]
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        decision = {"staff_id": "staff-1", "turn_id": pending["turn_id"],
+                    "revision": pending["revision"], "approve": True}
+        with patch.object(self.chat.coordinator, "commit_copilot_actions", interrupted_after_tool):
+            result = await self.http.post(f"{self.base}/copilot/decide", json=decision)
+        self.assertEqual(result.json()["status"], "interrupted")
+        self.chat.store.recover_copilot()
+        again = await self.http.post(f"{self.base}/copilot/decide", json=decision)
+        self.assertEqual(again.json()["status"], "interrupted")
+        self.assertEqual(self.chat.store.queued_copilot_conversations(), [])
+        self.assertEqual(len(self.tools.executed), 1)
+
+    def test_local_price_patch_uses_utf16_and_changes_only_one_span(self):
+        from ecommerce_callcenter_agent.chat.copilot import price_patch
+        from ecommerce_callcenter_agent.voice.copilot import Alert
+
+        sentence = "Dạ mẫu này giá 4.500.000đ, em giao chiều nay nhé."
+        text = "🙂 " + sentence
+        alert = Alert("Giá sai", 4500000, "4.890.000 ₫", "SKU-1", sentence)
+        patch = price_patch(text, alert)
+        self.assertEqual(patch["start"], text.index("4.500.000") + 1)
+        self.assertEqual(patch["original"], "4.500.000đ")
+        self.assertEqual(patch["replacement"], "4.890.000 ₫")
+        self.assertIsNone(price_patch(text + " " + sentence, alert))
 
 if __name__ == "__main__":
     unittest.main()

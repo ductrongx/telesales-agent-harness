@@ -190,6 +190,31 @@ def with_validity(quote: dict, sku: str | None, on: str) -> dict:
     return enriched
 
 
+def handoff_promo_code(quote: dict, customer_text: str) -> str | None:
+    """Select the quoted offer relevant to the handoff, especially when fees also apply."""
+    codes = [code for code in quote.get("applied_promos") or [] if isinstance(code, str) and code]
+    price_code = quote.get("price_promo")
+    saved_code = quote.get("promo_code")
+    codes.extend(code for code in (price_code, saved_code)
+                 if isinstance(code, str) and code and code not in codes)
+    mentioned = set(mentioned_promo_codes(customer_text))
+    if match := next((code for code in codes if code in mentioned), None):
+        return match
+    text = normalise(customer_text)
+    catalog = _catalogue()
+    for kind, pattern in (("gift", r"\b(?:qua tang|tang (?:kem|mang|loi)|uu dai tang)\b"),
+                          ("freecod", r"\b(?:phi cod|phi thu ho|mien phi cod)\b"),
+                          ("freeship", r"\b(?:phi giao hang|phi van chuyen|freeship)\b")):
+        if re.search(pattern, text):
+            matching = [code for code in codes if catalog.get(code, {}).get("type") == kind]
+            if len(matching) == 1:
+                return matching[0]
+    if price_code in codes:
+        return price_code
+    return next((code for code in codes if catalog.get(code, {}).get("type") not in
+                 {"freecod", "freeship"}), codes[0] if codes else None)
+
+
 def promo_applies_to(code: str, sku: str, category: str = "", *, include_wildcard: bool = False) -> bool:
     """Whether a catalog promotion code targets ``sku`` (or its ``category``)."""
     row = _catalogue().get(code)

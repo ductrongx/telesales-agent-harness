@@ -524,7 +524,7 @@ class ApiChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx["copilot"]["alerts"][0]["speaker"], "customer")
         self.assertEqual(ctx["copilot"]["alerts"][0]["product_name"], "Máy lọc không khí AirPure X")
         self.assertIn("4.890.000", ctx["copilot"]["alerts"][0]["expected"])
-        self.assertTrue(any("4.890.000" in s["text"] for s in ctx["copilot"]["suggestions"]))
+        self.assertEqual(ctx["copilot"]["suggestions"], [])  # Drafts use the private turn endpoint.
 
         # Staff types wrong price on Zalo -> held before saving
         wrong_body = {

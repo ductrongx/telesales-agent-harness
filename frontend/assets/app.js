@@ -2,7 +2,10 @@
 'use strict';
 const $ = (q, r=document) => r.querySelector(q);
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Facebook and Zalo marks from Simple Icons.
 const iconPaths={
+'facebook':'<path fill="currentColor" stroke="none" d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/>',
+'zalo':'<path fill="currentColor" stroke="none" d="M12.49 10.2722v-.4496h1.3467v6.3218h-.7704a.576.576 0 01-.5763-.5729l-.0006.0005a3.273 3.273 0 01-1.9372.6321c-1.8138 0-3.2844-1.4697-3.2844-3.2823 0-1.8125 1.4706-3.2822 3.2844-3.2822a3.273 3.273 0 011.9372.6321l.0006.0005zM6.9188 7.7896v.205c0 .3823-.051.6944-.2995 1.0605l-.03.0343c-.0542.0615-.1815.206-.2421.2843L2.024 14.8h4.8948v.7682a.5764.5764 0 01-.5767.5761H0v-.3622c0-.4436.1102-.6414.2495-.8476L4.8582 9.23H.1922V7.7896h6.7266zm8.5513 8.3548a.4805.4805 0 01-.4803-.4798v-7.875h1.4416v8.3548H15.47zM20.6934 9.6C22.52 9.6 24 11.0807 24 12.9044c0 1.8252-1.4801 3.306-3.3066 3.306-1.8264 0-3.3066-1.4808-3.3066-3.306 0-1.8237 1.4802-3.3044 3.3066-3.3044zm-10.1412 5.253c1.0675 0 1.9324-.8645 1.9324-1.9312 0-1.065-.865-1.9295-1.9324-1.9295s-1.9324.8644-1.9324 1.9295c0 1.0667.865 1.9312 1.9324 1.9312zm10.1412-.0033c1.0737 0 1.945-.8707 1.945-1.9453 0-1.073-.8713-1.9436-1.945-1.9436-1.0753 0-1.945.8706-1.945 1.9436 0 1.0746.8697 1.9453 1.945 1.9453z"/>',
 'layout':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 9h12"/>',
 'inbox':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h5l2 3h4l2-3h5"/>',
 'queue':'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -53,7 +56,7 @@ const iconPaths={
 'calendar':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
 'bell':'<path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10ZM10 21h4"/>'
 };
-const ic=(n,size=17)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[n]||iconPaths.help}</svg>`;
+const ic=(n,size=17)=>`<svg width="${size}" height="${size}" viewBox="${n==='zalo'?'0 5 24 14':'0 0 24 24'}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[n]||iconPaths.help}</svg>`;
 const root=$('#app'),toastEl=$('#toast');
 function safelyGet(k,fallback){try{let v=JSON.parse(localStorage.getItem(k));return v??fallback}catch{return fallback}}
 const settings={theme:'light',density:'standard',corners:'medium',apiBase:'',staffId:'',...safelyGet('sudo.product.ui.v1',{})};
@@ -168,7 +171,7 @@ async function api(path,opts){
 const newClientId=()=>'cm-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
 const CHANNELS=[{id:'chat_fanpage',label:'Facebook'},{id:'zalo_oa',label:'Zalo OA'},{id:'hotline',label:'Hotline'}];
 const chLabel=id=>{const c=CHANNELS.find(x=>x.id===id);return c?c.label:id==='web_chat'?'Chat trực tuyến':id==='other'?'Kênh khác':'Kênh chưa xác định'};
-const chIcon=id=>({hotline:'phone',web_chat:'message',chat_fanpage:'users',zalo_oa:'message'}[id]||'message');
+const chIcon=id=>({hotline:'phone',web_chat:'message',chat_fanpage:'facebook',zalo_oa:'zalo'}[id]||'message');
 const IDENT_FIELD={hotline:{key:'phone',label:'Số điện thoại (tuỳ chọn)'},
   zalo_oa:{key:'zalo_id',label:'Số điện thoại hoặc Zalo ID (tuỳ chọn)'},chat_fanpage:{key:'fb_id',label:'Facebook ID (tuỳ chọn)'}};
 const todayISO=()=>new Date().toISOString().slice(0,10);
@@ -186,7 +189,7 @@ const hhmm=v=>{const d=v?new Date(v):null;return d&&!isNaN(d)?d.toLocaleTimeStri
 const dayTime=v=>{if(/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))){const [y,m,d]=v.split('-');const date=new Date(y,m-1,d);return date.getFullYear()===Number(y)&&date.getMonth()===Number(m)-1&&date.getDate()===Number(d)?`${d}/${m}/${y}`:'—'}const d=v?new Date(v):null;if(!d||isNaN(d))return '—';return d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',hour12:false})+' · '+d.toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'})};
 const DISPLAY_LABELS={khach_yeu_cau_gap_nguoi:'Khách yêu cầu gặp nhân viên',customer_asked:'Khách yêu cầu gặp nhân viên',customer_accepted_offer:'Khách đồng ý gặp nhân viên',agent_transfer:'Trợ lý AI chuyển nhân viên',cau_hoi_y_te:'Khách hỏi về an toàn hoặc y tế',safety_PB06:'Khách hỏi về an toàn hoặc y tế',ngoai_pham_vi_tai_lieu:'Yêu cầu chưa được giải quyết',repeat_unresolved:'Yêu cầu chưa được giải quyết',unsure:'Chưa xác định',no_customer_words:'Chưa có yêu cầu của khách',queued:'Chờ tiếp nhận',unknown:'Chưa xác định',accepted:'Đã tiếp nhận',submitting:'Đang gửi',failed:'Không thành công',closed:'Đã kết thúc',active:'Đang hoạt động',processing:'Đang xử lý',staff_owned:'Nhân viên xử lý',resolved:'Đã xác minh',unresolved:'Chưa xác minh',ambiguous:'Khớp nhiều khách',not_found:'Không tìm thấy',error:'Không thể xác định',pending:'Chờ xử lý',approved:'Đã duyệt',rejected:'Đã từ chối',customer:'Khách hàng',staff:'Nhân viên',agent:'Trợ lý AI',price_objection:'Khách băn khoăn về giá',product_selection:'Lựa chọn sản phẩm',order_confirmation:'Xác nhận đặt hàng',product_consideration:'Cân nhắc sản phẩm',assert:'Khách xác nhận',retract:'Khách đã bỏ',inquire:'Khách đang hỏi'};
 const mappedLabel=value=>Object.prototype.hasOwnProperty.call(DISPLAY_LABELS,String(value||''))?DISPLAY_LABELS[String(value)]:null;
-Object.assign(DISPLAY_LABELS,{approve:'Đã duyệt',reject:'Đã từ chối',delivering:'Đang giao',delivered:'Đã giao',cancelled:'Đã hủy',confirmed:'Đã xác nhận'});
+Object.assign(DISPLAY_LABELS,{binh_thuong:'Bình thường',hai_long:'Hài lòng',kho_chiu:'Khó chịu',gian:'Giận',approve:'Đã duyệt',reject:'Đã từ chối',delivering:'Đang giao',delivered:'Đã giao',cancelled:'Đã hủy',confirmed:'Đã xác nhận'});
 const displayLabel=(value,fallback='Chưa xác định')=>mappedLabel(value)||fallback;
 const safeText=value=>String(value??'').replace(/\[\[[A-Z][A-Z0-9_]*\]\]/g,'[thông tin đã ẩn]');
 function displayText(value,fallback='Chưa có thông tin'){const s=String(value??'').trim();if(!s)return fallback;if(mappedLabel(s))return mappedLabel(s);if(/^SKU-[A-Z0-9-]+$/i.test(s))return 'Sản phẩm chưa có tên hiển thị';if(/^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+$/.test(s)||/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(s))return fallback;return safeText(s)}
@@ -372,7 +375,7 @@ function mergeMessages(existing,incoming){
 async function openConversation(id){
   if(activeConversation===id&&conv.data&&!conv.error)return;
   activeConversation=id;
-  conv.id=id;conv.data=null;conv.messages=[];conv.context=null;conv.error=null;conv.draft='';conv.held=null;conv.closeConfirm=false;conv.loading=true;
+  conv.id=id;conv.data=null;conv.messages=[];conv.context=null;conv.error=null;conv.draft='';conv.held=null;conv.sendAttempt=null;conv.suggestionId=null;conv.suggestionRevision=null;conv.sending=false;conv.closeConfirm=false;conv.loading=true;
   renderConversation();
   cbStartPolling();cbScopeLoad();
   await reloadConversation(id,true);
@@ -411,23 +414,55 @@ async function acceptHandoff(handoffId,conversationId){
   if(conversationId){if(route!=='/workspace')go('/workspace');if(activeConversation===conversationId)await reloadConversation(conversationId,false);else await openConversation(conversationId)}
 }
 async function sendStaffMessage(force){
-  const box=$('#staff-input');
-  const val=force&&conv.held?conv.held.text:((box&&box.value)||conv.draft||'').trim();
-  if(!val||!conv.data||conv.sending)return;
+  const val=($('#staff-input')?.value||conv.draft||'').trim();
+  const id=conv.data?.id;
+  if(!val||!id||conv.sending)return;
   if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi trả lời.');return}
+  if(force&&conv.held?.text!==val)return sendStaffMessage(false);
+  if(conv.sendAttempt?.text!==val)conv.sendAttempt={text:val,id:newClientId()};
+  const body={client_message_id:conv.sendAttempt.id,content:val,staff_id:settings.staffId};
+  if(conv.suggestionId){body.suggestion_id=conv.suggestionId;body.suggestion_revision=conv.suggestionRevision}
+  if(force){body.force=true;if(conv.held?.token)body.warning_token=conv.held.token}
   conv.sending=true;conv.draft=val;render();
-  const body={client_message_id:newClientId(),content:val,staff_id:settings.staffId};
-  if(force)body.force=true;
-  const res=await api('/staff/conversations/'+encodeURIComponent(conv.data.id)+'/messages',{method:'POST',body});
+  const res=await api('/staff/conversations/'+encodeURIComponent(id)+'/messages',{method:'POST',body});
+  if(conv.data?.id!==id)return;
   conv.sending=false;
   if(!res.ok){toast(res.message);render();return}
   if(res.data&&(res.data.status==='held'||res.data.sent===false)){
-    conv.held={text:val,alerts:res.data.alerts||[]};
+    if(conv.draft.trim()===val)conv.held={text:val,alerts:res.data.alerts||[],token:res.data.warning_token};
     render();
     return;
   }
-  conv.held=null;conv.draft='';
-  await reloadConversation(conv.data.id,false);
+  conv.held=null;conv.sendAttempt=null;
+  if(conv.draft.trim()===val){conv.draft='';conv.suggestionId=null}
+  await reloadConversation(id,false);
+}
+function applyChatSuggestion(text,id,revision){
+  if(!text)return;
+  const box=$('#staff-input');
+  if(!box||box.disabled)return;
+  if(conv.draft.trim()&&conv.draft!==text&&!window.confirm('Thay nội dung đang soạn bằng gợi ý này?'))return;
+  conv.draft=text;conv.held=null;conv.suggestionId=id;conv.suggestionRevision=revision;
+  box.value=text;autosize(box);box.focus();
+}
+async function fixStaffWarning(index){
+  const held=conv.held;
+  const patch=held?.alerts[index]?.patch;
+  if(!patch||conv.draft.trim()!==held.text||held.text.slice(patch.start,patch.end)!==patch.original)return;
+  conv.draft=held.text.slice(0,patch.start)+patch.replacement+held.text.slice(patch.end);
+  conv.held=null;
+  render();
+  $('#staff-input')?.focus();
+  const checked=conv.draft.trim(), conversationId=conv.data.id;
+  conv.sendAttempt={text:checked,id:newClientId()};
+  const body={client_message_id:conv.sendAttempt.id,content:checked,staff_id:settings.staffId,check_only:true};
+  const result=await api('/staff/conversations/'+encodeURIComponent(conversationId)+'/messages',{method:'POST',body});
+  if(conv.data?.id!==conversationId||conv.draft.trim()!==checked)return;
+  if(result.ok&&result.data.alerts?.length){
+    conv.held={text:checked,alerts:result.data.alerts,token:result.data.warning_token};
+    render();
+  }
+  return;
 }
 async function closeConversation(){
   if(!conv.data||!conv.closeConfirm)return;
@@ -690,17 +725,14 @@ function conversationCard(){
     :!mine?('Phiên do '+c.assigned_staff_id+' phụ trách'):'Chỉ gửi được khi máy chủ xác nhận quyền sở hữu phiên';
   return `    <div class="ws-head conv-head">
       <div class="conv-head-main"><div class="ws-title conv-title" title="${c?esc(convTitle(c)):''}">${c?esc(convTitle(c)):'Hội thoại'}</div>
-        <div class="conv-meta">${c?`<span class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</span><span>${esc(dayTime(c.updated_at||c.created_at))}</span>`:'Chưa chọn phiên'}</div></div>
+        <div class="conv-meta">${c?`<span class="convo-channel" data-channel="${esc(c.channel)}">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</span><span>${esc(dayTime(c.updated_at||c.created_at))}</span>`:'Chưa chọn phiên'}</div></div>
       <div class="hstack conv-actions">${c?convBadge(c):''}
         ${c&&['queued','unknown'].includes(c.handoff_status)&&c.handoff_id?`<button class="btn btn-sm btn-primary" data-app-action="accept" data-handoff="${esc(c.handoff_id)}" data-cid="${esc(c.id)}">${ic('check',14)} Tiếp nhận</button>`:''}
         ${c&&c.status==='active'?`<button class="btn btn-sm" data-app-action="close-conv" ${conv.closeConfirm?'':'disabled'} title="Tích xác nhận bên cột ngữ cảnh trước">${ic('check',14)} Kết thúc</button>`:''}
         <button class="iconbtn" title="Làm mới" data-action="refresh">${ic('reset')}</button></div></div>
       <div class="ws-body" id="conversation-body">${conversationBody()}</div>
       <div class="composer">
-        ${canSend&&conv.held?`<div class="notice warning vc-held" style="margin-bottom:8px">${ic('alert')}<span><b>Chưa gửi — copilot thấy con số sai:</b>
-          ${(conv.held.alerts||[]).map(a=>{const p=a.product_name?displayText(a.product_name,''):'';return `<br>${p?'Sản phẩm <b>'+esc(p)+'</b>: ':'Thông tin cần kiểm tra · '}${esc(displayText(a.rule||'Con số chưa khớp'))}${a.expected?' · giá đối chiếu: <b>'+esc(displayText(a.expected))+'</b>':''}`}).join('')}</span></div>
-          <div class="hstack" style="margin-bottom:8px"><button class="btn btn-primary btn-sm" type="button" data-app-action="conv-staff-force">${ic('arrow',14)} Vẫn gửi</button>
-          <button class="btn btn-sm" type="button" data-app-action="conv-staff-edit">${ic('edit',14)} Sửa</button></div>`:''}
+        ${canSend&&c.channel!=='hotline'?'<div id="c6-copilot"></div>':''}
         <textarea id="staff-input" placeholder="${canSend?'Nhập tin nhắn gửi khách...':'Chưa thể gửi trong trạng thái hiện tại'}" ${!canSend?'disabled':''} aria-label="Nội dung trả lời">${esc(conv.draft)}</textarea>
         <div class="composerfoot"><span class="tiny muted">${esc(gate)}</span>
           <button class="btn btn-primary btn-sm" data-app-action="staff-send" ${!canSend||conv.sending?'disabled':''}>${ic('arrow')} ${conv.sending?'Đang gửi…':'Gửi trả lời'}</button></div></div>`;
@@ -713,7 +745,7 @@ function contextCard(){
         <button data-context-tab="profile" class="${ctxTab==='profile'?'active':''}">Hồ sơ</button>
         <button data-context-tab="history" class="${ctxTab==='history'?'active':''}">Lịch sử</button></div>
       <div id="staff-next-callback">${cbScopeHtml(conv.id)}</div>
-      <div class="ws-body" id="context-body">${contextBody()}</div>
+      <div class="ws-body" id="context-body">${ctxCopilotHtml(conv.context,c)}${contextBody()}</div>
       ${c&&c.status==='active'?`<div style="padding:11px 15px;border-top:1px solid var(--edge)">
         <label class="hstack" style="cursor:pointer;font-size:11px"><input type="checkbox" data-app-change="close-confirm" ${conv.closeConfirm?'checked':''} /> Xác nhận đã trao đổi xong với khách</label>
         <button class="btn btn-sm" style="margin-top:8px;width:100%" data-app-action="close-conv" ${conv.closeConfirm?'':'disabled'}>${ic('check',14)} Kết thúc phiên</button></div>`:''}`;
@@ -751,7 +783,7 @@ function convRow(c,nested){
   const unread=conversationUnread(c)?'is-unread':'';
   const flag=c.handoff_status==='unknown'?'<span class="tag amber">Ticket cần kiểm tra</span>':'';
   if(nested)return `<button class="convo-session ${selected} ${unread}" data-conversation="${esc(id)}" type="button">
-    <span class="convo-session-channel" title="${esc(chLabel(c.channel))}">${ic(chIcon(c.channel),15)}</span>
+    <span class="convo-session-channel" data-channel="${esc(c.channel)}" title="${esc(chLabel(c.channel))}">${ic(chIcon(c.channel),15)}</span>
     <span class="v11-convo-main"><span class="convo-line"><strong>${esc(chLabel(c.channel))}</strong><span class="v11-convo-time">${esc(hhmm(t))}</span></span>
     <small class="convo-preview">${esc(msg?safeText(msg):'Chưa có tin nhắn')}</small>
     <span class="convo-chips">${convBadge(c)}${flag}</span></span></button>`;
@@ -760,7 +792,7 @@ function convRow(c,nested){
     <span class="v11-convo-main"><span class="convo-line"><strong>${esc(customerRef||convTitle(c))}</strong><span class="v11-convo-time">${esc(hhmm(t))}</span></span>
     ${customerRef?`<small class="convo-verified-label">${esc(convTitle(c))}</small>`:''}
     <small class="convo-preview">${esc(msg?safeText(msg):'Chưa có tin nhắn')}</small>
-    <span class="convo-chips"><i class="convo-channel">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>${convBadge(c)}${flag}</span></span></button>`;
+    <span class="convo-chips"><span class="convo-channel" data-channel="${esc(c.channel)}">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</span>${convBadge(c)}${flag}</span></span></button>`;
 }
 function conversationList(){
  if(source.status==='idle')return empty('link','Chưa kết nối dữ liệu','Nhập địa chỉ API trong Cài đặt, sau đó chọn Tải dữ liệu.');
@@ -828,7 +860,10 @@ function ctxItems(v,skuNames){
   if(v&&typeof v==='object'){
     if(typeof v.label==='string')return [displayText(v.label)];
     if(typeof v.value==='string')return [displayText(v.product_name||v.value)];
-    const rows=Object.entries(v).filter(([key])=>factLabel(key)!=='Thông tin khác').map(([key,value])=>factLabel(key)+': '+factValue(key,value,typeof value==='string'&&skuNames?skuNames[value]:null));
+    const rows=Object.entries(v).filter(([,value])=>!briefEmpty(value)).map(([key,value])=>{
+      const label=factLabel(key);
+      return (label==='Thông tin khác'?safeText(key.replaceAll('_',' ')):label)+': '+factValue(key,value,typeof value==='string'&&skuNames?skuNames[value]:null);
+    });
     return rows.length?rows:['Thông tin chưa xác định'];
   }
   return [displayText((typeof v==='string'&&skuNames&&skuNames[v])||v)];
@@ -838,19 +873,59 @@ function ctxBody(key,v,asList,skuNames){
   const items=['escalation_reason','reason','intent'].includes(key)?[displayReason(v)]:ctxItems(v,skuNames);
   return asList||items.length>1?`<ul class="ctx-list ${asList?'is-open':''}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<p class="ctx-text">${esc(items[0])}</p>`;
 }
+const ctxDate=value=>/^(Hôm qua|Hôm nay)$/i.test(String(value||''))?value:dayTime(value);
+const ctxIdentityMemo={
+  disabled:'Máy chủ chưa bật tính năng lưu bộ nhớ khách hàng.',
+  identity_unresolved:'Chưa xác minh được khách nên chưa thể tra cứu hồ sơ và lịch sử.',
+  error:'Không đọc được bộ nhớ khách hàng. Hãy thử tải lại.'
+};
 const briefPick=(b,...keys)=>{for(const k of keys)if(!briefEmpty(b[k]))return [k,b[k]];return null};
+function confirmedBriefFacts(brief,skuNames){
+  const facts=brief.facts_confirmed;
+  if(!facts||typeof facts!=='object'||Array.isArray(facts))return {};
+  const shownFields={
+    product_advised:'product_advised',product_interest:'product_advised',variant_sku:'product_advised',
+    price_quoted_vnd:'price_quoted_vnd',promo_code:'promo_code',promo_applied:'promo_code',
+    customer_name:'customer_name',customer_phone:'customer_phone',channel:'channel',identity_status:'identity_status'
+  };
+  const productFields=new Set(['product_advised','product_interest','variant_sku']);
+  const valueOf=fact=>fact&&typeof fact==='object'&&Object.hasOwn(fact,'value')?fact.value:fact;
+  const normalize=value=>String(value??'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+  const hasValue=value=>!briefEmpty(value)&&(typeof value==='string'
+    ? !['','—','–','-','none','null','chưa có thông tin','thông tin chưa xác định','[thông tin đã ẩn]'].includes(normalize(value))
+    : typeof value!=='object'||Object.values(value).some(hasValue));
+  const same=(key,fact,value,other)=>{
+    if(!hasValue(other)||typeof value==='object'||typeof other==='object')return false;
+    if(normalize(value)===normalize(other))return true;
+    if(!productFields.has(key))return false;
+    // Different variant codes still matter even when both have the same display name.
+    if(/^SKU-/i.test(String(value))&&/^SKU-/i.test(String(other)))return false;
+    const name=fact?.product_name||skuNames?.[value]||value;
+    return normalize(name)===normalize(skuNames?.[other]||other);
+  };
+  return Object.fromEntries(Object.entries(facts).filter(([key,fact])=>{
+    const value=valueOf(fact);
+    const shown=Object.hasOwn(shownFields,key)?brief[shownFields[key]]:undefined;
+    return hasValue(value)&&factValue(key,value,fact?.product_name)!=='—'&&!same(key,fact,value,shown);
+  }).map(([key,fact])=>[key,fact?.product_name||valueOf(fact)]));
+}
 /* Nội dung một brief bàn giao, dùng chung cho cột ngữ cảnh và trang Hàng đợi. */
 function briefSections(b,h,skuNames){
   const next=briefPick(b,'next_action','next_step'),reason=briefPick(b,'escalation_reason','reason'),detail=briefPick(b,'escalation_reason_detail'),
     intent=briefPick(b,'intent'),summary=briefPick(b,'conversation_summary','summary'),open=briefPick(b,'open_questions','pending_question'),
-    tried=briefPick(b,'attempted'),product=briefPick(b,'product_advised'),price=briefPick(b,'price_quoted_vnd'),facts=briefPick(b,'facts_confirmed');
-  const used=new Set(['next_action','next_step','escalation_reason','reason','escalation_reason_detail','intent','conversation_summary','summary',
-    'open_questions','pending_question','attempted','product_advised','price_quoted_vnd','facts_confirmed','customer_name','identity_status',
-    'customer_phone','call_date','channel','generated_at','history_refs']);
-  const meta=[b.channel?['Kênh',chLabel(b.channel)]:null,b.customer_phone?['Số điện thoại',displayText(b.customer_phone)]:null,b.call_date?['Ngày liên hệ',dayTime(b.call_date)]:null,
-    !briefEmpty(b.identity_status)?['Tình trạng định danh',displayLabel(b.identity_status)]:null].filter(Boolean);
-  const advised=[product&&['Sản phẩm đã tư vấn',ctxBody(product[0],product[1],false,skuNames)],price&&['Giá đã báo',ctxBody(price[0],price[1],false,skuNames)]].filter(Boolean);
-  const any=next||reason||summary||open||tried||product||price||facts||intent;
+    tried=briefPick(b,'attempted'),product=briefPick(b,'product_advised'),price=briefPick(b,'price_quoted_vnd');
+  const facts=confirmedBriefFacts(b,skuNames);
+  const hasFacts=Object.keys(facts).length>0;
+  const meta=[b.channel?['Kênh',chLabel(b.channel)]:null,b.customer_phone?['Số điện thoại',displayText(b.customer_phone)]:null,
+    b.call_date?['Ngày liên hệ',ctxDate(b.call_date)]:null,
+    h?.created_at?['Ghi nhận bàn giao',ctxDate(h.created_at)]:null,
+    b.generated_at&&ctxDate(b.generated_at)!==ctxDate(h?.created_at)?['Mốc dữ liệu của brief',ctxDate(b.generated_at)]:null,
+    !briefEmpty(b.identity_status)?['Tình trạng định danh',displayLabel(b.identity_status)]:null,
+    b.sentiment?['Tâm trạng khách',displayLabel(b.sentiment)]:null].filter(Boolean);
+  const advised=[product&&['Sản phẩm đã tư vấn',ctxBody(product[0],product[1],false,skuNames)],
+    price&&['Giá đã báo',ctxBody(price[0],price[1],false,skuNames)],
+    !briefEmpty(b.promo_code)&&['Mã ưu đãi',`<p class="ctx-text">${esc(safeText(b.promo_code))}</p>`]].filter(Boolean);
+  const any=next||reason||summary||open||tried||advised.length||hasFacts||intent;
   const reasonLabel=reason?displayReason(reason[1]):'';
   const extraReasons=detail?String(detail[1]).split(',').map(displayReason).filter(x=>x!=='Chưa xác định'&&x!==reasonLabel):[];
   return `${next?`<section class="ctx-callout"><h3 class="ctx-label">Bước tiếp theo</h3>${ctxBody(next[0],next[1],false,skuNames)}</section>`:''}
@@ -860,13 +935,14 @@ function briefSections(b,h,skuNames){
     ${open?ctxSection('Yêu cầu chưa giải quyết',ctxBody(open[0],open[1],true,skuNames),'is-open'):''}
     ${tried?ctxSection('Đã thử những gì',ctxBody(tried[0],tried[1],false,skuNames)):''}
     ${advised.length?`<section class="ctx-section ctx-advised">${advised.map(([l,html])=>`<div><h3 class="ctx-label">${esc(l)}</h3>${html}</div>`).join('')}</section>`:''}
-    ${facts?ctxSection('Thông tin đã xác nhận',ctxBody(facts[0],facts[1],false,skuNames)):''}
+    ${hasFacts?ctxSection('Thông tin đã xác nhận',ctxBody('facts_confirmed',facts,false,skuNames)):''}
+    ${b.history_refs?.length?ctxSection('Mã phiên liên quan',`<ul class="ctx-list">${b.history_refs.map(ref=>`<li>${esc(safeText(ref))}</li>`).join('')}</ul>`):''}
     ${any?'':inlineNotice('Brief rỗng — không tự dựng lại nội dung bàn giao.','warning')}
     ${meta.length?`<dl class="ctx-meta">${meta.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>`:''}`;
 }
 function ctxHandoff(ctx,c){
   const h=ctx.handoff;
-  if(!h)return `<div class="panel-body"><div class="ctx-neutral-empty"><div class="ctx-neutral-icon">${ic('shield',18)}</div><strong>Chưa có yêu cầu bàn giao</strong><p>Trợ lý AI đang tự phụ trách phiên này; nội dung bàn giao chỉ xuất hiện khi có yêu cầu chuyển nhân viên.</p></div></div>`;
+  if(!h)return `<div class="panel-body"><div class="ctx-neutral-empty"><div class="ctx-neutral-icon">${ic('shield',18)}</div><strong>Chưa có yêu cầu bàn giao</strong><p>Nội dung bàn giao sẽ xuất hiện khi có yêu cầu chuyển nhân viên.</p></div></div>`;
   const b=h.brief_snapshot||{};
   const canAccept=c&&c.status==='active'&&['queued','unknown'].includes(h.status);
   const statusTag=statusBadge(h.status);
@@ -881,17 +957,20 @@ function ctxHandoff(ctx,c){
 function ctxProfile(ctx){
   const id=ctx.identity||{},mem=ctx.memory||{};
   if(id.status==='ambiguous')return `<div class="panel-body">${inlineNotice('Định danh khớp nhiều khách. Không hiển thị hồ sơ của bất kỳ ứng viên nào để tránh nhầm người.','warning')}</div>`;
-  const msg={disabled:'Máy chủ chưa bật tính năng lưu bộ nhớ khách hàng.',identity_unresolved:'Chưa xác minh được khách nên chưa đọc hồ sơ.',
-    error:'Không đọc được hồ sơ. Đây KHÔNG có nghĩa khách chưa có lịch sử — hãy thử lại.'}[mem.status];
-  const who=id.customer_ref||(mem.data&&mem.data.profile&&mem.data.profile.customer_ref)||'';
-  const verified=id.status==='resolved'||!!who;
-  const hero=ctxHero(who?'Khách đã xác minh':'Khách mới','',
+  const msg=ctxIdentityMemo[mem.status];
+  const verified=id.status==='resolved';
+  const brief=ctx.handoff?.brief_snapshot||{};
+  const c=ctx.conversation||{};
+  const name=verified?displayText(c.customer_name||brief.customer_name,'Khách đã xác minh'):'Khách mới';
+  const phone=verified?displayText(c.phone||brief.customer_phone,''):'';
+  const hero=ctxHero(name,esc(phone),
     `<span class="tag ${verified?'green':'grey'}">${verified?'Đã xác minh':'Chưa xác minh'}</span>`);
   if(msg||!mem.data)return `<div class="panel-body ctx-stack">${hero}${inlineNotice(msg||'Khách chưa có hồ sơ được ghi nhớ.','warning')}</div>`;
   const p=mem.data.profile||{},facts=p.data||{},keys=Object.keys(facts);
   const groups=[['usable','Dùng được','green'],['stale','Cần xác nhận lại','amber'],['disputed','Khách đã phủ nhận','grey']];
   const factCard=(k,f)=>`<div class="ctx-fact ${f.status==='disputed'?'is-disputed':''}"><span class="ctx-fact-label">${esc(factLabel(k))}</span>
-    <b class="ctx-fact-value">${esc(factValue(k,f.value,f.product_name))}</b></div>`;
+    <b class="ctx-fact-value">${esc(factValue(k,f.value,f.product_name))}</b>
+    ${f.confirmation==='confirmed'||f.confirmation==='stated'? `<small class="ctx-fact-source">${f.confirmation==='confirmed'?'Khách đã xác nhận':'Khách đã cung cấp'}</small>`:''}</div>`;
   const sections=groups.map(([st,label,tone])=>{
     const rows=keys.filter(k=>((facts[k]||{}).status||'usable')===st);
     return rows.length?`<section class="ctx-section"><h3 class="ctx-label">${esc(label)} <span class="tag ${tone}">${rows.length}</span></h3>
@@ -900,13 +979,14 @@ function ctxProfile(ctx){
   return `<div class="panel-body ctx-stack">${hero}
     ${(p.stale_warnings||[]).length?inlineNotice(p.stale_warnings.join(' · '),'warning'):''}
     ${keys.length?sections:inlineNotice('Khách chưa có thông tin nào được ghi nhớ.')}
+    ${p.open_questions?.length?ctxSection('Câu hỏi còn mở',ctxBody('open_questions',p.open_questions,true)):''}
     ${(p.must_not_ask||[]).length?`<p class="ctx-footnote"><b>Không hỏi lại:</b> ${esc(p.must_not_ask.map(factLabel).join(', '))}</p>`:''}</div>`;
 }
 function groupQuoteHistory(quotes){
   const groups=new Map();
   (quotes||[]).forEach((quote,index)=>{
     const identity=quote.variant_sku||quote.sku||(quote.product_name?`name:${quote.product_name}`:`unknown:${index}`);
-    const key=JSON.stringify([identity,quote.price_quoted_vnd,quote.quoted_on]);
+    const key=JSON.stringify([identity,quote.price_quoted_vnd,quote.quoted_on,quote.promo_code]);
     const current=groups.get(key);
     if(current)current.count+=1;
     else groups.set(key,{...quote,count:1});
@@ -916,48 +996,53 @@ function groupQuoteHistory(quotes){
 function ctxHistory(ctx){
   const id=ctx.identity||{},mem=ctx.memory||{};
   if(id.status==='ambiguous')return `<div class="panel-body">${inlineNotice('Không hiển thị lịch sử khi chưa xác định chính xác khách.','warning')}</div>`;
-  if(!mem.data)return `<div class="panel-body">${inlineNotice('Chưa có lịch sử cho khách này.')}</div>`;
+  if(!mem.data)return `<div class="panel-body">${inlineNotice(ctxIdentityMemo[mem.status]||'Chưa có lịch sử cho khách này.')}</div>`;
   const ep=(mem.data.episodic&&mem.data.episodic.items)||[],com=mem.data.commerce||{};
   const quotes=groupQuoteHistory(com.quotes_history||[]),orders=com.orders||[];
+  const pending=(com.journeys||[]).filter(j=>j.pending_action||j.blocker);
+  const actionLabels={'schedule.callback':'Đã đặt lịch gọi lại','handoff.transfer':'Đã chuyển nhân viên','order.create':'Đã tạo đơn','order.update':'Đã cập nhật đơn'};
+  const outcomes={hen_goi_lai:'Hẹn gọi lại',chot_don:'Chốt đơn',tu_choi:'Từ chối',chuyen_may:'Chuyển nhân viên'};
+  const skuNames=ctxSkuNames(mem);
   return `<div class="panel-body ctx-stack">
-    ${ctxSection('Các lần liên hệ',ep.length?`<ol class="ctx-timeline">${ep.map(e=>`<li><div class="ctx-time-head"><b>${esc(dayTime(e.date))}</b><span class="convo-channel">${ic(chIcon(e.channel),12)}${esc(chLabel(e.channel))}</span></div>
-      <p class="ctx-text">${esc(safeText(e.summary||'Chưa có tóm tắt hoàn thành.'))}</p></li>`).join('')}</ol>`:inlineNotice('Chưa có tóm tắt lần liên hệ nào.'))}
+    ${pending.length?ctxSection('Việc còn chờ',`<ul class="ctx-list">${pending.map(j=>`<li>
+      ${j.pending_action?`<b>${esc(displayText(j.pending_action))}</b>`:''}
+      ${j.blocker?`<p class="ctx-text">${esc(displayText(j.blocker))}</p>`:''}
+      ${j.is_stale?'<span class="tag amber">Cần xác nhận lại</span>':''}</li>`).join('')}</ul>`):''}
+    ${ctxSection('Các lần liên hệ',ep.length?`<ol class="ctx-timeline">${ep.map(e=>`<li><div class="ctx-time-head"><b>${esc(ctxDate(e.date))}</b><span class="convo-channel" data-channel="${esc(e.channel)}">${ic(chIcon(e.channel),12)}${esc(chLabel(e.channel))}</span>
+      ${Object.hasOwn(outcomes,e.outcome)?`<span class="tag grey">${esc(outcomes[e.outcome])}</span>`:''}</div>
+      <p class="ctx-text">${esc(safeText(e.summary||'Chưa có tóm tắt hoàn thành.'))}</p>
+      ${(e.actions||[]).filter(a=>Object.hasOwn(actionLabels,a.tool)).map(a=>`<p class="ctx-footnote">${esc([actionLabels[a.tool],a.order_id&&safeText(a.order_id),a.callback_at&&ctxDate(a.callback_at)].filter(Boolean).join(' · '))}</p>`).join('')}
+      </li>`).join('')}</ol>`:inlineNotice('Chưa có tóm tắt lần liên hệ nào.'))}
     ${quotes.length?`<section class="ctx-section"><h3 class="ctx-label">Giá đã báo <span class="tag amber">không phải giá hiện hành</span></h3>
-      <div class="ctx-table">${quotes.map(q=>`<div class="ctx-row"><span><b>${esc(displayText(q.product_name,'Sản phẩm chưa có tên hiển thị'))}</b><small>${esc(dayTime(q.quoted_on))}${q.count>1?' · Đã báo '+q.count+' lần':''}</small></span><b class="ctx-num">${esc(vvnd(Number(q.price_quoted_vnd)))}</b></div>`).join('')}</div></section>`:''}
-    ${orders.length?ctxSection('Đơn đã ghi nhận',`<div class="ctx-table">${orders.map(o=>`<div class="ctx-row"><span><b>Đơn hàng</b></span><span class="tag grey">${esc(displayLabel(o.status,'Chưa rõ trạng thái'))}</span></div>`).join('')}</div>`):''}</div>`;
+      <div class="ctx-table">${quotes.map(q=>`<div class="ctx-row"><span><b>${esc(displayText(q.product_name,'Sản phẩm chưa có tên hiển thị'))}</b><small>${esc(ctxDate(q.quoted_on))}${q.count>1?' · Đã báo '+q.count+' lần':''}</small>
+      ${q.promo_code?`<small>Mã ưu đãi ${esc(safeText(q.promo_code))}${q.promo_still_active===false?' · Đã hết hiệu lực':''}</small>`:''}</span><b class="ctx-num">${esc(vvnd(Number(q.price_quoted_vnd)))}</b></div>`).join('')}</div></section>`:''}
+    ${orders.length?ctxSection('Đơn đã ghi nhận',`<div class="ctx-table">${orders.map(o=>`<div class="ctx-row"><span>
+      <b>Đơn hàng${o.order_id?' '+esc(safeText(o.order_id)):''}</b>
+      ${o.variant_sku||o.product_name?`<small>${esc(displayText(o.product_name||skuNames[o.variant_sku],'')||'Biến thể '+safeText(o.variant_sku))}</small>`:''}
+      </span><span class="tag grey">${esc(displayLabel(o.status,'Chưa rõ trạng thái'))}</span></div>`).join('')}</div>`):''}</div>`;
 }
+
 function ctxCopilotHtml(ctx,c){
-  const cop=ctx&&ctx.copilot;
-  const heldAlerts=(conv.held&&conv.held.alerts)||[];
-  if(!cop&&!heldAlerts.length)return '';
   if(!c||!['queue','staff'].includes(c.owner_type))return '';
-  const mine=c.owner_type==='staff'&&c.assigned_staff_id===settings.staffId;
-  const canSend=c.status==='active'&&mine&&!!settings.staffId;
-  const hasStaffMsg=(conv.messages||[]).some(m=>m&&m.sender_type==='staff');
-  const opening=!hasStaffMsg&&cop&&cop.opening?displayText(cop.opening,''):'';
-  const staffCards=heldAlerts.map(a=>vcAlertHtml({speaker:'staff',title:'Kiểm tra giá vừa gõ',product_name:a.product_name,status:a.status,rule:a.rule,expected:a.expected}));
-  const custCards=((cop&&cop.alerts)||[]).slice(-3).reverse().map(vcAlertHtml);
-  const seenSug=new Set(),replySuggestions=[];
-  for(const s of ((cop&&cop.suggestions)||[])){
-    const txt=s&&s.text?displayText(s.text,''):'';
-    if(txt&&!seenSug.has(txt)){seenSug.add(txt);replySuggestions.push(txt)}
-  }
-  if(!opening&&!staffCards.length&&!custCards.length&&!replySuggestions.length)return '';
-  return `<div class="ops-context-block" id="conv-copilot"><div class="ops-subhead">COPILOT HỘI THOẠI</div>
-    ${opening?`<div class="vc-copilot-opening"><div class="vc-copilot-head">${ic('spark',14)}<b>Gợi ý mở đầu tiếp nối</b></div>
-      <p class="vc-copilot-text">${esc(opening)}</p>
-      ${canSend?`<button type="button" class="btn btn-sm vc-use-btn" data-app-action="conv-use-suggestion" data-value="${esc(opening)}">${ic('copy',13)} Điền vào ô trả lời</button>`
-        :c.owner_type==='queue'?'<span class="tiny muted">Bấm «Tiếp nhận» để sử dụng ngay gợi ý này.</span>':''}</div>`:''}
-    ${staffCards.join('')}${custCards.join('')}
-    ${replySuggestions.length?`<div class="vc-copilot-replies"><b>Gợi ý trả lời</b>${replySuggestions.map(txt=>`<div class="vc-reply-item"><span>${esc(txt)}</span>${canSend?`<button type="button" class="btn btn-sm vc-use-btn" data-app-action="conv-use-suggestion" data-value="${esc(txt)}">${ic('copy',13)} Dùng</button>`:''}</div>`).join('')}</div>`:''}</div>`;
+  const alerts=conv.held?.text===conv.draft.trim()?conv.held.alerts:[];
+  const clientAlerts=(ctx?.copilot?.alerts||[]).slice(-3).reverse().map(vcAlertHtml);
+  if(!alerts.length&&!clientAlerts.length)return '';
+  return `<div class="ops-context-block" id="chat-copilot-alerts"><div class="ops-subhead">CẢNH BÁO COPILOT</div>
+    ${clientAlerts.join('')}
+    ${alerts.map((a,i)=>`<div class="notice warning" data-held-alert><span>${a.product_name?'<b>'+esc(displayText(a.product_name))+'</b> · ':''}${esc(displayText(a.rule||'Thông tin cần kiểm tra'))}
+      ${a.expected?`<b> · ${esc(displayText(a.expected))}</b>`:''}
+      ${a.patch?`<button type="button" class="btn btn-sm" data-app-action="conv-staff-fix" data-value="${i}">Sửa</button>`:''}</span></div>`).join('')}
+    ${alerts.length?`<div class="hstack" data-held-alert><button type="button" class="btn btn-sm" data-app-action="conv-staff-force">Vẫn gửi</button>
+      <button type="button" class="btn btn-sm" data-app-action="conv-staff-edit">Sửa tay</button></div>`:''}</div>`;
 }
+
 function contextBody(){
   if(!activeConversation)return empty(ctxTab==='history'?'clock':ctxTab==='profile'?'user':'folder',
     ctxTab==='history'?'Lịch sử tương tác':ctxTab==='profile'?'Hồ sơ khách hàng':'Thông tin bàn giao',
     'Chọn một hội thoại để xem thông tin bàn giao, hồ sơ và lịch sử của khách.');
   if(!conv.context)return `<div class="panel-body">${conv.loading?empty('reset','Đang tải ngữ cảnh',''):inlineNotice(conv.error||'Chưa đọc được ngữ cảnh cho phiên này.','warning')}</div>`;
   const ctx=conv.context,c=conv.data;
-  if(ctxTab==='handoff')return ctxCopilotHtml(ctx,c)+ctxHandoff(ctx,c);
+  if(ctxTab==='handoff')return ctxHandoff(ctx,c);
   if(ctxTab==='profile')return ctxProfile(ctx);
   return ctxHistory(ctx);
 }
@@ -1066,7 +1151,7 @@ function renderV11Contacts(){
     <span class="v11-muted">Chỉ xem · Chi tiết hiển thị trong từng hội thoại</span></div>
   <div class="v11-table-wrap"><table class="v11-table"><thead><tr><th>Khách hàng</th><th>Kênh đã dùng</th><th>Phiên đã tải</th><th>Lần gần nhất</th><th>Nhận dạng</th></tr></thead>
   <tbody>${filtered.map(x=>`<tr><td><div class="v11-contact-cell"><span class="v11-convo-avatar">KH</span><span class="v11-contact-name"><b>Khách hàng</b></span></div></td>
-    <td><div class="ctx-chips">${[...x.channels].map(ch=>`<span class="convo-channel">${ic(chIcon(ch),12)}${esc(chLabel(ch))}</span>`).join('')}</div></td><td class="ctx-num">${x.sessions}</td>
+    <td><div class="ctx-chips">${[...x.channels].map(ch=>`<span class="convo-channel" data-channel="${esc(ch)}">${ic(chIcon(ch),12)}${esc(chLabel(ch))}</span>`).join('')}</div></td><td class="ctx-num">${x.sessions}</td>
     <td>${esc(x.last?dayTime(x.last):'—')}</td>
     <td>${opsTag(x.identity==='resolved'?'Đã xác minh':x.identity==='ambiguous'?'Khớp nhiều khách':'Chưa xác minh','muted')}</td></tr>`).join('')}</tbody></table>
   ${!filtered.length?empty('users',source.status==='connected'?'Chưa có liên hệ nào':'Chưa tải dữ liệu',
@@ -1212,7 +1297,7 @@ function cbRow(c){
     <span class="cb-time"><b>${esc(at?cbTime(at):'—')}</b><small>${esc(at?cbDM(at):'')}</small></span>
     <span class="cb-main"><strong class="cb-row-name">${esc(cbWho(c))}</strong>
       <span class="cb-reason" title="${esc(safeText(c.note))}">${esc(safeText(c.note)||'Chưa có lý do hẹn')}</span>
-      <span class="cb-chips"><i class="cb-chip">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>
+      <span class="cb-chips"><i class="cb-chip" data-channel="${esc(c.channel)}">${ic(chIcon(c.channel),12)}${esc(chLabel(c.channel))}</i>
         <i class="cb-chip is-customer">${esc(cbPhone(c))}</i>
         ${c.moved_from?'<i class="cb-chip is-moved">Đã dời lịch</i>':''}
         ${c.attempts?`<i class="cb-chip">Đã gọi ${c.attempts} lần</i>`:''}</span></span>
@@ -2178,7 +2263,7 @@ function vcStaffHtml(){
       ${held.alerts.map(a=>{const p=a.product_name?displayText(a.product_name,''):'';return `<br>${p?'Sản phẩm <b>'+esc(p)+'</b>: ':'Thông tin cần kiểm tra · '}${esc(displayText(a.rule||'Con số chưa khớp'))}${a.expected?' · giá đối chiếu: <b>'+esc(displayText(a.expected))+'</b>':''}`}).join('')}</span></div>
       <div class="hstack"><button class="btn btn-primary" data-app-action="vc-staff-force">${ic('arrow',15)} Vẫn gửi</button>
       <button class="btn" data-app-action="vc-staff-edit">${ic('edit',15)} Sửa</button></div>`:''}
-    <div class="hstack" style="margin-top:6px"><input class="input flex-1" id="vc-staff-input" value="${esc(vcs.draft)}" placeholder="Gõ lời nhân viên để hệ thống đọc cho khách…" aria-label="Lời nhân viên" />
+    <div class="hstack" style="margin-top:6px"><input class="input flex-1" id="vc-staff-input" value="${esc(vcs.draft)}" placeholder="Thử bằng chữ: nhập lời nhân viên…" aria-label="Lời nhân viên" />
       <button class="btn" data-app-action="vc-staff-say" ${vcs.busy?'disabled':''}>${ic('arrow',15)} Nói với khách</button></div>`;
 }
 async function vcsTakeover(){
@@ -2346,14 +2431,19 @@ function vcBrief(m){
   const handoffHtml=ho&&ho.brief?`<div class="ops-context-block vc-handoff-brief"><div class="ops-subhead">HANDOFF BRIEF</div><div class="ctx-stack">${briefSections(ho.brief,ho.handoff||{},skuNames)}</div></div>`:'';
   if(!m.brief)return `<div class="ops-context-block"><div class="ops-subhead">TÓM TẮT CUỘC GỌI</div><p>Đang tra cứu khách hàng…</p></div>${handoffHtml}`;
   const b=m.brief.brief||{},id=b.identity||{},mem=b.memory||{},data=mem.data||{};
-  const facts=Object.entries((data.profile&&data.profile.data)||{}).slice(0,6);
+  const ctx={identity:id,memory:mem,handoff:ho?.handoff,conversation:b.conversation};
+  const facts=Object.entries(data.profile?.data||{}).filter(([,f])=>!f?.status||f.status==='usable').slice(0,6);
   const last=((data.episodic&&data.episodic.items)||[]).slice(-1)[0];
   const memText={available:'Có lịch sử',identity_unresolved:'Khách mới / chưa nhận diện',disabled:'Bộ nhớ tắt',error:'Lỗi tra cứu'}[mem.status]||'Chưa xác định';
   return `<div class="ops-context-block"><div class="ops-subhead">TÓM TẮT CUỘC GỌI</div>
     <div class="ops-status-row"><span>Nhận diện</span><b>${esc(displayLabel(id.status))}</b></div>
     <div class="ops-status-row"><span>Bộ nhớ</span><b>${esc(memText)}</b></div>
     ${facts.map(([k,v])=>`<div class="ops-status-row"><span>${esc(factLabel(k))}</span><b>${esc(factValue(k,v&&typeof v==='object'&&'value' in v?v.value:v,v&&typeof v==='object'?v.product_name:null))}</b></div>`).join('')}
-    ${last?`<p><b>Lần trước:</b> ${esc(last.summary||'—')}</p>`:''}</div>${handoffHtml}`;
+    ${last?`<p><b>Lần trước:</b> ${esc(safeText(last.summary||'—'))}</p>`:''}
+    ${data.profile?.stale_warnings?.length?inlineNotice(data.profile.stale_warnings.join(' · '),'warning'):''}
+    </div>${handoffHtml}
+    ${mem.data?`<details class="ops-context-block"><summary>Hồ sơ khách</summary>${ctxProfile(ctx)}</details>
+    <details class="ops-context-block"><summary>Lịch sử và việc còn chờ</summary>${ctxHistory(ctx)}</details>`:''}`;
 }
 function vcOpeningText(m){
   const explicit=[...m.suggestions].reverse().find(s=>s&&s.kind==='opening'&&s.text);
@@ -2370,7 +2460,6 @@ function vcAlertHtml(a){
   </span></div>`;
 }
 function vcSide(m){
-  const canUse=m.state==='staff_active'&&!!settings.staffId&&m.staffId===settings.staffId;
   const opening=vcOpeningText(m);
   const seenSug=new Set(),replySuggestions=[];
   for(let i=m.suggestions.length-1;i>=0&&replySuggestions.length<3;i--){
@@ -2387,10 +2476,10 @@ function vcSide(m){
   <div class="ops-context-block"><div class="ops-subhead">COPILOT CUỘC GỌI</div>
     ${opening?`<div class="vc-copilot-opening"><div class="vc-copilot-head">${ic('spark',14)}<b>Gợi ý mở đầu tiếp nối</b></div>
       <p class="vc-copilot-text">${esc(opening)}</p>
-      ${canUse?`<button type="button" class="btn btn-sm vc-use-btn" data-app-action="vc-use-suggestion" data-value="${esc(opening)}">${ic('copy',13)} Điền vào ô nói</button>`:''}</div>`
+      </div>`
       :m.state==='handoff_pending'?'<p>Nhận cuộc gọi để Copilot phân tích Handoff Brief và ngữ cảnh khách, gợi ý câu mở đầu phù hợp.</p>':''}
     ${m.alerts.slice(-3).reverse().map(vcAlertHtml).join('')}
-    ${replySuggestions.length?`<div class="vc-copilot-replies"><b>Gợi ý trả lời</b>${replySuggestions.map(txt=>`<div class="vc-reply-item"><span>${esc(txt)}</span>${canUse?`<button type="button" class="btn btn-sm vc-use-btn" data-app-action="vc-use-suggestion" data-value="${esc(txt)}">${ic('copy',13)} Dùng</button>`:''}</div>`).join('')}</div>`
+    ${replySuggestions.length?`<div class="vc-copilot-replies"><b>Gợi ý trả lời</b>${replySuggestions.map(txt=>`<div class="vc-reply-item"><span>${esc(txt)}</span></div>`).join('')}</div>`
       :m.state==='staff_active'?'<p>Đang theo dõi lời thoại. Cảnh báo kèm tên sản phẩm sẽ hiện sau khi nhận diện câu báo giá.</p>'
       :opening?'':'<p>Chưa có gợi ý từ cuộc gọi.</p>'}</div>`;
 }
@@ -3946,7 +4035,7 @@ root.addEventListener('click',ev=>{
   if(act==='staff-send'){sendStaffMessage(false);return}
   if(act==='conv-staff-force'){sendStaffMessage(true);return}
   if(act==='conv-staff-edit'){conv.held=null;render();const b=$('#staff-input');if(b&&b.focus)b.focus();return}
-  if(act==='conv-use-suggestion'){if(val){conv.draft=val;conv.held=null;const b=$('#staff-input');if(b){b.value=val;autosize(b);if(b.focus)b.focus()}else render()}return}
+  if(act==='conv-staff-fix'){fixStaffWarning(Number(val));return}
   if(act==='close-conv'){closeConversation();return}
   if(act==='audio-run'){runAudio();return}
   if(act==='audio-tab'){audio.tab=val;render();return}
@@ -4010,7 +4099,6 @@ root.addEventListener('click',ev=>{
   if(act==='vc-staff-say'){vcsSay(false);return}
   if(act==='vc-staff-force'){vcsSay(true);return}
   if(act==='vc-staff-edit'){vcs.held=null;vcsPaint();return}
-  if(act==='vc-use-suggestion'){if(val){vcs.draft=val;const box=document.querySelector('#vc-staff-input');if(box){box.value=val;box.focus&&box.focus()}else vcsPaint()}return}
   if(act==='vc-staff-mic'){vcsMicToggle();return}
   if(act==='vc-mic'){vcaUseMic();return}
   if(act==='vc-mute'){vcaToggleMute();return}
@@ -4045,7 +4133,15 @@ root.addEventListener('input',ev=>{
     document.querySelectorAll('[data-app-action="c5-review"]').forEach(b=>{b.disabled=!ops.c5.reason.trim()});
     return;
   }
-  if(ev.target.id==='staff-input'){conv.draft=ev.target.value;return}
+  if(ev.target.id==='staff-input'){
+    conv.draft=ev.target.value;
+    if(conv.held&&conv.held.text!==conv.draft.trim()){
+      conv.held=null;
+      document.getElementById('chat-copilot-alerts')?.querySelectorAll('[data-held-alert]')
+        .forEach(el=>el.remove());
+    }
+    return;
+  }
   if(ev.target.id==='cx-input'){cx.draft=ev.target.value;autosize(ev.target);return}
   if(ev.target.id==='vc-staff-input'){vcs.draft=ev.target.value;return}
   if(ev.target.id==='vc-file'){const f=ev.target.files&&ev.target.files[0];if(f)vcaPlayFile(f);ev.target.value='';return}
@@ -4124,6 +4220,9 @@ window.SudoCopilot?.init({
   request: api,
   conversationId: () => route === '/workspace' ? conv.id : null,
   staffId: () => settings.staffId,
+  opening: () => conv.messages.some(m=>m.sender_type==='staff') ? '' : conv.context?.copilot?.opening || '',
+  apply: applyChatSuggestion,
+  reload: id => reloadConversation(id,false),
 });
 if(demoMode||apiBaseUrl())refreshData(true);
 })();

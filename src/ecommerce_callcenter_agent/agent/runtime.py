@@ -309,7 +309,7 @@ class AgentRuntime:
     async def _run_turn(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                         fingerprint: str, *, continuation: bool = False, opening: bool = False,
                         emit=None, brief_ack: asyncio.Event | None = None,
-                        copilot: bool = False) -> AgentResponse:
+                        copilot: bool = False, staff_guard=None, copilot_history=()) -> AgentResponse:
 
         self.context.used_exemplar_ids.clear()
         # Every model and tool call of this turn, timed (read back with turn_timeline).
@@ -320,14 +320,15 @@ class AgentRuntime:
         try:
             return await self._run_turn_body(request, fingerprint, continuation=continuation,
                                              opening=opening, emit=emit, brief_ack=brief_ack,
-                                             copilot=copilot)
+                                             copilot=copilot, staff_guard=staff_guard,
+                                             copilot_history=copilot_history)
         finally:
             watcher.cancel()
 
     async def _run_turn_body(self, request: AgentRequest | TrustedContinuationRequest | CallOpeningRequest,
                              fingerprint: str, *, continuation: bool = False, opening: bool = False,
                              emit=None, brief_ack: asyncio.Event | None = None,
-                             copilot: bool = False) -> AgentResponse:
+                             copilot: bool = False, staff_guard=None, copilot_history=()) -> AgentResponse:
         from ecommerce_callcenter_agent.agent import timeline
 
         # A continuation and a call opening both have no customer words this turn.
@@ -349,6 +350,9 @@ class AgentRuntime:
             working_slots={}, confirmed_slots={}, pending_items=[], profile_update=None,
             deferred_candidates=[], cart=[], quote_snapshot=None,
             tool_calls=[], final_response=None, turn_results={})
+        if copilot_history:
+            await self._record_staff_history(request.session_id, copilot_history, initial=state)
+            state = (await self.graph.aget_state(config)).values or state
         if turn_conflicts(state, request.turn_id, fingerprint):
             return AgentResponse(session_id=request.session_id, turn_id=request.turn_id, status="failed",
                 reply=None, identity_status=state["identity"]["status"], stop_reason="error",
@@ -424,7 +428,12 @@ class AgentRuntime:
             }}
         if state["owner"] != owner:
             state = {**state, "owner": owner}
-        admission = admit_turn(state, request.turn_id, fingerprint, owner)
+        staff_copilot = copilot and owner == "staff" and staff_guard is not None
+        expected_owner = "staff" if staff_copilot else "agent"
+        admission = admit_turn(state, request.turn_id, fingerprint,
+                               expected_owner if not staff_copilot else "agent")
+        if not staff_copilot and owner != "agent":
+            admission = "staff_owned"
         if os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
             logger.info(
                 "Input Guard: admission=%s; SessionTrust: identity_status=%s, "
@@ -498,8 +507,10 @@ class AgentRuntime:
                              improvement_release_id=self.context.improvement_release_id,
                              trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
+                             staff_copilot=staff_copilot,
                              owner_guard=lambda: self._owner_updates.get(
-                                 request.session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
+                                 request.session_id, (owner, owner_epoch)) == (expected_owner, owner_epoch)
+                             and (not staff_copilot or staff_guard()),
                              final_continuation=continuation,
                              output_mode=getattr(request, "output_mode", "text"),
                              opening_call=opening,
@@ -583,7 +594,9 @@ class AgentRuntime:
             live_owner, live_epoch = self._owner_updates.get(request.session_id, (latest["owner"], 0))
             effective_owner, branch_valid = owner_decision(
                 live_owner, owner_epoch, latest["owner"], live_epoch, latest["version"], turn["version"])
-            if live_epoch == owner_epoch and latest["owner"] != "agent":
+            if staff_copilot:
+                branch_valid = context.owner_guard() and latest["version"] == turn["version"]
+            if not staff_copilot and live_epoch == owner_epoch and latest["owner"] != "agent":
                 self._owner_updates[request.session_id] = (effective_owner, live_epoch)
             if not branch_valid:
                 if extraction is not None:
@@ -654,6 +667,8 @@ class AgentRuntime:
             effective_owner, branch_valid = owner_decision(
                 live_owner, owner_epoch, latest.get("owner", state["owner"]),
                 live_epoch, latest.get("version", turn["version"]), turn["version"])
+            if staff_copilot:
+                branch_valid = context.owner_guard()
             recovered = _recovered_turn_reply(streamed_sentences, context.executed_calls) if branch_valid else None
             if recovered:
                 from langchain_core.messages import AIMessage
@@ -768,7 +783,7 @@ class AgentRuntime:
 
     # ------------------------------------------------------------------ C.6 copilot
 
-    async def copilot_suggest(self, request: AgentRequest) -> dict:
+    async def copilot_suggest(self, request: AgentRequest, *, staff_guard=None, history=()) -> dict:
         """Draft the reply to a customer turn without sending it.
 
         Every step of an automatic turn runs (perception, identity, retrieval, read tools,
@@ -780,12 +795,58 @@ class AgentRuntime:
         lock = self._session_locks.setdefault(request.session_id, asyncio.Lock())
         async with lock:
             try:
-                response = await self._run_turn(request, fingerprint, copilot=True)
+                response = await self._run_turn(request, fingerprint, copilot=True,
+                                                staff_guard=staff_guard, copilot_history=history)
             except CopilotPaused as paused:
                 return {"kind": "action", "actions": paused.actions}
             if response.status == "completed":
                 await self._mark_draft(request.session_id)
             return {"kind": "reply", "text": response.reply, "response": response}
+
+    async def _record_staff_history(self, session_id: str, history, *, initial=None) -> None:
+        from langchain_core.messages import AIMessage
+
+        config = {"configurable": {"thread_id": session_id}}
+        state = (await self.graph.aget_state(config)).values
+        existing = {message.id for message in state.get("messages", [])}
+        trust = self._trust.setdefault(session_id, SessionTrust())
+        messages = []
+        for row in history:
+            role = row["sender_type"]
+            if role not in ("customer", "staff", "agent"):
+                continue
+            key = (f"human:{row.get('runtime_turn_id', row['client_message_id'])}" if role == "customer"
+                   else f"chat:{row['id']}")
+            if key in existing:
+                continue
+            cls = HumanMessage if role == "customer" else AIMessage
+            messages.append(cls(id=key, content=mask_input(trust.vault, row["content"]),
+                                additional_kwargs={"author": role, "visibility": "private"}))
+        if messages:
+            await self.graph.aupdate_state(config, {**(initial if not state and initial else {}),
+                                                   "messages": messages}, as_node="orchestrator")
+
+    async def record_staff_reply(self, session_id: str, row: dict, *, draft_turn_id: str | None) -> None:
+        async with self._session_locks.setdefault(session_id, asyncio.Lock()):
+            snapshot = await self.copilot_graph.aget_state({"configurable": {"thread_id": session_id}})
+            state = snapshot.values
+            if not state or _interrupt_actions(snapshot):
+                return  # The next draft imports the persisted transcript.
+            last = state["messages"][-1] if state.get("messages") else None
+            used_draft = bool(draft_turn_id and state.get("turn_id") == draft_turn_id)
+            if used_draft and last and last.additional_kwargs.get("copilot") == "pending":
+                await self.graph.aupdate_state(
+                    {"configurable": {"thread_id": session_id}},
+                    {"messages": [RemoveMessage(id=last.id)]}, as_node="orchestrator")
+            await self._record_staff_history(session_id, [row])
+            if used_draft:
+                deferred = self._copilot_deferred.pop(session_id, None)
+                if deferred is not None:
+                    state = await self.session_state(session_id)
+                    self._memory_tasks[session_id] = asyncio.create_task(
+                        self._remember_in_background(
+                            session_id, {**state, "final_response": state["messages"][-1].content},
+                            deferred[1]))
 
     async def _mark_draft(self, session_id: str) -> None:
         """Tag the turn's reply as a pending draft and keep it out of ``final_response``.
@@ -810,7 +871,7 @@ class AgentRuntime:
         snapshot = await self.copilot_graph.aget_state({"configurable": {"thread_id": session_id}})
         return _interrupt_actions(snapshot) if snapshot.next else []
 
-    async def copilot_resume(self, session_id: str, decision: dict) -> dict:
+    async def copilot_resume(self, session_id: str, decision: dict, *, staff_guard=None) -> dict:
         """Continue a draft held at ``confirm`` with the staff member's decision.
 
         ``decision`` is ``{"approve": bool, "reason": str | None, "edits": {...}}``. Approved
@@ -829,6 +890,8 @@ class AgentRuntime:
             state = snapshot.values
             trust = self._trust.setdefault(session_id, SessionTrust())
             owner, owner_epoch = self._owner_updates.get(session_id, (state["owner"], 0))
+            staff_copilot = staff_guard is not None and owner == "staff"
+            expected_owner = "staff" if staff_copilot else "agent"
             context = LLMContext(client=self.context.client, model=self.context.model,
                                  crm_client=self.context.crm_client,
                                  rag_client=self.context.rag_client,
@@ -838,8 +901,10 @@ class AgentRuntime:
                                  improvement_release_id=self.context.improvement_release_id,
                                  trust=trust,
                                  deadline=asyncio.get_running_loop().time() + self.turn_timeout,
+                                 staff_copilot=staff_copilot,
                                  owner_guard=lambda: self._owner_updates.get(
-                                     session_id, (owner, owner_epoch)) == ("agent", owner_epoch),
+                                     session_id, (owner, owner_epoch)) == (expected_owner, owner_epoch)
+                                 and (not staff_copilot or staff_guard()),
                                  output_mode="text",
                                  turn_request=trust.session_request)
             self._timelines[session_id] = timeline.start()

@@ -1,7 +1,26 @@
 // Dữ liệu minh họa chỉ tồn tại trong bộ nhớ trình duyệt.
 (() => {
 const reviewTime=new Date().toISOString();
-const reviewBrief={customer_name:'Nguyễn An',reason:'Khách muốn gặp nhân viên',intent:'Tư vấn máy lọc không khí',summary:'Khách cần sản phẩm cho phòng 25 m², ngân sách khoảng 5 triệu.',attempted:'Đã hỏi nhu cầu và giới thiệu lựa chọn phù hợp.',pending_question:'Xác nhận điều kiện bảo hành.',next_step:'Nhân viên xác nhận thông tin và tiếp tục tư vấn.'};
+const reviewBrief={
+ customer_name:'Nguyễn An',
+ channel:'zalo_oa',
+ call_date:'2026-10-15',
+ generated_at:reviewTime,
+ identity_status:'resolved',
+ escalation_reason:'khach_yeu_cau_gap_nguoi',
+ escalation_reason_detail:'Khách đã chờ tư vấn bảo hành và muốn gặp nhân viên để xác nhận.',
+ intent:'Tư vấn máy lọc không khí',
+ conversation_summary:'Khách cần máy lọc cho phòng 25 m², ngân sách 5 triệu đồng. Đã báo giá AirPure X và ưu đãi tặng màng lọc. Khách đang chờ xác nhận thời hạn bảo hành.',
+ attempted:'Đã xác nhận diện tích, ngân sách và báo giá mẫu AirPure X.',
+ product_advised:'Máy lọc không khí AirPure X',
+ price_quoted_vnd:4890000,
+ promo_code:'GIFT-FILTER',
+ facts_confirmed:{room_area_m2:25,budget_vnd:5000000},
+ sentiment:'kho_chiu',
+ open_questions:['Máy lọc không khí AirPure X được bảo hành bao lâu?'],
+ next_action:'Xác nhận thời hạn bảo hành AirPure X và nhắc lại ưu đãi tặng màng lọc theo ngày báo giá.',
+ history_refs:['demo-previous-001']
+};
 const reviewConversations=[
  {id:'demo-001',channel:'zalo_oa',customer_ref:'Nguyễn An',status:'active',owner_type:'queue',handoff_id:'handoff-001',handoff_status:'queued',created_at:reviewTime,updated_at:reviewTime},
  {id:'demo-002',channel:'hotline',customer_ref:'Minh Anh',status:'active',owner_type:'agent',created_at:reviewTime,updated_at:reviewTime},
@@ -9,7 +28,7 @@ const reviewConversations=[
  {id:'demo-004',channel:'hotline',customer_ref:'Phương Linh',status:'closed',owner_type:'staff',assigned_staff_id:'reviewer',created_at:reviewTime,updated_at:reviewTime}
 ];
 const reviewMessages={
- 'demo-001':[{id:'m1',sequence:1,sender_type:'customer',content:'Tôi cần tư vấn máy lọc cho phòng 25 m².',created_at:reviewTime},{id:'m2',sequence:2,sender_type:'agent',content:'Dạ, anh/chị cho em biết ngân sách dự kiến nhé.',created_at:reviewTime},{id:'m3',sequence:3,sender_type:'customer',content:'Khoảng 5 triệu. Cho tôi gặp nhân viên nhé.',created_at:reviewTime}],
+ 'demo-001':[{id:'m1',sequence:1,sender_type:'customer',content:'Tôi cần tư vấn máy lọc cho phòng 25 m².',created_at:reviewTime},{id:'m2',sequence:2,sender_type:'agent',content:'Dạ, anh/chị cho em biết ngân sách dự kiến nhé.',created_at:reviewTime},{id:'m3',sequence:3,sender_type:'customer',content:'Khoảng 5 triệu.',created_at:reviewTime},{id:'m8',sequence:4,sender_type:'agent',content:'Dạ, AirPure X giá 4.890.000đ và có ưu đãi tặng một màng lọc.',created_at:reviewTime},{id:'m9',sequence:5,sender_type:'customer',content:'Tôi đợi khá lâu rồi. Cho tôi gặp nhân viên để xác nhận máy được bảo hành bao lâu nhé.',created_at:reviewTime}],
  'demo-002':[{id:'m4',sequence:1,sender_type:'customer',content:'Shop có tư vấn sản phẩm phù hợp cho gia đình không?',created_at:reviewTime}],
  'demo-003':[{id:'m5',sequence:1,sender_type:'customer',content:'Tôi muốn hỏi thêm về bảo hành.',created_at:reviewTime},{id:'m6',sequence:2,sender_type:'staff',content:'Dạ, em sẽ kiểm tra thông tin cho mình.',created_at:reviewTime}],
  'demo-004':[{id:'m7',sequence:1,sender_type:'agent',content:'Cảm ơn anh/chị đã liên hệ.',created_at:reviewTime}]

@@ -10,9 +10,46 @@ verified ones, and refuses a brief that carries them itself.
 """
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
+
+from jsonschema import Draft202012Validator, FormatChecker
 
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+@lru_cache(maxsize=1)
+def _btc_validator() -> Draft202012Validator:
+    path = Path(__file__).resolve().parents[3] / "dataset/btc/schemas/handoff_brief.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def brief_schema_errors(brief: dict) -> list[str]:
+    """Return field names only. Validation diagnostics can contain PII."""
+    fields = set()
+    for error in _btc_validator().iter_errors(brief):
+        if error.validator == "required":
+            fields.update(key for key in error.validator_value if key not in brief)
+        else:
+            fields.add(".".join(map(str, error.absolute_path)) or "brief")
+    return sorted(fields)
+
+
+def handoff_sentiment(state: dict) -> str | None:
+    """Use explicit cues from the latest customer message. Omit uncertain labels."""
+    from ecommerce_callcenter_agent.perception.intent import fold
+
+    words = fold(current_customer_message(state) or "")
+    patterns = (
+        ("gian", r"(?<!khong )\b(?:rat gian|tuc gian|buc xuc|qua buc minh|khong the chap nhan)\b"),
+        ("kho_chiu", r"(?<!khong )\b(?:kho chiu|khong hai long|doi (?:kha |qua )?lau|cho (?:kha |qua )?lau|mat kien nhan)\b"),
+        ("hai_long", r"(?<!khong )\b(?:hai long|ung y lam|tu van rat tot)\b"),
+        ("binh_thuong", r"\b(?:toi|minh|em|chi|anh) (?:van )?binh thuong\b"),
+    )
+    return next((label for label, pattern in patterns if re.search(pattern, words)), None)
+
 
 #: Handoff verdict reason -> the schema's ``escalation_reason``.
 REASON_MAP = {

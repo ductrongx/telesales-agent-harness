@@ -206,7 +206,7 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
                 "escalation_reason": "khach_yeu_cau_gap_nguoi",
                 "conversation_summary": "Khach yeu cau nhan vien ho tro them ve san pham.",
                 "product_advised": None, "price_quoted_vnd": None, "open_questions": [],
-                "next_action": "Nhan vien goi lai", "generated_at": self.on + "T10:00:00"}
+                "next_action": "Nhan vien goi lai", "generated_at": self.on + "T10:00:00+07:00"}
 
     async def test_evaluation_handoff_is_btc_reference_ticket(self):
         with patch.object(cs, "EVAL_FIXTURES", True):

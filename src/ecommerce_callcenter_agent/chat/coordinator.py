@@ -97,9 +97,10 @@ class ConversationCoordinator:
             })
         except ValidationError:
             raise ChatError("invalid_handoff_state") from None
+        provider = "workspace" if (notice.ticket_id or "").startswith("LOCAL-") else "agent-state"
         handoff = self.store.start_handoff(
             conversation_id, turn_id=notice.turn_id, call_id="state",
-            brief=notice.brief, provider="agent-state")
+            brief=notice.brief, provider=provider)
         # A published notice is immutable for one originating turn. Do not silently
         # attach a changed brief or another provider ticket to an existing case.
         if handoff["brief_snapshot"] != notice.brief:
@@ -208,6 +209,17 @@ class ConversationCoordinator:
                 conversation = self.store.get_conversation(conversation_id)
                 await self._write_ram(conversation, state)
             return conversation
+
+    async def commit_copilot_actions(self, conversation_id: str, *, paused: bool) -> None:
+        async with self._lock(conversation_id):
+            state = await self.runtime.session_state(conversation_id)
+            self._consume_notice(conversation_id, state)
+            committed = self._consume_callbacks(conversation_id, state)
+            if committed and not paused:
+                await self.runtime.graph.aupdate_state(
+                    {"configurable": {"thread_id": conversation_id}},
+                    {"callback_notices": [n for n in state.get("callback_notices", [])
+                                          if n not in committed]}, as_node="orchestrator")
 
     async def accept(self, handoff_id: str, *, staff_id: str) -> dict:
         handoff = self.store.get_handoff(handoff_id)

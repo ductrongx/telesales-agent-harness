@@ -49,6 +49,7 @@ class LLMContext:
     improvement_release_id: str | None = None
     used_exemplar_ids: list[str] = field(default_factory=list, repr=False)
     trust: SessionTrust | None = field(default=None, repr=False)
+    staff_copilot: bool = False
     owner_guard: Callable[[], bool] | None = field(default=None, repr=False)
     deadline: float | None = None
     final_continuation: bool = False

@@ -28,7 +28,9 @@ _MESSAGES = {
     "copilot_pending": (409, "Đang có câu gợi ý chờ gửi; gửi hoặc bỏ trước khi nhận lượt mới."),
     "copilot_nothing_pending": (409, "Không có gợi ý nào đang chờ."),
     "copilot_wrong_pending": (409, "Gợi ý đang chờ không phải loại này."),
+    "copilot_stale": (409, "Gợi ý đã thay đổi. Hãy tải lại trước khi thao tác."),
     "copilot_off": (409, "Cuộc trò chuyện chưa bật chế độ copilot."),
+    "copilot_voice_layout": (409, "Gợi ý cho hotline nằm trong màn hình cuộc gọi."),
     "copilot_mode": (409, "Cuộc trò chuyện đang ở chế độ copilot."),
     "copilot_unavailable": (503, "Copilot chưa sẵn sàng."),
     "bad_edit": (409, "Tham số sửa không hợp lệ."),
@@ -38,17 +40,24 @@ _MESSAGES = {
 
 class ModeInput(StrictModel):
     mode: Literal["auto", "copilot"]
+    staff_id: StaffId | None = None
 
 
 class SuggestInput(StrictModel):
     text: Text
 
 
-class RewriteInput(StrictModel):
+class TurnInput(StrictModel):
+    staff_id: StaffId | None = None
+    turn_id: OpaqueId | None = None
+    revision: int | None = None
+
+
+class RewriteInput(TurnInput):
     hint: Hint
 
 
-class DecideInput(StrictModel):
+class DecideInput(TurnInput):
     approve: bool
     reason: Reason | None = None
     edits: dict[str, dict[str, str | int]] | None = None
@@ -85,6 +94,14 @@ async def _call(request: Request, conversation_id: str, method: str, **kwargs):
     if fn is None:
         raise ApiError(503, "copilot_unavailable", "Copilot chưa sẵn sàng.")
     try:
+        current = service.store.get_conversation(conversation_id)
+        if current["owner_type"] != "staff" and method not in ("set_mode", "copilot_state"):
+            raise ChatError("staff_not_assigned")
+        if current["owner_type"] == "staff" and method not in (
+            "set_mode", "copilot_state", "staff_copilot_decide", "staff_copilot_rewrite",
+            "staff_copilot_discard",
+        ):
+            raise ChatError("staff_not_assigned")
         result = await fn(conversation_id, **kwargs)
     except CopilotUnacknowledged as exc:
         return JSONResponse(status_code=422, content={
@@ -101,12 +118,12 @@ async def _call(request: Request, conversation_id: str, method: str, **kwargs):
 @router.put("/conversations/{conversation_id}/mode")
 @router.post("/conversations/{conversation_id}/mode")
 async def set_mode(conversation_id: OpaqueId, body: ModeInput, request: Request):
-    return await _call(request, conversation_id, "set_mode", mode=body.mode)
+    return await _call(request, conversation_id, "set_mode", mode=body.mode, staff_id=body.staff_id)
 
 
 @router.get("/conversations/{conversation_id}/copilot")
-async def copilot_state(conversation_id: OpaqueId, request: Request):
-    return await _call(request, conversation_id, "copilot_state")
+async def copilot_state(conversation_id: OpaqueId, request: Request, staff_id: StaffId | None = None):
+    return await _call(request, conversation_id, "copilot_state", staff_id=staff_id)
 
 
 @router.post("/conversations/{conversation_id}/copilot/suggest")
@@ -116,11 +133,17 @@ async def suggest(conversation_id: OpaqueId, body: SuggestInput, request: Reques
 
 @router.post("/conversations/{conversation_id}/copilot/rewrite")
 async def rewrite(conversation_id: OpaqueId, body: RewriteInput, request: Request):
+    if body.staff_id:
+        return await _call(request, conversation_id, "staff_copilot_rewrite",
+                           **body.model_dump())
     return await _call(request, conversation_id, "copilot_rewrite", hint=body.hint)
 
 
 @router.post("/conversations/{conversation_id}/copilot/decide")
 async def decide(conversation_id: OpaqueId, body: DecideInput, request: Request):
+    if body.staff_id:
+        return await _call(request, conversation_id, "staff_copilot_decide",
+                           **body.model_dump())
     return await _call(request, conversation_id, "copilot_decide", approve=body.approve,
                        reason=body.reason, edits=body.edits)
 
@@ -142,7 +165,9 @@ async def send(conversation_id: OpaqueId, body: SendInput, request: Request):
 
 
 @router.post("/conversations/{conversation_id}/copilot/discard")
-async def discard(conversation_id: OpaqueId, request: Request):
+async def discard(conversation_id: OpaqueId, request: Request, body: TurnInput | None = None):
+    if body and body.staff_id:
+        return await _call(request, conversation_id, "staff_copilot_discard", **body.model_dump())
     result = await _call(request, conversation_id, "copilot_discard_pending")
     return result if isinstance(result, JSONResponse) else {"discarded": True}
 

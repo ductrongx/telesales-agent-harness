@@ -118,6 +118,10 @@ async def open_services(settings: Settings):
                 callback_simulation_now=settings.callback_simulation_now,
                 copilot=copilot,
             )
+            chat_store.recover_copilot()
+            resources.push_async_callback(chat.stop_copilot_workers)
+            for conversation_id in chat_store.queued_copilot_conversations():
+                chat.start_copilot_worker(conversation_id)
             voice = VoiceService(chat, load_voice_config(), copilot=copilot)
             resources.push_async_callback(voice.aclose)
             voice.warm_up()

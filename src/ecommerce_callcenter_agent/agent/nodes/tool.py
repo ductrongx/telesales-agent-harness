@@ -279,7 +279,7 @@ def _known_facts(state) -> dict:
     facts = (state.get("call_brief") or {}).get("profile_facts") or {}
     return {slot: entry.get("value") for slot, entry in facts.items()
             if isinstance(entry, dict) and entry.get("confirmation") in {"stated", "confirmed"}
-            and entry.get("status") != "disputed" and entry.get("value") not in (None, "")}
+            and entry.get("status") not in {"disputed", "stale"} and entry.get("value") not in (None, "")}
 
 
 def _history_refs(state) -> list[str]:
@@ -308,26 +308,73 @@ def _complete_brief(state, brief) -> tuple[dict, list[str]]:
     brief = dict(brief) if isinstance(brief, dict) else {}
     view = checkout_view(state)
     focus = view.get("focus") or {}
-    if not brief.get("product_advised") and focus.get("name"):
-        brief["product_advised"] = focus["name"]
-    if brief.get("price_quoted_vnd") in (None, "", 0):
-        price = (view.get("quote") or {}).get("final_price_vnd")
-        if price is None:
-            for quote in (state.get("call_brief") or {}).get("products_advised") or []:
-                if isinstance(quote, dict) and isinstance(quote.get("price_quoted_vnd"), int):
-                    price = quote["price_quoted_vnd"]
-                    break
-        if price is not None:
-            brief["price_quoted_vnd"] = price
-    # Written by the model when it knows better; otherwise what the host holds. Not required:
-    # a first-time caller has neither, and a transfer must not be refused for that.
-    if not brief.get("facts_confirmed"):
-        brief["facts_confirmed"] = _known_facts(state)
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.handoff_brief import handoff_sentiment
+    from ecommerce_callcenter_agent.agent.working import working_projection
+
+    resolver = default_resolver()
+    call_brief = state.get("call_brief") or {}
+    past_quotes = [quote for quote in call_brief.get("products_advised") or []
+                   if isinstance(quote, dict)]
+    quote = view.get("quote") or {}
+    supplied = brief.get("product_advised")
+    supplied_sku = supplied if resolver.parent_of(supplied) else None
+    if not supplied_sku and isinstance(supplied, str):
+        matches = [sku for sku, product in resolver.products.items()
+                   if str(product.get("name") or "").casefold() == supplied.strip().casefold()]
+        supplied_sku = matches[0] if len(matches) == 1 else None
+    historical_skus = [q.get("variant_sku") or q.get("sku") for q in past_quotes]
+    candidates = [quote.get("sku"), focus.get("variant_sku"), focus.get("parent_sku"),
+                  supplied_sku, *historical_skus]
+    sku = next((candidate for candidate in candidates if resolver.parent_of(candidate)), None)
+    brief["product_advised"] = sku
+    # Both price and promo must refer to the same product and quote.
+    if not quote or quote.get("sku") != sku:
+        quote = next((q for q, q_sku in zip(past_quotes, historical_skus)
+                      if sku and q_sku == sku), {})
+    price = quote.get("final_price_vnd", quote.get("price_quoted_vnd"))
+    supplied_price = brief.get("price_quoted_vnd") if supplied_sku == sku and sku else None
+    brief["price_quoted_vnd"] = (price if type(price) is int
+                                 else supplied_price if type(supplied_price) is int else None)
+    from ecommerce_callcenter_agent.agent.promotions import handoff_promo_code
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    brief["promo_code"] = handoff_promo_code(quote, current_customer_message(state))
+    if state.get("channel") in {"hotline", "chat_fanpage", "zalo_oa", "web_chat", "other"}:
+        brief["channel"] = state["channel"]
+    else:
+        brief.pop("channel", None)
+    if (state.get("identity") or {}).get("status") == "resolved":
+        brief["customer_id"] = (state.get("identity") or {}).get("customer_ref")
+    else:
+        brief.pop("customer_id", None)
+    sentiment = handoff_sentiment(state)
+    if sentiment:
+        brief["sentiment"] = sentiment
+    elif brief.get("sentiment") not in ("binh_thuong", "hai_long", "kho_chiu", "gian"):
+        brief.pop("sentiment", None)
+    enums = {"cau_hoi_y_te", "ngoai_pham_vi_tai_lieu", "khach_yeu_cau_gap_nguoi",
+             "khieu_nai_nghiem_trong", "loi_he_thong", "khach_mat_kien_nhan", "khac"}
+    if isinstance(brief.get("escalation_reason"), str) and brief["escalation_reason"] not in enums:
+        brief.setdefault("escalation_reason_detail", brief["escalation_reason"])
+        brief["escalation_reason"] = "khac"
+    summary = brief.get("conversation_summary")
+    if isinstance(summary, str) and summary.strip():
+        summary = summary.strip()
+        brief["conversation_summary"] = (summary if len(summary) >= 20 else
+                                         f"Nội dung bàn giao: {summary}")[:800]
+    questions = brief.get("open_questions")
+    if isinstance(questions, str):
+        brief["open_questions"] = [questions] if questions.strip() else []
+    working = working_projection(state)
+    facts = brief.get("facts_confirmed")
+    brief["facts_confirmed"] = {**(facts if isinstance(facts, dict) else {}), **_known_facts(state),
+                                **working["stated"], **working["confirmed"]}
     if not brief.get("history_refs"):
         brief["history_refs"] = _history_refs(state)
-    brief.setdefault("generated_at", f"{state.get('call_date')}T00:00:00+07:00")
-    brief.setdefault("product_advised", None)
-    brief.setdefault("price_quoted_vnd", None)
+    from datetime import datetime, timezone
+
+    brief["generated_at"] = datetime.now(timezone.utc).isoformat()
     # The first time a brief is thin it goes back to the model, which is the one that knows why
     # the customer is being transferred. If the model has already been refused and still did
     # not write it, the customer's own words complete it: a transfer refused over and over
@@ -904,6 +951,28 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 continue
             args = {**args, "brief": brief}
             call = {**call, "args": args}
+        local_handoff = False
+        if name == "handoff_transfer":
+            from ecommerce_callcenter_agent.agent.handoff_brief import brief_schema_errors
+
+            brief = args["brief"]
+            phone = brief.get("customer_phone")
+            if isinstance(phone, str):
+                phone = re.sub(r"[ .-]", "", phone)
+                if re.fullmatch(r"\+84[0-9]{9}", phone):
+                    phone = "0" + phone[3:]
+                brief["customer_phone"] = phone or None
+            invalid_fields = brief_schema_errors(brief)
+            if invalid_fields == ["customer_phone"]:
+                # The current chat/call can be taken over in Workspace without a callback number.
+                # A local ticket is never sent as (or counted as) a BTC provider call.
+                local_handoff = True
+            elif invalid_fields:
+                refuse(specs[name].business_name, args, "handoff_brief", "handoff_brief_incomplete")
+                outcomes.append({"id": call["id"], "name": name, "payload": {
+                    "ok": False, "error": {"kind": "validation", "code": "handoff_brief_incomplete",
+                    "message": "Các trường bàn giao cần kiểm tra: " + ", ".join(invalid_fields)}}})
+                continue
         callback_scope = None
         callback_plan = state.get("callback_plan") or {}
         planned_callback = (name == "schedule_callback" and origin == "host_write"
@@ -1083,7 +1152,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                     "order_create", "order_update"):
             args["on"] = state["call_date"]
         remaining = remaining_time(context)
-        trace = safe_tool_trace({"name": specs[name].business_name, "args": args}, context)
+        trace_name = "workspace.handoff" if local_handoff else specs[name].business_name
+        trace = safe_tool_trace({"name": trace_name, "args": args}, context)
         if name == "order_create":
             attempted_orders.add(fingerprint)
         # Preserve attempts if the enclosing turn cancels while awaiting MCP.
@@ -1099,7 +1169,14 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         announce(event)
         began = time.perf_counter()
         try:
-            if name == "catalog_search":
+            if local_handoff:
+                from uuid import uuid4
+
+                from ecommerce_callcenter_agent.tools.mcp_client import ToolResult
+
+                result = ToolResult(trace_name, name, args, "ok", 0, True, data={
+                    "ticket_id": f"LOCAL-{uuid4().hex[:12]}", "status": "queued"})
+            elif name == "catalog_search":
                 result, args = await search_catalog(client, args, state, timeout=remaining,
                                                     correlation_id=call["id"])
                 trace["args"] = safe_tool_trace({"name": "", "args": args}, context)["args"]

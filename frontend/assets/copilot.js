@@ -8,17 +8,6 @@
     });
   };
   var TONES = [['shorter', 'Ngắn hơn'], ['softer', 'Mềm hơn'], ['warmer', 'Thân thiện'], ['formal', 'Trang trọng']];
-  var st = { id: null, mode: 'auto', pending: null, text: '', findings: [], blocked: false,
-             undo: null, note: '', busy: false, error: '', relay: '' };
-
-  function renderFindings(findings) {
-    if (!findings || !findings.length) return '';
-    return '<ul class="c6-findings">' + findings.map(function (f) {
-      return '<li class="c6-' + esc(f.severity) + '"><b>' + esc(f.label) + '</b>' +
-        (f.detail ? '<span> — ' + esc(f.detail) + '</span>' : '') + '</li>';
-    }).join('') + '</ul>';
-  }
-
   function renderAction(a) {
     var params = Object.keys(a.args || {}).map(function (k) {
       var v = a.args[k], editable = (a.editable || []).indexOf(k) >= 0;
@@ -31,153 +20,159 @@
     return '<div class="c6-action"><div><b>' + esc(a.label) + '</b> <small>(' + esc(a.name) + ')</small></div>' + params + '</div>';
   }
 
-  /* Thuần: trạng thái → HTML (kiểm thử được không cần DOM). */
+  const state = { mode: 'auto', pending: null, error: '', busy: false };
+  let workspace, scope, generation = 0;
+
   function render(s) {
-    var head = '<div class="ops-subhead">COPILOT (C.6) · ' + (s.mode === 'copilot' ? 'Nhân viên trả lời' : 'Agent tự trả lời') + '</div>' +
-      '<button type="button" class="btn btn-sm" data-c6="toggle"' + (s.busy ? ' disabled' : '') + '>' +
-      (s.mode === 'copilot' ? 'Chuyển về tự động' : 'Bật copilot') + '</button>';
-    var body = '';
+    const p = s.pending;
+    const button = (action, label, attrs = '') =>
+      '<button type="button" class="btn btn-sm" data-c6="' + action + '" ' + attrs +
+      (s.busy ? ' disabled' : '') + '>' + label + '</button>';
+    let card = '';
     if (s.mode === 'copilot') {
-      var p = s.pending;
-      if (!p) {
-        body = '<p class="c6-muted">Chưa có lượt khách chờ. Tin khách gửi sẽ được agent soạn gợi ý ở đây, hoặc ghi lời khách:</p>' +
-          '<textarea data-c6-input="relay" rows="2" placeholder="Khách nói…">' + esc(s.relay) + '</textarea>' +
-          '<button type="button" class="btn btn-sm" data-c6="suggest">Soạn gợi ý</button>';
-      } else if (p.kind === 'action') {
-        body = '<div class="c6-card"><b>Agent đề xuất thao tác — cần duyệt</b>' + p.actions.map(renderAction).join('') +
-          '<input data-c6-input="reason" placeholder="Lý do không duyệt (tuỳ chọn)">' +
-          '<div class="c6-row"><button type="button" class="btn btn-sm" data-c6="approve">Duyệt</button>' +
-          '<button type="button" class="btn btn-sm" data-c6="reject">Không duyệt</button></div></div>';
-      } else {
-        var ev = p.evidence || {};
-        body = '<div class="c6-card"><b>Gợi ý trả lời</b>' +
-          '<textarea data-c6-input="text" rows="4">' + esc(s.text) + '</textarea>' +
-          renderFindings(s.findings) + (s.note ? '<p class="c6-muted">' + esc(s.note) + '</p>' : '') +
-          '<div class="c6-row">' +
-          (s.blocked ? '<button type="button" class="btn btn-sm" data-c6="send-anyway">Vẫn gửi</button>'
-                     : '<button type="button" class="btn btn-sm" data-c6="send">Gửi</button>') +
-          '<button type="button" class="btn btn-sm" data-c6="check">Kiểm tra</button>' +
-          (s.findings.length ? '<button type="button" class="btn btn-sm" data-c6="revise">Sửa giúp</button>' : '') +
-          (s.undo != null ? '<button type="button" class="btn btn-sm" data-c6="undo">Hoàn tác</button>' : '') +
-          '<button type="button" class="btn btn-sm" data-c6="reset">Về gợi ý gốc</button></div>' +
-          '<div class="c6-row">' + TONES.map(function (t) {
-            return '<button type="button" class="btn btn-sm" data-c6="tone" data-c6-tone="' + t[0] + '">' + t[1] + '</button>';
-          }).join('') + '<button type="button" class="btn btn-sm" data-c6="rewrite">Soạn lại</button></div>' +
-          ((ev.tools && ev.tools.length) || (ev.policy && ev.policy.length)
-            ? '<details><summary>Căn cứ (' + ((ev.tools || []).length + (ev.policy || []).length) + ')</summary>' +
-              (ev.tools || []).map(function (t) { return '<div><code>' + esc(t.name) + '</code> ' + esc(JSON.stringify(t.result).slice(0, 300)) + '</div>'; }).join('') +
-              (ev.policy || []).map(function (d) { return '<div><b>' + esc(d.title) + '</b> ' + esc(d.content) + '</div>'; }).join('') +
-              '</details>' : '') + '</div>';
+      if (p?.kind === 'action') {
+        card = '<div class="c6-card"><b>Thao tác cần duyệt</b>' + p.actions.map(renderAction).join('') +
+          '<input data-c6-input="reason" aria-label="Lý do không duyệt" placeholder="Lý do không duyệt (tuỳ chọn)">' +
+          '<div class="c6-row">' + button('approve', 'Duyệt') + button('reject', 'Không duyệt') + '</div></div>';
+      } else if (p?.kind === 'reply' || (!p && s.opening)) {
+        const ev = p?.evidence || {};
+        const tools = ev.tools || [];
+        const policy = ev.policy || [];
+        card = '<div class="c6-card"><b>' + (p ? 'Gợi ý trả lời' : 'Gợi ý mở đầu') + '</b><p>' +
+          esc(p?.text || s.opening) + '</p><div class="c6-row">' + button('apply', 'Dùng gợi ý') +
+          (p ? TONES.map(t => button('tone', t[1], 'data-c6-tone="' + t[0] + '"')).join('') +
+            button('discard', 'Bỏ gợi ý') : '') +
+          '</div>' + (tools.length || policy.length ? '<details><summary>Căn cứ (' +
+            (tools.length + policy.length) + ')</summary>' +
+            tools.map(t => '<div><b>' + esc(t.name) + '</b> ' + esc(JSON.stringify(t.result).slice(0, 500)) + '</div>').join('') +
+            policy.map(d => '<div><b>' + esc(d.title) + '</b> ' + esc(d.content) + '</div>').join('') +
+            '</details>' : '') + '</div>';
+      } else if (p?.status === 'interrupted') {
+        card = '<p role="status">Lượt duyệt bị gián đoạn. Kiểm tra đơn hoặc lịch đã ghi trước khi thao tác lại.</p>';
+      } else if (p?.status === 'failed') {
+        card = '<p role="status">Chưa tạo được gợi ý cho tin này.</p>';
       }
     }
-    return head + (s.error ? '<p class="c6-error">' + esc(s.error) + '</p>' : '') + body;
+    return button('toggle', s.mode === 'copilot' ? 'Tắt Copilot' : 'Bật Copilot') +
+      (s.error ? '<p role="status">' + esc(s.error) + '</p>' : '') + card;
   }
 
-  var workspace;
-
-  function call(path, method, body) {
-    return workspace.request('/conversations/' + encodeURIComponent(st.id) + path, { method: method || 'GET', body: body });
+  function current() {
+    return [workspace.conversationId(), workspace.staffId()].join('|');
   }
-  function adopt(pending) {
-    var same = st.pending && pending && st.pending.turn_id === pending.turn_id && st.pending.kind === pending.kind;
-    st.pending = pending || null;
-    if (!same) { st.text = pending && pending.text || ''; st.findings = pending && pending.findings || []; st.blocked = false; st.undo = null; st.note = ''; }
-  }
-  async function load() {
-    if (!st.id) return;
-    var id = st.id;
-    if (st.pending && st.pending.kind === 'reply' && document.getElementById('c6-copilot')) st.text = input('text');
-    if (document.getElementById('c6-copilot')) st.relay = input('relay') || st.relay;
-    var r = await call('/copilot');
-    if (st.id !== id) return;
-    if (r.ok) { st.mode = r.data.mode; adopt(r.data.pending); st.error = ''; } else { st.error = r.message || ''; }
-    paint();
-  }
-  function input(name) { var el = document.querySelector('#c6-copilot [data-c6-input="' + name + '"]'); return el ? el.value : ''; }
-  function edits() {
-    var out = {};
-    document.querySelectorAll('#c6-copilot [data-c6-edit]').forEach(function (el) {
-      var a = (st.pending.actions || []).filter(function (x) { return x.id === el.dataset.c6Edit; })[0];
-      var original = a && a.args[el.dataset.c6Key];
-      var value = el.dataset.c6Num === '1' ? Number(el.value) : el.value;
-      if (String(value) !== String(original)) { (out[el.dataset.c6Edit] = out[el.dataset.c6Edit] || {})[el.dataset.c6Key] = value; }
-    });
-    return Object.keys(out).length ? out : undefined;
-  }
-  async function act(kind, el) {
-    if (st.busy) return;
-    if (st.pending && st.pending.kind === 'reply') st.text = input('text');
-    var relay = input('relay');
-    var reason = input('reason');
-    var actionEdits = kind === 'approve' ? edits() : null;
-    st.busy = true; st.error = ''; paint();
-    var r;
-    try {
-      if (kind === 'toggle') {
-        r = await call('/mode', 'POST', { mode: st.mode === 'copilot' ? 'auto' : 'copilot' });
-        if (r.ok) { st.mode = r.data.mode; adopt(r.data.pending); }
-      } else if (kind === 'suggest') {
-        st.relay = relay;
-        r = await call('/copilot/suggest', 'POST', { text: st.relay });
-        if (r.ok) { st.relay = ''; adopt(r.data); }
-      } else if (kind === 'approve' || kind === 'reject') {
-        r = await call('/copilot/decide', 'POST', kind === 'approve' ? { approve: true, edits: actionEdits }
-          : { approve: false, reason: reason || null });
-        if (r.ok) adopt(r.data);
-      } else if (kind === 'check') {
-        r = await call('/copilot/check', 'POST', { text: st.text });
-        if (r.ok) { st.findings = r.data.findings; st.blocked = false; }
-      } else if (kind === 'revise' || kind === 'tone') {
-        r = await call('/copilot/revise', 'POST', kind === 'tone' ? { text: st.text, hint: el.dataset.c6Tone } : { text: st.text });
-        if (r.ok) { if (r.data.changed) { st.undo = st.text; st.text = r.data.text; } st.findings = r.data.findings; st.note = r.data.message || ''; }
-      } else if (kind === 'undo') {
-        st.text = st.undo; st.undo = null;
-      } else if (kind === 'reset') {
-        st.text = st.pending.suggested || ''; st.undo = null;
-      } else if (kind === 'rewrite') {
-        r = await call('/copilot/rewrite', 'POST', { hint: 'ngắn gọn, tự nhiên hơn' });
-        if (r.ok) { st.pending = r.data; st.text = r.data.text; st.findings = r.data.findings || []; }
-      } else if (kind === 'send' || kind === 'send-anyway') {
-        r = await call('/copilot/send', 'POST', { text: st.text, acknowledged: kind === 'send-anyway',
-          staff_id: workspace.staffId() || undefined });
-        if (r.ok) { st.pending = null; st.text = ''; st.findings = []; st.blocked = false; }
-        else if (r.status === 422) { st.findings = (r.data && r.data.findings) || st.findings; st.blocked = true; r = { ok: true }; }
-      }
-      if (r && !r.ok) st.error = r.message || 'Không thực hiện được.';
-    } finally { st.busy = false; paint(); }
-  }
-
-  function host() {
-    return document.getElementById('context-body');
+  function path(id, suffix) {
+    return '/conversations/' + encodeURIComponent(id) + suffix;
   }
   function paint() {
-    var box = document.getElementById('c6-copilot');
-    if (box) box.innerHTML = render(st);
-  }
-  function attach() {
-    var id = workspace.conversationId();
-    if (!id) { st.id = null; return; }
-    var parent = host();
-    if (!parent) return;
-    if (st.id !== id) { st.id = id; st.mode = 'auto'; adopt(null); load(); }
-    if (!document.getElementById('c6-copilot')) {
-      var box = document.createElement('div');
-      box.id = 'c6-copilot'; box.className = 'ops-context-block';
-      parent.insertBefore(box, parent.firstChild);
-      paint();
+    const host = document.getElementById('c6-copilot');
+    if (!host) return;
+    const signature = JSON.stringify([state, workspace.opening()]);
+    if (host.dataset.signature !== signature) {
+      host.dataset.signature = signature;
+      host.innerHTML = render({ ...state, opening: workspace.opening() });
     }
+  }
+  async function load() {
+    const id = workspace.conversationId(), staff = workspace.staffId();
+    if (!id || !staff || state.busy) return;
+    const requestScope = current(), version = ++generation;
+    const response = await workspace.request(path(id, '/copilot?staff_id=' + encodeURIComponent(staff)));
+    if (requestScope !== current() || version !== generation) return;
+    if (response.ok) {
+      state.mode = response.data.mode;
+      state.pending = response.data.pending;
+      state.error = '';
+    } else if (response.status === 403 || response.status === 409 || response.status === 404) {
+      state.pending = null;
+      state.mode = 'auto';
+    }
+    paint();
+  }
+
+  function readEdits() {
+    const edits = {};
+    document.querySelectorAll('#c6-copilot [data-c6-edit]').forEach(el => {
+      const { c6Edit: id, c6Key: key, c6Num } = el.dataset;
+      const action = state.pending.actions.find(item => item.id === id);
+      if (String(action.args[key]) !== el.value) {
+        (edits[id] ||= {})[key] = c6Num === '1' && el.value.trim() ? Number(el.value) : el.value;
+      }
+    });
+    return edits;
+  }
+
+  async function act(button) {
+    const id = workspace.conversationId(), staff = workspace.staffId();
+    if (!id || !staff || state.busy) return;
+    const action = button.dataset.c6, p = state.pending;
+    if (action === 'apply') {
+      workspace.apply(p?.text || workspace.opening(), p?.turn_id || null, p?.revision ?? null);
+      return;
+    }
+    const turn = { staff_id: staff, turn_id: p?.turn_id, revision: p?.revision };
+    let suffix, body;
+    if (action === 'toggle') {
+      suffix = '/mode';
+      body = { staff_id: staff, mode: state.mode === 'copilot' ? 'auto' : 'copilot' };
+    } else if (action === 'tone') {
+      suffix = '/copilot/rewrite';
+      body = { ...turn, hint: button.dataset.c6Tone };
+    } else if (action === 'discard') {
+      suffix = '/copilot/discard';
+      body = turn;
+    } else {
+      suffix = '/copilot/decide';
+      const approve = action === 'approve';
+      body = { ...turn, approve, edits: approve ? readEdits() : undefined,
+        reason: document.querySelector('#c6-copilot [data-c6-input="reason"]')?.value || null };
+    }
+    const requestScope = current(), version = ++generation;
+    state.busy = true;
+    paint();
+    try {
+      const response = await workspace.request(path(id, suffix), { method: 'POST', body });
+      if (requestScope !== current() || version !== generation) return;
+      if (!response.ok) {
+        state.error = response.message || 'Không thực hiện được.';
+        if (response.status === 409 || response.status === 403) state.pending = null;
+      } else if (action === 'toggle') {
+        state.mode = response.data.mode;
+        state.pending = response.data.pending;
+        await workspace.reload(id);
+      } else {
+        state.pending = response.data?.turn_id ? response.data : null;
+      }
+    } finally {
+      if (version === generation) {
+        state.busy = false;
+        paint();
+      }
+    }
+  }
+
+  function attach() {
+    const next = current();
+    if (scope !== next) {
+      scope = next;
+      generation++;
+      Object.assign(state, { mode: 'auto', pending: null, busy: false, error: '' });
+      if (document.getElementById('c6-copilot')) load();
+    }
+    paint();
   }
 
   function init(options) {
     workspace = options;
-    options.root.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest && e.target.closest('#c6-copilot [data-c6]');
-      if (b) { e.preventDefault(); act(b.dataset.c6, b); }
+    options.root.addEventListener('click', event => {
+      const button = event.target.closest?.('#c6-copilot [data-c6]');
+      if (button) { event.preventDefault(); act(button); }
     });
-    if (typeof MutationObserver !== 'undefined') new MutationObserver(attach).observe(options.root, { childList: true, subtree: true });
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(attach).observe(options.root, { childList: true, subtree: true });
+    }
     attach();
-    setInterval(function () { if (st.id && document.getElementById('c6-copilot') && !st.busy) load(); }, 4000);
+    setInterval(() => { if (document.getElementById('c6-copilot')) load(); }, 2500);
   }
 
-  window.SudoCopilot = { init: init, render: render, state: st };
+  window.SudoCopilot = { init, render };
 })();

@@ -13,17 +13,33 @@ module.exports = async function run() {
   app.click({ conversation: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(150);
   s.check('mở phiên · tin nhắn thật', app, ['Cho em hỏi giá máy lọc', 'Dạ em kiểm tra ngay']);
   s.check('ngữ cảnh · bàn giao (schema brief thật)', app, ['Thông tin bàn giao', 'Lý do bàn giao', 'Khách yêu cầu gặp nhân viên',
-    'Yêu cầu chưa giải quyết', 'Bước tiếp theo', 'Giá đã báo', '4.890.000 ₫', 'Tiếp nhận'], ['[object Object]', 'khach_yeu_cau_gap_nguoi', 'customer_asked']);
+    'Yêu cầu chưa giải quyết', 'Bước tiếp theo', 'Ghi nhận bàn giao', 'Mốc dữ liệu của brief', 'Giá đã báo', '4.890.000 ₫', 'Tiếp nhận'], ['[object Object]', 'khach_yeu_cau_gap_nguoi', 'customer_asked']);
   s.assert('gọi staff_context khi mở phiên', app.called('GET', '/staff/conversations/.*/context'));
+
+  const briefApp = createApp({ fetchImpl: makeServer({ handoff: { ...HANDOFF, brief_snapshot: {
+    ...HANDOFF.brief_snapshot, facts_confirmed: {
+      product_advised: 'SKU-AP-X', product_interest: HANDOFF.brief_snapshot.product_advised,
+      price_quoted_vnd: '4890000', objection: { value: 'cho_xac_minh' }, size: null, color: ' — ',
+      budget_vnd: 5000000, has_pet: false, variant_sku: 'SKU-AP-Y',
+    },
+  } } }) });
+  await sleep(150);
+  briefApp.click({ conversation: HANDOFF.conversation_id }); await sleep(150);
+  s.check('bàn giao · giữ dữ kiện thật, bỏ giá sản phẩm trùng và dòng rỗng', briefApp,
+    ['Thông tin đã xác nhận', 'Ngân sách: 5.000.000 ₫', 'Có thú cưng: Không', 'Biến thể: Máy lọc không khí AirPure Y'],
+    ['Băn khoăn:', 'Kích cỡ:', 'Màu sắc:', 'Sản phẩm khách quan tâm:', 'Sản phẩm đã tư vấn:', 'Giá đã báo:']);
+  s.assert('bàn giao · ẩn mục xác nhận khi không còn dữ kiện để hiển thị',
+    !app.html().includes('Thông tin đã xác nhận'));
+  briefApp.restore();
 
   /* 6–8 · Ba tab ngữ cảnh */
   app.click({ contextTab: 'profile' }); await sleep(40);
-  s.check('ngữ cảnh · hồ sơ', app, ['Diện tích phòng', '25 m²', '5.000.000 ₫', 'Khách đã phủ nhận', 'Ngân sách cần xác nhận lại',
+  s.check('ngữ cảnh · hồ sơ', app, ['Nguyễn A', 'Diện tích phòng', '25 m²', '5.000.000 ₫', 'Khách đã phủ nhận', 'Ngân sách cần xác nhận lại',
     'Sản phẩm khách quan tâm', 'Sản phẩm đã tư vấn', 'Máy lọc không khí AirPure Y', 'Máy lọc không khí AirPure X'], ['product interest', 'SKU-AP-Y', 'SKU-AP-X']);
   app.click({ contextTab: 'history' }); await sleep(40);
   s.check('ngữ cảnh · lịch sử giữ đúng tên theo từng báo giá, kể cả cùng giá', app,
-    ['Giá đã báo', 'không phải giá hiện hành', 'Máy lọc không khí AirPure Y', 'Máy lọc không khí AirPure X', '5.200.000 ₫', 'Đã báo 2 lần', 'Sản phẩm chưa có tên hiển thị', 'Đơn hàng'],
-    ['SKU-AP-Y', 'SKU-AP-X', 'SKU-UNKNOWN', 'ORD-1']);
+    ['Giá đã báo', 'không phải giá hiện hành', 'Máy lọc không khí AirPure Y', 'Máy lọc không khí AirPure X', '5.200.000 ₫', 'Đã báo 2 lần', 'Sản phẩm chưa có tên hiển thị', 'Đơn hàng ORD-1', 'Biến thể SKU-1-A'],
+    ['SKU-AP-Y', 'SKU-AP-X', 'SKU-UNKNOWN']);
   s.assert('ngữ cảnh · chỉ gộp khi khớp sản phẩm, giá và ngày',
     (app.html().match(/<b>Máy lọc không khí AirPure Y<\/b>/g)||[]).length===1 &&
     (app.html().match(/<b>Máy lọc không khí AirPure X<\/b>/g)||[]).length===1 &&
@@ -358,26 +374,21 @@ module.exports = async function run() {
   await sleep(150);
   chatCop.click({ conversation: cid }); await sleep(150);
   chatCop.click({ appAction: 'accept', handoff: 'h-1', cid }); await sleep(220);
-  s.check('chat handoff copilot: mở đầu + cảnh báo khách lệch giá + gợi ý trả lời', chatCop, [
-    'COPILOT HỘI THOẠI', 'Gợi ý mở đầu tiếp nối', 'tiếp nối tư vấn mẫu Máy lọc không khí AirPure X qua Zalo',
-    'Khách nêu giá lệch hệ thống', 'Giá đúng trên hệ thống:', '4.890.000 ₫', 'Gợi ý trả lời', 'Điền vào ô trả lời'
+  s.check('chat handoff: có vị trí Copilot cạnh composer, cảnh báo bên ngữ cảnh', chatCop, [
+    'id="c6-copilot"', 'CẢNH BÁO COPILOT', 'Khách nêu giá lệch hệ thống', '4.890.000 ₫'
   ]);
   chatCop.click({ contextTab: 'profile' });
-  s.check('chat copilot ẩn trong tab Hồ sơ', chatCop, ['Diện tích phòng'],
-    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
+  s.check('cảnh báo vẫn đọc được khi xem Hồ sơ', chatCop, ['Diện tích phòng', 'Khách nêu giá lệch hệ thống']);
   chatCop.click({ contextTab: 'history' });
-  s.check('chat copilot ẩn trong tab Lịch sử', chatCop, ['Các lần liên hệ'],
-    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
+  s.check('cảnh báo vẫn đọc được khi xem Lịch sử', chatCop, ['Các lần liên hệ', 'Khách nêu giá lệch hệ thống']);
   chatCop.click({ contextTab: 'handoff' });
-  s.check('quay về Bàn giao vẫn thấy cảnh báo và gợi ý Copilot', chatCop,
-    ['COPILOT HỘI THOẠI', 'Khách nêu giá lệch hệ thống', 'Gợi ý trả lời']);
   chatCop.setField('#staff-input', 'Dạ máy AirPure X giảm còn 2.000.000đ ạ');
   chatCop.click({ appAction: 'staff-send' }); await sleep(180);
   s.check('chat handoff copilot: chặn nhân viên gõ sai giá trước khi gửi', chatCop, [
-    'Chưa gửi — copilot thấy con số sai', 'Máy lọc không khí AirPure X', '4.890.000 ₫', 'Vẫn gửi', 'Sửa'
+    'CẢNH BÁO COPILOT', 'Máy lọc không khí AirPure X', '4.890.000 ₫', 'Vẫn gửi', 'Sửa tay'
   ]);
   chatCop.click({ appAction: 'conv-staff-force' }); await sleep(200);
-  s.check('chat handoff copilot: bấm Vẫn gửi sẽ gửi tin nhắn đi', chatCop, ['Dạ máy AirPure X giảm còn 2.000.000đ ạ'], ['Chưa gửi — copilot thấy con số sai']);
+  s.check('chat handoff copilot: bấm Vẫn gửi sẽ gửi tin nhắn đi', chatCop, ['Dạ máy AirPure X giảm còn 2.000.000đ ạ'], ['data-app-action="conv-staff-force"']);
   s.collectErrors(chatCop); chatCop.restore();
 
   return s.report();

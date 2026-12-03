@@ -1,15 +1,8 @@
-"""C.6 Copilot on a chat conversation: the agent drafts, a staff member answers.
-
-Mixed into :class:`ChatService`. A conversation is in ``auto`` mode (the default, unchanged)
-or ``copilot`` mode. In copilot mode a customer message is drafted by the agent on the same
-call (same checkpoint, same tools) but nothing is sent: the customer's message stays
-``processing`` until the staff member sends a reply, and a write tool waits for approval.
-
-The pending draft is process-local, like the runtime checkpoint it belongs to.
-"""
+"""Private staff suggestions, plus compatibility with older agent-owned C.6 turns."""
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from uuid import uuid4
 
@@ -18,6 +11,8 @@ from ecommerce_callcenter_agent.agent.copilot import (
     BadEdit, blocking, check_reply, evidence, validate_edits,
 )
 from ecommerce_callcenter_agent.chat.errors import ChatError
+
+logger = logging.getLogger(__name__)
 
 #: Tone presets of "Soạn lại" / "Đổi giọng".
 TONE_HINTS = {
@@ -41,6 +36,27 @@ def _numbers(text: str) -> list[str]:
     return sorted(match.group().rstrip(".,") for match in _NUMBER.finditer(text or ""))
 
 
+def price_patch(text, alert):
+    """Return one exact UTF-16 span for a verified, unambiguous price mismatch."""
+    if (alert.status != "mismatch" or getattr(alert, "claim_kind", "money") != "money"
+            or not alert.expected or not alert.sentence):
+        return None
+    sentence = alert.sentence.strip()
+    offset = text.find(sentence)
+    if offset < 0 or text.find(sentence, offset + 1) >= 0:
+        return None
+    matches = [match for match in re.finditer(
+        r"(?<![\d.,])\d[\d.,]*[ \t]*(?:đồng|vnđ|vnd|đ|₫)(?!\w)", sentence, re.I)
+        if int(re.sub(r"\D", "", match.group())) == alert.said]
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    start, end = offset + match.start(), offset + match.end()
+    return {"start": len(text[:start].encode("utf-16-le")) // 2,
+            "end": len(text[:end].encode("utf-16-le")) // 2,
+            "original": text[start:end], "replacement": alert.expected}
+
+
 class CopilotMixin:
     """Copilot methods of the chat service. Needs ``store``, ``runtime``, ``coordinator``."""
 
@@ -59,24 +75,249 @@ class CopilotMixin:
         if not hasattr(self.runtime, "copilot_suggest"):
             raise ChatError("copilot_unavailable")
 
+    def require_copilot_staff(self, conversation_id, staff_id):
+        current = self.store.get_conversation(conversation_id)
+        if current["owner_type"] == "staff":
+            if staff_id is None or current["assigned_staff_id"] != staff_id:
+                raise ChatError("staff_not_assigned")
+            if current["status"] != "active":
+                raise ChatError("conversation_closed")
+        return current
+
+    def start_copilot_worker(self, conversation_id):
+        if conversation_id not in self._copilot_workers:
+            self._copilot_workers[conversation_id] = asyncio.create_task(
+                self._drain_staff_copilot(conversation_id))
+
+    async def stop_copilot_workers(self):
+        workers = list(self._copilot_workers.values())
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+
+    def _staff_runtime_guard(self, conversation_id):
+        # LangGraph runs synchronous routing predicates in executor threads.
+        guards = self._copilot_guards
+        token = guards.setdefault(conversation_id, object())
+        return lambda: guards.get(conversation_id) is token
+
+    def _staff_turn_valid(self, turn):
+        try:
+            current = self.store.get_conversation(turn["conversation_id"])
+        except ChatError:
+            return False
+        return (current["status"] == "active" and current["owner_type"] == "staff"
+                and current["version"] == turn["owner_version"]
+                and self.conversation_mode(current["id"]) == "copilot")
+
+    def _store_copilot_value(self, conversation_id, value):
+        if isinstance(value, dict):
+            return {key: self._store_copilot_value(conversation_id, item)
+                    for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self._store_copilot_value(conversation_id, item) for item in value]
+        if isinstance(value, str):
+            return self._protected(conversation_id, self._display(conversation_id, value))
+        return value
+
+    @staticmethod
+    def _callback_cancel_notice(state, turn_id):
+        return next((notice for notice in state.get("callback_notices") or []
+                     if notice.get("action") == "cancel" and notice.get("turn_id") == turn_id), None)
+
+    async def _decide_callback_cancel(self, cid, turn_id, payload, approve):
+        state = await self.runtime.session_state(cid)
+        notice = self._callback_cancel_notice(state, turn_id)
+        if not notice or payload["actions"][0]["args"]["callback_id"] != notice["target_id"]:
+            raise ChatError("copilot_stale")
+        if approve:
+            self.store.cancel_customer_callback(
+                cid, customer_ref=notice["customer_ref"], target_id=notice["target_id"],
+                expected_at=notice["expected_at"])
+        # Once decided, the ordinary chat coordinator must never see a pending cancellation.
+        await self.runtime.graph.aupdate_state(
+            {"configurable": {"thread_id": cid}},
+            {"callback_notices": [entry for entry in state.get("callback_notices") or []
+                                  if entry != notice]}, as_node="orchestrator")
+        return {"kind": "reply", "text": ("Dạ, em đã hủy lịch hẹn gọi lại theo yêu cầu ạ."
+                                          if approve else "Dạ, lịch gọi lại vẫn đang được giữ ạ."),
+                "tool_calls": [{"name": "callback_cancel", "result": {"cancelled": approve}}],
+                "local_evidence": {"name": "Hủy lịch gọi lại", "ok": True,
+                                   "result": {"Giờ hẹn": notice["expected_at"],
+                                              "Trạng thái": "Đã hủy" if approve else "Giữ lịch"}}}
+
+    async def _save_staff_result(self, turn, result, *, action_log=()):
+        cid = turn["conversation_id"]
+        state = await self.runtime.session_state(cid)
+        text = result.get("text")
+        status = "awaiting_approval" if result["kind"] == "action" else "ready" if text else "failed"
+        sources = evidence(state, turn["message_id"])
+        if result.get("local_evidence"):
+            sources["tools"].append(result["local_evidence"])
+        payload = {"kind": result["kind"], "text": text, "suggested": text,
+                   "actions": result.get("actions") or [], "action_log": list(action_log),
+                   "evidence": sources,
+                   "tool_results": result.get("tool_calls") or [],
+                   "variants": {str(turn["revision"] + 1): text} if text else {},
+                   "findings": check_reply(text, self._check_state(state)) if text else []}
+        if self._staff_turn_valid(turn):
+            latest = self.store.copilot_turn(cid)
+            if latest and latest["message_id"] != turn["message_id"]:
+                status = "superseded"
+            self.store.advance_copilot(turn, status, self._store_copilot_value(cid, payload))
+
+    async def _drain_staff_copilot(self, cid):
+        try:
+            async with self._locks.setdefault(cid, asyncio.Lock()):
+                while (turn := self.store.copilot_turn(cid)) is not None and turn["status"] == "queued":
+                    if not self._staff_turn_valid(turn):
+                        self.store.advance_copilot(turn, "superseded", {})
+                        break
+                    if not self.store.advance_copilot(turn, "drafting", {}):
+                        continue
+                    turn = {**turn, "status": "drafting", "revision": turn["revision"] + 1}
+                    try:
+                        current = self.store.get_conversation(cid)
+                        self._bind_vault(cid)
+                        await self.runtime.copilot_discard(cid)
+                        if (await self.runtime.session_state(cid)).get("owner") != "staff":
+                            await self.runtime.set_owner(cid, "staff")
+                        source = self.store.copilot_source(turn["message_id"])
+                        history = self.store.list_messages(cid, before_sequence=source["sequence"], limit=100)
+                        result = await self.runtime.copilot_suggest(AgentRequest(
+                            session_id=cid, turn_id=source["id"],
+                            message=self._display(cid, source["content"]),
+                            channel=current["channel"], call_date=current["call_date"],
+                            identifiers=self._identifiers(cid, current), input_mode="text"),
+                            staff_guard=self._staff_runtime_guard(cid),
+                            history=[{**row, "content": self._display(cid, row["content"]),
+                                      "runtime_turn_id": row["id"] if self.store.copilot_turn(cid, row["id"])
+                                      else row["client_message_id"]} for row in history])
+                        if result["kind"] == "reply":
+                            state = await self.runtime.session_state(cid)
+                            notice = self._callback_cancel_notice(state, source["id"])
+                            if notice:
+                                # Cancellation is a deterministic runtime operation, not a graph tool.
+                                result = {"kind": "action", "actions": [{
+                                    "id": source["id"], "name": "callback_cancel",
+                                    "label": "Hủy lịch gọi lại", "editable": [],
+                                    "args": {"callback_id": notice["target_id"],
+                                             "callback_at": notice["expected_at"]}}]}
+                        await self._save_staff_result(turn, result)
+                    except Exception as exc:
+                        logger.error("Staff Copilot draft failed: %s", type(exc).__name__)
+                        self.store.advance_copilot(turn, "failed", {})
+        finally:
+            self._copilot_workers.pop(cid, None)
+
+    def _staff_pending(self, cid, staff_id, turn_id, revision, status):
+        self.require_copilot_staff(cid, staff_id)
+        turn = self.store.copilot_turn(cid)
+        if (not turn or not self._staff_turn_valid(turn) or turn["status"] != status
+                or turn["message_id"] != turn_id or turn["revision"] != revision):
+            raise ChatError("copilot_stale")
+        return turn
+
+    def _staff_view(self, turn):
+        if turn is None or turn["status"] in ("sent", "superseded", "discarded"):
+            return None
+        payload = ({key: turn["payload"].get(key) for key in
+                    ("kind", "text", "suggested", "actions", "evidence", "findings")}
+                   if turn["status"] in ("ready", "awaiting_approval") else {})
+        return {**payload, "status": turn["status"], "turn_id": turn["message_id"],
+                "message_id": turn["message_id"], "revision": turn["revision"]}
+
+    async def staff_copilot_decide(self, cid, *, staff_id, turn_id, revision,
+                                   approve, reason, edits):
+        async with self._locks.setdefault(cid, asyncio.Lock()):
+            self.require_copilot_staff(cid, staff_id)
+            prior = self.store.copilot_turn(cid)
+            if prior and prior["message_id"] == turn_id and self._staff_turn_valid(prior):
+                requested = self._store_copilot_value(cid, {
+                    "approve": approve, "reason": reason, "edits": (edits or {}) if approve else {},
+                })
+                for entry in prior["payload"].get("action_log", []):
+                    if (entry["revision"] == revision and entry["staff_id"] == staff_id
+                            and entry["decision"] == requested):
+                        return self._staff_view(prior)
+            turn = self._staff_pending(cid, staff_id, turn_id, revision, "awaiting_approval")
+            payload = turn["payload"]
+            try:
+                clean = validate_edits(payload["actions"], edits) if approve else {}
+            except BadEdit:
+                raise ChatError("bad_edit") from None
+            decision = {"approve": approve, "reason": reason, "edits": clean}
+            log = [*payload.get("action_log", []), {
+                "revision": revision, "staff_id": staff_id, "actions": payload["actions"],
+                "decision": self._store_copilot_value(cid, decision)}]
+            saved = {**payload, "action_log": log}
+            if not self.store.advance_copilot(turn, "resuming", saved):
+                raise ChatError("copilot_stale")
+            turn = {**turn, "status": "resuming", "revision": revision + 1}
+            try:
+                if payload["actions"][0]["name"] == "callback_cancel":
+                    result = await self._decide_callback_cancel(cid, turn_id, payload, approve)
+                else:
+                    result = await self.runtime.copilot_resume(
+                        cid, decision, staff_guard=self._staff_runtime_guard(cid))
+                    await self.coordinator.commit_copilot_actions(cid, paused=result["kind"] == "action")
+                await self._save_staff_result(turn, result, action_log=log)
+                # A later customer message may already be queued.
+                self.store.advance_copilot(turn, "superseded", saved)
+            except Exception as exc:
+                logger.error("Staff Copilot approval interrupted: %s", type(exc).__name__)
+                self.store.advance_copilot(turn, "interrupted", saved)
+            return self._staff_view(self.store.copilot_turn(cid))
+
+    async def staff_copilot_discard(self, cid, *, staff_id, turn_id, revision):
+        async with self._locks.setdefault(cid, asyncio.Lock()):
+            turn = self._staff_pending(cid, staff_id, turn_id, revision, "ready")
+            if not self.store.advance_copilot(turn, "discarded", turn["payload"]):
+                raise ChatError("copilot_stale")
+            await self.runtime.copilot_discard(cid)
+        return {"discarded": True}
+
+    async def staff_copilot_rewrite(self, cid, *, staff_id, turn_id, revision, hint):
+        if hint not in TONE_HINTS:
+            raise ChatError("bad_edit")
+        turn = self._staff_pending(cid, staff_id, turn_id, revision, "ready")
+        payload = turn["payload"]
+        result = await self.copilot_revise(cid, text=self._display(cid, payload["text"]), hint=hint)
+        if result["changed"]:
+            revised = {**payload, "text": result["text"], "suggested": result["text"],
+                       "findings": result["findings"], "rewrites": payload.get("rewrites", 0) + 1,
+                       "variants": {**payload.get("variants", {}), str(revision + 1): result["text"]}}
+            if not self.store.advance_copilot(turn, "ready", self._store_copilot_value(cid, revised)):
+                raise ChatError("copilot_stale")
+        view = self._staff_view(self.store.copilot_turn(cid))
+        if view is None or view["turn_id"] != turn_id:
+            raise ChatError("copilot_stale")
+        return {**view, "changed": result["changed"]}
+
     # ------------------------------------------------------------ mode
 
-    async def set_mode(self, conversation_id: str, mode: str) -> dict:
+    async def set_mode(self, conversation_id: str, mode: str, staff_id=None) -> dict:
         conversation = self.store.get_conversation(conversation_id)
+        if conversation["channel"] == "hotline":
+            raise ChatError("copilot_voice_layout")
+        if not staff_id or conversation["owner_type"] != "staff" or conversation["assigned_staff_id"] != staff_id:
+            raise ChatError("staff_not_assigned")
         if mode == "copilot":
             self._require_copilot_runtime()
-            if conversation["status"] != "active":
-                raise ChatError("conversation_closed")
-        if mode == "auto" and conversation_id in self._copilot_drafts:
-            # A draft or an action is waiting: send, discard or decide first.
-            raise ChatError("copilot_pending")
-        self.store.set_conversation_mode(conversation_id, mode)
-        return await self.copilot_state(conversation_id)
+        if self.store.set_staff_copilot_mode(conversation_id, staff_id, mode):
+            self._copilot_guards.pop(conversation_id, None)
+        return await self.copilot_state(conversation_id, staff_id=staff_id)
 
-    async def copilot_state(self, conversation_id: str) -> dict:
-        self.store.get_conversation(conversation_id)
-        return {"mode": self.conversation_mode(conversation_id),
-                "pending": await self._pending_view(conversation_id)}
+    async def copilot_state(self, conversation_id: str, staff_id=None) -> dict:
+        current = self.require_copilot_staff(conversation_id, staff_id)
+        if current["owner_type"] == "staff":
+            mode = self.conversation_mode(conversation_id)
+            turn = self.store.copilot_turn(conversation_id) if mode == "copilot" else None
+            if turn and self._staff_turn_valid(turn) and turn["status"] == "queued":
+                self.start_copilot_worker(conversation_id)
+            return {"mode": mode, "pending": self._staff_view(turn) if turn and
+                    self._staff_turn_valid(turn) else None}
+        return {"mode": "auto", "pending": None}
 
     def check_copilot_mode(self, conversation_id: str) -> None:
         """Voice stays automatic in this version: refuse a turn while copilot is on."""
@@ -260,7 +501,12 @@ class CopilotMixin:
             shown = self._display(conversation_id, written)
             after = check_reply(shown, state)
             if hint:
-                if _numbers(shown) == _numbers(text) and len(after) <= len(before):
+                products = getattr(getattr(self, "copilot", None), "products", None)
+                same_products = products is None or set(products(shown)) == set(products(text))
+                before_codes = {(finding["code"], finding["detail"]) for finding in before}
+                after_codes = {(finding["code"], finding["detail"]) for finding in after}
+                if (_numbers(shown) == _numbers(text) and same_products
+                        and after_codes <= before_codes):
                     candidate = (shown, after)
                     break
             elif len([f for f in after if f["severity"] == "error"]) < \

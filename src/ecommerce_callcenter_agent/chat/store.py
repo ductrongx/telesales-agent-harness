@@ -13,7 +13,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 7
+SUPPORTED_SCHEMA_VERSION = 8
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -312,7 +312,12 @@ class ChatStore:
             "error": None,
         }
 
-    def begin_message(self, conversation_id, *, client_message_id, content, sender_type, sender_id):
+    def message_by_client_id(self, conversation_id, client_message_id):
+        return self._conn.execute(
+            "SELECT id FROM messages WHERE conversation_id=? AND client_message_id=?",
+            (conversation_id, client_message_id)).fetchone()
+
+    def begin_message(self, conversation_id, *, client_message_id, content, sender_type, sender_id, in_reply_to=None):
         # What is kept is never an ID or account number word for word; the agent still gets the
         # customer's own text (the caller holds it), and a retry compares like with like.
         content = mask_verbatim_identifiers(content)
@@ -356,8 +361,8 @@ class ChatStore:
             owner_version = conversation["version"] if status == "processing" else None
             self._conn.execute(
                 "INSERT INTO messages(id,conversation_id,sequence,sender_type,sender_id,content,client_message_id,in_reply_to,created_at,receipt,processing_status,owner_version) "
-                "VALUES(?,?,?,?,?,?,?,NULL,?,NULL,?,?)",
-                (message_id, conversation_id, sequence, sender_type, sender_id, content, client_message_id, now, status, owner_version),
+                "VALUES(?,?,?,?,?,?,?,?,?,NULL,?,?)",
+                (message_id, conversation_id, sequence, sender_type, sender_id, content, client_message_id, in_reply_to, now, status, owner_version),
             )
             row = self._conn.execute("SELECT * FROM messages WHERE id=?", (message_id,)).fetchone()
             receipt = self._receipt(row)
@@ -566,6 +571,8 @@ class ChatStore:
                 "UPDATE conversations SET owner_type='staff',assigned_staff_id=?,version=?,updated_at=? WHERE id=?",
                 (staff_id, version, now, handoff["conversation_id"]),
             )
+            if conversation["channel"] != "hotline":
+                self.set_conversation_mode(handoff["conversation_id"], "copilot")
             self._event_add(handoff["conversation_id"], "handoff.accepted", {"handoff_id": handoff_id, "status": "accepted"})
             return self._handoff(self._conn.execute("SELECT * FROM handoffs WHERE id=?", (handoff_id,)).fetchone())
 
@@ -1042,6 +1049,69 @@ class ChatStore:
                 "ON CONFLICT(conversation_id) DO UPDATE SET mode=excluded.mode,updated_at=excluded.updated_at",
                 (conversation_id, mode, _now()))
         return mode
+
+    def set_staff_copilot_mode(self, conversation_id, staff_id, mode):
+        with self._tx():
+            current = self.get_conversation(conversation_id)
+            if current["status"] != "active":
+                raise ChatError("conversation_closed")
+            if current["owner_type"] != "staff" or current["assigned_staff_id"] != staff_id:
+                raise ChatError("staff_not_assigned")
+            if self.conversation_mode(conversation_id) == mode:
+                return False
+            self.set_conversation_mode(conversation_id, mode)
+            self._conn.execute(
+                "UPDATE conversations SET version=version+1,updated_at=? WHERE id=?",
+                (_now(), conversation_id))
+            self.invalidate_copilot(conversation_id)
+            return True
+
+    def invalidate_copilot(self, conversation_id):
+        self._conn.execute(
+            "UPDATE copilot_turns SET status='superseded',revision=revision+1 "
+            "WHERE conversation_id=? AND status IN ('queued','drafting','ready','awaiting_approval')",
+            (conversation_id,))
+
+    def enqueue_copilot(self, conversation_id, message, owner_version):
+        self.invalidate_copilot(conversation_id)
+        self._conn.execute(
+            "INSERT INTO copilot_turns(conversation_id,message_id,source_sequence,owner_version,status) "
+            "VALUES(?,?,?,?,'queued')",
+            (conversation_id, message["id"], message["sequence"], owner_version))
+
+    def copilot_turn(self, conversation_id, message_id=None):
+        row = self._conn.execute(
+            "SELECT * FROM copilot_turns WHERE conversation_id=? AND (? IS NULL OR message_id=?) "
+            "ORDER BY source_sequence DESC LIMIT 1", (conversation_id, message_id, message_id)).fetchone()
+        if row is None:
+            return None
+        return {**dict(row), "payload": _load(row["payload"])}
+
+    def copilot_source(self, message_id):
+        return self._public_message(self._conn.execute(
+            "SELECT * FROM messages WHERE id=?", (message_id,)).fetchone())
+
+    def advance_copilot(self, turn, status, payload):
+        with self._tx():
+            return self._conn.execute(
+                "UPDATE copilot_turns SET status=?,payload=?,revision=revision+1 "
+                "WHERE message_id=? AND status=? AND revision=?",
+                (status, _dump(payload), turn["message_id"], turn["status"], turn["revision"]),
+            ).rowcount == 1
+
+    def recover_copilot(self):
+        with self._tx():
+            # An undecided first proposal can be freshly drafted, requiring a new approval.
+            # A resume may already have written outside SQLite, so never replay it.
+            self._conn.execute("UPDATE copilot_turns SET status='queued',revision=revision+1 "
+                               "WHERE status='drafting' OR (status='awaiting_approval' "
+                               "AND COALESCE(json_array_length(payload, '$.action_log'), 0)=0)")
+            self._conn.execute("UPDATE copilot_turns SET status='interrupted',revision=revision+1 "
+                               "WHERE status IN ('resuming','awaiting_approval')")
+
+    def queued_copilot_conversations(self):
+        return [row[0] for row in self._conn.execute(
+            "SELECT DISTINCT conversation_id FROM copilot_turns WHERE status='queued'")]
 
     def record_copilot_feedback(self, conversation_id, *, turn_id, author, data):
         with self._tx():
