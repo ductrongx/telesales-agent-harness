@@ -551,13 +551,14 @@ async function cxLoadRoute(){
   if(!id){cx.data=null;cx.convId=null;cx.messages=[];render();return}
   if(saved.pending&&saved.convId===id)cx.pending=saved.pending;
   cx.convId=id;cx.loading=true;cx.error=null;render();
-  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,0,'customer')]);
-  cx.loading=false;
+  const c=await api('/conversations/'+encodeURIComponent(id));
+  if(cx.convId!==id)return;
   if(!c.ok){
+    cx.loading=false;
     cx.data=null;
     if(c.status===404){
       // Phiên cũ không còn trong kho: bỏ cả URL lẫn trạng thái chờ để không mở lại nó.
-      stopStream();cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxSave();
+      stopStream();cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxClearSaved();
       route='/chat';cxRouteKey=route;
       if(isLocal())location.replace('#/chat');
       else history.replaceState({},'',route+(demoMode?'?demo=1':''));
@@ -567,9 +568,13 @@ async function cxLoadRoute(){
   const loaded=(c.data&&c.data.conversation)||c.data;
   if(!explicitId&&loaded&&loaded.status==='closed'){
     // Quay lại /chat sau khi phiên trước đã kết thúc: mở màn hình bắt đầu cuộc mới thay vì khóa ở phiên cũ.
+    cx.loading=false;
     stopStream();cx.data=null;cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxClearSaved();
     render();return;
   }
+  const m=await fetchMessages(id,0,'customer');
+  if(cx.convId!==id)return;
+  cx.loading=false;
   cx.data=loaded;
   if(loaded&&loaded.status==='closed')cxClearSaved();
   cx.messages=m.rows||[];
@@ -4224,5 +4229,5 @@ window.SudoCopilot?.init({
   apply: applyChatSuggestion,
   reload: id => reloadConversation(id,false),
 });
-if(demoMode||apiBaseUrl())refreshData(true);
+if((demoMode||apiBaseUrl())&&!route.startsWith('/chat'))refreshData(true);
 })();

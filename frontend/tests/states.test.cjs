@@ -197,6 +197,8 @@ module.exports = async function run() {
   s.assert('phiên không còn thì không hiện cảnh báo cũ', !missing.html().includes('Không tìm thấy cuộc trò chuyện này'));
   s.assert('phiên không còn thì xóa cả phiên và tin đang chờ trong bộ nhớ trình duyệt',
     (() => { const saved = JSON.parse(missing.globals.localStorage.getItem('sudo.customer.session.v1')); return saved.convId === null && saved.pending === null; })());
+  s.assert('phiên không còn thì không gọi thêm /messages gây 404 thừa và không gọi API nhân viên trên /chat',
+    !missing.callsMatching('/messages').length && !missing.callsMatching('/staff/handoffs').length);
   s.assert('ô nhập SĐT/ID hiển thị rõ chữ, không ẩn như mật khẩu',
     missing.html().includes('id="cx-ident"') && !missing.html().includes('type="password"'));
   missing.restore();
