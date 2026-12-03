@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
+import shutil
 import sys
 from collections import Counter
 from pathlib import Path
@@ -18,6 +20,7 @@ from typing import Annotated, Literal
 from ecommerce_callcenter_agent.api.errors import ApiError
 from ecommerce_callcenter_agent.api.settings import REPO_ROOT
 from ecommerce_callcenter_agent.guardrails.pii import safe_source_id
+from ecommerce_callcenter_agent.improvement.evaluation_suite import PUBLIC_CASES, freeze_suite, score_suite
 from ecommerce_callcenter_agent.improvement.store import ImprovementStore
 
 router = APIRouter(prefix="/improvement", tags=["improvement"])
@@ -25,6 +28,7 @@ SCENE_ID = "C5OK-007"
 SCENARIOS = REPO_ROOT / "dataset/generated/dev_scenarios/c5_order_confirm_single/scenarios"
 SCENE_FILE = SCENARIOS / f"{SCENE_ID}.json"
 RUNS_DIR = REPO_ROOT / "runs/c5/ui-demo"
+EVALUATION_DATASET = "btc-plus-regression"
 
 
 class OperatorFeedbackInput(BaseModel):
@@ -294,6 +298,8 @@ def status(request: Request):
         "proposal_store_configured": settings.improvement_db is not None,
         "demo_enabled": settings.c5_demo_enabled,
         "default_reviewer": settings.default_reviewer,
+        "evaluation_model": settings.model,
+        "evaluation_dataset": EVALUATION_DATASET,
         "scene_id": SCENE_ID,
         "scene_turns": turns,
         "source_material": [
@@ -449,6 +455,11 @@ def resolve_gap(request: Request, gap_id: str, body: GapResolutionInput):
             gap = store.gap(gap_id)
         except KeyError:
             raise ApiError(404, "gap_not_found", "Không tìm thấy thiếu hụt tri thức.") from None
+        if body.status == "resolved":
+            from ecommerce_callcenter_agent.api.policy import verify_gap_sources
+
+            body.policy_source_refs = verify_gap_sources(
+                request, gap["question_pattern"], body.policy_source_refs)
         case = None
         if body.status == "resolved" and body.add_regression_case:
             case = regression_case(gap, policy_source_refs=body.policy_source_refs)
@@ -476,17 +487,15 @@ def list_exemplars(request: Request, limit: int = Query(default=50, ge=1, le=200
 
 @router.get("/releases")
 def list_releases(request: Request, limit: int = Query(default=20, ge=1, le=100)):
-    """Lịch sử bản phát hành và bản đang được chọn.
-
-    ``restart_required`` nói đúng một sự thật: tiến trình đang chạy đã ghim bản phát hành
-    của nó lúc khởi động, nên đổi bản đang chọn chưa làm agent đổi hành vi.
-    """
+    """Lịch sử, bản đang áp dụng và nội dung đã duyệt để đóng gói."""
     with _store(request) as store:
         return {"releases": store.releases(limit=limit),
                 "active_release": store.active_release_id(),
                 "activations": store.activation_history(limit=limit),
+                "default_reviewer": _settings(request).default_reviewer,
                 "approved_skills": store.skill_candidates(status="approved"),
-                "restart_required": True}
+                "approved_proposals": store.proposals(status="approved"),
+                "restart_required": False}
 
 
 @router.post("/releases", status_code=201, include_in_schema=False)
@@ -504,7 +513,7 @@ def create_release(request: Request, body: ReleaseCreateInput):
         except ValueError as exc:
             raise ApiError(409, "release_not_releasable", str(exc)) from None
         return {"release": created["manifest"], "manifest_hash": created["manifest_hash"],
-                "restart_required": True}
+                "restart_required": False}
 
 
 @router.post("/releases/activate", include_in_schema=False)
@@ -513,14 +522,14 @@ def activate_release(request: Request, body: ReleaseActivateInput):
     target = "baseline" if body.release_id == "baseline" else body.release_id
     with _store(request) as store:
         try:
-            store.activate(target, body.actor_id, body.reason)
+            store.activate(target, body.actor_id, body.reason, evaluation_dataset=EVALUATION_DATASET)
         except KeyError:
             raise ApiError(404, "release_not_found", "Không tìm thấy bản phát hành.") from None
         except ValueError as exc:
             raise ApiError(409, "release_activation_conflict", str(exc)) from None
         return {"active_release": store.active_release_id(),
                 "releases": store.releases(),
-                "restart_required": True}
+                "restart_required": False}
 
 
 @router.get("/lessons")
@@ -595,7 +604,7 @@ def review_skill(request: Request, skill_id: str, body: SkillReviewInput):
             raise ApiError(404, "skill_not_found", "Không tìm thấy kỹ năng ứng viên.") from None
         except ValueError as exc:
             raise ApiError(409, "skill_review_conflict", str(exc)) from None
-        return {"skill": skill, "restart_required": True}
+        return {"skill": skill, "release_required": True, "restart_required": False}
 
 
 # ─────────────────── C.5 / M2 · vòng đời ticket QA kỹ thuật (R08) ───────────────────
@@ -731,7 +740,11 @@ def list_experiments(request: Request, status: str | None = Query(default=None),
     if status not in (None, "pending", "running", "completed", "failed"):
         raise ApiError(422, "validation_error", "Trạng thái thí nghiệm không hợp lệ.")
     with _store(request) as store:
-        return {"experiments": store.experiments(status=status, limit=limit, offset=offset),
+        experiments = store.experiments(status=status, limit=limit, offset=offset)
+        jobs = request.app.state.improvement_jobs
+        for experiment in experiments:
+            experiment["evaluation_running"] = experiment["id"] in jobs
+        return {"experiments": experiments,
                 "total": store.experiment_count(status=status),
                 "limit": limit, "offset": offset,
                 # Ngưỡng được công bố chứ không giấu trong code: người đọc kết quả phải
@@ -748,17 +761,23 @@ def create_experiment(request: Request, body: ExperimentInput):
 
     stamp = now_iso()
     with _store(request) as store:
+        arms = []
         for release in (body.control_release, body.candidate_release):
             if release != "baseline":
                 try:
-                    store.pinned_release(release)
+                    actual_id, _ = store.pinned_release(release)
                 except (KeyError, ValueError):
                     raise ApiError(422, "validation_error",
                                    f"Không có bản phát hành: {release}") from None
+                arms.append(actual_id if body.dataset_id == EVALUATION_DATASET else release)
+            else:
+                arms.append(release)
+        if arms[0] == arms[1]:
+            raise ApiError(422, "validation_error", "Hai nhánh phải dùng hai bản khác nhau.")
         experiment = {
             "id": "exp_" + content_hash([body.name, body.candidate_release, stamp])[:16],
-            "name": body.name, "control_release": body.control_release,
-            "candidate_release": body.candidate_release, "dataset_id": body.dataset_id,
+            "name": body.name, "control_release": arms[0],
+            "candidate_release": arms[1], "dataset_id": body.dataset_id,
             "dataset_hash": None, "model": body.model, "status": "pending",
             "quality_gate_json": None, "note": body.note, "created_by": body.created_by,
             "created_at": stamp, "updated_at": stamp,
@@ -788,12 +807,18 @@ def record_experiment_results(request: Request, experiment_id: str, body: Experi
     """
     from ecommerce_callcenter_agent.improvement.quality_gate import evaluate
 
+    if experiment_id in request.app.state.improvement_jobs:
+        raise ApiError(409, "evaluation_running", "Vòng này đang được máy chủ đánh giá.")
+
     try:
         safe_source_id(experiment_id)
     except ValueError:
         raise ApiError(404, "experiment_not_found", "Không tìm thấy thí nghiệm.") from None
     with _store(request) as store:
         try:
+            if store.experiment(experiment_id)["dataset_id"] == EVALUATION_DATASET:
+                raise ApiError(409, "manual_results_disabled",
+                               "Vòng này nhận kết quả trực tiếp từ máy chủ đánh giá.")
             experiment = store.record_experiment_arm(
                 experiment_id, arm=body.arm, metrics=body.metrics,
                 source_ref=body.source_ref, sample_size=body.sample_size,
@@ -814,6 +839,116 @@ def record_experiment_results(request: Request, experiment_id: str, body: Experi
         return {"experiment": experiment}
 
 
+@router.post("/experiments/{experiment_id}/run", status_code=202)
+async def start_evaluation(request: Request, experiment_id: str):
+    settings = _settings(request)
+    jobs = request.app.state.improvement_jobs
+    if jobs or request.app.state.c5_demo_running:
+        raise ApiError(409, "improvement_busy", "Đang có tác vụ chạy. Thử lại khi tác vụ kết thúc.")
+    with _store(request) as store:
+        try:
+            experiment = store.experiment(experiment_id)
+        except KeyError:
+            raise ApiError(404, "experiment_not_found", "Không tìm thấy thí nghiệm.") from None
+    if (experiment["status"] != "pending" or experiment["dataset_id"] != EVALUATION_DATASET
+            or experiment["model"] != settings.model):
+        raise ApiError(409, "evaluation_unavailable",
+                       "Tạo vòng mới để chạy trên bộ BTC và mô hình đã cấu hình.")
+    if not PUBLIC_CASES.is_dir():
+        raise ApiError(503, "dataset_unavailable", "Bộ đánh giá BTC chưa sẵn sàng.")
+    jobs[experiment_id] = asyncio.create_task(_evaluate_experiment(settings, experiment, jobs))
+    return {"status": "running"}
+
+
+async def _evaluate_experiment(settings, experiment: dict, jobs: dict) -> None:
+    experiment_id = experiment["id"]
+    output = REPO_ROOT / "runs/c5/web-evaluation" / experiment_id / uuid4().hex[:12]
+    db_path = settings.improvement_db.resolve()
+    index_snapshot = output / "policy-index.json"
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8",
+           "SUDO_RAG_INDEX": str(index_snapshot)}
+    failure_reason = "Lượt đánh giá bị lỗi. Bạn có thể mở vòng mới và chạy lại."
+    try:
+        from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+
+        output.mkdir(parents=True, exist_ok=False)
+        suite = await asyncio.to_thread(_snapshot_suite, db_path, experiment["candidate_release"], output)
+        scenarios = output / "scenarios"
+        current_index = await asyncio.to_thread(
+            ensure_policy_index, settings.rag_index, settings.policy_dir)
+        await asyncio.to_thread(shutil.copyfile, current_index, index_snapshot)
+        manifests = {}
+        for arm in ("control", "candidate"):
+            arm_dir = output / arm
+            code, _ = await _run_step(
+                sys.executable, str(REPO_ROOT / "scripts/run_c5_eval.py"),
+                "--scenarios", str(scenarios), "--release", experiment[f"{arm}_release"],
+                "--run-id", f"{experiment_id}-{arm}", "--out", str(arm_dir), "--db", str(db_path),
+                "--model", experiment["model"], "--model-config", str(settings.model_config_path.resolve()),
+                "--mcp-config", str(settings.mcp_config_path.resolve()),
+                "--turn-timeout", str(settings.agent_timeout), cwd=REPO_ROOT, env=env, timeout=1800)
+            if code:
+                raise RuntimeError(f"{arm} runner returned {code}")
+            manifests[arm] = json.loads((arm_dir / "run.json").read_text(encoding="utf-8"))
+        control, candidate = manifests["control"], manifests["candidate"]
+        for key in ("dataset_sha256", "n_scenarios", "implementation_sha256",
+                    "mcp_config_sha256", "model_config_sha256", "scorer_sha256"):
+            if control[key] != candidate[key]:
+                failure_reason = "Cấu hình hoặc mã nguồn đã đổi giữa hai nhánh. Hãy chạy lại trên cùng phiên bản."
+                raise ValueError(f"Evaluation arms differ on {key}")
+        report_path = output / "report.json"
+        code, _ = await _run_step(
+            sys.executable, str(REPO_ROOT / "scripts/c5_ab_report.py"),
+            "--control", str(output / "control"), "--candidate", str(output / "candidate"),
+            "--scenarios", str(scenarios), "--out", str(report_path),
+            cwd=REPO_ROOT, env=env)
+        if code:
+            raise RuntimeError(f"Evaluation report returned {code}")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        await asyncio.to_thread(_attach_regressions, output, suite, report)
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        gate = report["gate"]
+        with ImprovementStore(db_path) as store:
+            store.complete_evaluation(
+                experiment_id, metrics={arm: gate[f"{arm}_metrics"] for arm in manifests},
+                source=report_path.relative_to(REPO_ROOT).as_posix(),
+                sample_size=control["n_scenarios"], dataset_hash=control["dataset_sha256"],
+                gate=gate["result"])
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logging.getLogger(__name__).exception("Evaluation %s failed", experiment_id)
+        with ImprovementStore(db_path) as store:
+            if store.experiment(experiment_id)["status"] == "pending":
+                store.settle_experiment(experiment_id, status="failed", gate={
+                    "status": "incomplete",
+                    "reasons": [failure_reason],
+                })
+    finally:
+        jobs.pop(experiment_id, None)
+
+
+def _snapshot_suite(db_path: Path, candidate: str, output: Path) -> dict:
+    with ImprovementStore(db_path) as store:
+        return freeze_suite(store, candidate, output)
+
+
+def _attach_regressions(output: Path, suite: dict, report: dict) -> None:
+    result = report["gate"]["result"]
+    arms = {arm: score_suite(output, suite, output / arm / "full.jsonl")
+            for arm in ("control", "candidate")}
+    cases = [
+        {"id": sid, **detail, **{arm: scores[sid] for arm, scores in arms.items()}}
+        for sid, detail in suite["targeted"].items()
+    ]
+    failures = sum(not case["candidate"]["passed"] for case in cases)
+    if failures:
+        result["status"] = "fail"
+        result["reasons"].append(f"Bản ứng viên chưa đạt {failures}/{len(cases)} ca chống tái phạm.")
+    result["suite"] = {key: value for key, value in suite.items() if key != "targeted"}
+    result["regression_results"] = cases
+
+
 def _promotion_review(store, lesson: dict) -> dict:
     """Cổng an toàn, tính trên chính dữ liệu đang có của bài học này."""
     from ecommerce_callcenter_agent.improvement.lessons import promotion_review
@@ -823,7 +958,7 @@ def _promotion_review(store, lesson: dict) -> dict:
                             if skill["lesson_id"] != lesson["id"]}
     return promotion_review(lesson, existing_skill_names=taken)
 
-async def _run_step(*args: str, cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+async def _run_step(*args: str, cwd: Path, env: dict[str, str], timeout: float = 300) -> tuple[int, str]:
     from ecommerce_callcenter_agent import process_guard
 
     process_guard.install()
@@ -831,11 +966,16 @@ async def _run_step(*args: str, cwd: Path, env: dict[str, str]) -> tuple[int, st
         *args, cwd=str(cwd), env=env,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try:
-        output, _ = await asyncio.wait_for(process.communicate(), timeout=300)
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
     except TimeoutError:
         process.kill()
         await process.communicate()
         return 124, "timeout"
+    except asyncio.CancelledError:
+        if process.returncode is None:
+            process.kill()
+        await process.communicate()
+        raise
     return process.returncode or 0, output.decode("utf-8", errors="replace")
 
 
@@ -865,8 +1005,7 @@ def _rejection_reasons(path: Path) -> dict[str, int]:
     return dict(reasons)
 
 
-@router.post("/c5-demo")
-async def run_c5_demo(request: Request):
+def _check_demo(request: Request):
     settings = _settings(request)
     if not settings.c5_demo_enabled:
         raise ApiError(403, "c5_demo_disabled",
@@ -878,8 +1017,49 @@ async def run_c5_demo(request: Request):
         raise ApiError(503, "c5_demo_scene_missing", "Không tìm thấy scene C5 demo đã cấu hình.")
     if request.app.state.c5_demo_running:
         raise ApiError(409, "c5_demo_running", "Một lượt chạy C5 demo đang thực hiện.")
+    if request.app.state.improvement_jobs:
+        raise ApiError(409, "improvement_busy", "Đang có tác vụ đánh giá.")
+    return settings
 
+
+@router.get("/exemplar-run")
+def exemplar_run(request: Request):
+    return {"run": request.app.state.exemplar_run}
+
+
+@router.post("/exemplar-run", status_code=202)
+async def start_exemplar_run(request: Request):
+    settings = _check_demo(request)
     request.app.state.c5_demo_running = True
+    request.app.state.exemplar_run = {"status": "running"}
+    jobs = request.app.state.improvement_jobs
+
+    async def run():
+        try:
+            result = await _generate_demo(request, settings)
+            request.app.state.exemplar_run = {
+                "status": "completed", "count": result["proposal_count"]}
+        except ApiError as exc:
+            request.app.state.exemplar_run = {"status": "failed", "message": exc.message}
+        except Exception:
+            logging.getLogger(__name__).exception("Exemplar generation failed")
+            request.app.state.exemplar_run = {
+                "status": "failed", "message": "Không thể sinh hội thoại mẫu. Xem nhật ký máy chủ."}
+        finally:
+            jobs.pop("exemplar", None)
+
+    jobs["exemplar"] = asyncio.create_task(run())
+    return {"run": request.app.state.exemplar_run}
+
+
+@router.post("/c5-demo")
+async def run_c5_demo(request: Request):
+    settings = _check_demo(request)
+    request.app.state.c5_demo_running = True
+    return await _generate_demo(request, settings)
+
+
+async def _generate_demo(request: Request, settings):
     run_id = f"c5-ui-{uuid4().hex[:12]}"
     output = RUNS_DIR / run_id
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
@@ -890,16 +1070,18 @@ async def run_c5_demo(request: Request):
         commands = [
             [python, str(REPO_ROOT / "scripts/run_c5_eval.py"), "--scenarios", str(SCENARIOS),
              "--release", "baseline", "--run-id", run_id, "--out", str(output), "--db", db_path,
-             "--model", settings.model, "--mcp-config", str(settings.mcp_config_path),
+             "--model", settings.model, "--model-config", str(settings.model_config_path.resolve()),
+             "--mcp-config", str(settings.mcp_config_path.resolve()),
              "--turn-timeout", str(settings.agent_timeout)],
             [python, str(REPO_ROOT / "evals/reference_eval.py"), "--scenarios", str(SCENARIOS),
              "--trace", str(output / "full.jsonl"), "--out", str(output / "report.json")],
             [python, "-m", "ecommerce_callcenter_agent.improvement.cli", "--db", db_path,
              "feedback", "ingest", "--trace", str(output / "full.jsonl"), "--scenarios",
-             str(SCENARIOS), "--eval-report", str(output / "report.json")],
+             str(SCENARIOS), "--eval-report", str(output / "report.json"),
+             "--run-id", run_id, "--c5-synthetic"],
             [python, "-m", "ecommerce_callcenter_agent.improvement.cli", "--db", db_path,
              "proposal", "generate", "--trace", str(output / "full.jsonl"), "--scenarios",
-             str(SCENARIOS), "--run-id", run_id],
+             str(SCENARIOS), "--run-id", run_id, "--model", settings.model, "--c5-synthetic"],
         ]
         for index, command in enumerate(commands, start=1):
             code, _ = await _run_step(*command, cwd=REPO_ROOT, env=env)

@@ -775,6 +775,8 @@ def _collect_trace_refs(row: dict[str, Any]) -> set[str]:
         for item in res.get("items") or []:
             if not isinstance(item, dict):
                 continue
+            if item.get("source") and item.get("chunk_id"):
+                refs.add(f"{item['source']}#{item['chunk_id']}")
             for key in ("chunk_id", "gap_id", "source", "id", "ref"):
                 if item.get(key):
                     refs.add(str(item[key]))

@@ -226,7 +226,11 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / "improvement.sqlite3"
-        app = create_app(Settings(improvement_db=self.path))
+        from ecommerce_callcenter_agent.rag.ingestion import DEFAULT_CORPUS, ingest_policy
+
+        index = Path(self.temp.name) / "policy-index.json"
+        ingest_policy(DEFAULT_CORPUS, index)
+        app = create_app(Settings(improvement_db=self.path, rag_index=index))
         self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                       base_url="http://test")
 
@@ -315,10 +319,15 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing.status_code, 404)
 
     async def test_resolving_a_gap_writes_the_source_and_the_regression_case(self):
-        gap_id = (await self.post()).json()["gap"]["id"]
+        gap_id = (await self.post(
+            question="Điều kiện bảo hành máy lọc không khí là gì?")).json()["gap"]["id"]
         refused = await self.http.post(f"/improvement/gaps/{gap_id}/resolve", json={
             "status": "resolved", "resolved_by": "qa-01", "note": "Đã bổ sung tài liệu."})
         self.assertEqual(refused.status_code, 422, "khép gap mà không có nguồn thì không được")
+        unknown = await self.http.post(f"/improvement/gaps/{gap_id}/resolve", json={
+            "status": "resolved", "resolved_by": "qa-01", "note": "Kiểm tra nguồn.",
+            "policy_source_refs": ["tai-lieu-chua-lap-chi-muc.md"]})
+        self.assertEqual(unknown.json()["error"]["code"], "policy_not_indexed")
 
         ok = await self.http.post(f"/improvement/gaps/{gap_id}/resolve", json={
             "status": "resolved", "resolved_by": "qa-01", "note": "Đã bổ sung mục BH-01.",

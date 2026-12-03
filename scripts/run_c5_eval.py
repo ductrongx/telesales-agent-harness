@@ -61,7 +61,7 @@ async def run(args, output: Path, manifest: dict) -> dict:
                 args.mcp_config, evaluation_mode=True) as commerce, \
                 CommerceMCPClient.from_config(args.mcp_config, server="rag") as rag:
             config = RunConfig(
-                name=FULL, client_factory=LLMClient, crm_factory=lambda: commerce,
+                name=FULL, client_factory=lambda: LLMClient(args.model_config), crm_factory=lambda: commerce,
                 rag_client_factory=lambda: rag, model=args.model, with_memory=True,
                 db_dir=output / "memory", turn_timeout=args.turn_timeout,
                 crm_fixtures=True, improvement_release=args.release,
@@ -81,6 +81,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--db", default=os.environ.get("C5_DB_PATH", "data/improvement.sqlite3"))
     parser.add_argument("--model", default="fast")
+    parser.add_argument("--model-config", type=Path, default=ROOT / "configs/model.yaml")
     parser.add_argument("--mcp-config", type=Path, default=ROOT / "configs/mcp.json")
     parser.add_argument("--turn-timeout", type=float, default=120.0)
     args = parser.parse_args(argv)
@@ -102,7 +103,7 @@ def main(argv=None) -> int:
         "config": FULL, "memory_mode": "full", "release": args.release,
         "model_alias": args.model, "mcp_config_sha256": hashlib.sha256(
             args.mcp_config.read_bytes()).hexdigest(),
-        "model_config_sha256": hashlib.sha256((ROOT / "configs/model.yaml").read_bytes()).hexdigest(),
+        "model_config_sha256": hashlib.sha256(args.model_config.read_bytes()).hexdigest(),
         "scorer_sha256": hashlib.sha256((ROOT / "evals/reference_eval.py").read_bytes()).hexdigest(),
         "status": "failed",
         "turn_timeout": args.turn_timeout,

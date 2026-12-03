@@ -27,7 +27,7 @@ def policy_payload(result, *, model: str, mode: str) -> dict:
 
 
 @lru_cache(maxsize=2)
-def _bm25(index: str):
+def _bm25(index: str, revision: tuple[int, int]):
     from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
     from ecommerce_callcenter_agent.rag.search import PolicySearch
 
@@ -44,7 +44,11 @@ def local_bm25_search(args: dict, index: str | Path) -> dict:
         call_date=args["call_date"], scope=args.get("scope") or "general",
         order_created_at=args.get("order_created_at"), received_at=args.get("received_at"),
         requested_at=args.get("requested_at"))
-    result = _bm25(str(index)).search_policy(
+    from ecommerce_callcenter_agent.rag.ingestion import ensure_policy_index
+
+    index_path = ensure_policy_index(index)
+    stat = index_path.stat()
+    result = _bm25(str(index_path), (stat.st_mtime_ns, stat.st_size)).search_policy(
         str(args["source_query"]) + "\n" + str(args["query"]), context=context, top_k=5,
         access_context=AccessContext())
     payload = policy_payload(result, model="linked", mode="hybrid")

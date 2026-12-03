@@ -2257,3 +2257,18 @@ body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · H�
 #c6-copilot .c6-muted{opacity:.75;font-size:.9em}
 #c6-copilot .c6-param{display:flex;gap:8px;align-items:center}
 #c6-copilot .c6-param span{min-width:90px}
+.c5-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.c5-page-header p { margin: 0; }
+.c5-shortcuts { display: grid; gap: 8px; padding: 16px; }
+.c5-shortcuts .btn { justify-content: flex-start; min-height: 44px; white-space: normal; }
+.c5-release-options { display: grid; gap: 8px; margin: 10px 0 16px; }
+.c5-release-choice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; padding: 8px 0; }
+.c5-release-choice input { margin-top: 3px; }
+.c5-release-choice small { display: block; }

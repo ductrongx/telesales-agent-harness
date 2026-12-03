@@ -557,13 +557,27 @@ class CliAndApiReleaseBridgeTests(unittest.TestCase):
         release_id = released["release"]["release_id"]
         self.assertEqual(released["release"]["skill_ids"], [skill_id])
 
-        activated = api_improvement.activate_release(
-            self.request,
-            api_improvement.ReleaseActivateInput(
-                release_id="api-v1",
-                actor_id="ops-api",
-                reason="Triển khai bản phát hành kỹ năng v1",
+        activation = api_improvement.ReleaseActivateInput(
+            release_id="api-v1", actor_id="ops-api", reason="Triển khai bản phát hành kỹ năng v1",
+        )
+        with self.assertRaises(api_improvement.ApiError) as blocked:
+            api_improvement.activate_release(self.request, activation)
+        self.assertEqual(blocked.exception.status_code, 409)
+        experiment_id = api_improvement.create_experiment(
+            self.request, api_improvement.ExperimentInput(
+                name="Kiểm tra kỹ năng", candidate_release=release_id,
+                dataset_id=api_improvement.EVALUATION_DATASET, model="fast", created_by="qa-api",
             ),
+        )["experiment"]["id"]
+        with ImprovementStore(self.db_path) as store:
+            store.complete_evaluation(
+                experiment_id, metrics={"control": {"task_success_rate": 0.8},
+                                        "candidate": {"task_success_rate": 1.0}},
+                source="test/report.json", sample_size=8, dataset_hash="test-snapshot",
+                gate={"status": "pass", "suite": {"total": 8}},
+            )
+        activated = api_improvement.activate_release(
+            self.request, activation,
         )
         self.assertEqual(activated["active_release"], release_id)
 
