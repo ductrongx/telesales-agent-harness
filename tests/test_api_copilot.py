@@ -76,6 +76,41 @@ class ApiCopilotTests(unittest.IsolatedAsyncioTestCase):
     async def messages(self):
         return (await self.http.get(f"{self.base}/messages")).json()["messages"]
 
+    async def test_staff_context_flags_recent_wrong_price_only_after_it_is_sent(self):
+        from ecommerce_callcenter_agent.voice.copilot import Copilot
+
+        await self.start()
+        await self.accept()
+
+        async def quote(sku, call_date):
+            return {"final_price_vnd": 4_890_000, "list_price_vnd": 4_890_000}
+
+        self.chat.copilot = Copilot(quote)
+        for index in range(31):
+            self.chat.store.begin_message(
+                self.cid, client_message_id=f"history-{index}", content="Dạ em đang kiểm tra.",
+                sender_type="staff", sender_id="staff-1")
+
+        body = {"staff_id": "staff-1", "client_message_id": "wrong-price",
+                "content": "AirPure X giá 2.890.000 đồng anh nhé."}
+        held = await self.http.post(f"/staff{self.base}/messages", json=body)
+        self.assertEqual(held.json()["status"], "held", held.text)
+        context_path = f"/staff{self.base}/context"
+        context = (await self.http.get(context_path)).json()
+        self.assertEqual(context["copilot"]["alerts"], [])
+
+        body.update(force=True, warning_token=held.json()["warning_token"])
+        for _ in range(2):
+            sent = await self.http.post(f"/staff{self.base}/messages", json=body)
+            self.assertEqual(sent.status_code, 200, sent.text)
+            self.assertIn("message", sent.json(), sent.text)
+        context = (await self.http.get(context_path)).json()
+        self.assertEqual(
+            [(a["turn_id"], a["speaker"], a["said"], a["expected"])
+             for a in context["copilot"]["alerts"]],
+            [(sent.json()["message"]["id"], "staff", 2_890_000, "4.890.000 ₫")],
+        )
+
     async def test_staff_copilot_uses_real_customer_message_and_staff_composer(self):
         await self.start("Dạ em có thể hỗ trợ chị ạ.")
         await self.accept()

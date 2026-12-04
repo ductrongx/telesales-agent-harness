@@ -45,6 +45,17 @@ class AddressRequestTests(unittest.TestCase):
         rows = asyncio.run(self.chat.list_address_requests())
         self.assertEqual([(r["order_id"], r["status"]) for r in rows], [("OD600001", "pending")])
 
+    def test_staff_queue_is_notified_once_on_creation_and_again_on_decision(self):
+        self.coordinator._consume_address_requests(self.cid, _state("t2"))
+        created = self.store.latest_handoff_change()
+        self.assertIsNotNone(created)
+        self.coordinator._consume_address_requests(self.cid, _state("t2"))
+        self.assertIsNone(self.store.latest_handoff_change(after_id=created))
+
+        request_id = self.store.list_address_requests()[0]["id"]
+        self.store.decide_address_request(request_id, approve=False, staff_id="staff-1")
+        self.assertGreater(self.store.latest_handoff_change(after_id=created), created)
+
     def test_other_actions_and_failures_are_not_filed(self):
         self.coordinator._consume_address_requests(self.cid, _state("t2", action="return"))
         self.coordinator._consume_address_requests(self.cid, _state("t3", ok=False))

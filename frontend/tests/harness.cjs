@@ -220,7 +220,7 @@ function createApp(options = {}) {
   try {
     if (demoCode) eval(demoCode);
     const end = code.lastIndexOf('})();');
-    eval(code.slice(0, end) + '\n sandbox.disposeFeeds = () => { cbStopEvents(); clearTimeout(cbPollTimer); vcStopListPolling(); };\n' + code.slice(end));
+    eval(code.slice(0, end) + '\n sandbox.disposeFeeds = () => { cbStopEvents(); queueStopEvents(); clearTimeout(cbPollTimer); vcStopListPolling(); };\n' + code.slice(end));
   } catch (e) {
     errors.push('LOAD: ' + e.message + '\n' + String(e.stack).split('\n').slice(0, 4).join('\n'));
   }

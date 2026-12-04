@@ -301,7 +301,7 @@ class ChatService(CopilotMixin):
         return self._public(await self.coordinator.refresh(conversation_id))
 
     async def list_messages(self, conversation_id: str, *, after_sequence: int = 0,
-                            limit: int = 50, owner: bool = False) -> list:
+                            limit: int = 50, owner: bool = False, latest: bool = False) -> list:
         """History as a person may read it: stored tokens resolved in their own scope.
 
         Rendered here rather than only at the HTTP edge, so every consumer of the
@@ -313,7 +313,7 @@ class ChatService(CopilotMixin):
         """
         return render_chat_payload(
             self.store.list_messages(conversation_id, after_sequence=after_sequence,
-                                     limit=limit),
+                                     limit=limit, latest=latest),
             self.display_vault(conversation_id), owner=owner)
 
     async def list_conversations(self, *, owner_type=None, status=None, staff_id=None,
@@ -613,7 +613,7 @@ class ChatService(CopilotMixin):
                                 handoff_brief: dict | None = None) -> str | None:
         if self.copilot is None:
             return None
-        rows = messages if messages is not None else await self.list_messages(conversation_id, limit=30)
+        rows = messages if messages is not None else await self.list_messages(conversation_id, limit=30, latest=True)
         for m in reversed(rows):
             text = m.get("content") or ""
             skus = self.copilot.products(text)
@@ -638,7 +638,7 @@ class ChatService(CopilotMixin):
                                   raw_handoff: dict | None) -> dict:
         cid = conversation["id"]
         call_date = conversation["call_date"]
-        messages = await self.list_messages(cid, limit=30)
+        messages = await self.list_messages(cid, limit=30, latest=True)
         vault = self.display_vault(cid)
         rendered_ho = render_chat_payload(raw_handoff, vault) if raw_handoff else None
         hb = (rendered_ho.get("brief_snapshot") if isinstance(rendered_ho, dict) else None) or {}
@@ -687,30 +687,42 @@ class ChatService(CopilotMixin):
 
         context_sku = await self._chat_context_sku(cid, messages=messages, handoff_brief=hb)
         alerts_out: list[dict] = []
-        seen_alerts: set[tuple[str | None, int]] = set()
+        seen_alerts: set[tuple[str, str | None, int]] = set()
         customer_msgs = [m for m in messages if m.get("sender_type") == "customer"]
-        for m in customer_msgs[-3:]:
+        staff_msgs = [m for m in messages if m.get("sender_type") == "staff"]
+        review_ids = {m["id"] for m in [*customer_msgs[-3:], *staff_msgs[-3:]]}
+
+        async def check_message(index, message):
+            speaker = message["sender_type"]
+            sku = context_sku if speaker == "customer" else await self._chat_context_sku(
+                cid, messages=messages[:index + 1], handoff_brief=hb)
             try:
-                found = await asyncio.wait_for(
+                alerts = await asyncio.wait_for(
                     self.copilot.check(
-                        m.get("content") or "",
+                        message.get("content") or "",
                         call_date=call_date,
-                        context_sku=context_sku,
+                        context_sku=sku,
                         report_unverified=False,
-                        allow_questions=True,
+                        allow_questions=speaker == "customer",
                     ),
                     timeout=3.0,
                 )
             except Exception:
-                found = []
-            for alert in found:
-                sig = (alert.sku, alert.said)
+                alerts = []
+            return message, alerts
+
+        checked = await asyncio.gather(*(check_message(index, m)
+                                         for index, m in enumerate(messages) if m["id"] in review_ids))
+        for message, alerts in reversed(checked):
+            speaker = message["sender_type"]
+            for alert in reversed(alerts):
+                sig = (speaker, alert.sku, alert.said)
                 if sig in seen_alerts:
                     continue
                 seen_alerts.add(sig)
                 alerts_out.append({
-                    "turn_id": m["id"],
-                    "speaker": "customer",
+                    "turn_id": message["id"],
+                    "speaker": speaker,
                     **self._copilot_alert_fields(alert),
                 })
 
@@ -753,7 +765,7 @@ class ChatService(CopilotMixin):
 
         return {
             "opening": opening or "",
-            "alerts": alerts_out[-3:],
+            "alerts": alerts_out[:3][::-1],
             "suggestions": suggestions_out[:3],
         }
 

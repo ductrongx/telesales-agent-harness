@@ -419,6 +419,10 @@ module.exports = async function run() {
   ]);
   chatCop.click({ appAction: 'conv-staff-force' }); await sleep(200);
   s.check('chat handoff copilot: bấm Vẫn gửi sẽ gửi tin nhắn đi', chatCop, ['Dạ máy AirPure X giảm còn 2.000.000đ ạ'], ['data-app-action="conv-staff-force"']);
+  s.check('Bàn giao hiện cảnh báo khách và giá sai nhân viên đã gửi', chatCop, [
+    'Nhân viên đã gửi giá lệch hệ thống', 'Khách nêu giá lệch hệ thống',
+    'Con số 2.000.000 ₫ không khớp dữ liệu của hệ thống'
+  ]);
   s.collectErrors(chatCop); chatCop.restore();
 
   return s.report();

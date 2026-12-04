@@ -356,6 +356,10 @@ function makeServer(state = {}) {
       }
       const seq = db.messages.filter(x => x.conversation_id === c.id).length + 1;
       db.messages.push({ id: 's-' + seq, conversation_id: c.id, sequence: seq, sender_type: 'staff', content: parsed.body.content, client_message_id: parsed.body.client_message_id, created_at: NOW });
+      if (db.copilotHoldWrongPrice && /2\.000\.000/.test(parsed.body.content) && db.copilotByConv?.[c.id]) {
+        db.copilotByConv[c.id].alerts.push({ turn_id: 's-' + seq, speaker: 'staff',
+          product_name: 'Máy lọc không khí AirPure X', rule: 'Con số 2.000.000 ₫ không khớp dữ liệu của hệ thống', expected: '4.890.000 ₫' });
+      }
       return json({ status: 'completed' });
     }
     /* /staff/callbacks: sổ lịch gọi lại do Agent chốt, lưu trong SQLite của máy chủ. */
@@ -395,6 +399,9 @@ function makeServer(state = {}) {
       else return err('invalid_callback_outcome', 409);
       row.updated_at = NOW;
       return json(row);
+    }
+    if (p === '/staff/address-requests' && m === 'GET') {
+      return json({ requests: db.addressRequests?.slice() || [] });
     }
     if (p === '/staff/handoffs' && m === 'GET') {
       const want = q.get('status') || 'queued';

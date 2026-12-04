@@ -2462,23 +2462,21 @@ body[data-theme="midnight"] .guard-ik.wrong{color:#111318}
 @media (max-width:860px){.guard-issue{flex-wrap:wrap;align-items:flex-start}.guard-text{flex:1 1 calc(100% - 40px)}.guard-issue .btn{margin-left:32px}.guard-spacer{display:none}}
 @media (forced-colors:active){.guard-card,.guard-issue{border:1px solid CanvasText}}
 .chat-guard{padding:0 14px;max-height:42vh;overflow:auto}
-.staff-copilot-panel:has(.chat-guard.is-overlay){min-height:min(172px,30dvh)}
+.staff-copilot-panel:has(> .chat-guard.is-overlay){display:flex;flex-direction:column;flex-shrink:1;min-height:0}
+.staff-copilot-panel:has(> .chat-guard.is-overlay) > #c6-copilot{display:none}
 .chat-guard.is-overlay{
-  position:absolute;
-  inset:0;
-  z-index:1;
-  padding:0;
   display:flex;
+  flex-direction:column;
+  min-height:0;
+  padding:0;
   max-height:none;
-  overflow:hidden;
-  border-radius:16px;
-  background:var(--surface);
+  overflow:visible;
 }
-.chat-guard.is-overlay .guard-card{display:flex;flex:1;min-width:0;flex-direction:column}
+.chat-guard.is-overlay .guard-card{min-height:0;max-height:min(280px,38dvh)}
 .chat-guard.is-overlay .guard-head,.chat-guard.is-overlay .guard-actions{flex-shrink:0}
 .chat-guard.is-overlay .guard-actions{justify-content:flex-end}
 .chat-guard.is-overlay .guard-off{margin-right:auto;color:var(--warning-text,#B45309);font-weight:600}
-.chat-guard.is-overlay .guard-issues{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.chat-guard.is-overlay .guard-issues{min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
 .chat-guard.is-overlay .guard-dismiss{margin-left:auto;width:30px;height:30px;flex-shrink:0}
 .guard-reopen{color:var(--warning-text,#B45309);background:var(--warning-soft)}
 #c6-copilot.vc-c6{margin:0 var(--vc-side-inset) 10px}

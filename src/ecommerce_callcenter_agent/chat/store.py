@@ -286,20 +286,26 @@ class ChatStore:
             result.append(item)
         return result
 
-    def list_messages(self, conversation_id, *, after_sequence=0, limit=50, before_sequence=None):
+    def list_messages(self, conversation_id, *, after_sequence=0, limit=50, before_sequence=None, latest=False):
         self.get_conversation(conversation_id)
         cap = _limit(limit, 200)
-        if before_sequence is None:
-            rows = self._conn.execute(
-                "SELECT * FROM messages WHERE conversation_id=? AND sequence>? ORDER BY sequence LIMIT ?",
-                (conversation_id, after_sequence, cap),
-            ).fetchall()
-        else:
+        if before_sequence is not None:
             rows = self._conn.execute(
                 "SELECT * FROM messages WHERE conversation_id=? AND sequence>? AND sequence<? ORDER BY sequence DESC LIMIT ?",
                 (conversation_id, after_sequence, before_sequence, cap),
             ).fetchall()
             rows.reverse()
+        elif latest:
+            rows = self._conn.execute(
+                "SELECT * FROM messages WHERE conversation_id=? AND sequence>? ORDER BY sequence DESC LIMIT ?",
+                (conversation_id, after_sequence, cap),
+            ).fetchall()
+            rows.reverse()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM messages WHERE conversation_id=? AND sequence>? ORDER BY sequence LIMIT ?",
+                (conversation_id, after_sequence, cap),
+            ).fetchall()
         return [self._public_message(row) for row in rows]
 
     def _receipt(self, row):
@@ -618,7 +624,8 @@ class ChatStore:
         """Cursor only. Staff reload the queue after committed changes."""
         return self._conn.execute(
             "SELECT MAX(id) FROM events WHERE id>? AND type IN "
-            "('handoff.queued','handoff.unknown','handoff.accepted','handoff.failed','conversation.closed')",
+            "('handoff.queued','handoff.unknown','handoff.accepted','handoff.failed',"
+            "'conversation.closed','address_request.updated')",
             (after_id,),
         ).fetchone()[0]
 
@@ -1078,13 +1085,14 @@ class ChatStore:
         """An address change the agent filed (order_update/update_address): waits for staff."""
         address = self.protect(conversation_id, address)[0]
         with self._tx():
-            self._conn.execute(
+            inserted = self._conn.execute(
                 "INSERT OR IGNORE INTO address_requests(id,conversation_id,turn_id,order_id,address,created_at) "
                 "VALUES(?,?,?,?,?,?)", (str(uuid4()), conversation_id, turn_id, order_id, address, _now()))
             row = self._conn.execute(
                 "SELECT * FROM address_requests WHERE conversation_id=? AND turn_id=? AND order_id=?",
                 (conversation_id, turn_id, order_id)).fetchone()
-            self._event_add(conversation_id, "address_request.updated", {"id": row["id"]})
+            if inserted.rowcount:
+                self._event_add(conversation_id, "address_request.updated", {"id": row["id"]})
             return dict(row)
 
     def list_address_requests(self, *, status="pending", limit=100):

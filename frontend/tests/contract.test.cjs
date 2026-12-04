@@ -93,7 +93,7 @@ module.exports = async function run() {
   const sse = createApp({ fetchImpl: makeServer() });
   await sleep(150);
   sse.click({ conversation: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(250);
-  const types = sse.sse.length ? sse.sse[0].types() : [];
+  const types = sse.sse.find(stream => /\/conversations\/[^/]+\/events/.test(stream.url))?.types() || [];
   const required = ['message.created', 'message.processed', 'conversation.closed', 'handoff.queued', 'handoff.accepted', 'handoff.unknown'];
   s.assert('đăng ký đủ tên sự kiện SSE thật (' + types.length + ' loại)', required.every(x => types.includes(x)),
     'thiếu: ' + required.filter(x => !types.includes(x)).join(', '));
@@ -127,6 +127,25 @@ module.exports = async function run() {
   s.assert('hàng đợi tự tải lại sau sự kiện bàn giao', !!queueStream &&
     queue.callsMatching('/staff/handoffs\\?').length === queueReads + 1);
   queue.restore();
+
+  const addressRequests = [];
+  const inbox = createApp({ fetchImpl: makeServer({ handoff: { status: 'accepted' }, addressRequests }) });
+  await sleep(220);
+  const badge = inbox.cache['#staff-queue-count'];
+  s.assert('sidebar ẩn số khi hàng đợi trống', badge.hidden);
+  addressRequests.push({ id: 'addr-1', order_id: 'OD600001' });
+  inbox.emitSse('handoff.changed', {}, '92');
+  await sleep(230);
+  s.assert('yêu cầu đổi địa chỉ hiện số 1 ngay khi đang ở Hội thoại', badge.textContent === 1 && !badge.hidden);
+  inbox.nav('/workspace/queue');
+  inbox.click({ appAction: 'queue-status', value: 'accepted' });
+  await sleep(230);
+  s.assert('tab Đã tiếp nhận chỉ tính yêu cầu đổi địa chỉ đang chờ', badge.textContent === 1);
+  addressRequests.pop();
+  inbox.emitSse('handoff.changed', {}, '93');
+  await sleep(230);
+  s.assert('sidebar ẩn số sau khi yêu cầu đổi địa chỉ đã xử lý', badge.hidden);
+  inbox.restore();
   s.assert('tổng số endpoint backend đã biết: ' + ENDPOINTS.length, ENDPOINTS.length === 27);
 
   /* /voice: body đúng schema của voice/app.py (CallInput, UtteranceInput: extra=forbid) */

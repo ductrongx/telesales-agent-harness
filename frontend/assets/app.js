@@ -65,7 +65,8 @@ document.body.dataset.demo=demoMode?'true':'false';
 if(demoMode)settings.staffId='reviewer';
 const pg={message:'',channel:'hotline',identity:'unresolved',memory:true,handoff:true,goal:'consultation',context:'{}',tab:'result',inspectorTab:'json',last:null,history:[],mode:'preview',busy:false,callDate:new Date().toISOString().slice(0,10),identifier:'',allowWrites:false};
 const source={status:'idle',conversations:[],handoffs:[],lastError:null,lastChecked:null,
-  hasMore:false,loadingMore:false,queueStatus:'queued',queueLoading:false,queueError:null,handoffDetail:null};
+  hasMore:false,loadingMore:false,queueStatus:'queued',queueError:null,handoffDetail:null,
+  queuedHandoffCount:0,addressRequests:[]};
 let sidebarOpen=false,currentFilter='all',activeConversation=null,ctxTab='handoff',settingsDirty=false;
 /* Nhóm khách đã xác minh đang thu gọn; mặc định mở để không giấu phiên nào. */
 const collapsedGroups=new Set();
@@ -677,7 +678,9 @@ const ROUTES=[
 {path:'/workspace/playground',label:'Playground',icon:'flask',title:'Playground',sub:'Khu thử nghiệm độc lập'}];
 
 const getActive=()=>ROUTES.find(x=>x.path===route)||(route.startsWith('/workspace/calls/')&&ROUTES.find(x=>x.path==='/workspace/calls'))||ROUTES[0];
-function sideLink(item){let active=route===item.path||(item.path==='/workspace'&&/^\/workspace\/[^/]{20,}$/.test(route))||(item.path==='/workspace/calls'&&route.startsWith('/workspace/calls/'));return `<a class="navlink ${active?'active':''}" href="${isLocal()?'#'+item.path:item.path+(demoMode?'?demo=1':'')}" data-nav="${item.path}" title="${esc(item.label)}" aria-label="${esc(item.label)}" ${active?'aria-current="page"':''}>${ic(item.icon)}<span>${item.label}</span>${item.path==='/workspace/queue'&&source.handoffs.length?`<span class="count">${source.handoffs.length}</span>`:''}</a>`}
+function queuePendingCount(){return source.queuedHandoffCount+source.addressRequests.length}
+function queueCountLabel(count){return count?`${count} yêu cầu đang chờ`:''}
+function sideLink(item){let active=route===item.path||(item.path==='/workspace'&&/^\/workspace\/[^/]{20,}$/.test(route))||(item.path==='/workspace/calls'&&route.startsWith('/workspace/calls/'));const count=queuePendingCount();return `<a class="navlink ${active?'active':''}" href="${isLocal()?'#'+item.path:item.path+(demoMode?'?demo=1':'')}" data-nav="${item.path}" title="${esc(item.label)}" aria-label="${esc(item.label)}" ${active?'aria-current="page"':''}>${ic(item.icon)}<span>${item.label}</span>${item.path==='/workspace/queue'?`<span id="staff-queue-count" class="count" role="status" aria-label="${queueCountLabel(count)}" ${count?'':'hidden'}>${count||''}</span>`:''}</a>`}
 function sidebar(){
  const group=(heading,items)=>`<div class="v11-side-label">${heading}</div><nav class="nav-group">${items.map(sideLink).join('')}</nav>`;
  const collapsed=settings.sidebarCollapsed===true;
@@ -1066,7 +1069,8 @@ function guardHtml(alerts,o){
 
 function ctxCopilotHtml(ctx,c){
   if(!c||!['queue','staff'].includes(c.owner_type))return '';
-  const clientAlerts=(ctx?.copilot?.alerts||[]).slice(-3).reverse().map(vcAlertHtml);
+  const clientAlerts=(ctx?.copilot?.alerts||[]).slice(-3).reverse().map(alert=>vcAlertHtml(
+    alert.speaker==='staff'?{...alert,title:'Nhân viên đã gửi giá lệch hệ thống'}:alert));
   if(!clientAlerts.length)return '';
   return `<div class="ops-context-block" id="chat-copilot-alerts"><div class="ops-subhead">CẢNH BÁO COPILOT</div>
     ${clientAlerts.join('')}</div>`;
@@ -2686,7 +2690,7 @@ function vcStopListPolling(){
 function vcEnterRoute(){
   vc.routeKey=route;
   vcStopListPolling();
-  if(route==='/workspace/queue')queueStartEvents();else queueStopEvents();
+  if(route.startsWith('/workspace'))queueStartEvents();else queueStopEvents();
   if(route.startsWith('/chat/call/')){
     const callRoute=route,id=route.slice('/chat/call/'.length);
     if(vc.call?.call_id!==id){vc.audioReady=null;vc.audioError=null}
@@ -3987,6 +3991,28 @@ function render(){if(route==='/workspace/overview'||route==='/workspace/knowledg
 function syncPG(){let message=$('#pg-message');if(message)pg.message=message.value;let context=$('#pg-context');if(context)pg.context=context.value}
 function downloadJSON(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function safeBase(){return apiBaseUrl()}
+let queueRequest=0;
+async function refreshQueueData(){
+  const request=++queueRequest;
+  const status=source.queueStatus;
+  const handoffsFor=value=>api('/staff/handoffs?status='+value+'&limit=100');
+  const handoffs=handoffsFor(status);
+  const [hand,queued,addr]=await Promise.all([handoffs,status==='queued'?handoffs:handoffsFor('queued'),
+    demoMode?null:api('/staff/address-requests?status=pending')]);
+  if(request!==queueRequest||status!==source.queueStatus)return false;
+  source.handoffs=hand.ok?(hand.data?.handoffs||[]):[];
+  source.queueError=hand.ok?null:hand.message;
+  if(queued.ok)source.queuedHandoffCount=queued.data?.handoffs?.length||0;
+  if(addr?.ok)source.addressRequests=addr.data?.requests||[];
+  const badge=$('#staff-queue-count');
+  if(badge){
+    const count=queuePendingCount();
+    badge.hidden=!count;
+    badge.textContent=count||'';
+    badge.setAttribute('aria-label',queueCountLabel(count));
+  }
+  return true;
+}
 async function refreshData(silent,more){
   if(!demoMode&&!apiBaseUrl()){source.status='idle';source.lastError=null;render();if(!silent)toast('Vào Cài đặt để nhập địa chỉ API.');return}
   if(!demoMode&&!/^https?:\/\//i.test(apiBaseUrl())){if(!silent)toast('Địa chỉ API phải bắt đầu bằng http:// hoặc https://');return}
@@ -3994,24 +4020,18 @@ async function refreshData(silent,more){
   if(!silent||more)render();
   const q=['limit=50'].concat(serverFilter());
   if(more&&source.conversations.length)q.push('before_id='+encodeURIComponent(source.conversations[source.conversations.length-1].id));
-  const queueStatus=source.queueStatus;
-  const [list,hand,addr]=await Promise.all([api('/conversations?'+q.join('&')),api('/staff/handoffs?status='+queueStatus+'&limit=100'),
-    demoMode?Promise.resolve({ok:false}):api('/staff/address-requests?status=pending')]);
-  source.addressRequests=addr.ok?((addr.data&&addr.data.requests)||[]):[];
+  if(route.startsWith('/workspace'))queueStartEvents();
+  const [list]=await Promise.all([api('/conversations?'+q.join('&')),refreshQueueData()]);
   source.loadingMore=false;
   if(!list.ok){
     if(more){render();if(!silent)toast('Không tải thêm được: '+list.message);return}
-    source.status='error';source.lastError=list.message;source.conversations=[];source.handoffs=[];
+    source.status='error';source.lastError=list.message;source.conversations=[];
     if(!route.startsWith('/workspace/calls/'))render();
     if(!silent)toast('Không tải được dữ liệu: '+list.message);return;
   }
   const rows=(list.data&&list.data.conversations)||[];
   source.conversations=more?source.conversations.concat(rows):rows;
   source.hasMore=rows.length===50;
-  if(queueStatus===source.queueStatus){
-    source.handoffs=hand.ok?((hand.data&&hand.data.handoffs)||[]):[];
-    source.queueError=hand.ok?null:hand.message;
-  }
   source.status='connected';source.lastError=null;source.lastChecked=new Date().toLocaleTimeString('vi-VN');
   if(!silent||!route.startsWith('/workspace/calls/'))render();
   if(!silent)toast(demoMode?'Đã tải '+source.conversations.length+' hội thoại mẫu.':'Đã tải '+source.conversations.length+' hội thoại từ máy chủ.');
@@ -4291,14 +4311,18 @@ function queueStopEvents(){
   clearTimeout(queueRefreshTimer);queueRefreshTimer=null;
 }
 function queueStartEvents(){
-  if(queueStream||demoMode||!window.EventSource||!apiBaseUrl())return;
-  const stream=new EventSource(apiBaseUrl()+'/staff/handoff-events');
+  if(demoMode||!window.EventSource||!apiBaseUrl())return;
+  const url=apiBaseUrl()+'/staff/handoff-events';
+  if(queueStream?.url===url)return;
+  queueStopEvents();
+  const stream=new EventSource(url);
   queueStream=stream;
   function refreshQueue(){
     if(queueStream!==stream||queueRefreshTimer!==null)return;
-    queueRefreshTimer=setTimeout(()=>{
+    queueRefreshTimer=setTimeout(async()=>{
       queueRefreshTimer=null;
-      if(queueStream===stream&&route==='/workspace/queue')refreshData(true);
+      if(queueStream!==stream||!route.startsWith('/workspace'))return;
+      if(await refreshQueueData()&&route==='/workspace/queue')render();
     },150);
   }
   stream.onopen=refreshQueue;
