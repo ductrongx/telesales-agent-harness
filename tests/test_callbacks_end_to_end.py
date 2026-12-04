@@ -770,6 +770,22 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         await self.turn("Hủy lịch gọi lại lúc 9 giờ ngày 5/12/2026 giúp chị.", "cancel")
         self.assertEqual(self.open_rows(), [])
 
+    async def test_reschedule_with_partial_old_time(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-12-04", "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        await self.turn("Gọi lại chị lúc 9 giờ ngày 6/12/2026 nhé.", "original")
+        original = self.open_rows()[0]
+        await self.turn("Dời lịch gọi lại ngày 06/12 sang 9 giờ ngày 1/1/2027 nhé.", "holiday")
+        self.assertEqual(self.open_rows()[0]["callback_at"], original["callback_at"])
+        await self.turn("Vậy em chuyển lịch cho chị sang 9 giờ ngày 12/12/2026 nhé.", "replacement")
+        self.assertEqual(self.open_rows()[0]["callback_at"], "2026-12-12T09:00")
+        await self.turn("9h sang 10h ngày 14", "clock-only")
+        self.assertEqual(self.open_rows()[0]["callback_at"], "2026-12-14T10:00")
+        await self.turn("14 sang 10h ngày 23", "day-only")
+        self.assertEqual([(r["id"], r["callback_at"]) for r in self.open_rows()],
+                         [(original["id"], "2026-12-23T10:00")])
+
     async def test_reschedule_with_missing_named_target_never_selects_the_only_row(self):
         created = await self.http.post("/conversations", json={
             "channel": "web_chat", "call_date": "2026-12-04", "identifiers": {"phone": self.phone}})

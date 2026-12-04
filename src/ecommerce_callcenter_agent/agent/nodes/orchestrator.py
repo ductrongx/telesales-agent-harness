@@ -69,6 +69,40 @@ def callback_move_parts(text: str) -> tuple[str, str] | None:
     return (parts[0], parts[1]) if len(parts) == 2 else None
 
 
+def _callback_target_candidates(rows, plan):
+    return [
+        row for row in rows
+        if (not plan.get("target_id") or row["id"] == plan["target_id"])
+        and (
+            row["callback_at"] == plan.get("target_at")
+            or not plan.get("target_at") and (
+                row["callback_at"][:10] == plan.get("target_date")
+                or row["callback_at"][11:16] == plan.get("target_clock")
+                or row["callback_at"][8:10] == plan.get("target_day")
+                or not plan.get("target_required")
+            )
+        )
+    ]
+
+
+def _callback_day_number(text: str) -> str | None:
+    match = re.fullmatch(r"(?:ngày\s+)?(0?[1-9]|[12][0-9]|3[01])", text.strip(), re.I)
+    return match[1].zfill(2) if match else None
+
+
+def _expand_callback_day(text: str, today) -> str:
+    import calendar
+
+    match = re.search(r"\bngày\s+(0?[1-9]|[12][0-9]|3[01])\b(?!\s*(?:[/.-]\s*\d|tháng\b))", text, re.I)
+    if not match:
+        return text
+    day = int(match[1])
+    year, month = today.year, today.month
+    while (year, month, day) < (today.year, today.month, today.day) or day > calendar.monthrange(year, month)[1]:
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return text[:match.start(1)] + f"{day:02d}/{month:02d}/{year}" + text[match.end(1):]
+
+
 def callback_move_confirmation(text: str) -> tuple[str, str] | None:
     """Read a verb with an omitted object. Callers must supply callback context."""
     from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged
@@ -570,6 +604,17 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
             and "?" not in text and names_a_moment(text)
             and not reading["order_topic"] and reading["revokes"] < YES):
         move = (text, plan["requested_at"].replace("T", " "))
+    shorthand_move = False
+    if not move and "?" not in text and reading["revokes"] < YES and not reading["order_topic"]:
+        parts = re.split(r"\s+sang\s+", text, maxsplit=1, flags=re.I)
+        if len(parts) == 2 and (_callback_day_number(parts[0]) or re.fullmatch(
+                r"(?:lúc\s+)?\d{1,2}\s*(?:h\s*\d{0,2}|:\d{2}|giờ(?:\s+\d{1,2})?)"
+                r"(?:\s+(?:sáng|trưa|chiều|tối))?", parts[0].strip(), re.I)) \
+                and names_a_moment(parts[1]):
+            ref = state["identity"].get("customer_ref") if state["identity"]["status"] == "resolved" else None
+            if (active and plan.get("operation") == "reschedule") or (ref and trust.open_callbacks(ref)):
+                move = (parts[0], parts[1])
+                shorthand_move = True
     # The answer to "lịch cũ là lúc nào?" names the old appointment: it continues the plan.
     target_answer = bool(move) and plan.get("status") == "awaiting_target"
     contextual_move = False
@@ -589,6 +634,8 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
                              if names_a_moment(part) and read("", part)["callback_agreed"] >= YES]
         if len(requested_clauses) == 1:
             time_text = requested_clauses[0]
+    if move:
+        time_text = _expand_callback_day(time_text, clock.date())
     mentions_time = names_a_moment(time_text)
     retry = "?" not in text and bool(re.search(r"\bthử lại\b", text, re.I))
     retry_preview = (retry and plan.get("status") == "error"
@@ -604,7 +651,7 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
                                                 active=active))
     # An open plan does not make every sentence with a date a callback answer: "giao hàng
     # ngày 10/12 được không" changes business, and the plan is left exactly as it was.
-    named = (contextual_move or target_answer or reading["callback_agreed"] >= YES
+    named = (shorthand_move or contextual_move or target_answer or reading["callback_agreed"] >= YES
              or (in_context and not (active and ack)))
     # Outside an open plan, a bare moment is not consent: the customer is asked to confirm it.
     confirm_first = in_context and not active and reading["callback_agreed"] < YES
@@ -642,7 +689,16 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
         target_at = old.at if isinstance(old, Slot) else None
         if isinstance(old, Ambiguous) and old.reason == "outside_callback_hours":
             target_at = old.candidates[0]
-        explicit_target = bool(move and names_a_moment(move[0]))
+        target_day = _callback_day_number(move[0]) if move else None
+        explicit_target = bool(move and (target_day or names_a_moment(move[0])))
+        target_date = target_clock = None
+        if explicit_target and old is None:
+            target_date = callback_date_hint(move[0], business_date)
+            if not target_date:
+                target_clock = callback_clock_hint(move[0])
+        target_hints = dict(target_date=target_date, target_clock=target_clock, target_day=target_day)
+        if active and not explicit_target:
+            target_hints = {key: plan.get(key) for key in target_hints}
         if not explicit_target and active:
             target_at = plan.get("target_at")
         target_id = plan.get("target_id") if active and not explicit_target else None
@@ -652,7 +708,7 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
         elif isinstance(slot, Ambiguous) and slot.reason in ("outside_callback_hours", "time_window"):
             requested = slot.candidates[0]
         else:
-            partial = {"operation": kind, "target_at": target_at, "target_id": target_id,
+            partial = {**target_hints, "operation": kind, "target_at": target_at, "target_id": target_id,
                        "target_required": target_required, "confirmed_at": None, "proposed_at": None,
                        "date_hint": day or plan.get("date_hint"),
                        "clock_hint": clock_hint or plan.get("clock_hint"),
@@ -687,12 +743,11 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
                 reason = reason or "em chưa xác định được ngày"
                 return reply(f"Dạ, {reason}. Chị cho em ngày gọi lại cụ thể ạ?", "awaiting_time", **partial)
             return reply("Dạ, chị cho em một ngày và giờ gọi lại cụ thể ạ?", "awaiting_time", **partial)
-        plan = {"requested_at": requested, "operation": kind, "time_hint": None,
+        plan = {**target_hints, "requested_at": requested, "operation": kind, "time_hint": None,
                 "date_hint": requested[:10], "clock_hint": requested[11:],
                 "target_at": target_at, "target_id": target_id, "target_required": target_required}
         if kind == "reschedule" and not plan["target_id"] and state["identity"]["status"] == "resolved":
-            candidates = [row for row in trust.open_callbacks(state["identity"]["customer_ref"])
-                          if row["callback_at"] == target_at or not target_required and not target_at]
+            candidates = _callback_target_candidates(trust.open_callbacks(state["identity"]["customer_ref"]), plan)
             if len(candidates) == 1:
                 plan.update(target_id=candidates[0]["id"], target_at=candidates[0]["callback_at"])
         decision = check_callback_time(requested, now=clock)
@@ -706,7 +761,8 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
         same_agreement = (previous_plan.get("requested_at") == requested
                           and previous_plan.get("confirmed_at") == decision.callback_at
                           and previous_plan.get("operation") == kind
-                          and previous_plan.get("target_at") == plan.get("target_at"))
+                          and previous_plan.get("target_at") == plan.get("target_at")
+                          and all(previous_plan.get(key) == plan.get(key) for key in target_hints))
         if same_agreement and not asks_about_time:
             plan = previous_plan
         elif decision.reason_code:
@@ -765,9 +821,7 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
     if operation == "create" and rows:
         operation = "reschedule"
     if operation == "reschedule":
-        candidates = [r for r in rows if (r["callback_at"] == plan.get("target_at")
-                      or not plan.get("target_required") and not plan.get("target_at"))
-                      and (not plan.get("target_id") or r["id"] == plan["target_id"])]
+        candidates = _callback_target_candidates(rows, plan)
         if len(candidates) != 1:
             return reply("Dạ em chưa xác định được lịch cần đổi. Chị cho em xin ngày giờ của lịch cũ ạ?",
                          "awaiting_target", confirmed_at=None)
