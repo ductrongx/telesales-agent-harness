@@ -51,10 +51,29 @@ module.exports = async function run() {
   app.click({ appAction: 'accept', handoff: 'h-1', cid: '8f3a91c4-0000-4000-8000-000000000001' }); await sleep(250);
   s.assert('POST accept handoff', app.called('POST', '/staff/handoffs/h-1/accept'));
   s.check('sau khi nhận · chuyển về màn hội thoại', app, ['Ngữ cảnh khách hàng', 'Nhân viên xử lý']);
+  const thread = app.cache['#conversation-body'];
+  const card = app.cache['#conversation-card'];
+  let cardHtml = card.innerHTML;
+  Object.defineProperty(card, 'innerHTML', {
+    get: () => cardHtml,
+    set(html) {
+      cardHtml = html;
+      thread.scrollTop = 0;
+      thread.scrollHeight = html.includes('Em xác nhận bảo hành') ? 1100 : 1000;
+    },
+  });
+  thread.clientHeight = 400;
+  thread.scrollHeight = 1000;
+  thread.scrollTop = 600;
   app.setField('#staff-input', 'Em xác nhận bảo hành 24 tháng ạ.');
   app.click({ appAction: 'staff-send' }); await sleep(250);
   s.assert('POST tin nhắn nhân viên', app.called('POST', '/staff/conversations/.*/messages'));
   s.check('tin nhân viên hiển thị', app, ['Em xác nhận bảo hành 24 tháng']);
+  s.assert('hội thoại đang ở cuối theo tin nhắn vừa gửi', thread.scrollTop >= 700);
+  thread.scrollTop = 180;
+  app.setField('#staff-input', 'Chị cần thêm thông tin thì nhắn em nhé.');
+  app.click({ appAction: 'staff-send' }); await sleep(250);
+  s.assert('đang đọc tin cũ thì giữ vị trí cuộn sau khi gửi', thread.scrollTop === 180);
   s.check('không hiển thị ghi chú nội bộ', app, ['Gửi trả lời'], ['Ghi chú nội bộ', 'Lưu ghi chú']);
 
   /* 12–13 · Kết thúc phiên cần xác nhận */
@@ -386,6 +405,17 @@ module.exports = async function run() {
   chatCop.click({ appAction: 'staff-send' }); await sleep(180);
   s.check('chat handoff copilot: chặn nhân viên gõ sai giá trước khi gửi', chatCop, [
     'CẢNH BÁO COPILOT', 'Máy lọc không khí AirPure X', '4.890.000 ₫', 'Vẫn gửi', 'Sửa tay'
+  ]);
+  s.check('cảnh báo phủ Copilot và ô soạn tin giữ giao diện thường', chatCop, [
+    'chat-guard is-overlay', 'id="c6-copilot" inert', 'data-app-action="conv-staff-dismiss"'
+  ], ['class="guard-note"', 'class="has-issue"']);
+  chatCop.click({ appAction: 'conv-staff-dismiss' });
+  s.check('đóng cảnh báo để xem Copilot và có thể mở lại', chatCop, [
+    'data-app-action="conv-staff-review"'
+  ], ['chat-guard is-overlay', 'id="c6-copilot" inert']);
+  chatCop.click({ appAction: 'conv-staff-review' });
+  s.check('mở lại cảnh báo vẫn giữ thao tác gửi', chatCop, [
+    'chat-guard is-overlay', 'data-app-action="conv-staff-force"'
   ]);
   chatCop.click({ appAction: 'conv-staff-force' }); await sleep(200);
   s.check('chat handoff copilot: bấm Vẫn gửi sẽ gửi tin nhắn đi', chatCop, ['Dạ máy AirPure X giảm còn 2.000.000đ ạ'], ['data-app-action="conv-staff-force"']);

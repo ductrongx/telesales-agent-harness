@@ -10,11 +10,9 @@ The result is one of:
 * ``Slot(at)`` -- one date and one clock time, inside callback hours;
 * ``Ambiguous(candidates)`` -- the words admit more than one moment (an hour said without
   morning/evening that fits both, two different days, a weekday that is also today);
-* ``None`` -- no complete moment (a time without a day, "chiều mai", "để sau").
+* ``None`` -- no complete moment (a time without a day such as "9h", "chiều mai", "để sau").
 
-Hours without a period follow callback hours (08:00-21:00): 1-7 can only be afternoon or
-evening, 10-11 only morning, 12 noon; 8 and 9 fit both 08/20 and 09/21, so they stay
-ambiguous and the customer is asked. The patterns are the ones the hotline transcript
+Hours without a period use the 24-hour clock. The patterns are the ones the hotline transcript
 normaliser uses (``perception.audio_dates``), so a spoken and a typed time read alike.
 """
 from __future__ import annotations
@@ -23,7 +21,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from ecommerce_callcenter_agent.callback_rules import CLOSE_HOUR, OPEN_HOUR, parse, within_hours
+from ecommerce_callcenter_agent.callback_rules import parse, within_hours
 from ecommerce_callcenter_agent.perception.audio_dates import (
     _CLOCK, _NUMERIC_DATE, _SPOKEN_DATE,
 )
@@ -83,6 +81,12 @@ def _chat_forms(text: str) -> str:
     text = re.sub(r"\b(sang|chieu|toi|trua)\s+(?=(?:(?:nay|tam|khoang|luc)\s+){0,3}"
                   r"\d{1,2}\s*(?:h\b|h\d{2}\b|g\b|:|gio\b))",
                   lambda m: periods[m[1].lower()] + " ", text, flags=re.I)
+    # ...and right after a clock when a day word, a closing particle or the end follows:
+    # "9h toi mai" is 21:00 tomorrow, while "9h toi ban" keeps "tôi" as the pronoun.
+    text = re.sub(r"(\d{1,2}\s*(?:h|g|gio|giờ)(?:\s*\d{2})?\s+)(sang|chieu|toi|trua)"
+                  r"(?=\s*(?:$|[,.!?;]|(?:nay|mai|kia|mot|mốt|ngay|ngày|hom|hôm|thu|thứ|"
+                  r"nhe|nhé|nha|nhá|a|ạ)(?!\w)))",
+                  lambda m: m[1] + periods[m[2].lower()], text, flags=re.I)
     text = re.sub(r"(\d{1,2})\s+gio\b", r"\1 giờ", text, flags=re.I)
     return re.sub(r"(?<!\w)(\d{1,2})\s*g(?!\w)", r"\1h", text, flags=re.I)
 
@@ -99,10 +103,11 @@ def _is_deferral_today(text: str, start: int, phrase: str) -> bool:
     return bool(_DEFERRAL_CLAUSE.search(clause) and not _CALLBACK_CUE.search(clause))
 
 
-def _dates(text: str, today: date) -> tuple[set[date], bool]:
-    """The days the text names, and whether one of them is ambiguous."""
+def _dates(text: str, today: date) -> tuple[set[date], str | None]:
+    """The days the text names and the reason they need clarification, if any."""
     found: set[date] = set()
-    ambiguous = False
+    calendar_days: list[tuple[int, int, date]] = []
+    ambiguous = None
 
     def calendar(match) -> None:
         nonlocal ambiguous
@@ -118,18 +123,21 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
             if not match["year"] and value < today:
                 value = value.replace(year=today.year + 1)
         except (TypeError, ValueError):
-            ambiguous = True
+            ambiguous = "invalid_date"
             return
         found.add(value)
+        calendar_days.append((match.start(), match.end(), value))
 
     for pattern in (_SPOKEN_DATE, _NUMERIC_DATE):
         for match in pattern.finditer(text):
             calendar(match)
     for match in _ISO_DATE.finditer(text):
         try:
-            found.add(date(int(match[1]), int(match[2]), int(match[3])))
+            value = date(int(match[1]), int(match[2]), int(match[3]))
+            found.add(value)
+            calendar_days.append((match.start(), match.end(), value))
         except ValueError:
-            ambiguous = True
+            ambiguous = "invalid_date"
     for match in _RELATIVE_DAY.finditer(text):
         phrase = match["phrase"].lower()
         if phrase == "mai" and _NAME_BEFORE.search(text[:match.start()]):
@@ -140,27 +148,32 @@ def _dates(text: str, today: date) -> tuple[set[date], bool]:
         found.add(today + timedelta(days=days))
     for match in _DAYS_FROM_NOW.finditer(text):
         if not match["after"] and _SPAN_BEFORE.search(text[:match.start()]):
-            ambiguous = True  # "1-2 ngày nữa": a window of days, not one day
+            ambiguous = ambiguous or "more_than_one_moment"
             continue
         count = parse_spoken_number(match["n1"] or match["n2"])
         if not count:
             continue
         unit = (match["u1"] or match["u2"]).lower()
         found.add(today + timedelta(days=count * (7 if unit == "tuần" else 1)))
-    named_next_week = set()
     for match in _NEXT_WEEK_FIRST.finditer(text):
         weekday = _weekday_of(match["name"], match["sunday"])
         found.add(today + timedelta(days=7 - today.weekday() + weekday))
-        named_next_week.add(match.start())
     for match in _WEEKDAY.finditer(text):
         weekday = _weekday_of(match["name"], match["sunday"])
+        paired = next((day for start, end, day in calendar_days
+                       if (match.end() <= start and not text[match.end():start].strip(" ,"))
+                       or (end <= match.start() and not text[end:match.start()].strip(" ,"))), None)
+        if paired is not None and not match["next"]:
+            if paired.weekday() != weekday:
+                ambiguous = ambiguous or "weekday_date_mismatch"
+            continue
         preceded = text[max(0, match.start() - 12):match.start()].lower()
         if match["next"] or re.search(r"tuần\s+(?:sau|tới)\s*$", preceded):
             found.add(today + timedelta(days=7 - today.weekday() + weekday))
             continue
         ahead = (weekday - today.weekday()) % 7
         if ahead == 0:
-            ambiguous = True  # today, or the same day next week
+            ambiguous = ambiguous or "more_than_one_moment"  # today, or the same day next week
             found.add(today)
             found.add(today + timedelta(days=7))
         else:
@@ -176,12 +189,7 @@ def _resolve_hour(hour: int, period: str) -> tuple[int, ...]:
         return (hour,) if hour < 12 else ()
     if period == "trưa":
         return (hour,) if hour in (11, 12) else (hour + 12,) if hour in (1, 2) else ()
-    if hour >= 13:
-        return (hour,)
-    if hour == 12:
-        return (12,)
-    readings = tuple(h for h in (hour, hour + 12) if OPEN_HOUR <= h <= CLOSE_HOUR)
-    return readings
+    return (hour,)
 
 
 def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int], tuple[int, int]] | None]:
@@ -228,8 +236,7 @@ def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int
                 valid_pairs = [
                     ((sh, 0), (eh, end_m))
                     for sh in start_opts for eh in end_opts
-                    if OPEN_HOUR <= sh <= CLOSE_HOUR and OPEN_HOUR <= eh <= CLOSE_HOUR
-                    and (sh, 0) < (eh, end_m) and (eh - sh) <= 6
+                    if (sh, 0) < (eh, end_m) and (eh - sh) <= 6
                 ]
                 if len(valid_pairs) == 1:
                     windows.append(valid_pairs[0])
@@ -239,6 +246,7 @@ def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int
         minute = 30 if re.match(r"\s*rưỡi", after, re.I) else (
             parse_spoken_number(match["minute"]) if match["minute"] else 0)
         if hour is None or minute is None or not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            found.add((-1, -1))
             continue
         spans.append((match.start(), match.end()))
         period = (match["period"] or "").lower() or sole_period
@@ -262,8 +270,6 @@ def _times(text: str) -> tuple[set[tuple[int, int]] | None, tuple[tuple[int, int
             for reading in readings:
                 found.add((reading, minute))
     window = windows[0] if len(windows) == 1 and found == set(windows[0]) else None
-    if unplaced and not found:
-        return None, None
     return (found if not unplaced else found | {(-1, -1)}), window
 
 
@@ -280,14 +286,16 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
     days, day_ambiguous = _dates(day_source, today)
     if not days and not day_ambiguous and day_source != words:
         days, day_ambiguous = _dates(words, today)
-    if day_ambiguous and not days:
-        return Ambiguous((), "invalid_or_ambiguous_date")
+    if day_ambiguous in ("invalid_date", "weekday_date_mismatch") or day_ambiguous and not days:
+        return Ambiguous((), day_ambiguous)
     times, window = _times(words)
     if times is None or not times:
         return None
     if not days:
-        # A clock time with no day ("7 giờ tối em gọi lại") is said about today.
-        days = {today}
+        # A clock time with no day ("9h", "7 giờ tối em gọi lại") is not a moment yet: the
+        # callback workflow keeps the time (callback_clock_hint) and asks for the day.
+        # "tối nay"/"hôm nay" name today and are days, so they never reach this branch.
+        return None
     if window is not None and not day_ambiguous and len(days) == 1:
         day = next(iter(days))
         (sh, sm), (eh, em) = window
@@ -300,7 +308,7 @@ def callback_slot(text: str, call_date: str) -> Slot | Ambiguous | None:
     candidates = tuple(f"{day.isoformat()}T{hour:02d}:{minute:02d}"
                        for day in sorted(days) for hour, minute in clocks)
     if not candidates:
-        return None
+        return Ambiguous((), "invalid_or_ambiguous_time")
     if day_ambiguous or unplaced or len(days) > 1 or len(clocks) > 1:
         return Ambiguous(candidates, "more_than_one_moment")
     if not within_hours(parse(candidates[0])):
@@ -313,10 +321,28 @@ def names_a_moment(text: str) -> bool:
     words = _chat_forms(text or "")
     days, day_ambiguous = _dates(words, date(2026, 1, 1))
     times, _ = _times(words)
-    return bool(days) or day_ambiguous or bool(times) or bool(_PERIOD.search(words))
+    return bool(days or day_ambiguous or times or _PERIOD.search(words))
 
 
 def callback_date_hint(text: str, call_date: str) -> str | None:
     """The single day stated independently of a clock time."""
     days, ambiguous = _dates(_chat_forms(text), date.fromisoformat(call_date))
     return next(iter(days)).isoformat() if len(days) == 1 and not ambiguous else None
+
+
+def callback_window_hint(text: str) -> tuple[str, str] | None:
+    """Both ends of a time window stated without a day ("3 tới 5 giờ chiều"), as HH:MM."""
+    _, window = _times(_chat_forms(text or ""))
+    if window is None:
+        return None
+    (sh, sm), (eh, em) = window
+    return f"{sh:02d}:{sm:02d}", f"{eh:02d}:{em:02d}"
+
+
+def callback_clock_hint(text: str) -> str | None:
+    """The single clock time stated independently of a date."""
+    times, _ = _times(_chat_forms(text))
+    if not times or len(times) != 1:
+        return None
+    hour, minute = next(iter(times))
+    return f"{hour:02d}:{minute:02d}" if hour >= 0 else None

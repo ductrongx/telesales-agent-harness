@@ -13,7 +13,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 8
+SUPPORTED_SCHEMA_VERSION = 9
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -1071,6 +1071,62 @@ class ChatStore:
             "UPDATE copilot_turns SET status='superseded',revision=revision+1 "
             "WHERE conversation_id=? AND status IN ('queued','drafting','ready','awaiting_approval')",
             (conversation_id,))
+
+    # ------------------------------------------------------------ address change requests
+
+    def record_address_request(self, conversation_id, *, turn_id, order_id, address):
+        """An address change the agent filed (order_update/update_address): waits for staff."""
+        address = self.protect(conversation_id, address)[0]
+        with self._tx():
+            self._conn.execute(
+                "INSERT OR IGNORE INTO address_requests(id,conversation_id,turn_id,order_id,address,created_at) "
+                "VALUES(?,?,?,?,?,?)", (str(uuid4()), conversation_id, turn_id, order_id, address, _now()))
+            row = self._conn.execute(
+                "SELECT * FROM address_requests WHERE conversation_id=? AND turn_id=? AND order_id=?",
+                (conversation_id, turn_id, order_id)).fetchone()
+            self._event_add(conversation_id, "address_request.updated", {"id": row["id"]})
+            return dict(row)
+
+    def list_address_requests(self, *, status="pending", limit=100):
+        rows = self._conn.execute(
+            "SELECT r.*, c.channel, c.customer_name, c.identifiers FROM address_requests r "
+            "JOIN conversations c ON c.id=r.conversation_id "
+            "WHERE (?='all' OR r.status=?) ORDER BY r.created_at DESC LIMIT ?",
+            (status, status, limit)).fetchall()
+        return [{**dict(row), "identifiers": _load(row["identifiers"])} for row in rows]
+
+    def get_address_request(self, request_id):
+        row = self._conn.execute("SELECT * FROM address_requests WHERE id=?", (request_id,)).fetchone()
+        if row is None:
+            raise ChatError("address_request_not_found")
+        return dict(row)
+
+    def decide_address_request(self, request_id, *, approve, staff_id, note=None, notice=None):
+        """Confirm or reject once; the customer gets ``notice`` as a shop message if the chat is open."""
+        with self._tx():
+            current = self.get_address_request(request_id)
+            if current["status"] != "pending":
+                raise ChatError("address_request_decided")
+            self._conn.execute(
+                "UPDATE address_requests SET status=?,staff_id=?,note=?,decided_at=? WHERE id=?",
+                ("confirmed" if approve else "rejected", staff_id, note, _now(), request_id))
+            cid = current["conversation_id"]
+            conversation = self._conn.execute("SELECT status FROM conversations WHERE id=?", (cid,)).fetchone()
+            if notice and conversation is not None and conversation["status"] == "active":
+                sequence = self._conn.execute(
+                    "SELECT COALESCE(MAX(sequence),0)+1 FROM messages WHERE conversation_id=?", (cid,)).fetchone()[0]
+                message_id, now = str(uuid4()), _now()
+                content = self.protect(cid, notice)[0]
+                self._conn.execute(
+                    "INSERT INTO messages(id,conversation_id,sequence,sender_type,sender_id,content,client_message_id,"
+                    "in_reply_to,created_at,receipt,processing_status,owner_version) "
+                    "VALUES(?,?,?,'system','shop',?,?,NULL,?,NULL,'completed',NULL)",
+                    (message_id, cid, sequence, content, f"address-{request_id}", now))
+                row = self._conn.execute("SELECT * FROM messages WHERE id=?", (message_id,)).fetchone()
+                self._conn.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, cid))
+                self._event_add(cid, "message.created", {"message": self._public_message(row)})
+            self._event_add(cid, "address_request.updated", {"id": request_id})
+            return self.get_address_request(request_id)
 
     def enqueue_copilot(self, conversation_id, message, owner_version):
         self.invalidate_copilot(conversation_id)

@@ -118,7 +118,8 @@ module.exports = async function run() {
   staff.emitSse('guard.alert', ev('guard.alert', { turn_id: sid + '-s1', speaker: 'staff', source: 'voice', rule: 'Giá sai', expected: '4.890.000 ₫' }));
   staff.emitSse('copilot.suggestion', ev('copilot.suggestion', { turn_id: sid + '-s1', text: 'Đính chính giá AirPure X với khách.' }));
   s.assert('cảnh báo giữ giá đối chiếu, ẩn tên kỹ thuật', !staff.region('vc-side').includes('pricing.get_quote') && staff.region('vc-side').includes('4.890.000 ₫'));
-  s.assert('gợi ý từ lời thoại hiện trong Copilot', staff.region('vc-side').includes('Đính chính giá AirPure X với khách.'));
+  s.assert('ẩn danh sách gợi ý thoại cũ, kể cả sự kiện đã nhận',
+    !staff.region('vc-side').includes('Đính chính giá AirPure X với khách.'));
   const lat = [[1, 310, 740, 1620], [2, 290, 1180, 1180], [3, 330, 2600, 2600]];
   for (const [n, endpoint, ttfa, content] of lat) {
     staff.emitSse('turn.commit', ev('turn.commit', { turn_id: sid + '-t' + n, endpoint_ms: endpoint }));
@@ -239,12 +240,12 @@ module.exports = async function run() {
   desk.setField('#vc-staff-input', 'Dạ máy AirPure X giá 3.500.000đ ạ');
   desk.input({ __id: 'vc-staff-input', __value: 'Dạ máy AirPure X giá 3.500.000đ ạ' });
   desk.click({ appAction: 'vc-staff-say' }); await sleep(120);
-  s.assert('giá sai: giữ lại, nêu giá đúng, có Vẫn gửi / Sửa', desk.region('vc-staff').includes('4.890.000') && desk.region('vc-staff').includes('Vẫn gửi')
-    && desk.region('vc-staff').includes('Sửa'));
+  s.assert('giá sai: giữ lại, nêu giá đúng, có Vẫn gửi / Sửa', desk.region('vc-guard').includes('4.890.000') && desk.region('vc-guard').includes('Vẫn gửi')
+    && desk.region('vc-guard').includes('Sửa') && desk.region('vc-staff').includes('xem trong Copilot'));
   desk.click({ appAction: 'vc-staff-force' }); await sleep(120);
   const says = desk.callsMatching('/voice/calls/' + did + '/staff/say$');
   s.assert('Vẫn gửi: gửi lại cùng chữ với force', says.length === 2 && says[1].body.force === true && says[1].body.text.includes('3.500.000'));
-  s.assert('gửi xong: hết khung cảnh báo', !desk.region('vc-staff').includes('Vẫn gửi'));
+  s.assert('gửi xong: hết khung cảnh báo', !desk.region('vc-staff').includes('Vẫn gửi') && !desk.region('vc-guard').includes('Vẫn gửi'));
   desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s1', speaker: 'staff', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));
   s.assert('lời gõ demo chỉ cảnh báo ở bộ nhập thử', !desk.region('vc-side').includes('4.890.000 ₫'));
   desk.emitSse('guard.alert', ev('guard.alert', { turn_id: did + '-s2', speaker: 'staff', source: 'voice', product_name: 'Máy lọc không khí AirPure X', rule: 'Con số 3.500.000 ₫ không khớp', expected: '4.890.000 ₫' }));

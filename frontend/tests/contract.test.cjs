@@ -113,6 +113,7 @@ module.exports = async function run() {
     /^\/policy\/documents(\?|$)/, /^\/policy\/documents\/[^/]+$/,
     /^\/policy\/documents\/[^/]+\/chunks/, /^\/policy\/chunks\/[^/]+$/,
     /^\/staff\/callbacks(?:\?|$)/, /^\/voice\/calls$/,
+    /^\/staff\/address-requests(?:\?|$)/, /^\/staff\/address-requests\/[^/]+\/decision$/,
     /^\/voice\/calls\/call-[0-9a-f]{12}(?:\/(utterance|hangup))?$/
   ];
   const unknown = app.calls.map(c => c.url.replace(/^https?:\/\/[^/]+/, '')).filter(u => !known.some(re => re.test(u)));

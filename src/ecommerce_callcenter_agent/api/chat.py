@@ -166,6 +166,8 @@ def _raise_chat(exc: ChatError) -> None:
         "callback_time_required": "Chọn ngày và giờ hẹn mới.",
         "invalid_callback_time": "Giờ hẹn không hợp lệ.",
         "callback_in_past": "Giờ hẹn mới đã ở quá khứ.",
+        "address_request_not_found": "Không tìm thấy yêu cầu đổi địa chỉ.",
+        "address_request_decided": "Yêu cầu đổi địa chỉ này đã được xử lý.",
         "copilot_mode": "Cuộc trò chuyện đang ở chế độ copilot; thoại vẫn tự động nên tạm không nhận.",
         "copilot_pending": "Đang có câu gợi ý chờ nhân viên gửi.",
     }
@@ -402,6 +404,32 @@ async def resolve_callback(callback_id: OpaqueId, body: CallbackOutcomeInput, re
     return await _invoke(service.resolve_callback, callback_id, outcome=body.outcome,
                          staff_id=body.staff_id, callback_at=body.callback_at, note=body.note,
                          scope=(service, service.conversation_of_callback(callback_id)))
+
+
+class AddressDecisionInput(StrictModel):
+    """Nhân viên xác nhận hoặc từ chối một yêu cầu đổi địa chỉ giao hàng."""
+
+    staff_id: StaffId
+    approve: bool
+    note: Annotated[str, StringConstraints(max_length=1000)] | None = None
+
+
+@router.get("/staff/address-requests")
+async def list_address_requests(request: Request,
+                                status: str = Query(default="pending",
+                                                    pattern=r"^(pending|confirmed|rejected|all)$")):
+    """Yêu cầu đổi địa chỉ do trợ lý AI ghi nhận, chờ nhân viên xác nhận."""
+    service = _service(request)
+    return {"requests": await _invoke_scoped(service, service.list_address_requests,
+                                             key="conversation_id", status=status)}
+
+
+@router.post("/staff/address-requests/{request_id}/decision")
+async def decide_address_request(request_id: OpaqueId, body: AddressDecisionInput, request: Request):
+    service = _service(request)
+    return await _invoke(service.decide_address_request, request_id, approve=body.approve,
+                         staff_id=body.staff_id, note=body.note,
+                         scope=(service, service.conversation_of_address_request(request_id)))
 
 
 @router.post("/staff/handoffs/{handoff_id}/accept")

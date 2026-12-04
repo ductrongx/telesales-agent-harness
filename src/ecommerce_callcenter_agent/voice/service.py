@@ -34,6 +34,9 @@ if TYPE_CHECKING:  # the audio stack (aiortc, models) is imported only when a ca
     from .staff import StaffPipeline
 
 LOGGER = logging.getLogger(__name__)
+# The staff workspace uses C.6 for replies. Keep the legacy voice suggestions
+# available for reactivation without disabling opening suggestions or price checks.
+LEGACY_VOICE_REPLY_SUGGESTIONS = False
 
 
 async def _audio_stack():
@@ -405,7 +408,7 @@ class VoiceService:
                 call.bus.publish("guard.alert", turn_id=turn_id, speaker="staff",
                                  **({"staff_id": voice_staff_id, "source": "voice"} if voice_staff_id else {}),
                                  **self._alert_fields(alert))
-                if voice_staff_id:
+                if voice_staff_id and LEGACY_VOICE_REPLY_SUGGESTIONS:
                     if alert.status == "needs_product":
                         suggestion = "Dạ anh/chị cho em xin lại tên mẫu sản phẩm cụ thể để em kiểm tra đúng giá hiện hành cho mình nhé ạ."
                     elif alert.status == "quote_unavailable":
@@ -450,6 +453,8 @@ class VoiceService:
             staff_ctx = {}
         if isinstance(staff_ctx, dict) and staff_ctx and call.active:
             call.bus.publish("brief.ready", latency_ms=0, brief=staff_ctx)
+        if not LEGACY_VOICE_REPLY_SUGGESTIONS:
+            return
         hb = (staff_ctx.get("handoff") or {}).get("brief_snapshot") if isinstance(staff_ctx.get("handoff"), dict) else None
         try:
             quotes = await asyncio.wait_for(self.copilot.suggest_reply(

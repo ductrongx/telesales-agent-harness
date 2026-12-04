@@ -113,6 +113,25 @@ class ConversationCoordinator:
             handoff["id"], status=notice.status, external_ticket_id=notice.ticket_id,
             error_code={"failed": "handoff_rejected", "unknown": "handoff_outcome_unknown"}.get(notice.status))
 
+    def _consume_address_requests(self, conversation_id: str, state: dict) -> None:
+        """This turn's address changes wait for a staff confirmation (the tool only files them)."""
+        from ecommerce_callcenter_agent.agent.checkout import tool_events
+
+        record = getattr(self.store, "record_address_request", None)
+        if record is None:
+            return
+        for event in tool_events(state):
+            data, args = event.get("data") or {}, event.get("args") or {}
+            if (event.get("name") != "order_update" or not event.get("ok")
+                    or event.get("turn_id") != state.get("turn_id")
+                    or (data.get("action") or args.get("action")) != "update_address"):
+                continue
+            order_id = data.get("order_id") or args.get("order_id")
+            address = data.get("address") or args.get("reason")
+            if order_id and isinstance(address, str) and address.strip():
+                record(conversation_id, turn_id=event["turn_id"], order_id=str(order_id),
+                       address=address.strip())
+
     def _consume_callbacks(self, conversation_id: str, state: dict) -> list[dict]:
         """Apply notices from this turn. SQLite owns the appointment and its events."""
         notices = state.get("callback_notices") or []
@@ -196,6 +215,8 @@ class ConversationCoordinator:
                 pending = state.get("callback_notices") or []
                 committed = (self._consume_callbacks(conversation_id, state)
                              if consume_callbacks and state.get("final_response") else [])
+                if consume_callbacks and state.get("final_response"):
+                    self._consume_address_requests(conversation_id, state)
                 if committed:
                     # Clear only after SQLite commits; replay after a checkpoint failure
                     # is safe because the store deduplicates committed notices.

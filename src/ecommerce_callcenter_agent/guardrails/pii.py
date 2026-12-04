@@ -35,14 +35,14 @@ LABEL = re.compile(
     # ("chị tên gì ạ?"), where the agent asks for the name and none follows.
     # "t[êe]n" and "la": customers type without diacritics, and "anh ten Nguyen Van An"
     # is the same self-introduction as "anh tên là Nguyễn Văn An".
-    r"(?<!\w)(?:(?:tôi|toi|mình|minh|em|anh|chị|chi|cô|chú|bác) t[êe]n(?: là| la)?"
+    r"(?<!\w)(?:(?:tôi|toi|mình|minh|em|anh|chị|chi|cô|chú|bác) t[êe]n(?: là(?!\w)| la(?!\w))?"
     r"(?!\s*(?:là\s+)?(?:gì|gi|nào|sao)\b)"
     r"|t[êe]n (?:của |cua )?(?:tôi|toi|mình|minh|em|anh|chị|chi|cô|chú|bác)"
     r"(?: là\b(?!\s*(?:gì|gi|nào|sao)\b)|(?=\s*[:：]))"
     # The separator is captured, not assumed: rewriting "gửi tới 12 Lê Lợi" as
     # "gửi tới: 12 Lê Lợi" would edit the agent's sentence and make rendering
     # non-idempotent.
-    r"|họ (?:và )?t[êe]n(?: là)?))(?P<sep>\s*[:：]?\s*)(?P<value>[^\n;!?]+)"
+    r"|họ (?:và )?t[êe]n(?: là(?!\w))?))(?P<sep>\s*[:：]?\s*)(?P<value>[^\n;!?]+)"
 )
 #: Where a labelled value ends: its sentence ("... Hồ Chí Minh nhé. Với địa chỉ này, ..."), not
 #: an abbreviation inside it ("Q. 3", "TP. HCM", "P.5"); a name also ends at a comma.

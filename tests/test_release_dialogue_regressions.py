@@ -55,7 +55,9 @@ class ReleaseDialogueTests(unittest.TestCase):
         self.assertIsNone(_callback_moment(state(text)))
         offer = HumanMessage(content="toi tam 8h e goi lai cho a nha",
                              additional_kwargs={"turn_id": "earlier"})
-        self.assertEqual(_callback_moment(state(text, offer)), "2026-10-23T20:00")
+        # 24-hour convention: "8h" is 08:00, never 20:00, and neither turn names a day, so
+        # there is no moment to book until the customer gives one.
+        self.assertIsNone(_callback_moment(state(text, offer)))
 
     def test_a_requested_window_can_be_booked_without_asking_for_an_arbitrary_minute(self):
         text = "Chiều nay 3 tới 5 giờ chị tiện nghe máy nha em."

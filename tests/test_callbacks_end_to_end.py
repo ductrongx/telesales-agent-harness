@@ -741,6 +741,49 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         return [event for event in self.store.list_events(conversation_id)
                 if event["type"] == kind]
 
+    async def test_24_hour_callback_preserves_parts_across_correction_and_confirmation(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-12-04", "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+
+        past = await self.turn("Gọi lại chị lúc 9 giờ ngày 5/12/2006 nhé.", "past")
+        self.assertIn("đã qua", past["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+
+        query = await self.turn("Ngày 5/12/2026 được không em?", "date-question")
+        self.assertIn("09:00 ngày 05/12", query["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+
+        late = await self.turn("9 giờ tối nhé.", "late")
+        self.assertIn("ngoài giờ", late["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+        state = await self.runtime.session_state(self.conversation_id)
+        self.assertEqual(state["callback_plan"]["requested_at"], "2026-12-05T21:00")
+
+        bad_clock = await self.turn("21 giờ sáng nhé.", "invalid-clock")
+        self.assertIn("giờ gọi lại chưa hợp lệ", bad_clock["agent_message"]["content"])
+        self.assertEqual(self.open_rows(), [])
+        await self.turn("9 giờ nhé.", "new-clock")
+        self.assertEqual([r["callback_at"] for r in self.open_rows()], ["2026-12-05T09:00"])
+        status = await self.turn("Lịch gọi lại của chị lúc mấy giờ?", "lookup")
+        self.assertIn("09:00 ngày 05/12", status["agent_message"]["content"])
+        await self.turn("Hủy lịch gọi lại lúc 9 giờ ngày 5/12/2026 giúp chị.", "cancel")
+        self.assertEqual(self.open_rows(), [])
+
+    async def test_reschedule_with_missing_named_target_never_selects_the_only_row(self):
+        created = await self.http.post("/conversations", json={
+            "channel": "web_chat", "call_date": "2026-12-04", "identifiers": {"phone": self.phone}})
+        self.conversation_id = created.json()["conversation"]["id"]
+        await self.turn("Gọi lại chị lúc 9 giờ thứ Sáu ngày 4/12/2026 nhé.", "original")
+        self.assertEqual([r["callback_at"] for r in self.open_rows()], ["2026-12-04T09:00"])
+
+        reply = await self.turn("Dời lịch gọi lại lúc 10 giờ ngày 4/12/2026 sang "
+                                "11 giờ ngày 5/12/2026 giúp chị.", "move-missing")
+        self.assertIn("chưa xác định được lịch", reply["agent_message"]["content"])
+        self.assertEqual([r["callback_at"] for r in self.open_rows()], ["2026-12-04T09:00"])
+        await self.turn("Lịch cũ lúc 9 giờ ngày 4/12/2026.", "move-target")
+        self.assertEqual([r["callback_at"] for r in self.open_rows()], ["2026-12-05T11:00"])
+
     async def test_confirmed_opening_time_survives_contact_collection(self):
         created = await self.http.post("/conversations", json={
             "channel": "web_chat", "call_date": "2026-11-27", "identifiers": {}})
@@ -925,13 +968,12 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         booked_id, booked_external = mine[0]["id"], mine[0]["external"]
         self.assertEqual(len(self.events_of(self.conversation_id, "callback.scheduled")), 1)
 
-        # Lượt đổi lịch với mốc nhập nhằng và không có chữ "dời".
+        # Theo quy ước 24 giờ, "8 giờ" chỉ định 08:00, kể cả khi câu không có chữ "dời".
         await self.turn("Thôi 8 giờ ngày 2/1/2027 gọi chị nha.", "turn-2",
                         book_at="2027-01-02T08:00")
-        # 8 giờ có thể là 08:00 hoặc 20:00; không được tự chọn trước khi khách làm rõ.
-        unchanged = [row for row in self.open_rows() if row["id"] == booked_id]
-        self.assertEqual(unchanged[0]["callback_at"], "2026-12-31T10:00")
-        self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 0)
+        updated = [row for row in self.open_rows() if row["id"] == booked_id]
+        self.assertEqual(updated[0]["callback_at"], "2027-01-02T08:00")
+        self.assertEqual(len(self.events_of(self.conversation_id, "callback.updated")), 1)
         await self.turn("Dời lịch sang 08:00 ngày 2/1/2027 nha.", "turn-2-confirm",
                         book_at="2027-01-02T08:00")
         moved = [row for row in self.open_rows() if row["id"] == booked_id]

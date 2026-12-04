@@ -56,12 +56,15 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(self.slot("5/1 lúc 10h sáng"), Slot("2027-01-05T10:00"))
 
     def test_hours_said_without_morning_or_evening(self):
-        self.assertEqual(self.slot("mai 2h gọi chị"), Slot(f"{day(1)}T14:00"))
+        self.assertEqual(self.slot("mai 2h gọi chị"),
+                         Ambiguous((f"{day(1)}T02:00",), "outside_callback_hours"))
         self.assertEqual(self.slot("mai 11h em gọi"), Slot(f"{day(1)}T11:00"))
         self.assertEqual(self.slot("mai 12 giờ nhé"), Slot(f"{day(1)}T12:00"))
-        both = self.slot("8h mai gọi anh")
-        self.assertIsInstance(both, Ambiguous)
-        self.assertEqual(set(both.candidates), {f"{day(1)}T08:00", f"{day(1)}T20:00"})
+        self.assertEqual(self.slot("8h mai gọi anh"), Slot(f"{day(1)}T08:00"))
+        self.assertEqual(self.slot("9 giờ mai"), Slot(f"{day(1)}T09:00"))
+        for text in ("21 giờ mai", "9 giờ tối mai"):
+            self.assertEqual(self.slot(text),
+                             Ambiguous((f"{day(1)}T21:00",), "outside_callback_hours"))
 
     def test_typed_shorthands(self):
         self.assertEqual(self.slot("mai 10g nha"), Slot(f"{day(1)}T10:00"))
@@ -76,22 +79,27 @@ class SlotTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(self.slot(text))
 
-    def test_a_clock_time_alone_is_today(self):
-        self.assertEqual(self.slot("3 giờ chiều gọi chị"), Slot(f"{day(0)}T15:00"))
-        self.assertEqual(self.slot("sau 6h em liên hệ anh nhé"), Slot(f"{day(0)}T18:00"))
+    def test_a_clock_time_alone_is_not_a_moment(self):
+        # No day was said: the workflow keeps the clock and asks for the day, never today.
+        self.assertIsNone(self.slot("3 giờ chiều gọi chị"))
+        self.assertIsNone(self.slot("sau 6h em liên hệ anh nhé"))
+        self.assertEqual(self.slot("chiều nay 3 giờ gọi chị"), Slot(f"{day(0)}T15:00"))
 
     def test_a_time_window_is_not_one_moment(self):
         for text in ("mai khoảng 2 tới 4 giờ chiều chị rảnh", "từ 9-11h sáng mai gọi anh"):
             with self.subTest(text=text):
                 self.assertNotIsInstance(self.slot(text), Slot)
+        self.assertEqual(self.slot("từ 2 đến 4 giờ mai"),
+                         Ambiguous((f"{day(1)}T02:00", f"{day(1)}T04:00"), "time_window"))
 
     def test_two_moments_are_ambiguous(self):
         self.assertIsInstance(self.slot("mai hoặc ngày kia, 3h chiều"), Ambiguous)
         self.assertIsInstance(self.slot("mai 3h hoặc 5h chiều"), Ambiguous)
 
     def test_a_name_is_not_a_day(self):
-        # "Mai" is the caller's name here, not tomorrow: the time stays on today.
-        self.assertEqual(self.slot("chị Mai gọi lúc 3h chiều"), Slot(f"{day(0)}T15:00"))
+        # "Mai" is the caller's name here, not tomorrow: no day was said at all.
+        self.assertIsNone(self.slot("chị Mai gọi lúc 3h chiều"))
+        self.assertEqual(self.slot("chị Mai gọi lúc 3h chiều mai"), Slot(f"{day(1)}T15:00"))
 
     def test_a_day_counted_from_today(self):
         cases = {
@@ -129,9 +137,13 @@ class SlotTests(unittest.TestCase):
         t4 = "Tầm chín giờ sáng được không em? Anh hỏi người nhà tối nay rồi mai trao đổi."
         self.assertEqual(self.slot(t4), Slot(f"{day(1)}T09:00"))
         t5 = "Dạ, vậy mai em gọi anh lúc chín giờ nhé. Tối nay anh hỏi người nhà rồi mai mình trao đổi sau."
-        res = self.slot(t5)
-        self.assertIsInstance(res, Ambiguous)
-        self.assertEqual(set(res.candidates), {f"{day(1)}T09:00", f"{day(1)}T21:00"})
+        self.assertEqual(self.slot(t5), Slot(f"{day(1)}T09:00"))
+
+    def test_explicit_date_and_weekday_are_checked_together(self):
+        self.assertEqual(callback_slot("9 giờ thứ Sáu ngày 4/12/2026", "2026-12-04"),
+                         Slot("2026-12-04T09:00"))
+        self.assertIsInstance(callback_slot("9 giờ thứ Sáu ngày 5/12/2026", "2026-12-04"),
+                              Ambiguous)
 
 
 if __name__ == "__main__":

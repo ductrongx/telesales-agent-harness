@@ -488,6 +488,13 @@ class ChatService(CopilotMixin):
                 conversation_id, client_message_id=client_message_id,
                 content=self._protected(conversation_id, content),
                 sender_type="customer", sender_id=conversation_id)
+            current = self.store.get_conversation(conversation_id)
+            queued = (incoming["is_new"] and current["owner_type"] == "staff"
+                      and self.conversation_mode(conversation_id) == "copilot")
+            if queued:
+                self.store.enqueue_copilot(conversation_id, incoming["message"], current["version"])
+        if queued:
+            self.start_copilot_worker(conversation_id)
 
         def stream(current):
             return self.runtime.run_stream(AgentRequest(
@@ -849,6 +856,71 @@ class ChatService(CopilotMixin):
             return self.store.get_callback(callback_id)["conversation_id"]
         except ChatError:
             return None
+
+    # ------------------------------------------------------------ address change requests
+
+    _ADDRESS_FIELDS = ("id", "conversation_id", "order_id", "address", "status", "staff_id",
+                       "note", "created_at", "decided_at")
+
+    async def list_address_requests(self, *, status: str = "pending") -> list[dict]:
+        return [{**{key: row[key] for key in self._ADDRESS_FIELDS}, "channel": row["channel"],
+                 "customer_name": row["customer_name"], "identifiers": row["identifiers"]}
+                for row in self.store.list_address_requests(status=status)]
+
+    def conversation_of_address_request(self, request_id: str) -> str | None:
+        try:
+            return self.store.get_address_request(request_id)["conversation_id"]
+        except ChatError:
+            return None
+
+    async def decide_address_request(self, request_id: str, *, approve: bool, staff_id: str,
+                                     note: str | None = None) -> dict:
+        """Xác nhận thì báo khách địa chỉ mới đã được cập nhật; từ chối thì báo shop sẽ liên hệ."""
+        current = self.store.get_address_request(request_id)
+        address = self._display(current["conversation_id"], current["address"])
+        notice = (f"Dạ, shop đã xác nhận đổi địa chỉ giao đơn {current['order_id']} sang {address} ạ."
+                  if approve else
+                  f"Dạ, shop chưa đổi được địa chỉ giao đơn {current['order_id']} theo yêu cầu"
+                  + (f" ({note.strip()})" if note and note.strip() else "")
+                  + ", nhân viên sẽ liên hệ lại với mình ạ.")
+        decided = self.store.decide_address_request(request_id, approve=approve, staff_id=staff_id,
+                                                    note=note, notice=notice)
+        if approve:
+            self._remember_confirmed_address(decided, address)
+        return {key: decided[key] for key in self._ADDRESS_FIELDS}
+
+    def _remember_confirmed_address(self, request: dict, address: str) -> None:
+        """Hồ sơ khách (bộ nhớ) nhận địa chỉ mới sau khi nhân viên xác nhận.
+
+        Ghi như lời khách đã nói ở lượt gửi yêu cầu: cùng đường admission với mọi fact khác.
+        Lỗi ở bộ nhớ không làm hỏng quyết định đã lưu.
+        """
+        if self.memory is None or not getattr(self.memory, "enabled", False):
+            return
+        conversation = self.store.get_conversation(request["conversation_id"])
+        if conversation["identity_status"] != "resolved" or not conversation["customer_ref"]:
+            return
+        try:
+            from ecommerce_callcenter_agent.memory.admission import SessionSubject
+            from ecommerce_callcenter_agent.memory.models import ConfirmationStatus, MemoryCandidate
+            from ecommerce_callcenter_agent.memory.sources import TurnSource
+
+            source = TurnSource(business_session_ref=conversation["id"],
+                                source_turn_ref=request["turn_id"],
+                                call_date=self.memory.clock(conversation["call_date"]).call_date)
+            candidate = MemoryCandidate(
+                candidate_id=f"address-request-{request['id']}", target="profile_fact",
+                canonical_key="logistics.address", value=address,
+                proposed_confirmation=ConfirmationStatus.STATED,
+                provenance=source.speech(None), times=source.times(), actor_kind="customer")
+            result = self.memory.write_engine(conversation["call_date"]).write_turn(
+                candidates=[candidate], source=source,
+                subject=SessionSubject(status="resolved", customer_ref=conversation["customer_ref"]))
+            if not any(outcome.committed for outcome in result.outcomes):
+                logger.warning("confirmed address not stored in memory: %s",
+                               [outcome.reason_code for outcome in result.outcomes])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("confirmed address memory write failed: %s", type(exc).__name__)
 
     def _public_callback(self, callback: dict) -> dict:
         """Một việc cần gọi, kèm đúng những gì người gọi cần biết về khách."""

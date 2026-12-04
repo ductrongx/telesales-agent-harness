@@ -1122,11 +1122,16 @@ class GeneralPatternFixTests(unittest.TestCase):
         )
         self.assertTrue(_callback_wanted(st))
 
-        # Genuine AM/PM ambiguity stays under "candidates" (no auto-start).
+        # A bare hour follows the 24-hour clock. Two named hours still need clarification.
         st_amb = {
             "turn_id": "t5", "call_date": "2026-10-16",
             "messages": [HumanMessage(content="8h mai gọi anh nhé", additional_kwargs={"turn_id": "t5"})],
         }
+        self.assertEqual(
+            customer_time(st_amb),
+            {"at": "2026-10-17T08:00"},
+        )
+        st_amb["messages"][0].content = "08:00 hoặc 20:00 mai gọi anh nhé"
         self.assertEqual(
             customer_time(st_amb),
             {"candidates": ["2026-10-17T08:00", "2026-10-17T20:00"]},

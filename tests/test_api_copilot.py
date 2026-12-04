@@ -132,6 +132,23 @@ class ApiCopilotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.chat.store.get_conversation(cid)["owner_type"], "agent")
 
+    async def test_staff_held_hotline_queues_spoken_turn_for_copilot(self):
+        await self.start("Dạ em hỗ trợ chị ngay ạ.")
+        hotline = await self.http.post("/conversations", json={
+            "channel": "hotline", "call_date": "2026-10-15", "identifiers": {}})
+        self.cid = hotline.json()["conversation"]["id"]
+        self.base = f"/conversations/{self.cid}"
+        await self.accept()
+        mode = await self.http.put(f"{self.base}/mode", json={"mode": "copilot", "staff_id": "staff-1"})
+        self.assertEqual(mode.status_code, 200, mode.text)
+        receipt = await self.chat.voice_turn(self.cid, client_message_id="call-t1", content="Chào em")
+        self.assertEqual(receipt["status"], "staff_owned")
+        await self.chat._copilot_workers[self.cid]
+        pending = (await self.http.get(f"{self.base}/copilot?staff_id=staff-1")).json()["pending"]
+        self.assertEqual(pending["kind"], "reply", pending)
+        self.assertEqual(pending["message_id"], (await self.messages())[0]["id"])
+        self.assertEqual([m["sender_type"] for m in await self.messages()], ["customer"])
+
     async def test_inbox_continues_while_agent_is_drafting(self):
         import asyncio
 

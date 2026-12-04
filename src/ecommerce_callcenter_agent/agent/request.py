@@ -174,7 +174,28 @@ def conversation_brief(state: AgentState) -> dict:
     return brief
 
 
-def application_data(state: AgentState, plan) -> dict:
+def _callback_day(state: AgentState, context) -> str:
+    """The callback clock's day (orchestrator.callback_today); ``call_date`` without a clock."""
+    from ecommerce_callcenter_agent.agent.nodes.orchestrator import callback_today
+
+    return callback_today(state, context)
+
+
+def _callback_conversation(state: AgentState, moment) -> bool:
+    """Is this turn about a callback: a moment read for it, an open plan, or callback words?"""
+    from ecommerce_callcenter_agent.agent.nodes.orchestrator import _CALLBACK_REPLY
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message, previous_agent_reply
+    from ecommerce_callcenter_agent.agent.working import normalise
+    from ecommerce_callcenter_agent.perception.intent import _CALLBACK
+
+    status = (state.get("callback_plan") or {}).get("status")
+    if moment or status not in (None, "stored", "declined"):
+        return True
+    words = normalise(current_customer_message(state))
+    return bool(_CALLBACK.search(words) or _CALLBACK_REPLY.search(normalise(previous_agent_reply(state))))
+
+
+def application_data(state: AgentState, plan, callback_day: str | None = None) -> dict:
     """The structured block beside the history: state as data, never as instruction.
 
     Unresolved identity is a filter, not a flag: private messages and private pending items
@@ -187,8 +208,15 @@ def application_data(state: AgentState, plan) -> dict:
     orchestration = state["orchestration"]
     pending = [item for item in state["pending_items"] if identity["status"] == "resolved"
                or item["subject_ref"].startswith(("public:", "identity:"))]
-    moment = customer_time(state)
+    # Callback readings and the calendar count from the callback clock's day; call_date
+    # stays the BTC business date for prices, promotions and policy.
+    callback_day = callback_day or state["call_date"]
+    moment = customer_time(state, callback_day)
     window = return_window(state)
+    # Only a callback conversation reads the calendar from the callback clock; returns,
+    # promotions and everything else keep the BTC call_date calendar they had before.
+    callback_calendar = callback_day != state["call_date"] and _callback_conversation(state, moment)
+    calendar_day = callback_day if callback_calendar else state["call_date"]
     data = {
         # No raw perception: the model reads the customer's own words in the history, and
         # a second, machine-extracted copy of them only gives it two versions to reconcile.
@@ -204,7 +232,10 @@ def application_data(state: AgentState, plan) -> dict:
         "working": working_projection(state, full=bool(plan.trimmed)),
         "pending_items": pending,
         "call_date": state["call_date"],
-        **({"calendar": calendar_view(state["call_date"])}
+        **({"calendar": calendar_view(calendar_day),
+            # A lookup aid for weekdays, not the limit of what can be booked.
+            **({"calendar_note": "Lịch gọi lại: danh sách chỉ để tra thứ/ngày, không phải giới hạn ngày đặt lịch.",
+                "callback_today": callback_day} if callback_calendar else {})}
            if _needs_calendar(state, moment=moment, window=window) else {}),
         # Nothing stands in for a trimmed turn, so the count is stated: the model must be
         # able to tell a shortened history from a short conversation.
@@ -250,7 +281,7 @@ def application_data(state: AgentState, plan) -> dict:
     return data
 
 
-def customer_time(state: AgentState) -> dict | None:
+def customer_time(state: AgentState, callback_day: str | None = None) -> dict | None:
     """The moment the customer just named, read by the host, or the readings it could have.
 
     The calendar arithmetic is the host's (perception.datetimes): ``at`` is the moment to
@@ -259,7 +290,7 @@ def customer_time(state: AgentState) -> dict | None:
     from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_slot_for_turn
     from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot
 
-    reading = _callback_slot_for_turn(state)
+    reading = _callback_slot_for_turn(state, callback_day)
     if isinstance(reading, Slot):
         return {"at": reading.at}
     if isinstance(reading, Ambiguous):
@@ -708,7 +739,7 @@ def build_request(state: AgentState, context: LLMContext,
         SystemMessage(content=CHAT_SYSTEM_PROMPT), *plan.messages,
         *([SystemMessage(content=note)] if note else []),
         SystemMessage(content=DATA_BLOCK_HEADER + json.dumps(
-            application_data(state, plan), ensure_ascii=False)),
+            application_data(state, plan, _callback_day(state, context)), ensure_ascii=False)),
     ]
     if skill_context:
         # After the data block, so the procedure is read against the evidence rather
@@ -808,7 +839,7 @@ def remember_request(state: AgentState, context: LLMContext, messages: list[dict
         "messages": list(messages),
         "history": _fingerprint(plan.messages),
         "raw_history": _fingerprint(allowed),
-        "data": application_data(state, plan),
+        "data": application_data(state, plan, _callback_day(state, context)),
         "skill_context": skill_context,
         "cross_turn_ok": bool(cross_turn_ok and not plan.trimmed and not plan.over_budget),
     }
@@ -850,7 +881,7 @@ def continue_request(state: AgentState, context: LLMContext, *,
             stock_aged = True
         else:
             return None
-    data = application_data(state, plan)
+    data = application_data(state, plan, _callback_day(state, context))
     changed = _diff_data(cached["data"], data)
     if stock_aged:
         changed["stock_note"] = "Tồn kho ở lượt trước chỉ tham khảo; nếu cần xác nhận số lượng tồn mới thì gọi inventory_check."

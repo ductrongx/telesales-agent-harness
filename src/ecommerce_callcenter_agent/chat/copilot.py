@@ -298,8 +298,6 @@ class CopilotMixin:
 
     async def set_mode(self, conversation_id: str, mode: str, staff_id=None) -> dict:
         conversation = self.store.get_conversation(conversation_id)
-        if conversation["channel"] == "hotline":
-            raise ChatError("copilot_voice_layout")
         if not staff_id or conversation["owner_type"] != "staff" or conversation["assigned_staff_id"] != staff_id:
             raise ChatError("staff_not_assigned")
         if mode == "copilot":
@@ -320,8 +318,11 @@ class CopilotMixin:
         return {"mode": "auto", "pending": None}
 
     def check_copilot_mode(self, conversation_id: str) -> None:
-        """Voice stays automatic in this version: refuse a turn while copilot is on."""
-        if self.conversation_mode(conversation_id) == "copilot":
+        """An agent-owned voice turn stays automatic: refuse it while copilot is on.
+
+        A staff-held call is different: its customer turns are queued for the staff Copilot."""
+        if (self.conversation_mode(conversation_id) == "copilot"
+                and self.store.get_conversation(conversation_id)["owner_type"] != "staff"):
             raise ChatError("copilot_mode")
 
     # ------------------------------------------------------------ drafting

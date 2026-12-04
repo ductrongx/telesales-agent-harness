@@ -65,7 +65,7 @@ class HostCallbackTests(unittest.TestCase):
             "unsure agreement": state("3 giờ chiều mai gọi chị nhé", values=dict(callback_agreed=0.5)),
             "walking away": state("3 giờ chiều mai gọi chị nhé", values=dict(callback_agreed=0.9, revokes=0.8)),
             "a question": state("3 giờ chiều mai gọi chị được không?", values=dict(callback_agreed=0.9, asks=0.9)),
-            "hour fits morning and evening": state("8h mai gọi chị nhé"),
+            "two named hours": state("08:00 hoặc 20:00 mai gọi chị nhé"),
             "no moment": state("để chị nghĩ thêm rồi em gọi lại sau nhé"),
             "unknown caller": state("3 giờ chiều mai gọi chị nhé", resolved=False),
             "transfer required": state("3 giờ chiều mai cho chị gặp nhân viên",

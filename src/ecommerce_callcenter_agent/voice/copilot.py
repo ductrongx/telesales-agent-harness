@@ -103,6 +103,12 @@ def mcp_quote_source(client: Any) -> QuoteSource:
     return quote
 
 
+def _other_amount(sentence: str) -> bool:
+    """A fee/total/gift amount, judged per clause: "giá 4.200.000đ, miễn phí vận chuyển" is a price."""
+    return any(_OTHER_AMOUNT.search(clause) for clause in re.split(r"[,;]", sentence)
+               if re.search(r"\d", clause))
+
+
 class Copilot:
     def __init__(
         self,
@@ -271,7 +277,7 @@ class Copilot:
         for claim in claims:
             by_sentence.setdefault(claim.sentence, claim)
         for sentence, first_claim in by_sentence.items():
-            if (sentence.endswith("?") and not allow_questions) or _OTHER_AMOUNT.search(sentence):
+            if (sentence.endswith("?") and not allow_questions) or _other_amount(sentence):
                 continue
             skus = self.products(sentence)
             if not skus and _PRODUCT_PRICE.search(sentence):
