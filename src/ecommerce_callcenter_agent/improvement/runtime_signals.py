@@ -969,6 +969,50 @@ def signal_to_operator_payload(signal: RuntimeSignal) -> dict[str, Any]:
     return payload
 
 
+def collect_session_policy_gaps(db_path: Path, session_id: str, turns: tuple) -> None:
+    """Record topics left unanswered when a live session closes.
+
+    Store only a fixed question template and the turn reference. Raw messages,
+    tool arguments, and customer identifiers never become proposal evidence here.
+    """
+    questions = {
+        "bao_hanh": "Điều kiện bảo hành là gì?",
+        "doi_tra": "Điều kiện đổi trả là gì?",
+        "van_chuyen": "Chính sách vận chuyển áp dụng thế nào?",
+        "thanh_toan": "Có những phương thức thanh toán nào?",
+        "cod": "Điều kiện thanh toán khi nhận hàng là gì?",
+    }
+    unresolved = {}
+    for turn in turns:
+        response = turn.get("response", {})
+        reply = fold(response.get("reply") or "")
+        if response.get("status") != "completed":
+            continue
+        for call in response.get("tool_calls", ()):
+            result = call.get("result")
+            if call.get("name") != "policy.search" or not isinstance(result, dict):
+                continue
+            args = call.get("args", {})
+            category = category_of(str(args.get("source_query") or args.get("query") or ""))
+            if category not in questions:
+                continue
+            if result.get("status") == "ok" and result.get("items"):
+                unresolved.pop(category, None)
+            if (not result.get("items") and result.get("status") == "no_result"
+                    and any(cue in reply for cue in PB05_DEFERRAL_CUES)):
+                unresolved[category] = response.get("turn_id")
+    if not unresolved:
+        return
+    with ImprovementStore(db_path) as store:
+        for category, turn_id in unresolved.items():
+            record_operator_signal(store, {
+                "source_type": "system", "kind": "knowledge_gap",
+                "conversation_id": session_id, "turn_ref": turn_id,
+                "question": questions[category], "reporter_id": "runtime_policy",
+                "description": "Trợ lý đã tra chính sách nhưng chưa có nguồn để trả lời.",
+            })
+
+
 def collect_runtime_feedback(
     *,
     store: ImprovementStore | None = None,

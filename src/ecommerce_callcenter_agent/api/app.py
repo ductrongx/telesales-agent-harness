@@ -1,4 +1,5 @@
 """FastAPI routes, the bundled operator UI, and one process-scoped service lifespan."""
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -67,6 +68,10 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
                     try:
                         yield
                     finally:
+                        jobs = tuple(app.state.improvement_jobs.values())
+                        for job in jobs:
+                            job.cancel()
+                        await asyncio.gather(*jobs, return_exceptions=True)
                         app.state.services = None
         except Exception:
             # Startup/shutdown errors must not publish credentials/provider diagnostics.
@@ -86,6 +91,8 @@ def create_app(settings: Settings | None = None, *, service_factory=None) -> Fas
     app.state.settings = settings
     app.state.services = None
     app.state.c5_demo_running = False
+    app.state.improvement_jobs = {}
+    app.state.exemplar_run = None
     install_error_handlers(app)
     app.include_router(message_router)
     app.include_router(audio_router)

@@ -252,6 +252,44 @@ def _resolve_document(request: Request, doc_id: str) -> tuple[str, Path, dict, l
     return doc_id, file, index, _chunks_by_document(index).get(doc_id, [])
 
 
+def verify_gap_sources(request: Request, question: str, refs: list[str]) -> list[str]:
+    """Resolve selected sources against the current public, searchable policy index."""
+    from datetime import datetime, timedelta, timezone
+    from ecommerce_callcenter_agent.rag.policy_payload import local_bm25_search
+
+    corpus, index_path = _paths(request)
+    index, _ = _load_index(index_path)
+    if not index:
+        raise ApiError(409, "policy_not_indexed", "Chỉ mục tài liệu chính sách chưa sẵn sàng.")
+    docs = _documents_on_disk(corpus)
+    chunks = _chunks_by_document(index)
+    verified = []
+    for ref in refs:
+        path_ref, _, chunk_ref = ref.partition("#")
+        name = Path(path_ref.replace("\\", "/")).name
+        file = docs.get(name)
+        if file is None or not chunks.get(name):
+            raise ApiError(422, "policy_not_indexed", "Chọn tài liệu có trong kho Chính sách.")
+        view = _document_view(name, file, index, chunks[name])
+        if not view.index_matches_file or _withheld(chunks[name]):
+            raise ApiError(422, "policy_not_current", "Tài liệu cần có bản công khai đã lập chỉ mục.")
+        if (name, chunk_ref) not in verified:
+            verified.append((name, chunk_ref))
+    business_date = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+    result = local_bm25_search({"call_date": business_date,
+                               "source_query": question, "query": question}, index_path)
+    canonical = []
+    for name, chunk_ref in verified:
+        item = next((item for item in result["items"]
+                     if Path(item["source"]).name == name
+                     and (not chunk_ref or item["chunk_id"] == chunk_ref)), None)
+        if item is None:
+            raise ApiError(422, "policy_not_retrievable",
+                           "Chưa tìm được nguồn đã chọn khi tra câu hỏi này. Kiểm tra nội dung và chọn lại nguồn.")
+        canonical.append(item["source"] + (f"#{chunk_ref}" if chunk_ref else ""))
+    return canonical
+
+
 @router.post("/policy/documents", status_code=201, responses=_ERRORS,
              summary="Thêm tài liệu policy và lập lại chỉ mục")
 def add_document(request: Request, document: PolicyCreate) -> dict:

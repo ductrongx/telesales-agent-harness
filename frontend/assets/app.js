@@ -551,13 +551,14 @@ async function cxLoadRoute(){
   if(!id){cx.data=null;cx.convId=null;cx.messages=[];render();return}
   if(saved.pending&&saved.convId===id)cx.pending=saved.pending;
   cx.convId=id;cx.loading=true;cx.error=null;render();
-  const [c,m]=await Promise.all([api('/conversations/'+encodeURIComponent(id)),fetchMessages(id,0,'customer')]);
-  cx.loading=false;
+  const c=await api('/conversations/'+encodeURIComponent(id));
+  if(cx.convId!==id)return;
   if(!c.ok){
+    cx.loading=false;
     cx.data=null;
     if(c.status===404){
       // Phiên cũ không còn trong kho: bỏ cả URL lẫn trạng thái chờ để không mở lại nó.
-      stopStream();cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxSave();
+      stopStream();cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxClearSaved();
       route='/chat';cxRouteKey=route;
       if(isLocal())location.replace('#/chat');
       else history.replaceState({},'',route+(demoMode?'?demo=1':''));
@@ -567,9 +568,13 @@ async function cxLoadRoute(){
   const loaded=(c.data&&c.data.conversation)||c.data;
   if(!explicitId&&loaded&&loaded.status==='closed'){
     // Quay lại /chat sau khi phiên trước đã kết thúc: mở màn hình bắt đầu cuộc mới thay vì khóa ở phiên cũ.
+    cx.loading=false;
     stopStream();cx.data=null;cx.convId=null;cx.messages=[];cx.pending=null;cx.error=null;cxClearSaved();
     render();return;
   }
+  const m=await fetchMessages(id,0,'customer');
+  if(cx.convId!==id)return;
+  cx.loading=false;
   cx.data=loaded;
   if(loaded&&loaded.status==='closed')cxClearSaved();
   cx.messages=m.rows||[];
@@ -1892,7 +1897,7 @@ const ops={
       detail:null,busy:false,review:{decision:'approved',note:''}},
     /* Kịch bản: GET/POST /improvement/experiments (+ /results do bộ đánh giá gắn vào). */
     exp:{items:null,total:0,gate:null,loading:false,error:null,status:'',selected:null,
-      busy:false,form:{name:'',control_release:'baseline',candidate_release:'',
+      busy:false,form:{name:'',control_release:'',candidate_release:'',
         dataset_id:'',model:'',note:''}}},
   /* Tài liệu policy gốc và chỉ mục RAG: CHỈ ĐỌC từ backend, không liên quan tới bản nháp. */
   policy:{loaded:false,loading:false,error:null,index:null,docs:[],selected:null,doc:null,
@@ -2972,7 +2977,12 @@ async function c5LoadExemplars(){
   const body=list.data||{};
   ex.items=Array.isArray(body.exemplars)?body.exemplars:[];
   ex.total=Number(body.total||0);ex.active=body.active_release||null;
-  if(rel.ok){const r=rel.data||{};ex.releases=r.releases||[];ex.activations=r.activations||[];ex.restart=!!r.restart_required}
+  if(rel.ok){
+    const r=rel.data||{};
+    ex.releases=r.releases||[];ex.activations=r.activations||[];
+    ex.approvedSkills=r.approved_skills||[];ex.approvedProposals=r.approved_proposals||[];
+    ex.defaultReviewer=r.default_reviewer;
+  }else{ex.error=rel.message||'Không tải được bản phát hành.'}
   if(!ex.items.some(x=>x.id===ex.selected))ex.selected=ex.items[0]?.id||null;
   c5Paint();
 }
@@ -3021,11 +3031,19 @@ async function c5ReviewSkill(skillId){
   await c5LoadLessons();if(les.selected)await c5OpenLesson(les.selected);c5RefreshOverview();
 }
 /* ── C.5 · kịch bản A/B ────────────────────────────────────────────────────── */
-async function c5LoadExperiments(){
+async function c5LoadExperiments(refreshOptions=true){
   const exp=ops.c5.exp;
   if(exp.loading)return;
   exp.loading=true;exp.error=null;c5Paint();
-  const res=await api('/improvement/experiments?limit=100'+(exp.status?'&status='+encodeURIComponent(exp.status):''));
+  const [res,rel,config]=await Promise.all([
+    api('/improvement/experiments?limit=100'+(exp.status?'&status='+encodeURIComponent(exp.status):'')),
+    refreshOptions?api('/improvement/releases'):null,
+    refreshOptions?api('/improvement/status'):null]);
+  if(rel?.ok){
+    exp.releases=rel.data?.releases||[];
+    exp.active=rel.data?.active_release||'baseline';
+  }
+  if(config?.ok)exp.config=config.data;
   exp.loading=false;
   if(!res.ok){exp.error=res.message||'Không tải được danh sách thí nghiệm.';c5Paint();return}
   const body=res.data||{};
@@ -3033,25 +3051,39 @@ async function c5LoadExperiments(){
   exp.total=Number(body.total||0);exp.gate=body.quality_gate||null;
   if(exp.selected&&!exp.items.some(x=>x.id===exp.selected))exp.selected=null;
   c5Paint();
+  clearTimeout(exp.poll);
+  if(exp.items.some(x=>x.evaluation_running))exp.poll=setTimeout(()=>{
+    if(route==='/workspace/learning'&&ops.learningTab==='ab')c5LoadExperiments(false);
+  },4000);
+}
+async function c5RunExperiment(id){
+  const exp=ops.c5.exp;
+  const selected=exp.items?.find(x=>x.id===id);
+  if(exp.busy||!id)return;
+  exp.busy=true;
+  const result=await api('/improvement/experiments/'+encodeURIComponent(id)+'/run',{method:'POST'});
+  exp.busy=false;
+  if(!result.ok){toast(result.message);await c5LoadExperiments();return}
+  if(selected)selected.evaluation_running=true;
+  toast('Đang chạy đánh giá A/B.');
+  await c5LoadExperiments();
 }
 async function c5CreateExperiment(){
   const exp=ops.c5.exp,f=exp.form;
   if(exp.busy)return;
-  if(!settings.staffId){toast('Nhập mã nhân viên trong Cài đặt trước khi tạo thí nghiệm.');go('/workspace/settings');return}
-  for(const [key,label] of [['name','tên thí nghiệm'],['candidate_release','bản phát hành ứng viên'],
-      ['dataset_id','bộ dữ liệu đánh giá'],['model','mô hình']]){
-    if(!(f[key]||'').trim()){toast('Thiếu '+label+'.');return}
-  }
-  exp.busy=true;c5Paint();
+  const actor=settings.staffId||exp.config?.default_reviewer;
+  if(!actor){toast('Nhập mã nhân viên trong Cài đặt.');return}
+  if(f.name.trim().length<3||!f.candidate_release){toast('Nhập tên vòng và chọn bản ứng viên.');return}
+  exp.busy=true;
   const res=await api('/improvement/experiments',{method:'POST',body:{name:f.name.trim(),
-    control_release:f.control_release.trim()||'baseline',candidate_release:f.candidate_release.trim(),
-    dataset_id:f.dataset_id.trim(),model:f.model.trim(),created_by:settings.staffId,
-    ...(f.note.trim()?{note:f.note.trim()}:{})}});
+    control_release:f.control_release||exp.active||'baseline',candidate_release:f.candidate_release,
+    dataset_id:exp.config.evaluation_dataset,model:exp.config.evaluation_model,created_by:actor}});
   exp.busy=false;
-  if(!res.ok){exp.error=res.message||'Không tạo được thí nghiệm.';c5Paint();return}
-  exp.form={name:'',control_release:'baseline',candidate_release:'',dataset_id:'',model:'',note:''};
-  toast('Đã mở vòng A/B. Số liệu do bộ đánh giá gắn vào; giao diện không tự sinh.');
-  await c5LoadExperiments();
+  if(!res.ok){toast(res.message);return}
+  exp.selected=res.data?.experiment?.id;
+  exp.form={name:'',control_release:'',candidate_release:''};
+  exp.status='';
+  await c5RunExperiment(exp.selected);
 }
 const C5_GATE_LABEL={pass:'Đạt cổng chất lượng',fail:'Không đạt',incomplete:'Thiếu số liệu'};
 const C5_METRIC_LABEL={task_success_rate:'Hoàn thành nhiệm vụ',repeat_question_rate:'Khách phải nhắc lại',
@@ -3068,6 +3100,8 @@ function c5MetricValue(metric,value,delta=false){
   return (delta&&value>0?'+':'')+number.toLocaleString('vi-VN',{maximumFractionDigits:count?0:2})+unit;
 }
 function c5GateReason(reason){
+  if(reason.startsWith('Bản ứng viên chưa đạt'))return reason;
+  if(reason.startsWith('Lượt đánh giá')||reason.startsWith('Cấu hình hoặc mã nguồn'))return reason;
   if(reason.startsWith('thiếu số liệu'))return 'Cần bổ sung số liệu bắt buộc từ cả hai bản.';
   if(reason.startsWith('không chỉ số nào'))return 'Chưa có chỉ số nào tốt lên đủ để áp dụng cách xử lý mới.';
   const match=reason.match(/^(chi phí|nghiệp vụ|an toàn): (\w+) xấu đi(?: ([\d.e+-]+)%?, vượt biên ([\d.e+-]+)%?)?/);
@@ -3128,19 +3162,82 @@ function c5ExemplarPanel(){
       :`<div class="ops-context-block">${empty('message','Chọn một hội thoại mẫu','Tình huống, cách trả lời và các bước nên làm sẽ hiện ở đây.')}</div>`}</aside></div>`;
 }
 /* Nâng cao · bản phát hành: chỉ đọc, tạo và kích hoạt vẫn làm bằng công cụ dòng lệnh. */
+const c5ReleaseOptions=(rows,current)=>[['baseline','Bản gốc'],...(rows||[]).map(r=>[r.id,r.version])]
+  .map(([id,name])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(name)}</option>`).join('');
 function c5ReleasePanel(){
-  const ex=ops.c5.ex,rel=ex.releases;
+  const ex=ops.c5.ex,rel=ex.releases||[],active=rel.find(r=>r.is_active);
+  const previouslyActive=new Set((ex.activations||[]).flatMap(a=>[a.from_release_id,a.to_release_id]));
+  const items=[...(ex.approvedSkills||[]).map(x=>['skill',x.id,x.title||x.description||'Kỹ năng tư vấn']),
+    ...(ex.approvedProposals||[]).map(x=>['proposal',x.id,x.situation||'Hội thoại mẫu'])];
+  const included=new Set([...(active?.skill_ids||[]),...(active?.exemplar_ids||[])]);
+  const row=([kind,id,title])=>`<label class="c5-release-choice"><input type="checkbox" name="${kind}" value="${esc(id)}"
+    ${included.has(id)?'checked':''}><span><b>${esc(c5Text(title))}</b><small>${kind==='skill'?'Kỹ năng':'Hội thoại mẫu'}${included.has(id)?' · Đang áp dụng':''}</small></span></label>`;
   return `<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Lịch sử bản phát hành</b><small>Mỗi bản gom các cách xử lý và hội thoại mẫu đã duyệt</small></div>
-      <button class="btn btn-sm" data-app-action="c5-ex-reload">${ic('reset',14)} Tải lại</button></div>
+    <section class="ops-surface">
+      <div class="ops-panel-header"><div><b>Bản đang áp dụng</b><small>Phiên mới sử dụng bản đã kích hoạt.</small></div>
+        ${opsTag(active?.version||'Bản gốc','blue')}</div>
+      <div class="ops-panel-header"><b>Lịch sử phát hành</b>
+        <button class="btn btn-sm" data-app-action="c5-ex-reload" ${ex.loading?'disabled':''}>Tải lại</button></div>
       <div class="ops-context-block">${ex.error?inlineNotice(esc(ex.error),'warning')
-        :rel===null?(ex.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc dữ liệu.'))
-        :rel.length?rel.map(r=>`<div class="ops-status-row"><span><b>${esc(r.version)}</b><br><small class="tiny muted">${esc(dayTime(r.created_at))} · ${r.exemplar_count} hội thoại mẫu${r.skill_count?` · ${r.skill_count} cách xử lý`:''} · duyệt bởi ${esc(r.approved_by)}</small></span>${r.is_active?opsTag('Đang áp dụng','blue'):opsTag('Lưu trữ','muted')}</div>`).join('')
-        :inlineNotice('Chưa có bản phát hành nào.')}</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>Lưu ý vận hành</b></div>
-      <div class="ops-context-block">
-        ${ex.restart?inlineNotice('Hệ thống đang chạy giữ nguyên bản phát hành từ lúc khởi động. Đổi bản đang áp dụng chỉ có hiệu lực sau khi khởi động lại máy chủ.','warning'):''}
-        ${opsNotice('Trang này dùng để tra cứu các bản phát hành đã được người phụ trách xác nhận.')}</div></aside></div>`;
+        :ex.loading&&!rel.length?empty('reset','Đang tải','')
+        :rel.length?rel.map(r=>`<div class="ops-status-row"><span><b>${esc(r.version)}</b><br>
+          <small class="tiny muted">${r.skill_count} kỹ năng · ${r.exemplar_count} hội thoại mẫu · ${esc(dayTime(r.created_at))}</small></span>
+          ${r.is_active?opsTag('Đang áp dụng','blue'):`<div class="hstack">
+            ${previouslyActive.has(r.id)?'':`<button class="btn btn-sm" data-app-action="c5-assess-release" data-pid="${esc(r.id)}">Đánh giá A/B</button>`}
+            <button class="btn btn-sm" data-app-action="c5-release-target" data-pid="${esc(r.id)}"
+              aria-label="${previouslyActive.has(r.id)?'Quay lui về':'Kích hoạt'} ${esc(r.version)}">${previouslyActive.has(r.id)?'Quay lui':'Kích hoạt'}</button></div>`}</div>`).join('')
+        :'<p>Chưa có bản phát hành.</p>'}
+      ${active?'<button class="btn btn-sm" data-app-action="c5-release-target" data-pid="baseline">Chọn bản gốc để quay lui</button>':''}</div>
+      ${ex.target?`<div class="ops-context-block"><div class="ops-subhead">Kích hoạt ${esc(rel.find(r=>r.id===ex.target)?.version||'bản gốc')}</div>
+        <div class="field"><label for="c5-release-reason">Lý do kích hoạt hoặc quay lui</label>
+          <textarea id="c5-release-reason" class="textarea" rows="2"></textarea></div>
+        <div class="hstack"><button class="btn btn-primary" data-app-action="c5-release-activate" ${ex.busy?'disabled':''}>Xác nhận kích hoạt</button>
+          <button class="btn" data-app-action="c5-release-target" ${ex.busy?'disabled':''}>Hủy</button></div></div>`:''}
+    </section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Tạo bản phát hành</b></div>
+      <div class="ops-context-block" id="c5-release-form">
+        ${items.length?`<div class="field"><label for="c5-release-version">Mã phiên bản</label>
+          <input id="c5-release-version" class="input" placeholder="Ví dụ v2.1" maxlength="80"></div>
+          <div class="ops-subhead">Chọn nội dung đã duyệt</div>
+          <div class="c5-release-options">${items.map(row).join('')}</div>
+          <button class="btn btn-primary" data-app-action="c5-release-create" ${ex.busy?'disabled':''}>Tạo bản và chạy A/B</button>`
+        :empty('inbox','Chưa có nội dung đã duyệt','Duyệt kỹ năng hoặc hội thoại mẫu để tạo bản phát hành.')}</div>
+    </aside></div>`;
+}
+async function c5ReleaseAction(action){
+  const ex=ops.c5.ex,actor=settings.staffId||ex.defaultReviewer;
+  if(ex.busy)return;
+  if(!actor){toast('Nhập mã nhân viên trong Cài đặt.');return}
+  const creating=action==='create';
+  let body;
+  if(creating){
+    const form=document.querySelector('#c5-release-form');
+    const selected=name=>Array.from(form.querySelectorAll(`[name="${name}"]:checked`),el=>el.value);
+    body={version:document.querySelector('#c5-release-version').value.trim(),approved_by:actor,
+      proposal_ids:selected('proposal'),skill_ids:selected('skill')};
+    if(!body.version||!(body.skill_ids.length+body.proposal_ids.length)){toast('Nhập mã phiên bản và chọn nội dung.');return}
+  }else{
+    body={release_id:ex.target,actor_id:actor,reason:document.querySelector('#c5-release-reason').value.trim()};
+    if(body.reason.length<3){toast('Nhập lý do từ 3 ký tự.');return}
+  }
+  ex.busy=true;
+  const res=await api('/improvement/releases'+(creating?'':'/activate'),{method:'POST',body});
+  ex.busy=false;
+  if(!res.ok){toast(res.message);return}
+  ex.target=null;
+  toast(creating?'Đã tạo bản ứng viên.':'Đã kích hoạt cho các phiên mới.');
+  await c5LoadExemplars();
+  c5RefreshOverview();
+  if(creating&&res.data?.release?.release_id)await c5AssessRelease(res.data.release.release_id,true);
+}
+async function c5AssessRelease(id,start=false){
+  const exp=ops.c5.exp;
+  const release=(ops.c5.ex.releases||[]).find(item=>item.id===id);
+  exp.selected=null;
+  exp.form={name:release?`Đánh giá ${release.version}`:'',control_release:'',candidate_release:id};
+  ops.learningTab='ab';
+  await c5LoadExperiments();
+  if(start&&exp.config?.evaluation_dataset)await c5CreateExperiment();
 }
 /* ── hiển thị: bài học ────────────────────────────────────────────────────── */
 function c5LessonPanel(){
@@ -3204,56 +3301,67 @@ function c5LessonDetail(d){
 }
 /* ── hiển thị: kịch bản A/B ───────────────────────────────────────────────── */
 function c5ExperimentPanel(){
-  const exp=ops.c5.exp,f=exp.form;
-  const rows=exp.items||[];
-  const sel=rows.find(x=>x.id===exp.selected)||null;
+  const exp=ops.c5.exp, f=exp.form, rows=exp.items||[];
+  const sel=rows.find(x=>x.id===exp.selected);
+  const base=f.control_release||exp.active||'baseline';
+  const candidates=[['','Chọn bản ứng viên'],['baseline','Bản gốc'],...(exp.releases||[]).map(r=>[r.id,r.version])]
+    .filter(([id])=>id!==base).map(([id,name])=>`<option value="${esc(id)}" ${id===f.candidate_release?'selected':''}>${esc(name)}</option>`).join('');
   return `<div class="ops-learning-layout">
-    <section class="ops-surface"><div class="ops-panel-header"><div><b>Vòng A/B đã chạy</b></div>
-      ${opsTag(exp.items===null?'Chưa tải':exp.total+' thí nghiệm','muted')}</div>
-      <div class="ops-tabs scroll-tabs">${[['','Tất cả'],['pending','Chờ số liệu'],['running','Đang có số liệu'],['completed','Đạt'],['failed','Không đạt']].map(([v,l])=>`<button class="ops-tab ${exp.status===v?'selected':''}" data-app-action="c5-exp-filter" data-value="${v}">${esc(l)}</button>`).join('')}</div>
-      <div class="ops-call-items">${exp.error?empty('alert','Không đọc được danh sách',exp.error)
-        :exp.items===null?(exp.loading?empty('reset','Đang tải',''):empty('inbox','Chưa tải','Chọn “Tải lại” để đọc từ máy chủ.'))
-        :!rows.length?empty('chart','Chưa có vòng A/B nào','Tạo một vòng ở bên phải, rồi gắn số liệu từ báo cáo của bộ đánh giá.')
-        :rows.map(x=>`<button class="ops-call-item ${exp.selected===x.id?'active':''}" data-app-action="c5-exp-select" data-pid="${esc(x.id)}">
-          <span class="ops-call-avatar">${ic('chart',16)}</span>
-          <span class="ops-call-text"><b>${esc(c5Text(x.name))}</b><small>So sánh cách xử lý trước và sau</small></span>
-          ${opsTag(x.quality_gate?C5_GATE_LABEL[x.quality_gate.status]||x.status:displayLabel(x.status,x.status),x.status==='completed'?'blue':'muted')}</button>`).join('')}</div>
-      <div class="ops-panel-bottom">${ic('shield',15)} Giao diện không tự sinh tiến độ hay chỉ số: số liệu chỉ xuất hiện khi bộ đánh giá gắn vào kèm tệp báo cáo.</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Kết quả thí nghiệm':'Mở một vòng A/B'}</b>
-      <button class="btn btn-sm" data-app-action="c5-exp-reload">${ic('reset',14)} Tải lại</button></div>
+    <section class="ops-surface">
+      <div class="ops-panel-header"><b>Các vòng đánh giá</b><div class="hstack">
+        <button class="btn btn-sm" data-app-action="c5-exp-reload">Tải lại</button>
+        <button class="btn btn-sm btn-primary" data-app-action="c5-exp-select">Vòng mới</button></div></div>
+      <div class="ops-call-items">${exp.error?empty('alert','Không tải được đánh giá',exp.error)
+        :!rows.length?empty('chart',exp.loading?'Đang tải':'Chưa có vòng đánh giá','')
+        :rows.map(x=>`<button class="ops-call-item ${sel?.id===x.id?'active':''}" data-app-action="c5-exp-select" data-pid="${esc(x.id)}">
+          <span class="ops-call-avatar">${ic('chart',16)}</span><span class="ops-call-text"><b>${esc(c5Text(x.name))}</b>
+          <small>${esc(dayTime(x.created_at))}</small></span>
+          ${opsTag(x.evaluation_running?'Đang đánh giá':x.status==='failed'&&x.quality_gate?.status==='incomplete'?'Lỗi đánh giá':
+            x.quality_gate?C5_GATE_LABEL[x.quality_gate.status]:'Chờ số liệu',
+            x.status==='completed'?'blue':x.status==='failed'?'amber':'muted')}</button>`).join('')}</div>
+    </section>
+    <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Kết quả đánh giá':'Chạy đánh giá A/B'}</b></div>
       ${sel?c5ExperimentDetail(sel):`<div class="ops-context-block">
-        <div class="field"><label for="c5-exp-name">Tên vòng</label><input class="input" id="c5-exp-name" value="${esc(f.name)}" data-app-input="c5-exp-name" placeholder="Vòng 1 · xử lý phản đối" /></div>
-        <div class="cols2"><div class="field"><label for="c5-exp-control">Nhánh đối chứng</label><input class="input" id="c5-exp-control" value="${esc(f.control_release)}" data-app-input="c5-exp-control" placeholder="baseline" /></div>
-          <div class="field"><label for="c5-exp-candidate">Nhánh ứng viên</label><input class="input" id="c5-exp-candidate" value="${esc(f.candidate_release)}" data-app-input="c5-exp-candidate" placeholder="v2" /></div></div>
-        <div class="cols2"><div class="field"><label for="c5-exp-dataset">Bộ dữ liệu đánh giá</label><input class="input" id="c5-exp-dataset" value="${esc(f.dataset_id)}" data-app-input="c5-exp-dataset" placeholder="frozen-test-v1" /></div>
-          <div class="field"><label for="c5-exp-model">Mô hình</label><input class="input" id="c5-exp-model" value="${esc(f.model)}" data-app-input="c5-exp-model" placeholder="fast" /></div></div>
-        <div class="field"><label for="c5-exp-note">Ghi chú</label><textarea class="textarea" id="c5-exp-note" rows="2" data-app-input="c5-exp-note">${esc(f.note)}</textarea></div>
-        <button class="btn btn-primary" data-app-action="c5-exp-create" ${exp.busy?'disabled':''}>${ic('plus',15)} Tạo vòng A/B</button>
-        ${inlineNotice('Hai nhánh phải khác nhau và cùng chạy trên một bộ đánh giá cố định. Sau khi tạo, chạy bộ đánh giá để cập nhật số liệu cho từng nhánh.')}
-        ${exp.gate?`<div class="ops-subhead" style="margin-top:12px">Ngưỡng cổng chất lượng</div>
-          ${Object.entries(exp.gate.business_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>Tối đa ${esc(c5MetricValue(m,t,true).replace(/^\+/,''))}</b></div>`).join('')}
-          ${Object.entries(exp.gate.cost_tolerance||{}).map(([m,t])=>`<div class="ops-status-row"><span>${esc(c5Metric(m))}</span><b>biên ${Math.round(t*100)}%</b></div>`).join('')}`:''}</div>`}</aside></div>`;
+        <div class="field"><label for="c5-exp-name">Tên vòng</label><input class="input" id="c5-exp-name" value="${esc(f.name)}" data-app-input="c5-exp-name" maxlength="160"></div>
+        <div class="field"><label for="c5-exp-control">Bản đối chứng</label><select class="select" id="c5-exp-control" data-app-change="c5-exp-control">${c5ReleaseOptions(exp.releases,base)}</select></div>
+        <div class="field"><label for="c5-exp-candidate">Bản ứng viên</label><select class="select" id="c5-exp-candidate" data-app-change="c5-exp-candidate">${candidates}</select></div>
+        <p class="muted">7 ca BTC ban đầu và các ca chống tái phạm có sẵn. Hai bản chạy cùng một bộ.</p>
+        <button class="btn btn-primary" data-app-action="c5-exp-create" ${exp.busy||!exp.config?'disabled':''}>Chạy đánh giá A/B</button>
+      </div>`}</aside></div>`;
 }
 function c5ExperimentDetail(x){
   const gate=x.quality_gate,metrics=x.metrics||{control:{},candidate:{}};
+  const regression=gate?.regression_results||[];
+  const passed=arm=>regression.filter(item=>item[arm]?.passed).length;
   const names=Object.keys(C5_METRIC_LABEL).filter(m=>m in (metrics.control||{})||m in (metrics.candidate||{}));
   return `<div class="ops-context-block">
       <div class="ops-subhead">${esc(c5Text(x.name)||'So sánh cách xử lý')}</div>
       <p>Kết quả trước và sau trên cùng bộ đánh giá.</p></div>
-    ${names.length?`<div class="ops-context-block"><div class="ops-subhead">Chỉ số trước → sau</div>
+    ${gate?.suite?`<div class="ops-context-block"><div class="ops-subhead">Bộ kiểm thử</div>
+      <p>${gate.suite.total} ca · ${gate.suite.btc_cases} ca BTC · ${gate.suite.regression_cases} ca chống tái phạm</p>
+      ${regression.length?`<div class="ops-status-row"><span>Ca chống tái phạm đạt</span>
+        <b>Bản A ${passed('control')}/${regression.length} → Bản B ${passed('candidate')}/${regression.length}</b></div>`:''}
+      ${gate.suite.uncovered_items?.length?inlineNotice('Nội dung chưa có ca riêng: '+esc(gate.suite.uncovered_items.join('; ')),'warning'):''}
+      ${(gate.regression_results||[]).map(r=>`<div class="ops-status-row">
+        <span>${esc(r.labels.join(' · '))}</span>
+        <b>Bản A ${r.control.passed?'đạt':'trượt'} · Bản B ${r.candidate.passed?'đạt':'trượt'}</b></div>`).join('')}
+      </div>`:''}
+    ${names.length?`<div class="ops-context-block"><div class="ops-subhead">Chỉ số tổng hợp trước → sau</div>
       <div class="ctx-table">${names.map(m=>{
         const a=metrics.control?.[m],b=metrics.candidate?.[m];
         const delta=Number.isFinite(a)&&Number.isFinite(b)?b-a:null;
         return `<div class="ctx-row"><span><b>${esc(c5Metric(m))}</b></span>
           <span class="ctx-num">${esc(c5MetricValue(m,a))} → ${esc(c5MetricValue(m,b))}${delta==null?'':` <small>(${esc(c5MetricValue(m,delta,true))})</small>`}</span></div>`}).join('')}</div></div>`
-      :`<div class="ops-context-block">${inlineNotice('Chưa có số liệu nào. Kết quả sẽ hiện khi người phụ trách cập nhật báo cáo đánh giá.')}</div>`}
+      :`<div class="ops-context-block">${inlineNotice(x.evaluation_running?'Máy chủ đang chạy hai nhánh. Kết quả sẽ tự cập nhật.':'Chưa có số liệu.')}
+        ${x.status==='pending'&&!x.evaluation_running&&x.dataset_id===ops.c5.exp.config?.evaluation_dataset
+          ?`<button class="btn btn-primary" data-app-action="c5-exp-run" data-pid="${esc(x.id)}">Chạy đánh giá</button>`:''}</div>`}
     ${gate?`<div class="ops-context-block"><div class="ops-subhead">Cổng chất lượng</div>
-      <div class="ops-status-row"><span>Kết luận</span><b style="color:${gate.status==='pass'?'var(--success-text)':gate.status==='fail'?'var(--danger-text)':'var(--warning-text)'}">${esc(C5_GATE_LABEL[gate.status]||gate.status)}</b></div>
+      <div class="ops-status-row"><span>Kết luận</span><b style="color:${gate.status==='pass'?'var(--success-text)':gate.status==='fail'?'var(--danger-text)':'var(--warning-text)'}">${esc(x.status==='failed'&&gate.status==='incomplete'?'Lỗi đánh giá':C5_GATE_LABEL[gate.status]||gate.status)}</b></div>
       ${(gate.improvements||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tốt lên</div>${gate.improvements.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
       ${(gate.regressions||[]).length?`<div class="ops-subhead" style="margin-top:10px">Tụt</div>${gate.regressions.map(m=>`<div class="ops-md-li">• ${esc(c5Metric(m))}</div>`).join('')}`:''}
       ${(gate.reasons||[]).length?`<div class="ops-subhead" style="margin-top:10px">Điều cần xem lại</div>${[...new Set(gate.reasons.map(c5GateReason))].map(r=>`<div class="ops-md-li">• ${esc(r)}</div>`).join('')}`:''}
       ${gate.status==='fail'?inlineNotice('Cách xử lý mới chưa đạt điều kiện áp dụng.','warning')
-        :gate.status==='pass'?inlineNotice('Đạt cổng. Việc gom vào bản phát hành và kích hoạt vẫn là thao tác riêng, có người duyệt.')
+        :gate.status==='pass'?inlineNotice('Đã đạt cổng. Có thể kích hoạt ở Bản phát hành nếu bản đối chứng vẫn đang áp dụng.')
         :inlineNotice('Chưa đủ số liệu của cả hai nhánh để kết luận.','warning')}</div>`:''}`;
 }
 /* ── C.5 · phản hồi vận hành ──────────────────────────────────────────────────
@@ -3326,7 +3434,10 @@ async function c5LoadGaps(){
 async function c5OpenGap(id){
   const gap=ops.c5.gap;
   gap.selected=id;gap.detail=null;gap.error=null;c5Paint();
-  const res=await api('/improvement/gaps/'+encodeURIComponent(id));
+  const [res,policy]=await Promise.all([api('/improvement/gaps/'+encodeURIComponent(id)),api('/policy/documents')]);
+  if(gap.selected!==id)return;
+  gap.documents=(policy.data?.documents||[]).filter(x=>x.body_available&&x.index_matches_file);
+  gap.sourceError=policy.ok?'':policy.message;
   if(!res.ok){gap.error=res.message||'Không đọc được thiếu hụt này.';c5Paint();return}
   gap.detail=res.data||null;
   gap.form={status:'resolved',note:'',sources:'',add_regression_case:true};
@@ -3352,6 +3463,28 @@ async function c5ResolveGap(){
   if((gap.selected===id||!gap.selected)&&gap.items.some(item=>item.id===id))await c5OpenGap(id);
   c5RefreshOverview();
 }
+async function c5AddGapSource(file){
+  const gap=ops.c5.gap;
+  if(!file||gap.busy)return;
+  if(!file.name.endsWith('.md')||file.size>240000){toast('Chọn tệp chính sách Markdown hợp lệ.');return}
+  const gapId=gap.selected;
+  gap.busy=true;
+  c5Paint();
+  let result;
+  try{result=await api('/policy/documents',{method:'POST',body:{filename:file.name,content:await file.text()}})}
+  catch{result={ok:false,message:'Không đọc được tài liệu đã chọn.'}}
+  const policy=result.ok?await api('/policy/documents'):null;
+  gap.busy=false;
+  if(gapId!==gap.selected){c5Paint();return}
+  if(!result.ok)gap.sourceError=result.message;
+  else{
+    gap.sourceError=policy?.ok?'':policy?.message;
+    gap.documents=(policy?.data?.documents||[]).filter(x=>x.body_available&&x.index_matches_file);
+    gap.form.sources=gap.documents.some(x=>x.doc_id===result.data.doc_id)?result.data.doc_id:'';
+    toast('Đã lập chỉ mục tài liệu.');
+  }
+  c5Paint();
+}
 function c5Paint(){render()}
 function c5EnterTab(tab){
   const c=ops.c5;
@@ -3359,6 +3492,8 @@ function c5EnterTab(tab){
   if(tab==='feedback'&&c.fb.items===null)c5LoadFeedback();
   if(tab==='lessons')c5EnterLearn(c.learnView);
   if(tab==='advanced')c5EnterAdvanced(c.adv);
+  if(tab==='releases')c5LoadExemplars();
+  if(tab==='ab')c5LoadExperiments();
 }
 function c5EnterLearn(view){
   const c=ops.c5;
@@ -3368,9 +3503,10 @@ function c5EnterLearn(view){
 function c5EnterAdvanced(sub){
   const c=ops.c5;
   if(sub==='gaps'&&c.gap.items===null)c5LoadGaps();
-  if(sub==='releases'&&c.ex.releases===null)c5LoadExemplars();
-  if(sub==='ab'&&c.exp.items===null)c5LoadExperiments();
-  if(sub==='proposals'&&c.proposals===null&&!c.loading)opsLoadC5();
+  if(sub==='proposals'){
+    if(c.proposals===null&&!c.loading)opsLoadC5();
+    else if(c.status?.demo_enabled)c5ExemplarRun();
+  }
 }
 /* ── hiển thị ───────────────────────────────────────────────────────────────── */
 const C5_KINDS=[['knowledge_gap','Agent thiếu thông tin'],['wrong_answer','Agent trả lời sai'],
@@ -3397,7 +3533,8 @@ const c5Text=v=>safeText(v||'').replace(/^\[J\d{2}\/[a-z_]+\]\s*/,'').replace(/\
   .replace(/\bDT-01\b/g,'chính sách đổi trả (DT-01)').replace(/\bPB-05\b/g,'quy tắc khi chưa có thông tin (PB-05)')
   .replace(/\btools?\b/gi,'công cụ').replace(/\bturns?\b/gi,'lượt').replace(/\bcall (trước|sau|này)\b/gi,'cuộc gọi $1')
   .replace(/\bdate (\d{4}-\d{2}-\d{2})\b/g,'ngày đặt $1');
-const c5Reporter=id=>id==='llm_judge'?'Hệ thống tự đánh giá':(id||'Không rõ người gửi');
+const c5Reporter=id=>id==='llm_judge'?'Hệ thống tự đánh giá':
+  id==='runtime_policy'?'Trợ lý ghi nhận khi kết thúc phiên':(id||'Không rõ người gửi');
 const C5_GAP_STATUS=[['open','Đang mở'],['sourcing','Đang tìm nguồn'],['resolved','Đã xử lý'],['dismissed','Đã bỏ qua']];
 function c5FeedbackRows(){
   const fb=ops.c5.fb;
@@ -3485,13 +3622,18 @@ function c5GapDetail(){
     ${g.status==='open'||g.status==='sourcing'?`<div class="ops-context-block">
       <div class="field"><label for="c5-gap-status">Kết quả xử lý</label>
         <select class="select" id="c5-gap-status" data-app-change="c5-gap-status">${[['resolved','Đã bổ sung tài liệu'],['sourcing','Đang tìm nguồn'],['dismissed','Bỏ qua']].map(([v,l])=>`<option value="${v}" ${f.status===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
-      <div class="field"><label for="c5-gap-sources">Nguồn tài liệu chính thức (mỗi dòng một nguồn)</label>
-        <textarea class="textarea" id="c5-gap-sources" rows="2" data-app-input="c5-gap-sources" placeholder="Nhập tham chiếu chính sách do nhóm cung cấp">${esc(f.sources)}</textarea></div>
+      ${f.status==='resolved'?`<div class="field"><label for="c5-gap-sources">Nguồn tài liệu chính thức</label>
+        <select class="select" id="c5-gap-sources" data-app-change="c5-gap-sources"><option value="">Chọn tài liệu đã lập chỉ mục</option>
+          ${(gap.documents||[]).map(doc=>`<option value="${esc(doc.doc_id)}" ${doc.doc_id===f.sources?'selected':''}>${esc(doc.title)}</option>`).join('')}</select>
+        <details class="cb-info"><summary>Thêm tài liệu chính sách mới</summary>
+          <label for="c5-gap-upload">Tệp Markdown chính sách</label>
+          <input id="c5-gap-upload" type="file" accept=".md" data-app-change="c5-gap-upload" ${gap.busy?'disabled':''}></details>
+        ${gap.sourceError?inlineNotice(esc(gap.sourceError),'warning'):''}</div>`:''}
       <div class="field"><label for="c5-gap-note">Lý do / ghi chú xử lý</label>
         <textarea class="textarea" id="c5-gap-note" rows="2" data-app-input="c5-gap-note">${esc(f.note)}</textarea></div>
       <label class="hstack" style="cursor:pointer;font-size:11px"><input type="checkbox" data-app-change="c5-gap-regression" ${f.add_regression_case?'checked':''} /> Sinh ca kiểm thử chống tái phạm</label>
       <div class="hstack" style="margin-top:10px"><button class="btn btn-primary" data-app-action="c5-gap-resolve" ${gap.busy?'disabled':''}>${ic('check',15)} Lưu kết quả</button></div>
-      ${f.status==='resolved'?inlineNotice('Khép một thiếu hụt bắt buộc có nguồn chính thức; máy chủ từ chối nếu để trống.','warning'):''}</div>`
+      ${gap.error?inlineNotice(esc(gap.error),'warning'):''}</div>`
       :''}`;
 }
 function c5GapPanel(){
@@ -3523,17 +3665,18 @@ function c5Rows(){
    Cải tiến đã áp dụng. Duyệt đề xuất, câu hỏi thiếu tài liệu, bản phát hành và thử nghiệm
    A/B là việc của người phụ trách chất lượng nên nằm trong "Nâng cao". Mọi số liệu đọc từ
    các endpoint /improvement/* sẵn có; không có dữ liệu mẫu nào ở trang này. */
-const C5_TABS=[['todo','Cần xử lý'],['feedback','Phản hồi'],['lessons','Bài học tư vấn'],['applied','Cải tiến đã áp dụng']];
-const C5_ADV=[['proposals','Duyệt đề xuất'],['gaps','Câu hỏi thiếu tài liệu'],['releases','Bản phát hành'],['ab','Thử nghiệm A/B']];
+const C5_TABS=[['todo','Cần xử lý'],['lessons','Bài học tư vấn'],['releases','Bản phát hành'],['ab','Thử nghiệm A/B']];
 const C5_PRIORITY={high:0,medium:1,low:2};
 async function c5LoadOverview(){
   const ov=ops.c5.ov;
   if(ov.loading)return;
   ov.loading=true;ov.error=null;c5Paint();
-  const [fb,gp,ls,rl]=await Promise.all([api('/improvement/feedback?limit=50&status=pending'),
-    api('/improvement/gaps?limit=50'),api('/improvement/lessons?limit=100'),api('/improvement/releases')]);
+  const [fb,gp,ls,rl,pr]=await Promise.all([api('/improvement/feedback?limit=50&status=pending'),
+    api('/improvement/gaps?limit=50'),api('/improvement/lessons?limit=100'),api('/improvement/releases'),
+    api('/improvement/proposals?status=pending')]);
   ov.loading=false;ov.loaded=true;
   if(!fb.ok&&!gp.ok&&!ls.ok){ov.error=fb.message||gp.message||ls.message||'Không tải được dữ liệu.';c5Paint();return}
+  ov.proposals=pr.ok?(pr.data?.proposals||[]):[];
   ov.feedback=fb.ok?((fb.data||{}).feedback||[]):null;
   ov.gaps=gp.ok?((gp.data||{}).gaps||[]):null;
   ov.lessons=ls.ok?((ls.data||{}).lessons||[]):null;
@@ -3555,6 +3698,8 @@ function c5TodoItems(){
       title:'Câu hỏi agent chưa trả lời được',text:g.question_pattern,
       meta:`${c5Category(g.category)} · gặp ${g.occurrence_count} lần${g.status==='sourcing'?' · đang tìm tài liệu':''}`,ref:g.id});
   }
+  for(const p of ov.proposals||[])items.push({kind:'proposal',sev:'medium',title:'Hội thoại mẫu chờ duyệt',
+    text:p.situation,meta:'Hội thoại mẫu',ref:p.id});
   for(const f of ov.feedback||[])items.push({kind:'feedback',sev:f.severity,
     title:'Phản hồi chưa xem · '+c5Label(C5_KINDS,f.kind),text:f.description,
     meta:`${c5Reporter(f.reporter_id)} · ${dayTime(f.created_at)}`,ref:f.id});
@@ -3565,12 +3710,12 @@ function c5TodoPanel(){
   const count=k=>all.filter(x=>x.kind===k).length;
   const list=flt==='all'?all:all.filter(x=>x.kind===flt);
   const filters=[['all','Tất cả',all.length],['skill','Chờ duyệt',count('skill')],
-    ['gap','Câu hỏi chưa trả lời',count('gap')],['feedback','Phản hồi chưa xem',count('feedback')]];
+    ['gap','Thiếu tài liệu',count('gap')],['proposal','Hội thoại mẫu',count('proposal')],['feedback','Phản hồi mới',count('feedback')]];
   const action=x=>x.kind==='feedback'
     ?`<button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.ref)}" data-value="triaged">${ic('check',14)} Đã xem</button>
       <button class="btn btn-sm" data-app-action="c5-fb-status" data-pid="${esc(x.ref)}" data-value="dismissed">${ic('cross',14)} Bỏ qua</button>`
     :x.kind==='skill'?`<button class="btn btn-sm btn-primary" data-app-action="c5-go" data-value="lessons" data-pid="${esc(x.ref)}">${ic('eye',14)} Xem và duyệt</button>`
-    :`<button class="btn btn-sm" data-app-action="c5-go" data-value="gaps" data-pid="${esc(x.ref)}">${ic('eye',14)} Xem</button>`;
+    :`<button class="btn btn-sm" data-app-action="c5-go" data-value="${x.kind==='gap'?'gaps':'proposals'}" data-pid="${esc(x.ref)}">Mở</button>`;
   const body=ov.error?empty('alert','Không tải được việc cần xử lý',ov.error)
     :!ov.loaded?empty('reset','Đang tải','Đang đọc phản hồi, câu hỏi và bài học mới.')
     :!list.length?empty('check',flt==='all'?'Không có việc gì cần xử lý':'Không có mục nào trong nhóm này',
@@ -3583,13 +3728,13 @@ function c5TodoPanel(){
       <button class="btn btn-sm" data-app-action="c5-ov-reload" ${ov.loading?'disabled':''}>${ic('reset',14)} Làm mới</button></div>
       <div class="ops-tabs scroll-tabs">${filters.map(([v,l,n])=>`<button class="ops-tab ${flt===v?'selected':''}" data-app-action="c5-todo-filter" data-value="${v}">${esc(l)}${ov.loaded&&!ov.error?` (${n})`:''}</button>`).join('')}</div>
       <div class="ops-proposals">${body}</div></section>
-    <aside class="ops-surface"><div class="ops-panel-header"><b>Gặp tình huống chưa ổn?</b></div>
-      <div class="ops-context-block"><p>Khi agent trả lời sai, thiếu thông tin hoặc khách phải nhắc lại, hãy gửi phản hồi. Người phụ trách sẽ xem và có thể biến nó thành bài học cho cả nhóm.</p>
-        <button class="btn btn-primary" data-v10-learning="feedback">${ic('message',15)} Gửi phản hồi</button></div>
-      <div class="ops-context-block"><div class="ops-subhead">Phản hồi của bạn đi đâu</div>
-        <div class="ops-approval-step"><span>01</span><div><b>Bạn gửi phản hồi</b><small>Thông tin cá nhân được che tự động</small></div></div>
-        <div class="ops-approval-step"><span>02</span><div><b>Người phụ trách xem xét</b><small>Gom các trường hợp giống nhau</small></div></div>
-        <div class="ops-approval-step"><span>03</span><div><b>Thành bài học tư vấn</b><small>Chỉ áp dụng cho agent sau khi được duyệt</small></div></div></div></aside></div>`;
+    <aside class="ops-surface"><div class="ops-panel-header"><b>Theo dõi cải tiến</b></div>
+      <nav class="c5-shortcuts" aria-label="Theo dõi cải tiến">
+        <button class="btn" data-app-action="c5-go" data-value="gaps">Câu hỏi thiếu tài liệu</button>
+        <button class="btn" data-app-action="c5-go" data-value="proposals">Duyệt đề xuất</button>
+        <button class="btn" data-v10-learning="applied">Cải tiến đã áp dụng</button>
+        <button class="btn" data-v10-learning="feedback">Lịch sử phản hồi</button>
+      </nav></aside></div>`;
 }
 function c5LearnPanel(){
   const v=ops.c5.learnView;
@@ -3633,7 +3778,12 @@ function c5ProposalPanel(){
       <div class="ops-tabs scroll-tabs">${filters.map(f=>`<button class="ops-tab ${(ops.c5.filter||'pending')===f[0]?'selected':''}" data-app-action="c5-filter" data-value="${f[0]}">${f[1]}</button>`).join('')}</div>
       <div class="ops-proposals">${ops.c5.loading?empty('reset','Đang tải','Đọc trạng thái và danh sách đề xuất.')
         :ops.c5.error?empty('alert','Không đọc được đề xuất',ops.c5.error)
-        :ops.c5.proposals?c5Rows():empty('inbox','Chưa tải đề xuất','Chọn “Tải lại đề xuất” để đọc dữ liệu.')}</div></section>
+        :ops.c5.proposals?c5Rows():empty('inbox','Chưa tải đề xuất','Chọn “Tải lại đề xuất” để đọc dữ liệu.')}</div>
+      ${ops.c5.status?.demo_enabled?`<div class="ops-context-block"><button class="btn" data-app-action="c5-exemplar-run"
+        ${ops.c5.exemplarRun?.status==='running'?'disabled':''}>Sinh hội thoại mẫu từ ca thử</button>
+        ${ops.c5.exemplarRun?`<p role="status">${esc(ops.c5.exemplarRun.status==='running'?'Đang chạy ca thử và chấm kết quả…':
+          ops.c5.exemplarRun.status==='failed'?ops.c5.exemplarRun.message:`Đã xử lý ca thử · ${ops.c5.exemplarRun.count} đề xuất từ lượt này.`)}</p>`:''}</div>`:''}
+    </section>
     <aside class="ops-surface"><div class="ops-panel-header"><b>${sel?'Chi tiết đề xuất':'Quy trình phê duyệt'}</b></div>
       ${ops.c5.status?`<div class="ops-context-block"><div class="ops-status-row"><span>Trạng thái kho đề xuất</span><b>${ops.c5.status.proposal_store_configured?'Sẵn sàng':'Chưa sẵn sàng'}</b></div></div>`:''}
       ${sel?`<div class="ops-context-block">${proposalDetail(sel)}</div>
@@ -3644,42 +3794,60 @@ function c5ProposalPanel(){
           <div class="hstack"><button class="btn btn-primary" data-app-action="c5-review" data-value="approve" ${(ops.c5.reason||'').trim()?'':'disabled'}>${ic('check',15)} Duyệt</button>
             <button class="btn" data-app-action="c5-review" data-value="reject" ${(ops.c5.reason||'').trim()?'':'disabled'}>${ic('cross',15)} Từ chối</button>
             <button class="btn btn-sm" data-app-action="c5-export">${ic('download',14)} Tải bản ghi</button></div></div>`
-          :`<div class="ops-context-block">${inlineNotice('Đề xuất đã được xử lý. Nội dung được duyệt chỉ có hiệu lực sau khi gom vào bản phát hành và khởi động lại máy chủ.')}</div>`}`
-      :`<div class="ops-context-block">
-        <div class="ops-approval-step"><span>01</span><div><b>Thu thập</b><small>Phản hồi, hội thoại mẫu, bài học</small></div></div>
-        <div class="ops-approval-step"><span>02</span><div><b>Đề xuất</b><small>Rút ví dụ, che dữ liệu cá nhân</small></div></div>
-        <div class="ops-approval-step"><span>03</span><div><b>Người duyệt</b><small>Duyệt hoặc từ chối kèm lý do</small></div></div>
-        <div class="ops-approval-step"><span>04</span><div><b>Phát hành</b><small>Gom vào bản phát hành, khởi động lại mới áp dụng</small></div></div></div>
-        <div class="ops-context-block">${inlineNotice('Người phụ trách phát hành các cách xử lý đã duyệt khi đủ điều kiện áp dụng.')}</div>`}
+          :`<div class="ops-context-block">${inlineNotice('Đề xuất đã được xử lý. Thêm mẫu đã duyệt vào bản phát hành để agent dùng trong phiên mới.')}</div>`}`
+      :`<div class="ops-context-block">${empty('inbox','Chọn một đề xuất','Mở hội thoại mẫu để đọc và lưu quyết định duyệt.')}</div>`}
     </aside></div>`;
 }
 function c5AdvancedPanel(){
-  const a=ops.c5.adv;
-  return `<div style="margin-bottom:12px">${inlineNotice('Khu vực dành cho người phụ trách chất lượng: duyệt đề xuất, xử lý câu hỏi thiếu tài liệu, theo dõi bản phát hành và thử nghiệm.')}</div>
-    <div class="ops-tabs scroll-tabs" style="margin-bottom:12px">${C5_ADV.map(([k,l])=>`<button class="ops-tab ${a===k?'selected':''}" data-app-action="c5-adv" data-value="${k}">${esc(l)}</button>`).join('')}</div>
-    ${a==='gaps'?c5GapPanel():a==='releases'?c5ReleasePanel():a==='ab'?c5ExperimentPanel():c5ProposalPanel()}`;
+  return `<div class="ops-tabs scroll-tabs" style="margin-bottom:12px">
+    <button class="ops-tab" data-v10-learning="todo">← Cần xử lý</button>
+    <button class="ops-tab ${ops.c5.adv==='gaps'?'selected':''}" data-app-action="c5-adv" data-value="gaps">Câu hỏi thiếu tài liệu</button>
+    <button class="ops-tab ${ops.c5.adv==='proposals'?'selected':''}" data-app-action="c5-adv" data-value="proposals">Duyệt đề xuất</button>
+    </div>${ops.c5.adv==='gaps'?c5GapPanel():c5ProposalPanel()}`;
 }
 function renderV10Learning(){
   const active=ops.learningTab,c=ops.c5;
-  /* Tab mặc định tự đọc dữ liệu khi mở trang; nạp xong một lần, kể cả khi lỗi, để không lặp. */
   if((active==='todo'||active==='applied')&&!c.ov.loaded&&!c.ov.loading)queueMicrotask(c5LoadOverview);
   const todoCount=c.ov.loaded?c5TodoItems().length:0;
-  const head=opsHead('CHẤT LƯỢNG TƯ VẤN','Bài học & Cải tiến',
-    'Gửi phản hồi khi agent trả lời chưa ổn, theo dõi vấn đề đang được xử lý và học các cách tư vấn đã được duyệt.',
-    `<button class="btn ${active==='advanced'?'btn-primary':''}" data-v10-learning="advanced">${ic('shield',15)} Nâng cao</button>`);
-  const tabs=`<div class="ops-learning-tabs scroll-tabs">${C5_TABS.map(([k,l])=>`<button class="ops-tab ${active===k?'selected':''}" data-v10-learning="${k}">${esc(l)}${k==='todo'&&todoCount?` ${opsTag(String(todoCount),'amber')}`:''}</button>`).join('')}</div>`;
+  const head=`<div class="c5-page-header">
+    <p>Gửi phản hồi, xử lý vấn đề và theo dõi cải tiến của trợ lý.</p>
+    ${active==='feedback'?'<button class="btn" data-v10-learning="todo">Về việc cần xử lý</button>'
+      :`<button class="btn btn-primary" data-v10-learning="feedback">${ic('message',15)} Gửi phản hồi</button>`}</div>`;
+  const tabs=`<nav class="ops-learning-tabs scroll-tabs" aria-label="Bài học và cải tiến">${C5_TABS.map(([k,l])=>`<button class="ops-tab ${active===k?'selected':''}"
+    ${active===k?'aria-current="page"':''} data-v10-learning="${k}">${esc(l)}${k==='todo'&&todoCount?` ${opsTag(String(todoCount),'amber')}`:''}</button>`).join('')}</nav>`;
   const body=active==='feedback'?c5FeedbackPanel():active==='lessons'?c5LearnPanel()
-    :active==='applied'?c5AppliedPanel():active==='advanced'?c5AdvancedPanel():c5TodoPanel();
+    :active==='applied'?c5AppliedPanel():active==='advanced'?c5AdvancedPanel()
+    :active==='releases'?c5ReleasePanel():active==='ab'?c5ExperimentPanel():c5TodoPanel();
   return head+tabs+body;
 }
 function downloadMD(kind){let d=ops[kind];if(!d.content.trim()){toast('Tài liệu đang trống.');return}let filename=(d.title|| (kind==='doc'?'tai-lieu-policy':'SKILL')).replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,70);if(!filename.toLowerCase().endsWith('.md'))filename+='.md';const blob=new Blob([d.content],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Đã xuất bản nháp Markdown, chưa cập nhật backend.')}
 async function opsImport(kind, file){if(!file)return;if(file.size>1024*1024){toast('Giới hạn 1 MiB cho bản nháp văn bản.');return}if(!/\.(md|txt|markdown)$/i.test(file.name)){toast('Chỉ hỗ trợ .md / .txt trong trình biên tập này.');return}let text=await file.text();if(text.includes('\u0000')){toast('Tệp không phải văn bản UTF-8 hợp lệ.');return}ops[kind].content=text;ops[kind].title=file.name;ops[kind].file=file.name;ops[kind].savedAt=null;saveOpsDraft();render();toast('Đã mở tài liệu trong trình biên tập cục bộ. Chưa ghi vào backend.')}
+async function c5ExemplarRun(start=false){
+  const c=ops.c5;
+  if(c.exemplarLoading)return;
+  c.exemplarLoading=true;
+  const res=await api('/improvement/exemplar-run',start?{method:'POST'}:undefined);
+  c.exemplarLoading=false;
+  if(!res.ok){if(start)toast(res.message);return}
+  const previous=c.exemplarRun?.status;
+  c.exemplarRun=res.data?.run;
+  clearTimeout(c.exemplarPoll);
+  if(c.exemplarRun?.status==='running'){
+    c.exemplarPoll=setTimeout(()=>{
+      if(route==='/workspace/learning'&&ops.learningTab==='advanced'&&c.adv==='proposals')c5ExemplarRun();
+    },4000);
+  }else if(previous==='running'&&c.exemplarRun?.status==='completed'){
+    await opsLoadC5();c5RefreshOverview();return;
+  }
+  render();
+}
 async function opsLoadC5(){
   ops.c5.loading=true;ops.c5.error=null;render();
   const q=ops.c5.filter&&ops.c5.filter!=='all'?('?status='+ops.c5.filter):'';
   const [st,pr]=await Promise.all([api('/improvement/status'),api('/improvement/proposals'+q)]);
   ops.c5.loading=false;
   if(st.ok&&st.data){ops.c5.status=st.data;if(!ops.c5.reviewer)ops.c5.reviewer=st.data.default_reviewer||''}
+  if(ops.c5.status?.demo_enabled&&!ops.c5.exemplarRun)c5ExemplarRun();
   if(!pr.ok){ops.c5.error=pr.message;ops.c5.proposals=null;render();return}
   ops.c5.proposals=(pr.data&&pr.data.proposals)||[];
   ops.c5.lastChecked=new Date().toLocaleString('vi-VN');
@@ -3931,6 +4099,15 @@ root.addEventListener('change',ev=>{
     const key=c5.slice(6);
     if(key in ops.c5.fb.form){ops.c5.fb.form[key]=ev.target.value;render()}
     return;
+  }
+  if(c5==='c5-gap-sources'){ops.c5.gap.form.sources=ev.target.value;return}
+  if(c5==='c5-gap-upload'){c5AddGapSource(ev.target.files?.[0]);return}
+  if(c5==='c5-exp-candidate'){ops.c5.exp.form.candidate_release=ev.target.value;return}
+  if(c5==='c5-exp-control'){
+    const form=ops.c5.exp.form;
+    form.control_release=ev.target.value;
+    if(form.candidate_release===form.control_release)form.candidate_release='';
+    render();return;
   }
   if(c5==='c5-gap-status'){ops.c5.gap.form.status=ev.target.value;render();return}
   if(c5==='c5-gap-regression'){ops.c5.gap.form.add_regression_case=!!ev.target.checked;return}
@@ -4201,6 +4378,12 @@ root.addEventListener('click',ev=>{
   if(act==='c5-exp-filter'){ops.c5.exp.status=val;c5LoadExperiments();return}
   if(act==='c5-exp-select'){ops.c5.exp.selected=el.dataset.pid;render();return}
   if(act==='c5-exp-create'){c5CreateExperiment();return}
+  if(act==='c5-exp-run'){c5RunExperiment(el.dataset.pid);return}
+  if(act==='c5-release-target'){ops.c5.ex.target=el.dataset.pid||null;render();return}
+  if(act==='c5-release-create'){c5ReleaseAction('create');return}
+  if(act==='c5-release-activate'){c5ReleaseAction('activate');return}
+  if(act==='c5-assess-release'){c5AssessRelease(el.dataset.pid);return}
+  if(act==='c5-exemplar-run'){c5ExemplarRun(true);return}
   if(act==='c5-todo-filter'){ops.c5.todoFilter=val||'all';render();return}
   if(act==='c5-ov-reload'){c5LoadOverview();return}
   if(act==='c5-learn-view'){ops.c5.learnView=val==='examples'?'examples':'lessons';render();c5EnterLearn(ops.c5.learnView);return}
@@ -4210,7 +4393,11 @@ root.addEventListener('click',ev=>{
     if(val==='lessons'){ops.learningTab='lessons';ops.c5.learnView='lessons';render();
       (ops.c5.les.items===null?c5LoadLessons():Promise.resolve()).then(()=>c5OpenLesson(pid));return}
     if(val==='gaps'){ops.learningTab='advanced';ops.c5.adv='gaps';ops.c5.gap.status='';render();
-      c5LoadGaps().then(()=>c5OpenGap(pid));return}
+      c5LoadGaps().then(()=>{if(pid)c5OpenGap(pid)});return}
+    if(val==='proposals'){
+      ops.learningTab='advanced';ops.c5.adv='proposals';ops.c5.filter='pending';render();
+      opsLoadC5().then(()=>{if(pid&&ops.c5.selected!==pid)loadProposal(pid)});return;
+    }
     return}
   if(act==='cx-open'){cxOpen();return}
   if(act==='cx-date-btc'){cx.callDate=BTC_DEFAULT_CALL_DATE;render();return}
@@ -4247,13 +4434,8 @@ root.addEventListener('input',ev=>{
       'c5-fb-expected':'expected_behavior','c5-fb-conv':'conversation_id','c5-fb-turn':'turn_ref'}[k];
     if(field){ops.c5.fb.form[field]=ev.target.value.slice(0,2000);return}
   }
-  if(k==='c5-gap-sources'){ops.c5.gap.form.sources=ev.target.value.slice(0,2000);return}
   if(k==='c5-skill-note'){ops.c5.les.review.note=ev.target.value.slice(0,1000);return}
-  if(k&&k.startsWith('c5-exp-')){
-    const field={'c5-exp-name':'name','c5-exp-control':'control_release','c5-exp-candidate':'candidate_release',
-      'c5-exp-dataset':'dataset_id','c5-exp-model':'model','c5-exp-note':'note'}[k];
-    if(field){ops.c5.exp.form[field]=ev.target.value.slice(0,400);return}
-  }
+  if(k==='c5-exp-name'){ops.c5.exp.form.name=ev.target.value.slice(0,160);return}
   if(k==='c5-gap-note'){ops.c5.gap.form.note=ev.target.value.slice(0,2000);return}
   if(k==='c5-reason'){
     ops.c5.reason=ev.target.value.slice(0,1000);
@@ -4370,5 +4552,5 @@ window.SudoCopilot?.init({
   apply: (...args) => route === '/workspace' ? applyChatSuggestion(...args) : applyCallSuggestion(args[0]),
   reload: id => route === '/workspace' ? reloadConversation(id,false) : null,
 });
-if(demoMode||apiBaseUrl())refreshData(true);
+if((demoMode||apiBaseUrl())&&!route.startsWith('/chat'))refreshData(true);
 })();

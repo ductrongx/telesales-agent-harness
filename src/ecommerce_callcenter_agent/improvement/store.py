@@ -915,6 +915,36 @@ class ImprovementStore:
             raise KeyError("experiment not found")
         return self.experiment(experiment_id)
 
+    def complete_evaluation(self, experiment_id: str, *, metrics: dict, source: str,
+                            sample_size: int, dataset_hash: str, gate: dict) -> None:
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE experiments SET status=?, quality_gate_json=?, dataset_hash=?, updated_at=? "
+                "WHERE id=? AND status='pending'",
+                ("completed" if gate["status"] == "pass" else "failed",
+                 canonical_json(gate), dataset_hash, now_iso(), experiment_id))
+            if cursor.rowcount != 1:
+                raise ValueError("Experiment already has a result")
+            self.db.executemany(
+                "INSERT INTO experiment_metrics(experiment_id,arm,metric,value,sample_size,source_ref) "
+                "VALUES(?,?,?,?,?,?)",
+                [(experiment_id, arm, metric, value, sample_size, source)
+                 for arm, values in metrics.items() for metric, value in values.items()])
+
+    def has_passed_evaluation(self, *, control: str, candidate: str, dataset_id: str) -> bool:
+        row = self.db.execute(
+            "SELECT quality_gate_json FROM experiments WHERE control_release=? AND candidate_release=? "
+            "AND dataset_id=? AND dataset_hash IS NOT NULL AND quality_gate_json IS NOT NULL "
+            "ORDER BY updated_at DESC, id DESC LIMIT 1", (control, candidate, dataset_id)).fetchone()
+        if row is None:
+            return False
+        gate = json.loads(row[0])
+        return gate.get("status") == "pass" and bool(gate.get("suite"))
+
+    def was_active_release(self, release_id: str) -> bool:
+        return self.db.execute(
+            "SELECT 1 FROM activation_log WHERE to_release_id=? LIMIT 1", (release_id,)).fetchone() is not None
+
     # ------------------------------------------- đọc exemplar và bản phát hành
 
     def exemplars(self, *, limit: int = 50, offset: int = 0) -> list[dict]:
@@ -951,9 +981,10 @@ class ImprovementStore:
         for row in rows:
             item = dict(row)
             item["is_active"] = item["id"] == active
-            item["exemplar_count"] = self.db.execute(
-                "SELECT COUNT(*) FROM release_exemplars WHERE release_id=?",
-                (item["id"],)).fetchone()[0]
+            item["exemplar_ids"] = [rel[0] for rel in self.db.execute(
+                "SELECT exemplar_id FROM release_exemplars WHERE release_id=? ORDER BY exemplar_id",
+                (item["id"],))]
+            item["exemplar_count"] = len(item["exemplar_ids"])
             skill_ids = [rel[0] for rel in self.db.execute(
                 "SELECT skill_id FROM release_skills WHERE release_id=? ORDER BY skill_id",
                 (item["id"],))]
@@ -1118,7 +1149,8 @@ class ImprovementStore:
         row = self.db.execute("SELECT release_id FROM active_release WHERE singleton=1").fetchone()
         return row[0] if row else None
 
-    def activate(self, release_id: str | None, actor_id: str, reason: str):
+    def activate(self, release_id: str | None, actor_id: str, reason: str, *,
+                 evaluation_dataset: str | None = None):
         manifest, actual_id = self._release(release_id)
         if release_id not in (None, "baseline") and actual_id is None:
             raise ValueError("Existing release is required")
@@ -1134,8 +1166,15 @@ class ImprovementStore:
                     "SELECT status FROM skill_candidates WHERE id=?", (skill_id,)).fetchone()
                 if srow is None or srow["status"] != "approved":
                     raise ValueError(f"Cannot activate a release containing unapproved skill: {skill_id}")
-        previous = self.active_release_id()
         with self.db:
+            if not self.db.in_transaction:
+                self.db.execute("BEGIN IMMEDIATE")
+            previous = self.active_release_id()
+            if (evaluation_dataset and actual_id and actual_id != previous
+                    and not self.was_active_release(actual_id)
+                    and not self.has_passed_evaluation(control=previous or "baseline",
+                                                       candidate=actual_id, dataset_id=evaluation_dataset)):
+                raise ValueError("Chạy A/B với bản đang áp dụng và đạt cổng chất lượng trước khi kích hoạt.")
             self.db.execute("UPDATE active_release SET release_id=? WHERE singleton=1", (actual_id,))
             self.db.execute("INSERT INTO activation_log VALUES (?,?,?,?,?,?)", (
                 "act_" + content_hash([previous, actual_id, now_iso()])[:16], previous,

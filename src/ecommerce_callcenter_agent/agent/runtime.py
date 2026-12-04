@@ -110,6 +110,7 @@ class AgentRuntime:
     def __init__(self, client: LLMClient, model: str = "fast", *, crm_client=None,
                  rag_client=None, memory=None, policy_search=None,
                  improvement_service=None,
+                 follow_improvement_releases: bool = False,
                  turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
         self._timelines: dict[str, dict] = {}
@@ -129,6 +130,9 @@ class AgentRuntime:
                                       if improvement_service is not None else None))
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._trust: dict[str, SessionTrust] = {}
+        self._follow_improvement_releases = follow_improvement_releases
+        self._session_improvement: dict[str, object] = {}
+        self._improvement_tasks: set[asyncio.Task] = set()
         # Chat accounts linked to the phone a customer confirmed on that chat. Kept only when
         # long-term memory is wired: the memory-less baseline must not remember callers.
         self._channel_links: dict[tuple[str, str], tuple[str, str]] = {}
@@ -498,13 +502,14 @@ class AgentRuntime:
         if not no_input and os.getenv("API_INPUT_GUARD_DEBUG", "").strip() == "1":
             tokens = re.findall(r"\[\[[A-Z]+_[0-9]+\]\]", turn["messages"][0].content)
             logger.info("Input Guard: message_admitted=true, pii_tokens=%s", tokens)
+        improvement = self._improvement_for_session(request.session_id)
         context = LLMContext(client=self.context.client, model=self.context.model,
                              crm_client=self.context.crm_client,
                              rag_client=self.context.rag_client,
                              memory=self.context.memory,
                              policy_search=self.context.policy_search,
-                             improvement_service=self.context.improvement_service,
-                             improvement_release_id=self.context.improvement_release_id,
+                             improvement_service=improvement,
+                             improvement_release_id=improvement.release_id if improvement else None,
                              trust=trust,
                              deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                              staff_copilot=staff_copilot,
@@ -867,6 +872,20 @@ class AgentRuntime:
             "final_response": None,
         }, as_node="orchestrator")
 
+    def _improvement_for_session(self, session_id: str):
+        service = self.context.improvement_service
+        if service is None or not self._follow_improvement_releases:
+            return service
+        if session_id not in self._session_improvement:
+            from ecommerce_callcenter_agent.improvement.service import ImprovementService
+
+            if service.store.active_release_id() != service.release_id:
+                service = ImprovementService(service.store)
+                self.context.improvement_service = service
+                self.context.improvement_release_id = service.release_id
+            self._session_improvement[session_id] = service
+        return self._session_improvement[session_id]
+
     async def copilot_pending_actions(self, session_id: str) -> list[dict]:
         snapshot = await self.copilot_graph.aget_state({"configurable": {"thread_id": session_id}})
         return _interrupt_actions(snapshot) if snapshot.next else []
@@ -892,13 +911,14 @@ class AgentRuntime:
             owner, owner_epoch = self._owner_updates.get(session_id, (state["owner"], 0))
             staff_copilot = staff_guard is not None and owner == "staff"
             expected_owner = "staff" if staff_copilot else "agent"
+            improvement = self._improvement_for_session(session_id)
             context = LLMContext(client=self.context.client, model=self.context.model,
                                  crm_client=self.context.crm_client,
                                  rag_client=self.context.rag_client,
                                  memory=self.context.memory,
                                  policy_search=self.context.policy_search,
-                                 improvement_service=self.context.improvement_service,
-                                 improvement_release_id=self.context.improvement_release_id,
+                                 improvement_service=improvement,
+                                 improvement_release_id=improvement.release_id if improvement else None,
                                  trust=trust,
                                  deadline=asyncio.get_running_loop().time() + self.turn_timeout,
                                  staff_copilot=staff_copilot,
@@ -1009,6 +1029,7 @@ class AgentRuntime:
     def forget_session(self, session_id: str) -> None:
         """Drop every trace of a session from this process (used by customer erasure)."""
         self._trust.pop(session_id, None)
+        self._session_improvement.pop(session_id, None)
         self._session_channels.pop(session_id, None)
         self._owner_updates.pop(session_id, None)
 
@@ -1144,11 +1165,29 @@ class AgentRuntime:
         signal reaches this API. Inferring an end from the last turn would close a session the
         customer is still thinking about, so the host calls this.
         """
+        session_id = state.get("session_id")
+        live_service = self._session_improvement.pop(session_id, None)
+        if live_service is not None and session_id and state.get("turn_results"):
+            task = asyncio.create_task(self._learn_from_closed_session(
+                live_service.store.path, session_id, tuple(state["turn_results"].values())))
+            self._improvement_tasks.add(task)
+            task.add_done_callback(self._improvement_tasks.discard)
         if self.context.memory is None:
             return
         from ecommerce_callcenter_agent.agent.memory import close_session
 
         close_session(state, self.context.memory, **kwargs)
+
+    async def _learn_from_closed_session(self, path, session_id, turns):
+        from ecommerce_callcenter_agent.improvement.runtime_signals import collect_session_policy_gaps
+
+        try:
+            await asyncio.to_thread(collect_session_policy_gaps, path, session_id, turns)
+        except Exception as exc:
+            logger.warning("Could not record closed session signals: %s", type(exc).__name__)
+
+    async def flush_improvement(self) -> None:
+        await asyncio.gather(*tuple(self._improvement_tasks), return_exceptions=True)
 
     async def erase_customer(self, customer_ref: str, reason: str):
         """Act on a verified erasure request.

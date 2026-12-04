@@ -296,7 +296,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             "decision": "approved", "reviewer_id": "qa-01", "note": "Khớp quy trình hiện tại."})
         self.assertEqual(approved.status_code, 200, approved.text)
         self.assertEqual(approved.json()["skill"]["status"], "approved")
-        self.assertTrue(approved.json()["restart_required"],
+        self.assertTrue(approved.json()["release_required"],
                         "duyệt xong vẫn chưa có hiệu lực với agent")
         twice = await self.http.post(f"/improvement/skills/{skill['id']}/review", json={
             "decision": "rejected", "reviewer_id": "qa-01", "note": "Đổi ý."})
@@ -320,7 +320,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         body = releases.json()
         self.assertEqual(body["releases"], [])
         self.assertIsNone(body["active_release"])
-        self.assertTrue(body["restart_required"])
+        self.assertFalse(body["restart_required"])
 
     async def test_an_experiment_needs_two_different_arms(self):
         same = await self.http.post("/improvement/experiments", json={

@@ -15,7 +15,7 @@ from ecommerce_callcenter_agent.catalog.provider import active_catalog, catalog_
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
-from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient
+from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient, ServerConfig
 from ecommerce_callcenter_agent.voice.config import load_voice_config
 from ecommerce_callcenter_agent.voice.copilot import Copilot, mcp_quote_source
 from ecommerce_callcenter_agent.voice.service import VoiceService, catalog_product_name
@@ -59,7 +59,9 @@ async def open_services(settings: Settings):
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)
         await crm.__aenter__()
-        rag = CommerceMCPClient.from_config(settings.mcp_config_path, server="rag")
+        rag_config = ServerConfig.load(settings.mcp_config_path, "rag")
+        rag_config.env["SUDO_RAG_INDEX"] = str(settings.rag_index.resolve())
+        rag = CommerceMCPClient(rag_config)
         resources.push_async_callback(rag.aclose)
         await rag.__aenter__()
         if os.environ.get("SUDO_RAG_WARMUP", "1") != "0" and hasattr(rag, "call_tool"):
@@ -84,10 +86,12 @@ async def open_services(settings: Settings):
             memory = MemoryServices(store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
-                               improvement_service=_improvement_service(resources, settings))
+                               improvement_service=_improvement_service(resources, settings),
+                               follow_improvement_releases=True)
         # Memory is written in the background after each reply. Registered after the store,
         # so on shutdown (last in, first out) the last turns finish writing before it closes.
         resources.push_async_callback(runtime.flush_memory)
+        resources.push_async_callback(runtime.flush_improvement)
         chat = None
         voice = None
         if settings.chat_db is not None:

@@ -882,6 +882,7 @@ body[data-header="compact"] .workspace-grid {
 .ws-search {
   padding: 14px 16px 8px;
   border-bottom: none;
+  flex-shrink: 0;
 }
 .v11-inbox-search { gap: 8px; }
 .v11-inbox-channel { width: 104px; flex: 0 0 104px; font-size: 12px; padding-right: 28px; }
@@ -890,8 +891,9 @@ body[data-header="compact"] .workspace-grid {
   padding: 8px 16px 14px;
   gap: 6px;
   border-bottom: 1px solid var(--divider);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  overflow-x: visible;
+  flex-shrink: 0;
 }
 .ws-filters::-webkit-scrollbar { display: none; }
 .ws-filters button {
@@ -1593,13 +1595,13 @@ select.select::picker-icon {
 .v11-command-footer { background: var(--surface-2); border-top: 1px solid var(--divider); }
 
 .toast {
-  top: 16px;
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  transform: translate(-50%, -12px);
-  max-width: min(92vw, 460px);
-  text-align: center;
+  top: auto;
+  left: auto;
+  right: 24px;
+  bottom: 24px;
+  transform: translateY(12px);
+  max-width: min(calc(100vw - 48px), 460px);
+  text-align: left;
   background: var(--primary);
   color: var(--primary-fg);
   border-radius: var(--r-full);
@@ -1610,7 +1612,7 @@ select.select::picker-icon {
 }
 .toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: translateY(0);
 }
 
 /* Customer Chat (/chat) */
@@ -1956,8 +1958,7 @@ body[data-demo="true"] .customer-shell::before{content:"DỮ LIỆU MẪU · H�
 
 /* ── Danh sách hội thoại ── */
 .ws-search .input,.v11-inbox-channel{font-size:12.5px}
-.ws-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px;padding:6px 16px 12px}
-.ws-filters::-webkit-scrollbar{display:none}
+.ws-filters{flex-wrap:wrap;overflow-x:visible;gap:6px;padding:6px 16px 12px;flex-shrink:0}
 .ws-filters button{height:28px;font-size:12px;padding:0 10px;white-space:nowrap;flex-shrink:0}
 .v11-convo-row{align-items:flex-start;gap:12px;padding:14px 14px}
 .v11-convo-row .v11-convo-main{display:flex;flex-direction:column;gap:0;min-width:0}
@@ -2492,3 +2493,18 @@ body[data-theme="midnight"] .guard-ik.wrong{color:#111318}
   background:var(--warning-soft,#FEF3C7);border:1px solid #F6D9A8;color:var(--warning-text,#B45309);font-size:13px;font-weight:600;line-height:1.4}
 .guard-note svg{flex-shrink:0;color:#D97706}
 body[data-theme="midnight"] .guard-note{background:rgba(217,119,6,.14);border-color:rgba(246,217,168,.35);color:#FBBF24}
+.c5-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.c5-page-header p { margin: 0; }
+.c5-shortcuts { display: grid; gap: 8px; padding: 16px; }
+.c5-shortcuts .btn { justify-content: flex-start; min-height: 44px; white-space: normal; }
+.c5-release-options { display: grid; gap: 8px; margin: 10px 0 16px; }
+.c5-release-choice { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; padding: 8px 0; }
+.c5-release-choice input { margin-top: 3px; }
+.c5-release-choice small { display: block; }
