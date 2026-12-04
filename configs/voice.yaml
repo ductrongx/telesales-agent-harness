@@ -8,7 +8,7 @@ stt:
   whisper_model: turbo
   compute_type: int8_float16
   beam_size: 2
-  overlap_final_decode: true  # start final decoding during the silence check
+  overlap_final_decode: true # start final decoding during the silence check
   min_logprob: -1.15
   source_repo: hynt/Zipformer-30M-RNNT-6000h
   model_dir: models/asr/zipformer-30m-rnnt-6000h
@@ -21,7 +21,7 @@ tts:
   provider: zerotts
   repo_id: zeroweight-ai/ZeroTTS
   model_dir: models/zerotts
-  checkpoint_dir: models/zerotts/voice-int8  # built from the cached FP32 model by setup
+  checkpoint_dir: models/zerotts/voice-int8 # built from the cached FP32 model by setup
   voices_dir: models/zerotts/custom_voices
   # 2 threads measured best on the hybrid P/E-core CPU (design Appendix B); more is slower.
   num_threads: 2
@@ -33,48 +33,48 @@ tts:
   #   max_chunk_frames 4  (chosen):          lead 300 → first audio 675 ms, 18/20 stall-free, worst stall p95 70 ms
   #   max_chunk_frames 2:                    lead 300 → 516 ms but 4/20 sentences stall ~190 ms
   # Stock lines (fillers, "nói lại") are cached (CachedSpeech) and do not pay it. Paid out of the TTFA budget.
-  lead_ms: 300                # floor of the head start; longer sentences get more (see max_lead_ms)
-  max_lead_ms: 3200           # above this required lead, wait for the whole sentence
-  first_chunk_frames: 1       # 80 ms
-  max_chunk_frames: 4         # chunks grow 80, 160, 320 ms and stay at 320 ms
-  cache_dir: .cache/voice_stock  # persist warmed stock filler clips across server restarts (loads in <20 ms)
+  lead_ms: 300 # floor of the head start; longer sentences get more (see max_lead_ms)
+  max_lead_ms: 3200 # above this required lead, wait for the whole sentence
+  first_chunk_frames: 1 # 80 ms
+  max_chunk_frames: 4 # chunks grow 80, 160, 320 ms and stay at 320 ms
+  cache_dir: .cache/voice_stock # persist warmed stock filler clips across server restarts (loads in <20 ms)
   voices:
     # Voices that come with the ZeroTTS model (downloaded with it, nothing else to install). The supplied packs in
     # voices_dir (custom_voices) are optional: only the loopback's regional customers use them.
-    bot: baotrang                 # Bảo Trang
-    staff: quangminh              # Quang Minh: male, young, clear, decisive
+    bot: baotrang # Bảo Trang
+    staff: quangminh # Quang Minh: male, young, clear, decisive
 
 turn:
   # Measured with scripts/voice/bench_turn.py (design §7.2): the false-cut rate falls steadily as
   # commit_confident_ms rises and every 100 ms of it is 100 ms of TTFA, so it is set from the TTFA budget.
-  vad_min_silence_ms: 200     # Silero: silence that opens the end-of-turn check
-  commit_confident_ms: 500    # silence before commit when Smart Turn says "complete"
-  commit_max_ms: 1000         # longest wait: filler (700 ms) + TTS (~550 ms) must still fit in 2.5 s
-  smart_turn_threshold: 0.95  # TTS speech saturates Smart Turn at 0.92-0.98; true ends score >= 0.95
-  cue_min_speech_ms: 6000     # speech so far before the bot may say "dạ"
-  cue_max_pause_ms: 400       # only in a short pause: a longer one is probably the end of the turn
-  cue_max_smart_turn: 0.5     # and only while Smart Turn says the customer is not done
+  vad_min_silence_ms: 200 # Silero: silence that opens the end-of-turn check
+  commit_confident_ms: 500 # silence before commit when Smart Turn says "complete"
+  commit_max_ms: 1000 # longest wait: filler (700 ms) + TTS (~550 ms) must still fit in 2.5 s
+  smart_turn_threshold: 0.95 # TTS speech saturates Smart Turn at 0.92-0.98; true ends score >= 0.95
+  cue_min_speech_ms: 6000 # speech so far before the bot may say "dạ"
+  cue_max_pause_ms: 400 # only in a short pause: a longer one is probably the end of the turn
+  cue_max_smart_turn: 0.5 # and only while Smart Turn says the customer is not done
 
 barge_in:
   min_speech_ms: 300
 
 filler:
-  pre_tool_after_ms: 0        # opt in with 2500 for early acknowledgement on slow lookups
+  pre_tool_after_ms: 1500 # early acknowledgement on slow lookups; 0 disables it
 
-backchannel:                  # "dạ" while the customer talks at length (own mixing channel, not in history)
+backchannel: # "dạ" while the customer talks at length (own mixing channel, not in history)
   min_gap_ms: 5000
   gain: 0.5
   words: ["Dạ", "Vâng"]
 
 audio:
   input_rate: 16000
-  output_rate: 48000          # ZeroTTS native rate
-  playout_delay_ms: 120       # network + jitter buffer after the last sample leaves the server
+  output_rate: 48000 # ZeroTTS native rate
+  playout_delay_ms: 120 # network + jitter buffer after the last sample leaves the server
 
 calls:
-  max_concurrent: 4           # BTC asks for >= 2; one GPU (STT) is shared by all calls
-  replay_events: 200          # events kept per call for a listener that joins late
-  audio_wait_ms: 30000        # wait for the browser's WebRTC offer (it may wait for the filler lines) before greeting
-  capture_dir: runs/voice/capture   # saves each heard utterance (WAV + STT text) to debug recognition; empty to turn off
-  connect_timeout_s: 15       # a call whose media never connects is closed, freeing its slot (default was 60)
-  ice_servers: []             # e.g. ["stun:stun.l.google.com:19302"] for two machines on different networks
+  max_concurrent: 4 # BTC asks for >= 2; one GPU (STT) is shared by all calls
+  replay_events: 200 # events kept per call for a listener that joins late
+  audio_wait_ms: 30000 # wait for the browser's WebRTC offer (it may wait for the filler lines) before greeting
+  capture_dir: runs/voice/capture # saves each heard utterance (WAV + STT text) to debug recognition; empty to turn off
+  connect_timeout_s: 15 # a call whose media never connects is closed, freeing its slot (default was 60)
+  ice_servers: [] # e.g. ["stun:stun.l.google.com:19302"] for two machines on different networks
