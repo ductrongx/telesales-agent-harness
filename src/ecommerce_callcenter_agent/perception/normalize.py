@@ -18,7 +18,7 @@ CHAT_WORDS = {
     "hnay": "hôm nay", "hqua": "hôm qua", "bth": "bình thường", "tks": "cảm ơn",
     "nv": "nhân viên", "nvien": "nhân viên", "cskh": "chăm sóc khách hàng",
     "tvv": "tư vấn viên", "ktv": "kỹ thuật viên", "ql": "quản lý", "qly": "quản lý",
-    "sdt": "số điện thoại", "stt": "số thứ tự",
+    "sdt": "số điện thoại", "stt": "số thứ tự", "dchi": "địa chỉ", "đchi": "địa chỉ",
     # Not "k" (kg, nghìn) nor "bn" (bạn): ambiguous alone, so left for the context rules.
     "kh": "không", "hk": "không", "v": "vậy", "j": "gì", "bít": "biết",
 }
@@ -59,6 +59,8 @@ _MONEY_CUE = re.compile(
     r"(?:\s+(?:là|la|khoảng|khoang|tầm|tam|dưới|duoi|trên|tren|tối đa|toi da|không quá))*\s*$", re.I,
 )
 _PREDICATE = r"(?:còn|con|có|co|được|mua|lấy|lay|chốt|chot|đổi|doi|thích|thich|cần|can|muốn|nhận|nhan|phải|phai)"
+_COMPACT_PRICE = re.compile(
+    r"(?P<millions>\d{1,3})\s*(?:tr|củ|cu)\s*(?P<tail>\d{1,3})(?![\w.,-])", re.I)
 
 
 def _clean(part: str) -> str:
@@ -83,6 +85,12 @@ def _clean(part: str) -> str:
                   part, flags=re.I)
     part = re.sub(r"(?<![\w-])bh(?=\s+\d+\s*(?:tháng|thang|năm|nam)\b)",
                   "bảo hành", part, flags=re.I)
+    part = re.sub(r"\bbh\s+bn(?=\s+(?:tháng|thang|năm|nam)\b)", "bảo hành bao nhiêu", part, flags=re.I)
+    part = re.sub(r"\b(?:call|goi)\s+lai\b", "gọi lại", part, flags=re.I)
+    if re.search(r"\b(?:gọi lại|hẹn gọi)\b", part, re.I):
+        part = re.sub(r"\b(?:luc)\s+(?=\d)", "lúc ", part, flags=re.I)
+        part = re.sub(r"\b(2[0-3]|[01]?\d)\s*r\b", r"\g<1>h30", part, flags=re.I)
+    part = re.sub(r"\b(?:chot|chốt)\s+(\d+)\s*c\b", r"chốt \1 cái", part, flags=re.I)
     part = re.sub(r"(?P<cue>thanh toán|thanh toan|trả tiền|tra tien)\s+ck(?![\w-])",
                   lambda m: m["cue"] + " chuyển khoản", part, flags=re.I)
     part = re.sub(r"(?<![\w-])ck(?=\s+(?:trước|truoc|qua ngân hàng|qua ngan hang)\b)",
@@ -106,6 +114,12 @@ def _clean(part: str) -> str:
         return match["number"] + " " + _MONEY_UNITS[unit]
     # Last, so the word rules above still see the text as typed; then whatever they did not know
     # (most chat is typed without accents) gets its accents from the syllable model.
+    def compact_price(match: re.Match) -> str:
+        if not _MONEY_CUE.search(part[:match.start()]):
+            return match.group()
+        return f"{int(match['millions']) * 1_000_000 + int(match['tail'].ljust(3, '0')) * 1000} đồng"
+
+    part = _COMPACT_PRICE.sub(compact_price, part)
     return restore(_MONEY.sub(money, part), typed)
 
 
@@ -120,9 +134,12 @@ def normalize(text: str) -> str:
         compact_size = re.fullmatch(r"sz(\d{1,2})", protected)
         if compact_size:
             protected = "size " + compact_size[1]
+        elif protected.casefold() == "d/c":
+            protected = "địa chỉ"
         result.extend((_clean(text[offset:match.start()]), protected))
         offset = match.end()
     result.append(_clean(text[offset:]))
     canonical = "".join(result).strip()
+    canonical = re.sub(r"(\bđịa chỉ\b[^.!?;]*?)\bsáng(?=\s+\d)", r"\1sang", canonical, flags=re.I)
     safe_text(canonical)
     return canonical

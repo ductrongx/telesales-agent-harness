@@ -2544,11 +2544,13 @@ function vcOpeningText(m){
 function vcAlertHtml(a){
   const unverified=a.status==='needs_product'||a.status==='quote_unavailable';
   const fromCustomer=a.speaker==='customer';
-  const title=unverified?'Chưa xác minh được giá':a.title?a.title:fromCustomer?'Khách nêu giá lệch hệ thống':'Kiểm tra giá vừa nói';
+  const discount=a.claim_kind==='discount';
+  const title=unverified?'Chưa xác minh được giá':discount?(fromCustomer?'Khách nêu mức giảm lệch hệ thống':'Kiểm tra mức giảm đã báo')
+    :a.title?a.title:fromCustomer?'Khách nêu giá lệch hệ thống':'Kiểm tra giá vừa nói';
   const prod=a.product_name?displayText(a.product_name,''):'';
   return `<div class="notice warning vc-alert-card">${ic('alert')}<span>
     <span class="vc-alert-head"><b>${title}</b>${prod?`<span class="vc-alert-product">${esc(prod)}</span>`:a.status==='needs_product'?'<span class="vc-alert-product is-unknown">Chưa rõ mẫu sản phẩm</span>':''}</span>
-    <span class="vc-alert-body">${prod?`Sản phẩm: <b>${esc(prod)}</b><br>`:''}${esc(displayText(a.rule))}${a.expected?`<br>Giá đúng trên hệ thống: <b>${esc(displayText(a.expected))}</b>`:''}</span>
+    <span class="vc-alert-body">${prod?`Sản phẩm: <b>${esc(prod)}</b><br>`:''}${esc(displayText(a.rule))}${a.expected?`<br>${discount?'Mức giảm trên hệ thống':'Giá đúng trên hệ thống'}: <b>${esc(displayText(a.expected))}</b>`:''}</span>
   </span></div>`;
 }
 const SHOW_LEGACY_VOICE_REPLIES=false;

@@ -76,6 +76,26 @@ class ApiCopilotTests(unittest.IsolatedAsyncioTestCase):
     async def messages(self):
         return (await self.http.get(f"{self.base}/messages")).json()["messages"]
 
+    async def test_chat_holds_unsupported_discount_written_in_shorthand(self):
+        from ecommerce_callcenter_agent.voice.copilot import Copilot
+
+        await self.start()
+        await self.accept()
+
+        async def quote(sku, call_date):
+            return {"final_price_vnd": 4_890_000, "list_price_vnd": 4_890_000}
+
+        self.chat.copilot = Copilot(quote)
+        for index, text in enumerate(("AirPure X giảm cho chị 2 trăm", "AirPure X giảm cho chị 200.000d")):
+            with self.subTest(text=text):
+                response = await self.http.post(f"/staff{self.base}/messages", json={
+                    "staff_id": "staff-1", "client_message_id": f"discount-{index}", "content": text})
+                body = response.json()
+                self.assertEqual(body["status"], "held", response.text)
+                alert = next(a for a in body["alerts"] if a.get("claim_kind") == "discount")
+                self.assertEqual((alert["said"], alert["expected"], alert["patch"]), (200_000, "0 ₫", None))
+        self.assertEqual(await self.messages(), [])
+
     async def test_staff_context_flags_recent_wrong_price_only_after_it_is_sent(self):
         from ecommerce_callcenter_agent.voice.copilot import Copilot
 

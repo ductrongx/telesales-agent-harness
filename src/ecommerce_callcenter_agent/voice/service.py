@@ -413,6 +413,8 @@ class VoiceService:
                         suggestion = "Dạ anh/chị cho em xin lại tên mẫu sản phẩm cụ thể để em kiểm tra đúng giá hiện hành cho mình nhé ạ."
                     elif alert.status == "quote_unavailable":
                         suggestion = "Dạ anh/chị chờ em một chút để em kiểm tra lại bảng giá hiện hành của mẫu này rồi báo chính xác cho mình nhé ạ."
+                    elif alert.claim_kind == "discount":
+                        suggestion = f"Dạ em đính chính, mức giảm theo báo giá hiện hành là {alert.expected} ạ."
                     else:
                         name = self.bridge.product_name(alert.sku) or alert.sku
                         suggestion = f"Dạ anh/chị cho em đính chính lại một chút ạ, giá hiện hành của {name} bên em là {alert.expected} ạ."

@@ -51,6 +51,26 @@ class SalesClient(Client):
 
 
 class MessagingNormalizationTests(unittest.TestCase):
+    def test_live_chat_shorthand_preserves_business_meaning(self):
+        from ecommerce_callcenter_agent.perception.datetimes import Slot, callback_slot
+        from ecommerce_callcenter_agent.perception.intent import read
+
+        order = normalize("e chot 1c airpure x cod nhe")
+        self.assertIn("em chốt 1 cái", order)
+        self.assertEqual(read("", order)["acts_now"], 1.0)
+        for text in ("mai 9h30 call lai e nha", "goi lai e 9r sang mai"):
+            normalized = normalize(text)
+            self.assertEqual(read("", normalized)["callback_agreed"], 1.0)
+            self.assertEqual(callback_slot(normalized, "2026-12-04"), Slot("2026-12-05T09:30"))
+        self.assertEqual(read("", normalize("chi se goi lai luc 9h"))["callback_agreed"], 0.0)
+        self.assertIn("OD600001 sang 20", normalize("doi dia chi don OD600001 sang 20 Thai Ha"))
+        self.assertIn("địa chỉ", normalize("giao qua d/c moi dc k"))
+        self.assertIn("bảo hành bao nhiêu tháng", normalize("sp nay doi tra ntn, bh bn thang"))
+        for text, amount in (("ngan sach 4tr9", 4_900_000), ("gia 4tr090", 4_090_000),
+                             ("gia 4 cu 9", 4_900_000)):
+            self.assertEqual(money_values(normalize(text)), {amount})
+        self.assertIn("https://shop.test/d/c", normalize("xem https://shop.test/d/c"))
+
     def test_common_social_message_spellings_preserve_negation(self):
         cases = {
             "shop còn sp ko? ib e giá bn nhé": "shop còn sản phẩm không? nhắn tin em giá bao nhiêu nhé",

@@ -46,7 +46,7 @@ def price_patch(text, alert):
     if offset < 0 or text.find(sentence, offset + 1) >= 0:
         return None
     matches = [match for match in re.finditer(
-        r"(?<![\d.,])\d[\d.,]*[ \t]*(?:đồng|vnđ|vnd|đ|₫)(?!\w)", sentence, re.I)
+        r"(?<![\d.,])\d[\d.,]*[ \t]*(?:đồng|vnđ|vnd|đ|₫|d)(?!\w)", sentence, re.I)
         if int(re.sub(r"\D", "", match.group())) == alert.said]
     if len(matches) != 1:
         return None

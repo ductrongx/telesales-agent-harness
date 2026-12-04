@@ -444,7 +444,7 @@ def misattributed_prices(reply: str, state: dict) -> list[Claim]:
 #: A written money amount: "4.890.000đ", "4.890.000 đồng", "4890000 VNĐ". Only this form is
 #: bound; amounts in other shapes ("4 triệu 890") are left to the checks above.
 _MONEY_TOKEN = re.compile(
-    r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:đồng|đ|vnđ|vnd)?(?!\w)", re.IGNORECASE)
+    r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d{5,})\s*(?:đồng|đ|vnđ|vnd|₫|d)?(?!\w)", re.IGNORECASE)
 #: An amount after these is not the product's price: a discount, a fee, a total, a deposit.
 _NOT_A_PRICE_BEFORE = re.compile(
     r"(?:giảm|bớt|tiết kiệm|chênh|phí|ship|vận chuyển|cọc|tổng|thêm|phụ thu|hoàn|trả lại)"

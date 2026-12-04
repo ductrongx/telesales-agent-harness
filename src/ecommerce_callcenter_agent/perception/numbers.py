@@ -9,7 +9,7 @@ _MAGNITUDES = {"tỷ": 1_000_000_000, "tỉ": 1_000_000_000,
 _UNIT_ALIASES = {"trieu": "triệu", "nghin": "nghìn", "ngan": "ngàn", "dong": "đồng"}
 _WORD = "|".join((*_DIGITS, "mười", "mươi", "trăm", "linh", "lẻ", *_MAGNITUDES))
 _SPOKEN = re.compile(r"(?<!\w)((?:" + _WORD + r")(?:\s+(?:" + _WORD + r"))*)(?:\s*(đồng|k))?(?!\w)", re.I)
-_NUMERIC = re.compile(r"(?<![\w.,-])([0-9]+(?:[.,][0-9]+)*)\s*(triệu|trieu|nghìn|nghin|ngàn|ngan|tỷ|tỉ|ty|tr|k|đồng|dong|vnđ|vnd|đ)(?![\w-])", re.I)
+_NUMERIC = re.compile(r"(?<![\w.,-])([0-9]+(?:[.,][0-9]+)*)\s*(triệu|trieu|nghìn|nghin|ngàn|ngan|tỷ|tỉ|ty|tr|k|đồng|dong|vnđ|vnd|đ|₫|d)(?![\w-])", re.I)
 _MIXED = re.compile(
     r"(?<![\w.,])(?:[0-9]+(?:[.,][0-9]+)*\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)\s+)+"
     r"[0-9]+(?:[.,][0-9]+)*\s*đồng(?!\w)", re.I,
@@ -210,7 +210,7 @@ def normalize_money(text: str) -> str:
     text = re.sub(
         r"(?P<cue>(?:giá(?: bán)?(?: là)?|ngân sách|phí|tổng(?: COD)?|gần|khoảng|tầm|chừng|đơn(?: hàng)?\s+(?:từ|trên))\s+)"
         r"(?P<amount>[1-9]\d{0,2}(?:[.,]\d{3})+)(?!\d|[.,]\d)"
-        r"(?!\s*(?:triệu|nghìn|ngàn|tỷ|tỉ|đồng|vnđ|vnd|đ)\b)",
+        r"(?!\s*(?:(?:triệu|nghìn|ngàn|tỷ|tỉ|đồng|dong|vnđ|vnd|đ|d)\b|₫))",
         lambda m: m["cue"] + re.sub(r"[.,]", "", m["amount"]) + " đồng",
         text, flags=re.I,
     )
@@ -247,7 +247,8 @@ def normalize_money(text: str) -> str:
         factor = (1000 if unit in {"k", "nghìn", "ngàn"} else
                   1_000_000 if unit in {"tr", "triệu"} else
                   1_000_000_000 if unit in {"tỷ", "tỉ", "ty"} else 1)
-        if number is None:
+        # Plain "d" is a chat currency suffix for a full amount, not a unit for "2d".
+        if number is None or (unit == "d" and number < 1000):
             return match[0]
         amount = number * factor
         if not amount.is_finite() or amount < 0 or amount != amount.to_integral_value():

@@ -233,7 +233,7 @@ _REMINDER_REQUEST = _f(r"\bnhac (?:cho )?(?:anh|chi|minh|toi|co|chu|bac)\b")
 
 _CUSTOMER_WILL_RETURN = _f(
     r"\b(?:anh|chi|co|chu|bac|minh|toi)\s+"
-    r"(?:(?:se\s+)?tu\s+|(?:hoi|ban|trao doi)\s+(?:voi\s+)?"
+    r"(?:(?:se\s+)?tu\s+|se\s+|(?:hoi|ban|trao doi)\s+(?:voi\s+)?"
     r"(?:gia dinh|nguoi nha|chong|vo)\s+(?:da\s+)?roi\s+(?:tu\s+)?)"
     r"(?:goi|nhan|lien he)\s+lai\b")
 

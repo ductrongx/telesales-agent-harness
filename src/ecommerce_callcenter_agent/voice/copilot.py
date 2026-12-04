@@ -15,13 +15,26 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from ecommerce_callcenter_agent.agent.verifier import extract_claims, unsupported_claims
+from ecommerce_callcenter_agent.agent.turn_kind import sentences
+from ecommerce_callcenter_agent.agent.verifier import Claim, extract_claims, unsupported_claims
+from ecommerce_callcenter_agent.perception.accents import fold
+from ecommerce_callcenter_agent.perception.numbers import normalize_money
 
 LOGGER = logging.getLogger(__name__)
 _PRICE_TOPIC = re.compile(r"\b(?:giá|bao nhiêu tiền|mấy tiền|khuyến mãi|ưu đãi|giảm giá)\b", re.IGNORECASE)
 _PRODUCT_PRICE = re.compile(r"\b(?:giá|báo|còn|chốt)\s+(?:là\s+)?\d|\bgiá\b", re.IGNORECASE)
 _OTHER_AMOUNT = re.compile(r"\b(?:phí|trả góp|đặt cọc|trả trước|ngân sách|tổng|hóa đơn|mỗi tháng|hoàn tiền|tặng)\b", re.IGNORECASE)
 _PRODUCT_REFERENCE = re.compile(r"\b(?:máy|mẫu|dòng|sản phẩm|cái|chiếc)\s+(?:này|đó|ấy)\b", re.IGNORECASE)
+_DISCOUNT_AMOUNT = re.compile(
+    r"\b(?:giam(?: gia)?|bot|chiet khau)\s+"
+    r"(?:(?:them|luon|la|duoc|cho|anh|chi|em|minh|ban|c|a|e)\s+){0,5}"
+    r"(?:(?P<amount>\d+)\s+dong\b|"
+    r"(?P<hundreds>[1-9]|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)\s+tram\b(?:\s+(?:nghin|ngan))?"
+    r"(?=\s*(?:[,.!?;]|$|(?:a|nha|nhe|ne|thoi|cho|giup|gium|di|luon)\b)))"
+)
+_NEGATED_DISCOUNT = re.compile(r"\b(?:khong(?: the| duoc| con)?|chua|dung)\s*$")
+_HUNDREDS_WORDS = {"mot": 1, "hai": 2, "ba": 3, "bon": 4, "tu": 4, "nam": 5,
+                   "sau": 6, "bay": 7, "tam": 8, "chin": 9}
 _BARE_PRICE = re.compile(
     r"^\s*(?:(?:dạ|vâng|ờ|ừ)[, ]+)?(?:(?:bên|shop) em\s+)?"
     r"giá(?:\s+(?:hiện tại|hôm nay|bên em))?(?:\s+là)?\s+"
@@ -48,6 +61,8 @@ class Alert:
 
     def as_fields(self) -> dict:
         fields = {"rule": self.rule, "expected": self.expected, "sku": self.sku, "said": self.said}
+        if self.claim_kind == "discount":
+            fields["claim_kind"] = "discount"
         if self.status != "mismatch":
             fields["status"] = self.status
         return fields
@@ -107,6 +122,23 @@ def _other_amount(sentence: str) -> bool:
     """A fee/total/gift amount, judged per clause: "giá 4.200.000đ, miễn phí vận chuyển" is a price."""
     return any(_OTHER_AMOUNT.search(clause) for clause in re.split(r"[,;]", sentence)
                if re.search(r"\d", clause))
+
+
+def _discount_amounts(sentence: str, asserted: set[int]) -> tuple[set[int], set[int]]:
+    """Read 'giảm 200k' and context-specific shorthand 'giảm 2 trăm'."""
+    amounts, mentioned = set(), set()
+    normalized = fold(normalize_money(sentence))
+    for match in _DISCOUNT_AMOUNT.finditer(normalized):
+        if match["amount"]:
+            amount = int(match["amount"])
+        else:
+            hundreds = match["hundreds"]
+            count = int(hundreds) if hundreds.isdigit() else _HUNDREDS_WORDS[hundreds]
+            amount = count * 100_000
+        mentioned.add(amount)
+        if (not match["amount"] or amount in asserted) and not _NEGATED_DISCOUNT.search(normalized[:match.start()]):
+            amounts.add(amount)
+    return amounts, mentioned
 
 
 class Copilot:
@@ -268,27 +300,30 @@ class Copilot:
                     report_unverified: bool = False, allow_questions: bool = False,
                     verified_quotes: dict | None = None) -> list[Alert]:
         """Alerts for money/percent claims in ``text`` that the current quotes do not support."""
-        claims = [c for c in extract_claims(text) if c.kind in ("money", "percent")]
         turn_skus = self.products(text)
         fallback = turn_skus[0] if len(turn_skus) == 1 else None
         quotes: dict[str, dict | None] = {}
         alerts: list[Alert] = []
-        by_sentence = {}
-        for claim in claims:
-            by_sentence.setdefault(claim.sentence, claim)
-        for sentence, first_claim in by_sentence.items():
-            if (sentence.endswith("?") and not allow_questions) or _other_amount(sentence):
+        for sentence in sentences(text):
+            if sentence.endswith("?") and not allow_questions:
                 continue
+            claims = [c for c in extract_claims(sentence) if c.kind in ("money", "percent")]
+            discounts, discount_mentions = _discount_amounts(
+                sentence, {c.value for c in claims if c.kind == "money"})
+            other_amount = _other_amount(sentence)
+            if not discounts and (not claims or other_amount):
+                continue
+            first_claim = claims[0] if claims else Claim("money", min(discounts), sentence)
             skus = self.products(sentence)
-            if not skus and _PRODUCT_PRICE.search(sentence):
-                follows_product = _PRODUCT_REFERENCE.search(sentence) or (
+            if not skus and (_PRODUCT_PRICE.search(sentence) or discounts):
+                follows_product = discounts or _PRODUCT_REFERENCE.search(sentence) or (
                     report_unverified and _BARE_PRICE.search(sentence)
                 )
                 reference = fallback or (context_sku if not turn_skus and follows_product else None)
                 if reference:
                     skus = [reference]
             if len(skus) != 1:
-                if report_unverified and _PRICE_TOPIC.search(sentence):
+                if report_unverified and (_PRICE_TOPIC.search(sentence) or discounts):
                     alerts.append(_unverified(first_claim, "needs_product"))
                 continue
             sku = skus[0]
@@ -296,14 +331,25 @@ class Copilot:
                 quotes[sku] = await self.quote(sku, call_date)
             quote = quotes[sku]
             if not quote or _expected(quote) == "—":
-                if report_unverified and _PRICE_TOPIC.search(sentence):
+                if report_unverified and (_PRICE_TOPIC.search(sentence) or discounts):
                     alerts.append(_unverified(first_claim, "quote_unavailable", sku))
                 continue
             if verified_quotes is not None:
                 verified_quotes[sku] = quote
+            listed, final = quote.get("list_price_vnd"), quote.get("final_price_vnd")
+            if discounts and isinstance(listed, int) and isinstance(final, int):
+                applied = max(0, listed - final)
+                for amount in sorted(discounts - {applied}):
+                    alerts.append(Alert(rule=f"Báo giá hiện tại không có mức giảm {vnd(amount)}",
+                                        said=amount, expected=vnd(applied), sku=sku, sentence=sentence,
+                                        claim_kind="discount"))
+            if other_amount:
+                continue
             state = {"tool_calls": [{"name": "pricing_get_quote", "result": quote}]}
             for claim in unsupported_claims(sentence, state):
                 if claim.kind not in ("money", "percent"):
+                    continue
+                if claim.kind == "money" and claim.value in discount_mentions:
                     continue
                 alerts.append(Alert(rule=_rule(claim), said=claim.value,
                                     expected=_expected(quote), sku=sku, sentence=sentence,
