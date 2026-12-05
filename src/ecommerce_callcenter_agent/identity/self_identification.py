@@ -68,7 +68,8 @@ def introduced_names(text: str, names: Iterable[str]) -> set[str]:
 
 
 def select_candidate(texts: Iterable[str], candidates: list[Mapping],
-                     aliases: Mapping[str, Iterable[str]] | None = None) -> str | None:
+                     aliases: Mapping[str, Iterable[str]] | None = None, *,
+                     answering_name_question: bool = False) -> str | None:
     """The one candidate's ``customer_id`` the texts self-identify, or None.
 
     ``candidates`` are raw CRM records (``customer_id``, ``name``). ``aliases`` maps a name
@@ -93,6 +94,10 @@ def select_candidate(texts: Iterable[str], candidates: list[Mapping],
         if isinstance(text, str) and text.strip():
             introduced |= {spellings[spelling]
                            for spelling in introduced_names(text, spellings)}
+            if answering_name_question:
+                answer = re.sub(r"\s+(?:ạ|nhé|nha)$", "", _norm(text).rstrip(".!"))
+                if answer in spellings:
+                    introduced.add(spellings[answer])
     if len(introduced) != 1:
         return None
     refs = by_name[introduced.pop()]

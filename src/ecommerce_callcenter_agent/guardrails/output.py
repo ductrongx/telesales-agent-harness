@@ -130,7 +130,7 @@ _ORDER_SUBJECT = re.compile(r"\bđơn\b", re.IGNORECASE)
 #: The order did not exist -- order.create had been refused by the guard -- and the
 #: customer was told it did.
 _CREATED_CLAIM = re.compile(
-    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:tạo|đặt|lên)\b"
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:tạo|đặt|lên)\b(?!\s+(?:phiếu|yêu cầu|lịch))"
     r"|\b(?:tạo|đặt|lên)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b"
     r"|\bđặt\s+hàng\s+thành\s+công\b", re.IGNORECASE)
 
@@ -140,6 +140,14 @@ _UPDATED_CLAIM = re.compile(
     r"\b(?:đã|vừa)\s+(?:được\s+)?(?:cập\s+nhật|đổi|sửa|thay\s+đổi|hủy)\b"
     r"|\b(?:cập\s+nhật|đổi|sửa)\s+(?:đơn\s+)?(?:hàng\s+)?thành\s+công\b",
     re.IGNORECASE)
+_AFTER_SALE_COMPLETED = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:hoàn\s+tiền|đổi\s+(?:xong|hàng|sang|size|cỡ|màu))\b",
+    re.IGNORECASE,
+)
+_PICKUP_SCHEDULE_CLAIM = re.compile(
+    r"\b(?:đã|vừa)\s+(?:được\s+)?(?:đặt|lên|xếp)\s+lịch\s+(?:lấy|thu\s+hồi|nhận)\s+hàng\b",
+    re.IGNORECASE,
+)
 
 #: Words that turn the claim into its opposite, a condition, or a plan. "Đơn chưa được
 #: tạo" is a true statement and must pass; "em sẽ tạo đơn" is a promise, not a claim.
@@ -147,6 +155,9 @@ _CLAIM_NEGATED = re.compile(
     r"\b(?:chưa|không|chẳng|sẽ|nếu|muốn|cần|vui\s+lòng|có\s+thể|đang)\b",
     re.IGNORECASE)
 _CURRENT_PRICE = re.compile(r"\bgiá\s+(?:hôm nay|hiện tại)\b", re.IGNORECASE)
+_CONFIDENTIAL_COMMERCIAL_TERMS = re.compile(
+    r"\b(?:giá\s+(?:nhập|vốn|mua vào|sàn)|biên\s+lợi\s+nhuận|lãi\s+gộp)\b", re.IGNORECASE
+)
 #: Any claim about whether stock exists, positive or negative. The negative half was
 #: missing, and that is the whole of the defect: the agent said "không có sẵn ... trong
 #: catalog" and "không có ... trong kho" about variants holding 5 and 9 units, and both
@@ -330,7 +341,8 @@ def _order_evidence(state: Mapping) -> dict[str, bool]:
     to this caller. The tool ORs its selectors, so a lookup by ``order_id`` alone can
     return somebody else's order, and that must not become evidence about this one.
     """
-    evidence = {"created": False, "updated": False}
+    evidence = {"created": False, "updated": False, "after_sale_requested": False,
+                "after_sale_completed": False, "pickup": False}
     for trace in _traces(state):
         name, result = trace["name"], trace.get("result")
         if not isinstance(result, Mapping) or result.get("error"):
@@ -339,7 +351,12 @@ def _order_evidence(state: Mapping) -> dict[str, bool]:
         if name == "order.create" and result.get("order_id"):
             evidence["created"] = True
         elif name == "order.update" and result.get("order_id"):
-            evidence["updated"] = True
+            status = result.get("status")
+            evidence["updated"] |= status in {"updated", "applied", "completed"}
+            evidence["after_sale_requested"] |= status in {"request_accepted", "pickup_scheduled"}
+            evidence["after_sale_completed"] |= status == "completed" and result.get("action") in {
+                "exchange_size", "exchange_product", "return"}
+            evidence["pickup"] |= status == "pickup_scheduled"
         elif name == "order.status":
             phone = args.get("customer_phone")
             for order in result.get("orders") or []:
@@ -356,7 +373,12 @@ def _order_evidence(state: Mapping) -> dict[str, bool]:
         if event["name"] == "order_create" and data.get("order_id"):
             evidence["created"] = True
         elif event["name"] == "order_update" and data.get("order_id"):
-            evidence["updated"] = True
+            status = data.get("status")
+            evidence["updated"] |= status in {"updated", "applied", "completed"}
+            evidence["after_sale_requested"] |= status in {"request_accepted", "pickup_scheduled"}
+            evidence["after_sale_completed"] |= status == "completed" and data.get("action") in {
+                "exchange_size", "exchange_product", "return"}
+            evidence["pickup"] |= status == "pickup_scheduled"
     return evidence
 
 
@@ -374,10 +396,16 @@ def grounded_output(reply: str, state: Mapping) -> str:
     # order_create has no idempotency key, so a response is never a reason to retry.
     evidence = _order_evidence(state)
     checks = (
+        (_CONFIDENTIAL_COMMERCIAL_TERMS.search, True,
+         "Theo chính sách bảo mật, em chỉ có thể chia sẻ giá bán và ưu đãi công khai của shop ạ."),
         (lambda text: _completion_claim(text) == "created", not evidence["created"],
          "Em chưa có kết quả tạo đơn được xác minh, em kiểm tra lại rồi xác nhận với mình ạ."),
         (lambda text: _completion_claim(text) == "updated", not evidence["updated"],
          "Em chưa có kết quả cập nhật đơn được xác minh, em kiểm tra lại rồi xác nhận với mình ạ."),
+        (_AFTER_SALE_COMPLETED.search, evidence["after_sale_requested"] and not evidence["after_sale_completed"],
+         "Shop đã ghi nhận yêu cầu đổi trả. Kết quả sẽ được xác nhận sau khi xử lý ạ."),
+        (_PICKUP_SCHEDULE_CLAIM.search, evidence["after_sale_requested"] and not evidence["pickup"],
+         "Shop đã ghi nhận yêu cầu đổi trả. Lịch lấy hàng và kết quả xử lý sẽ được xác nhận sau ạ."),
         (_CURRENT_PRICE.search, not ({"pricing.get_quote", "pricing.quote_order"} & tools),
          "Em chưa có báo giá hiện hành được xác minh, em tra cứu lại giá rồi báo mình ạ."),
         # Before the stock rule: "không có trong catalog" is an availability claim too, and

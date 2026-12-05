@@ -4,6 +4,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from langchain_core.messages import AIMessage, ToolMessage
 
@@ -11,6 +13,17 @@ from ecommerce_callcenter_agent.chat.coordinator import ConversationCoordinator
 from ecommerce_callcenter_agent.chat.errors import ChatError
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
+
+
+def _commerce_runtime():
+    async def confirm(name, args, **kwargs):
+        assert name == "order_confirm_address"
+        assert kwargs["trusted_context"]
+        return SimpleNamespace(ok=True, error=None, data={
+            "order_id": args["order_id"], "address": args["address"], "status": "applied",
+        })
+
+    return SimpleNamespace(context=SimpleNamespace(crm_client=SimpleNamespace(call_tool=AsyncMock(side_effect=confirm))))
 
 
 def _state(turn_id, *, action="update_address", ok=True):
@@ -30,7 +43,7 @@ class AddressRequestTests(unittest.TestCase):
         self.store = ChatStore(Path(temp.name) / "chat.sqlite3")
         self.store.migrate()
         self.addCleanup(self.store.close)
-        self.chat = ChatService(self.store, runtime=None)
+        self.chat = ChatService(self.store, runtime=_commerce_runtime())
         self.cid = self.store.create_conversation(channel="zalo_oa", call_date="2026-10-21",
                                                   identifiers={})["id"] \
             if hasattr(self.store, "create_conversation") else None
@@ -72,6 +85,28 @@ class AddressRequestTests(unittest.TestCase):
         self.assertEqual(asyncio.run(self.chat.list_address_requests()), [])
         with self.assertRaises(ChatError):
             asyncio.run(self.chat.decide_address_request(request_id, approve=False, staff_id="staff-1"))
+        retried = asyncio.run(self.chat.decide_address_request(request_id, approve=True, staff_id="staff-1"))
+        self.assertEqual(retried["status"], "confirmed")
+        self.chat.runtime.context.crm_client.call_tool.assert_awaited_once()
+        self.assertEqual(len(self.store.list_messages(self.cid)), 1)
+
+    def test_an_unknown_provider_outcome_keeps_the_request_pending(self):
+        self.coordinator._consume_address_requests(self.cid, _state("t2"))
+        request_id = self.store.list_address_requests()[0]["id"]
+        crm = self.chat.runtime.context.crm_client
+        confirm = crm.call_tool.side_effect
+        crm.call_tool.side_effect = None
+        crm.call_tool.return_value = SimpleNamespace(ok=False, data=None, error=SimpleNamespace(kind="timeout"))
+        with self.assertRaisesRegex(ChatError, "address_application_pending"):
+            asyncio.run(self.chat.decide_address_request(request_id, approve=True, staff_id="staff-1"))
+        self.assertEqual(self.store.get_address_request(request_id)["status"], "pending")
+        self.assertEqual(self.store.list_messages(self.cid), [])
+        with self.assertRaisesRegex(ChatError, "address_application_pending"):
+            asyncio.run(self.chat.decide_address_request(request_id, approve=False, staff_id="staff-1"))
+        crm.call_tool.side_effect = confirm
+        asyncio.run(self.chat.decide_address_request(request_id, approve=True, staff_id="staff-1"))
+        self.assertEqual([call.args[1]["idempotency_key"] for call in crm.call_tool.await_args_list],
+                         [request_id, request_id])
 
 
 if __name__ == "__main__":
@@ -92,7 +127,7 @@ class ConfirmedAddressMemoryTests(unittest.TestCase):
         memory_store.migrate()
         self.addCleanup(memory_store.close)
         memory = MemoryServices(store=memory_store)
-        chat = ChatService(store, runtime=None, memory=memory)
+        chat = ChatService(store, runtime=_commerce_runtime(), memory=memory)
         cid = store.create_conversation(channel="zalo_oa", call_date="2026-10-21", identifiers={})["id"]
         store.set_identity(cid, identity_status="resolved", customer_ref="C001", customer_name=None)
         coordinator = ConversationCoordinator.__new__(ConversationCoordinator)

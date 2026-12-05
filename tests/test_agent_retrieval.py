@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.nodes.retrieval import (
-    _policy_context, policy_query, retrieval_needed,
+    _policy_context, policy_query, retrieval_needed, retrieval_projection,
 )
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.agent.state import (
@@ -82,6 +82,40 @@ class ResolvedCRM:
 
 
 class AgentRetrievalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_generic_evidence_fallback_has_explicit_scope(self):
+        search = SearchFixture(SearchResult("no_result", reason="missing_entity"),
+                               SearchResult("ok", [hit("BH-02")]))
+        reply = "Dạ, hiện em chưa có thông tin về bảo hành vỏ bếp Taurus R12 ạ."
+        runtime = AgentRuntime(Model(reply, reply), policy_search=search)
+        response = await runtime.run(request("Vỏ bếp Taurus R12 có được bảo hành?", "one"))
+        self.assertEqual(response.status, "completed", response.error)
+        state = await runtime.session_state("rag-node")
+        policy = retrieval_projection(state)["policy"]
+        self.assertEqual(policy["scope"], "general_policy_only")
+        self.assertEqual(policy["items"][0]["chunk_id"], "BH-02")
+        self.assertEqual(state["retrieval_context"]["status"]["policy_status"], "partial")
+        self.assertNotIn("Taurus", search.calls[1]["query"])
+        self.assertEqual(search.calls[0]["context"], search.calls[1]["context"])
+
+    async def test_general_fallback_preserves_order_date_and_refusal_boundaries(self):
+        for query, result, reply in (
+            ("Đơn đặt ngày 20/09/2026 có được đổi trả bếp Taurus R12?",
+             SearchResult("no_result", reason="missing_entity"),
+             "Dạ, hiện em chưa có thông tin để xác nhận điều kiện đổi trả đơn này ạ."),
+            ("Tư vấn thuốc để uống và bảo hành?",
+             SearchResult("abstain", reason="medical"),
+             "Dạ, em không tư vấn dùng thuốc. Hiện em chưa có thông tin về bảo hành ạ."),
+        ):
+            with self.subTest(query=query):
+                search = SearchFixture(result)
+                runtime = AgentRuntime(Model(reply, reply), policy_search=search)
+                response = await runtime.run(request(query, "one"))
+                self.assertEqual(response.status, "completed", response.error)
+                state = await runtime.session_state("rag-node")
+                self.assertEqual(len(search.calls), 1)
+                self.assertEqual(retrieval_projection(state)["policy"]["items"], [])
+                self.assertEqual(state["retrieval_context"]["status"]["policy_status"], result.status)
+
     async def test_policy_results_replace_old_turn_and_no_result_is_success(self):
         search = SearchFixture(SearchResult("ok", [hit()]), SearchResult("no_result"))
         runtime = AgentRuntime(Model("Dạ đổi trả theo điều kiện chính sách ạ.", "Dạ em gửi chị chính sách bảo hành ạ."), policy_search=search)

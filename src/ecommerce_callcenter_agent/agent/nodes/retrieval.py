@@ -40,6 +40,11 @@ _FOLLOW_UP_LEAD = re.compile(r"^(?:vay|the|con|voi|luc do|truoc do)\b[\s,:;-]*")
 _ORDER_SCOPE = re.compile(
     r"\b(?:don (?:nay|do|hang|mua|dat|tao))\b"
 )
+_DEFECT_REPORT = re.compile(
+    r"\b(?:loi (?:ky thuat|nha san xuat|tu nha may|nguon|motor|bo mach)|"
+    r"khong (?:len nguon|bat len|khoi dong)|bat khong len nguon)\b"
+)
+_REMEDY_TOPIC = re.compile(r"\b(?:doi (?:may|moi|tra|hang)|bao hanh|sua |xu ly)\b")
 _ORDER_CONFIRMATION = re.compile(
     r"(?:(?:ok|oke|dong y|duoc|vay|da|uh|u|vang)[\s,;:]+)?"
     r"(?:len don|chot don|dat hang|tao don)"
@@ -119,7 +124,9 @@ def policy_query(state: AgentState) -> str:
     if not question:
         raise ValueError("current_turn_message_empty")
     simplified = simplify_search_text(question)
-    if not _FOLLOW_UP.search(_fold(question)):
+    folded = _fold(question)
+    follow_up = bool(_FOLLOW_UP.search(folded))
+    if not follow_up and not _REMEDY_TOPIC.search(folded):
         return simplified
 
     previous = [message for message in state["messages"]
@@ -131,8 +138,10 @@ def policy_query(state: AgentState) -> str:
                          and _resolved_scope(state) is not None))
                 and isinstance(message.content, str) and message.content.strip()]
     previous = previous[-2:]
+    if not follow_up:
+        previous = [message for message in previous[-1:] if _DEFECT_REPORT.search(_fold(message.content))]
     if not previous:
-        return question
+        return question if follow_up else simplified
     context_queries = []
     for message in previous:
         prior = simplify_search_text(message.content)
@@ -184,8 +193,11 @@ def retrieval_projection(state: AgentState) -> dict:
 
     retrieval = state["retrieval_context"]
     status = retrieval["status"]
-    return {"policy": {"items": [prompt_view(item) for item in
-                                 (retrieval["policy"] or {}).get("items") or []]},
+    policy = retrieval["policy"] or {}
+    policy_view = {"items": [prompt_view(item) for item in policy.get("items") or []]}
+    if (policy.get("budget") or {}).get("general_policy_only"):
+        policy_view["scope"] = "general_policy_only"
+    return {"policy": policy_view,
             # Only what tells "nothing found" from "the lookup failed": the turn ids,
             # scopes and sources are the node's bookkeeping, not facts for the reply.
             "status": {key: value for key, value in status.items()
@@ -337,14 +349,53 @@ def _default_policy_search():
         f"{POLICY_MODE_ENV}={mode!r} is not a retrieval mode; use linked, hybrid or dense")
 
 
-def _search_policy(search, query: str, state: AgentState):
+def _search_policy(search, query: str, context):
     from ecommerce_callcenter_agent.rag.schemas import AccessContext
 
-    context = _policy_context(query, state)
     if hasattr(search, "search_policy"):
         return search.search_policy(query, context=context, top_k=5,
                                     access_context=AccessContext())
     return search(query, context=context, top_k=5, access_context=AccessContext())
+
+
+def _general_policy_result(search, query: str, context, result):
+    """Recover public baseline rules when only the requested entity lacks evidence."""
+    from ecommerce_callcenter_agent.agent.return_window import CUTOVER
+    from ecommerce_callcenter_agent.rag.applicability import comparison_query, resolve_context
+    from ecommerce_callcenter_agent.rag.schemas import PolicyContext
+
+    text = _fold(query)
+    if _DEFECT_REPORT.search(text) and result.status in {"ok", "needs_context", "no_result"}:
+        ids = {"DT-05", "DT-OLD-05"}
+        if not any(hit.chunk.chunk_id in ids for hit in result.items):
+            scope = resolve_context(query, context)
+            comparison = scope.order_created_at is None and scope.call_date >= CUTOVER
+            baseline = PolicyContext(scope.call_date, order_created_at=scope.order_created_at)
+            lookup = "Chính sách đổi mới sản phẩm khi trung tâm bảo hành xác nhận lỗi nhà sản xuất"
+            if comparison:
+                lookup += " so với bản cũ và hiện hành"
+            fallback = _search_policy(search, lookup, baseline)
+            if fallback.status == "ok" and any(hit.chunk.chunk_id in ids for hit in fallback.items):
+                return fallback
+    if result.status not in {"needs_context", "no_result"} or result.reason not in {
+        "missing_entity", "missing_entity_context",
+    }:
+        return None
+    context = resolve_context(query, context)
+    if context.scope != "general" or context.order_created_at or comparison_query(query):
+        return None
+    warranty = bool(re.search(r"\bbao hanh\b", text))
+    returns = bool(re.search(r"\b(?:doi tra|doi size|doi mau|tra hang|hoan tien)\b", text))
+    if warranty == returns:
+        return None
+    general_query = (
+        "Phạm vi bảo hành lỗi kỹ thuật hao mòn linh kiện phụ kiện điều kiện bảo hành"
+        if warranty else "Thời hạn và điều kiện đổi trả sản phẩm hoàn tiền"
+    )
+    fallback = _search_policy(search, general_query, context)
+    if fallback.status == "ok":
+        return fallback
+    return None
 
 
 def _public_result(result) -> tuple[list[dict], list[dict]]:
@@ -483,16 +534,20 @@ async def retrieval_node(state: AgentState) -> dict:
     else:
         try:
             query = policy_query(state)
+            context = _policy_context(query, state)
             started = time.perf_counter()
-            result = _search_policy(search, query, state)
+            result = _search_policy(search, query, context)
+            fallback = _general_policy_result(search, query, context, result)
             search_ms = round((time.perf_counter() - started) * 1000, 1)
-            items, sources = _public_result(result)
+            items, sources = _public_result(fallback or result)
             # Policy gets its own budget, separate from the Call Brief's. The two blocks
             # sit side by side in the prompt and compete for nothing: a policy condition
             # dropped to make room for a profile fact would be the wrong trade.
             packed, policy_meta = pack_policy(items, budget=POLICY_BUDGET_TOKENS)
             policy_meta["search_ms"] = search_ms
             policy_meta["mode"] = policy_mode
+            if fallback is not None:
+                policy_meta["general_policy_only"] = True
             retrieval["policy"] = {
                 "items": packed,
                 # Sources stay whole. They are short, and they are how the agent can name
@@ -502,7 +557,7 @@ async def retrieval_node(state: AgentState) -> dict:
                 "budget": policy_meta,
             }
             policy_count = len(packed)
-            policy_status = result.status
+            policy_status = "partial" if fallback is not None else result.status
             policy_reason = result.reason
         except Exception as error:  # noqa: BLE001 - retrieval failure must not stale-feed policy
             retrieval["policy"] = {"items": [], "sources": [],

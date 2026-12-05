@@ -96,15 +96,17 @@ _PERSON = (
     r"(?:nhân viên(?: (?:tư vấn|hỗ trợ|thật|phụ trách|trực|cskh|chăm sóc khách hàng|bán hàng|kỹ thuật))?"
     r"|người (?:thật|phụ trách|trực tiếp|có thẩm quyền|có chuyên môn|hỗ trợ|tư vấn)"
     r"|quản lý|cấp trên|giám đốc|trưởng (?:ca|nhóm|bộ phận|phòng)|chủ shop|admin"
+    r"|bên khách hàng (?:tổ chức|doanh nghiệp)"
     r"|bộ phận (?:chăm sóc khách hàng|kỹ thuật|bảo hành|khiếu nại|tư vấn|hỗ trợ|y tế|dược|phụ trách|"
     r"chuyên môn|chuyên trách|liên quan|cskh|kiểm tra(?: đơn(?: hàng)?| hàng)?|đơn hàng|"
-    r"xử lý(?: đơn(?: hàng)?)?|bán hàng|xác minh|hậu mãi|thanh toán)"
+    r"xử lý(?: đơn(?: hàng)?)?|bán hàng|xác minh|hậu mãi|thanh toán|b2b|khách hàng (?:tổ chức|doanh nghiệp))"
     r"|(?:kỹ thuật|tư vấn|tổng đài|chuyên|giám sát) viên|chuyên gia|dược sĩ|bác sĩ|con người)")
 #: "người" by itself as the object of a request: "cho tôi nói chuyện với người".
 _PERSON_BARE = r"(?:với|cho gặp|gặp|nối (?:máy )?(?:cho|với)|chuyển (?:cho|sang|qua)) người(?! (?:nhà|bên|ta|ấy|kia|khác|đó|ở))"
 
 #: Verbs of reaching someone; the person follows within a few words.
-_REACH = (r"(?:gặp|nói chuyện|trao đổi|làm việc|liên hệ|kết nối|nối máy|nối|chuyển(?: máy| cuộc gọi| cuộc)?"
+_REACH = (r"(?:gặp|nói chuyện|trao đổi|làm việc|liên hệ|kết nối|nối máy|nối|"
+          r"chuyển(?: thẳng| trực tiếp)?(?: máy| cuộc gọi(?: của \w+)?| cuộc)?"
           r"(?: giúp| hộ| dùm| cho| sang| qua| đến| tới| lên)?|cho(?: \w+)? (?:gặp|nói chuyện|trao đổi)|đổi sang|"
           r"chuyển tiếp)")
 #: Verbs of wanting one; the person follows directly ("tôi cần nhân viên").
@@ -126,10 +128,20 @@ _DECLINE = re.compile(
 _CONDITION_BEFORE = re.compile(r"\b(?:nếu|neu)\b(?:(?!\bthì\b|\bthi\b).)*\b(?:thì|thi)\b", re.IGNORECASE)
 
 _REACH_P = _Pattern(r"\b" + _REACH + r"(?: \w+){0,4}? " + _PERSON + r"\b")
+_TRANSFER_PAYLOAD = _Pattern(
+    r"^chuyển(?: thẳng| trực tiếp)?(?: giúp| hộ| dùm)? (?:hóa đơn|tiền|khoản|hàng|địa chỉ|hồ sơ)\b")
+_CUSTOMER_SIDE_CONTACT = re.compile(
+    r"^\s*(?:cua|ben|cong ty) (?:anh|chi|toi|minh|chung toi)\b"
+    r"|^\s*(?:cong ty|noi bo)\b.*\b(?:roi|xong)\s+(?:anh |chi |toi |minh )?"
+    r"(?:lien he|goi|nhan|bao lai)\b",
+)
 _WANT_P = _Pattern(r"\b" + _WANT + r"(?: (?:một|1|được|có|gặp|nói chuyện với|trao đổi với))* " + _PERSON + r"\b")
 _BARE_P = _Pattern(r"\b" + _PERSON_BARE + r"\b")
 #: "để nhân viên gọi lại": a person is asked to contact them.
 _THEY_CALL_P = _Pattern(r"\b(?:để|cho|bảo) " + _PERSON + r" (?:\w+ ){0,2}(?:gọi|liên hệ|nhắn)\b")
+_PRE_DELIVERY_CONFIRMATION = _Pattern(
+    r"\b(?:gọi|liên hệ|nhắn)(?: \w+){0,3} (?:xác nhận|xác minh)\b"
+    r".*\b(?:trước (?:khi|lúc)|rồi (?:mới|hãy)|mới|hãy)\b.*\b(?:giao|ship|bưu tá|shipper)\b")
 #: The customer asks to be passed on without naming who to ("chuyển giúp chị tư vấn thêm"): strong
 #: when the object is the customer and what follows is not a size, a colour, money, an address or an order.
 _PASS_ME_P = _Pattern(
@@ -138,6 +150,10 @@ _PASS_ME_P = _Pattern(
 #: A bare "chuyển giúp ...": weak, the model decides with the rule in hand.
 _IMPLIED_P = _Pattern(r"\b(?:chuyển|nối|kết nối) (?:giúp|hộ|dùm|cho) "
                       r"(?!(?:(?:anh|chị|em|mình|tôi|bạn|cô|chú|bác|ông|bà) (?:\w+ )?)?(?:khoản|tiền|sang|qua|đơn|size|cỡ|màu|địa chỉ|hàng))")
+_CHANGE_VARIANT_SUBJECT = _Pattern(
+    r"\bchuyển\b.{0,96}\btừ (?:size |cỡ |màu )[^,.!?;]+?"
+    r"\b(?:qua|sang|lên|xuống) (?:size |cỡ |màu |\d)"
+)
 
 # -- accepting the agent's offer ------------------------------------------------------------
 
@@ -165,7 +181,7 @@ _HEALTH = _Pattern(
     r"liều (?:lượng|dùng)|tác dụng phụ|bệnh nhân|khám bệnh|"
     r"crash[- ]?test|thử nghiệm va chạm|kiểm định va chạm)\b")
 _CONDITION = _Pattern(r"\b(?:dị ứng|kích ứng|hen suyễn|tiểu đường|huyết áp|tim mạch|viêm|bệnh)\b")
-_TREATMENT = _Pattern(r"\b(?:điều trị|chữa|trị)\b")
+_TREATMENT = _Pattern(r"\b(?:điều trị|chữa|(?<!giá )trị)\b")
 _AIR_FILTRATION = _Pattern(
     r"\b(?:máy lọc không khí|lọc (?:được |bớt )?(?:không khí|bụi|mùi|phấn hoa|lông thú)|"
     r"màng lọc (?:hepa|không khí)|hepa|khử mùi)\b")
@@ -194,6 +210,14 @@ _CHILD = _Pattern(
     r"ghế (?:ngồi )?(?:ô tô|xe hơi)|xe đẩy|nôi|cũi|bình sữa|núm ti|máy hút sữa|địu|đồ chơi|tã|bỉm|ti giả)\b")
 #: Safety of something that is not a child's: electrical, payment, delivery.
 _NOT_CHILD_SAFETY = re.compile(r"\b(?:an toàn (?:điện|thanh toán|giao dịch|bảo mật|dữ liệu)|thanh toán an toàn|giao hàng an toàn)\b")
+#: Compound hardware/product nouns ("ghế an toàn", "khóa an toàn") are category terms unless paired with a safety question.
+_SAFETY_PRODUCT_NOUN = _Pattern(
+    r"\b(?:ghế|đai|dây|dây đai|khóa|chốt|nút|van|chế độ|tính năng|cảm biến|tự ngắt) an toàn\b"
+)
+_SAFETY_INQUIRY = _Pattern(
+    r"\b(?:có an toàn|an toàn (?:cho (?:bé|trẻ)|không|chưa|thế nào|như nào|sao)|"
+    r"(?:độ|tiêu chuẩn|chứng nhận|kiểm định|đảm bảo) an toàn)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -234,8 +258,17 @@ def _asks_person(text: str) -> tuple[str | None, str]:
             continue
         for pattern, grade in ((_REACH_P, "strong"), (_WANT_P, "strong"), (_BARE_P, "strong"),
                                (_THEY_CALL_P, "strong"), (_PASS_ME_P, "strong"), (_IMPLIED_P, "weak")):
+            if pattern in (_PASS_ME_P, _IMPLIED_P) and _CHANGE_VARIANT_SUBJECT.search(clause, folded):
+                continue
+            if pattern is _THEY_CALL_P and _PRE_DELIVERY_CONFIRMATION.search(clause, folded):
+                continue
             match = pattern.search(clause, folded)
             if not match:
+                continue
+            matched = match.group(0)
+            if pattern is _REACH_P and _TRANSFER_PAYLOAD.search(matched, fold(matched)):
+                continue
+            if pattern is _REACH_P and _CUSTOMER_SIDE_CONTACT.match(folded[match.end():]):
                 continue
             before = (clause[:match.start()] if match.string is clause else folded[:match.start()])
             # Only the words after a condition's "thì" can decline the request that follows it.
@@ -245,7 +278,7 @@ def _asks_person(text: str) -> tuple[str | None, str]:
             if _NOT_THAT_STAFF.match(clause[match.end():]) or _NOT_THAT_STAFF.match(folded[match.end():]):
                 continue
             if grade == "strong" or strength is None:
-                strength, why = grade, match.group(0)
+                strength, why = grade, matched
             if grade == "strong":
                 return strength, why
     return strength, why
@@ -267,7 +300,21 @@ def _health(text: str, *, child_goods_in_context: bool = False) -> tuple[str | N
         return "strong", substance.group(0)
     safety = _SAFETY_WORD.search(clean, folded)
     if safety and child and not (_NOT_CHILD_SAFETY.search(clean) or _NOT_CHILD_SAFETY.search(folded)):
-        return "strong", safety.group(0)
+        # A product category noun ("ghế an toàn", "dây đai an toàn") without any safety question or other hazard term is not PB-06.
+        if safety.group(0) in ("an toan", "an toàn"):
+            if _TYPED_BARE.get():
+                stripped_folded = _SAFETY_PRODUCT_NOUN.folded.sub(" ", folded)
+                if not _SAFETY_INQUIRY.folded.search(stripped_folded) \
+                        and not _SAFETY_WORD.folded.search(stripped_folded):
+                    safety = None
+            else:
+                stripped_clean = _SAFETY_PRODUCT_NOUN.accented.sub(" ", clean)
+                stripped_folded = _SAFETY_PRODUCT_NOUN.folded.sub(" ", folded)
+                if not _SAFETY_INQUIRY.search(stripped_clean, stripped_folded) \
+                        and not _SAFETY_WORD.search(stripped_clean, stripped_folded):
+                    safety = None
+        if safety:
+            return "strong", safety.group(0)
     appliance_discussed = _AIR_FILTRATION.search(clean, folded) or _APPLIANCE_USE.search(clean, folded)
     weak = None
     for clause in _clauses(clean):

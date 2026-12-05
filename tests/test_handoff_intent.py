@@ -37,6 +37,8 @@ ASKS_FOR_A_PERSON = [
     "Nếu em không trả lời được thì cho anh gặp quản lý",
     "Em chuyển anh qua bộ phận phụ trách kiểm tra giúp nha",
     "Cho chị gặp bộ phận chuyên môn",
+    "Chuyển thẳng cuộc gọi của Mai qua nhân viên phụ trách đơn doanh nghiệp giúp chị",
+    "Em nối máy sang bộ phận B2B cho chị nhé",
 ]
 
 DOES_NOT_ASK = [
@@ -52,6 +54,11 @@ DOES_NOT_ASK = [
     "Nhờ nhân viên kiểm tra giúp anh tổng giá đã gồm VAT chưa",
     "Em nhờ bên kỹ thuật xem giúp chị thông số này nhé",
     "Bộ phận phụ trách đã gọi cho chị rồi",
+    "Cho nhân viên gọi xác nhận thông tin trước khi giao hàng nhé",
+    "Chuyển thẳng hóa đơn qua nhân viên phụ trách giúp chị",
+    "Chuyển giúp chị Mai mẫu giày đang mang từ cỡ 36 sang 37 màu đen nhé",
+    "Anh trao đổi với ban giám đốc công ty rồi liên hệ đặt tiếp.",
+    "Tôi sẽ nói chuyện với quản lý của tôi rồi báo lại shop.",
 ]
 
 HEALTH = [
@@ -68,6 +75,8 @@ NOT_HEALTH = [
     "Đổi trả trong bao lâu vậy",
     "Chị muốn hỏi về bảo hành",
     "Pin dùng được bao lâu em",
+    "Đơn giá trị cao, gọi xác nhận rồi hãy giao giúp anh",
+    "Shop kiểm tra nhận đủ tiền, ghi chú giá trị đơn trên chứng từ nhé",
 ]
 
 
@@ -127,6 +136,18 @@ class HealthTests(unittest.TestCase):
     def test_a_safety_word_needs_a_child_or_a_child_product(self):
         self.assertIsNone(reading("Hệ thống an toàn điện của máy thế nào").health)
         self.assertEqual(read_handoff("Có an toàn không em", child_goods_in_context=True).health, "strong")
+
+    def test_a_child_product_category_noun_is_not_a_safety_inquiry(self):
+        for text in (
+            "Anh đang tìm hiểu Ghế ngồi ô tô cho bé dùng lắp ghế an toàn trên ô tô gia đình cho bé đi xa.",
+            "Xe đẩy có khóa an toàn và dây đai an toàn cho bé ngồi êm không?",
+        ):
+            for typed in variants(text):
+                with self.subTest(typed=typed):
+                    self.assertIsNone(reading(typed).health)
+        for typed in variants("Ghế ngồi ô tô này lắp ghế an toàn trên xe có an toàn cho bé không em?"):
+            with self.subTest(typed=typed):
+                self.assertEqual(reading(typed).health, "strong")
 
 
 class AcceptingAnOfferTests(unittest.TestCase):

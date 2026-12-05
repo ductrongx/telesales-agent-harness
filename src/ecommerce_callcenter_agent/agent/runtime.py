@@ -95,11 +95,22 @@ def _recovered_turn_reply(streamed_sentences: list[str], executed_calls: list[di
     if "handoff.transfer" in by_name and by_name["handoff.transfer"].get("ticket_id"):
         return "Dạ em đã chuyển yêu cầu của mình cho nhân viên phụ trách, nhân viên sẽ liên hệ lại mình sớm ạ."
     if "order.create" in by_name and by_name["order.create"].get("order_id"):
-        oid = by_name["order.create"]["order_id"]
+        order = by_name["order.create"]
+        oid = order["order_id"]
+        if order.get("payment_status") == "awaiting_payment":
+            return f"Dạ em đã lên đơn {oid}. Đơn đang chờ thanh toán trước khi giao ạ."
         return f"Dạ em đã lên đơn {oid} thành công ạ, bên em sẽ sớm liên hệ xác nhận giao hàng với mình nhé."
     if "order.update" in by_name and by_name["order.update"].get("order_id"):
-        oid = by_name["order.update"]["order_id"]
-        return f"Dạ em đã cập nhật đơn {oid} theo yêu cầu của mình rồi ạ."
+        update = by_name["order.update"]
+        oid, status = update["order_id"], update.get("status")
+        if status == "requested":
+            return f"Dạ em đã gửi yêu cầu đổi địa chỉ cho đơn {oid}. Nhân viên sẽ kiểm tra trước khi cập nhật ạ."
+        if status == "request_accepted":
+            return f"Dạ em đã ghi nhận yêu cầu đổi trả cho đơn {oid}. Yêu cầu đang chờ xử lý ạ."
+        if status == "pickup_scheduled":
+            return f"Dạ hệ thống đã ghi lịch nhận lại hàng cho đơn {oid} ạ."
+        if status in {"updated", "completed"}:
+            return f"Dạ em đã cập nhật đơn {oid} theo yêu cầu của mình rồi ạ."
     if "schedule.callback" in by_name and by_name["schedule.callback"].get("callback_at"):
         at = by_name["schedule.callback"]["callback_at"]
         return f"Dạ em đã đặt lịch gọi lại hỗ trợ mình vào {at} ạ."
@@ -111,6 +122,7 @@ class AgentRuntime:
                  rag_client=None, memory=None, policy_search=None,
                  improvement_service=None,
                  follow_improvement_releases: bool = False,
+                 require_checkout_readback: bool = False,
                  turn_timeout: float = 8.0) -> None:
         self.checkpointer = InMemorySaver()
         self._timelines: dict[str, dict] = {}
@@ -125,6 +137,7 @@ class AgentRuntime:
         self.context = LLMContext(client=client, model=model, crm_client=crm_client,
                                   rag_client=rag_client, memory=memory,
                                   policy_search=policy_search,
+                                  require_checkout_readback=require_checkout_readback,
                                   improvement_service=improvement_service,
                                   improvement_release_id=(improvement_service.release_id
                                       if improvement_service is not None else None))
@@ -508,6 +521,7 @@ class AgentRuntime:
                              rag_client=self.context.rag_client,
                              memory=self.context.memory,
                              policy_search=self.context.policy_search,
+                             require_checkout_readback=self.context.require_checkout_readback,
                              improvement_service=improvement,
                              improvement_release_id=improvement.release_id if improvement else None,
                              trust=trust,
@@ -917,6 +931,7 @@ class AgentRuntime:
                                  rag_client=self.context.rag_client,
                                  memory=self.context.memory,
                                  policy_search=self.context.policy_search,
+                                 require_checkout_readback=self.context.require_checkout_readback,
                                  improvement_service=improvement,
                                  improvement_release_id=improvement.release_id if improvement else None,
                                  trust=trust,
@@ -959,9 +974,12 @@ class AgentRuntime:
                 raise ValueError("copilot_nothing_pending")
             trust = self._trust.setdefault(session_id, SessionTrust())
             masked = mask_input(trust.vault, text)
+            delivery_metadata = dict(last.additional_kwargs)
+            if edited:
+                delivery_metadata.pop("checkout_readback", None)
             await self.graph.aupdate_state(config, {
                 "messages": [AIMessage(id=last.id, content=masked, additional_kwargs={
-                    **last.additional_kwargs, "copilot": "sent",
+                    **delivery_metadata, "copilot": "sent",
                     # Words a person wrote are never a source for a later figure.
                     "author": "staff" if edited else "agent"})],
                 "final_response": masked,

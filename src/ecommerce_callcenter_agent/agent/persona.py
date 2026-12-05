@@ -132,9 +132,20 @@ CUSTOMER_WORDING = {
 }
 
 _INTERNAL = re.compile(
-    r"[^.!?\n]*(?:hệ thống(?!\s+(?:cửa hàng|chi nhánh|siêu thị))|lỗi kỹ thuật|thông tin nội bộ|"
+    r"[^.!?\n]*(?:hệ thống(?!\s+(?:cửa hàng|chi nhánh|siêu thị|lọc|điều khiển|an toàn|khóa|làm mát))|"
+    r"lỗi kỹ thuật(?!\s*(?:do|từ|của)\s*(?:nhà\s*sản\s*xuất|nsx|hãng|sản\s*phẩm|thiết\s*bị|máy)\b)|"
+    r"thông tin nội bộ|"
     r"theo (?:dữ liệu|thông tin) nội bộ|định danh|xác thực danh tính|chưa xác minh được (?:thông tin|danh tính)|"
     r"báo giá chi tiết từng máy|quy trình nội bộ|công cụ|tool|token|CRM|host)[^.!?\n]*[.!?]?", re.IGNORECASE)
+
+_PRODUCT_DEFECT_CONTEXT = re.compile(
+    r"\b(?:bảo hành|nhà sản xuất|nsx|motor|bo mạch|cảm biến|hao mòn|phụ kiện|linh kiện)\b",
+    re.IGNORECASE,
+)
+_SYSTEM_ERROR_CONTEXT = re.compile(
+    r"\b(?:hệ thống|kết nối|máy chủ|nội bộ|tạm thời|trục trặc|ứng dụng|phần mềm|công cụ|tool|crm|host)\b",
+    re.IGNORECASE,
+)
 
 
 #: A bracketed span that is not a PII token: ``[[PHONE_1]]`` is restored for the customer
@@ -227,6 +238,18 @@ def customer_wording(code: str, state: dict) -> str | None:
     return template.format(h=honorific, H=honorific[:1].upper() + honorific[1:])
 
 
+def _is_internal_leak(sentence: str) -> bool:
+    if not _INTERNAL.search(sentence):
+        return False
+    # Warranty policy phrases ("lỗi kỹ thuật", e.g. BH-02) describe hardware defects, not host outages.
+    without_defect = re.sub(r"\blỗi kỹ thuật\b", "", sentence, flags=re.IGNORECASE)
+    if (not _INTERNAL.search(without_defect)
+            and _PRODUCT_DEFECT_CONTEXT.search(sentence)
+            and not _SYSTEM_ERROR_CONTEXT.search(sentence)):
+        return False
+    return True
+
+
 def scrub_internal(reply: str, state: dict) -> str:
     """Replace sentences that expose internal limits with the shop-language equivalent."""
     if not isinstance(reply, str) or not _INTERNAL.search(reply):
@@ -238,7 +261,7 @@ def scrub_internal(reply: str, state: dict) -> str:
     parts = []
     used = False
     for sentence in re.split(r"(?<=[.!?])\s+", reply):
-        if _INTERNAL.search(sentence):
+        if _is_internal_leak(sentence):
             if replacement and not used:
                 parts.append(replacement)
                 used = True

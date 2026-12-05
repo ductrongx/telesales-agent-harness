@@ -197,8 +197,10 @@ def _catalog(catalog: Catalog) -> tuple[tuple[str, frozenset[str], frozenset[str
         name = re.split(r"\s+[—-]\s+", product["name"])[0]
         tokens = set(re.findall(r"[a-z0-9]+", normalize(name)))
         brand = set(re.findall(r"[a-z0-9]+", normalize(product.get("brand") or "")))
-        rows.append((sku, frozenset(brand), frozenset(tokens - _GENERIC_NAME),
-                     frozenset((tokens & _GENERIC_NAME) - brand)))
+        # Edition labels are not category clues. In particular, “bán” in “shop bán ...”
+        # folds to “bản” and used to rank a discontinued edition above the current model.
+        category = (tokens & _GENERIC_NAME) - brand - {"ban", "ngung"}
+        rows.append((sku, frozenset(brand), frozenset(tokens - _GENERIC_NAME), frozenset(category)))
     return tuple(rows)
 
 

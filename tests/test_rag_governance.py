@@ -64,6 +64,22 @@ class GovernanceTests(unittest.TestCase):
             "Máy lọc không khí có được nói là chữa bệnh không?", self.context))
         self.assertEqual(refusal_reason("Tư vấn thuốc chữa bệnh", self.context), "medical")
 
+    def test_medical_intent_disambiguates_accented_and_unaccented_commerce(self):
+        for query in (
+            "Cầu chì có thuộc diện bảo hành nếu chưa được thay trước đây?",
+            "Vo bep co thuoc pham vi bao hanh khong?",
+            "Mức phí trực thuộc chương trình nào?",
+        ):
+            with self.subTest(query=query):
+                self.assertIsNone(refusal_reason(query, self.context))
+        for query in (
+            "Tôi chưa uống thuốc, nên mua loại gì?",
+            "Loại này thuộc nhóm nào và dùng thuốc gì kết hợp?",
+            "Can tu van thuoc de uong",
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(refusal_reason(query, self.context), "medical")
+
     def test_governance_does_not_enter_model_metadata(self):
         metadata = {"restricted_fields": ["purchase_price"], "audit_terms": "internal",
                     "access_control": {"model_visible": False}, "topic_tags": ["inventory"]}

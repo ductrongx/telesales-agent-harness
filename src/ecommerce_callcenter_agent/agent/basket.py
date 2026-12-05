@@ -151,15 +151,36 @@ def pending_counted_quote(state: dict) -> CountedBasket | None:
 
 def payment_in(text: str) -> str | None:
     flat = normalise(text)
+    flat = re.sub(r"\b(?:khong|chua) (?:duoc |nhan |ho tro |ap dung |giao |ship |tra |thanh toan )*cod\b", "", flat)
+    flat = re.sub(r"\b(?:khong|chua) (?:muon |can |cho |duoc )?(?:tra|thanh toan|thu|dua|nop|gui) (?:bang )?tien mat\b", "", flat)
+    bank_target = r"(?:chuyen khoan|banking|chuyen tien (?:de )?thanh toan truoc)"
+    flat = re.sub(rf"\b(?:khong|chua) (?:muon |can |chon |tra |thanh toan )*{bank_target}\b", "", flat)
+    if re.search(r"\b(?:cod|chuyen khoan|banking|momo|zalopay)\s*(?:hay|hoac)\s*"
+                 r"(?:cod|chuyen khoan|banking|momo|zalopay)\b", flat):
+        return None
+    bank_account_transfer = bool(
+        re.search(r"\b(?:so tai khoan|tai khoan ngan hang)\b", flat)
+        and re.search(r"\bchuyen tien (?:de )?thanh toan truoc\b", flat)
+    )
     methods = {
         method for method, pattern in (
-            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang) cod|(?:tra(?: tien)?|thanh toan) (?:khi|luc) nhan(?: hang)?"
-                    r"|nhan hang (?:roi|moi) (?:tra(?: tien)?|thanh toan))\b"),
-            ("bank", r"\b(?:(?:tra|thanh toan|chon|bang) chuyen khoan|(?:anh|chi|em|toi) chuyen khoan)\b"),
+            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang|giao|ship|gui|thu|xuat) (?:hang )?cod|(?:tra(?: tien(?: mat)?)?|thanh toan) (?:khi|luc) nhan(?: hang)?"
+                    r"|(?:tra|gui|dua|thu) (?:tien )?mat(?: tan tay)? (?:cho )?"
+                    r"(?:shipper|buu ta|(?:anh |chi )?giao hang|ben giao hang)"
+                    r"|(?:tra|thanh toan|thu|dua|nop|gui) (?:bang )?tien mat(?: (?:truc tiep|tan tay))?"
+                    r"|(?:tra|thanh toan|thu(?: giup (?:anh|chi|em|minh|toi)"
+                    r"(?: (?:[a-z]{2,12}|\[\[name_\d+\]\]))? khoan)?)? "
+                    r"tien mat (?:khi|luc) (?:giao|ban giao|nhan(?: hang)?)"
+                    r"|nhan hang (?:roi |moi )?(?:tra(?: tien(?: mat)?)?|thanh toan(?: tien mat)?))\b"),
+            ("bank", r"\b(?:(?:tra|thanh toan|chon|bang|qua|chuyen) (?:qua )?(?:quet (?:ma |qr )?)?(?:hinh thuc )?(?:chuyen khoan|banking)"
+                     r"|(?:anh|chi|em|toi|nhat tri|dong y) chuyen khoan"
+                     r"|(?:hinh thuc|phuong thuc) chuyen khoan|chuyen tien qua ngan hang|quet (?:ma )?qr)\b"),
             ("momo", r"\b(?:qua|chon|bang|thanh toan) momo\b"),
             ("zalopay", r"\b(?:qua|chon|bang|thanh toan) zalopay\b"),
         ) if re.search(pattern, flat)
     }
+    if bank_account_transfer:
+        methods.add("bank")
     return next(iter(methods)) if len(methods) == 1 else None
 
 
@@ -192,8 +213,134 @@ def priced_lines(args: dict) -> Counter:
     return counts
 
 
-def disclosed_basket(state: dict, *, before: int | None = None) -> dict | None:
-    """Latest agent reply with a total backed by a quote from that turn."""
+def quoted_basket(data: dict) -> dict | None:
+    """Read per-unit prices and a total from a single order-level quote."""
+    units, total = data.get("units"), data.get("total_vnd")
+    if not isinstance(units, list) or not units or type(total) is not int:
+        return None
+    counts = priced_lines({"lines": [
+        {"sku": unit.get("sku"), "price_vnd": unit.get("final_price_vnd")}
+        for unit in units if isinstance(unit, dict)
+    ]})
+    if counts.total() != len(units) or sum(price * qty for (_, price), qty in counts.items()) != total:
+        return None
+    return {"lines": [{"sku": sku, "qty": qty, "price_vnd": price} for (sku, price), qty in counts.items()],
+            "total_vnd": total}
+
+
+_BASKET_TOTAL_REQUEST = re.compile(
+    r"\b(?:tong (?:tien |gia tri )?(?:don|gio)|(?:tong|ca hai|ca gio) (?:het |la )?bao nhieu|"
+    r"ca gio|mua chung|(?:may|mon|san pham) thu (?:hai|2))\b"
+)
+_SEPARATE_BASKET = re.compile(r"\b(?:mua rieng|lay rieng|tach don|don moi|gio moi)\b")
+_BASKET_SUM_QUESTION = re.compile(r"\b(?:tong (?:tien )?(?:don |gio )?(?:het |la )?bao nhieu|"
+                                  r"(?:ca hai|ca gio) (?:het |la )?bao nhieu)\b")
+
+
+def continuing_basket(state: dict) -> dict | None:
+    """Find the disclosed group a current question refers to, while preserving its exact lines."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import stated_purchase_qty
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    text = current_customer_message(state)
+    words = normalise(text)
+    if not _BASKET_TOTAL_REQUEST.search(words) or _SEPARATE_BASKET.search(words) or _changes_basket(text):
+        return None
+    messages = state.get("messages") or []
+    index = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
+    basket = disclosed_basket(state, before=index, carry=True)
+    if not basket:
+        return None
+    qty = sum(line["qty"] for line in basket["lines"])
+    if qty < 2 or stated_purchase_qty(text) not in {None, qty}:
+        return None
+    resolver = default_resolver()
+    if any(not any(resolver.same_product(sku, line["sku"]) for line in basket["lines"])
+           for _, sku in product_mentions(text)):
+        return None
+    return basket
+
+
+def current_basket_quote(state: dict, quantities: Counter) -> tuple[dict, dict] | None:
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities, tool_events
+
+    for event in reversed(tool_events(state)):
+        if (event["name"] == "pricing_quote_order" and event["ok"]
+                and event["turn_id"] == state.get("turn_id") and (quote := quoted_basket(event["data"]))
+                and order_quantities(quote) == quantities):
+            return quote, event["data"]
+    return None
+
+
+def revised_basket_order(state: dict) -> dict | None:
+    """Assemble a buyer's explicit new count using the live quote for that count."""
+    from ecommerce_callcenter_agent.agent.checkout import (
+        adequate_delivery_detail, order_quantities, stated_delivery_address, stated_purchase_qty,
+    )
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    text = current_customer_message(state)
+    qty = stated_purchase_qty(text)
+    payment = payment_in(text)
+    address = stated_delivery_address(state, current_only=True)
+    if qty is None or not payment or not address or not (adequate_delivery_detail(address)
+                                                         or re.fullmatch(r"\[\[(?:ADDR|ADDRESS)_\d+\]\]", address)):
+        return None
+    messages = state.get("messages") or []
+    index = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
+    old = disclosed_basket(state, before=index, carry=True)
+    quantities = order_quantities(old or {})
+    if len(quantities) != 1 or qty == quantities.total():
+        return None
+    sku, = quantities
+    verified = current_basket_quote(state, Counter({sku: qty}))
+    if not verified:
+        return None
+    args = {"lines": verified[0]["lines"], "payment": payment, "address": address}
+    return args if _quantity_revision_terms(state, args, priced_lines(old), text) else None
+
+
+def basket_total_reply(state: dict) -> str | None:
+    """Read a requested total from the verified quote for the whole basket."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import COD_MAX_VND, order_quantities, stated_delivery_address
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    text = current_customer_message(state)
+    if not _BASKET_SUM_QUESTION.search(normalise(text)) or (reading_for_turn(state) or {}).get("acts_now", 0) >= YES:
+        return None
+    basket = continuing_basket(state)
+    if not basket or not (verified := current_basket_quote(state, order_quantities(basket))):
+        return None
+    quote, terms = verified
+    resolver = default_resolver()
+    lines = []
+    for line in quote["lines"]:
+        sku = line["sku"]
+        product = resolver.product(resolver.parent_of(sku) or sku) or {}
+        variant = resolver.variant(sku) or {}
+        name = product.get("name") or sku
+        label = " ".join(str(variant[key]) for key in ("size", "color") if variant.get(key))
+        suffix = f" ({label.lower()})" if label else ""
+        amount = f"{line['price_vnd']:,}".replace(",", ".")
+        lines.append(f"{line['qty']} {name}{suffix}, đơn giá sau ưu đãi {amount}đ")
+    total = f"{quote['total_vnd']:,}".replace(",", ".")
+    reply = f"Dạ, giỏ của mình gồm {' và '.join(lines)}. Tổng tiền hàng là {total}đ."
+    if terms.get("freeship") is True:
+        reply += " Đơn được miễn phí vận chuyển theo báo giá hiện tại."
+    if payment_in(text) == "COD":
+        if quote["total_vnd"] > COD_MAX_VND:
+            reply += " Giỏ này vượt hạn mức COD 10 triệu đồng, mình có thể chọn chuyển khoản trước ạ."
+        elif not stated_delivery_address(state, current_only=True):
+            reply += " Mình có thể thanh toán khi nhận hàng. Anh/chị cho em xin địa chỉ để lên đơn nhé?"
+    return reply
+
+
+def disclosed_basket(state: dict, *, before: int | None = None, carry: bool = False) -> dict | None:
+    """Find the latest spoken, tool-backed offer, optionally across compatible follow-ups."""
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
     from ecommerce_callcenter_agent.agent.checkout import tool_events
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
@@ -217,39 +364,97 @@ def disclosed_basket(state: dict, *, before: int | None = None) -> dict | None:
                 continue
             data = event["data"]
             if event["name"] == "pricing_quote_order":
-                total = data.get("total_vnd")
-                units = data.get("units") or []
+                quote = quoted_basket(data)
             else:
                 if event["args"].get("qty", 1) != 1:
                     continue
-                total = data.get("final_price_vnd")
-                units = [data]
-            if type(total) is not int or not (sentence := says_amount(reply.content, total)):
+                quote = quoted_basket({"units": [data], "total_vnd": data.get("final_price_vnd")})
+            if not quote or not (sentence := says_amount(reply.content, quote["total_vnd"])):
                 continue
-            if not isinstance(units, list) or not units:
-                continue
-            lines = [{"sku": unit.get("sku"), "price_vnd": unit.get("final_price_vnd")}
-                     for unit in units if isinstance(unit, dict)]
-            counts = priced_lines({"lines": lines})
-            if counts.total() != len(units) or sum(price * qty for (_, price), qty in counts.items()) != total:
-                continue
-            names = {sku for _, sku in product_mentions(sentence)}
-            if names and any(not any(resolver.same_product(name, sku) for sku, _ in counts)
+            non_gift = re.sub(
+                r"(?:được\s+)?(?:tặng(?:\s+kèm)?|quà\s+tặng(?:\s+kèm)?)\s+[^,.!?;]+?"
+                r"(?=\s+(?:và\s+(?:miễn phí|bảo hành|giao|ship|cả)|[,.;!?])|$)",
+                "", sentence, flags=re.IGNORECASE,
+            )
+            names = {sku for _, sku in product_mentions(non_gift)}
+            if names and any(not any(resolver.same_product(name, line["sku"]) for line in quote["lines"])
                              for name in names):
                 continue
-            if len(units) > 1 and not names and not re.search(
+            if sum(line["qty"] for line in quote["lines"]) > 1 and not names and not re.search(
                     r"\b(?:tong|gio|[2-9]|hai|ba|bon|nam|ca)\b", normalise(sentence)):
                 continue
-            return {
-                "lines": [{"sku": sku, "qty": qty, "price_vnd": price}
-                          for (sku, price), qty in counts.items()],
-                "total_vnd": total, "payment": payment_in(reply.content),
+            offer = {
+                **quote, "payment": payment_in(reply.content),
                 "quoted_on": state.get("call_date"), "turn_ref": turn_id,
             }
-        # A later reply can contain a different proposal. Only its own backed quote
-        # can authorize an answer to it.
-        return None
+            if carry and index + 1 < end and not _keeps_offer(state, offer, index + 1, end, event_list):
+                return None
+            return offer
+        if not carry:
+            return None
     return None
+
+
+_BASKET_PRICE_CONTEXT = re.compile(
+    r"\b(?:duoi|tren|vuot|toi da|tu|hon) (?:\d|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)"
+    r"|\b(?:phi (?:thu ho|van chuyen|giao hang|ship)|nguong|han muc)\b"
+)
+_BASKET_PRICE_STATEMENT = re.compile(
+    r"\b(?:gia (?:moi|(?:hom )?nay|la|cuoi|sau giam)|tong (?:don|tien|cong|thanh toan|(?:la )?(?=\d))|"
+    r"doi gia|bao gia moi|het uu dai|het hang|khong con hang)\b"
+)
+_BASKET_RESET = re.compile(
+    r"\b(?:don moi|don khac|gio moi|tam (?:giu|ghi|chot|gac)|khoan (?:chot|dat|lay|mua|len don))\b"
+)
+
+
+def _keeps_offer(state: dict, offer: dict, start: int, end: int, events: list[dict]) -> bool:
+    """A policy or logistics turn may leave an offer intact. Its terms must still match."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import stated_purchase_qty
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import NO, reading_at
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    if any(start <= event["index"] < end and event["ok"] and event["name"] == "order_create"
+           for event in events):
+        return False
+    resolver = default_resolver()
+    lines = offer["lines"]
+    known_amounts = {offer["total_vnd"], *(line["price_vnd"] for line in lines)}
+    for index, message in enumerate(state["messages"][start:end], start):
+        if not isinstance(message.content, str) or not message.content.strip():
+            continue
+        if not (isinstance(message, HumanMessage)
+                or isinstance(message, AIMessage) and not message.tool_calls):
+            continue
+        text = message.content
+        flat = normalise(text)
+        if _changes_basket(text) or _BASKET_RESET.search(flat):
+            return False
+        if any(not any(
+            name == line["sku"] if resolver.is_variant(name) else resolver.same_product(name, line["sku"])
+            for line in lines
+        ) for _, name in product_mentions(text)):
+            return False
+        if isinstance(message, HumanMessage):
+            reading = reading_at(state, index) or {}
+            if (reading.get("revokes", 0) >= NO or reading.get("deferral")
+                    or reading.get("order_topic") in {"thay_doi", "tinh_trang"}):
+                return False
+            qty = stated_purchase_qty(text)
+            if qty is not None and qty != sum(line["qty"] for line in lines):
+                return False
+        for sentence in re.split(r"(?<=[.!?;])\s+", text):
+            words = normalise(sentence)
+            other_amounts = money_values(sentence) - known_amounts
+            if _BASKET_PRICE_STATEMENT.search(words) and (
+                other_amounts or re.search(r"\b(?:het hang|khong con hang|het uu dai)\b", words)
+            ):
+                return False
+            if other_amounts and not _BASKET_PRICE_CONTEXT.search(words):
+                return False
+    return True
 
 
 _REFERENCE = re.compile(
@@ -414,7 +619,7 @@ def _selected_offered_variant(state: dict, sku: str, price: int, before: int,
 
 
 def basket_refusal(state: dict, args: dict) -> str | None:
-    """An approval binds the last disclosed offer, never a quote created after consent."""
+    """Bind approval to the spoken offer or to exact revised terms stated by the buyer."""
     from ecommerce_callcenter_agent.agent.checkout import order_quantities
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
 
@@ -424,8 +629,8 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     index = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
     text = current_customer_message(state)
     previous = resumed_basket(state)
-    local = disclosed_basket(state, before=index)
-    if _changes_basket(text) and local is not None:
+    local = disclosed_basket(state, before=index, carry=True)
+    if _changes_basket(text) and local is not None and not _accepts_quoted_replacement(state, args, local, text):
         return "basket_confirmation_required"
     if previous is not None and (local is None or order_quantities(local) != order_quantities(previous)):
         local = previous
@@ -434,8 +639,13 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     submitted = priced_lines(args)
     expected = priced_lines(local)
     if order_quantities(args) != order_quantities(local):
+        revised_selection = None if previous is not None else _quantity_revision_terms(state, args, expected, text)
         if previous is None and _selected_after_estimate(state, submitted, expected, index, local, text):
             expected = submitted
+        elif revised_selection == "confirmed":
+            expected = submitted
+        elif revised_selection == "needs_confirmation":
+            return "basket_confirmation_required"
         elif submitted.total() == expected.total() == 1:
             from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
 
@@ -456,6 +666,63 @@ def basket_refusal(state: dict, args: dict) -> str | None:
     payment = payment_in(text) or local.get("payment")
     if payment and (args.get("payment") or "COD") != payment:
         return "basket_confirmation_required"
+    return None
+
+
+def _accepts_quoted_replacement(state: dict, args: dict, offer: dict, text: str) -> bool:
+    """A change of mind can select the replacement the shop has already quoted."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    flat = normalise(text)
+    target = re.search(r"\b(?:doi sang|thay bang)\b", flat)
+    if not target:
+        return False
+    reading = reading_for_turn(state) or {}
+    if reading.get("acts_now", 0) < YES or reading.get("order_topic") != "dat_moi":
+        return False
+    lines = priced_lines(offer)
+    if lines.total() != 1 or priced_lines(args) != lines:
+        return False
+    (sku, _price), = lines
+    resolver = default_resolver()
+    selected = {name for _, name in product_mentions(flat[target.end():])}
+    return bool(selected) and all(resolver.same_product(sku, name) for name in selected)
+
+
+def _quantity_revision_terms(state: dict, args: dict, expected: Counter, text: str) -> str | None:
+    """Verify the newly chosen count and distinguish its quote from its approval."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import consent_refusal, stated_purchase_qty, tool_events
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    submitted = priced_lines(args)
+    skus = {sku for sku, _ in submitted}
+    if len(skus) != 1 or skus != {sku for sku, _ in expected}:
+        return None
+    sku, = skus
+    resolver = default_resolver()
+    named = {name for _, name in product_mentions(text)}
+    selected = (
+        consent_refusal(state, args=args) is None
+        and stated_purchase_qty(text) == submitted.total()
+        and bool(named) and all(resolver.same_product(name, sku) for name in named)
+    )
+    if not selected:
+        return None
+    amounts = money_values(text)
+    total = sum(price * qty for (_, price), qty in submitted.items())
+    if amounts and total not in amounts:
+        return None
+    for event in reversed(tool_events(state)):
+        if event["ok"] and event["name"] == "pricing_quote_order" and event["turn_id"] == state.get("turn_id"):
+            units = event["data"].get("units") or []
+            if len(units) == submitted.total() and all(unit.get("sku") == sku for unit in units):
+                if Counter((sku, unit.get("final_price_vnd")) for unit in units) != submitted:
+                    return None
+                return "confirmed" if total in amounts else "needs_confirmation"
     return None
 
 

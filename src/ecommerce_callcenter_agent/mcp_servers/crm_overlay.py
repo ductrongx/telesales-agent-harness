@@ -1,4 +1,4 @@
-"""Customers outside the CRM seed, kept in the RAM of the MCP process.
+"""Customers outside the CRM seed.
 
 A real deployment replaces this with the real CRM (design 5.4). Nothing here is written to a
 file or a database; the id is a keyed hash of the phone, so a restarted server hands the same
@@ -38,6 +38,12 @@ class CrmOverlay:
 
     def reset(self) -> None:
         self._records.clear()
+
+    def snapshot(self) -> dict:
+        return deepcopy(self._records)
+
+    def restore(self, records: dict) -> None:
+        self._records = records
 
     def find(self, phone: str | None = None, zalo_id: str | None = None,
              fb_id: str | None = None) -> list[dict]:

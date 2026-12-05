@@ -22,7 +22,9 @@ from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.api.app import create_app
 from ecommerce_callcenter_agent.api.services import Services
 from ecommerce_callcenter_agent.api.settings import Settings
-from ecommerce_callcenter_agent.callback_rules import check_callback_time, rules_summary, shift_into_hours
+from ecommerce_callcenter_agent.callback_rules import (
+    check_callback_time, mandatory_callback_move, rules_summary, shift_into_hours,
+)
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.mcp_servers import commerce_server as cs
@@ -59,6 +61,12 @@ class CallHoursTests(unittest.TestCase):
         at, _, reasons = shift_into_hours("2027-01-01T10:00")
         self.assertEqual(at, "2027-01-02T10:00")
         self.assertEqual(reasons, ["ngày nghỉ 01/01/2027"])
+
+    def test_only_an_explicit_calendar_rule_moves_a_booking_without_asking_again(self):
+        for requested, expected in (("2026-10-26T09:00", True), ("2026-10-26T06:00", False),
+                                    ("2027-01-01T09:00", False), ("2026-10-27T09:00", False)):
+            with self.subTest(requested=requested):
+                self.assertEqual(mandatory_callback_move(requested, check_callback_time(requested)), expected)
 
     def test_a_moment_with_a_timezone_is_refused_not_guessed(self):
         with self.assertRaises(ValueError):
@@ -556,7 +564,7 @@ class RestartAndRetryTests(CallbackFlowTests):
         before = (await self.listed())["callbacks"][0]
         self.store.close()
         with ChatStore(self.path) as reopened:
-            self.assertEqual(reopened.migrate(), 8)
+            self.assertEqual(reopened.migrate(), 10)
             rows = reopened.list_callbacks()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["callback_at"], before["callback_at"])
@@ -1026,7 +1034,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.store.close()
         reopened = ChatStore(self.path)
         try:
-            self.assertEqual(reopened.migrate(), 8)
+            self.assertEqual(reopened.migrate(), 10)
             survived = [row for row in reopened.list_callbacks()
                         if row["conversation_id"] == self.conversation_id]
             self.assertEqual(len(survived), 1)

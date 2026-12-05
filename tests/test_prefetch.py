@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from litellm import ModelResponse
 
 from ecommerce_callcenter_agent.agent import prefetch
@@ -58,6 +59,31 @@ class PlanTests(unittest.TestCase):
 
     def test_only_once_per_turn(self):
         self.assertEqual(prefetch_plan(state(entities=[SKU_ENTITY], prefetched=True)), [])
+
+    def test_changing_the_quantity_requotes_the_selected_product(self):
+        sku = "SKU-AP-X"
+        price = 4_890_000
+        for words, qty in (
+            ("Giảm AirPure X xuống còn một máy nhé.", 1),
+            ("Nâng AirPure X lên ba máy nhé.", 3),
+        ):
+            with self.subTest(words=words):
+                base = state(words)
+                base["messages"] = [
+                    HumanMessage(content="Báo giá hai AirPure X giúp chị.", additional_kwargs={"turn_id": "quote"}),
+                    AIMessage(content="", additional_kwargs={"turn_id": "quote"}, tool_calls=[{
+                        "id": "cart", "name": "pricing_quote_order", "args": {"lines": [{"sku": sku, "qty": 2}]},
+                    }]),
+                    ToolMessage(tool_call_id="cart", content=json.dumps({"ok": True, "data": {
+                        "total_vnd": price * 2,
+                        "units": [{"sku": sku, "final_price_vnd": price}] * 2,
+                    }})),
+                    AIMessage(content="Tổng hai AirPure X là 9.780.000đ ạ.", additional_kwargs={"turn_id": "quote"}),
+                    *base["messages"],
+                ]
+                plan = prefetch_plan(base)
+                quote = next(call for call in plan if call["name"] == "pricing_quote_order")
+                self.assertEqual(quote["args"]["lines"], [{"sku": sku, "qty": qty}])
 
     def test_never_a_write_tool_whatever_the_stage_or_words(self):
         words = ("Chốt đơn cho chị nhé", "Gọi lại cho chị lúc tám giờ", "Chuyển nhân viên giúp em",
@@ -285,6 +311,11 @@ class PostSaleTests(unittest.TestCase):
         base = self.post_sale("Giày nhận hôm qua hơi chật em ạ.",
                               orders=[{"order_id": "OD600001", "sku": "SKU-SN-CAS-39-DEN"}])
         self.assertEqual([c["name"] for c in prefetch_plan(base)], ["order_status"])
+
+    def test_the_only_order_cannot_answer_for_a_different_named_product(self):
+        base = self.post_sale("Em kiểm tra đơn máy lọc AirPure X đã giao chưa nhé.",
+                              orders=[{"order_id": "OD600001", "sku": "SKU-SN-CAS-39-DEN"}])
+        self.assertNotIn("order_status", [call["name"] for call in prefetch_plan(base)])
 
     def test_an_exchange_size_also_reads_the_replacements_stock(self):
         base = self.post_sale("Đổi lên size 40 được không em?",

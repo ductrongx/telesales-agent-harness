@@ -12,7 +12,7 @@ CHAT_WORDS = {
     "sp": "sản phẩm", "spham": "sản phẩm", "dc": "được", "đc": "được", "duoc": "được",
     "ntn": "như thế nào", "bnh": "bao nhiêu", "bnhieu": "bao nhiêu",
     "vs": "với", "mik": "mình", "mún": "muốn", "muon": "muốn",
-    "rùi": "rồi", "ròi": "rồi", "trc": "trước",
+    "rùi": "rồi", "ròi": "rồi", "trc": "trước", "lun": "luôn",
     "ib": "nhắn tin", "inb": "nhắn tin", "rep": "trả lời",
     "freeship": "miễn phí vận chuyển", "sz": "size", "sl": "số lượng",
     "hnay": "hôm nay", "hqua": "hôm qua", "bth": "bình thường", "tks": "cảm ơn",
@@ -31,6 +31,9 @@ _PHRASES = {
     "khuyen mai": "khuyến mãi", "giam gia": "giảm giá", "het hang": "hết hàng",
     "con hang": "còn hàng", "phi ship": "phí ship", "free ship": "miễn phí vận chuyển",
     "khong qua": "không quá", "toi da": "tối đa",
+    "buu dien": "bưu điện", "chuyen phat nhanh": "chuyển phát nhanh",
+    "tien mat": "tiền mặt", "chuyen khoan": "chuyển khoản", "thanh toan": "thanh toán",
+    "nhan hang": "nhận hàng",
 }
 _PHRASE = re.compile(
     r"(?<![\w-])(?:" + "|".join(re.escape(k) for k in _PHRASES) + r")(?![\w-])", re.I,
@@ -91,7 +94,13 @@ def _clean(part: str) -> str:
         part = re.sub(r"\b(?:luc)\s+(?=\d)", "lúc ", part, flags=re.I)
         part = re.sub(r"\b(2[0-3]|[01]?\d)\s*r\b", r"\g<1>h30", part, flags=re.I)
     part = re.sub(r"\b(?:chot|chốt)\s+(\d+)\s*c\b", r"chốt \1 cái", part, flags=re.I)
-    part = re.sub(r"(?P<cue>thanh toán|thanh toan|trả tiền|tra tien)\s+ck(?![\w-])",
+    part = re.sub(r"(?<![\w-])tt(?=\s+(?:tiền mặt|tien mat|cod|chuyển khoản|chuyen khoan)\b)",
+                  "thanh toán", part, flags=re.I)
+    part = re.sub(r"(?P<cue>thanh toán|thanh toan|trả tiền|tra tien|trả|tra|thu|bằng|bang)\s+tm(?![\w-])",
+                  lambda m: m["cue"] + " tiền mặt", part, flags=re.I)
+    part = re.sub(r"(?P<cue>chuyển|chuyen|gửi|gui|giao|qua)\s+(?:bđ|bd)(?![\w-])",
+                  lambda m: m["cue"] + " bưu điện", part, flags=re.I)
+    part = re.sub(r"(?P<cue>thanh toán|thanh toan|trả tiền|tra tien|chọn|chon|bằng|bang|qua)\s+ck(?![\w-])",
                   lambda m: m["cue"] + " chuyển khoản", part, flags=re.I)
     part = re.sub(r"(?<![\w-])ck(?=\s+(?:trước|truoc|qua ngân hàng|qua ngan hang)\b)",
                   "chuyển khoản", part)
@@ -100,6 +109,7 @@ def _clean(part: str) -> str:
                   part, flags=re.I)
     part = re.sub(r"(?<![\w-])(?P<person>e|a|c|mk)(?=\s+(?:ơi|oi|muốn|cần|mua|chốt|lấy|hỏi|nhờ|gửi|đặt)\b)",
                   lambda m: {"e": "em", "a": "anh", "c": "chị", "mk": "mình"}[m["person"]], part)
+    part = re.sub(r"(?<![\w-])b\s+(?:ơi|oi)\b", "bạn ơi", part, flags=re.I)
     part = re.sub(r"(?P<cue>nhắn tin|trả lời|cho|giúp|gửi)\s+(?P<person>e|a|c)(?![\w-])",
                   lambda m: m["cue"] + " " + {"e": "em", "a": "anh", "c": "chị"}[m["person"]], part)
     part = re.sub(r"(?<![\w-])(?P<verb>con|co)(?=\s+(?:hàng|sản phẩm|size)\b)",

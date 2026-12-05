@@ -130,7 +130,7 @@ class ConversationCoordinator:
             address = data.get("address") or args.get("reason")
             if order_id and isinstance(address, str) and address.strip():
                 record(conversation_id, turn_id=event["turn_id"], order_id=str(order_id),
-                       address=address.strip())
+                       address=address.strip(), provider_request_id=data.get("request_id"))
 
     def _consume_callbacks(self, conversation_id: str, state: dict) -> list[dict]:
         """Apply notices from this turn. SQLite owns the appointment and its events."""

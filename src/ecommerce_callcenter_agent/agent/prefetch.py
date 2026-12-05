@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 from uuid import uuid4
 
+from langchain_core.messages import HumanMessage
+
 from ecommerce_callcenter_agent.agent.advisor import BUDGET_TOLERANCE
 from ecommerce_callcenter_agent.agent.checkout import checkout_view, tool_events
 from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
@@ -214,10 +216,11 @@ def _fully_chosen(state: dict, sku: str, priced: str) -> bool:
 
 
 def _already_read(state: dict, call: dict) -> bool:
-    """This call has read the same thing successfully: its result is in the history."""
+    """Reuse a read while its freshness is appropriate for this tool."""
     def key(args: dict) -> dict:
         return {k: v for k, v in (args or {}).items() if k != "on"}
     return any(event.get("name") == call["name"] and event.get("ok")
+               and (call["name"] != "order_status" or event.get("turn_id") == state.get("turn_id"))
                and key(event.get("args")) == key(call["args"]) for event in tool_events(state))
 
 
@@ -310,13 +313,13 @@ def _owned_order(state: dict, text: str, *, post_sale: bool = False) -> str | No
     about_an_order = about_an_order or refers_back
     if named or not about_an_order:
         return None
-    if len(owned) == 1:
-        return next(iter(owned.values()))
     from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
 
     resolver = default_resolver()
     products = {resolver.parent_of(sku) for _, sku in product_mentions(text)} - {None}
+    if not products and len(owned) == 1:
+        return next(iter(owned.values()))
     if len(products) == 1:
         candidates = {
             order["order_id"] for order in orders
@@ -412,6 +415,27 @@ def _quote_edited_basket(state: dict) -> list[dict] | None:
     return [{"sku": old, "qty": quantities[old] - 1}, {"sku": replacement, "qty": 1}]
 
 
+def _quote_quantity_revision(state: dict) -> list[dict] | None:
+    """Requote a change to the count of a single, already-quoted product."""
+    from ecommerce_callcenter_agent.agent.basket import disclosed_basket
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+    from ecommerce_callcenter_agent.agent.checkout import order_quantities, stated_quantity_revision
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+
+    text = current_customer_message(state)
+    if (qty := stated_quantity_revision(text)) is None:
+        return None
+    basket = disclosed_basket(state)
+    quantities = order_quantities(basket or {})
+    if len(quantities) != 1:
+        return None
+    sku, = quantities
+    resolver = default_resolver()
+    if qty == quantities[sku] or any(not resolver.same_product(sku, named) for _, named in product_mentions(text)):
+        return None
+    return [{"sku": sku, "qty": qty}]
+
+
 def prefetch_plan(state: dict) -> list[dict]:
     """The read calls to issue before the model's first pass of this turn, or ``[]``."""
     if (state.get("orchestration") or {}).get("prefetched"):
@@ -430,7 +454,7 @@ def prefetch_plan(state: dict) -> list[dict]:
             plan += _exchange_stock(state, order_id, call_date)
         return [call for call in plan if not _already_read(state, call)]
     from ecommerce_callcenter_agent.agent.basket import (
-        counted_basket, historical_basket_unverified, resumed_basket,
+        continuing_basket, counted_basket, historical_basket_unverified, resumed_basket,
     )
     from ecommerce_callcenter_agent.agent.checkout import order_quantities, quote_address, tool_events
 
@@ -456,13 +480,20 @@ def prefetch_plan(state: dict) -> list[dict]:
         return [call for call in plan if not _already_read(state, call)]
     if historical_basket_unverified(state):
         return [call for call in plan if not _already_read(state, call)]
-    if edited := _quote_edited_basket(state):
+    if edited := _quote_edited_basket(state) or _quote_quantity_revision(state):
         quote_args = {"lines": edited, "on": call_date}
         if address := quote_address(state):
             quote_args["address"] = address
         plan.append(_call("pricing_quote_order", quote_args))
         plan.extend(_call("inventory_check", {"sku": line["sku"], "on": call_date}) for line in edited)
-        return [call for call in plan if not _already_read(state, call)]
+        return [call for call in plan if call["name"] == "pricing_quote_order" or not _already_read(state, call)]
+    if disclosed := continuing_basket(state):
+        quote_args = {"lines": [{"sku": sku, "qty": qty} for sku, qty in order_quantities(disclosed).items()],
+                      "on": call_date}
+        if address := quote_address(state):
+            quote_args["address"] = address
+        plan.append(_call("pricing_quote_order", quote_args))
+        return [call for call in plan if call["name"] == "pricing_quote_order" or not _already_read(state, call)]
     if checkout_view(state).get("order") is not None:
         # An order for the current product is already created in this call: do not re-quote it
         # as a brand-new order (which would trigger once-per-customer promo exhaustion).
@@ -493,11 +524,12 @@ def prefetch_plan(state: dict) -> list[dict]:
             if alternatives is not None:
                 return [call for call in [*plan, *alternatives] if not _already_read(state, call)]
             plan += _product_reads(state, sku, call_date)
-            from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty
+            from ecommerce_callcenter_agent.agent.checkout import stated_multi_qty, stated_purchase_qty
             from ecommerce_callcenter_agent.perception.intent import reading_for_turn
 
-            qty = stated_multi_qty(current_customer_message(state), estimate=True)
-            if qty is not None:
+            text = current_customer_message(state)
+            qty = stated_purchase_qty(text) or stated_multi_qty(text, estimate=True)
+            if qty is not None and qty > 1:
                 quote_args = {"lines": [{"sku": _priced_sku(state, sku), "qty": qty}],
                               "on": call_date}
                 if addr := quote_address(state):

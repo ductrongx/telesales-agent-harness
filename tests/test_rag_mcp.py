@@ -138,14 +138,14 @@ class PolicyMCPTests(unittest.IsolatedAsyncioTestCase):
                                       "SUDO_RAG_MCP_MODE": "hybrid"}):
             async with CommerceMCPClient.from_config(config) as commerce, \
                     CommerceMCPClient.from_config(config, server="rag") as rag:
-                model = Model(call("policy_search", {"query": "Thời hạn đổi trả"}),
+                model = Model(call("policy_search", {"query": "Điều kiện đổi trả"}),
                               "Đã tìm chính sách đổi trả.")
                 runtime = AgentRuntime(model, crm_client=commerce, rag_client=rag,
                                        policy_search=lambda *a, **k: SearchResult("no_result"),
                                        turn_timeout=30)
                 response = await runtime.run(AgentRequest(
                     session_id="rag-mcp-stdio", turn_id="one",
-                    message="Thời hạn đổi trả là bao lâu?", channel="web_chat",
+                    message="Hàng đã mở hộp còn đủ điều kiện đổi trả không?", channel="web_chat",
                     call_date="2026-10-15", identifiers={}))
                 self.assertEqual(response.status, "completed")
                 self.assertEqual(response.tool_calls[0]["name"], "policy.search")

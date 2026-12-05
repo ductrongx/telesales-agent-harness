@@ -13,7 +13,7 @@ from ecommerce_callcenter_agent.guardrails.pii import (
     PIIVault, TOKEN, mask_verbatim_identifiers, protect_for_storage)
 from .errors import ChatError
 
-SUPPORTED_SCHEMA_VERSION = 9
+SUPPORTED_SCHEMA_VERSION = 10
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 #: Sender of the marker row a voice call writes when it connects: the agent's opening line
 #: replies to it, so the opening keeps the same receipt/handoff bookkeeping as a customer turn.
@@ -1081,13 +1081,14 @@ class ChatStore:
 
     # ------------------------------------------------------------ address change requests
 
-    def record_address_request(self, conversation_id, *, turn_id, order_id, address):
+    def record_address_request(self, conversation_id, *, turn_id, order_id, address, provider_request_id=None):
         """An address change the agent filed (order_update/update_address): waits for staff."""
         address = self.protect(conversation_id, address)[0]
         with self._tx():
             inserted = self._conn.execute(
-                "INSERT OR IGNORE INTO address_requests(id,conversation_id,turn_id,order_id,address,created_at) "
-                "VALUES(?,?,?,?,?,?)", (str(uuid4()), conversation_id, turn_id, order_id, address, _now()))
+                "INSERT OR IGNORE INTO address_requests(id,conversation_id,turn_id,order_id,address,created_at,"
+                "provider_request_id) VALUES(?,?,?,?,?,?,?)",
+                (str(uuid4()), conversation_id, turn_id, order_id, address, _now(), provider_request_id))
             row = self._conn.execute(
                 "SELECT * FROM address_requests WHERE conversation_id=? AND turn_id=? AND order_id=?",
                 (conversation_id, turn_id, order_id)).fetchone()
@@ -1109,12 +1110,33 @@ class ChatStore:
             raise ChatError("address_request_not_found")
         return dict(row)
 
-    def decide_address_request(self, request_id, *, approve, staff_id, note=None, notice=None):
+    def claim_address_application(self, request_id):
+        """Keep the request pending while its retryable provider operation executes."""
+        with self._tx():
+            current = self.get_address_request(request_id)
+            if current["status"] == "rejected":
+                raise ChatError("address_request_decided")
+            if current["status"] == "pending" and current["apply_started_at"] is None:
+                self._conn.execute("UPDATE address_requests SET apply_started_at=? WHERE id=?", (_now(), request_id))
+            return current
+
+    def clear_failed_address_application(self, request_id):
+        with self._tx():
+            self._conn.execute("UPDATE address_requests SET apply_started_at=NULL WHERE id=? AND status='pending'",
+                               (request_id,))
+
+    def decide_address_request(self, request_id, *, approve, staff_id, note=None, notice=None, provider_applied=False):
         """Confirm or reject once; the customer gets ``notice`` as a shop message if the chat is open."""
         with self._tx():
             current = self.get_address_request(request_id)
+            if approve and provider_applied and current["status"] == "confirmed":
+                return current
             if current["status"] != "pending":
                 raise ChatError("address_request_decided")
+            if approve and not provider_applied:
+                raise ChatError("address_application_required")
+            if not approve and current["apply_started_at"] is not None:
+                raise ChatError("address_application_pending")
             self._conn.execute(
                 "UPDATE address_requests SET status=?,staff_id=?,note=?,decided_at=? WHERE id=?",
                 ("confirmed" if approve else "rejected", staff_id, note, _now(), request_id))

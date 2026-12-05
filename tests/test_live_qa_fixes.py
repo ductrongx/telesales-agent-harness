@@ -253,6 +253,18 @@ class LiveQaSyncFixesTests(unittest.TestCase):
             _recovered_turn_reply([], [{"name": "order.create", "result": {"order_id": "OD600001"}}]),
             "Dạ em đã lên đơn OD600001 thành công ạ, bên em sẽ sớm liên hệ xác nhận giao hàng với mình nhé.",
         )
+        self.assertIn("chờ thanh toán", _recovered_turn_reply([], [{"name": "order.create", "result": {
+            "order_id": "OD600001", "payment_status": "awaiting_payment",
+        }}]))
+        for status, phrase in (("requested", "đã gửi yêu cầu đổi địa chỉ"),
+                               ("request_accepted", "đang chờ xử lý"),
+                               ("pickup_scheduled", "đã ghi lịch nhận lại hàng")):
+            with self.subTest(status=status):
+                reply = _recovered_turn_reply([], [{"name": "order.update", "result": {
+                    "order_id": "OD600001", "status": status,
+                }}])
+                self.assertIn(phrase, reply)
+                self.assertNotIn("đã cập nhật đơn", reply)
         self.assertEqual(
             _recovered_turn_reply([], [{"name": "schedule.callback", "result": {"callback_at": "2026-11-26T15:00"}}]),
             "Dạ em đã đặt lịch gọi lại hỗ trợ mình vào 2026-11-26T15:00 ạ.",

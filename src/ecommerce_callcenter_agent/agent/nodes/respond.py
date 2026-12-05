@@ -109,17 +109,28 @@ def _ensure_callback_acknowledged(reply: str, state: AgentState, *, continuation
             notice.get("turn_id") == state.get("turn_id") and notice.get("action") != "cancel"
             for notice in state.get("callback_notices") or []):
         return reply
-    booked_at = None
+    booked = None
     for event in reversed(tool_events(state)):
         if event.get("name") == "schedule_callback" and event.get("ok") \
                 and event.get("turn_id") == state.get("turn_id"):
-            booked_at = (event.get("data") or {}).get("callback_at")
+            booked = event.get("data") or {}
             break
-    if not booked_at:
-        return reply
-    if re.search(r"gọi\s+lại|liên\s+hệ\s+lại|đặt\s+lịch|ghi\s+lịch|hẹn\s+gọi", reply, re.I):
+    if not booked or not (booked_at := booked.get("callback_at")):
         return reply
     when_vi = _format_callback_vi(booked_at)
+    if booked.get("moved_from"):
+        from ecommerce_callcenter_agent.agent.turn_kind import sentences
+
+        when = when_vi.split()[-1]
+        if when in reply and re.search(r"\bđã (?:đặt|dời|ghi) lịch\b", reply, re.I):
+            return reply
+        remaining = " ".join(sentence for sentence in sentences(reply) if not re.search(
+            r"\b(?:gọi lại|lịch hẹn|đặt lịch|chốt lịch|dời lịch)\b", sentence, re.I)
+            and not re.search(r"\b(?:đồng ý|xác nhận)\s+(?:giờ|lịch|khung)\b", sentence, re.I))
+        line = apply_persona(f"Lịch gọi lại đã được dời sang {when_vi} ạ.", state)
+        return f"{remaining} {line}".strip()
+    if re.search(r"gọi\s+lại|liên\s+hệ\s+lại|đặt\s+lịch|ghi\s+lịch|hẹn\s+gọi", reply, re.I):
+        return reply
     line = apply_persona(f"Em đã đặt lịch {when_vi} gọi lại hỗ trợ anh/chị nhé ạ.", state)
     return f"{reply.rstrip()} {line}".strip()
 
@@ -135,15 +146,50 @@ def order_receipt_missing(reply: str, state: AgentState) -> str:
     return ""
 
 
+def order_confirmation_call_missing(reply: str, state: AgentState) -> str:
+    """Communicate the provider's confirmation step for an order created this turn."""
+    if re.search(r"\b(?:gọi|gọi điện|điện thoại)\b[^.!?]{0,45}\b(?:xác nhận|xác minh)\b"
+                 r"|\b(?:xác nhận|xác minh)\b[^.!?]{0,30}\b(?:qua điện thoại|qua cuộc gọi)\b", reply, re.I):
+        return ""
+    if any(event["ok"] and event["name"] == "order_create" and event["turn_id"] == state["turn_id"]
+           and event["data"].get("needs_confirmation_call") is True for event in tool_events(state)):
+        return "Shop sẽ gọi xác nhận đơn trước khi giao ạ."
+    return ""
+
+
+def order_payment_pending(state: AgentState) -> str:
+    if any(event["ok"] and event["name"] == "order_create" and event["turn_id"] == state["turn_id"]
+           and event["data"].get("payment_status") == "awaiting_payment" for event in tool_events(state)):
+        return "Đơn đang chờ thanh toán. Shop sẽ xử lý giao sau khi xác nhận đã nhận tiền ạ."
+    return ""
+
+
+def exchange_fee_notice(reply: str, state: AgentState) -> str:
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    for event in reversed(tool_events(state)):
+        if not event["ok"] or event["name"] != "order_update" or event["turn_id"] != state["turn_id"]:
+            continue
+        amount = event["data"].get("fee_vnd")
+        if type(amount) is int and amount > 0 and amount not in money_values(reply):
+            fee = f"{amount:,}".replace(",", ".")
+            return f"Tổng phí vận chuyển cho lần đổi này là {fee}đ ạ."
+    return ""
+
+
 async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     message = state["messages"][-1]
     if not isinstance(message, AIMessage) or message.tool_calls or message.invalid_tool_calls:
         raise ValueError("Respond requires a final assistant message, not a pending tool call")
     continuation = bool(runtime.context and runtime.context.final_continuation)
-    if message.additional_kwargs.get("streamed"):
+    if message.additional_kwargs.get("streamed") or message.additional_kwargs.get("checkout_readback"):
         # Every sentence was checked and formatted as it was sent: this is exactly what the
         # customer received, and filtering it again would make the record disagree with it.
         final = message.content
+    elif message.additional_kwargs.get("verified_return_policy"):
+        # This answer was built from the host's calendar and policy versions, neither
+        # of which depends on a model claim or a successful policy-search round.
+        final = apply_persona(validate_output(normalize_style(message.content), state), state)
     else:
         final = finalize_reply(message.content, state, continuation=continuation)
     if receipt := order_receipt_missing(final, state):
@@ -154,6 +200,19 @@ async def respond_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             final = f"{final} {receipt}".strip()
         else:
             final = f"{receipt} {final}".strip()
+    if notice := order_confirmation_call_missing(final, state):
+        if message.additional_kwargs.get("streamed"):
+            from ecommerce_callcenter_agent.agent.streaming import _writer
+
+            _writer()({"type": "sentence", "text": notice})
+        final = f"{final} {notice}".strip()
+    for notice in (order_payment_pending(state), exchange_fee_notice(final, state)):
+        if notice:
+            if message.additional_kwargs.get("streamed"):
+                from ecommerce_callcenter_agent.agent.streaming import _writer
+
+                _writer()({"type": "sentence", "text": notice})
+            final = f"{final} {notice}".strip()
     ledger = sorted({*(state.get("verified_claims") or []), *verified_keys(final, state)})
     patch = {
         "final_response": final,

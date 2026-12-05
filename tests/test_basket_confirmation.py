@@ -37,6 +37,135 @@ def buyer(text):
 
 
 class BasketConfirmationTests(unittest.TestCase):
+    def test_listing_one_discounted_item_in_a_total_question_preserves_the_whole_quote(self):
+        from ecommerce_callcenter_agent.agent.basket import basket_total_reply
+
+        messages = quote_messages()
+        state = {"turn_id": "buyer", "call_date": "2026-10-15", "messages": [*messages,
+            buyer("Chiếc AirPure X trong giỏ đúng không, tổng đơn hết bao nhiêu và giao COD cho anh nhé.")]}
+        plan = prefetch_plan(state)
+        self.assertEqual([call["name"] for call in plan], ["pricing_quote_order"])
+        self.assertEqual(plan[0]["args"]["lines"], [{"sku": "SKU-AP-X", "qty": 1}, {"sku": "SKU-AP-Y", "qty": 1}])
+        fresh = messages[0].model_copy(update={"additional_kwargs": {"turn_id": "buyer"}})
+        state["messages"].extend((fresh, messages[1]))
+        reply = basket_total_reply(state)
+        self.assertIn("10.090.000đ", reply)
+        self.assertIn("vượt hạn mức COD", reply)
+
+    def test_an_address_and_payment_bind_an_explicitly_revised_verified_qty(self):
+        from ecommerce_callcenter_agent.agent.basket import revised_basket_order
+
+        sku, price = "SKU-MB-MON", 490_000
+        unit = {"sku": sku, "final_price_vnd": price}
+        text = ("Anh Sơn chốt thành 2 món Máy hâm sữa Fatz 4 chức năng, tổng 980.000đ. "
+                "Giao COD tại số 52 đường Lê Lợi, Phú Hội, Huế nhé.")
+        state = {"turn_id": "buyer", "call_date": "2026-10-15", "messages": [
+            AIMessage(content="", additional_kwargs={"turn_id": "offer"}, tool_calls=[
+                {"id": "old", "name": "pricing_get_quote", "args": {"sku": sku}}]),
+            ToolMessage(tool_call_id="old", content=json.dumps({"ok": True, "data": unit})),
+            AIMessage(content="Máy hâm sữa Fatz 4 chức năng giá 490.000đ một chiếc.",
+                      additional_kwargs={"turn_id": "offer"}),
+            buyer(text),
+        ]}
+        self.assertIsNone(revised_basket_order(state))
+        state["messages"] += [
+            AIMessage(content="", additional_kwargs={"turn_id": "buyer"}, tool_calls=[
+                {"id": "group", "name": "pricing_quote_order", "args": {"lines": [{"sku": sku, "qty": 2}]}}]),
+            ToolMessage(tool_call_id="group", content=json.dumps({"ok": True, "data": {
+                "units": [unit, unit], "total_vnd": 980_000,
+            }})),
+        ]
+        order = revised_basket_order(state)
+        self.assertIsNotNone(order)
+        self.assertEqual(order["lines"], [{"sku": sku, "price_vnd": price, "qty": 2}])
+        self.assertIsNone(basket_refusal(state, order))
+        state["messages"][3] = buyer(text.replace("980.000đ", "900.000đ"))
+        self.assertIsNone(revised_basket_order(state))
+
+    def test_selecting_another_count_requotes_and_requires_readback_if_the_total_is_unsaid(self):
+        from ecommerce_callcenter_agent.agent.checkout import stated_purchase_qty
+
+        sku, price, qty = "SKU-AP-MINI", 2_190_000, 6
+        unit = {"sku": sku, "final_price_vnd": price}
+        offer = [
+            AIMessage(content="", additional_kwargs={"turn_id": "offer"}, tool_calls=[
+                {"id": "basket", "name": "pricing_quote_order", "args": {"lines": [{"sku": sku, "qty": 4}]}}]),
+            ToolMessage(tool_call_id="basket", content=json.dumps({"ok": True, "data": {
+                "total_vnd": price * 4, "units": [unit] * 4,
+            }})),
+            AIMessage(content="Dạ bốn máy AirPure Mini tổng 8.760.000đ. Chị chốt 4 máy không ạ?",
+                      additional_kwargs={"turn_id": "offer"}),
+        ]
+        decision = "Vậy xuất thanh toán chuyển khoản ngân hàng 6 máy AirPure Mini. Lên đơn giúp chị."
+        state = {"turn_id": "buyer", "call_date": "2026-10-15", "messages": [*offer, buyer(decision)],
+                 "orchestration": {"tool_outcomes": []}}
+        self.assertEqual(stated_purchase_qty(decision), qty)
+        requests = [call["args"]["lines"] for call in prefetch_plan(state) if call["name"] == "pricing_quote_order"]
+        self.assertEqual(requests, [[{"sku": sku, "qty": qty}]])
+
+        args = {"lines": [{"sku": sku, "qty": qty - 1, "price_vnd": price},
+                          {"sku": sku, "qty": 1, "price_vnd": price // 2}], "payment": "bank"}
+        self.assertEqual(basket_refusal(state, args), "basket_items_changed")
+        fresh = {"name": "pricing_quote_order", "payload": {"ok": True, "data": {
+            "units": [unit] * (qty - 1) + [{**unit, "final_price_vnd": price // 2}], "total_vnd": 12_045_000,
+        }}}
+        state["orchestration"]["tool_outcomes"].append(fresh)
+        self.assertEqual(basket_refusal(state, args), "basket_confirmation_required")
+        self.assertEqual(basket_refusal(state, {**args, "lines": [{"sku": sku, "qty": qty, "price_vnd": price}]}),
+                         "basket_items_changed")
+        state["messages"][-1] = buyer(f"{decision} Tổng 12.045.000đ nhé.")
+        self.assertIsNone(basket_refusal(state, args))
+
+    def test_a_customer_can_decide_for_the_replacement_already_quoted(self):
+        sku, price = "SKU-AP-MINI", 2_190_000
+        offer = [
+            AIMessage(content="", additional_kwargs={"turn_id": "offer"}, tool_calls=[
+                {"id": "q", "name": "pricing_get_quote", "args": {"sku": sku}}]),
+            ToolMessage(tool_call_id="q", content=json.dumps({"ok": True, "data": {
+                "sku": sku, "final_price_vnd": price,
+            }})),
+            AIMessage(content="Dạ AirPure Mini đang có hàng, giá 2.190.000đ.",
+                      additional_kwargs={"turn_id": "offer"}),
+        ]
+        args = {"sku": sku, "qty": 1, "price_vnd": price, "payment": "COD"}
+        for words, requested, allowed in (
+            ("Đổi sang chốt luôn AirPure Mini, trả COD nhé.", args, True),
+            ("Đổi sang chốt luôn AirPure Mini, trả COD nhé.", {**args, "price_vnd": price + 10_000}, False),
+            ("Đổi sang chốt luôn AirPure X, trả COD nhé.", args, False),
+        ):
+            with self.subTest(words=words, requested=requested):
+                state = {"messages": [*offer, buyer(words)], "turn_id": "buyer"}
+                self.assertEqual(basket_refusal(state, requested),
+                                 None if allowed else "basket_confirmation_required")
+
+    def test_quantity_revision_requires_the_buyers_exact_total_and_a_fresh_quote(self):
+        sku, price = "SKU-MB-BAG", 119_000
+        unit = {"sku": sku, "final_price_vnd": price}
+        lines = [{"sku": sku, "qty": 5, "price_vnd": price}]
+        old = [
+            AIMessage(content="", additional_kwargs={"turn_id": "offer"}, tool_calls=[
+                {"id": "q", "name": "pricing_get_quote", "args": {"sku": sku}}]),
+            ToolMessage(tool_call_id="q", content=json.dumps({"ok": True, "data": unit})),
+            AIMessage(content="Túi trữ sữa Sunmum giá 119.000đ một gói.",
+                      additional_kwargs={"turn_id": "offer"}),
+        ]
+        for text, fresh, current_price, allowed in (
+            ("Chốt 5 gói Túi trữ sữa Sunmum, tổng 595.000đ nhé.", True, price, True),
+            ("Chốt 5 gói Túi trữ sữa Sunmum, tổng 595.000đ nhé.", False, price, False),
+            ("Chốt 5 gói Túi trữ sữa Sunmum, tổng 595.000đ nhé.", True, price + 1, False),
+            ("Chốt 5 gói Túi trữ sữa Sunmum, tổng 550.000đ nhé.", True, price, False),
+            ("Tính thử 5 gói Túi trữ sữa Sunmum, tổng 595.000đ nhé?", True, price, False),
+        ):
+            with self.subTest(text=text, fresh=fresh, current_price=current_price):
+                state = {"messages": [*old, buyer(text)], "turn_id": "buyer"}
+                if fresh:
+                    state["orchestration"] = {"tool_outcomes": [{
+                        "name": "pricing_quote_order", "payload": {"ok": True, "data": {"units": [
+                            {**unit, "final_price_vnd": current_price} for _ in range(5)]}},
+                    }]}
+                self.assertEqual(basket_refusal(state, {"lines": lines}),
+                                 None if allowed else "basket_items_changed")
+
     def test_acknowledgement_with_a_lookup_request_does_not_authorize_purchase(self):
         for text in ("OK em kiểm tra rồi báo anh nhé.", "Dạ, kiểm lại rồi nhắn chị nhé.", "OK em, báo lại sau nha."):
             self.assertLess(read("Chị có muốn em lên đơn không?", text)["acts_now"], YES)
@@ -231,3 +360,28 @@ class BasketConfirmationTests(unittest.TestCase):
         engine.episodes.close(episode=episode, close_mode=CloseMode.EXPLICIT, operation_id="close-offer")
         recalled = services.load_episodic_snapshot("second", "buyer", "2026-10-19")
         self.assertEqual(recalled["previous_basket"], candidate.payload["basket"])
+
+    def test_gift_mention_in_price_sentence_does_not_drop_disclosed_basket(self):
+        from ecommerce_callcenter_agent.agent.checkout import exchange_destination
+
+        offer = [
+            AIMessage(content="", additional_kwargs={"turn_id": "offer"}, tool_calls=[
+                {"id": "basket", "name": "pricing_quote_order", "args": {"lines": [
+                    {"sku": "SKU-AP-X", "qty": 1}, {"sku": "SKU-AP-MINI", "qty": 1},
+                ]}}]),
+            ToolMessage(tool_call_id="basket", content=json.dumps({"ok": True, "data": {
+                "total_vnd": 5_985_000,
+                "units": [
+                    {"sku": "SKU-AP-X", "final_price_vnd": 4_890_000},
+                    {"sku": "SKU-AP-MINI", "final_price_vnd": 1_095_000},
+                ],
+            }})),
+            AIMessage(
+                content="Hôm nay lấy cả hai còn 5.985.000đ, được tặng kèm màng lọc thay thế AirPure X/Y và miễn phí ship ạ.",
+                additional_kwargs={"turn_id": "offer"},
+            ),
+        ]
+        basket = disclosed_basket({"messages": offer})
+        self.assertIsNotNone(basket)
+        self.assertEqual(basket["total_vnd"], 5_985_000)
+        self.assertEqual(exchange_destination("Chuyển qua bản to XL màu đen cộng thêm 40.000đ nhé."), ("XL", "den"))

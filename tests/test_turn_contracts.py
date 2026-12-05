@@ -94,6 +94,21 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(order_receipt_missing("Đơn OD1099 đã lên rồi.", state), "")
         self.assertEqual(order_receipt_missing("", {**state, "turn_id": "next"}), "")
 
+    def test_cod_confirmation_notice_uses_the_provider_result(self):
+        from ecommerce_callcenter_agent.agent.nodes.respond import order_confirmation_call_missing
+
+        state = conversation(("c", "Chị đồng ý lên đơn nha"))
+        state["messages"] += [
+            AIMessage(content="", additional_kwargs={"turn_id": state["turn_id"]}, tool_calls=[
+                {"id": "create", "name": "order_create", "args": {"payment": "COD"}}]),
+            ToolMessage(tool_call_id="create", content=json.dumps({"ok": True, "data": {
+                "order_id": "OD1099", "needs_confirmation_call": True,
+            }})),
+        ]
+        self.assertIn("gọi xác nhận", order_confirmation_call_missing("Đơn OD1099 đã lên rồi.", state))
+        self.assertEqual(order_confirmation_call_missing("Shop sẽ gọi điện để xác nhận đơn.", state), "")
+        self.assertEqual(order_confirmation_call_missing("", {**state, "turn_id": "next"}), "")
+
 
 class ReturningWithoutHistoryTests(unittest.TestCase):
     """"Hôm trước" in the customer's words is not memory: with no history, no recap."""
@@ -256,6 +271,17 @@ class PersonaTests(unittest.TestCase):
         state = conversation(("c", "Em ở đâu vậy?"))
         self.assertNotIn("hệ thống yêu cầu", scrub_internal("Do hệ thống yêu cầu xác nhận ạ.", state))
         self.assertEqual(scrub_internal("Hệ thống cửa hàng ở Hà Nội ạ.", state), "Hệ thống cửa hàng ở Hà Nội ạ.")
+        self.assertEqual(scrub_internal("Máy dùng hệ thống lọc HEPA nhiều lớp ạ.", state),
+                         "Máy dùng hệ thống lọc HEPA nhiều lớp ạ.")
+
+    def test_warranty_defect_phrase_is_preserved_while_host_technical_error_is_scrubbed(self):
+        state = conversation(("c", "Quạt bảo hành những gì?"))
+        state["identity"] = {"status": "resolved", "customer_ref": "c1"}
+        warranty = "Bảo hành áp dụng cho lỗi kỹ thuật do nhà sản xuất, không bảo hành hao mòn tự nhiên."
+        self.assertEqual(scrub_internal(warranty, state), warranty)
+        generic_warranty = "Sản phẩm chỉ được bảo hành lỗi kỹ thuật, không bảo hành linh kiện hao mòn ạ."
+        self.assertEqual(scrub_internal(generic_warranty, state), generic_warranty)
+        self.assertIn("chưa hoàn tất ngay được", scrub_internal("Hiện bên em đang gặp lỗi kỹ thuật, chị thử lại sau.", state))
 
 
 if __name__ == "__main__":

@@ -234,7 +234,7 @@ class ChatStoreTests(unittest.TestCase):
         connection.commit()
         connection.close()
         self.store = ChatStore(self.path)
-        self.assertEqual(self.store.migrate(), 8)
+        self.assertEqual(self.store.migrate(), 10)
         migrated = self.store.get_conversation("kept")
         self.assertEqual(migrated["identity_status"], "unresolved")
         self.assertIsNone(migrated["customer_ref"])

@@ -40,6 +40,87 @@ TWO_TURNS = (("customer", "câu một"), ("agent", "Dạ em nghe ạ."), ("custo
 
 
 class ConsentTests(unittest.TestCase):
+    def test_tight_fit_is_not_a_family_deferral(self):
+        text = "Đôi đang mang hơi bó mũi rồi em, đổi lần hai lên size 39 màu xám giúp anh."
+        result = intent.read("", text)
+        self.assertIsNone(result["deferral"])
+        self.assertEqual(result["order_topic"], "thay_doi")
+        self.assertGreaterEqual(result["acts_now"], intent.YES)
+        self.assertEqual(intent.read("", "Để em hỏi bố rồi chốt nhé.")["deferral"], "hoi_nguoi_nha")
+
+    def test_colloquial_checkout_instructions_survive_chat_normalization(self):
+        from ecommerce_callcenter_agent.perception.normalize import normalize
+
+        for text, purchase in (
+            ("ok b oi len don ngay quat nay cho minh nha", True),
+            ("nghe hop ly rui chot lien hai tui giup minh", True),
+            ("Thấy hợp lý rồi, chốt luôn cho anh.", True),
+            ("nghe hop ly rui chot gia thoi", False),
+            ("ok b oi len don ngay neu con qua nhe", False),
+            ("nghe hop ly rui cho minh xem phi ship truoc", False),
+        ):
+            with self.subTest(text=text):
+                reading = intent.read("", normalize(text), typed=text)
+                self.assertEqual(reading["acts_now"] >= intent.YES, purchase)
+
+    def test_purchase_interest_needs_a_request_before_it_creates_an_order(self):
+        for words in ("Anh muốn đặt ghế này, giá trên web em nhé", "Chị muốn mua một máy lọc không khí"):
+            with self.subTest(words=words):
+                self.assertEqual(intent.read("", words)["acts_now"], 0)
+        self.assertGreaterEqual(intent.read("", "Chị muốn đặt luôn một máy, giúp chị nhé.")["acts_now"], intent.YES)
+
+    def test_exchange_request_preserves_scope_and_trusted_speaker(self):
+        for words, allowed in (
+            ("Chị Linh đổi lên size 42 nhé.", True),
+            ("Em tạo yêu cầu đổi đơn sang size 42.", True),
+            ("Hỗ trợ mình đổi lần đầu sang cỡ 42 nha.", True),
+            ("Em chuyển đôi này từ 40 lên cỡ 42 nhé.", True),
+            ("Chị Linh đổi lên size 42 có được không?", False),
+            ("Nếu còn hàng mới đổi sang size 42 nhé.", False),
+            ("Chị Mai đổi lên size 42 nhé.", False),
+            ("Chưa đổi size giúp mình.", False),
+        ):
+            with self.subTest(words=words):
+                result = intent.read("", words, speaker_name="Nguyễn Linh")
+                self.assertEqual(result["acts_now"] >= intent.YES, allowed)
+                if allowed:
+                    self.assertEqual(result["order_topic"], "thay_doi")
+
+    def test_only_the_trusted_speakers_name_can_be_read_as_self_reference(self):
+        for words, expected in (
+            ("Linh chốt thành 3 bộ, lấy luôn nhé.", True),
+            ("Nguyễn Linh đặt 3 bộ nhé.", True),
+            ("Mai chốt thành 3 bộ nhé.", False),
+            ("Linh chốt 3 bộ được không?", False),
+            ("Linh chưa chốt 3 bộ đâu.", False),
+        ):
+            with self.subTest(words=words):
+                self.assertEqual(intent.read("", words, speaker_name="Nguyễn Linh")["acts_now"] >= intent.YES, expected)
+
+    def test_price_acknowledgement_only_counts_with_a_purchase_instruction(self):
+        from ecommerce_callcenter_agent.perception.normalize import normalize
+
+        for text, acts in (
+            ("gia nay on dat lun cho anh mot may nhe", True),
+            ("Giá này ổn, đặt luôn cho anh một máy nhé.", True),
+            ("Giá này ổn. Phí giao về Huế bao nhiêu em?", False),
+            ("Gia nay on, neu con qua thi dat lun nhe", False),
+            ("Giá này ổn. Kiểm tra hàng lúc nhận được không?", False),
+        ):
+            with self.subTest(text=text):
+                reading = intent.read("", normalize(text), typed=text)
+                self.assertEqual(reading["acts_now"] >= intent.YES, acts)
+                if acts:
+                    self.assertEqual(reading["order_topic"], "dat_moi")
+
+    def test_address_confirmation_does_not_confirm_purchase(self):
+        for text in ("Chốt tạm địa chỉ nhé", "Chốt lại địa chỉ này giúp chị", "chot truoc dia chi nay nha"):
+            with self.subTest(text=text):
+                self.assertEqual(intent.read("", text)["acts_now"], 0)
+        for text in ("Chốt luôn đơn này nhé", "Thôi chốt luôn đôi giày màu đen, trả COD giúp anh."):
+            with self.subTest(text=text):
+                self.assertGreaterEqual(intent.read("", text)["acts_now"], intent.YES)
+
     def test_only_a_clear_go_ahead_lets_an_order_through(self):
         for acts_now, expected in ((0.95, None), (0.7, None),
                                    (0.69, "customer_confirmation_required"),
@@ -135,7 +216,7 @@ class WorkingNodeTests(unittest.IsolatedAsyncioTestCase):
 
         calls = []
 
-        def fake(previous, customer, typed=None):
+        def fake(previous, customer, typed=None, *, speaker_name=None):
             calls.append(customer)
             return reading()
         runtime = mock.Mock(context=mock.Mock(final_continuation=False))
@@ -193,6 +274,20 @@ CHANGES = ["Chị muốn đổi size cho đơn đã nhận", "Cho anh trả lạ
 
 
 class WordingTests(unittest.TestCase):
+    def test_confirmation_question_does_not_negate_the_following_order(self):
+        self.check((
+            "Giá vẫn vậy đúng không, lên đơn cho chị COD nhé.",
+            "Giá vẫn vậy đúng không em? Lên đơn giúp chị.",
+            "Giá sau giảm là 7.590.000đ đúng không, lên đơn giúp chị giao về địa chỉ cũ.",
+        ), lambda result: self.assertEqual(
+            (result["acts_now"], result["revokes"], result["order_topic"]), (1.0, 0.0, "dat_moi")))
+        self.check((
+            "Giá vẫn vậy đúng không? Chưa lên đơn cho chị nhé.",
+            "Giá vẫn vậy đúng không? Không lên đơn cho chị nhé.",
+            "Giá vẫn vậy đúng không? Nếu có quà thì lên đơn giúp chị.",
+            "Không, lên đơn cho chị COD nhé.",
+        ), lambda result: self.assertLess(result["acts_now"], intent.YES))
+
     def test_explicit_purchase_of_previously_stated_terms(self):
         accepted = "Tôi xác nhận đặt 1 máy Xiaomi Smart 4 Lite với thông tin và tổng tiền vừa nêu."
         conditional = "Tôi xác nhận đặt 1 máy Xiaomi Smart 4 Lite nếu được miễn phí giao hàng."
@@ -257,6 +352,20 @@ class WordingTests(unittest.TestCase):
         self.check(CHANGES, lambda r: self.assertEqual(r["order_topic"], "thay_doi"))
         self.assertEqual(say("Chốt đơn cho chị nhé")["order_topic"], "dat_moi")
         self.assertIsNone(say("Máy này giá bao nhiêu em")["order_topic"])
+
+    def test_direct_variant_exchange_without_origin_size_reads_as_order_change(self):
+        for text in (
+            "Áo khoác chật vai quá em, chuyển qua bản to XL màu đen nhé.",
+            "Chuyển sang size 42 giúp anh nha.",
+            "Nâng lên cỡ L màu xám cho chị nhé.",
+            "Nhích lên size bốn mươi hai giúp em nha.",
+            "Lên size XL cho mình đi em.",
+        ):
+            for form in typed(text):
+                with self.subTest(form=form):
+                    r = say(form)
+                    self.assertGreaterEqual(r["acts_now"], intent.YES)
+                    self.assertEqual(r["order_topic"], "thay_doi")
 
     def test_questions_closings_and_earlier_contacts(self):
         self.assertGreaterEqual(say("Máy này còn hàng không em")["asks"], intent.YES)

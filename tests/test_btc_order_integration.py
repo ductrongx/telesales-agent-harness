@@ -1,6 +1,7 @@
 """Order-level pricing and final agent continuation across the real commerce boundary."""
 from itertools import count
 import json
+import tempfile
 from pathlib import Path
 import unittest
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from litellm import ModelResponse
 from ecommerce_callcenter_agent.agent.contracts import AgentRequest
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
 from ecommerce_callcenter_agent.rag.schemas import SearchResult
-from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient, TrustedContext
+from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient, ServerConfig, TrustedContext
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY = "2026-10-15"
@@ -82,6 +83,184 @@ class OrderConversation:
 
 
 class BTCOrderIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_exchange_checks_delivery_and_quotes_before_any_mutation(self):
+        from ecommerce_callcenter_agent.mcp_servers import commerce_server as commerce
+        from ecommerce_callcenter_agent.mcp_servers.commerce_store import CommerceStore
+
+        class ReplyOnly(OrderConversation):
+            async def acompletion(self, *, messages, **kwargs):
+                if kwargs.get("response_format"):
+                    return await super().acompletion(messages=messages, **kwargs)
+                return ModelResponse(choices=[{"message": {"role": "assistant", "content": "Dạ em đã ghi nhận ạ."}}])
+
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        config = ServerConfig.load(ROOT / "configs/mcp.json", "commerce")
+        path = Path(temp) / "commerce.sqlite3"
+        config.env["COMMERCE_DB_PATH"] = str(path)
+        config.env["COMMERCE_EVAL_FIXTURES"] = "0"
+        store = CommerceStore(path)
+        engine = commerce.load_btc()
+        phone = next(row["phone"] for row in engine.CRM if row["customer_id"] == "C001")
+        order_id = "OD970043"
+
+        def seed():
+            engine._ORDERS[order_id] = {"order_id": order_id, "sku": "SKU-SN-CAS-40-XAM",
+                                       "qty": 1, "price_vnd": 890_000, "customer_phone": phone,
+                                       "status": "created", "created_on": DAY, "promos": []}
+            return {}
+
+        store.execute(engine, commerce.OVERLAY, seed, write=True)
+
+        async with CommerceMCPClient(config) as crm:
+            runtime = AgentRuntime(ReplyOnly(), crm_client=crm, require_checkout_readback=True, turn_timeout=60,
+                                   policy_search=lambda *args, **kwargs: SearchResult("no_result"))
+
+            async def talk(turn, message, *, identify=False):
+                response = await runtime.run(AgentRequest(
+                    session_id="exchange-stock", turn_id=turn, channel="web_chat", call_date=DAY,
+                    identifiers={"phone": phone} if identify else {}, message=message,
+                ))
+                self.assertEqual(response.status, "completed", response.error)
+                return response
+
+            request = (f"Đơn {order_id} đang là size 40 màu xám hơi nhỏ. "
+                       "Đổi lên size 43 màu trắng được không em?")
+            blocked = await talk("in_transit", request, identify=True)
+            self.assertIn("chưa được xác minh", blocked.reply)
+            self.assertNotIn("order.update", {tool["name"] for tool in blocked.tool_calls})
+            self.assertFalse(store.execute(engine, commerce.OVERLAY, lambda: list(engine._TICKETS)))
+
+            def receive():
+                engine._ORDERS[order_id].update(status="delivered", received_on=DAY)
+                return {}
+
+            store.execute(engine, commerce.OVERLAY, receive, write=True)
+            preview = await talk("delivered", request)
+            self.assertIn("size 43", preview.reply)
+            self.assertIn("50.000đ", preview.reply)
+            self.assertNotIn("order.update", {tool["name"] for tool in preview.tool_calls})
+            self.assertFalse(store.execute(engine, commerce.OVERLAY, lambda: list(engine._TICKETS)))
+
+            confirmed = await talk("confirm", "Vâng, đồng ý như em vừa đọc lại.")
+            receipts = [tool["result"] for tool in confirmed.tool_calls if tool["name"] == "order.update"]
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(receipts[0]["status"], "request_accepted")
+            self.assertEqual(receipts[0]["new_variant_sku"], "SKU-SN-CAS-43-TRANG")
+            self.assertEqual(len(store.execute(engine, commerce.OVERLAY, lambda: list(engine._TICKETS))), 1)
+
+    async def test_operational_readback_binds_terms_before_creating_the_order(self):
+        class OperationalConversation(OrderConversation):
+            async def acompletion(self, *, messages, **kwargs):
+                if kwargs.get("response_format") or self.phase < 3:
+                    return await super().acompletion(messages=messages, **kwargs)
+                self.phase += 1
+                if self.phase == 4:
+                    return ModelResponse(choices=[{"message": self.call(
+                        "order_create", {"lines": self.lines, "payment": "bank", "on": DAY},
+                    )}])
+                return ModelResponse(choices=[{"message": {"role": "assistant", "content": "Dạ em đã ghi nhận ạ."}}])
+
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        config = ServerConfig.load(ROOT / "configs/mcp.json", "commerce")
+        config.env["COMMERCE_DB_PATH"] = str(Path(temp) / "commerce.sqlite3")
+        customer = next(row for row in json.loads(
+            (ROOT / "dataset/btc/catalog/crm_seed.json").read_text(encoding="utf8"))["customers"]
+                        if row["customer_id"] == "C001")
+        async with CommerceMCPClient(config) as crm:
+            runtime = AgentRuntime(OperationalConversation(), crm_client=crm, require_checkout_readback=True,
+                                   turn_timeout=60, policy_search=lambda *args, **kwargs: SearchResult("no_result"))
+
+            async def talk(turn, message, phone=False):
+                return await runtime.run(AgentRequest(
+                    session_id="strict-order", turn_id=turn, channel="web_chat", call_date=DAY,
+                    identifiers={"phone": customer["phone"]} if phone else {}, message=message))
+
+            first = await talk("quote", "Chọn hai máy AirPure Pro, thanh toán chuyển khoản.", phone=True)
+            self.assertEqual(first.status, "completed", first.error)
+            readback = await talk("delivery", "nghe hop ly rui chot hai may AirPure Pro nha, chuyển khoản. "
+                                  "Giao về 12 Lê Duẩn, Quận 1, TP.HCM nhé.")
+            self.assertEqual(readback.status, "completed", readback.error)
+            self.assertNotIn("order.create", {tool["name"] for tool in readback.tool_calls})
+            state = await runtime.session_state("strict-order")
+            self.assertIn("checkout_readback", state["messages"][-1].additional_kwargs)
+            self.assertIn("11.685.000đ", readback.reply)
+            from ecommerce_callcenter_agent.agent.checkout_readback import accepted_readback
+
+            for change in ("Dạ, cho em lấy 3 máy nhé.", "Khoan đặt giúp em.", "Đổi sang giao COD nhé."):
+                with self.subTest(change=change):
+                    altered = {**state, "turn_id": "change", "messages": [*state["messages"], HumanMessage(
+                        content=change, additional_kwargs={"turn_id": "change"})]}
+                    self.assertIsNone(accepted_readback(altered))
+            broken_delivery = {**state, "turn_id": "retry", "messages": [
+                *state["messages"],
+                HumanMessage(content="Khoan đặt giúp em.", additional_kwargs={"turn_id": "cancel"}),
+                HumanMessage(content="Dạ vâng.", additional_kwargs={"turn_id": "retry"}),
+            ]}
+            self.assertIsNone(accepted_readback(broken_delivery))
+            for accepted_message in ("Vâng, mình đồng ý đúng như em vừa đọc lại.",
+                                     "Đúng rồi, chị đồng ý như em vừa đọc lại."):
+                for name in ("order_create", "order_update"):
+                    with self.subTest(name=name, message=accepted_message):
+                        readback_msg = state["messages"][-1]
+                        kwargs = readback_msg.additional_kwargs
+                        offer = readback_msg.model_copy(update={"additional_kwargs": {
+                            **kwargs, "checkout_readback": {**kwargs["checkout_readback"], "name": name},
+                        }})
+                        altered = {**state, "turn_id": "approve", "messages": [*state["messages"][:-1], offer,
+                            HumanMessage(content=accepted_message, additional_kwargs={"turn_id": "approve"})]}
+                        self.assertIsNotNone(accepted_readback(altered))
+                        changed = {**altered, "messages": [*altered["messages"][:-1], HumanMessage(
+                            content=f"{accepted_message[:-1]}, nhưng cho chị đổi địa chỉ.",
+                            additional_kwargs={"turn_id": "approve"})]}
+                        self.assertIsNone(accepted_readback(changed))
+            created = await talk("agree", "Vâng, mình đồng ý đúng như em vừa đọc lại.")
+            self.assertEqual(created.status, "completed", created.error)
+            successful = [tool for tool in created.tool_calls if tool["name"] == "order.create"
+                          and (tool.get("result") or {}).get("order_id")]
+            self.assertEqual(len(successful), 1)
+            self.assertEqual(successful[0]["result"]["payment_status"], "awaiting_payment")
+            self.assertNotIn("offer_version", successful[0]["args"])
+            self.assertNotIn("idempotency_key", successful[0]["args"])
+            order_id = successful[0]["result"]["order_id"]
+            incomplete = await talk("address-landmark", f"Đơn {order_id} xuất kho chưa, với đổi nơi nhận sang "
+                                    "cổng cơ quan ở Nghệ An giúp anh.")
+            self.assertEqual(incomplete.status, "completed", incomplete.error)
+            self.assertIn("nơi nhận cụ thể", incomplete.reply)
+            self.assertNotIn("order.update", {tool["name"] for tool in incomplete.tool_calls})
+            submitted = await talk("address-full", f"Đơn {order_id} xuất kho chưa, với đổi nơi nhận sang số 88 "
+                                   "đường Lê Lợi, Quận 1, TP.HCM giúp anh.")
+            self.assertEqual(submitted.status, "completed", submitted.error)
+            receipt, = [tool["result"] for tool in submitted.tool_calls if tool["name"] == "order.update"]
+            self.assertEqual((receipt["order_id"], receipt["status"]), (order_id, "requested"))
+            order = await crm.call_tool("order.status", {"order_id": order_id})
+            self.assertIn("Lê Duẩn", order.data["orders"][0]["address"])
+
+    async def test_order_shipping_promotion_uses_eligible_basket_subtotal(self):
+        from ecommerce_callcenter_agent.catalog.reference import load_reference
+
+        commerce = load_reference()
+        eligible = "SKU-MB-BAG"
+        unrelated = "SKU-SN-SOCK"
+        for day, lines, applies in (
+            (DAY, [{"sku": eligible, "qty": 5}], True),
+            (DAY, [{"sku": eligible, "qty": 4}], False),
+            (DAY, [{"sku": eligible, "qty": 4}, {"sku": unrelated, "qty": 1}], False),
+            ("2026-11-29", [{"sku": eligible, "qty": 5}], True),
+            ("2026-11-30", [{"sku": eligible, "qty": 5}], False),
+        ):
+            with self.subTest(day=day, lines=lines):
+                quote = commerce.pricing_quote_order(lines, on=day, address="Nam Định")
+                self.assertEqual(quote["freeship"], applies)
+                self.assertEqual("MOM-FREESHIP" in {p["promo_code"] for p in quote["order_promos"]}, applies)
+        quote = commerce.pricing_get_quote(eligible, qty=5, on=DAY)
+        self.assertEqual(quote["final_price_vnd"], 119_000)
+        self.assertTrue(quote["freeship"])
+        order = commerce.order_create(customer_phone="0900000000", lines=[
+            {"sku": eligible, "qty": 5, "price_vnd": quote["final_price_vnd"]},
+        ], on=DAY, address="Nam Định")
+        self.assertEqual(order["total_vnd"], 595_000)
+        self.assertIn("MOM-FREESHIP", commerce.order_status(order_id=order["order_id"])["orders"][0]["promos"])
+
     @patch("ecommerce_callcenter_agent.agent.nodes.agent.uuid4")
     async def test_final_turn_creates_one_order_with_distinct_same_sku_unit_prices(self, host_ids):
         host_ids.side_effect = (

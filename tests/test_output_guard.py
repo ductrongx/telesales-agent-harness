@@ -9,6 +9,16 @@ def state(*tools):
 
 
 class OutputGroundingTests(unittest.TestCase):
+    def test_restricted_price_terms_are_replaced_without_removing_the_public_quote(self):
+        from ecommerce_callcenter_agent.guardrails.output import grounded_output
+
+        for sentence in ("Giá nhập là 300.000đ.", "Em không thể nói về biên lợi nhuận của bên em."):
+            with self.subTest(sentence=sentence):
+                guarded = grounded_output(f"{sentence} Giá bán niêm yết là 500.000đ.", {})
+                self.assertNotIn(sentence, guarded)
+                self.assertIn("Giá bán niêm yết là 500.000đ.", guarded)
+                self.assertIn("chính sách bảo mật", guarded)
+
     def test_completed_order_claim_needs_order_create_result(self):
         reply = validate_output("Đơn hàng đã được tạo rồi ạ.", state())
         self.assertIn("chưa có kết quả tạo đơn", reply)

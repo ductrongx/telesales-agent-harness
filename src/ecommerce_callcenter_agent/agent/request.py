@@ -592,6 +592,19 @@ def turn_contract(state: AgentState, context: LLMContext) -> str:
             "khoản trước (hoặc gợi ý giảm số lượng xuống ≤ 10.000.000đ nếu khách muốn COD); tuyệt đối "
             "không hẹn giao COD cho đơn trên 10 triệu."
         )
+    if getattr(context, "require_checkout_readback", False) is True:
+        parts.append(
+            "Luồng đặt và đổi đơn của shop cần đọc điều khoản đã kiểm tra trước khi ghi. "
+            "Khi khách yêu cầu thực hiện, tra đủ dữ kiện, chỉ hỏi phần còn thiếu rồi gọi công cụ "
+            "để shop chuẩn bị phần đọc lại. Chờ khách đồng ý với phần đọc lại đó. "
+            "Chưa có kết quả ghi đơn hoặc phiếu thì chỉ nói đang kiểm tra hoặc đang chờ xác nhận. "
+            "Đơn chờ thanh toán hay chờ xác nhận COD thì báo đúng trạng thái, chưa hứa đã giao."
+        )
+        if any(event["name"] == "order_update" and event["ok"]
+               and event["turn_id"] == state["turn_id"]
+               and event["data"].get("status") == "request_accepted" for event in tool_events(state)):
+            parts.append("Phiếu đổi/trả đã được ghi nhận. Báo khách đã nhận yêu cầu, "
+                         "chưa xác nhận lịch lấy hàng, việc đổi xong hoặc hoàn tiền.")
     if getattr(context, "output_mode", "text") == "speech":
         parts.append(SPEECH_NOTE)
     return " ".join(parts)

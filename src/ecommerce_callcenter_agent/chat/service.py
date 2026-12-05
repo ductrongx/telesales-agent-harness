@@ -887,16 +887,42 @@ class ChatService(CopilotMixin):
 
     async def decide_address_request(self, request_id: str, *, approve: bool, staff_id: str,
                                      note: str | None = None) -> dict:
-        """Xác nhận thì báo khách địa chỉ mới đã được cập nhật; từ chối thì báo shop sẽ liên hệ."""
+        """Tell the customer only after the commerce provider has applied the address."""
         current = self.store.get_address_request(request_id)
         address = self._display(current["conversation_id"], current["address"])
+        if approve:
+            if current["status"] == "confirmed":
+                return {key: current[key] for key in self._ADDRESS_FIELDS}
+            from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
+
+            crm = getattr(getattr(self.runtime, "context", None), "crm_client", None)
+            if crm is None:
+                raise ChatError("backend_unavailable")
+            current = self.store.claim_address_application(request_id)
+            if current["status"] == "confirmed":
+                return {key: current[key] for key in self._ADDRESS_FIELDS}
+            if not address.strip() or HIDDEN in address:
+                self.store.clear_failed_address_application(request_id)
+                raise ChatError("address_application_rejected")
+            args = {"order_id": current["order_id"], "address": address, "idempotency_key": request_id}
+            if current["provider_request_id"]:
+                args["request_id"] = current["provider_request_id"]
+            receipt = await crm.call_tool("order_confirm_address", args,
+                                          trusted_context=TrustedContext("staff approved a stored address request"))
+            data = receipt.data if isinstance(receipt.data, dict) else {}
+            if not receipt.ok or data.get("status") != "applied" or data.get("order_id") != current["order_id"] \
+                    or data.get("address") != address:
+                if getattr(receipt.error, "kind", None) in {"validation", "business"} or data.get("error"):
+                    self.store.clear_failed_address_application(request_id)
+                    raise ChatError("address_application_rejected")
+                raise ChatError("address_application_pending")
         notice = (f"Dạ, shop đã xác nhận đổi địa chỉ giao đơn {current['order_id']} sang {address} ạ."
                   if approve else
                   f"Dạ, shop chưa đổi được địa chỉ giao đơn {current['order_id']} theo yêu cầu"
                   + (f" ({note.strip()})" if note and note.strip() else "")
                   + ", nhân viên sẽ liên hệ lại với mình ạ.")
         decided = self.store.decide_address_request(request_id, approve=approve, staff_id=staff_id,
-                                                    note=note, notice=notice)
+                                                    note=note, notice=notice, provider_applied=approve)
         if approve:
             self._remember_confirmed_address(decided, address)
         return {key: decided[key] for key in self._ADDRESS_FIELDS}

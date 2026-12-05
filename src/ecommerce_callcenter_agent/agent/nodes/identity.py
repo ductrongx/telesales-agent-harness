@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.runtime import get_runtime
 
 from ecommerce_callcenter_agent.agent.contracts import IdentityResult, PerceptionResult
@@ -65,7 +65,7 @@ def _self_identified(result: IdentityResult, ref: str) -> IdentityResult:
                           matches=[record], identity_changed=False)
 
 
-def _select_among_candidates(state, trust, result: IdentityResult, task: dict):
+def _select_among_candidates(state, trust, result: IdentityResult, task: dict, *, same_lookup: bool):
     """Resolve an ambiguous lookup to the one candidate the caller introduced themselves as.
 
     Three sources, strictest last: a choice already made earlier in this session; the
@@ -94,7 +94,15 @@ def _select_among_candidates(state, trust, result: IdentityResult, task: dict):
         return _self_identified(result, ref), {"ok": True, "code": "selected"}
     if trust.selected_ref in refs:
         return _self_identified(result, trust.selected_ref), None
-    chosen = select_candidate(_customer_texts(state, this_turn=True), candidates, aliases)
+    previous_reply = next((message for message in reversed(state["messages"]) if isinstance(message, AIMessage)
+                           and not message.tool_calls and message.content), None)
+    answering_name_question = (same_lookup and state["identity"]["status"] == "ambiguous"
+                               and previous_reply is not None
+                               and previous_reply.additional_kwargs.get("copilot") != "pending"
+                               and previous_reply.additional_kwargs.get("identity_name_requested")
+                               == state["identity"]["input_revision"])
+    chosen = select_candidate(_customer_texts(state, this_turn=True), candidates, aliases,
+                              answering_name_question=answering_name_question)
     if chosen is not None:
         trust.selected_ref = chosen
         return _self_identified(result, chosen), None
@@ -149,6 +157,7 @@ async def identity_node(state: AgentState) -> dict[str, object]:
         identifiers = {}
         changed = True
     identifiers.update(supplied)
+    same_lookup = not changed and identifiers == trust.identifiers
     if identifiers != trust.identifiers:
         trust.lookup_key = None
         trust.identifiers = identifiers
@@ -169,7 +178,7 @@ async def identity_node(state: AgentState) -> dict[str, object]:
     task = state["orchestration"].get("task") or {}
     selection = None
     if result.identity_status == "ambiguous":
-        result, selection = _select_among_candidates(state, trust, result, task)
+        result, selection = _select_among_candidates(state, trust, result, task, same_lookup=same_lookup)
         if result.identity_status == "resolved":
             trust.identity = result
     elif task.get("action") == SELECT_ACTION:

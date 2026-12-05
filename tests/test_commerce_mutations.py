@@ -1,6 +1,8 @@
 """Real MCP mutations preserve BTC state transitions and rejected-write atomicity."""
 import copy
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -77,6 +79,106 @@ class CommerceMutationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(updated["status"], "requested")
         self.assertEqual(self.btc._TICKETS[-1]["address"], address)
         self.assertIsNone(self.btc._ORDERS[order["order_id"]]["address"])
+
+    async def test_persistent_offer_receipt_and_address_survive_an_engine_restart(self):
+        from ecommerce_callcenter_agent.mcp_servers.commerce_store import CommerceStore
+
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        store = CommerceStore(Path(temp) / "commerce.sqlite3")
+        with patch.object(cs, "STORE", store):
+            request = {"customer_phone": self.phone, "sku": "SKU-MB-BAG", "price_vnd": 119_000,
+                       "address": "12 đường Hoa Mai, TP.HCM", "on": self.on}
+            preview = await self.call("order_create", **request, prepare_only=True)
+            self.assertIn("offer_version", preview)
+            self.assertEqual((await self.call("order_status", customer_phone=self.phone))["orders"],
+                             self.oracle.order_status(customer_phone=self.phone)["orders"])
+            bad = await self.call("order_create", **request, idempotency_key="create-1", offer_version="stale")
+            self.assertEqual(bad["error"], "checkout_offer_changed")
+            created = await self.call("order_create", **request, idempotency_key="create-1",
+                                      offer_version=preview["offer_version"])
+            order_id = created["order_id"]
+            new_address = "22 đường Sơn Trà, Đà Nẵng"
+            pending = await self.call("order_update", order_id=order_id, action="update_address",
+                                      reason=new_address, on=self.on, idempotency_key="update-1")
+            self.assertEqual((await self.call("order_status", order_id=order_id))["orders"][0]["address"],
+                             request["address"])
+            with patch.object(cs, "BTC", cs.load_btc()), patch.object(cs, "STORE", CommerceStore(store.path)):
+                duplicate = await self.call("order_create", **request, idempotency_key="create-1",
+                                            offer_version=preview["offer_version"])
+                self.assertEqual(duplicate, created)
+                conflict = await self.call("order_create", **{**request, "address": new_address},
+                                           idempotency_key="create-1", offer_version=preview["offer_version"])
+                self.assertEqual(conflict["error"], "idempotency_conflict")
+                approval = {"order_id": order_id, "address": new_address, "request_id": pending["request_id"],
+                            "idempotency_key": "apply-1"}
+                applied = await self.call("order_confirm_address", **approval)
+                self.assertEqual(applied["status"], "applied")
+                self.assertEqual(await self.call("order_confirm_address", **approval), applied)
+                self.assertEqual((await self.call("order_status", order_id=order_id))["orders"][0]["address"],
+                                 new_address)
+
+    async def test_update_checks_delivery_window_and_versions_exchange_fees(self):
+        from datetime import date, timedelta
+        from ecommerce_callcenter_agent.mcp_servers.commerce_store import CommerceStore
+
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        store = CommerceStore(Path(temp) / "commerce.sqlite3")
+        with patch.object(cs, "STORE", store):
+            request = {"customer_phone": self.phone, "sku": "SKU-SN-CAS-39-DEN", "price_vnd": 890_000,
+                       "address": "12 đường Hoa Mai, TP.HCM", "on": self.on}
+            offer = await self.call("order_create", **request, prepare_only=True)
+            order = await self.call("order_create", **request, offer_version=offer["offer_version"],
+                                    idempotency_key="sale")
+            order_id = order["order_id"]
+            update = {"order_id": order_id, "action": "exchange_size",
+                      "new_variant_sku": "SKU-SN-CAS-43-TRANG", "on": self.on}
+            result = await self.call("order_update", **update, prepare_only=True)
+            self.assertEqual(result["error"], "delivery_not_confirmed")
+
+            def mark_delivered():
+                self.btc._ORDERS[order_id].update(status="delivered", received_on=self.on)
+                return {}
+
+            store.execute(self.btc, cs.OVERLAY, mark_delivered, write=True)
+            expired = (date.fromisoformat(self.on) + timedelta(days=8)).isoformat()
+            result = await self.call("order_update", **{**update, "on": expired}, prepare_only=True)
+            self.assertEqual(result["error"], "return_window_expired")
+            first = await self.call("order_update", **update, prepare_only=True)
+            self.assertEqual(first["fee_vnd"], 0)
+            self.assertEqual(first["extra_payment_vnd"], 50_000)
+            result = await self.call("order_update", **update, idempotency_key="exchange-1",
+                                     offer_version=first["offer_version"])
+            self.assertEqual(result["status"], "request_accepted")
+            self.assertTrue(result["request_id"])
+            working = (await self.call("order_status", order_id=order_id))["orders"][0]
+            self.assertEqual(working["after_sale_pending"]["new_variant_sku"], update["new_variant_sku"])
+            self.assertEqual(working["after_sale_pending"]["status"], "request_accepted")
+            self.assertNotIn("effective_sku", working)
+            replay = await self.call("order_update", **update, idempotency_key="exchange-1",
+                                     offer_version=first["offer_version"])
+            self.assertEqual(replay["request_id"], result["request_id"])
+            next_update = {**update, "new_variant_sku": "SKU-SN-CAS-41-DEN"}
+            pending = await self.call("order_update", **next_update, prepare_only=True)
+            self.assertEqual(pending["error"], "after_sale_request_pending")
+
+            def mark_exchanged():
+                for ticket in self.btc._TICKETS:
+                    if ticket.get("request_id") == result["request_id"]:
+                        ticket["status"] = "completed"
+                return {}
+
+            store.execute(self.btc, cs.OVERLAY, mark_exchanged, write=True)
+            completed = (await self.call("order_status", order_id=order_id))["orders"][0]
+            self.assertEqual(completed["sku"], request["sku"])
+            self.assertEqual(completed["effective_sku"], update["new_variant_sku"])
+            self.assertEqual(completed["completed_exchanges"], 1)
+            self.assertNotIn("after_sale_pending", completed)
+            second = await self.call("order_update", **next_update, prepare_only=True)
+            self.assertEqual(second["fee_vnd"], 60_000)
+            self.assertEqual(second["refund_vnd"], 50_000)
+            stale = await self.call("order_update", **next_update, idempotency_key="exchange-2",
+                                    offer_version=first["offer_version"])
+            self.assertEqual(stale["error"], "checkout_offer_changed")
 
     async def test_brief_refresh_observes_a_once_per_customer_promo_being_consumed(self):
         from ecommerce_callcenter_agent.agent.nodes.retrieval import _refresh_commerce_quotes

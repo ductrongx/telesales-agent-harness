@@ -26,8 +26,17 @@ async def working_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         typed = next((m.content for m in reversed(state.get("messages") or [])
                       if isinstance(m, HumanMessage) and m.additional_kwargs.get("turn_id") == turn_id
                       and isinstance(m.content, str)), None)
+        speaker_name = None
+        if runtime.context and runtime.context.trust:
+            from ecommerce_callcenter_agent.agent.nodes.tool import _identity_record
+
+            record = _identity_record(state, runtime.context) or {}
+            name = record.get("name") or (record.get("customer") or {}).get("name")
+            if isinstance(name, str):
+                speaker_name = name
         patch["intents"] = {**(state.get("intents") or {}),
-                            turn_id: read_intent(previous_agent_reply(state), text, typed=typed)}
+                            turn_id: read_intent(previous_agent_reply(state), text, typed=typed,
+                                                 speaker_name=speaker_name)}
     patch["turn"] = classify_turn({**state, **patch}, continuation=continuation)
     return patch
 

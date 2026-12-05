@@ -104,7 +104,29 @@ class WithEvidenceTests(unittest.TestCase):
         self.assertEqual(grounded_output(CREATED, state(order_create())), CREATED)
 
     def test_an_updated_order_may_be_reported_as_updated(self):
-        self.assertEqual(grounded_output(UPDATED, state(order_update())), UPDATED)
+        trace = order_update()
+        trace["result"]["status"] = "completed"
+        self.assertEqual(grounded_output(UPDATED, state(trace)), UPDATED)
+
+    def test_request_receipt_does_not_confirm_the_exchange_or_carrier(self):
+        trace = order_update()
+        trace["result"].update(status="request_accepted", request_id="receipt")
+        receipt = "Dạ em đã tạo yêu cầu đổi đơn OD682761 ạ."
+        context = state(trace)
+        self.assertEqual(grounded_output(receipt, context), receipt)
+        self.assertIn(REFUSAL, grounded_output(UPDATED, context))
+        for claim in ("Em đã đặt lịch lấy hàng.", "Shop đã hoàn tiền.", "Em đã đổi sang size 40 rồi."):
+            with self.subTest(claim=claim):
+                self.assertNotIn(claim, grounded_output(claim, context))
+
+    def test_carrier_pickup_schedule_does_not_complete_an_exchange(self):
+        trace = order_update()
+        trace["result"].update(action="exchange_size", status="pickup_scheduled")
+        context = state(trace)
+        pickup = "Shop đã đặt lịch lấy hàng."
+        self.assertEqual(grounded_output(pickup, context), pickup)
+        claimed = "Shop đã đổi xong sang size 40."
+        self.assertNotIn(claimed, grounded_output(claimed, context))
 
     def test_a_creation_does_not_evidence_a_change(self):
         """Creating an order is not changing the one the customer already had."""

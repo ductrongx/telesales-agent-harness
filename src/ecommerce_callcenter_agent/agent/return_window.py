@@ -28,9 +28,35 @@ WINDOW_DAYS = {"2026-06": 14, "2026-10": 7}
 #: A day-and-month that would be further back than this is read as a mistake, not an old order.
 MAX_AGE_DAYS = 120
 
+_GENERAL_WINDOW = re.compile(
+    r"\b(?:doi tra|doi hang|tra hang)\b.*\b(?:bao lau|bao nhieu ngay|may ngay|\d+ ngay|"
+    r"bay ngay|muoi bon ngay)\b|\b(?:han|thoi han) (?:doi tra|doi hang|tra hang)\b"
+)
+_SPECIFIC_OR_MIXED_RETURN = re.compile(
+    r"\b(?:don (?:nay|cu|cua|hom|da|so)|ma don|ngay (?:mua|nhan)|(?:da|vua|moi) (?:mua|nhan)|"
+    r"doi (?:size|mau)|loi nha san xuat|loi ky thuat|bao hanh|hoan tien|phi doi|"
+    r"phi (?:ship|giao|van chuyen)|hu hong)\b"
+)
+_STANDARD_ELIGIBILITY = re.compile(
+    r"\b(?:doi (?:tra|hang|size|co|mau|sang)|tra hang)\b"
+    r"[^.!?]*\b(?:duoc (?:khong|ko)|con kip|con han)\b"
+)
+_RETURN_EXTRAS = re.compile(
+    r"\b(?:loi|hong|hu|bao hanh|phi|bao lau|bao nhieu tien|"
+    r"hoan tien (?:khi nao|trong|ve dau|qua))\b"
+)
+
 _DAY_ONLY = re.compile(r"(?<!\w)ngày\s+(?P<day>" + _CARDINAL + r")(?!\s*(?:tháng|/|-|\d|nữa|nay|mai))", re.I)
 _RECEIVED_BEFORE = re.compile(r"(?:nhận|ký nhận|giao tới|giao đến|giao xong)[^.;?!]{0,20}$", re.I)
 _CREATED_BEFORE = re.compile(r"(?:tạo|đặt|mua|lên đơn|chốt)[^.;?!]{0,20}$", re.I)
+_RECEIVED_DURATION = re.compile(
+    r"\b(?:"
+    r"(?:đã |mới )?(?:ký )?nhận(?: (?:đơn|hàng))? (?:cách đây |được )?"
+    r"|từ (?:lúc|hôm|ngày|khi)\b[^.!?;]{0,90}?\b(?:ký )?nhận\b"
+    r"[^.!?;]{0,90}?\b(?:đến|tới) (?:giờ|nay|hôm nay)(?: (?:đã|được|là|trôi qua|qua)){0,2} "
+    r")(?P<days>" + _CARDINAL + r")\s*(?:ngày|hôm)\b(?!\s+(?:nữa|sau)\b)",
+    re.I,
+)
 
 
 def _calendar_dates(text: str, today: date) -> list[tuple[int, date]]:
@@ -73,7 +99,19 @@ def _day_only(text: str, today: date) -> list[tuple[int, date]]:
 def stated_dates(text: str, today: date) -> dict[str, date]:
     """The created and received dates a customer's words give, the last mention of each winning."""
     out: dict[str, date] = {}
-    for position, value in sorted(_calendar_dates(text, today) + _day_only(text, today)):
+    dates = _calendar_dates(text, today) + _day_only(text, today)
+    duration_dates = {}
+    for match in _RECEIVED_DURATION.finditer(text):
+        prefix = re.split(r"[.!?;]", text[:match.start()])[-1]
+        if re.search(r"\b(?:nếu|giả sử|chưa|không|sẽ|dự kiến|khi nào|bao giờ)\b", prefix, re.I):
+            continue
+        days = parse_spoken_number(match["days"])
+        if days is not None and 0 <= days <= MAX_AGE_DAYS:
+            duration_dates[match.start()] = today - timedelta(days=days)
+    for position, value in sorted([*dates, *duration_dates.items()]):
+        if position in duration_dates:
+            out["received"] = value
+            continue
         before = text[max(0, position - 30):position]
         # The nearest cue wins: "đơn tạo ngày 14/10, nhận ngày 16/10" has one of each.
         received, created = _RECEIVED_BEFORE.search(before), _CREATED_BEFORE.search(before)
@@ -131,7 +169,7 @@ def _order_dates(state: dict, today: date) -> tuple[dict, date | None, date | No
     text = " ".join(scoped)
     said = stated_dates(text, today)
     record = _order_record(state, text)
-    created = said.get("created") or _as_date(record.get("date"))
+    created = said.get("created") or _as_date(record.get("created_on") or record.get("date"))
     received = said.get("received") or _as_date(
         record.get("received_on") or record.get("delivered_on") or record.get("delivered_at"))
     if created is not None and (created > today or (received is not None and created > received)):
@@ -164,6 +202,58 @@ def return_window(state: dict) -> dict | None:
     return {**answer, "created_on": created.isoformat(), "policy_version": policy, "window_days": window,
             "last_day_in_window": (received + timedelta(days=window)).isoformat(),
             "within_window": days <= window}
+
+
+def order_return_eligibility(order: dict, on: str) -> str | None:
+    """Validate a standard return against the order record before creating a pickup."""
+    today = _as_date(on)
+    created = _as_date(order.get("created_on") or order.get("date"))
+    received = _as_date(order.get("received_on") or order.get("delivered_on") or order.get("delivered_at"))
+    if order.get("status") not in {"delivered", "received", "completed"}:
+        return "delivery_not_confirmed"
+    if not today or not received or not created or not created <= received <= today:
+        return "return_window_unknown"
+    version = "2026-06" if created < CUTOVER else "2026-10"
+    if (today - received).days > WINDOW_DAYS[version]:
+        return "return_window_expired"
+    return None
+
+
+def public_return_window_reply(state: dict) -> str | None:
+    """Give the standard policy and ask for the missing date on a simple eligibility question."""
+    from ecommerce_callcenter_agent.agent.prefetch import _ORDER_ID
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.agent.working import normalise
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+    text = current_customer_message(state)
+    flat = normalise(text)
+    reading = reading_for_turn(state) or {}
+    if reading.get("asks", 0) < YES or reading.get("acts_now", 0) >= YES or text.count("?") > 1:
+        return None
+    today = _as_date(state.get("call_date"))
+    if today is None:
+        return None
+    if _STANDARD_ELIGIBILITY.search(flat) and not _RETURN_EXTRAS.search(flat):
+        window = return_window(state)
+        if window is None:
+            days = WINDOW_DAYS["2026-06" if today < CUTOVER else "2026-10"]
+            return (f"Dạ theo chính sách hiện hành, hạn đổi trả thông thường là {days} ngày tính từ lúc nhận hàng. "
+                    "Mình nhận hàng ngày nào để em kiểm tra trường hợp của mình ạ?")
+        if window["within_window"] is None:
+            return ("Dạ, hạn đổi trả thông thường là 7 ngày với đơn tạo từ 01/10/2026, "
+                    "còn đơn tạo trước mốc đó áp dụng 14 ngày, đều tính từ ngày nhận. "
+                    "Mình cho em xin mã đơn hoặc ngày tạo đơn để kiểm tra đúng chính sách ạ?")
+        if window["within_window"] is False:
+            return _statement(window)
+    if _ORDER_ID.search(text) or _SPECIFIC_OR_MIXED_RETURN.search(flat) or not _GENERAL_WINDOW.search(flat):
+        return None
+    if today < CUTOVER:
+        return f"Dạ, thời hạn đổi trả thông thường là {WINDOW_DAYS['2026-06']} ngày kể từ ngày nhận hàng ạ."
+    effective = CUTOVER.strftime("%d/%m/%Y")
+    return (f"Dạ, chính sách từ {effective} quy định thời hạn đổi trả thông thường là "
+            f"{WINDOW_DAYS['2026-10']} ngày kể từ ngày nhận hàng. Với đơn cũ, em có thể kiểm tra "
+            "theo ngày tạo đơn ạ.")
 
 
 # -- what the reply may say about it ----------------------------------------------------

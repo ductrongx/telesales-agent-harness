@@ -58,6 +58,8 @@ class LLMContext:
     #: True for the turn that opens a call: the customer has not spoken yet (``open_call_stream``).
     opening_call: bool = False
     approved_quote_snapshot: dict | None = field(default=None, repr=False)
+    require_checkout_readback: bool = False
+    checkout_readback: dict | None = field(default=None, repr=False)
     executed_calls: list[dict] = field(default_factory=list, repr=False)
     #: The request this turn's last model round sent, extended by the next round so its
     #: cached prefix holds (agent.request.continue_request).

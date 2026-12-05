@@ -147,11 +147,21 @@ def refusal_reason(query: str, context: PolicyContext) -> str | None:
     )
     if any(re.search(pattern, text) for pattern in restricted_topics):
         return "restricted"
-    medical_text = text.replace("kich thuoc", "").replace("phu thuoc", "")
+    # Accent folding merges medication/treatment with ordinary commerce terms.
+    original = unicodedata.normalize("NFC", query).lower()
+    medical_text = fold(re.sub(r"\b(?:thuộc|chưa)\b", " ", original))
+    medical_text = re.sub(
+        r"\b(?:(?:kich|phu|truc) thuoc|thuoc (?=(?:pham vi|dien|nhom|loai|truong hop|danh muc)\b))",
+        " ", medical_text,
+    )
     policy_boundary_question = re.search(
         r"(?:co duoc|duoc phep|co nen).{0,25}(?:noi|quang cao|tu van)|"
         r"(?:quy dinh|chinh sach).{0,25}(?:y te|chua benh)", medical_text)
-    if not policy_boundary_question and re.search(r"\b(?:khang sinh|thuoc|chua (?:benh|duoc)|viem mui|tu van y te)\b", medical_text):
+    medical_intent = (
+        re.search(r"\b(?:thuốc|chữa được)\b", original)
+        or re.search(r"\b(?:khang sinh|thuoc|chua benh|viem mui|tu van y te)\b", medical_text)
+    )
+    if not policy_boundary_question and medical_intent:
         return "medical"
     if re.search(r"giam|khuyen mai|sale", text):
         match = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b", text)

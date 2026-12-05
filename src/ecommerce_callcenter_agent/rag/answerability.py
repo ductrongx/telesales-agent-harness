@@ -39,8 +39,10 @@ def evidence_sufficiency(query: str, result: SearchResult) -> tuple[bool, str]:
         if not any(term in evidence for term in relation_terms):
             return False, "unsupported_relation"
     # Identify model-like tokens rather than maintaining a brand allowlist.
-    # Years and units alone are not product identities.
-    identifiers = re.findall(r"\b[a-z][a-z0-9-]*\d[a-z0-9-]*\b", q)
+    # Years, units, and order/transaction IDs (e.g. OD682780, ORDER-12) are not product identities.
+    order_id = re.compile(r"^(?:(?:[a-z]{2,5}-)*od-?[a-z0-9]*\d[a-z0-9-]*|order-[a-z0-9-]*\d[a-z0-9-]*)$")
+    identifiers = [token for token in re.findall(r"\b[a-z][a-z0-9-]*\d[a-z0-9-]*\b", q)
+                   if not order_id.fullmatch(token)]
     if any(not re.search(r"\b" + re.escape(identifier) + r"\b", evidence)
            for identifier in identifiers):
         return False, "missing_entity"

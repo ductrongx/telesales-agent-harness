@@ -81,6 +81,8 @@ class MessagingNormalizationTests(unittest.TestCase):
             "kooo đượccc khônggg": "không được không",
             "sz42 szM sizel": "size 42 size M size L",
             "hnay rep giúp e, hqua ib rùi": "hôm nay trả lời giúp em, hôm qua nhắn tin rồi",
+            "chuyen bd giao ve dchi cu, tra tm": "chuyển bưu điện giao về địa chỉ cũ, trả tiền mặt",
+            "chọn ck hay quet qr": "chọn chuyển khoản hay quét qr",
         }
         for original, expected in cases.items():
             with self.subTest(text=original):

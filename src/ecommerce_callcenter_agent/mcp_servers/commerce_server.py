@@ -16,6 +16,8 @@ stdout belongs to the JSON-RPC transport. Nothing here prints; logging goes to s
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import os
 import sys
@@ -33,6 +35,7 @@ from pydantic import ConfigDict, Field
 from ecommerce_callcenter_agent.catalog.provider import Catalog, active_catalog
 from ecommerce_callcenter_agent.catalog.reference import BTC_REFERENCE, load_reference
 from ecommerce_callcenter_agent.mcp_servers.crm_overlay import CrmOverlay
+from ecommerce_callcenter_agent.mcp_servers.commerce_store import CommerceStore, DB_ENV
 
 LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +66,7 @@ BUSINESS: dict[str, str] = {
     "order_create": "order.create",
     "order_status": "order.status",
     "order_update": "order.update",
+    "order_confirm_address": "order.confirm_address",
     "callback_preview": "callback.preview",
     "schedule_callback": "schedule.callback",
     "handoff_transfer": "handoff.transfer",
@@ -79,8 +83,8 @@ if EVAL_FIXTURES:
 #: Tools the model must never see in their tool list.
 TRUSTED: frozenset[str] = frozenset(
     {"crm_get_customer", "crm_register_customer", "callback_preview",
-     "evaluation_begin_scenario", "evaluation_seed_history"}
-    if EVAL_FIXTURES else {"crm_get_customer", "crm_register_customer", "callback_preview"}
+     "evaluation_begin_scenario", "evaluation_seed_history", "order_confirm_address"}
+    if EVAL_FIXTURES else {"crm_get_customer", "crm_register_customer", "callback_preview", "order_confirm_address"}
 )
 #: Environment variable that overrides where the BTC reference module is loaded from.
 BTC_PATH_ENV = "BTC_MOCK_TOOLS_PATH"
@@ -117,6 +121,56 @@ BTC: ModuleType = load_btc(catalog=active_catalog())
 
 #: Callers whose phone is not in the CRM seed. RAM only; the seed always wins a lookup.
 OVERLAY = CrmOverlay()
+_DB_PATH = os.environ.get(DB_ENV)
+STORE = CommerceStore(Path(_DB_PATH)) if _DB_PATH and not EVAL_FIXTURES else None
+
+
+def _commerce(operation, *, write=False, key=None, request=None):
+    if STORE is None or EVAL_FIXTURES:
+        return operation()
+    return STORE.execute(BTC, OVERLAY, operation, write=write, key=key, request=request)
+
+
+def _with_addresses(payload):
+    """Return the canonical address for runtime and seed orders alike."""
+    overrides = getattr(BTC, "_ADDRESS_OVERRIDES", {})
+    if isinstance(payload, dict):
+        row = {key: _with_addresses(value) for key, value in payload.items()}
+        if row.get("order_id") in overrides:
+            row["address"] = overrides[row["order_id"]]
+        return row
+    if isinstance(payload, list):
+        return [_with_addresses(item) for item in payload]
+    return payload
+
+_AFTER_SALE_ACTIONS = {"exchange_size", "exchange_product", "return"}
+_PENDING_AFTER_SALE = {"request_accepted", "pickup_scheduled"}
+
+
+def _after_sale_tickets(order_id: str) -> list[dict]:
+    return [ticket for ticket in BTC._TICKETS
+            if ticket.get("order_id") == order_id and ticket.get("action") in _AFTER_SALE_ACTIONS]
+
+
+def _completed_exchanges(tickets: list[dict]) -> list[dict]:
+    return [ticket for ticket in tickets if ticket.get("status") == "completed" and ticket.get("new_variant_sku")]
+
+
+def _order_with_after_sale(order: dict) -> dict:
+    tickets = _after_sale_tickets(order["order_id"])
+    if not tickets:
+        return order
+    view = dict(order)
+    completed = _completed_exchanges(tickets)
+    pending = next((ticket for ticket in reversed(tickets) if ticket.get("status") in _PENDING_AFTER_SALE), None)
+    if pending:
+        keys = ("request_id", "action", "status", "new_variant_sku", "fee_vnd")
+        view["after_sale_pending"] = {key: pending[key] for key in keys if key in pending}
+    if completed:
+        view["effective_sku"] = completed[-1]["new_variant_sku"]
+        view["completed_exchanges"] = len(completed)
+    return view
+
 
 mcp = FastMCP(SERVER_NAME)
 if EVAL_FIXTURES:
@@ -213,10 +267,13 @@ def crm_get_customer(
     if phone is None and zalo_id is None and fb_id is None:
         raise ToolError("invalid_argument: provide at least one of phone, zalo_id, fb_id")
     # Raw, unsanitised: the trusted identity path genuinely needs the full record.
-    result = BTC.crm_get_customer(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
-    if result.get("found") is False:
-        return _overlay_lookup(phone, zalo_id, fb_id)   # the seed always wins
-    return result
+    def lookup():
+        result = BTC.crm_get_customer(phone=phone, zalo_id=zalo_id, fb_id=fb_id)
+        if result.get("found") is False:
+            result = _overlay_lookup(phone, zalo_id, fb_id)   # the seed always wins
+        return _with_addresses(result)
+
+    return _commerce(lookup)
 
 
 def _overlay_lookup(phone: str | None, zalo_id: str | None, fb_id: str | None) -> dict[str, Any]:
@@ -246,13 +303,16 @@ def crm_register_customer(
     fb_id: Annotated[str | None, Field(description="Facebook channel identity")] = None,
 ) -> dict[str, Any]:
     phone = non_blank(phone, "phone")
-    if BTC.crm_get_customer(phone=phone).get("found"):
-        raise ToolError("invalid_argument: phone_in_crm")
-    try:
-        OVERLAY.register(phone=phone, channel=channel, zalo_id=zalo_id, fb_id=fb_id)
-    except ValueError as exc:
-        raise ToolError(f"invalid_argument: {exc}") from exc
-    return _overlay_lookup(phone, None, None)
+    def register():
+        if BTC.crm_get_customer(phone=phone).get("found"):
+            raise ToolError("invalid_argument: phone_in_crm")
+        try:
+            OVERLAY.register(phone=phone, channel=channel, zalo_id=zalo_id, fb_id=fb_id)
+        except ValueError as exc:
+            raise ToolError(f"invalid_argument: {exc}") from exc
+        return _with_addresses(_overlay_lookup(phone, None, None))
+
+    return _commerce(register, write=True)
 
 
 def _searchable_corpus() -> str:
@@ -456,8 +516,8 @@ def pricing_get_quote(
         list[str] | None, Field(description="Other skus in the same order, for second-item promotions")
     ] = None,
 ) -> dict[str, Any]:
-    return public(
-        BTC.pricing_get_quote(
+    return public(_commerce(
+        lambda: BTC.pricing_get_quote(
             non_blank(sku, "sku"),
             on=business_date(on),
             qty=qty,
@@ -465,7 +525,7 @@ def pricing_get_quote(
             address=address,
             basket_skus=basket_skus,
         )
-    )
+    ))
 
 
 @mcp.tool(
@@ -499,9 +559,9 @@ def pricing_quote_order(
         if isinstance(qty, bool) or not isinstance(qty, int) or qty < 1:
             raise ToolError("invalid_argument: qty must be a positive integer")
         clean_lines.append({"sku": sku.strip(), "qty": qty})
-    return public(BTC.pricing_quote_order(
+    return public(_commerce(lambda: BTC.pricing_quote_order(
         clean_lines, on=business_date(on), customer_phone=customer_phone, address=address,
-    ))
+    )))
 
 @mcp.tool(
     name="order_create",
@@ -527,6 +587,9 @@ def order_create(
     ] = "COD",
     address: Annotated[str | None, Field(description="Delivery address")] = None,
     basket_skus: Annotated[list[str] | None, Field(description="Other skus in this order")] = None,
+    idempotency_key: Annotated[str | None, Field(min_length=1, max_length=128)] = None,
+    prepare_only: bool = False,
+    offer_version: Annotated[str | None, Field(min_length=1, max_length=128)] = None,
 ) -> dict[str, Any]:
     phone = non_blank(customer_phone, "customer_phone")
     date_value = business_date(on)
@@ -550,10 +613,43 @@ def order_create(
         if sku is None or price_vnd is None:
             raise ToolError("invalid_argument: legacy order requires sku and price_vnd")
         args = {"sku": non_blank(sku, "sku"), "qty": qty, "price_vnd": price_vnd}
-    return public(BTC.order_create(
-        customer_phone=phone, on=date_value, promo_code=promo_code, payment=payment,
-        address=address, basket_skus=basket_skus, **args,
-    ))
+    if STORE is not None and not EVAL_FIXTURES and not prepare_only and not idempotency_key:
+        return {"error": "idempotency_key_required"}
+    request = dict(customer_phone=phone, on=date_value, promo_code=promo_code, payment=payment,
+                   address=address, basket_skus=basket_skus, **args)
+
+    def execute():
+        if prepare_only or (STORE is not None and not EVAL_FIXTURES):
+            if not (address or "").strip():
+                return {"error": "delivery_address_required"}
+            prepare = getattr(BTC, "prepare_order", None)
+            if prepare is None:
+                return {"error": "checkout_preview_unavailable"}
+            offer = prepare(**request)
+            if offer.get("error"):
+                return offer
+            terms = json.dumps([request, offer], sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            version = hashlib.sha256(terms.encode()).hexdigest()
+            if prepare_only:
+                return {**offer, "offer_version": version}
+            if offer_version != version:
+                return {"error": "checkout_offer_changed"}
+        created = BTC.order_create(**request)
+        if STORE is not None and not EVAL_FIXTURES and created.get("order_id") and not created.get("error"):
+            order = BTC._ORDERS[created["order_id"]]
+            payment_status = "on_delivery" if payment == "COD" else "awaiting_payment"
+            fulfillment_status = (
+                "awaiting_payment" if payment_status == "awaiting_payment" else
+                "awaiting_cod_confirmation" if created.get("needs_confirmation_call") else
+                "ready_for_fulfillment"
+            )
+            order.update(payment_status=payment_status, fulfillment_status=fulfillment_status)
+            created.update(payment_status=payment_status, fulfillment_status=fulfillment_status)
+        return created
+
+    return public(_commerce(execute, write=not prepare_only,
+                            key=f"order.create/{idempotency_key}" if idempotency_key and not prepare_only else None,
+                            request={**request, "offer_version": offer_version}))
 
 
 @mcp.tool(
@@ -570,12 +666,12 @@ def order_status(
 ) -> dict[str, Any]:
     if not (order_id and order_id.strip()) and not (customer_phone and customer_phone.strip()):
         raise ToolError("invalid_argument: provide a non-blank order_id or customer_phone")
-    return public(
-        BTC.order_status(
-            order_id=non_blank(order_id, "order_id") if order_id else None,
-            customer_phone=non_blank(customer_phone, "customer_phone") if customer_phone else None,
-        )
-    )
+    def lookup():
+        result = BTC.order_status(order_id=non_blank(order_id, "order_id") if order_id else None,
+                                  customer_phone=non_blank(customer_phone, "customer_phone") if customer_phone else None)
+        return {"orders": [_order_with_after_sale(order) for order in _with_addresses(result["orders"])]}
+
+    return public(_commerce(lookup))
 
 
 @mcp.tool(
@@ -596,19 +692,125 @@ def order_update(
     on: Annotated[str, Field(description="Business date YYYY-MM-DD from call_date")],
     new_variant_sku: Annotated[str | None, Field(description="Replacement variant sku for exchange")] = None,
     reason: Annotated[str | None, Field(description="Return reason")] = None,
+    idempotency_key: Annotated[str | None, Field(min_length=1, max_length=128)] = None,
+    prepare_only: bool = False,
+    offer_version: Annotated[str | None, Field(min_length=1, max_length=128)] = None,
 ) -> dict[str, Any]:
-    result = BTC.order_update(
-        order_id=non_blank(order_id, "order_id"),
-        action=action,
-        on=business_date(on),
-        new_variant_sku=new_variant_sku,
-        reason=reason,
-    )
-    if action == "update_address" and reason and not result.get("error"):
-        # The mock returns the ticket it recorded. Keep the supplied address on that
-        # ticket without representing the shipping address on the order as changed.
-        result.update({"address": reason, "status": "requested"})
-    return public(result)
+    if STORE is not None and not EVAL_FIXTURES and not prepare_only and not idempotency_key:
+        return {"error": "idempotency_key_required"}
+    if action == "update_address" and not (reason or "").strip():
+        return {"error": "delivery_address_required"}
+    request = dict(order_id=non_blank(order_id, "order_id"), action=action, on=business_date(on),
+                   new_variant_sku=new_variant_sku, reason=reason)
+
+    def update():
+        before = _with_addresses(BTC.order_status(order_id=request["order_id"])["orders"])
+        live = STORE is not None and not EVAL_FIXTURES
+        exchange_terms = {}
+        previous = _after_sale_tickets(request["order_id"]) if live and action in _AFTER_SALE_ACTIONS else []
+        completed = _completed_exchanges(previous)
+        if any(ticket.get("status") in _PENDING_AFTER_SALE for ticket in previous):
+            return {"error": "after_sale_request_pending"}
+        current = before[0] if len(before) == 1 else None
+        if current and completed:
+            sku = completed[-1]["new_variant_sku"]
+            price = completed[-1].get("_replacement_price_vnd")
+            if type(price) is not int and sku != (current.get("variant_sku") or current.get("sku")):
+                return {"error": "after_sale_terms_unverified"}
+            current = {**current, "sku": sku, "variant_sku": sku,
+                       "price_vnd": price if type(price) is int else current.get("price_vnd")}
+        if current and action == "exchange_size" and new_variant_sku and new_variant_sku == (
+                current.get("variant_sku") or current.get("sku")):
+            return {"error": "exchange_variant_unchanged"}
+        if action != "update_address" and (prepare_only or live):
+            from ecommerce_callcenter_agent.agent.return_window import order_return_eligibility
+
+            if len(before) != 1:
+                return {"error": "order_not_found"}
+            if before[0].get("qty", 1) > 1 or len(before[0].get("lines") or []) > 1:
+                return {"error": "return_lines_require_review"}
+            if error := order_return_eligibility(before[0], request["on"]):
+                return {"error": error}
+            if live:
+                exchange_terms["previous_exchange_count"] = len(completed)
+                exchange_terms["current_order"] = current
+            if action == "exchange_size":
+                if not new_variant_sku:
+                    return {"error": "new_variant_required"}
+                if BTC._parent(current["sku"])[0] != BTC._parent(new_variant_sku)[0]:
+                    return {"error": "exchange_variant_requires_same_product"}
+            prepare = getattr(BTC, "prepare_order_update", None)
+            if prepare is None:
+                return {"error": "checkout_preview_unavailable"}
+            terms = prepare(**request, **exchange_terms)
+            if terms.get("error"):
+                return terms
+            signature = json.dumps([request, terms, current], sort_keys=True, ensure_ascii=False)
+            version = hashlib.sha256(signature.encode()).hexdigest()
+            if prepare_only:
+                return {**terms, "status": "quoted", "offer_version": version}
+            if offer_version != version:
+                return {"error": "checkout_offer_changed"}
+        elif prepare_only:
+            return {"error": "address_request_requires_staff"}
+        result = BTC.order_update(**request, **exchange_terms)
+        if action == "update_address" and not result.get("error"):
+            result.update({"address": reason.strip(), "status": "requested",
+                           "request_id": uuid4().hex, "_previous_address": before[0].get("address")})
+        elif live and not result.get("error"):
+            # The local adapter stores a request. A carrier must confirm pickup separately.
+            result.update(status="request_accepted", request_id=uuid4().hex)
+            if action in {"exchange_size", "exchange_product"}:
+                result["_replacement_price_vnd"] = current["price_vnd"] + result["price_diff_vnd"]
+        return result
+
+    return public(_commerce(update, write=not prepare_only, request={**request, "offer_version": offer_version},
+                            key=f"order.update/{idempotency_key}" if idempotency_key and not prepare_only else None))
+
+
+@mcp.tool(
+    name="order_confirm_address",
+    description="Apply a recorded address change after staff approval. Trusted host only.",
+    meta={"visibility": "trusted", "business_name": "order.confirm_address"},
+    tags={"trusted", "orders"},
+)
+def order_confirm_address(
+    order_id: Annotated[str, Field(min_length=1)],
+    address: Annotated[str, Field(min_length=1)],
+    idempotency_key: Annotated[str, Field(min_length=1, max_length=128)],
+    request_id: str | None = None,
+) -> dict[str, Any]:
+    address = non_blank(address, "address")
+
+    def apply():
+        orders = _with_addresses(BTC.order_status(order_id=order_id)["orders"])
+        if len(orders) != 1:
+            return {"error": "order_not_found"}
+        ticket = next((item for item in reversed(BTC._TICKETS)
+                       if item.get("order_id") == order_id and item.get("action") == "update_address"
+                       and item.get("address") == address
+                       and (request_id is None or item.get("request_id") == request_id)), None)
+        if not ticket:
+            return {"error": "address_request_not_found"}
+        order = orders[0]
+        if ticket["status"] == "applied":
+            return ({"order_id": order_id, "address": address, "status": "applied"}
+                    if order.get("address") == address else {"error": "address_request_stale"})
+        if order.get("status") not in {"created", "pending", "confirmed", "processing", "paid", "pending_payment"}:
+            return {"error": "address_change_unavailable"}
+        if order.get("address") != ticket.get("_previous_address"):
+            return {"error": "address_request_stale"}
+        if order_id in BTC._ORDERS:
+            BTC._ORDERS[order_id]["address"] = address
+        else:
+            overrides = getattr(BTC, "_ADDRESS_OVERRIDES", {})
+            overrides[order_id] = address
+            BTC._ADDRESS_OVERRIDES = overrides
+        ticket["status"] = "applied"
+        return {"order_id": order_id, "address": address, "status": "applied"}
+
+    return public(_commerce(apply, write=True, key=f"order.confirm_address/{idempotency_key}",
+                            request=[order_id, address, request_id]))
 
 
 @mcp.tool(

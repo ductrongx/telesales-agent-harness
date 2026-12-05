@@ -1,10 +1,55 @@
 """Validate the bundled BTC schema and exact scenario/call/turn coverage."""
 from __future__ import annotations
+from collections import Counter
 import json
 from pathlib import Path
 from jsonschema import Draft202012Validator
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.guardrails.pii import PIIVault
+
+
+def commerce_receipt_summary(trace: str | Path) -> dict:
+    """Count business acknowledgements separately from attempted writes and BTC matching."""
+    counters: Counter[str] = Counter()
+    orders: set[tuple[str, str]] = set()
+    with Path(trace).open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            for call in row["tool_calls"]:
+                name = call["name"]
+                if name not in {"order.create", "order.update", "schedule.callback", "handoff.transfer"}:
+                    continue
+                result = call.get("result")
+                if not isinstance(result, dict):
+                    counters["unknown_outcomes"] += 1
+                elif result.get("error"):
+                    counters["business_rejections"] += 1
+                elif name == "order.create" and result.get("status") == "created" and result.get("order_id"):
+                    receipt = row["scenario_id"], result["order_id"]
+                    if receipt in orders:
+                        counters["replayed_order_receipts"] += 1
+                    orders.add(receipt)
+                elif name == "order.update" and result.get("order_id") and result.get("status") in {
+                    "requested", "pickup_scheduled", "applied", "updated",
+                }:
+                    key = "address_requests" if result["status"] == "requested" else "order_update_receipts"
+                    counters[key] += 1
+                elif name == "order.update" and result.get("order_id") and result.get("request_id") \
+                        and result.get("status") == "request_accepted":
+                    counters["return_or_exchange_requests"] += 1
+                elif name == "schedule.callback" and result.get("callback_id") and result.get("callback_at"):
+                    counters["callbacks_booked"] += 1
+                elif name == "handoff.transfer" and result.get("ticket_id") and result.get("status") == "queued":
+                    counters["handoffs_queued"] += 1
+                else:
+                    counters["unverified_receipts"] += 1
+    return {"orders_created": len(orders), **{key: counters[key] for key in (
+        "address_requests", "order_update_receipts", "return_or_exchange_requests",
+        "callbacks_booked", "handoffs_queued",
+        "business_rejections", "unknown_outcomes", "unverified_receipts", "replayed_order_receipts",
+    )}}
 
 
 def validate_evaluation(scenarios: str | Path, trace: str | Path,

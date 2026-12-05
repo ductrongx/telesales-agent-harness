@@ -55,17 +55,41 @@ def _f(pattern: str) -> re.Pattern:
 # One scope rule for all of these, so a new way of wording the same thing falls under the same rule.
 
 _ORDER_VERB = (
-    r"(?:chot(?! (?:lai )?(?:dia chi|gia|lich|phuong an|thong tin|doi|sua|cap nhat|huy|tra))|"
+    r"(?:chot(?! (?:lai )?(?:doi|sua|cap nhat|huy|tra)\b)"
+    r"(?! (?:(?:tam|lai|truoc|luon|nhe) ){0,2}(?:dia chi|gia|lich|phuong an|phuong thuc|thong tin)\b)|"
     r"dat(?! (?:lich|cau|ten|bao thuc|mat khau|lai))|"
     r"lay(?! (?:lai|ra|hoa don|ma|thong tin|bao gia|so|ket qua|lich|tien|dia chi|nguoi))|"
-    r"mua|len don|tao don|lam don|order|tach(?: \w+){0,2}? don|"
+    r"mua|len don|tao don|lam don|xuat don|order|tach(?: \w+){0,2}? don|"
     r"xac nhan (?:don|dat|mua)|dong y (?:dat|mua|lay|chot|len don|don))")
 _CHANGE_VERB = (
-    r"(?:(?:doi|sua|cap nhat|thay) (?:\w+ ){0,3}?(?:dia chi|size|co|mau|san pham|hang|so luong|don|sang)|"
-    r"huy (?:don|dat)|tra (?:hang|lai|don)|hoan (?:tra|hang)|lam thu tuc doi)")
+    r"(?:(?:doi|sua|cap nhat|thay) (?:\w+ ){0,4}?(?:dia chi|size|co|mau|san pham|hang|so luong|don|sang)|"
+    r"doi (?:not )?(?:(?:noi|cho|diem) )?nhan(?: hang)? (?:sang|ve|den|toi|thanh)|"
+    r"(?:doi|chuyen) (?:\w+ ){0,12}?tu (?:(?:size|co|mau) \w+|\d+) "
+    r"(?:qua|sang|len|xuong) (?:size|co|mau|\d+)|"
+    r"(?:doi|chuyen|nang|ha|nhich|lui|tang|giam) (?:(?:han|luon|them) )?(?:qua|sang|len|xuong) "
+    r"(?:(?:size|co|ban|bien the|mau)(?: (?:to|lon|nho|rong|moi))? \w+|\d+|xxl|xl|xs|[sml])\b|"
+    r"(?:len|xuong) (?:size|co) (?:\d+|xxl|xl|xs|[sml])\b|"
+    r"(?:tao|lap|mo|gui) (?:phieu|yeu cau) (?:doi|tra)(?: hang| don)?|"
+    r"huy (?:don|dat)|(?<!kiem )(?<!tra cuu )tra (?:hang|lai|don)|hoan (?:tra|hang)|lam thu tuc doi)")
 _ORDER_COMMAND = _f(r"\b" + _ORDER_VERB + r"\b")
 _CHANGE_COMMAND = _f(r"\b" + _CHANGE_VERB + r"\b")
 _PERFORMATIVE = _f(r"\b(?:" + _ORDER_VERB + "|" + _CHANGE_VERB + r")\b")
+_PURCHASE_LEAD = _f(
+    r"^(?:(?:da|vang|ok|vay|the|thi|thoi|anh|chi|minh|toi|em) )*"
+    r"(?:thong nhat|quyet dinh|(?:gia (?:nay |do )?|nghe |thay )(?:on|chuan|hop ly|duoc|dung roi)"
+    r"(?: day| roi| rui)?|"
+    r"(?:giam|ha) (?:xuong|con)|(?:tang|nang) (?:len|them)) "
+    r"(?=" + _ORDER_VERB + r"\b)"
+)
+_DIRECT_CHANGE_LEAD = _f(
+    r"^(?:(?:da|vang|em|shop|anh|chi|minh|toi|xin|vui long) )*"
+    r"(?:(?:ho tro|giup|nho) (?:[a-z]+ )?|(?:voi|va) )(?=" + _CHANGE_VERB + r"\b)"
+)
+_BUY_COUNT = _f(
+    r"^(?:" + _ORDER_VERB + r") (?:co |con |thanh )?"
+    r"(?:\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) "
+    r"(?:cai|chiec|cay|doi|bo|may|hop|tui|goi|mon|combo|san pham)\b"
+)
 
 #: Operators that make the verb after them something other than "I do it now". Written without
 #: accents, so only words that stay unambiguous folded are here: "chị" and "chỉ" fold together
@@ -107,6 +131,9 @@ _ORDER_NEGATION = _f(
     r"(?:len don|chot|dat|tao don|lay|mua|ship|gui|giao|xac nhan|cap nhat|dong y)\b|\b(?:huy|hoan)\s+don\b|"
     r"\b(?:do not|don t|dont|not yet|never|no need|cancel)\b|\bde (?:sau|khi khac|lan sau)\b|"
     r"\bchua (?:\w+ ){0,2}(?:quyet|chac|chot)\b|\bdoi y\b|\bthoi (?:khong|khoi|de sau)\b|\bkhong (?:mua|lay|dat) nua\b")
+# A confirmation question's “không” does not negate the next clause's verb.
+_CONFIRMATION_QUESTION_TAIL = _f(
+    r"\b(?:dung|phai) (?:khong|ko)(?: (?:em|anh|chi|a|shop))?(?=\s*[,.;!?\n])")
 _DEFERRAL = _f(
     r"\b(?:de (?:anh|chi|em|minh|toi|co|chu|me|bo)?\s*(?:hoi|ban|tinh|suy nghi|can nhac|xem|trao doi|tham khao|coi|nghi)|"
     r"(?<!\bda )(?:hoi|ban|trao doi|tham khao|xin y kien)(?: \w+){0,3}? (?:vo|chong|nguoi nha|gia dinh|ong xa|ba xa|bo me|me|bo)|"
@@ -290,7 +317,7 @@ def _short_yes(text: str) -> bool:
     from ecommerce_callcenter_agent.agent.working import is_affirmation
 
     flat = _words(fold(text))
-    if "?" in text or _ORDER_NEGATION.search(flat) or _DEFERRAL.search(flat):
+    if "?" in text or _ORDER_NEGATION.search(flat) or _DEFERRAL.search(_deferral_words(text)):
         return False
     # A multi-clause message longer than a brief confirmation without an explicit ordering
     # verb is polite acknowledgement/explanation, not a bare "yes" to place an order.
@@ -326,13 +353,26 @@ def _revokes(text: str, folded: str) -> bool:
     # "không khí" and "không gian" are words, not refusals.
     bare = re.sub(r"không (?:khí|gian)", " ", text)
     flat = _words(fold(bare))
-    return bool(_ORDER_NEGATION.search(flat) or _PROHIBITIVE.search(text) or _BARE_NO.search(flat))
+    return bool(_negates_order(bare) or _PROHIBITIVE.search(text) or _BARE_NO.search(flat))
 
 
-def _act_in_clause(tokens: list[str], accented: list[str], asked: bool, still_asking: bool,
-                   eligibility: bool = False) -> bool:
+def _negates_order(text: str) -> bool:
+    without_question_tails = _CONFIRMATION_QUESTION_TAIL.sub(" ", fold(text))
+    return bool(_ORDER_NEGATION.search(_words(without_question_tails)))
+
+
+def _deferral_words(text: str) -> str:
+    # “Hơi bó” describes the fit. Its folded spelling is also how “hỏi bố” is typed.
+    return _words(fold(re.sub(r"\bhơi\b", "khá", text, flags=re.I)))
+
+
+def _act_in_clause(tokens: list[str], accented: list[str], asked: bool, eligibility: bool = False) -> str | None:
     """Whether a clause, given as folded and accented tokens, performs an order or a change now."""
     joined = " ".join(tokens)
+    if lead := _PURCHASE_LEAD.match(joined) or _DIRECT_CHANGE_LEAD.match(joined):
+        start = lead.group().count(" ")
+        tokens, accented = tokens[start:], accented[start:]
+        joined = " ".join(tokens)
     for found in _PERFORMATIVE.finditer(joined):
         first = joined[:found.start()].count(" ")
         last = first + found.group().count(" ")
@@ -352,12 +392,17 @@ def _act_in_clause(tokens: list[str], accented: list[str], asked: bool, still_as
         wanting = bool(_DESIRE.search(" ".join(before)))
         if asked and (not marked or _ALTERNATIVE.search(joined)):
             continue
-        if wanting and still_asking and not marked:
+        if wanting and not marked and not found.group().startswith(("xac nhan ", "dong y ")):
             continue
-        if eligibility and not _STRONG_MARKER.search(" ".join(tokens[first:last + 4])):
+        if eligibility and (asked or not _BUY_COUNT.match(" ".join(tokens[first:]))) \
+                and not _STRONG_MARKER.search(" ".join(tokens[first:last + 4])):
             continue
-        return True
-    return False
+        if _CHANGE_COMMAND.fullmatch(found.group()):
+            if found.group() == "doi sang" and _ORDER_COMMAND.match(joined[found.end():].lstrip()):
+                return "dat_moi"
+            return "thay_doi"
+        return "dat_moi"
+    return None
 
 
 def _approved_offer(previous: str, text: str, flat: str) -> str | None:
@@ -382,25 +427,34 @@ def _approved_offer(previous: str, text: str, flat: str) -> str | None:
     return None
 
 
-def _action_decision(text: str, previous: str) -> tuple[bool, str | None]:
+def _action_decision(text: str, previous: str, speaker_name: str | None) -> tuple[bool, str | None]:
     accented = normalise(text)
     flat = _words(fold(accented))
-    if (_DEFERRAL.search(flat) or _PROHIBITIVE.search(accented) or _ORDER_NEGATION.search(flat)
+    if (_DEFERRAL.search(_deferral_words(accented)) or _PROHIBITIVE.search(accented) or _negates_order(accented)
             or _WAIT_PARTICLE.search(accented) or _WAIT_TO_ORDER.search(flat)
             # “nêu” (state) and “nếu” (if) fold to the same word.
             or _CONDITIONAL_APPROVAL.search(_words(fold(re.sub(r"\bnêu\b", " ", accented))))):
         return False, None
     clauses = []
-    for clause in re.findall(r"[^.!?,;\n]+[.!?]*", accented):
+    speaker = _words(fold(speaker_name or ""))
+    self_reference = None
+    if speaker:
+        names = "|".join(re.escape(name) for name in (speaker, speaker.split()[-1]))
+        self_reference = _f(r"^(?:(?:anh|chi|chu|co|bac|ong|ba) )?(?:" + names
+                            + r") (?=(?:" + _ORDER_VERB + "|" + _CHANGE_VERB + r")\b)")
+    # Preserve decimal amounts while splitting independent questions and instructions.
+    for clause in re.split(r"(?<=[!?])|(?<!\d)[.,]|[.,](?!\d)|[;\n]", accented):
         tokens = re.findall(r"\w+", clause)
         words = _words(fold(clause))
-        clauses.append((tokens, "?" in clause or bool(_QUESTION_WORD.search(words))))
-    still_asking = any(asked for _, asked in clauses)
+        asked = "?" in clause or bool(_QUESTION_WORD.search(words))
+        if self_reference and (name := self_reference.match(words)):
+            tokens = tokens[name.group().count(" "):]
+        clauses.append((tokens, asked))
     eligibility = any(asked and _ELIGIBILITY.search(" ".join(fold(t) for t in tokens))
                       and not _WH.search(" ".join(fold(t) for t in tokens)) for tokens, asked in clauses)
-    if any(_act_in_clause([fold(t) for t in tokens], tokens, asked, still_asking, eligibility)
-           for tokens, asked in clauses):
-        return True, None
+    for tokens, asked in clauses:
+        if act := _act_in_clause([fold(t) for t in tokens], tokens, asked, eligibility):
+            return True, act if act == "thay_doi" else None
     topic = _approved_offer(previous, text, flat)
     return topic is not None, topic
 
@@ -425,18 +479,19 @@ def _order_topic(flat: str, acts: bool, revoked: bool) -> str | None:
     return None
 
 
-def read(previous_agent: str, customer: str, typed: str | None = None) -> dict[str, Any]:
+def read(previous_agent: str, customer: str, typed: str | None = None, *,
+         speaker_name: str | None = None) -> dict[str, Any]:
     """The reading of one customer turn. ``previous_agent`` is the agent's last words before it."""
     text = normalise(customer)
     folded = fold(text)
     flat = _words(folded)
     question = _is_question(text, folded)
     revoked = _revokes(text, folded)
-    acts, approved_topic = _action_decision(text, previous_agent or "")
+    acts, approved_topic = _action_decision(text, previous_agent or "", speaker_name)
     handoff = read_handoff(text, previous_agent or "", typed=typed)
 
     deferral = None
-    if _DEFERRAL.search(flat):
+    if _DEFERRAL.search(_deferral_words(text)):
         asked_family = re.search(r"\b(?:hoi|ban|trao doi|xin y kien)\b", flat) and _ASK_FAMILY.search(flat)
         deferral = "hoi_nguoi_nha" if asked_family else "can_nhac"
     objection = None

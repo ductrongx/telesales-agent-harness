@@ -89,6 +89,12 @@ class EvidenceSufficiencyTests(unittest.TestCase):
             "AirPure X dùng màng lọc nào?", result("Máy AirPure X.", "SKU-AP-FLT-X dùng cho AirPure X.")),
             (True, "sufficient"))
 
+    def test_order_id_in_source_query_is_not_treated_as_a_product_model(self):
+        self.assertEqual(evidence_sufficiency(
+            "Chị mới nhận đơn mã OD682780 sáng nay.\nĐổi size trong bao nhiêu ngày?",
+            result("Sản phẩm được đổi trả trong vòng 7 ngày.")),
+            (True, "sufficient"))
+
 
 if __name__ == "__main__":
     unittest.main()

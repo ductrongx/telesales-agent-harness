@@ -224,7 +224,7 @@ class ApiLifespanTests(unittest.IsolatedAsyncioTestCase):
                 self.closed = True
         crm = BrokenMCP()
         with patch("ecommerce_callcenter_agent.api.services.LLMClient"), \
-             patch("ecommerce_callcenter_agent.api.services.CommerceMCPClient.from_config", return_value=crm):
+             patch("ecommerce_callcenter_agent.api.services.CommerceMCPClient", return_value=crm):
             app = create_app(Settings())
             with self.assertRaisesRegex(RuntimeError, "Không thể khởi tạo") as error:
                 async with app.router.lifespan_context(app):

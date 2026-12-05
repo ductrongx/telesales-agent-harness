@@ -8,6 +8,31 @@ Nếu runner báo lỗi, xem lỗi trước khi chạy bộ chấm.
 
 Chạy hai cấu hình và xuất báo cáo. Bản `baseline_no_memory` dùng để đo tác động của bộ nhớ.
 
+**Chạy cả hai cấu hình và chấm tự động**
+
+Copy cả khối vào PowerShell tại thư mục gốc dự án. Chỉ đổi dòng `$scenarios` nếu dùng bộ kịch bản khác, ví dụ `"kich_ban_danh_gia"`. Mỗi lần chạy tự tạo thư mục kết quả mới.
+
+```powershell
+& {
+    $scenarios = "dataset/btc/test_set/public_sample"
+    $out = "runs/btc-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+
+    python -X utf8 run_eval.py --scenarios "$scenarios" --configs full baseline_no_memory --model fast --out "$out"
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Runner báo lỗi. Xem log và thư mục $out trước khi chấm."
+    }
+
+    python -X utf8 evals/reference_eval.py --scenarios "$scenarios" --trace "$out/full.jsonl" --baseline "$out/baseline_no_memory.jsonl" --out "$out/btc-report.json"
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Reference eval báo lỗi. Trace đã lưu trong $out."
+    }
+
+    Write-Host "Báo cáo: $out/btc-report.json"
+}
+```
+
 **Mẫu lệnh**
 
 ```powershell

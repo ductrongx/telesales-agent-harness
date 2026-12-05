@@ -42,7 +42,7 @@ from ecommerce_callcenter_agent.evaluation.runner import (
 )
 from ecommerce_callcenter_agent.evaluation.scenarios import load_scenarios
 from ecommerce_callcenter_agent.evaluation.speech_rules import extractor_fingerprint
-from ecommerce_callcenter_agent.evaluation.validation import validate_evaluation
+from ecommerce_callcenter_agent.evaluation.validation import commerce_receipt_summary, validate_evaluation
 
 
 
@@ -150,6 +150,7 @@ async def run_both(args) -> dict[str, Any]:
                 "trace": str(result.trace_path), "rows": result.rows,
                 "scenarios": result.scenarios, "turns_failed": result.turns_failed,
                 "failures": result.failures,
+                "commerce_receipts": commerce_receipt_summary(result.trace_path),
                 "usage": METER.snapshot(),
             }
     return runs

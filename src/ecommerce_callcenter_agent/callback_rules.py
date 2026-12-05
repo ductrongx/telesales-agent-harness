@@ -22,6 +22,8 @@ SUNDAY_HOURS = (9, 18)
 SPECIAL_HOURS = {"2026-11-11": (7, 23)}
 #: LN-02: ngày nghỉ nội bộ Q4/2026 — không gọi khách.
 HOLIDAYS = frozenset({"2026-10-26", "2027-01-01"})
+# LN-02 explicitly moves bookings from this closure to the named working day.
+MANDATORY_CALLBACK_MOVES = {"2026-10-26": "2026-10-27"}
 #: Số ngày tối đa được phép dời tới trước khi bỏ cuộc (một chuỗi nghỉ dài bất thường).
 _MAX_SHIFT_DAYS = 14
 
@@ -81,6 +83,13 @@ def check_callback_time(moment: str, *, now: datetime | None = None) -> Callback
     code = ("callback_holiday" if is_holiday(day) else
             "callback_special_hours" if day.isoformat() in SPECIAL_HOURS else "callback_outside_hours")
     return CallbackTime(at, code, reasons[0])
+
+
+def mandatory_callback_move(requested: str, decision: CallbackTime) -> bool:
+    """Whether office policy already authorizes the proposed move at the same local time."""
+    target = MANDATORY_CALLBACK_MOVES.get(requested[:10])
+    return (target is not None and decision.reason_code == "callback_holiday"
+            and decision.callback_at == target + requested[10:])
 
 
 def shift_into_hours(moment: str) -> tuple[str, str | None, list[str]]:

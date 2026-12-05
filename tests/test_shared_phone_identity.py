@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from ecommerce_callcenter_agent.agent.context import SessionTrust
 from ecommerce_callcenter_agent.agent.nodes import identity as identity_module
@@ -62,6 +62,11 @@ class SelfIntroductionTests(unittest.TestCase):
         self.assertEqual(select_candidate(["cô [[NAME_1]] đây"], CANDIDATES,
                                           {"loan": ["[[NAME_1]]"]}), "C1")
 
+    def test_a_bare_name_is_evidence_only_as_an_answer_to_the_identity_prompt(self):
+        self.assertIsNone(select_candidate(["Dung"], CANDIDATES))
+        self.assertEqual(select_candidate(["Dung ạ."], CANDIDATES, answering_name_question=True), "C2")
+        self.assertIsNone(select_candidate(["Dung hay Loan?"], CANDIDATES, answering_name_question=True))
+
 
 class IdentityNodeTests(unittest.TestCase):
     def setUp(self):
@@ -94,6 +99,26 @@ class IdentityNodeTests(unittest.TestCase):
         self.assertEqual(update["identity"]["status"], "ambiguous")
         self.assertIsNone(update["identity"]["customer_ref"])
         self.assertEqual(len(update["identity"]["matches"]), 2)
+
+    def test_the_host_asks_without_naming_candidates_and_can_use_the_direct_answer(self):
+        from ecommerce_callcenter_agent.agent.nodes.orchestrator import orchestrator_node
+
+        first = self.state("t1", "Giá AirPure X bao nhiêu?")
+        first.update(self.run_node(first))
+        runtime = SimpleNamespace(context=SimpleNamespace(final_continuation=False, opening_call=False))
+        route = asyncio.run(orchestrator_node(first, runtime))
+        self.assertEqual(route["orchestration"]["next_action"], "respond")
+        question, = route["messages"]
+        self.assertIsInstance(question, AIMessage)
+        self.assertIn("cho em xin tên", question.content)
+        self.assertNotIn("Loan", question.content)
+        self.assertNotIn("Dung", question.content)
+        self.messages.append(question)
+        response = self.state("t2", "Dung ạ.")
+        response["identity"] = first["identity"]
+        resolved = self.run_node(response)["identity"]
+        self.assertEqual((resolved["status"], resolved["customer_ref"]), ("resolved", "C2"))
+        self.assertEqual(self.crm.calls, 1)
 
     def test_an_introduction_in_the_turn_resolves_with_the_weaker_reason(self):
         update = self.run_node(self.state("t1", "A lô, cô Loan đây. Số này nhà cô dùng chung"))

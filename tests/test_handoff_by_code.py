@@ -82,7 +82,7 @@ class RealCommerce(unittest.IsolatedAsyncioTestCase):
 
 class RequiredTransferTests(RealCommerce):
     def transfers(self, response):
-        return [c for c in response.tool_calls if c["name"] == "handoff.transfer"]
+        return [c for c in response.tool_calls if c["name"] in {"handoff.transfer", "workspace.handoff"}]
 
     async def test_a_safety_question_is_transferred_by_the_host_in_one_model_call(self):
         model = Model()
@@ -93,7 +93,8 @@ class RequiredTransferTests(RealCommerce):
         self.assertEqual(sent[0]["args"]["brief"]["escalation_reason"], "cau_hoi_y_te")
         self.assertEqual(model.calls, 1)            # the model only wrote the reply
         self.assertIn("chuyển", response.reply)
-        self.assertEqual(response.tool_calls[0]["name"], "handoff.transfer")   # before anything else
+        self.assertEqual(response.tool_calls[0]["name"], "workspace.handoff")  # no callback number
+        self.assertEqual(response.tool_calls[0]["result"]["status"], "queued")
 
     async def test_asking_for_a_person_gives_that_reason(self):
         response = await self.runtime(Model()).run(ask(ASK_PERSON))
@@ -115,13 +116,13 @@ class RequiredTransferTests(RealCommerce):
 
     async def test_a_failed_transfer_is_never_reported_as_done(self):
         model = Model("Dạ em xin lỗi, em chưa chuyển được yêu cầu của chị, em sẽ báo lại ngay ạ.")
-        response = await self.runtime(model, FailingTransfer(self.crm)).run(ask(ASK_PERSON))
+        response = await self.runtime(model, FailingTransfer(self.crm)).run(ask(ASK_PERSON, phone=seeded_phone()))
         self.assertEqual(response.status, "completed")
         self.assertNotIn("đã chuyển", response.reply)
 
     async def test_a_model_that_says_it_was_done_after_a_failure_is_corrected(self):
         model = Model("Dạ em đã chuyển yêu cầu của chị cho nhân viên rồi ạ.")
-        response = await self.runtime(model, FailingTransfer(self.crm)).run(ask(ASK_PERSON))
+        response = await self.runtime(model, FailingTransfer(self.crm)).run(ask(ASK_PERSON, phone=seeded_phone()))
         self.assertNotIn("đã chuyển", response.reply)
 
     async def test_the_host_does_not_transfer_twice_in_one_call(self):

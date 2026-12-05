@@ -3,11 +3,12 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 import logging
 import os
+from pathlib import Path
 
 import litellm
 
 from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
-from ecommerce_callcenter_agent.api.settings import Settings
+from ecommerce_callcenter_agent.api.settings import REPO_ROOT, Settings
 from ecommerce_callcenter_agent.audio.pipeline import AudioPipeline
 from ecommerce_callcenter_agent.audio.recognition import ZipformerRecognizer
 from ecommerce_callcenter_agent.audio.service import AudioService
@@ -15,6 +16,7 @@ from ecommerce_callcenter_agent.catalog.provider import active_catalog, catalog_
 from ecommerce_callcenter_agent.chat.service import ChatService
 from ecommerce_callcenter_agent.chat.store import ChatStore
 from ecommerce_callcenter_agent.llm.client import LLMClient
+from ecommerce_callcenter_agent.mcp_servers.commerce_store import DB_ENV
 from ecommerce_callcenter_agent.tools.mcp_client import CommerceMCPClient, ServerConfig
 from ecommerce_callcenter_agent.voice.config import load_voice_config
 from ecommerce_callcenter_agent.voice.copilot import Copilot, mcp_quote_source
@@ -55,7 +57,11 @@ async def open_services(settings: Settings):
             extraction_batch_size=settings.extraction_batch_size,
             sku_reading_mode=settings.asr_sku_reading_mode,
         ))
-        crm = CommerceMCPClient.from_config(settings.mcp_config_path)
+        commerce_config = ServerConfig.load(settings.mcp_config_path, "commerce")
+        database = Path(commerce_config.env.get(DB_ENV) or os.environ.get(DB_ENV)
+                        or REPO_ROOT / ".local" / "commerce.sqlite3")
+        commerce_config.env[DB_ENV] = str(catalog_db_path(database.resolve(), catalog))
+        crm = CommerceMCPClient(commerce_config)
         # Register before entering: discovery can fail after the subprocess connects.
         resources.push_async_callback(crm.aclose)
         await crm.__aenter__()
@@ -86,6 +92,7 @@ async def open_services(settings: Settings):
             memory = MemoryServices(store)
         runtime = AgentRuntime(client, model=settings.model, crm_client=crm,
                                memory=memory, rag_client=rag, turn_timeout=settings.agent_timeout,
+                               require_checkout_readback=True,
                                improvement_service=_improvement_service(resources, settings),
                                follow_improvement_releases=True)
         # Memory is written in the background after each reply. Registered after the store,
@@ -105,7 +112,7 @@ async def open_services(settings: Settings):
 
             # Text calls work without any voice model; audio endpoints check audio_ready.
             # The copilot reads current prices through its own tool session, so the agent's is never contended.
-            copilot_crm = CommerceMCPClient.from_config(settings.mcp_config_path)
+            copilot_crm = CommerceMCPClient(commerce_config)
             resources.push_async_callback(copilot_crm.aclose)
             await copilot_crm.__aenter__()
             copilot = Copilot(

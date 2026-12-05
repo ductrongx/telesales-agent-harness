@@ -583,6 +583,7 @@ def bind_prices(text: str, state: dict, *, prior_reply: str = "") -> tuple[str, 
                 others = set().union(*(v for p, v in prices.items() if p != owner))
                 if amount < 10 * MIN_MONEY or amount == price \
                         or _NOT_A_PRICE_BEFORE.search(before) \
+                        or _BASKET_TOTAL.search(normalise(local)) \
                         or _LIST_PRICE_BEFORE.search(before) \
                         or not _asserted(sentence, match.start(), match.end()):
                     continue

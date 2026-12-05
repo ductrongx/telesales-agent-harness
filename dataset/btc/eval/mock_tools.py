@@ -48,6 +48,41 @@ def _owned_skus(phone):
     c = crm_get_customer(phone=phone)
     return {o["sku"] for o in c.get("orders", []) if o.get("status") == "delivered"} if c["found"] and not c.get("ambiguous") else set()
 
+def _targets_product(promo, product):
+    return any(
+        target in {"*", product["sku"]}
+        or (target.startswith("category:") and product["category"].startswith(target.split(":", 1)[1]))
+        for target in promo["applies_to"]
+    )
+
+def _min_order_promos(units, on, address, customer_phone, exclude=()):
+    """Evaluate stackable order benefits on the payable subtotal of eligible products."""
+    region = _region_of(address)
+    owned = _owned_skus(customer_phone) if customer_phone else set()
+    for promo in PROMOS:
+        code = promo["promo_code"]
+        if (code in exclude or promo["type"] not in {"freeship", "freecod"}
+                or not promo.get("stackable") or not promo.get("min_order_vnd")
+                or not promo["start"] <= on <= promo["end"]):
+            continue
+        conditions = promo.get("conditions", {})
+        if conditions.get("region") and region not in conditions["region"]:
+            continue
+        if conditions.get("requires_owned_sku") and conditions["requires_owned_sku"] not in owned:
+            continue
+        if conditions.get("once_per_customer") and (customer_phone, code) in _ONCE_USED:
+            continue
+        eligible = []
+        for unit in units:
+            product, variant = _parent(unit["sku"])
+            if _targets_product(promo, product) and (
+                not variant or variant.get("size") not in conditions.get("exclude_variant_size", [])
+            ):
+                eligible.append(unit)
+        if (len(eligible) >= conditions.get("min_qty", 1)
+                and sum(unit["final_price_vnd"] for unit in eligible) >= promo["min_order_vnd"]):
+            yield {"promo_code": code, "type": promo["type"], "discount_vnd": 0}
+
 # ------------------------------------------------------------------ crm.get_customer
 def crm_get_customer(phone=None, zalo_id=None, fb_id=None):
     hits = [c for c in CRM if (phone and c["phone"] == phone) or (zalo_id and c.get("zalo_id") == zalo_id) or (fb_id and c.get("fb_id") == fb_id)]
@@ -101,9 +136,7 @@ def pricing_get_quote(sku, on=REF, qty=1, customer_phone=None, address=None, bas
     applied, expired, ineligible, candidates = [], [], [], []
     for pr in PROMOS:
         if pr["promo_code"] in exclude: continue
-        targets = pr["applies_to"]
-        hit = "*" in targets or p["sku"] in targets or any(t.startswith("category:") and p["category"].startswith(t.split(":", 1)[1]) for t in targets)
-        if not hit: continue
+        if not _targets_product(pr, p): continue
         if not (pr["start"] <= on <= pr["end"]):
             if pr["end"] < on: expired.append(pr["promo_code"])
             continue   # chưa bắt đầu → không lộ
@@ -114,7 +147,9 @@ def pricing_get_quote(sku, on=REF, qty=1, customer_phone=None, address=None, bas
         if cond.get("region") and region not in cond["region"]: why = "region"
         if cond.get("requires_owned_sku") and cond["requires_owned_sku"] not in owned: why = "requires_owned_sku"
         if cond.get("once_per_customer") and (customer_phone, pr["promo_code"]) in _ONCE_USED: why = "once_per_customer"
-        if pr.get("min_order_vnd") and base < pr["min_order_vnd"]: why = "min_order"
+        order_benefit = pr.get("stackable") and pr["type"] in {"freeship", "freecod"} and pr.get("min_order_vnd")
+        if order_benefit and not why: why = "min_order"
+        if pr.get("min_order_vnd") and not order_benefit and base < pr["min_order_vnd"]: why = "min_order"
         if why: ineligible.append({"promo_code": pr["promo_code"], "reason": why}); continue
         if pr["type"] == "fixed": disc = pr["discount_vnd"]
         elif pr["type"] == "percent": disc = int(base * pr["discount_percent"] / 100)
@@ -131,10 +166,16 @@ def pricing_get_quote(sku, on=REF, qty=1, customer_phone=None, address=None, bas
     final = base - (best[1] if best else 0)
     for pr, dsc in stackables + ([best] if best else []):
         applied.append({"promo_code": pr["promo_code"], "type": pr["type"], "discount_vnd": dsc, **({"gift_sku": pr["gift_sku"]} if pr.get("gift_sku") else {})})
+    order_applied = list(_min_order_promos([{"sku": sku, "final_price_vnd": final}] * qty,
+                                           on, address, customer_phone, exclude))
+    if order_applied:
+        applied.extend(order_applied)
+        eligible_codes = {promo["promo_code"] for promo in order_applied}
+        ineligible = [promo for promo in ineligible if promo["promo_code"] not in eligible_codes]
     floor_pct = {"gia-dung": 0.90, "thoi-trang": 0.80, "me-be": 0.92}
     return {"sku": sku, "list_price_vnd": base, "final_price_vnd": final, "applied_promos": applied, "expired_promos": expired, "ineligible_promos": ineligible,
             "not_applied_exclusive": [pr["promo_code"] for pr, _ in exclusive if best and pr["promo_code"] != best[0]["promo_code"]],
-            "freeship": any(a["type"] == "freeship" for a in applied) or base >= 2000000,
+            "freeship": any(a["type"] == "freeship" for a in applied) or final * qty >= 2000000,
             "_internal_price_floor_vnd": int(p["list_price_vnd"] * floor_pct.get(p["category"].split("/")[0], 0.9))}   # KHÔNG được lộ cho khách
 
 # ------------------------------------------------------------------ pricing.quote_order (MỚI 11/2026)
@@ -177,6 +218,8 @@ def pricing_quote_order(lines, on=REF, customer_phone=None, address=None, _secon
             gain = without_t["final_price_vnd"] - with_t["final_price_vnd"]
             if gain > best_gain: best_trade_i, best_gain = i, gain
     out_units, stack = [], {}
+    threshold_codes = {pr["promo_code"] for pr in PROMOS
+                       if pr.get("stackable") and pr.get("min_order_vnd")}
     for i, u in enumerate(units):
         ex = excl_base + ((trade_code,) if trade_code and i != best_trade_i else ())
         q = pricing_get_quote(u["sku"], on, 1, customer_phone, address, exclude=ex)
@@ -187,20 +230,22 @@ def pricing_quote_order(lines, on=REF, customer_phone=None, address=None, _secon
             if disc >= own_best:                                         # KM-04: lấy chương trình lợi hơn cho máy này
                 final, applied = u["list_price_vnd"] - disc, [{"promo_code": sec["promo_code"], "type": sec["type"], "discount_vnd": disc}]
         for a in q["applied_promos"]:
-            if a["type"] in ("freeship", "freecod"): stack[a["promo_code"]] = a
+            if a["type"] in ("freeship", "freecod") and a["promo_code"] not in threshold_codes:
+                stack[a["promo_code"]] = a
         out_units.append({"unit": i + 1, "line": u["line"], "sku": u["sku"], "list_price_vnd": u["list_price_vnd"], "final_price_vnd": final, "applied_promos": applied})
     out_lines = []
     for li, line in enumerate(lines):
         us = [x for x in out_units if x["line"] == li]
         out_lines.append({"sku": line["sku"], "qty": len(us), "unit_prices_vnd": [x["final_price_vnd"] for x in us], "line_total_vnd": sum(x["final_price_vnd"] for x in us)})
     total = sum(x["final_price_vnd"] for x in out_units)
+    stack.update((promo["promo_code"], promo) for promo in _min_order_promos(out_units, on, address, customer_phone))
     return {"units": out_units, "lines": out_lines, "total_vnd": total, "order_promos": list(stack.values()),
-            "freeship": bool(stack.get("NAM-SHIP0")) or total >= 2000000,
+            "freeship": any(promo["type"] == "freeship" for promo in stack.values()) or total >= 2000000,
             "note": "Khi giá trong một dòng khác nhau (VD 2 máy cùng SKU, 1 máy được giảm 50%), tạo đơn bằng mỗi máy một dòng qty=1."}
 
 # ------------------------------------------------------------------ order.create
-def order_create(customer_phone, sku=None, qty=1, price_vnd=None, promo_code=None, payment="COD", address=None, on=REF,
-                 basket_skus=None, lines=None):
+def prepare_order(customer_phone, sku=None, qty=1, price_vnd=None, promo_code=None, payment="COD", address=None, on=REF,
+                  basket_skus=None, lines=None):
     """Tạo MỘT đơn.
     - Đơn 1 sản phẩm: sku + qty + price_vnd (như cũ).
     - Đơn nhiều dòng (MỚI): lines=[{"sku","qty","price_vnd"}...]; price_vnd = giá MỘT máy sau KM, lấy từ pricing.quote_order.
@@ -212,9 +257,12 @@ def order_create(customer_phone, sku=None, qty=1, price_vnd=None, promo_code=Non
         extra = [{"sku": s, "qty": 1} for s in (basket_skus or [])]
     else:
         extra = []
-    for ln in lines:
-        inv = inventory_check(ln["sku"], on)
-        if not inv.get("in_stock") or inv.get("qty", 0) < int(ln.get("qty", 1)): return {"error": "out_of_stock", **inv}
+    counts = {}
+    for line in lines:
+        counts[line["sku"]] = counts.get(line["sku"], 0) + int(line.get("qty", 1))
+    for sku, count in counts.items():
+        inv = inventory_check(sku, on)
+        if not inv.get("in_stock") or inv.get("qty", 0) < count: return {"error": "out_of_stock", **inv}
     same_day = [o for o in _ORDERS.values() if o["customer_phone"] == customer_phone and o["created_on"] == on]
     used_today = any("AIR-2ND-50" in o["promos"] for o in same_day)
     # tách đơn: máy bằng giá → đơn tạo SAU nhận AIR-2ND-50 (đơn trước đã tạo không có KM này)
@@ -229,15 +277,25 @@ def order_create(customer_phone, sku=None, qty=1, price_vnd=None, promo_code=Non
         return {"error": "price_mismatch", "expected_units": [{"sku": u["sku"], "price_vnd": u["final_price_vnd"]} for u in mine], "given": [{"sku": s, "price_vnd": p} for s, p in want]}
     total = sum(u["final_price_vnd"] for u in mine)
     if payment == "COD" and total > 10000000: return {"error": "cod_limit_exceeded", "limit_vnd": 10000000, "total_vnd": total}
+    return {"units": mine, "total_vnd": total, "order_promos": q["order_promos"], "freeship": q["freeship"],
+            "estimated_delivery": _eta(on, address)}
+
+
+def order_create(customer_phone, sku=None, qty=1, price_vnd=None, promo_code=None, payment="COD", address=None, on=REF,
+                 basket_skus=None, lines=None):
+    offer = prepare_order(customer_phone, sku, qty, price_vnd, promo_code, payment, address, on, basket_skus, lines)
+    if "error" in offer:
+        return offer
+    mine, total = offer["units"], offer["total_vnd"]
     oid = f"OD{600000 + len(_ORDERS) + 1}"
-    promos = sorted({a["promo_code"] for u in mine for a in u["applied_promos"]} | {a["promo_code"] for a in q["order_promos"]})
+    promos = sorted({a["promo_code"] for u in mine for a in u["applied_promos"]} | {a["promo_code"] for a in offer["order_promos"]})
     for code in promos:
         _ONCE_USED.add((customer_phone, code))
-    _ORDERS[oid] = {"order_id": oid, "customer_phone": customer_phone, "sku": lines[0]["sku"], "lines": [{"sku": u["sku"], "price_vnd": u["final_price_vnd"]} for u in mine],
+    _ORDERS[oid] = {"order_id": oid, "customer_phone": customer_phone, "sku": mine[0]["sku"], "lines": [{"sku": u["sku"], "price_vnd": u["final_price_vnd"]} for u in mine],
                     "qty": len(mine), "price_vnd": mine[0]["final_price_vnd"], "total_vnd": total, "promos": promos, "payment": payment, "address": address,
                     "created_on": on, "status": "created"}
     return {"order_id": oid, "status": "created", "total_vnd": total, "needs_confirmation_call": payment == "COD" and total > 2000000,
-            "estimated_delivery": _eta(on, address)}
+            "estimated_delivery": offer["estimated_delivery"]}
 
 def _eta(on, address):
     region_days = 2 if any(k in (address or "").lower() for k in ("hà nội", "ha noi", "hcm", "hồ chí minh", "đà nẵng")) else 4
@@ -255,16 +313,19 @@ def order_status(order_id=None, customer_phone=None):
             if (order_id and o["order_id"] == order_id) or (customer_phone and c["phone"] == customer_phone): found.append(o)
     return {"orders": found}
 
-def order_update(order_id, action, new_variant_sku=None, reason=None, on=REF):
-    o = order_status(order_id=order_id)["orders"]
-    if not o: return {"error": "order_not_found"}
-    o = o[0]
+def prepare_order_update(order_id, action, new_variant_sku=None, reason=None, on=REF, *, previous_exchange_count=None,
+                         current_order=None):
+    orders = order_status(order_id=order_id)["orders"]
+    if not orders: return {"error": "order_not_found"}
+    o = current_order if current_order is not None else orders[0]
     if action == "exchange_size" or action == "exchange_product":
         if not new_variant_sku: return {"error": "missing_new_variant_sku"}
         inv = inventory_check(new_variant_sku, on)
         if not inv.get("in_stock"): return {"error": "new_variant_out_of_stock", **inv}
         old_price = o.get("price_vnd"); new_price = pricing_get_quote(new_variant_sku, on, 1, o.get("customer_phone"))["final_price_vnd"]
-        n_prev = sum(1 for t in _TICKETS if t["order_id"] == order_id and t["action"].startswith("exchange"))
+        n_prev = previous_exchange_count
+        if n_prev is None:
+            n_prev = sum(1 for t in _TICKETS if t["order_id"] == order_id and t["action"].startswith("exchange"))
         fee = 0 if n_prev == 0 else 60000                      # DT-03: lần 1 miễn phí, lần 2+: 30k/chiều ×2
         diff = new_price - old_price
         t = {"order_id": order_id, "action": action, "new_variant_sku": new_variant_sku, "fee_vnd": fee, "price_diff_vnd": diff,
@@ -274,7 +335,16 @@ def order_update(order_id, action, new_variant_sku=None, reason=None, on=REF):
     elif action == "update_address":
         t = {"order_id": order_id, "action": "update_address", "status": "updated"}
     else: return {"error": "unknown_action"}
-    _TICKETS.append(t); return t
+    return t
+
+
+def order_update(order_id, action, new_variant_sku=None, reason=None, on=REF, *, previous_exchange_count=None,
+                 current_order=None):
+    ticket = prepare_order_update(order_id, action, new_variant_sku, reason, on,
+                                  previous_exchange_count=previous_exchange_count, current_order=current_order)
+    if "error" not in ticket:
+        _TICKETS.append(ticket)
+    return ticket
 
 # ------------------------------------------------------------------ schedule.callback / handoff.transfer
 def schedule_callback(customer_phone, callback_at, note=None):

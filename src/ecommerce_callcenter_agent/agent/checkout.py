@@ -475,9 +475,10 @@ _QTY_WORDS = {
 _STATED_MULTI_QTY = re.compile(
     r"\b(?P<verb>chốt|chot|lấy|lay|mua|đặt|dat|lên đơn|len don|tạo đơn|tao don|thêm|them|cả|ca|"
     r"còn đủ|con du|đủ|du|nguyên đơn|nguyen don|vụ|vu|tạm tính|tam tinh|tính thử|tinh thu|tính trước|tinh truoc|cần|can)"
-    r"(?:\s+(?:cho|giúp|giup|lại|lai|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi)){0,3}\s+"
+    r"(?:\s+(?:cho|giúp|giup|lại|lai|hộ|ho|giùm|gium|anh|chị|chi|em|mình|minh|tôi|toi|thành|thanh|"
+    r"một (?:lượt|lần|đợt)|mot (?:luot|lan|dot))){0,3}\s+"
     r"([2-9]|[1-9]\d|hai|ba|bốn|bon|tư|tu|năm|nam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|muoi)\s*"
-    r"(?P<unit>cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|sản phẩm|san pham)\b",
+    r"(?P<unit>cái|cai|chiếc|chiec|đôi|doi|bộ|bo|máy|may|hộp|hop|túi|tui|gói|goi|món|mon|combo|sản phẩm|san pham)\b",
     re.IGNORECASE,
 )
 _BASKET_REF_AFTER_ITEM_NOUN = re.compile(
@@ -506,6 +507,41 @@ def stated_multi_qty(text: str, *, estimate: bool = False) -> int | None:
             raw = match.group(2).lower()
             return int(raw) if raw.isdigit() else _QTY_WORDS.get(raw)
     return None
+
+
+_PURCHASE_ONE = re.compile(
+    r"\b(?:lay|mua|dat|chot|len don) (?:co |con |thanh )?(?:mot|1) "
+    r"(?:cai|chiec|cay|doi|bo|may|hop|tui|goi|mon|combo|san pham)\b"
+)
+
+_QUANTITY_REVISION = re.compile(
+    r"\b(?:tang|giam|nang|rut bot|giam bot|doi so luong|chinh so luong)"
+    r"[^.!?;]{0,110}?\b(?:len|xuong|con|lai)\s+(?:(?:con|dung|thanh)\s+)*"
+    r"(?P<count>[1-9]\d?|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\s+"
+    r"(?:cai|chiec|cay|doi|bo|may|hop|tui|goi|mon|combo|san pham)\b",
+)
+_RELATIVE_QUANTITY = re.compile(
+    r"\b(?:them|bot)\s+(?:\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\s+"
+    r"(?:cai|chiec|cay|doi|bo|may|hop|tui|goi|mon|combo|san pham)\b",
+)
+
+
+def stated_quantity_revision(text: str) -> int | None:
+    """Extract the new count from an explicit increase or decrease."""
+    if match := _QUANTITY_REVISION.search(_norm(text)):
+        count = match["count"]
+        return int(count) if count.isdecimal() else (1 if count == "mot" else _QTY_WORDS[count])
+    return None
+
+
+def stated_purchase_qty(text: str) -> int | None:
+    """Explicit quantity in the purchase command, outside the product's name."""
+    words = _norm(text)
+    if _PURCHASE_ONE.search(words):
+        return 1
+    if instruction := _PAYMENT_ORDER.match(words):
+        return stated_multi_qty(f"lấy {words[instruction.end():].strip()}")
+    return stated_quantity_revision(text) or stated_multi_qty(text)
 
 
 def _qty(state: dict, parent: str, resolver: ProductResolver) -> int:
@@ -639,14 +675,15 @@ _ADDRESS_ENTITIES = ("address", "shipping_address", "delivery_address", "address
 
 #: "giao về 14 Lê Duẩn, Hải Châu", "giao ve 25 Nguyen Hue", "địa chỉ giao là ...": the address follows the verb.
 _ADDRESS_CUE = re.compile(
-    r"\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"\b(?:giao|gửi|gui|ship|chuyển hàng|chuyen hang)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?(?:cod\s+)?"
     r"(?:(?:giúp|giup|cho)\s+(?:anh|chị|chi|em|tôi|toi|mình|minh|cô|co|chú|chu)\s+"
     r"(?:(?:về|ve|tới|toi|đến|den|qua)\s+|(?=\d|\[\[))|(?:về|ve|tới|toi|đến|den|qua)\s+)"
     r"(?:địa chỉ\s+|dia chi\s+)?"
+    r"|\b(?:về|ve|tới|toi|tại|tai)\s+(?=(?:số|so)\s+\d)"
     r"|\b(?:địa chỉ|dia chi)(?:\s+(?:giao|nhận|nhan)(?:\s+(?:hàng|hang))?)?(?:\s+(?:hiện tại|hien tai))?(?:\s+(?:của|cua)\s+\w+)?"
     r"(?:\s+(?:vẫn là|van la|hiện là|hien la|đang là|dang la|vẫn|van|là|la|mới là|moi la|mới|moi))?\s*:?\s+"
     # "giao số 66 Nguyễn Văn Linh" or "giao [[ADDR_1]]": the address follows the verb.
-    r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?"
+    r"|\b(?:giao|gửi|gui|ship)\s+(?:hàng\s+|hang\s+|máy\s+|may\s+|đơn\s+|don\s+)?(?:cod\s+)?"
     r"(?:cho\s+(?:\[\[NAME_\d+\]\]|[^\W\d_]+(?:\s+[^\W\d_]+){0,4})\s+(?:tại|tai)\s+)?"
     r"(?:(?:số|so)\s+)?"
     r"(?=\[\[(?:ADDR|ADDRESS)_\d+\]\]|\d+[A-Za-z]?(?:/\d+)*\s+"
@@ -798,7 +835,18 @@ def _address_candidates(state: dict, *, allow_bare: bool = False, for_quote: boo
             yield token_match.group()
 
 
-def stated_delivery_address(state: dict) -> str | None:
+def adequate_delivery_detail(address: object) -> bool:
+    """A delivery readback needs a house number or a named receiving point."""
+    flat = _norm(address)
+    if re.search(r"(?:^|\bso )\d+[a-z]?(?:/\d+)*\s+[a-z]", flat):
+        return True
+    return bool(
+        re.search(r"\b(?:chung cu|toa nha|khu cong nghiep|khu do thi|thon|ap|ban|lang|khu pho)\s+[a-z0-9]", flat)
+        and ("," in flat or re.search(r"\b(?:xa|phuong|quan|huyen|tinh|thanh pho)\b", flat))
+    )
+
+
+def stated_delivery_address(state: dict, *, current_only: bool = False) -> str | None:
     """The delivery address the customer last said in this call, house number in digits.
 
     Read from the customer's own words ("gửi về bốn mươi hai Lý Thường Kiệt, Quận 10"),
@@ -808,6 +856,12 @@ def stated_delivery_address(state: dict) -> str | None:
     A later short form of an address said in full earlier ("giao về 26 Trần Duy Hưng" after
     "26 Trần Duy Hưng, Cầu Giấy, Hà Nội") means that full address.
     """
+    if current_only:
+        turn = state.get("turn_id")
+        messages = [message for message in state.get("messages") or []
+                    if isinstance(message, HumanMessage)
+                    and message.additional_kwargs.get("turn_id") == turn]
+        return next(_address_candidates({"messages": messages}), None)
     candidates = list(_address_candidates(state))
     if not candidates:
         return None
@@ -1113,9 +1167,16 @@ def assemble_order_create(state: dict, args: dict) -> dict:
     Multi-line composition is retained. An explicit conditional payment is applied after
     resolving the price used for checkout.
     """
-    from ecommerce_callcenter_agent.agent.basket import cod_fallback
+    from ecommerce_callcenter_agent.agent.basket import cod_fallback, payment_in
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
 
     fallback = cod_fallback(state)
+    reading = reading_for_turn(state) or {}
+    if not fallback and reading.get("acts_now", 0) >= YES and reading.get("asks", 0) < YES \
+            and reading.get("revokes", 0) < NO and not reading.get("deferral"):
+        if selected_payment := payment_in(current_customer_message(state)):
+            args = {**args, "payment": selected_payment}
     lines = args.get("lines")
     single_sku, single_qty = args.get("sku"), args.get("qty")
     if not lines and single_sku and type(single_qty) is int and single_qty > 1:
@@ -1208,10 +1269,96 @@ def _order_sku(state: dict, order_id: object) -> str | None:
     for event in tool_events(state):
         if event["name"] == "order_status" and event["ok"]:
             orders.extend((event["data"] or {}).get("orders") or [])
-    for order in orders:
+    for order in reversed(orders):
         if isinstance(order, dict) and order.get("order_id") == order_id:
-            return order.get("variant_sku") or order.get("sku")
+            if sku := order.get("effective_sku") or order.get("variant_sku") or order.get("sku"):
+                return sku
     return None
+
+
+_EXCHANGE_DESTINATION = re.compile(
+    r"\b(?:(?:doi|chuyen|nang|ha|nhich|lui)[^.!?;]{0,105}?\b(?:sang|qua|len|xuong)\s+|"
+    r"(?:doi|chuyen)\s+(?=(?:size|co|mau)\b))"
+    r"(?:(?:size|co|ban|bien the)(?:\s+(?:to|lon|nho|rong|moi))?\s+)?"
+    r"(?:(?P<size>\d{2}|xxl|xl|xs|[sml])\b(?!\s*(?:ngay|hom|thang|k|nghin|trieu)\b)"
+    r"(?P<tail>(?:\s+(?:cung|giu nguyen))?(?:\s+mau)?(?:\s+\w+){0,2})"
+    r"|mau\s+(?P<color>\w+(?:\s+\w+)?))",
+)
+
+
+def exchange_destination(text: str) -> tuple[int | str | None, str | None]:
+    """Read the destination of a size/colour change independently of the original variant."""
+    from ecommerce_callcenter_agent.perception.entity_schema import normalize_color, normalize_size
+
+    matches = []
+    for match in _EXCHANGE_DESTINATION.finditer(_norm(text)):
+        words = (match["color"] or match["tail"] or "").strip().split()
+        while words and words[0] in {"cung", "giu", "nguyen", "mau"}:
+            words.pop(0)
+        color = normalize_color(" ".join(words[:2])) or (normalize_color(words[0]) if words else None)
+        size = normalize_size(match["size"])
+        if size is not None or color is not None:
+            matches.append((size, color))
+    return matches[-1] if matches else (None, None)
+
+
+_EXCHANGE_PREVIEW_HOLD = re.compile(
+    r"\b(?:hay|hoac|khoan|neu|khi nao|(?:khong|chua) (?:(?:muon|can|dong y) )?(?:doi|chuyen|nang|ha))\b"
+)
+
+
+def current_owned_order(state: dict) -> dict | None:
+    """Use an ownership-checked lookup only when it identified one order this turn."""
+    orders = {
+        order["order_id"]: order
+        for event in tool_events(state)
+        if event["name"] == "order_status" and event["ok"] and event["turn_id"] == state.get("turn_id")
+        for order in event["data"].get("orders") or []
+        if isinstance(order, dict) and isinstance(order.get("order_id"), str)
+    }
+    return next(iter(orders.values())) if len(orders) == 1 else None
+
+
+_CHANGE_ADDRESS_DESTINATION = re.compile(
+    r"\b(?:đổi|doi|sửa|sua|cập nhật|cap nhat|chuyển|chuyen)\s+(?:nốt\s+|not\s+)?"
+    r"(?:(?:địa chỉ|dia chi)(?:\s+(?:nhận|nhan|giao)(?:\s+(?:hàng|hang))?)?|"
+    r"(?:(?:nơi|noi|chỗ|cho|điểm|diem)\s+)?(?:nhận|nhan)(?:\s+(?:hàng|hang))?)"
+    r"\s+(?:sang|về|ve|đến|den|tới|toi|thành|thanh)\s+(?P<destination>.+)", re.I,
+)
+
+
+def stated_address_change(state: dict) -> dict | None:
+    """Take the change destination from the customer's own instruction on one order."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    if consent_refusal(state, changing=True):
+        return None
+    match = _CHANGE_ADDRESS_DESTINATION.search(current_customer_message(state))
+    order = current_owned_order(state)
+    if not match or not order:
+        return None
+    destination = re.split(r"[!?;\n]|\.(?=\s|$)", match["destination"], maxsplit=1)[0]
+    scoped = {"messages": [HumanMessage(content=f"Địa chỉ nhận là {destination}")]}
+    address = stated_delivery_address(scoped)
+    return {"order_id": order["order_id"], "action": "update_address", "reason": address}
+
+
+def stated_exchange_order(state: dict) -> dict | None:
+    """Bind an explicit replacement choice to the single order verified on this turn."""
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+    from ecommerce_callcenter_agent.perception.intent import NO, reading_for_turn
+
+    text = current_customer_message(state)
+    if not any(exchange_destination(text)) or _EXCHANGE_PREVIEW_HOLD.search(_norm(text)):
+        return None
+    reading = reading_for_turn(state) or {}
+    if reading.get("revokes", 0) >= NO or reading.get("deferral") or reading.get("order_topic") == "dat_moi":
+        return None
+    order = current_owned_order(state)
+    if not order:
+        return None
+    args = assemble_order_update(state, {"order_id": order["order_id"], "action": "exchange_size"})
+    return args if args.get("new_variant_sku") else None
 
 
 def assemble_order_update(state: dict, args: dict) -> dict:
@@ -1223,14 +1370,26 @@ def assemble_order_update(state: dict, args: dict) -> dict:
     """
     if args.get("action") != "exchange_size":
         return args
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
     resolver = default_resolver()
     requested = args.get("new_variant_sku")
-    if resolver.is_variant(requested):
-        return args
     ordered = _order_sku(state, args.get("order_id"))
     parent = resolver.parent_of(ordered) or resolver.parent_of(requested)
     if parent is None:
         return args
+    text_size, text_color = exchange_destination(current_customer_message(state))
+    size_now = text_size or current_variant_attribute(state, "size_new")
+    color_now = text_color if text_size or text_color else current_variant_attribute(state, "color")
+    if not size_now and not resolver.is_variant(requested):
+        size_now = current_variant_attribute(state, "size")
+    if size_now or color_now:
+        ordered_variant = resolver.variant(ordered) or {}
+        size = size_now or ordered_variant.get("size")
+        color = color_now or ordered_variant.get("color")
+        return {**args, "new_variant_sku": resolver.resolve_variant(parent, size=size, color=color)}
+    if resolver.is_variant(requested):
+        return args if not ordered or resolver.same_product(ordered, requested) else {**args, "new_variant_sku": None}
     size = _latest_entity(state, "size_new") or _latest_entity(state, "size")
     color = _latest_entity(state, "color") or (resolver.variant(ordered) or {}).get("color")
     variant = resolver.resolve_variant(parent, size=size, color=color)
@@ -1266,7 +1425,270 @@ def asked_after_customer(state: dict) -> bool:
                for sentence in re.split(r"(?<=[.!?])\s+", reply.lower()))
 
 
-def consent_refusal(state: dict, *, changing: bool = False) -> str | None:
+_DELIVERY_DETAILS_REQUEST = re.compile(
+    r"\b(?:xin|cho|gui|doc|cung cap|bao|nhan)(?: \w+){0,5} (?:dia chi|so nha|ten duong)\b"
+    r"|\b(?:giao|gui|ship|nhan) (?:ve |toi |tai |den )?(?:o dau|dau|dia chi nao)\b"
+)
+_DELIVERY_DETAILS_HOLD = re.compile(
+    r"\b(?:neu|(?<!chuyen )(?<!tai )khoan(?:"
+    r"(?: (?:da|nhe|nha|em|anh|chi|shop|giup anh|giup chi)){0,2}(?=\s*(?:[.!?,;]|$))|"
+    r" (?:(?:da|hay|em|anh|chi|shop|vui long) ){0,2}(?:chot|dat|lay|mua|giao|gui|ship|tao|len)\b)|"
+    r"tam (?:chot|ghi|giu|gac)|"
+    r"(?:giao|gui|dat) thu|doi dia chi|doi sang|khong giao|chua giao)\b"
+)
+_CHECKOUT_OFFER = re.compile(
+    r"\b(?:len don|tao don|xuat don|dat mua|chot (?:luon )?(?:don|gio hang|\d+|mot|hai|ba|bon|nam))\b"
+)
+_VARIANT_CHECKOUT = re.compile(r"\bchot (?:luon )?(?:size|co|mau)\b")
+_OPEN_CHECKOUT_CHOICE = re.compile(r"\b(?:hay|hoac) (?:doi|giam|tang|chon|lay|mua|dat|chot)\b")
+_OPEN_QUANTITY = re.compile(
+    r"\b(?:so luong|so (?:cai|chiec|may|bo|hop|goi|mon) can lay|"
+    r"(?:may|bao nhieu) (?:cai|chiec|may|bo|hop|goi|mon|combo))\b"
+)
+_DELIVERY_ORDER = re.compile(
+    r"(?:^|[.!?,;]\s*)(?:(?:da|vang|ok|vay|thi|em|shop|giup|dong goi) )*"
+    r"(?:(?:chuyen|gui|giao) (?:buu dien|chuyen phat nhanh|phat nhanh|nhanh|viettel post|viettel|ghtk|ghn|grab|be|ahamove) )?"
+    r"(?:giao|ship|gui|chuyen hang) (?:hang )?(?:cod )?"
+    r"(?:(?:qua|bang) (?:buu dien|chuyen phat nhanh|phat nhanh|viettel post|viettel|ghtk|ghn) )?"
+    r"(?:(?:giup|cho) (?:anh|chi|em|minh|toi|co|chu) )?"
+    r"(?:(?:\d+|mot|hai|ba|bon|nam) (?:cai|chiec|doi|bo|may|mon) )?"
+    r"(?:thang (?:[^.!?,; ]+ ){0,16}?)?"
+    r"(?:ve|toi|den|tan noi)\b"
+)
+_PACK_AND_SHIP = re.compile(
+    r"^(?:(?:da|vang|ok|vay|thi|em|shop) )*dong goi (?:va )?"
+    r"(?:giao|gui|ship|chuyen hang) (?:(?:hang|cod) )?(?:ve|toi|den|tan noi)\b"
+)
+_DIRECT_ITEM_DISPATCH = re.compile(
+    r"^(?:(?:da|vang|ok|vay|thi|em|shop|vui long) )*"
+    r"(?:giao|ship|gui|chuyen hang) (?:giu[mp] )?(?:cho|ho)\b"
+)
+_DISPATCH_QUALIFIER = re.compile(
+    r"\b(?:chi khi|voi dieu kien|khi nao|sau khi (?:\w+ ){0,2}(?:chot|dong y))\b"
+)
+_SHIP_DOCUMENT = re.compile(r"\b(?:bao gia|hoa don|phieu bao hanh|thong tin|hinh anh|link)\b")
+_NAMED_ORDER_START = re.compile(
+    r"^(?:(?:alo tong dai|alo em|chao shop|chao em|alo|da|vang|ok|oke|vay|the|thi|em oi|shop oi)[,.! ]+)*"
+    r"(?:(?:anh|chi|co|chu|bac|ong|ba) )?(?P<subject>[a-z]{2,12}) "
+    r"(?:(?:goi|nhan tin) (?:de )?)?"
+    r"(?P<request>(?:chot|lay|dat|mua|len don|tao don)\b.+)"
+)
+_NON_ACTOR = frozenset(
+    "anh chi em toi minh chung shop can muon mong xin dinh se vua da moi chua khong chang"
+    " dang tung neu roi phai sap tiep doi hay cho xong dung giup nho mai kia gio sau".split()
+)
+_NON_PRICE_AMOUNT = re.compile(r"\b(?:re hon|tiet kiem|giam duoc|bot duoc|chenh lech)\b")
+_PAYMENT_ORDER = re.compile(
+    r"^(?:(?:khong sao|ok|oke|vang|da|vay|the|thi|dong y)[, ]+)*"
+    r"xuat thanh toan (?:bang )?(?:chuyen khoan(?: ngan hang)?|cod)\b"
+)
+_FREE_SHIPPING_ORDER = re.compile(
+    r"^(?:(?:ok|oke|vang|da|neu|duoc) )*(?:mien (?:phi )?(?:ship|van chuyen|giao hang)|freeship)"
+    r"(?: (?:ve|toi|den|tai|cho) (?:(?!va\b|hoac\b|neu\b|them\b)\w+ ){1,9})?\s*"
+    r"thi (?:dat(?! lich\b)|chot|len don|tao don)\b"
+)
+_SHIPPING_THRESHOLD = re.compile(
+    r"\b(?:dat|vuot|du) (?:moc|nguong) (?:\w+ ){1,7}?"
+    r"(?:mien (?:phi )?(?:ship|van chuyen|giao hang)|freeship)\b"
+)
+
+
+def _delivery_details_offer(state: dict, args: dict) -> dict | None:
+    """Bind delivery instructions to the priced offer the customer is answering."""
+    from ecommerce_callcenter_agent.agent.basket import disclosed_basket, payment_in, priced_lines
+    from ecommerce_callcenter_agent.agent.turn_kind import previous_agent_reply
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_at
+    from ecommerce_callcenter_agent.perception.numbers import money_values
+
+    messages = state.get("messages") or []
+    turns = [(i, m) for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
+    if len(turns) < 2:
+        return None
+    (accepted_at, earlier), (latest, human) = turns[-2:]
+    accepted, detail = reading_at(state, accepted_at), reading_at(state, latest)
+    if not detail or detail["revokes"] >= NO or detail.get("deferral") \
+            or detail.get("asks", 0) >= YES or detail.get("order_topic") in {"thay_doi", "tinh_trang"}:
+        return None
+    text = human.additional_kwargs.get("canonical") or human.content
+    if not isinstance(text, str) or not isinstance(earlier.content, str):
+        return None
+    flat = _norm(text)
+    conditional_shipping = _FREE_SHIPPING_ORDER.search(flat)
+    if _DELIVERY_DETAILS_HOLD.search(flat if not conditional_shipping else flat[conditional_shipping.end():]) \
+            or (not conditional_shipping and re.search(r"\bthi (?:dat|chot|len don|tao don)\b", flat)):
+        return None
+    request = previous_agent_reply(state, latest)
+    request_words = _norm(request)
+    if not (address := stated_delivery_address({"messages": [human]})) or not args.get("address"):
+        return None
+    current_payment = payment_in(text)
+    asks_address = bool(_DELIVERY_DETAILS_REQUEST.search(request_words))
+    checkout_offer = (_CHECKOUT_OFFER.search(request_words)
+                      or _VARIANT_CHECKOUT.search(request_words) and asks_address)
+    customer_amounts = money_values(" ".join(
+        part for part in re.split(r"(?<=[.!?;])\s+", text) if not _NON_PRICE_AMOUNT.search(_norm(part))))
+    delivery_order = _DELIVERY_ORDER.search(flat)
+    open_choice = _OPEN_CHECKOUT_CHOICE.search(request_words)
+    accepts_offer = (checkout_offer and not open_choice
+                     and (delivery_order or current_payment))
+    # A direct fulfillment instruction can close a fully priced offer even when the
+    # shop's last turn only answered a policy question.
+    dispatch = current_payment and _PACK_AND_SHIP.search(flat)
+    offer = disclosed_basket(state, before=latest, carry=True) if accepts_offer or dispatch else None
+    if not offer and delivery_order and current_payment and not open_choice:
+        # A delivery command with an explicit payment choice closes the most
+        # recent quoted basket even if the agent did not append a sales question.
+        offer = disclosed_basket(state, before=latest, carry=True)
+    payment_instruction = _PAYMENT_ORDER.search(flat)
+    if not offer and payment_instruction:
+        offer = disclosed_basket(state, before=latest) or disclosed_basket(state, before=accepted_at)
+        if not offer or offer["total_vnd"] not in money_values(request):
+            return None
+    if not offer and conditional_shipping and asks_address:
+        offer = disclosed_basket(state, before=latest)
+    carried_purchase = False
+    if not offer and accepted and accepted.get("revokes", 0) < NO and not accepted.get("deferral") and (
+        accepted["acts_now"] >= YES and accepted.get("order_topic") == "dat_moi"
+        or _named_purchase(earlier.additional_kwargs.get("canonical") or earlier.content)
+    ):
+        if checkout_offer and not _OPEN_CHECKOUT_CHOICE.search(request_words) \
+                and stated_purchase_qty(earlier.content) is not None:
+            # A revised purchase can be followed by a readback of the newly quoted terms.
+            offer = disclosed_basket(state, before=latest)
+        if not offer and asks_address:
+            offer = disclosed_basket(state, before=accepted_at, carry=True)
+        carried_purchase = offer is not None
+    if not offer and not open_choice and (delivery_order or current_payment):
+        quoted = disclosed_basket(state, before=latest, carry=True)
+        if quoted and (selection := _purchase_after_quote(state, quoted["turn_ref"], latest)):
+            earlier, accepted_at = selection
+            offer, carried_purchase = quoted, True
+    if not offer:
+        return None
+    resolver = default_resolver()
+    offered = {resolver.parent_of(line["sku"]) for line in offer["lines"]}
+    selected = {resolver.parent_of(sku) for _, sku in product_mentions(text)}
+    if selected - offered or (payment_instruction and selected != offered):
+        return None
+    expected_qty = sum(line["qty"] for line in offer["lines"])
+    quantity_text = "lấy " + flat[payment_instruction.end():].strip() if payment_instruction else text
+    current_qty = stated_purchase_qty(quantity_text)
+    earlier_qty = stated_purchase_qty(earlier.content) if carried_purchase else None
+    if any(qty is not None and qty != expected_qty for qty in (current_qty, earlier_qty)):
+        return None
+    if _OPEN_QUANTITY.search(request_words) and current_qty != expected_qty:
+        return None
+    quoted_amounts = {offer["total_vnd"], *(line["price_vnd"] for line in offer["lines"])}
+    if customer_amounts - quoted_amounts:
+        return None
+    if carried_purchase and offer["turn_ref"] != earlier.additional_kwargs.get("turn_id") \
+            and money_values(request) - quoted_amounts:
+        return None
+    if conditional_shipping and not _current_freeship_quote(state, args, address, priced_lines(offer)):
+        return None
+    expected_payment = payment_in(earlier.content) or offer.get("payment")
+    if payment_instruction:
+        expected_payment = current_payment
+    if expected_payment and current_payment and current_payment != expected_payment:
+        return None
+    return {**offer, "payment": expected_payment or current_payment}
+
+
+def _purchase_after_quote(state: dict, quote_turn: str, before: int) -> tuple[HumanMessage, int] | None:
+    """Keep a buyer's affirmative decision on an unchanged quote across neutral turns."""
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_at
+
+    messages = state.get("messages") or []
+    for index in range(before - 1, -1, -1):
+        message = messages[index]
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            continue
+        reading = reading_at(state, index) or {}
+        words = message.additional_kwargs.get("canonical") or message.content
+        if reading.get("revokes", 0) >= NO or reading.get("deferral") \
+                or _DELIVERY_DETAILS_HOLD.search(_norm(words)) or _DISPATCH_QUALIFIER.search(_norm(words)):
+            return None
+        if (reading.get("acts_now", 0) >= YES and reading.get("order_topic") == "dat_moi") \
+                or _named_purchase(words):
+            return message, index
+        if message.additional_kwargs.get("turn_id") == quote_turn:
+            break
+    return None
+
+
+def priced_delivery_order(state: dict) -> dict | None:
+    """Build checkout arguments only for delivery of an unchanged, disclosed basket."""
+    from ecommerce_callcenter_agent.agent.basket import disclosed_basket, priced_lines
+
+    address = stated_delivery_address(state, current_only=True)
+    if not address or not (_ADDR_TOKEN.fullmatch(address) or adequate_delivery_detail(address)):
+        return None
+    messages = state.get("messages") or []
+    current = max((i for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
+    quote = disclosed_basket(state, before=current, carry=True)
+    if not quote:
+        return None
+    args = {"lines": quote["lines"], "address": address}
+    agreed = _delivery_details_offer(state, args)
+    if agreed and agreed.get("payment") and priced_lines(quote) == priced_lines(agreed):
+        return {**args, "payment": agreed["payment"]}
+    return None
+
+
+def _current_freeship_quote(state: dict, args: dict, address: str, prices: Counter) -> bool:
+    from ecommerce_callcenter_agent.agent.basket import priced_lines
+
+    for event in reversed(tool_events(state)):
+        if event["name"] not in {"pricing_get_quote", "pricing_quote_order"} or not event["ok"] \
+                or event["turn_id"] != state.get("turn_id"):
+            continue
+        data = event["data"]
+        units = data.get("units") or [data]
+        lines = [{"sku": unit.get("sku"), "price_vnd": unit.get("final_price_vnd")}
+                 for unit in units if isinstance(unit, dict)]
+        if priced_lines({"lines": lines}) != prices:
+            continue
+        quoted_addresses = {_norm(event["args"].get("address")), _norm(data.get("quoted_delivery_address"))} - {""}
+        return bool(quoted_addresses & {_norm(address), _norm(args.get("address"))}
+                    and data.get("freeship") is True)
+    return False
+
+
+def _named_purchase(text: str) -> bool:
+    """A named buyer can state the request; this does not identify the account."""
+    from ecommerce_callcenter_agent.perception.intent import YES, read
+
+    match = _NAMED_ORDER_START.match(_norm(text))
+    if not match or match["subject"] in _NON_ACTOR or "?" in text:
+        return False
+    reading = read("", match["request"])
+    return reading["acts_now"] >= YES and reading["order_topic"] == "dat_moi"
+
+
+def _direct_item_dispatch(state: dict, args: dict, text: str, reading: dict) -> bool:
+    """A shipment request can name the item to buy without using a purchase verb."""
+    from ecommerce_callcenter_agent.agent.basket import payment_in
+    from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
+    from ecommerce_callcenter_agent.perception.intent import NO
+
+    flat = _norm(text)
+    payment = payment_in(text)
+    delivery = _DIRECT_ITEM_DISPATCH.search(flat) or _DELIVERY_ORDER.search(flat)
+    if (reading.get("asks", 0) >= NO or reading.get("revokes", 0) >= NO or reading.get("deferral")
+            or reading.get("order_topic") in {"thay_doi", "tinh_trang"}
+            or _DELIVERY_DETAILS_HOLD.search(flat) or _DISPATCH_QUALIFIER.search(flat)
+            or not args.get("address") or not stated_delivery_address(state)
+            or not payment or payment != args.get("payment")
+            or not (_named_purchase(text) or delivery and not _SHIP_DOCUMENT.search(flat))):
+        return False
+    resolver = default_resolver()
+    selected = {resolver.parent_of(sku) or sku for _, sku in product_mentions(text)}
+    ordered = {resolver.parent_of(sku) or sku for sku in order_quantities(args)}
+    return len(selected) == 1 and selected == ordered
+
+
+def consent_refusal(state: dict, *, changing: bool = False, args: dict | None = None) -> str | None:
     """Why the customer's latest words are not yet a decision to act, or None.
 
     The go-ahead has to be for this kind of act: telling the shop to change an address is not
@@ -1276,16 +1698,33 @@ def consent_refusal(state: dict, *, changing: bool = False) -> str | None:
     to act now, or agreed to the agent's offer to. Uncertain is not yes, and neither is a
     turn that could not be read: the host refuses and the model asks the customer.
     """
-    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+    from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_at
 
     messages = list(state.get("messages") or [])
-    # The customer's latest words decide: a go-ahead followed by a new question is not one.
     latest = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=None)
     reading = reading_at(state, latest) if latest is not None else None
     wrong_kind = "dat_moi" if changing else "thay_doi"
     if reading is not None and reading["acts_now"] >= YES and not reading.get("deferral") \
-            and reading.get("order_topic") != wrong_kind:
+            and reading.get("revokes", 0) < NO and reading.get("order_topic") not in {wrong_kind, "tinh_trang"}:
         return None
+    if not changing and args is not None and (offer := _delivery_details_offer(state, args)):
+        from ecommerce_callcenter_agent.agent.basket import priced_lines
+
+        submitted = priced_lines(args)
+        offered = priced_lines(offer)
+        if submitted == offered and offer.get("payment") == args.get("payment"):
+            return None
+        # assemble_order_create can resolve a quoted parent SKU to the chosen variant at the exact same price.
+        if len(submitted) == 1 and len(offered) == 1 and offer.get("payment") == args.get("payment"):
+            (s_sku, s_price), s_qty = next(iter(submitted.items()))
+            (o_sku, o_price), o_qty = next(iter(offered.items()))
+            if s_price == o_price and s_qty == o_qty and default_resolver().same_product(s_sku, o_sku):
+                return None
+    if not changing and args is not None and reading is not None and latest is not None:
+        text = messages[latest].additional_kwargs.get("canonical") or messages[latest].content
+        if isinstance(text, str) and _direct_item_dispatch(
+                {**state, "messages": [messages[latest]]}, args, text, reading):
+            return None
     return "customer_confirmation_required"
 
 
@@ -1377,6 +1816,11 @@ _RETRACT_ACCENTED = re.compile(r"(?<!\w)bỏ(?!\w)", re.IGNORECASE)
 _RE_SELECT_CLAUSE = re.compile(
     r"\b(?:lay lai|them lai|giu lai|dat lai|chot them|lay them|mua them|van lay|van mua)\b"
 )
+_ORDER_COMMAND_IN_CLAUSE = re.compile(r"\b(?:len don|tao don|chot mua|dat mua|dat luon)\b")
+_REPLACEMENT_CLAUSE = re.compile(
+    r"\b(?:đổi|doi|chuyển|chuyen|nâng|nang|giảm|giam) (?:hẳn |han |luôn |luon )?"
+    r"(?:sang|qua|lên|len|xuống|xuong)\b", re.IGNORECASE,
+)
 
 
 def _session_product_pool(state: dict, resolver: ProductResolver) -> set[str]:
@@ -1434,33 +1878,57 @@ def _clause_products(clause: str, pool: set[str], resolver: ProductResolver) -> 
 
 def retracted_skus(state: dict, resolver: ProductResolver | None = None) -> set[str]:
     """Parent SKUs the customer explicitly dropped/rejected in this call and did not re-select."""
+    from ecommerce_callcenter_agent.perception.intent import YES, reading_at
+
     resolver = resolver or default_resolver()
     pool = _session_product_pool(state, resolver)
+    messages = state.get("messages") or []
+    spoken_turns = {m.additional_kwargs.get("turn_id") for m in messages if isinstance(m, HumanMessage)}
     retracted: set[str] = set()
-    # 1) Structured perception retractions (in chronological turn order).
+    decisions: dict[object, list[tuple[str, str]]] = {}
     for entity in (state.get("perception") or {}).get("entities", []):
         if entity.get("name") not in {"sku", "product_name"}:
             continue
         parent = resolver.parent_of(entity.get("value"))
-        if not parent:
-            continue
-        if entity.get("polarity") == "retract":
+        polarity = entity.get("polarity")
+        if parent and polarity in {"retract", "assert"}:
+            turn_id = entity.get("source_turn_id")
+            decisions.setdefault(turn_id if turn_id in spoken_turns else None, []).append((parent, polarity))
+
+    for parent, polarity in decisions.pop(None, []):
+        if polarity == "retract":
             retracted.add(parent)
-        elif entity.get("polarity") == "assert":
+        else:
             retracted.discard(parent)
-    # 2) Explicit drop clauses in customer turns ("còn xe đẩy thì bỏ đi", "bỏ mẫu X").
-    for message in state.get("messages") or []:
+    for index, message in enumerate(messages):
         if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
             continue
+        before = retracted.copy()
+        for parent, polarity in decisions.get(message.additional_kwargs.get("turn_id"), []):
+            if polarity == "retract":
+                retracted.add(parent)
+            else:
+                retracted.discard(parent)
+        reading = reading_at(state, index) or {}
+        purchases = reading.get("order_topic") == "dat_moi" and reading.get("acts_now", 0) >= YES
         for clause in re.split(r"[,.;!?\n]+", message.content):
             flat = _norm(clause)
             if not flat:
                 continue
             if (_RETRACT_CLAUSE.search(flat) or _RETRACT_ACCENTED.search(clause)) \
                     and not re.search(r"\b(?:khong|dung) bo\b", flat):
-                retracted.update(_clause_products(clause, pool, resolver))
+                switch = _REPLACEMENT_CLAUSE.search(clause)
+                dropped = _clause_products(clause[:switch.start()] if switch else clause, pool, resolver)
+                if switch and dropped:
+                    alternatives = _clause_products(clause[switch.end():], pool, resolver)
+                    retracted.difference_update(alternatives - dropped - before)
+                retracted.update(dropped)
             elif _RE_SELECT_CLAUSE.search(flat):
                 retracted.difference_update(_clause_products(clause, pool, resolver))
+            elif purchases and _ORDER_COMMAND_IN_CLAUSE.search(flat):
+                chosen = _clause_products(clause, pool, resolver)
+                if len(chosen) == 1:
+                    retracted.difference_update(chosen)
     return retracted
 
 
@@ -1513,7 +1981,7 @@ def _duplicates_exchange(state: dict, args: dict) -> bool:
     )
 
 
-def order_refusal(state: dict, args: dict) -> str | None:
+def order_refusal(state: dict, args: dict, *, accepted_readback: bool = False) -> str | None:
     """Why the host refuses this order, or None. Structural checks only.
 
     * the customer's latest words must decide, not only ask (``consent_refusal``);
@@ -1522,7 +1990,7 @@ def order_refusal(state: dict, args: dict) -> str | None:
       hear another one (a promotion ended, a variant costs more). Multi-unit orders are
       checked against their order-level quote by the action guard instead.
     """
-    refusal = consent_refusal(state)
+    refusal = None if accepted_readback else consent_refusal(state, args=args)
     if refusal:
         return refusal
     if _repeats_committed_lines(state, args):
@@ -1530,8 +1998,14 @@ def order_refusal(state: dict, args: dict) -> str | None:
     if _duplicates_exchange(state, args):
         return "exchange_is_not_new_purchase"
     from ecommerce_callcenter_agent.agent.basket import (
-        basket_refusal, cod_fallback, historical_basket_unverified, resumed_basket,
+        basket_refusal, cod_fallback, historical_basket_unverified, priced_lines, resumed_basket,
     )
+    from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
+
+    if _SHIPPING_THRESHOLD.search(_norm(current_customer_message(state))):
+        address = stated_delivery_address(state)
+        if not address or not args.get("address") or not _current_freeship_quote(state, args, address, priced_lines(args)):
+            return "shipping_promotion_unverified"
 
     if historical_basket_unverified(state):
         return "historical_basket_needs_confirmation"
@@ -1548,9 +2022,17 @@ def order_refusal(state: dict, args: dict) -> str | None:
     stock_err = _stock_refusal(state, submitted_lines, resolver)
     if stock_err:
         return stock_err
-    products = {resolver.parent_of(sku) or sku for sku in order_quantities(args)}
-    if len(products) == 1 and not _chosen_despite_unmet_need(state, next(iter(products))):
-        return "product_misses_stated_need"
+    quantities = order_quantities(args)
+    products = {resolver.parent_of(sku) or sku for sku in quantities}
+    if len(products) == 1:
+        text = current_customer_message(state)
+        requested_qty = stated_quantity_revision(text)
+        if requested_qty is None and not _RELATIVE_QUANTITY.search(_norm(text)):
+            requested_qty = stated_purchase_qty(text)
+        if len(quantities) == 1 and requested_qty is not None and requested_qty != sum(quantities.values()):
+            return "quote_items_changed"
+        if not _chosen_despite_unmet_need(state, next(iter(products))):
+            return "product_misses_stated_need"
     payment = args.get("payment") if args.get("payment") in PAYMENTS else _payment(state)
     fallback = cod_fallback(state)
     if fallback or payment == "COD":
@@ -1564,14 +2046,14 @@ def order_refusal(state: dict, args: dict) -> str | None:
                                       for line in args["lines"]))) \
         or (isinstance(args.get("qty"), int) and args["qty"] > 1)
     if multi:
-        return basket_refusal(state, args)
+        return None if accepted_readback else basket_refusal(state, args)
     line = args["lines"][0] if isinstance(args.get("lines"), list) and args["lines"] else args
     if isinstance(line, dict) and unstated_attributes(state, line.get("sku")):
         return "variant_not_chosen"
     view = checkout_view(state, focus=line.get("sku") if isinstance(line, dict) else None)
     if view.get("quote") and view.get("price_changed_since_heard"):
         return "price_not_disclosed"
-    return basket_refusal(state, assemble_order_create(state, args))
+    return None if accepted_readback else basket_refusal(state, assemble_order_create(state, args))
 
 
 def _basket_total_vnd(state: dict, view: dict) -> int | None:

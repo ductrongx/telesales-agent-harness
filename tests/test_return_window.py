@@ -4,16 +4,43 @@ import unittest
 
 from langchain_core.messages import HumanMessage
 
-from ecommerce_callcenter_agent.agent.return_window import bind_return_window, return_window
+from ecommerce_callcenter_agent.agent.return_window import bind_return_window, public_return_window_reply, return_window
 
 
 def state(*said, call_date="2026-10-27", orders=None):
-    return {"call_date": call_date, "call_brief": {"orders": orders or []},
+    return {"call_date": call_date, "turn_id": f"t{len(said)}", "call_brief": {"orders": orders or []},
             "messages": [HumanMessage(content=text, additional_kwargs={"turn_id": f"t{i}"})
                          for i, text in enumerate(said, 1)]}
 
 
 class ReturnWindowTests(unittest.TestCase):
+    def test_general_policy_uses_effective_date_without_looking_up_an_order(self):
+        for text in ("Chính sách đổi trả của shop cho bao nhiêu ngày vậy?",
+                     "Bên em cho đổi trả trong 14 ngày đúng không? Chị đọc trên web thấy thế."):
+            with self.subTest(text=text):
+                current = state(text)
+                reply = public_return_window_reply(current)
+                self.assertIn("7 ngày kể từ ngày nhận hàng", reply)
+                self.assertEqual(bind_return_window(reply, current), (reply, 0))
+                self.assertIn("14 ngày", public_return_window_reply(state(text, call_date="2026-09-20")))
+
+    def test_order_specific_or_mixed_return_questions_still_go_through_lookup(self):
+        for text in ("Mã đơn OD1234 còn trong thời hạn đổi trả bao lâu?",
+                     "Đơn này đổi trả trong 7 ngày tính từ ngày nhận à em?",
+                     "Đổi trả trong bao nhiêu ngày và phí đổi size bao nhiêu?",
+                     "Đổi trả trong bao nhiêu ngày nếu bị lỗi nhà sản xuất?"):
+            with self.subTest(text=text):
+                self.assertIsNone(public_return_window_reply(state(text)))
+
+    def test_purchase_date_is_not_a_delivery_date_on_an_eligibility_question(self):
+        query = "Mua cái áo hơn một tuần rồi, giờ đổi trả được không em?"
+        reply = public_return_window_reply(state(query))
+        self.assertIn("7 ngày tính từ lúc nhận hàng", reply)
+        self.assertIn("nhận hàng ngày nào", reply)
+        known_arrival = public_return_window_reply(state("Nhận ngày 19/10 rồi, giờ đổi trả được không em?"))
+        self.assertIn("mã đơn hoặc ngày tạo đơn", known_arrival)
+        self.assertNotIn("nhận hàng ngày nào", known_arrival)
+
     def test_a_received_date_in_numbers_or_spoken_words_gives_the_same_count(self):
         for words in ("Đôi giày chị nhận ngày 12/10, giờ muốn đổi màu",
                       "Đôi giày chị nhận ngày mười hai tháng mười, giờ muốn đổi màu"):
@@ -26,6 +53,30 @@ class ReturnWindowTests(unittest.TestCase):
         window = return_window(state("Đơn tạo ngày 22/10, em nhận ngày 24/10 nên muốn đổi size"))
         self.assertEqual((window["days_since_received"], window["within_window"]), (3, True))
         self.assertEqual(window["last_day_in_window"], "2026-10-31")
+
+    def test_explicit_elapsed_time_since_receipt_resolves_to_a_date(self):
+        orders = [{"order_id": "OD1", "created_on": "2026-10-03"}]
+        for words in (
+            "Em nhận hàng được mười hai ngày rồi, đổi size được không?",
+            "Từ hôm chị nhận giày tới giờ trôi qua 12 hôm, giờ muốn đổi size.",
+        ):
+            with self.subTest(words=words):
+                window = return_window(state(words, orders=orders))
+                self.assertEqual(window["received_on"], "2026-10-15")
+                self.assertEqual(window["days_since_received"], 12)
+                self.assertFalse(window["within_window"])
+        for words in ("Em mua 12 ngày rồi.", "Nếu nhận hàng 12 ngày rồi thì còn hạn không?",
+                      "Em sẽ nhận hàng 12 ngày nữa."):
+            with self.subTest(words=words):
+                self.assertIsNone(return_window(state(words, orders=orders)))
+
+    def test_size_question_uses_the_received_duration_without_promising_an_exchange(self):
+        question = "Nhận hàng cách đây 12 hôm rồi, đổi sang cỡ khác được không?"
+        known = public_return_window_reply(state(question, orders=[{"order_id": "OD1", "date": "2026-10-03"}]))
+        self.assertIn("quá hạn đổi trả 7 ngày", known)
+        unknown = public_return_window_reply(state(question))
+        self.assertIn("14 ngày", unknown)
+        self.assertIn("mã đơn hoặc ngày tạo đơn", unknown)
 
     def test_the_day_of_the_month_alone_is_the_latest_such_day(self):
         window = return_window(state("Anh nhận ngày mười lăm, giờ mang ngoài đường rồi"))
@@ -64,6 +115,26 @@ class ReturnWindowTests(unittest.TestCase):
         window = return_window(state("Chị nhận hàng ngày 20/09"))
         self.assertEqual((window["policy_version"], window["window_days"], window["within_window"]),
                          ("2026-06", 14, False))
+
+
+class ReturnPolicyRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_host_policy_survives_output_validation_without_rag_hits(self):
+        from ecommerce_callcenter_agent.agent.contracts import AgentRequest
+        from ecommerce_callcenter_agent.agent.runtime import AgentRuntime
+        from ecommerce_callcenter_agent.rag.schemas import SearchResult
+        from tests.test_agent_loop import Model
+
+        model = Model()
+        runtime = AgentRuntime(model, policy_search=lambda *args, **kwargs: SearchResult("no_result"))
+        response = await runtime.run(AgentRequest(
+            session_id="post-sale-policy", turn_id="one", channel="web_chat", call_date="2026-10-28",
+            message="Nhận hàng cách đây 12 hôm rồi, đổi sang cỡ khác được không?", identifiers={},
+        ))
+        self.assertEqual(response.status, "completed", response.error)
+        self.assertIn("7 ngày", response.reply)
+        self.assertIn("14 ngày", response.reply)
+        self.assertEqual(model.requests, [])
+        self.assertEqual(response.tool_calls, [])
 
 
 class BindReturnWindowTests(unittest.TestCase):

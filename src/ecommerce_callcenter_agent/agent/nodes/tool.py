@@ -1,5 +1,6 @@
 """Execute discovered commerce and policy tools through their MCP clients."""
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -20,8 +21,9 @@ from ecommerce_callcenter_agent.memory import capture_trace
 from ecommerce_callcenter_agent.guardrails.result import mask_crm, safe_payload, safe_tool_trace
 from ecommerce_callcenter_agent.tools.mcp_client import TrustedContext
 from ecommerce_callcenter_agent.agent.checkout import (
-    assemble_order_create, assemble_order_update, asked_after_customer, consent_refusal,
-    order_quantities, order_refusal, pending_address_update, stated_delivery_address, tool_events,
+    adequate_delivery_detail, assemble_order_create, assemble_order_update, asked_after_customer, consent_refusal,
+    order_quantities, order_refusal, pending_address_update, stated_address_change, stated_delivery_address,
+    stated_exchange_order, tool_events,
 )
 from ecommerce_callcenter_agent.agent.catalog_adapter import search_catalog
 from ecommerce_callcenter_agent.agent import timeline
@@ -48,6 +50,20 @@ _GUARD_FEEDBACK = {
     "phone_required": "To place this for the customer you need the phone number they want it under. Ask for it naturally, in shop language, then retry; never mention systems or identity checks.",
     "trusted_argument_requires_context": "Customer identity fields are host-supplied and must be omitted from the tool arguments.",
     "customer_confirmation_required": "The customer's latest words ask, wait on a condition, or only describe a need or a problem; they have not told the shop to act yet. Answer what they said and ask whether they want it done; act only after they decide.",
+    "checkout_readback_required": "Đơn cần được đọc lại trước khi khách xác nhận. Khi địa chỉ chưa đủ, hỏi số nhà và tên đường hoặc điểm nhận cụ thể.",
+    "checkout_offer_changed": "Báo giá hoặc điều kiện giao đã đổi. Kiểm tra lại đúng giỏ và để khách xác nhận điều kiện mới.",
+    "checkout_preview_unavailable": "Chưa xác minh đủ điều kiện giao và giá để đọc lại đơn. Báo khách đơn chưa được tạo.",
+    "delivery_not_confirmed": "Chưa xác minh đơn đã giao. Kiểm tra trạng thái đơn trước khi tạo yêu cầu đổi/trả.",
+    "return_window_unknown": "Chưa xác minh ngày tạo và ngày ký nhận. Nêu quy tắc chung và chỉ hỏi dữ liệu còn thiếu.",
+    "return_window_expired": "Đơn đã quá hạn đổi trả thông thường. Nếu khách báo lỗi kỹ thuật, hướng dẫn xác minh theo quy trình bảo hành.",
+    "return_lines_require_review": "Đơn có nhiều sản phẩm. Cần xác minh đúng dòng hàng, số lượng và chi phí áp dụng trước khi tạo yêu cầu đổi/trả.",
+    "new_variant_required": "Chưa xác định biến thể đổi. Chỉ hỏi khách cỡ hoặc màu còn thiếu rồi tra biến thể và tồn kho.",
+    "new_variant_out_of_stock": "Biến thể khách chọn đã hết hàng. Báo khách và đề nghị lựa chọn còn hàng sau khi kiểm tra.",
+    "exchange_variant_unchanged": "Cỡ và màu được gửi trùng với biến thể trên đơn. Hỏi đúng cỡ hoặc màu khách muốn đổi sang.",
+    "after_sale_request_pending": "Đơn đang có yêu cầu đổi/trả chờ xử lý. Báo trạng thái và tránh tạo phiếu hay báo phí lần hai.",
+    "after_sale_terms_unverified": "Chưa xác minh được giá trị sản phẩm sau lần đổi đã hoàn tất. Nhờ nhân viên kiểm tra trước khi báo chênh lệch.",
+    "address_details_required": "Hỏi số nhà, tên đường hoặc tên điểm nhận cụ thể trước khi gửi yêu cầu đổi địa chỉ.",
+    "shipping_promotion_unverified": "Chưa xác nhận miễn phí vận chuyển cho đúng giỏ và địa chỉ này. Kiểm tra lại báo giá giao hàng. Nếu đơn không đủ điều kiện, thông báo phí đã xác minh và chờ khách quyết định.",
     "callback_not_requested": "The customer has not asked for a callback nor agreed to one. A callback does not record a note or a request that no tool performs: say what cannot be done now (\"hiện em chưa có thông tin về ...\"), offer a callback, and book it only after the customer agrees.",
     "callback_already_scheduled":"This callback is already booked in this conversation. Do not book it again; tell the customer the booked time from the earlier result.",
     "callback_change_unidentified": "The existing callback to change cannot be identified in this conversation. Do not claim it was changed or create another callback; ask the customer for clarification or offer staff assistance.",
@@ -533,20 +549,23 @@ def _callback_wanted(state, today: str | None = None) -> bool:
 
 
 def _update_already_done(state, args) -> bool:
-    """The same change to the same order already succeeded in this conversation.
-
-    Each executed exchange is a new ticket at the backend, and the second one is charged
-    as a second exchange; repeating a completed change is never what the customer asked.
-    """
+    """Match the requested change against the latest recorded receipt for that action."""
     from ecommerce_callcenter_agent.agent.checkout import tool_events
 
-    key = (args.get("order_id"), args.get("action"), args.get("new_variant_sku"))
-    for event in tool_events(state):
-        if event.get("name") == "order_update" and event.get("ok"):
-            # The history keeps the model's own arguments; resolve them the same way.
-            done = assemble_order_update(state, dict(event.get("args") or {}))
-            if (done.get("order_id"), done.get("action"), done.get("new_variant_sku")) == key:
-                return True
+    from ecommerce_callcenter_agent.agent.working import normalise
+
+    order_id, action = args.get("order_id"), args.get("action")
+    for event in reversed(tool_events(state)):
+        if event.get("name") != "order_update" or not event.get("ok"):
+            continue
+        done = event.get("data") or {}
+        if done.get("order_id") != order_id or (done.get("action") or event["args"].get("action")) != action:
+            continue
+        if action == "update_address":
+            return bool(done.get("address")) and normalise(done["address"]) == normalise(args.get("reason"))
+        if action in {"exchange_size", "exchange_product"}:
+            return bool(done.get("new_variant_sku")) and done["new_variant_sku"] == args.get("new_variant_sku")
+        return action == "return"
     return False
 
 
@@ -814,8 +833,12 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
     for call in chain(message.tool_calls, message.invalid_tool_calls):
         name = call["name"]
         args = dict(call["args"]) if isinstance(call["args"], dict) else {}
+        offer_version = None
+        offer_turn_id = None
         address_pending = False
         supplied_address_update = False
+        address_change = None
+        calendar_move = None
         if name == "order_create":
             # The host repairs the transaction arguments within the model's product: variant,
             # quoted unit price and payment come from CheckoutState.
@@ -823,7 +846,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             call = {**call, "args": args}
         elif name == "order_update":
             args = assemble_order_update(state, args)
-            pending = pending_address_update(state) if args.get("action") == "update_address" else None
+            if args.get("action") == "update_address":
+                address_change = stated_address_change(state)
+            pending = address_change or (pending_address_update(state) if args.get("action") == "update_address" else None)
             if pending and pending["order_id"] == args.get("order_id"):
                 args = {**args, "reason": pending["reason"]}
                 supplied_address_update = True
@@ -908,6 +933,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             if not stated and name == "order_create" and not _address_on_file(state, context):
                 stated = checkout_view(state).get("address")
             if stated:
+                args["address"] = stated
+        if name == "order_create" and getattr(context, "require_checkout_readback", False) is True:
+            if stated := stated_delivery_address(state, current_only=True):
                 args["address"] = stated
         trusted_context = None
         if name in PRIVATE_TOOLS or name in {"pricing_get_quote", "pricing_quote_order"}:
@@ -1058,7 +1086,7 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             continue
         if name == "schedule_callback":
             from ecommerce_callcenter_agent.agent.nodes.orchestrator import _callback_clock, callback_time_authorized
-            from ecommerce_callcenter_agent.callback_rules import check_callback_time, parse
+            from ecommerce_callcenter_agent.callback_rules import check_callback_time, mandatory_callback_move, parse
 
             requested = str(args.get("callback_at") or "")
             preview_name = getattr(client, "resolve", lambda _: None)("callback_preview")
@@ -1076,6 +1104,11 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 decision = check_callback_time(requested, now=_callback_clock(state, context))
             except (TypeError, ValueError):
                 decision = None
+            if decision and authorized and not context.final_continuation and mandatory_callback_move(requested, decision):
+                calendar_move = (requested, decision.reason)
+                requested = decision.callback_at
+                args["callback_at"] = requested
+                decision = check_callback_time(requested, now=_callback_clock(state, context))
             if decision is None:
                 code = "invalid_callback_time"
             elif context.final_continuation or not authorized:
@@ -1130,6 +1163,45 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # question ("đổi được không?") is not that decision.
             code = (None if supplied_address_update else consent_refusal(state, changing=True)) or (
                 "order_update_already_done" if _update_already_done(state, args) else None)
+            if address_change and supplied_address_update and not adequate_delivery_detail(args.get("reason")):
+                code = "address_details_required"
+            if code is None and args.get("action") == "exchange_size" and not args.get("new_variant_sku"):
+                code = "new_variant_required"
+            if getattr(context, "require_checkout_readback", False) is True and args.get("action") != "update_address" \
+                    and code in {None, "customer_confirmation_required"}:
+                from ecommerce_callcenter_agent.agent.checkout_readback import (
+                    accepted_readback, matches_readback, prepare_update_readback,
+                )
+                from ecommerce_callcenter_agent.perception.intent import NO, YES, reading_for_turn
+
+                vault = getattr(context.trust, "vault", None)
+                reading = reading_for_turn(state) or {}
+                accepted = accepted_readback(state)
+                stated = stated_exchange_order(state) if args.get("action") == "exchange_size" else None
+                matching_choice = stated is not None and all(args.get(key) == value for key, value in stated.items())
+                if accepted and accepted.get("name") == name and matches_readback(accepted, args, vault):
+                    offer_version, code = accepted["version"], None
+                    offer_turn_id = accepted.get("issued_turn_id")
+                elif ((matching_choice or (reading.get("order_topic") == "thay_doi" and reading.get("acts_now", 0) >= YES))
+                      and reading.get("revokes", 0) < NO and not reading.get("deferral") and not context.final_continuation):
+                    code = "checkout_preview_unavailable"
+                    if "prepare_only" in specs[name].input_schema.get("properties", {}):
+                        preview = await client.call_tool(
+                            name, {**args, "on": state["call_date"], "prepare_only": True},
+                            trusted_context=trusted_context, timeout=min(remaining_time(context) or T_READ_S, T_READ_S),
+                        )
+                        if preview.ok and isinstance(preview.data, dict):
+                            context.checkout_readback = prepare_update_readback(preview.data, args, vault, state["call_date"])
+                        if context.checkout_readback:
+                            code = "checkout_readback_required"
+                        elif getattr(preview.error, "code", None) in {
+                            "delivery_not_confirmed", "return_window_unknown", "return_window_expired",
+                            "return_lines_require_review", "new_variant_required", "new_variant_out_of_stock",
+                            "exchange_variant_unchanged", "after_sale_request_pending", "after_sale_terms_unverified",
+                        }:
+                            code = preview.error.code
+                else:
+                    code = "customer_confirmation_required"
             if code:
                 refuse(specs[name].business_name, args, "order_consent", code)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
@@ -1140,12 +1212,39 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             # After identity binding and token restoration: a missing identity or an
             # unknown token is reported as itself, not as missing consent.
             fingerprint = _order_fingerprint(args)
-            refusal = order_refusal(state, args)
-            # No address is not a reason to refuse: BTC's order.create takes ``address`` as
-            # optional, and its COD process has staff confirm the address after the order is
-            # made (QT-01). The order goes in; the customer is asked for the address after.
-            address_pending = (refusal is None and not args.get("address")
-                               and not _address_on_file(state, context))
+            strict = getattr(context, "require_checkout_readback", False) is True
+            if strict:
+                from ecommerce_callcenter_agent.agent.checkout_readback import (
+                    accepted_readback, matches_readback, prepare_readback,
+                )
+
+                vault = getattr(context.trust, "vault", None)
+                accepted = accepted_readback(state)
+                if accepted and accepted.get("name") == name and matches_readback(accepted, args, vault):
+                    offer_version = accepted["version"]
+                    offer_turn_id = accepted.get("issued_turn_id")
+            refusal = order_refusal(state, args, accepted_readback=offer_version is not None)
+            if strict and offer_version is None and refusal in {None, "basket_confirmation_required"}:
+                detail = adequate_delivery_detail(args.get("address"))
+                refusal = "checkout_readback_required"
+                properties = specs[name].input_schema.get("properties", {})
+                from ecommerce_callcenter_agent.perception.intent import NO, reading_for_turn
+
+                reading = reading_for_turn(state) or {}
+                if (detail and "prepare_only" in properties and not context.final_continuation
+                        and reading.get("revokes", 0) < NO and not reading.get("deferral")):
+                    preview = await client.call_tool(
+                        name, {**args, "on": state["call_date"], "prepare_only": True},
+                        trusted_context=trusted_context, timeout=min(remaining_time(context) or T_READ_S, T_READ_S),
+                    )
+                    if preview.ok and isinstance(preview.data, dict):
+                        context.checkout_readback = prepare_readback(preview.data, args, vault, state["call_date"])
+                    if context.checkout_readback is None:
+                        refusal = ("checkout_offer_changed" if getattr(preview.error, "code", None) == "price_mismatch"
+                                   else "checkout_preview_unavailable")
+            # The provider accepts pending-address orders. A CRM address on file does not
+            # fill this order unless that address was actually passed to the provider.
+            address_pending = refusal is None and not args.get("address")
             if refusal:
                 refuse(specs[name].business_name, args, "order_consent", refusal)
                 outcomes.append({"id": call["id"], "name": name, "payload": {
@@ -1207,9 +1306,16 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
             else:
                 cap = T_WRITE_S if name in WRITE_TOOLS else T_READ_S
                 provider_args = args
-                if name == "schedule_callback" and "exact_time" in getattr(
-                        specs[name], "input_schema", {}).get("properties", {}):
+                properties = getattr(specs[name], "input_schema", {}).get("properties", {})
+                if name == "schedule_callback" and "exact_time" in properties:
                     provider_args = {**args, "exact_time": True}
+                if name in {"order_create", "order_update"} and "idempotency_key" in properties:
+                    target = (_order_fingerprint(args) if name == "order_create" else
+                              [args.get("order_id"), args.get("action"), args.get("new_variant_sku")])
+                    operation = json.dumps([state.get("session_id"), offer_turn_id or state["turn_id"], name, target])
+                    provider_args = {**provider_args, "idempotency_key": hashlib.sha256(operation.encode()).hexdigest()}
+                if offer_version is not None:
+                    provider_args = {**provider_args, "offer_version": offer_version}
                 result = await client.call_tool(
                     name, provider_args, timeout=min(remaining or cap, cap),
                     correlation_id=call["id"], trusted_context=trusted_context)
@@ -1219,6 +1325,13 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         timeline.record("tool", began=began, name=name, ok=bool(result.ok),
                         origin=origin)
         data = result.data
+        if calendar_move and result.ok and isinstance(data, dict) and data.get("callback_at") == args.get("callback_at"):
+            data = {**data, "moved_from": calendar_move[0], "move_reason": calendar_move[1]}
+        if name == "schedule_callback" and planned_callback and result.ok and isinstance(data, dict) \
+                and callback_plan.get("calendar_move_reason") \
+                and data.get("callback_at") == callback_plan.get("confirmed_at"):
+            data = {**data, "moved_from": callback_plan["requested_at"],
+                    "move_reason": callback_plan["calendar_move_reason"]}
         if name == "handoff_transfer":
             # The brief as sent, identity restored: staff are the trusted host side.
             handoff_notice = _handoff_notice(state, args.get("brief"), result) or handoff_notice
@@ -1233,6 +1346,8 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
                 vault = context.trust.vault
                 if isinstance(phone, str) and phone and vault.backed():
                     booked["phone_token"] = vault.token(phone, "PHONE")
+            if booked is not None and isinstance(data, dict):
+                booked.update(moved_from=data.get("moved_from"), move_reason=data.get("move_reason"))
             if booked is not None and not any(
                     notice["callback_at"] == booked["callback_at"] for notice in callback_notices):
                 callback_notices.append(booked)
@@ -1242,6 +1357,19 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
 
             # When each promotion runs, and what starts later, from the public catalogue.
             data = with_validity(data, args.get("sku"), args.get("on"))
+            if name == "pricing_get_quote":
+                from ecommerce_callcenter_agent.agent.basket import disclosed_basket
+
+                prior_quote = disclosed_basket(state, carry=True)
+                if prior_quote and sum(line["qty"] for line in prior_quote["lines"]) > 1 \
+                        and any(line["sku"] == args.get("sku") for line in prior_quote["lines"]):
+                    data = {**data, "prior_order_quote": prior_quote,
+                            "quote_scope_note": "Giá này theo một sản phẩm. Nếu khách hỏi về giỏ đã báo, "
+                            "dùng pricing_quote_order để xác minh giá cả giỏ và ưu đãi theo đơn."}
+            if context.trust is not None and (quoted_address := args.get("address")):
+                vault = context.trust.vault
+                if isinstance(quoted_address, str) and vault.backed():
+                    data = {**data, "quoted_delivery_address": vault.token(quoted_address, "ADDR")}
             regional = [item.get("promo_code") for item in data.get("ineligible_promos") or []
                         if isinstance(item, dict) and item.get("reason") == "region"]
             if regional and not args.get("address"):
@@ -1279,6 +1407,9 @@ async def tool_node(state: AgentState, runtime: Runtime[LLMContext]) -> dict:
         outcome = {"id": call["id"], "name": name, "payload": safe_payload(payload, context)}
         if result.error is None or result.error.kind != "validation":
             executed = result.as_tool_call()
+            if {"idempotency_key", "offer_version"} & (executed.get("args") or {}).keys():
+                executed["args"] = {key: value for key, value in executed["args"].items()
+                                    if key not in {"idempotency_key", "offer_version"}}
             if name in PRIVATE_TOOLS and result.ok:
                 executed["result"] = data
             trace.update(safe_tool_trace(executed, context))

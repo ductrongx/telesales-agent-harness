@@ -10,7 +10,9 @@ TOKEN = re.compile(r"\[\[[A-Z]+_[0-9]+\]\]")
 # would otherwise start a "phone" that runs into the date ITN wrote next to it; likewise the
 # minutes of "09:00 2026-10-26" ("9 giờ sáng thứ Hai tuần sau").
 PHONE = re.compile(r"(?<!\w)(?<!\d[.,:])(?:\+84|0084|0)(?:[ .-]*\d){9,10}(?!\d)")
-NATIONAL_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
+# Commerce order codes have an OD prefix. A digit run inside any other opaque
+# business payload still needs masking.
+NATIONAL_ID = re.compile(r"(?<!\bOD)(?<![\d*＊•●])\d{12}(?!\d)", re.IGNORECASE)
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 LABEL = re.compile(
     # "địa chỉ" is a label only when an address actually follows it: a separator, "là",
@@ -89,7 +91,7 @@ def mask_sensitive_identifiers(text: str) -> str:
 #: A phone, or a run of 10-19 digits that is not one: an account (up to 19 digits) or ID
 #: number said bare.
 _PHONE_OR_LONG_NUMBER = re.compile(
-    r"(?P<phone>" + PHONE.pattern + r")|(?P<number>(?<![\d*＊•●])\d{10,19}(?!\d))")
+    r"(?P<phone>" + PHONE.pattern + r")|(?P<number>(?<![\w*＊•●])\d{10,19}(?!\w))")
 
 
 def mask_verbatim_identifiers(text: str) -> str:
@@ -231,7 +233,7 @@ class PIIVault:
             parts.extend((clean(text[start:match.start()]), match.group()))
             start = match.end()
         parts.append(clean(text[start:]))
-        return "".join(parts)
+        return mask_verbatim_identifiers("".join(parts))
 
     def render_customer(self, text: str) -> str:
         """Restore trusted customer text while keeping sensitive identifiers masked."""

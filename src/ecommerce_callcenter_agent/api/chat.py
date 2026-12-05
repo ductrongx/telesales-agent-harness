@@ -168,6 +168,8 @@ def _raise_chat(exc: ChatError) -> None:
         "callback_in_past": "Giờ hẹn mới đã ở quá khứ.",
         "address_request_not_found": "Không tìm thấy yêu cầu đổi địa chỉ.",
         "address_request_decided": "Yêu cầu đổi địa chỉ này đã được xử lý.",
+        "address_application_pending": "Chưa xác minh được kết quả đổi địa chỉ. Hãy thử xác nhận lại yêu cầu này.",
+        "address_application_rejected": "Hệ thống đơn hàng chưa chấp nhận địa chỉ mới. Hãy kiểm tra lại đơn.",
         "copilot_mode": "Cuộc trò chuyện đang ở chế độ copilot; thoại vẫn tự động nên tạm không nhận.",
         "copilot_pending": "Đang có câu gợi ý chờ nhân viên gửi.",
     }

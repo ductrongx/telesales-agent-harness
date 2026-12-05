@@ -180,7 +180,8 @@ class LoopTests(unittest.IsolatedAsyncioTestCase):
                 session_id="late", turn_id="t1", message="cho chị gặp nhân viên",
                 channel="hotline", call_date="2026-10-15", identifiers={}))
         self.assertEqual(response.status, "completed")
-        self.assertIn("handoff_transfer", commerce.timeouts)
+        transfer = next(tool for tool in response.tool_calls if tool["name"] == "workspace.handoff")
+        self.assertEqual(transfer["result"]["status"], "queued")
 
     async def test_a_read_tool_that_fits_runs_with_the_read_timeout(self):
         commerce = Commerce()

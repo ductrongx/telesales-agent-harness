@@ -47,6 +47,14 @@ class NameLabelTests(unittest.TestCase):
 
 
 class VerbatimMaskTests(unittest.TestCase):
+    def test_audit_masks_accounts_when_words_intervene_before_the_number(self):
+        for words in ("số tài khoản nhận tiền", "tài khoản ngân hàng nhận hoàn", "tài khoản Techcombank"):
+            with self.subTest(words=words):
+                text = f"{words} {ACCOUNT}. Đơn OD202612050001 vẫn đọc được."
+                audited = PIIVault().render_audit(text)
+                self.assertNotIn(ACCOUNT, audited)
+                self.assertIn("************9012", audited)
+                self.assertIn("OD202612050001", audited)
     def test_an_id_and_an_account_keep_only_their_last_four(self):
         text = f"CCCD {ID_NUMBER}, số tài khoản {ACCOUNT}, hoặc cứ {ACCOUNT} nhé"
         masked = mask_verbatim_identifiers(text)

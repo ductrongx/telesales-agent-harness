@@ -181,12 +181,14 @@ def _log_request_shape(messages) -> None:
 
 
 def _model_tool_schema(spec) -> dict:
+    from ecommerce_callcenter_agent.tools.mcp_client import TRUSTED_ARGS
+
     schema = json.loads(json.dumps(spec.input_schema))
     properties = schema.get("properties", {})
-    properties.pop("customer_phone", None)
-    properties.pop("exact_time", None)
+    for key in TRUSTED_ARGS:
+        properties.pop(key, None)
     schema["required"] = [key for key in schema.get("required", [])
-                          if key != "customer_phone"]
+                          if key not in TRUSTED_ARGS]
     if spec.mcp_name == "handoff_transfer":
         brief = properties.get("brief")
         if isinstance(brief, dict):

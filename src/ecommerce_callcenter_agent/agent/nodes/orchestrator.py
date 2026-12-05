@@ -275,6 +275,7 @@ def _callback_slot_for_turn(state: AgentState, today: str | None = None):
 
 
 def _callback_moment(state: AgentState, today: str | None = None) -> str | None:
+    from ecommerce_callcenter_agent.callback_rules import check_callback_time, mandatory_callback_move
     from ecommerce_callcenter_agent.perception.datetimes import Ambiguous, Slot
 
     slot = _callback_slot_for_turn(state, today)
@@ -282,6 +283,10 @@ def _callback_moment(state: AgentState, today: str | None = None) -> str | None:
         return slot.at
     if isinstance(slot, Ambiguous) and slot.reason == "time_window":
         return slot.candidates[0]
+    if isinstance(slot, Ambiguous) and slot.reason == "outside_callback_hours":
+        requested = slot.candidates[0]
+        if mandatory_callback_move(requested, check_callback_time(requested)):
+            return requested
     return None
 
 
@@ -373,9 +378,10 @@ def _host_order(state: AgentState, context: LLMContext) -> dict | None:
     several items, no quote, a change to an existing order, no or an unsure reading) is the
     model's to handle, and every guard of the tool node still runs on this call.
     """
+    from ecommerce_callcenter_agent.agent.basket import revised_basket_order
     from ecommerce_callcenter_agent.agent.checkout import (
         assemble_order_create, checkout_view, order_args_from_view, order_refusal,
-        retracted_skus, stated_multi_qty, tool_events,
+        priced_delivery_order, retracted_skus, stated_multi_qty, tool_events,
     )
     from ecommerce_callcenter_agent.agent.turn_kind import current_customer_message
     from ecommerce_callcenter_agent.evaluation.speech_rules import product_mentions
@@ -383,6 +389,20 @@ def _host_order(state: AgentState, context: LLMContext) -> dict | None:
 
     if context.final_continuation or context.crm_client is None:
         return None
+    if (classify_turn(state)["handoff"]["verdict"] == "required"
+            or any(isinstance(message, AIMessage) and message.additional_kwargs.get("origin") == HOST_WRITE
+                   and message.additional_kwargs.get("turn_id") == state["turn_id"] for message in state["messages"])
+            or any(event["name"] == "order_create" and event["ok"] for event in tool_events(state))):
+        return None
+    if revision := revised_basket_order(state):
+        args = assemble_order_create(state, revision)
+        refusal = order_refusal(state, args)
+        if refusal is None or (context.require_checkout_readback and refusal == "basket_confirmation_required"):
+            return {"id": f"call_{uuid4().hex}", "name": "order_create", "args": args}
+    if (delivery := priced_delivery_order(state)) is not None:
+        args = assemble_order_create(state, delivery)
+        if order_refusal(state, args) is None:
+            return {"id": f"call_{uuid4().hex}", "name": "order_create", "args": args}
     reading = reading_for_turn(state)
     if reading is None or reading["acts_now"] < YES or reading.get("order_topic") != "dat_moi" \
             or reading["revokes"] >= NO:
@@ -400,20 +420,12 @@ def _host_order(state: AgentState, context: LLMContext) -> dict | None:
     advised_brief = (state.get("call_brief") or {}).get("products_advised") or []
     if len(advised_brief) > 1 and not named_now:
         return None
-    if any(isinstance(m, AIMessage) and m.additional_kwargs.get("origin") == HOST_WRITE
-           and m.additional_kwargs.get("turn_id") == state["turn_id"] for m in state["messages"]):
-        return None
-    if classify_turn(state)["handoff"]["verdict"] == "required":
-        return None
     view = checkout_view(state)
     if view.get("price_changed_since_heard"):
         return None
     args = order_args_from_view(view)
     if args is None:
         return None
-    if any(event.get("name") == "order_create" and event.get("ok")
-           for event in tool_events(state)):
-        return None  # one order per call from the host; a second is the model's call
     args = assemble_order_create(state, args)
     if order_refusal(state, args) is not None:
         return None
@@ -541,7 +553,7 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
     )
     from ecommerce_callcenter_agent.agent.turn_kind import _acknowledged, previous_agent_reply
     from ecommerce_callcenter_agent.agent.working import normalise
-    from ecommerce_callcenter_agent.callback_rules import check_callback_time
+    from ecommerce_callcenter_agent.callback_rules import check_callback_time, mandatory_callback_move
     from ecommerce_callcenter_agent.perception.datetimes import (
         Ambiguous, Slot, callback_clock_hint, callback_date_hint, callback_slot, callback_window_hint,
         names_a_moment,
@@ -765,6 +777,8 @@ async def _callback_workflow(state: AgentState, context: LLMContext) -> dict | N
                           and all(previous_plan.get(key) == plan.get(key) for key in target_hints))
         if same_agreement and not asks_about_time:
             plan = previous_plan
+        elif not asks_about_time and mandatory_callback_move(requested, decision):
+            plan.update(confirmed_at=decision.callback_at, calendar_move_reason=decision.reason)
         elif decision.reason_code:
             name = getattr(context.crm_client, "resolve", lambda _: None)("callback_preview")
             if isinstance(name, str) and decision.reason_code != "callback_in_past":
@@ -978,6 +992,13 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
         state = {**state, "orchestration": {**state["orchestration"], "budget_started_at": now}}
     orchestration = state["orchestration"]
     identity = state["identity"]
+    if readback := getattr(context, "checkout_readback", None):
+        context.checkout_readback = None
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=readback["reply"], additional_kwargs={
+                "turn_id": state["turn_id"],
+                "checkout_readback": {key: value for key, value in readback.items() if key != "reply"},
+            })]}
     if _identity_needed(state):
         return _route(state, "identity")
     from ecommerce_callcenter_agent.agent.privacy_request import ERASURE_CONFIRMATION, erasure_reply
@@ -991,12 +1012,37 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
     if reply := _noop_continuation_reply(state, context):
         return {**_route(state, "respond"), "messages": [AIMessage(
             content=reply, additional_kwargs={"turn_id": state["turn_id"]})]}
+    if (identity["status"] == "ambiguous" and not context.final_continuation and not context.opening_call
+            and not any(message.additional_kwargs.get("identity_name_requested") == identity["input_revision"]
+                        and message.additional_kwargs.get("copilot") != "pending"
+                        for message in state["messages"])
+            and classify_turn(state)["handoff"]["verdict"] != "required"):
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content="Dạ, anh/chị cho em xin tên để em xác định đúng hồ sơ ạ?",
+            additional_kwargs={"turn_id": state["turn_id"], "identity_name_requested": identity["input_revision"]},
+        )]}
     if cancel := _callback_cancel(state, context):
         return cancel
     if callback := _callback_status(state, context):
         return callback
     if callback := await _callback_workflow(state, context):
         return callback
+    if not context.final_continuation:
+        from ecommerce_callcenter_agent.agent.checkout import tool_events
+        from ecommerce_callcenter_agent.agent.nodes.respond import _format_callback_vi
+        from ecommerce_callcenter_agent.perception.intent import YES, reading_for_turn
+
+        reading = reading_for_turn(state) or {}
+        if reading.get("callback_agreed", 0) >= YES and reading.get("asks", 0) < YES:
+            moved = next((event["data"] for event in reversed(tool_events(state))
+                          if event["name"] == "schedule_callback" and event["ok"]
+                          and event["turn_id"] == state["turn_id"]
+                          and event["data"].get("moved_from") and event["data"].get("callback_at")), None)
+            if moved:
+                when = _format_callback_vi(moved["callback_at"])
+                reply = f"Dạ, khung giờ anh/chị chọn ngoài lịch làm việc. Em đã đặt lịch gọi lại lúc {when} ạ."
+                return {**_route(state, "respond"), "messages": [AIMessage(
+                    content=reply, additional_kwargs={"turn_id": state["turn_id"]})]}
     if not context.final_continuation and getattr(getattr(context, "trust", None), "open_callbacks", None):
         from ecommerce_callcenter_agent.agent.checkout import tool_events
 
@@ -1058,17 +1104,67 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                     "turn_id": state["turn_id"], "origin": "harness_handoff",
                     "visibility": "private" if identity["status"] == "resolved"
                     else "conversation"})]}
-    from ecommerce_callcenter_agent.agent.checkout import pending_address_update
+    from ecommerce_callcenter_agent.agent.return_window import public_return_window_reply
+    from ecommerce_callcenter_agent.agent.checkout import (
+        adequate_delivery_detail, current_owned_order, pending_address_update, stated_address_change,
+        stated_exchange_order, tool_events,
+    )
+
+    live_checkout = (getattr(context, "require_checkout_readback", False) is True
+                     and not context.final_continuation and context.crm_client is not None)
+    if live_checkout:
+        checks = [event for event in tool_events(state)
+                  if event["name"] == "order_update" and event["turn_id"] == state["turn_id"]]
+        if checks and not any(event["ok"] for event in checks):
+            code = (checks[-1].get("error") or {}).get("code")
+            explanation = {
+                "delivery_not_confirmed": "Trạng thái giao hàng của đơn chưa được xác minh. Em chưa tạo yêu cầu đổi trả. Anh/chị cho em kiểm tra lại với bộ phận giao hàng nhé?",
+                "return_window_unknown": "Em chưa có ngày giao đã xác minh để tính hạn đổi trả. Em chưa tạo yêu cầu đổi trả cho đơn này ạ.",
+                "return_window_expired": "Theo ngày giao đã ghi nhận, đơn đã quá hạn đổi trả thông thường ạ.",
+                "after_sale_request_pending": "Đơn đang có yêu cầu đổi trả chờ xử lý. Em sẽ kiểm tra trạng thái yêu cầu hiện tại trước khi ghi lần tiếp theo ạ.",
+                "after_sale_terms_unverified": "Em chưa xác minh được giá trị sản phẩm sau lần đổi gần nhất. Mình cần nhân viên kiểm tra trước khi làm yêu cầu mới ạ.",
+            }.get(code)
+            if explanation:
+                return {**_route(state, "respond"), "messages": [AIMessage(
+                    content=explanation, additional_kwargs={"turn_id": state["turn_id"]},
+                )]}
+
+    if not context.final_continuation and (reply := public_return_window_reply(state)):
+        return {**_route(state, "respond"), "messages": [AIMessage(
+            content=reply, additional_kwargs={"turn_id": state["turn_id"], "verified_return_policy": True})]}
 
     host_already_wrote = any(isinstance(message, AIMessage)
                              and message.additional_kwargs.get("origin") == HOST_WRITE
                              and message.additional_kwargs.get("turn_id") == state["turn_id"]
                              for message in state["messages"])
-    address_update = (pending_address_update(state) if context.crm_client is not None
-                      and identity["status"] == "resolved" and not context.final_continuation
-                      and not host_already_wrote else None)
+    address_update = None
+    if (context.crm_client is not None and identity["status"] == "resolved"
+            and not context.final_continuation and not host_already_wrote):
+        if change := stated_address_change(state):
+            address = change.get("reason")
+            vault = getattr(getattr(context, "trust", None), "vault", None)
+            stated = vault.restore(address) if vault and address else address
+            if not adequate_delivery_detail(stated):
+                order = current_owned_order(state) or {}
+                prefix = "Đơn chưa xuất kho. " if order.get("status") == "created" else ""
+                return {**_route(state, "respond"), "messages": [AIMessage(
+                    content=f"Dạ, {prefix}mình cho em xin số nhà, tên đường hoặc tên nơi nhận cụ thể để gửi yêu cầu đổi địa chỉ ạ.",
+                    additional_kwargs={"turn_id": state["turn_id"]},
+                )]}
+            address_update = change
+        else:
+            address_update = pending_address_update(state)
+    approved = None
+    if live_checkout and not host_already_wrote:
+        from ecommerce_callcenter_agent.agent.checkout_readback import accepted_readback
+
+        if offer := accepted_readback(state):
+            approved = {"id": f"call_{uuid4().hex}", "name": offer["name"], "args": offer["args"]}
+        elif (not getattr(context, "staff_copilot", False) and identity["status"] == "resolved"
+              and (selection := stated_exchange_order(state))):
+            approved = {"id": f"call_{uuid4().hex}", "name": "order_update", "args": selection}
     write = ({"id": f"call_{uuid4().hex}", "name": "order_update", "args": address_update}
-             if address_update else _host_callback(state, context) or _host_order(state, context))
+             if address_update else _host_callback(state, context) or approved or _host_order(state, context))
     if write:
         # A write whose content is already decided (a callback at the one moment the customer
         # agreed to; an order the customer told the shop to place, complete in code): the
@@ -1078,4 +1174,11 @@ async def orchestrator_node(state: AgentState, runtime: Runtime[LLMContext]) -> 
                 "messages": [AIMessage(content="", tool_calls=[write], additional_kwargs={
                     "turn_id": state["turn_id"], "origin": HOST_WRITE,
                     "visibility": "private"})]}
+    if not context.final_continuation:
+        from ecommerce_callcenter_agent.agent.basket import basket_total_reply
+
+        if reply := basket_total_reply(state):
+            return {**_route(state, "respond"), "messages": [AIMessage(
+                content=reply, additional_kwargs={"turn_id": state["turn_id"]},
+            )]}
     return _route(state, "agent")

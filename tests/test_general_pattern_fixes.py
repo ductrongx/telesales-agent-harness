@@ -95,6 +95,13 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertTrue(stock_claims)
         self.assertEqual(stock_claims[0].get("sku"), "SKU-SN-RUN1")
 
+    def test_a_sales_verb_does_not_select_a_retired_product_edition(self):
+        for wording in ("Bên em bán AirPure X giá bao nhiêu?", "Shop ban AirPure X bao nhieu?"):
+            with self.subTest(wording=wording):
+                self.assertEqual([sku for _, sku in product_mentions(wording)], ["SKU-AP-X"])
+        self.assertEqual([sku for _, sku in product_mentions("Shop bán AirPure X bản 2024 không?")],
+                         ["SKU-AP-X-2024"])
+
     def test_delivery_area_extracted_from_natural_vietnamese_district_or_city(self):
         self.assertEqual(_area_from_cue("Báo chị phí giao tới Bình Thạnh luôn nha."), {"district": "Bình Thạnh"})
         self.assertEqual(_area_from_cue("Ship về Đà Nẵng mất mấy ngày em?"), {"province": "Đà Nẵng"})
