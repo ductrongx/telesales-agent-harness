@@ -1230,6 +1230,142 @@ class GeneralPatternFixTests(unittest.TestCase):
         self.assertTrue(any(c["field"] == "price_vnd" and c["value"] == 4890000 for c in rows_sug[0]["claims"]))
         self.assertTrue(any(c["field"] == "alt_price_vnd" and c["value"] == 2990000 for c in rows_sug[1]["claims"]))
 
+    def test_payment_consent_and_discontinued_successor_disambiguation(self):
+        from ecommerce_callcenter_agent.agent.basket import payment_in
+        from ecommerce_callcenter_agent.agent.checkout import consent_refusal
+
+        # 1) Filler-tolerant payment_in + negative controls.
+        for phrase, expected in (
+            ("Thu tiền COD khi nhận hàng nhé.", "COD"),
+            ("Giao về 45 Tây Sơn, Đống Đa giúp anh, thu hộ COD nhé.", "COD"),
+            ("Ship về số 284 Cần Thơ thu hộ 7.280.000đ nhé.", "COD"),
+            ("Minh chuyển khoản trước toàn bộ giá trị đơn nhé.", "bank"),
+            ("Thanh toán chuyển khoản VietQR giúp mình nhé.", "bank"),
+            ("Mã COD-0 là phí thu hộ COD 0đ ạ.", None),
+            ("Phí thu hộ 0đ ạ.", None),
+            ("Shop không thu tiền COD với đơn này ạ.", None),
+            ("Trả COD hay chuyển khoản cũng được hả em?", None),
+        ):
+            with self.subTest(payment_phrase=phrase):
+                self.assertEqual(payment_in(phrase), expected)
+
+        # Agent-assumed payment in earlier turn can be overridden by customer's explicit payment.
+        xm_args = {"sku": "SKU-AF-XM", "qty": 1, "price_vnd": 1_590_000, "payment": "bank",
+                   "address": "40 Hùng Vương, Tam Kỳ, Quảng Nam"}
+        xm_msgs = [
+            HumanMessage(content="Lên đơn nồi Xiaomi 4.5L cho Minh.", additional_kwargs={"turn_id": "t1"}),
+            AIMessage(content="", tool_calls=[{"id": "qx", "name": "pricing_get_quote", "args": {"sku": "SKU-AF-XM"}}],
+                      additional_kwargs={"turn_id": "t1"}),
+            ToolMessage(tool_call_id="qx", content=json.dumps({
+                "ok": True, "data": {"sku": "SKU-AF-XM", "final_price_vnd": 1_590_000, "applied_promos": []},
+            })),
+            AIMessage(content="Mình xác nhận chốt một nồi Xiaomi 4.5L giá 1.590.000đ, thanh toán khi nhận hàng đúng không ạ?",
+                      additional_kwargs={"turn_id": "t1"}),
+            HumanMessage(content="Đóng gói gửi về số 40 Hùng Vương, Tam Kỳ, Quảng Nam. Minh chuyển khoản trước toàn bộ nhé.",
+                         additional_kwargs={"turn_id": "t2"}),
+        ]
+        self.assertIsNone(consent_refusal({"turn_id": "t2", "messages": xm_msgs}, args=xm_args))
+        self.assertEqual(consent_refusal({"turn_id": "t2", "messages": xm_msgs}, args={**xm_args, "payment": "COD"}),
+                         "customer_confirmation_required")
+
+        # 2) Receiving-at-location + "thu tiền COD" after checkout offer + open extra-info question.
+        addr = "62 phường Thuận Giao, Thuận An, Bình Dương"
+        args_pro = {"sku": "SKU-AP-PRO", "qty": 1, "price_vnd": 7_690_000, "payment": "COD", "address": addr}
+        base_msgs = [
+            HumanMessage(content="Báo giá AirPure Pro giúp mình.", additional_kwargs={"turn_id": "t1"}),
+            AIMessage(content="", tool_calls=[{"id": "q1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-PRO"}}],
+                      additional_kwargs={"turn_id": "t1"}),
+            ToolMessage(tool_call_id="q1", content=json.dumps({
+                "ok": True, "data": {"sku": "SKU-AP-PRO", "final_price_vnd": 7_690_000, "applied_promos": []},
+            })),
+            AIMessage(content="Dạ AirPure Pro hôm nay 7.690.000đ. Mình muốn em lên đơn luôn hay cần thêm thông tin gì trước ạ?",
+                      additional_kwargs={"turn_id": "t1"}),
+        ]
+        ok_receive = {"turn_id": "t2", "messages": [*base_msgs, HumanMessage(
+            content=f"Nhận tại số {addr} nha em. Thu tiền COD khi nhận hàng nhé.",
+            additional_kwargs={"turn_id": "t2"},
+        )]}
+        self.assertIsNone(consent_refusal(ok_receive, args=args_pro))
+        hold_receive = {"turn_id": "t2", "messages": [*base_msgs, HumanMessage(
+            content=f"Khoan em, nhận tại số {addr} thu tiền COD nhé.",
+            additional_kwargs={"turn_id": "t2"},
+        )]}
+        self.assertEqual(consent_refusal(hold_receive, args=args_pro), "customer_confirmation_required")
+
+        # 3) Multi-item offer without spoken total: customer confirms address, COD, and exact live unit price.
+        pair_lines = [
+            {"sku": "SKU-AP-X", "qty": 1, "price_vnd": 4_890_000},
+            {"sku": "SKU-AP-MINI", "qty": 1, "price_vnd": 1_095_000},
+        ]
+        pair_msgs = [
+            HumanMessage(content="Lấy cặp AirPure X và AirPure Mini hôm nay.", additional_kwargs={"turn_id": "t1"}),
+            AIMessage(content="", tool_calls=[{"id": "q2", "name": "pricing_quote_order", "args": {"lines": pair_lines}}],
+                      additional_kwargs={"turn_id": "t1"}),
+            ToolMessage(tool_call_id="q2", content=json.dumps({
+                "ok": True,
+                "data": {
+                    "total_vnd": 5_985_000,
+                    "units": [
+                        {"sku": "SKU-AP-X", "final_price_vnd": 4_890_000},
+                        {"sku": "SKU-AP-MINI", "final_price_vnd": 1_095_000},
+                    ],
+                },
+            })),
+            AIMessage(content="Dạ cặp này rất hợp nhà mình. Mình chốt đơn này luôn nhé, cho em xin địa chỉ giao hàng.",
+                      additional_kwargs={"turn_id": "t1"}),
+        ]
+        pair_args = {"lines": pair_lines, "payment": "COD", "address": "200 Trảng Dài, Biên Hòa, Đồng Nai"}
+        ok_pair = {"turn_id": "t2", "messages": [*pair_msgs, HumanMessage(
+            content="Áp mã AIR-2ND-50 cho AirPure Mini thành 1.095.000đ giúp Minh, thu tiền mặt tại số 200 Trảng Dài, Biên Hòa, Đồng Nai.",
+            additional_kwargs={"turn_id": "t2"},
+        )]}
+        self.assertIsNone(consent_refusal(ok_pair, args=pair_args))
+        wrong_price_pair = {"turn_id": "t2", "messages": [*pair_msgs, HumanMessage(
+            content="Giảm AirPure Mini thành 900.000đ giúp Minh, thu tiền mặt tại số 200 Trảng Dài, Biên Hòa, Đồng Nai.",
+            additional_kwargs={"turn_id": "t2"},
+        )]}
+        self.assertEqual(consent_refusal(wrong_price_pair, args=pair_args), "customer_confirmation_required")
+
+        # 4) Returning customer unchanged prior quote with direct delivery + "thu hộ COD".
+        ret_args = {"sku": "SKU-WF-RO10", "qty": 1, "price_vnd": 6_890_000, "payment": "COD", "address": "45 Tây Sơn, Đống Đa"}
+        ret_msgs = [
+            HumanMessage(content="Alo, anh Bách hôm trước xem máy đó đây, giao về 45 Tây Sơn, Đống Đa giúp anh, thu hộ COD nhé.",
+                         additional_kwargs={"turn_id": "t1"}),
+            AIMessage(content="", tool_calls=[{"id": "q3", "name": "pricing_get_quote", "args": {"sku": "SKU-WF-RO10"}}],
+                      additional_kwargs={"turn_id": "t1"}),
+            ToolMessage(tool_call_id="q3", content=json.dumps({
+                "ok": True, "data": {"sku": "SKU-WF-RO10", "final_price_vnd": 6_890_000},
+            })),
+        ]
+        ok_ret = {"turn_id": "t1", "call_brief": {
+            "is_returning": True, "products_advised": [{"sku": "SKU-WF-RO10", "price_quoted_vnd": 6_890_000}],
+        }, "messages": ret_msgs}
+        self.assertIsNone(consent_refusal(ok_ret, args=ret_args))
+        changed_ret = {"turn_id": "t1", "call_brief": {
+            "is_returning": True, "products_advised": [{"sku": "SKU-WF-RO10", "price_quoted_vnd": 6_490_000}],
+        }, "messages": ret_msgs}
+        self.assertEqual(consent_refusal(changed_ret, args=ret_args), "customer_confirmation_required")
+
+        # 5) Discontinued SKU vs successor SKU price disambiguation in bind_prices.
+        disc_state = {
+            "messages": [
+                AIMessage(content="", tool_calls=[{"id": "d1", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-X-2024"}}]),
+                ToolMessage(tool_call_id="d1", content=json.dumps({
+                    "ok": True, "data": {"sku": "SKU-AP-X-2024", "list_price_vnd": 4_290_000, "final_price_vnd": 4_290_000},
+                })),
+                AIMessage(content="", tool_calls=[{"id": "d2", "name": "pricing_get_quote", "args": {"sku": "SKU-AP-X"}}]),
+                ToolMessage(tool_call_id="d2", content=json.dumps({
+                    "ok": True, "data": {"sku": "SKU-AP-X", "list_price_vnd": 4_890_000, "final_price_vnd": 4_890_000},
+                })),
+            ],
+        }
+        swapped = "Dạ đúng rồi chị, bản 2024 ngừng bán từ 01/06/2026 và mẫu thay thế là AirPure X bản mới, giá hôm nay 4.290.000đ ạ."
+        fixed_succ, fixes_succ = bind_prices(swapped, disc_state)
+        self.assertEqual(fixes_succ, [(4_290_000, 4_890_000)])
+        self.assertIn("4.890.000đ", fixed_succ)
+        old_only = "Dạ bản AirPure X 2024 đã ngừng bán, trước đây giá 4.290.000đ ạ."
+        self.assertEqual(bind_prices(old_only, disc_state), (old_only, []))
+
 
 if __name__ == "__main__":
     unittest.main()

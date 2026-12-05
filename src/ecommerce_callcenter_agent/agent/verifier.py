@@ -221,11 +221,11 @@ def source_values(state: dict) -> dict[str, set[int]]:
     return acc
 
 
-#: Words every product name shares with its category; they identify no product.
+#: Words every product name shares with its category or status tag; they identify no product.
 _GENERIC_NAME_TOKENS = frozenset({
     "may", "loc", "khong", "khi", "nuoc", "giay", "chay", "bo", "ao", "khoac", "noi", "chien",
     "quat", "dien", "combo", "bo", "phu", "kien", "cho", "be", "me", "cua", "va", "voi", "the",
-    "thao", "nam", "nu", "tre", "em", "dung", "hang", "loai"})
+    "thao", "nam", "nu", "tre", "em", "dung", "hang", "loai", "ngung", "ban"})
 
 
 def _prices_by_product(state: dict) -> dict[str, set[int]]:
@@ -348,6 +348,46 @@ def _is_accessory_sku(sku: str) -> bool:
     return str(product.get("category") or "").endswith("phu-kien")
 
 
+def _edition_pair_marks(flat: str, parents: list[str]) -> tuple[set[str], list[tuple[int, str]]]:
+    """Disambiguate discontinued vs active successor SKUs sharing the same base name."""
+    from ecommerce_callcenter_agent.agent.catalog_resolver import default_resolver
+
+    resolver = default_resolver()
+    marks: list[tuple[int, str]] = []
+    paired_discontinued: set[str] = set()
+    parent_set = set(parents)
+    for disc in parents:
+        attrs = (resolver.product(disc) or {}).get("attributes") or {}
+        if not attrs.get("discontinued"):
+            continue
+        succ = attrs.get("successor_sku")
+        if succ not in parent_set:
+            continue
+        paired_discontinued.add(disc)
+        disc_name = normalise((resolver.product(disc) or {}).get("name", ""))
+        years = set(re.findall(r"\b20\d{2}\b", disc_name))
+        old_cues = [rf"\b{y}\b" for y in sorted(years)] + [
+            r"\b(?:ban |doi |mau )?cu\b", r"\bngung (?:ban|kinh doanh)\b",
+        ]
+        old_rx = re.compile("|".join(old_cues))
+        succ_tokens = [
+            t for t in re.findall(r"[a-z0-9]+", normalise((resolver.product(succ) or {}).get("name", "")))
+            if t not in _GENERIC_NAME_TOKENS
+        ]
+        base_phrase = " ".join(succ_tokens) if succ_tokens else ""
+        for match in old_rx.finditer(flat):
+            marks.append((match.start(), disc))
+        if base_phrase:
+            for match in re.finditer(rf"(?<!\w){re.escape(base_phrase)}(?!\w)", flat):
+                # When followed directly by an old-edition cue ("AirPure X ban 2024"), keep on disc.
+                tail = flat[match.end():match.end() + 24]
+                if not old_rx.search(tail):
+                    marks.append((match.start(), succ))
+        for match in re.finditer(r"\b(?:(?:mau|ban|doi) (?:moi|thay the|ke nhiem)|thay the|ke nhiem)\b", flat):
+            marks.append((match.start(), succ))
+    return paired_discontinued, marks
+
+
 def _product_marks(
     flat: str, distinctive: dict[str, set[str]], heads: dict[str, str],
     phrases: dict[str, set[str]] | None = None,
@@ -359,13 +399,15 @@ def _product_marks(
     "màng lọc của Xiaomi Smart 4 Pro") so a price later in the same clause stays bound to the true
     grammatical subject.
     """
+    paired_disc, edition_marks = _edition_pair_marks(flat, list(distinctive))
     raw = sorted(
-        {(m.start(), p) for p, tokens in distinctive.items()
+        {(m.start(), p) for p, tokens in distinctive.items() if p not in paired_disc
          for m in re.finditer(r"[a-z0-9]+", flat) if m.group() in tokens}
-        | {(m.start(), p) for p, head in heads.items()
+        | {(m.start(), p) for p, head in heads.items() if p not in paired_disc
            for m in re.finditer(r"(?<!\w)" + re.escape(head) + r"(?!\w)", flat)}
-        | {(m.start(), p) for p, phs in (phrases or {}).items()
+        | {(m.start(), p) for p, phs in (phrases or {}).items() if p not in paired_disc
            for ph in phs for m in re.finditer(r"(?<!\w)" + re.escape(ph) + r"(?!\w)", flat)}
+        | set(edition_marks)
     )
     money_spans = [(match.start(), match.end()) for match in _FLAT_MONEY.finditer(flat)]
     kept: list[tuple[int, str]] = []

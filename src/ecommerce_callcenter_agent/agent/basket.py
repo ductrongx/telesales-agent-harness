@@ -151,8 +151,9 @@ def pending_counted_quote(state: dict) -> CountedBasket | None:
 
 def payment_in(text: str) -> str | None:
     flat = normalise(text)
-    flat = re.sub(r"\b(?:khong|chua) (?:duoc |nhan |ho tro |ap dung |giao |ship |tra |thanh toan )*cod\b", "", flat)
-    flat = re.sub(r"\b(?:khong|chua) (?:muon |can |cho |duoc )?(?:tra|thanh toan|thu|dua|nop|gui) (?:bang )?tien mat\b", "", flat)
+    flat = re.sub(r"\b(?:khong|chua) (?:duoc |nhan |ho tro |ap dung |giao |ship |tra |thanh toan |thu )*(?:tien |ho )?cod\b", "", flat)
+    flat = re.sub(r"\b(?:phi (?:thu ho )?cod|han muc cod|cod-0)\b", "", flat)
+    flat = re.sub(r"\b(?:khong|chua) (?:muon |can |cho |duoc )?(?:tra|thanh toan|thu|dua|nop|gui) (?:ho |giup |bang |khoan )?tien mat\b", "", flat)
     bank_target = r"(?:chuyen khoan|banking|chuyen tien (?:de )?thanh toan truoc)"
     flat = re.sub(rf"\b(?:khong|chua) (?:muon |can |chon |tra |thanh toan )*{bank_target}\b", "", flat)
     if re.search(r"\b(?:cod|chuyen khoan|banking|momo|zalopay)\s*(?:hay|hoac)\s*"
@@ -164,17 +165,22 @@ def payment_in(text: str) -> str | None:
     )
     methods = {
         method for method, pattern in (
-            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang|giao|ship|gui|thu|xuat) (?:hang )?cod|(?:tra(?: tien(?: mat)?)?|thanh toan) (?:khi|luc) nhan(?: hang)?"
+            ("COD", r"\b(?:(?:chon|thanh toan|tra|bang|giao|ship|gui|thu|xuat|nhan|ap dung)"
+                    r"(?: (?:ho|giup|cho|anh|chi|em|minh|toi|tien|hang|bang|voi|hinh thuc|phuong thuc)){0,4} cod"
+                    r"|cod (?:khi|luc) (?:nhan|giao)(?: hang)?"
+                    r"|thu ho (?:\d{1,3}(?:[.,]\d{3})+(?:\s*(?:d|dong|vnd))?|[1-9]\d*(?:[.,]\d+)?\s*(?:trieu|nghin|ngan|k))\b"
+                    r"|(?:tra(?: tien(?: mat)?)?|thanh toan) (?:khi|luc) nhan(?: hang)?"
                     r"|(?:tra|gui|dua|thu) (?:tien )?mat(?: tan tay)? (?:cho )?"
                     r"(?:shipper|buu ta|(?:anh |chi )?giao hang|ben giao hang)"
-                    r"|(?:tra|thanh toan|thu|dua|nop|gui) (?:bang )?tien mat(?: (?:truc tiep|tan tay))?"
+                    r"|(?:tra|thanh toan|thu|dua|nop|gui)(?: (?:bang|khoan))? tien mat(?: (?:truc tiep|tan tay))?"
                     r"|(?:tra|thanh toan|thu(?: giup (?:anh|chi|em|minh|toi)"
                     r"(?: (?:[a-z]{2,12}|\[\[name_\d+\]\]))? khoan)?)? "
                     r"tien mat (?:khi|luc) (?:giao|ban giao|nhan(?: hang)?)"
                     r"|nhan hang (?:roi |moi )?(?:tra(?: tien(?: mat)?)?|thanh toan(?: tien mat)?))\b"),
-            ("bank", r"\b(?:(?:tra|thanh toan|chon|bang|qua|chuyen) (?:qua )?(?:quet (?:ma |qr )?)?(?:hinh thuc )?(?:chuyen khoan|banking)"
+            ("bank", r"\b(?:(?:tra|thanh toan|chon|bang|qua|chuyen) (?:qua )?(?:quet (?:ma |qr )?)?(?:hinh thuc |phuong thuc )?(?:chuyen khoan|banking|vietqr)"
                      r"|(?:anh|chi|em|toi|nhat tri|dong y) chuyen khoan"
-                     r"|(?:hinh thuc|phuong thuc) chuyen khoan|chuyen tien qua ngan hang|quet (?:ma )?qr)\b"),
+                     r"|chuyen khoan (?:truoc|toan bo)\b"
+                     r"|(?:hinh thuc|phuong thuc) chuyen khoan|chuyen tien qua ngan hang|quet (?:ma )?(?:qr|vietqr))\b"),
             ("momo", r"\b(?:qua|chon|bang|thanh toan) momo\b"),
             ("zalopay", r"\b(?:qua|chon|bang|thanh toan) zalopay\b"),
         ) if re.search(pattern, flat)

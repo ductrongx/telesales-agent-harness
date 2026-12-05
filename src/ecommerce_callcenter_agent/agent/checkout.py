@@ -1493,6 +1493,33 @@ _SHIPPING_THRESHOLD = re.compile(
 )
 
 
+def _live_verified_quote_for_args(state: dict, args: dict) -> tuple[dict, object] | None:
+    """Latest tool-backed quote in this call matching the item quantities in ``args``."""
+    from ecommerce_callcenter_agent.agent.basket import quoted_basket
+
+    requested = order_quantities(args)
+    if not requested:
+        return None
+    multi = requested.total() > 1 or len(requested) > 1
+    for event in reversed(tool_events(state)):
+        if not event.get("ok"):
+            continue
+        data = event.get("data")
+        if not isinstance(data, dict):
+            continue
+        if event["name"] == "pricing_quote_order":
+            quote = quoted_basket(data)
+            if quote and order_quantities(quote) == requested:
+                return quote, event.get("turn_id")
+        elif not multi and event["name"] == "pricing_get_quote" and event.get("args", {}).get("qty", 1) == 1:
+            sku = next(iter(requested))
+            if data.get("sku") == sku and isinstance(data.get("final_price_vnd"), int):
+                quote = quoted_basket({"units": [data], "total_vnd": data["final_price_vnd"]})
+                if quote:
+                    return quote, event.get("turn_id")
+    return None
+
+
 def _delivery_details_offer(state: dict, args: dict) -> dict | None:
     """Bind delivery instructions to the priced offer the customer is answering."""
     from ecommerce_callcenter_agent.agent.basket import disclosed_basket, payment_in, priced_lines
@@ -1503,15 +1530,18 @@ def _delivery_details_offer(state: dict, args: dict) -> dict | None:
 
     messages = state.get("messages") or []
     turns = [(i, m) for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
-    if len(turns) < 2:
+    if not turns:
         return None
-    (accepted_at, earlier), (latest, human) = turns[-2:]
-    accepted, detail = reading_at(state, accepted_at), reading_at(state, latest)
+    latest, human = turns[-1]
+    has_prior_turn = len(turns) >= 2
+    accepted_at, earlier = turns[-2] if has_prior_turn else (latest, human)
+    accepted = reading_at(state, accepted_at) if has_prior_turn else None
+    detail = reading_at(state, latest)
     if not detail or detail["revokes"] >= NO or detail.get("deferral") \
             or detail.get("asks", 0) >= YES or detail.get("order_topic") in {"thay_doi", "tinh_trang"}:
         return None
     text = human.additional_kwargs.get("canonical") or human.content
-    if not isinstance(text, str) or not isinstance(earlier.content, str):
+    if not isinstance(text, str) or (has_prior_turn and not isinstance(earlier.content, str)):
         return None
     flat = _norm(text)
     conditional_shipping = _FREE_SHIPPING_ORDER.search(flat)
@@ -1542,13 +1572,13 @@ def _delivery_details_offer(state: dict, args: dict) -> dict | None:
         offer = disclosed_basket(state, before=latest, carry=True)
     payment_instruction = _PAYMENT_ORDER.search(flat)
     if not offer and payment_instruction:
-        offer = disclosed_basket(state, before=latest) or disclosed_basket(state, before=accepted_at)
+        offer = disclosed_basket(state, before=latest) or (disclosed_basket(state, before=accepted_at) if has_prior_turn else None)
         if not offer or offer["total_vnd"] not in money_values(request):
             return None
     if not offer and conditional_shipping and asks_address:
         offer = disclosed_basket(state, before=latest)
     carried_purchase = False
-    if not offer and accepted and accepted.get("revokes", 0) < NO and not accepted.get("deferral") and (
+    if not offer and has_prior_turn and accepted and accepted.get("revokes", 0) < NO and not accepted.get("deferral") and (
         accepted["acts_now"] >= YES and accepted.get("order_topic") == "dat_moi"
         or _named_purchase(earlier.additional_kwargs.get("canonical") or earlier.content)
     ):
@@ -1559,14 +1589,36 @@ def _delivery_details_offer(state: dict, args: dict) -> dict | None:
         if not offer and asks_address:
             offer = disclosed_basket(state, before=accepted_at, carry=True)
         carried_purchase = offer is not None
-    if not offer and not open_choice and (delivery_order or current_payment):
+    if not offer and has_prior_turn and not open_choice and (delivery_order or current_payment):
         quoted = disclosed_basket(state, before=latest, carry=True)
         if quoted and (selection := _purchase_after_quote(state, quoted["turn_ref"], latest)):
             earlier, accepted_at = selection
             offer, carried_purchase = quoted, True
+    if not offer and checkout_offer and asks_address and not open_choice and current_payment and customer_amounts:
+        # Agent asked for delivery details to place the order but omitted the exact total
+        # from the prompt; customer confirmed with address, payment, and tool-matched amount.
+        live = _live_verified_quote_for_args(state, args)
+        if live is not None:
+            live_quote, quote_turn = live
+            valid_amounts = {live_quote["total_vnd"], *(line["price_vnd"] for line in live_quote["lines"])}
+            if customer_amounts <= valid_amounts:
+                offer = {**live_quote, "payment": None, "quoted_on": state.get("call_date"), "turn_ref": quote_turn}
+    resolver = default_resolver()
+    if not offer and delivery_order and current_payment and not open_choice \
+            and (state.get("call_brief") or {}).get("is_returning") \
+            and len(order_quantities(args)) == 1 and sum(order_quantities(args).values()) == 1 \
+            and not unmatched_returning_quote(state):
+        live = _live_verified_quote_for_args(state, args)
+        if live is not None:
+            live_quote, quote_turn = live
+            sku = live_quote["lines"][0]["sku"]
+            parent = resolver.parent_of(sku) or sku
+            prev_price = _previous_call_price(state, parent, resolver)
+            if prev_price is not None and prev_price == live_quote["lines"][0]["price_vnd"] \
+                    and parent not in retracted_skus(state, resolver):
+                offer = {**live_quote, "payment": None, "quoted_on": state.get("call_date"), "turn_ref": quote_turn}
     if not offer:
         return None
-    resolver = default_resolver()
     offered = {resolver.parent_of(line["sku"]) for line in offer["lines"]}
     selected = {resolver.parent_of(sku) for _, sku in product_mentions(text)}
     if selected - offered or (payment_instruction and selected != offered):
@@ -1587,8 +1639,12 @@ def _delivery_details_offer(state: dict, args: dict) -> dict | None:
         return None
     if conditional_shipping and not _current_freeship_quote(state, args, address, priced_lines(offer)):
         return None
-    expected_payment = payment_in(earlier.content) or offer.get("payment")
+    customer_earlier_payment = payment_in(earlier.content)
+    expected_payment = customer_earlier_payment or offer.get("payment")
     if payment_instruction:
+        expected_payment = current_payment
+    elif current_payment and not customer_earlier_payment and current_payment != offer.get("payment"):
+        # Customer explicitly sets payment when only the agent had assumed a default earlier.
         expected_payment = current_payment
     if expected_payment and current_payment and current_payment != expected_payment:
         return None
