@@ -22,6 +22,19 @@ try {
         throw "Evaluation runner failed (exit $LASTEXITCODE). Check logs and artifacts in $Out."
     }
 
+    $Manifest = Join-Path $Out 'run.json'
+    $Run = Get-Content -LiteralPath $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    $Run.runs.PSObject.Properties |
+        Select-Object @{Name = 'config'; Expression = { $_.Name }},
+            @{Name = 'estimated_cost_usd'; Expression = { '{0:0.000000}' -f $_.Value.usage.estimated_cost_usd }},
+            @{Name = 'calls'; Expression = { $_.Value.usage.calls }},
+            @{Name = 'input_tokens'; Expression = { $_.Value.usage.input_tokens }},
+            @{Name = 'cached_input_tokens'; Expression = { $_.Value.usage.cached_input_tokens }},
+            @{Name = 'output_tokens'; Expression = { $_.Value.usage.output_tokens }},
+            @{Name = 'cost_complete'; Expression = { $_.Value.usage.cost_complete }} |
+        Format-List
+    Write-Host "Usage report: $((Resolve-Path -LiteralPath $Manifest).Path)"
+
     $FullTrace = Join-Path $Out 'full.jsonl'
     $BaselineTrace = Join-Path $Out 'baseline_no_memory.jsonl'
     $Report = Join-Path $Out 'btc-report.json'

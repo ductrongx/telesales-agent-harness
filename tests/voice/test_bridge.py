@@ -218,7 +218,9 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.turn("máy có ồn không")
         self.assertNotIn("filler", [e["kind"] for e in self.published("agent.sentence")])
 
-    async def test_a_slow_reply_without_a_tool_gets_no_filler(self):
+    async def test_a_slow_reply_without_a_tool_skips_the_disabled_neutral_line(self):
+        filler = dataclasses.replace(self.config.filler, pre_tool_after_ms=0)
+        self.config = dataclasses.replace(self.config, filler=filler)
         await self.opened([say("Dạ giá máy này là bốn triệu rưỡi ạ.", delay=2.75)])
         await self.turn("máy này giá bao nhiêu")
         self.assertEqual([e["kind"] for e in self.published("agent.sentence")
@@ -230,6 +232,32 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.turn("máy này giá bao nhiêu")
         self.assertEqual([e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"],
                          ["Dạ, em xem ạ."])
+
+    async def test_a_search_for_a_price_can_get_a_neutral_line(self):
+        filler = dataclasses.replace(self.config.filler, pre_tool_after_ms=50)
+        self.config = dataclasses.replace(self.config, filler=filler)
+        await self.opened([tool("catalog.search"), say("Dạ giá máy là bốn triệu ạ.", delay=0.2)])
+        await self.turn("Còn AirPure X thì bao nhiêu?")
+        sentences = [e for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1")]
+        self.assertEqual([e["kind"] for e in sentences], ["filler", "content"])
+
+    async def test_advice_gets_one_neutral_line_while_the_answer_audio_buffers(self):
+        class SlowAnswerTTS(FakeTTS):
+            async def speak(self, text, *, role="bot", cancel=None):
+                async for chunk in super().speak(text, role=role, cancel=cancel):
+                    if "phòng ngủ" in text and chunk.offset_ms:
+                        await asyncio.sleep(0.15)
+                    yield chunk
+
+        filler = dataclasses.replace(self.config.filler, pre_tool_after_ms=80)
+        self.config = dataclasses.replace(self.config, filler=filler)
+        await self.opened([tool("pricing.get_quote"), say("Dạ mẫu này phù hợp với phòng ngủ của chị ạ.")],
+                          tts=SlowAnswerTTS())
+        clock = await self.turn("Chị muốn hỏi máy lọc không khí cho phòng ngủ khoảng 25m2")
+        sentences = [e for e in self.published("agent.sentence") if e["turn_id"].endswith("-t1")]
+        self.assertEqual([(e["seq"], e["kind"]) for e in sentences], [(1, "filler"), (2, "content")])
+        self.assertEqual(clock.to_trace()["voice"]["first_sentence_kind"], "filler")
+        self.assertLess(clock.ttfa_ms, clock.ttfa_content_ms)
 
     async def test_a_slow_purchase_request_has_no_pre_tool_line(self):
         self.config = dataclasses.replace(self.config, filler=dataclasses.replace(self.config.filler, pre_tool_after_ms=2500))
@@ -283,12 +311,15 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.turn("lên đơn cho mình đi")
         self.assertFalse([e for e in self.published("agent.sentence") if e["kind"] == "filler"])
 
-    async def test_finished_tool_cannot_fill_while_waiting_for_the_reply(self):
+    async def test_a_finished_tool_leaves_only_the_neutral_wait_line(self):
+        filler = dataclasses.replace(self.config.filler, pre_tool_after_ms=100)
+        self.config = dataclasses.replace(self.config, filler=filler)
         await self.opened([tool("pricing.get_quote"), (0.05, {"type": "tool_finished",
                                                             "tool_id": "pricing.get_quote"}),
-                           say("Dạ giá máy là bốn triệu ạ.", delay=1.4)])
+                           say("Dạ giá máy là bốn triệu ạ.", delay=0.25)])
         await self.turn("giá máy bao nhiêu")
-        self.assertFalse([e for e in self.published("agent.sentence") if e["kind"] == "filler"])
+        fillers = [e["text"] for e in self.published("agent.sentence") if e["kind"] == "filler"]
+        self.assertEqual(fillers, ["Dạ, em xem ạ."])
 
     async def test_catalog_search_does_not_fill_a_question_about_an_unknown_sku(self):
         await self.opened([tool("catalog.search"),

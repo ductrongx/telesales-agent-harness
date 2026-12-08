@@ -145,6 +145,7 @@ _INQUIRY_OR_ACTION = re.compile(
     r"chốt\s+(?:đơn|mẫu|luôn)|đổi|trả|hoàn|hủy|sửa|cập\s+nhật|chuyển\s+(?:máy|nhân\s+viên)|"
     r"gặp\s+nhân\s+viên|nhờ\s+(?:em|bên|shop)|giúp\s+(?:anh|chị|em|mình))\b"
 )
+_PRODUCT_ADVICE = re.compile(r"\b(?:tư\s+vấn|gợi\s+ý|muốn\s+hỏi|loại\s+nào\s+phù\s+hợp)\b")
 _SELF_CALL_BACK = re.compile(
     r"(?:anh|chị|mình|tôi)\s+(?:sẽ\s+)?gọi\s+lại(?:\s+em|\s+shop|\s+nhờ\s+em|\s+sau)"
 )
@@ -194,9 +195,10 @@ def wait_line(transcript: str, tool: str, *, sku: str | None = None,
 
 
 def pre_tool_wait_line(transcript: str) -> str | None:
-    """Only clear read requests get a neutral line before an actual tool is known."""
+    """A neutral line for clear lookups and requests for advice."""
     text = transcript.casefold().strip()
-    if topic_of(text) not in WAIT_LINES or not _INQUIRY_OR_ACTION.search(text) or is_complaint(text):
+    lookup = topic_of(text) in WAIT_LINES and _INQUIRY_OR_ACTION.search(text)
+    if (not lookup and not _PRODUCT_ADVICE.search(text)) or is_complaint(text):
         return None
     if _SELF_DEFERRAL.search(text) or re.search(
         r"\b(?:lên đơn|ghi đơn|đặt|chốt|hủy|sửa|cập nhật|chuyển máy|gặp nhân viên|gọi lại|đổi|trả|hoàn)\b", text

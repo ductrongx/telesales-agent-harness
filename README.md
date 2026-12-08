@@ -2,7 +2,7 @@
 
 **SUDO CODE 2026 · Dự án cuối kỳ · Vòng 1**
 
-Trợ lý telesale tiếng Việt tiếp nối hội thoại qua Hotline, Fanpage và Zalo OA. Khi nhận diện được khách, hệ thống nạp Call Brief từ các phiên trước, dùng lại dữ kiện liên quan và kiểm tra giá, khuyến mãi, tồn kho theo ngày gọi trước khi báo giá hoặc tạo đơn. Nhân viên có thể nhận bàn giao và tiếp tục phiên trong Workspace.
+**Memio** là trợ lý telesale tiếng Việt có khả năng tiếp nối hội thoại qua Hotline, Fanpage và Zalo OA. Khi nhận diện được khách, hệ thống nạp Call Brief từ các phiên trước, dùng lại dữ kiện liên quan và kiểm tra giá, khuyến mãi, tồn kho theo ngày gọi trước khi báo giá hoặc tạo đơn. Nhân viên có thể nhận bàn giao và tiếp tục phiên trong Workspace.
 
 ## 1. Hồ sơ nộp bài
 

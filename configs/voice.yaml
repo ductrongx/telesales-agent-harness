@@ -59,7 +59,7 @@ barge_in:
   min_speech_ms: 300
 
 filler:
-  pre_tool_after_ms: 1500 # early acknowledgement on slow lookups; 0 disables it
+  pre_tool_after_ms: 1500 # acknowledgement if lookup/advice audio has not started after turn commit; 0 disables it
 
 backchannel: # "dạ" while the customer talks at length (own mixing channel, not in history)
   min_gap_ms: 5000
