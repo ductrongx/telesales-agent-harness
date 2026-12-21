@@ -2,15 +2,17 @@
 
 **A Vietnamese sales assistant that remembers returning customers across conversations.**
 
-A customer asks about an air purifier in chat, then calls the next day to place an order. Memio can recover the room size and budget from the earlier conversation, check today's price and availability, and hand the conversation to a human with a summary of what still needs attention.
+A customer asks about an air purifier in chat, then calls the next day about the warranty. Memio recalls her room size and budget and passes the open question to a human agent. Copilot drafts a reply and flags a price mismatch before the agent sends it.
 
 Built by a team for **SUDO CODE 2026** with Python, FastAPI, LangGraph, MCP, SQLite and WebRTC. The interface and detailed documentation are in Vietnamese.
 
-[Try the demo](#try-the-demo) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION_REPORT.md) · [Tài liệu tiếng Việt](docs/README.md)
+[Watch the demo](#product-demo) · [Try it locally](#try-the-demo) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION_REPORT.md) · [Tài liệu tiếng Việt](docs/README.md)
 
-![Memio Workspace showing a simulated Zalo conversation, the customer's budget and a pending warranty question in the handoff brief](docs/assets/workspace.png)
+## Product demo
 
-*Workspace demo with synthetic data. The customer wants a human to confirm the warranty. The handoff panel shows the product, previous quote and pending question.*
+https://github.com/user-attachments/assets/fcb1a73e-1ea0-404d-8a83-ea8019784765
+
+[Watch in Full HD on Google Drive](https://drive.google.com/file/d/1oTudZP33bNvDUAD8rZqrLeaW5Pv6oiii/view?usp=sharing) · 2 min · Vietnamese audio and captions · Synthetic customer data
 
 ## Try the demo
 
@@ -21,6 +23,8 @@ python ui/serve.py 5173
 ```
 
 Open [Workspace](http://127.0.0.1:5173/workspace?demo=1), select the first conversation marked **Chờ tiếp nhận**, then switch between **Bàn giao** and **Hồ sơ**. The [customer view](http://127.0.0.1:5173/chat?demo=1) is also available. Keep `?demo=1` in the URL.
+
+![Memio Workspace showing a simulated Zalo conversation, the customer's budget and a pending warranty question in the handoff brief](docs/assets/workspace.png)
 
 ## What changes when the agent remembers?
 
