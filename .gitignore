@@ -1,85 +1,72 @@
+# Developer environments and credentials
 .env
 .env.*
 !.env.example
 !.env.sample
 .venv/
-.venv-rag-cpu/
-dataset/genaration/tts/vieneu_env/.venv/
-__pycache__/
+.venv-*/
+.local/
+.tmp/
+.cache/
 *-cache/
+__pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.kaggle/
+kaggle.json
+access_token
+.mem0_token
+*.kek
+
+# Runtime stores and evaluation output
+/data/
+*.sqlite3
+*.sqlite3-*
 outputs/
+runs/
+!/dataset/btc/eval/runs/
 logs/
 checkpoints/
-data/generated/audio/
-.cache/
-dataset/generated/audio/
+kaggle_runs/
+modal_runs/
+.gx/
+/archive/
+/experiments/
+/reports/
+/*.jsonl
+/*.run/
+/report.json
+/chay-test-noi-bo/
+/kich_ban_danh_gia/
+/result/
+
+# Holdouts, review traces and local submission evidence
+/dataset/generated/private_test.json
+/dataset/generated/test_set/private*/
+/dataset/generated/test_set/_reviews/private*/
+/docs/evidence/tool-accuracy/private-*.json
+/docs/evidence/human-judge/manifest.json
+/docs/evidence/human-judge/judge_results.jsonl
+/docs/archive/benchmarks/evidence/baseline-v0/report_private.json
+
+# Model downloads, audio and vector caches
+/models/*
+!/models/.gitkeep
+/dataset/generated/audio/
 /dataset/generated/asr/audio/
-dataset/generated/audio_zerotts/
-
-# ZeroTTS downloads and custom voice packs stay local.
-/models/zerotts/*
-!/models/zerotts/.gitkeep
-
-# Diarization weights are installed explicitly, not committed.
-/models/diarization/*
-/models/zerotts/*
-
-# Voice ASR weights (PhoWhisper converted to CTranslate2) are converted locally, not committed.
-/models/asr/*
+/dataset/generated/audio_zerotts/
+/dataset/generated/audio_vieneu/
 *.zip
-
-# RAG runtime artifacts: rebuild from corpus or restore private Drive backup.
 *.npy
 *.npz
 *.safetensors
 **/pytorch_model*.bin
 *.pt
 *.pth
-*.zip
 **/e5-model/
 **/bge-model/
 **/bge-model-cache/
-kaggle_runs/
-modal_runs/
-.gx/
-.kaggle/
-kaggle.json
-access_token
-
-# Local RAG model snapshots and dense vector caches
-/data/rag/
-
-/experiments/
-
-# Local scratch: hand-run memory chat DB (scripts/chat_memory.py)
-.local/
-
-# Evaluation output: traces, per-scenario SQLite stores, graded reports.
-runs/
-.mem0_token
-
-# C5 local scratch and operator databases (never publish customer/runtime data).
-/.tmp/
-/data/*.sqlite3*
-# Outputs of the README commands run from the repository root.
-/data/
-*.sqlite3
-*.sqlite3-*
-# The development key for the PII vault: never committed, never published.
-*.kek
-/*.jsonl
-/*.run/
-/report.json
-
-# Team private holdout set (not shared)
-dataset/generated/test_set/private_v2/
-
-/archive/
-/dataset/generated/audio_vieneu/
-/models/vieneu/
-/reports/tts_vieneu/
-
-# Submission evidence archive with frozen scenarios and trace files.
-!/docs/evidence/c5/C5-M1-M2-DOI-CHIEU.zip

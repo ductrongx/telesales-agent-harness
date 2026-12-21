@@ -7,7 +7,7 @@ from pathlib import Path
 
 def main() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from dataset.genaration.tts.vieneu_pipeline import main as run
+    from dataset.generation.tts.vieneu_pipeline import main as run
 
     raise SystemExit(run())
 

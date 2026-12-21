@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dataset/genaration"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dataset/generation"))
 from llm import JsonLLM, LLMConfig
 from schemas import HotlineReply
 

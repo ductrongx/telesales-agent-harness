@@ -1,9 +1,9 @@
 import unittest
 from pathlib import Path
 
-from scripts.c5_expanded_experiment import aggregate
-from scripts.compare_c5_runs import FIXED_FIELDS, outcome_map
-from scripts.summarize_c5_experiment import paired_cluster_interval
+from scripts.improvement.c5_expanded_experiment import aggregate
+from scripts.improvement.compare_c5_runs import FIXED_FIELDS, outcome_map
+from scripts.improvement.summarize_c5_experiment import paired_cluster_interval
 from ecommerce_callcenter_agent.evaluation.scenarios import plan_for
 from ecommerce_callcenter_agent.evaluation.runner import evaluation_customer
 

@@ -21,7 +21,7 @@ from ecommerce_callcenter_agent.improvement.knowledge_publish import (
     run_retrieval_regression,
 )
 from ecommerce_callcenter_agent.improvement.store import ImprovementStore
-from scripts.c5_knowledge_loop import main as cli_main
+from scripts.improvement.c5_knowledge_loop import main as cli_main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

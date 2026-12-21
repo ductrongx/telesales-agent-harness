@@ -14,7 +14,7 @@ REGISTRY_VERSION = 1
 
 
 class TtlClass(StrEnum):
-    """Validity groups from docs/archive/business_process_spec.md §6.2."""
+    """Validity groups for stored customer facts."""
 
     TRAIT_12M = "trait_12m"
     LOGISTICS_6M = "logistics_6m"

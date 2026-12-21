@@ -1,7 +1,7 @@
 """Canonical entity schema: types, enums, coercion and deterministic SKU resolution.
 
 Single source of truth for the benchmark-scored entity slots. Kept aligned with
-``dataset/genaration/entity_contract.py`` so entity accuracy stays comparable, but
+``dataset/generation/entity_contract.py`` so entity accuracy stays comparable, but
 self-contained so the runtime never imports generation code. The extraction layer
 feeds LLM output through :func:`coerce_entity_value` before an entity is accepted,
 and through :func:`resolve_product_name_to_sku` to turn a spoken product mention

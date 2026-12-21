@@ -1,6 +1,8 @@
-# Cài đặt chi tiết
+# Cài đặt Memio
 
-README có phần chạy nhanh. Tài liệu này giải thích từng bước, các model, cách cài offline và xử lý lỗi.
+Để xem giao diện mẫu, dùng [demo UI](../ui/README.md) với Python 3.12. Các bước bên dưới dành cho agent có kết nối LLM. Chạy mọi lệnh từ thư mục gốc. Dùng dữ liệu mẫu trên localhost vì Workspace chưa có đăng nhập.
+
+Lần chạy đầu cần mạng để tải thư viện và trọng số. Khi sử dụng agent, câu trả lời từ LLM có thể phát sinh phí.
 
 ## 1. Yêu cầu
 
@@ -9,7 +11,7 @@ README có phần chạy nhanh. Tài liệu này giải thích từng bước, c
 | Python 3.12 | `uv` tự cài nếu máy chưa có |
 | [uv](https://docs.astral.sh/uv/) | Quản lý môi trường và dependency |
 | API key LLM | Mặc định `DEEPSEEK_API_KEY` (model alias `fast` trong `configs/model.yaml`) |
-| Phần cứng | Xem [cấu hình tối thiểu đề xuất cho M1 và M2](../README.md#cấu-hình-phần-cứng-tối-thiểu-đề-xuất) |
+| Phần cứng | Đề xuất CPU x86-64 4 nhân, RAM 16 GB, ổ trống 15 GB cho chat hoặc 20 GB cho hotline. Dùng micro và tai nghe khi thử WebRTC. |
 | Mạng | Lần đầu để tải thư viện và model; sau đó chạy offline được (trừ LLM API) |
 
 Các model cục bộ có cấu hình chạy trên CPU. Xem [cách chọn CPU, CUDA và kiểu tính toán cho Whisper Turbo](#chọn-thiết-bị-và-kiểu-tính-toán-cho-whisper-turbo).
@@ -17,12 +19,14 @@ Các model cục bộ có cấu hình chạy trên CPU. Xem [cách chọn CPU, C
 ## 2. Các bước
 
 ```powershell
-uv sync --locked --extra tts --extra voice  # dùng uv sync --locked nếu chỉ cần chat và chạy benchmark
+uv sync --locked
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 # mở .env, điền DEEPSEEK_API_KEY
 uv run --no-sync python scripts/setup.py
 uv run --no-sync python -m ecommerce_callcenter_agent.main
 ```
+
+Để gọi hotline, chạy `uv sync --locked --extra tts --extra voice` rồi chạy lại setup trước khi mở server.
 
 Trên Linux/macOS, dùng `test -e .env || cp .env.example .env` để tạo file lần đầu. File mẫu đã bật hai
 DB SQLite riêng cho hội thoại và bộ nhớ.
@@ -67,7 +71,7 @@ Truy hồi chính sách **tự động mỗi lượt** dùng BM25 (`SUDO_POLICY_
 .\scripts\setup_offline_rag_models.ps1 -JinaZip .\sudo-jina-v3-cpu.zip
 ```
 
-**ASR:** Audio API và `scripts/run_asr_eval.py` dùng Zipformer từ `configs/voice.yaml`. Để cài riêng ASR, chạy
+**ASR:** Audio API và `scripts/eval/run_asr_eval.py` dùng Zipformer từ `configs/voice.yaml`. Để cài riêng ASR, chạy
 `uv run --no-sync python scripts/voice/setup_models.py --stt-only --backend zipformer`. Chuẩn bị thêm diarization bằng
 `uv run --no-sync python scripts/download_diarization_models.py` nếu chạy upload hoặc benchmark đầy đủ.
 
@@ -81,7 +85,7 @@ Truy hồi chính sách **tự động mỗi lượt** dùng BM25 (`SUDO_POLICY_
 |---|---|---|
 | Audio Team set (220 WAV sạch + 55 WAV nhiễu) | `dataset/generated/asr/audio/clean/` và `dataset/generated/asr/audio/noisy/` | [Hướng dẫn tải và kiểm SHA-256](../dataset/generated/README.md) |
 
-Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth và bộ test đã có trong git.
+Chỉ cần khi đánh giá ASR trên audio của team. Transcript, ground truth và bộ test công khai có trong repo.
 
 ## 5. Biến môi trường
 
@@ -171,7 +175,7 @@ Kết quả `[OK] STT whisper (cuda:int8_float16)` trong log setup xác nhận g
 
 Để chọn CPU ngay từ đầu, đặt `provider: cpu` trong YAML hoặc chạy `$env:VOICE_STT_PROVIDER = "cpu"` trong PowerShell trước khi chạy setup và khởi động app. Sau khi khởi động lại backend, xem dòng `Loaded Whisper STT` để xác nhận thiết bị và kiểu tính toán thực tế, ví dụ `on cuda (float32)` hoặc `on cpu (int8)`.
 
-Các tùy chọn trên áp dụng cho Whisper của hotline. ASR upload và `scripts/run_asr_eval.py` dùng các file ONNX FP32 của Zipformer.
+Các tùy chọn trên áp dụng cho Whisper của hotline. ASR upload và `scripts/eval/run_asr_eval.py` dùng các file ONNX FP32 của Zipformer.
 
 #### Kiểm tra ONNX Runtime trên Windows
 

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -70,16 +71,11 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
         schema = (await self.http.get("/openapi.json")).json()
         self.assertNotIn("/", schema["paths"])
         self.assertFalse([path for path in schema["paths"] if path.startswith(("/assets", "/workspace/{", "/chat/{"))])
-        operations = [(path, method) for path, item in schema["paths"].items()
-                      for method in item if method in ("get", "post", "put", "patch", "delete")]
-        # 20 nghiệp vụ ban đầu + 5 route /policy (4 đọc + 1 ghi) + 3 route /skills (2 đọc + 1 ghi)
-        # + 12 thao tác /voice, gồm GET chi tiết và DELETE staff/offer để ngắt micro nhân viên.
-        # 40 + 4 route sổ lịch gọi lại (/staff/callbacks, /{id}, /{id}/outcome, /staff/callback-events)
-        # + 6 route C.5 vòng phản hồi (feedback: list/create/status, gaps: list/detail/resolve)
-        # + 8 route C.5 ví dụ/bài học/kịch bản (exemplars, releases, lessons: list/detail/promote,
-        #   skills review, experiments: list/create/detail/results).
-        # + 1 feed cập nhật hàng đợi bàn giao.
-        self.assertEqual(len(operations), 61)
+        # Compare against the same API without the SPA. New business routes
+        # should not require this test to maintain a second endpoint count.
+        with patch("ecommerce_callcenter_agent.api.app.mount_ui", return_value=False):
+            api_only = create_app(self.app.state.settings)
+        self.assertEqual(schema["paths"], api_only.openapi()["paths"])
 
     async def test_business_routes_keep_priority_over_the_shell(self):
         response = await self.http.get("/conversations?limit=1")
@@ -119,10 +115,10 @@ class ApiUiTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("[thông tin đã ẩn]", content)
             self.assertNotIn("[[PHONE_1]]", content)
 
-    def test_a_deployment_without_the_frontend_directory_mounts_nothing(self):
+    def test_a_deployment_without_the_ui_directory_mounts_nothing(self):
         with tempfile.TemporaryDirectory() as empty:
             self.assertFalse(mount_ui(self.app, Path(empty)))
 
-    def test_the_shipped_frontend_is_where_the_app_looks_for_it(self):
+    def test_the_shipped_ui_is_where_the_app_looks_for_it(self):
         self.assertTrue((UI_DIRECTORY / "index.html").is_file())
         self.assertTrue((UI_DIRECTORY / "assets" / "app.js").is_file())

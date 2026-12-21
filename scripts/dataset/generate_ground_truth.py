@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "dataset/genaration"))
+sys.path.insert(0, str(ROOT / "dataset/generation"))
 from load_ground_truth import ExportFailed, export
 
 

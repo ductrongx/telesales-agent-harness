@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dataset/genaration"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dataset/generation"))
 from label_test.context import build_context, prompt_context, resolve_oracle_requests
 from label_test.contracts import load_contracts
 from label_test.models import OracleRequest

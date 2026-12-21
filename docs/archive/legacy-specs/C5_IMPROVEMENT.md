@@ -57,7 +57,7 @@ $dev = "dataset/generated/dev_scenarios/c5_orders_confirm_20261116/scenarios"
 $run = "dev-20261111-01"
 $out = "runs/c5/development"
 
-& $py -X utf8 scripts/run_c5_eval.py `
+& $py -X utf8 scripts/improvement/run_c5_eval.py `
   --scenarios $dev --release baseline --run-id $run --out $out --db $db
 & $py -X utf8 evals/reference_eval.py `
   --scenarios $dev --trace "$out/full.jsonl" --out "$out/report.json"
@@ -95,7 +95,7 @@ that already has ingested feedback:
 ```powershell
 $env:TEMP = Join-Path (Get-Location) ".tmp"
 $env:TMP = $env:TEMP
-& $py -X utf8 scripts/c5_extractor_smoke.py --db $db --trace runs/c5/development/full.jsonl `
+& $py -X utf8 scripts/improvement/c5_extractor_smoke.py --db $db --trace runs/c5/development/full.jsonl `
   --scenarios $dev --run-id $run --model fast
 ```
 
@@ -142,16 +142,16 @@ per turn; the BTC trace itself is unchanged and must validate against its origin
 
 ```powershell
 $frozen = "dataset/btc/test_set/public_sample"
-& $py -X utf8 scripts/run_c5_eval.py --scenarios $frozen --release baseline `
+& $py -X utf8 scripts/improvement/run_c5_eval.py --scenarios $frozen --release baseline `
   --run-id c5-round0 --out runs/c5/round0 --db $db
 & $py -X utf8 evals/reference_eval.py --scenarios $frozen `
   --trace runs/c5/round0/full.jsonl --out runs/c5/round0/report.json
 
-& $py -X utf8 scripts/run_c5_eval.py --scenarios $frozen --release c5-v1 `
+& $py -X utf8 scripts/improvement/run_c5_eval.py --scenarios $frozen --release c5-v1 `
   --run-id c5-round1 --out runs/c5/round1 --db $db
 & $py -X utf8 evals/reference_eval.py --scenarios $frozen `
   --trace runs/c5/round1/full.jsonl --out runs/c5/round1/report.json
-& $py -X utf8 scripts/compare_c5_runs.py --scenarios $frozen `
+& $py -X utf8 scripts/improvement/compare_c5_runs.py --scenarios $frozen `
   --round0 runs/c5/round0 --round1 runs/c5/round1 `
   --out runs/c5/comparison.json
 ```

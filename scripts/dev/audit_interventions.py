@@ -8,7 +8,7 @@ justified one:
 * wrongful blocks: a call whose ``success_if`` asks for tool T, where the model tried T,
   was refused, and no execution of T happened later in that call.
 
-Usage: python -X utf8 scripts/audit_interventions.py <run_dir> [--scenarios <dir>] [--json out]
+Usage: python -X utf8 scripts/dev/audit_interventions.py <run_dir> [--scenarios <dir>] [--json out]
 """
 from __future__ import annotations
 

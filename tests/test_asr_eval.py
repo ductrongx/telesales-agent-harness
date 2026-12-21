@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from ecommerce_callcenter_agent.api.settings import Settings
-from scripts.run_asr_eval import (
+from scripts.eval.run_asr_eval import (
     entity_matches, load_inputs, run, score, write_json,
 )
 
@@ -174,11 +174,11 @@ class ASRStageFailureTests(unittest.IsolatedAsyncioTestCase):
                 out=root / "out", asr_model=None, device=None, compute_type=None,
                 model=None, model_config=None, mode="full-pipeline", voice_config=None,
                 replay_asr=None)
-            with patch("scripts.run_asr_eval.ZipformerRecognizer", Recognizer), patch(
-                    "scripts.run_asr_eval.LLMClient"), patch(
-                    "scripts.run_asr_eval.AudioPipeline.perceive",
+            with patch("scripts.eval.run_asr_eval.ZipformerRecognizer", Recognizer), patch(
+                    "scripts.eval.run_asr_eval.LLMClient"), patch(
+                    "scripts.eval.run_asr_eval.AudioPipeline.perceive",
                     new=AsyncMock(side_effect=RuntimeError("model unavailable"))), patch(
-                    "scripts.run_asr_eval.Settings.from_env",
+                    "scripts.eval.run_asr_eval.Settings.from_env",
                     return_value=Settings(asr_corrections_path=corrections)):
                 manifest = await run(args)
             report = json.loads((args.out / "report.json").read_text(encoding="utf-8"))

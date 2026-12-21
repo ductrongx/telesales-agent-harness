@@ -26,7 +26,7 @@ from ecommerce_callcenter_agent.voice.app import router as voice_router
 #: Static operator UI shipped in the repository; served from the same origin as the API so the
 #: browser needs no CORS allowance and no separate static server. Business routes are registered
 #: first, so these never shadow an endpoint.
-UI_DIRECTORY = Path(__file__).resolve().parents[3] / "frontend"
+UI_DIRECTORY = Path(__file__).resolve().parents[3] / "ui"
 #: SPA entry points. Deep links and page refresh must return the same document.
 UI_ROUTES = ("/", "/chat", "/chat/{path:path}", "/workspace", "/workspace/{path:path}")
 

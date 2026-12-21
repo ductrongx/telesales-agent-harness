@@ -1,6 +1,6 @@
 """Re-extract ``questions`` and ``claims`` of existing traces with the current extractor.
 
-    python -X utf8 scripts/rescore_traces.py <trace.jsonl> [<trace.jsonl> ...] --suffix .v2
+    python -X utf8 scripts/dev/rescore_traces.py <trace.jsonl> [<trace.jsonl> ...] --suffix .v2
 
 Writes ``<name><suffix>.jsonl`` beside each input; the original trace is never modified.
 Only the two extractor-owned fields change, recomputed from the row's own ``agent_text``;

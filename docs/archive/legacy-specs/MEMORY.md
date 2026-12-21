@@ -295,7 +295,7 @@ flowchart TB
     subgraph HOST["Host — ngoài memory"]
         RT["agent/runtime.py<br/>vòng lặp lượt"]
         PER["agent/nodes/perceive.py<br/>trích thực thể"]
-        CLI["scripts/chat_memory.py<br/>chat tay"]
+        CLI["scripts/dev/chat_memory.py<br/>chat tay"]
     end
 
     subgraph BRIDGE["Cầu nối — một chiều"]
@@ -373,7 +373,7 @@ flowchart TB
 
 | File | Dòng | Làm gì |
 |---|---|---|
-| [`chat_memory.py`](../../../scripts/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
+| [`chat_memory.py`](../../../scripts/dev/chat_memory.py) | 865 | Chat tay với agent thật; `/working` `/memory` `/trace` `/status` `/newcall` `/close` |
 | [`watch_memory.py`](../../../scripts/dev/watch_memory.py) | 322 | Terminal thứ hai: DB đang lưu gì, cấu trúc, độ trễ — cập nhật liên tục |
 | [`run_memory_eval.py`](../../../scripts/dev/run_memory_eval.py) | 121 | Chạy 7 kịch bản theo `--label`, ghi `runs/<label>/` cho `audit_memory.py` đọc |
 | [`audit_memory.py`](../../../scripts/dev/audit_memory.py) | 171 | Phân loại **từng** kỳ vọng carry-over theo bước nó dừng lại |
@@ -767,8 +767,8 @@ harness. Lệnh audit ghi thêm `audit.json`. `runs/` **nằm ngoài git** — �
 **Chat tay để nghiệm thu** — xem các bước bên dưới, trích từ `MEMORY_TERMINAL_UAT.md`:
 
 ```powershell
-python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db
-python -X utf8 scripts/chat_memory.py --db runs/terminal-uat/uat.db --baseline
+python -X utf8 scripts/dev/chat_memory.py --db runs/terminal-uat/uat.db
+python -X utf8 scripts/dev/chat_memory.py --db runs/terminal-uat/uat.db --baseline
 ```
 
 Trong lúc chat: `/working` · `/memory` · `/trace` · `/status` · `/newcall` · `/close`.
@@ -776,7 +776,7 @@ Trong lúc chat: `/working` · `/memory` · `/trace` · `/status` · `/newcall` 
 **Chat tay, hai terminal** (cần credentials):
 
 ```powershell
-python -X utf8 scripts\chat_memory.py     # terminal 1: hội thoại + menu quy trình
+python -X utf8 scripts\dev\chat_memory.py     # terminal 1: hội thoại + menu quy trình
 python -X utf8 scripts\dev\watch_memory.py    # terminal 2: đã lưu gì, cấu trúc DB, độ trễ
 ```
 

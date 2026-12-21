@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dataset" / "genaration"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dataset" / "generation"))
 from llm import ROOT
 from schemas import GroundTruthDocument
 from conversation_store import read_conversations

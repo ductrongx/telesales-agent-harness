@@ -11,6 +11,8 @@ namespaces = true
 "ecommerce_callcenter_agent.chat" = ["migrations/*.sql"]
 "ecommerce_callcenter_agent.improvement" = ["migrations/*.sql"]
 "ecommerce_callcenter_agent.memory" = ["migrations/*.sql"]
+"ecommerce_callcenter_agent.skills" = ["*/SKILL.md"]
+"ecommerce_callcenter_agent.perception" = ["data/*.json.gz"]
 
 [project]
 name = "ecommerce-callcenter-agent"
@@ -40,7 +42,7 @@ dependencies = [
     "numpy>=2,<3",
     "psutil==7.2.2",
     "sentence-transformers==5.1.2",
-    "torch>=2.6,<2.7",  # pinned: the RAG benchmark in docs/RAG.md ran on 2.6.0+cpu
+    "torch>=2.6,<2.7",  # pinned: the RAG benchmark in docs/specs/policy-rag.md ran on 2.6.0+cpu
     "transformers>=4.45,<5",
     # Local ASR and the default diarization backend.
     "faster-whisper>=1.1,<2",
@@ -65,7 +67,7 @@ tts = [
     "numpy>=1.23",
     "soundfile>=0.12.1",
 ]
-# Realtime hotline voice (VOICE_REALTIME_DESIGN.md). Install with `uv sync --extra tts --extra voice`.
+# Realtime hotline voice (docs/specs/voice-and-copilot.md). Install with `uv sync --extra tts --extra voice`.
 # - pipecat-ai[webrtc]: pipeline, Silero VAD, Smart Turn v3 (ONNX, in core), SmallWebRTC (aiortc).
 #   Not `local-smart-turn`: that extra is Smart Turn v2 on torch and needs transformers>=5.
 # - pyrnnoise: RNNoise, the denoiser of the voice-activity path (design §7.1). DeepFilterNet (pip) is not

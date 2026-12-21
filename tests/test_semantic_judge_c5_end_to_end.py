@@ -146,7 +146,7 @@ class CliContractTests(unittest.TestCase):
 
     def _cli(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "run_judge_eval.py"), *args],
+            [sys.executable, str(REPO_ROOT / "scripts" / "judge" / "run_judge_eval.py"), *args],
             capture_output=True, text=True, encoding="utf-8", cwd=REPO_ROOT, timeout=300)
 
     def test_a_dry_run_reaches_no_provider_and_reports_the_plan(self):
@@ -179,7 +179,7 @@ class IsolationTests(unittest.TestCase):
                "src/ecommerce_callcenter_agent/evaluation/semantic_judge/report.py",
                "src/ecommerce_callcenter_agent/evaluation/semantic_judge/trace_adapter.py",
                "src/ecommerce_callcenter_agent/improvement/judge_feedback.py",
-               "scripts/run_judge_eval.py")
+               "scripts/judge/run_judge_eval.py")
 
     def test_the_semantic_judge_never_imports_the_reference_evaluator(self):
         # Naming the organisers' script in a docstring is fine; importing or calling it is

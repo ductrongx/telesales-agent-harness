@@ -268,7 +268,7 @@ Lượt mở bằng câu đệm: 107/113. Clip bị chốt lượt cắt đôi: 
 # Khử nhiễu và chốt lượt
 .\.venv\Scripts\python.exe scripts/voice/bench_turn.py --grid --out outputs/voice-turn-grid.json
 # TTFA + WER/CER end-to-end với LLM thật (cần .env có DEEPSEEK_API_KEY; máy rảnh)
-.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --provider cuda --out runs/voice/ten-lan-chay
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --provider cuda --out runs/voice/ten-lan-chay
 ```
 
 Mỗi lần chạy loopback ghi `turns.jsonl` (mỗi lượt: TTFA server/client, từng chặng, clip bị cắt, khoảng lặng, lỗi),
@@ -420,7 +420,7 @@ Lệnh tái lập:
 Lệnh tái lập thống nhất:
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v2-20261126
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 110 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v2-20261126
 ```
 
 
@@ -492,5 +492,5 @@ Do thời gian chạy full 110 lượt WebRTC thực trên ZeroTTS CPU rất dà
 Lệnh tái lập nửa bộ test (chạy nhanh ~15–20 phút khi đã có `.cache/voice_stock` và `.cache/voice_loopback`):
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 55 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v4-20261126
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/run_voice_eval.py --scenarios-dir dataset/generated/test_set/public --total-turns 55 --concurrency 2 --noise-ratio 0.25 --seed 7 --provider cuda --out runs/voice/zipformer-cuda-v4-20261126
 ```

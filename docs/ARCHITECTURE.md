@@ -1,6 +1,4 @@
-# Kiến trúc hệ thống — E-commerce Call Center Agent
-
-**SUDO CODE 2026 · Vòng 1** | Tài liệu kiến trúc triển khai
+# Kiến trúc Memio
 
 [Mô tả dữ liệu](DATASET.md) · [Báo cáo đánh giá](EVALUATION_REPORT.md) · [Cài đặt](SETUP.md)
 
@@ -33,7 +31,7 @@ Giải pháp sử dụng **harness điều phối theo trạng thái (code-first
 
 ## 1. Kiến trúc tổng thể
 
-FastAPI là điểm vào chung cho API và giao diện web trong `frontend/`. `/chat` phục vụ khách qua chat hoặc hotline; `/workspace` cung cấp lịch sử hội thoại, hồ sơ, Call Brief và hàng chờ cho nhân viên. Chat và voice cùng đi vào `AgentRuntime` qua `ChatService`. Upload audio là luồng nhận dạng riêng, không đồng nhất với hotline trực tiếp.
+FastAPI là điểm vào chung cho API và giao diện web trong `ui/`. `/chat` phục vụ khách qua chat hoặc hotline; `/workspace` cung cấp lịch sử hội thoại, hồ sơ, Call Brief và hàng chờ cho nhân viên. Chat và voice cùng đi vào `AgentRuntime` qua `ChatService`. Upload audio là luồng nhận dạng riêng, không đồng nhất với hotline trực tiếp.
 
 ```mermaid
 flowchart TB
@@ -294,9 +292,7 @@ Thư mục [`skills/`](../src/ecommerce_callcenter_agent/skills/) định nghĩa
 | **RAG** | `policy.search` | Truy hồi bằng chứng từ chính sách và FAQ công khai. |
 | **Memory** | `memory.read_profile`, `memory.read_brief`, `memory.write_fact`, `memory.open_episode`, `memory.append_event`, `memory.close_episode`, `memory.receipt`, `memory.erase` | Đọc và cập nhật bộ nhớ có phạm vi khách. Cả tám tool là trusted. |
 
-Commerce bọc nghiệp vụ tham chiếu BTC. Profile mặc định `btc` dùng catalog chung. Profile `extended` bổ sung 60 SKU tổng hợp qua catalog provider, với cấu hình và phạm vi riêng. [Hợp đồng tool](specs/mcp-tools.md) · [Profile catalog](M2_SKU_CATALOG_REPORT.md).
-
-Catalog có hai profile: `btc` mặc định (40 SKU gốc, 96 mã biến thể) và `extended` (thêm 60 SKU synthetic, tổng 100 SKU gốc). [`catalog/provider.py`](../src/ecommerce_callcenter_agent/catalog/provider.py) cung cấp snapshot thống nhất cho tìm kiếm, tư vấn, commerce, chuẩn hóa SKU và pipeline dataset. Generator dùng template, seed và ràng buộc tương đồng mã; mode và hash được dùng để phân tách artifact/cache. Không tự thay catalog của BTC khi chuyển sang đánh giá M2. Xem [M2 SKU Catalog Report](M2_SKU_CATALOG_REPORT.md).
+Commerce dùng nghiệp vụ tham chiếu của ban tổ chức. [Catalog provider](../src/ecommerce_callcenter_agent/catalog/provider.py) cung cấp cùng một phiên bản catalog cho tìm kiếm, tư vấn, chuẩn hóa SKU và sinh dữ liệu. Cấu hình mặc định `btc` có 40 SKU gốc và 96 biến thể. Cấu hình `extended` bổ sung 60 SKU tổng hợp. Mã băm và chế độ catalog giúp tách cache giữa hai cấu hình. Xem [hợp đồng công cụ](specs/mcp-tools.md) và [báo cáo mở rộng catalog](evaluation/catalog.md).
 
 ### 4.3. Từ đề xuất tool đến thao tác thật
 
@@ -441,7 +437,7 @@ flowchart TB
 
 [api/improvement.py](../src/ecommerce_callcenter_agent/api/improvement.py) phục vụ workspace learning và quản lý đề xuất/release. Các kịch bản đóng băng bị chặn publish vào C.5. Kiểm thử có thể dùng store phát triển riêng; review tự động hoặc được ủy quyền phải được ghi đúng provenance, không được coi là chấm độc lập của con người.
 
-**Trạng thái kiểm chứng.** Exemplar Bank đã chạy R0, R1 và R2 trên cùng 9 ca. Tần suất sử dụng ví dụ thay đổi và TSR giữ 88,9%. Phần Knowledge Gap xuất tài liệu ra vùng riêng, hiện chưa nối với index RAG mặc định. Cổng A/B hiện báo kết quả để người phụ trách quyết định kích hoạt release. [Đặc tả C.5](specs/self-improvement.md) · [Báo cáo Semantic Judge](llm-judge/FINAL_REPORT.md) · [Kết quả ba vòng](EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026)
+**Trạng thái kiểm chứng.** Exemplar Bank đã chạy R0, R1 và R2 trên cùng 9 ca. Tần suất sử dụng ví dụ thay đổi và TSR giữ 88,9%. Phần Knowledge Gap xuất tài liệu ra vùng riêng, hiện chưa nối với index RAG mặc định. Cổng A/B hiện báo kết quả để người phụ trách quyết định kích hoạt release. [Đặc tả C.5](specs/self-improvement.md) · [Báo cáo Semantic Judge](evaluation/judge/FINAL_REPORT.md) · [Kết quả ba vòng](EVALUATION_REPORT.md#72-đánh-giá-ba-vòng-trên-tập-đóng-băng-28112026)
 
 ## 9. Kiến trúc đánh giá
 
@@ -463,14 +459,14 @@ flowchart LR
 | --- | --- | --- |
 | Reference evaluation | Lời khách cố định → trace chuẩn BTC → RQR, CCR, TSR, HR, guardrail và latency. Full và baseline dùng cùng runtime; baseline bỏ bộ nhớ xuyên phiên. | `run_eval.py`, `evaluation/runner.py`, `trace.py`, `annotation.py`, `speech_rules.py`, `evals/reference_eval.py` |
 | Customer simulator | Persona BTC, rule engine quyết định patience/outcome, LLM diễn đạt và phân tích trường hợp cần thiết; trace và báo cáo TSR từng seed. | `run_simulator.py`, `simulator/rules.py`, `speaker.py`, `runner.py`, `report.py` |
-| BTC LLM Judge | Rubric J01–J12 dạng PASS/FAIL, evidence đã che PII, sampling và human agreement. Không thay điểm A.6. | `scripts/run_judge.py`, `evaluation/judge.py`, `judge_context.py`, `judge_alignment.py` |
-| Semantic Judge | Tìm finding có bằng chứng và nguyên nhân lỗi trên trace; chỉ publish feedback từ development hợp lệ. Rubric riêng J01–J10, không phải judge BTC. | `scripts/run_judge_eval.py`, `evaluation/semantic_judge/`, `improvement/judge_feedback.py` |
-| ASR và hotline | ASR file, entity, turn accuracy; WebRTC đo TTFA và các mốc phản hồi riêng. | `scripts/run_asr_eval.py`, `scripts/voice/` |
-| Policy RAG | Q&A có nhãn, Recall@k, abstain, version accuracy, latency. | `scripts/run_rag_eval.py`, `rag/` |
+| BTC LLM Judge | Rubric J01–J12 dạng PASS/FAIL, evidence đã che PII, sampling và human agreement. Không thay điểm A.6. | `scripts/judge/run_judge.py`, `evaluation/judge.py`, `judge_context.py`, `judge_alignment.py` |
+| Semantic Judge | Tìm finding có bằng chứng và nguyên nhân lỗi trên trace; chỉ publish feedback từ development hợp lệ. Rubric riêng J01–J10, không phải judge BTC. | `scripts/judge/run_judge_eval.py`, `evaluation/semantic_judge/`, `improvement/judge_feedback.py` |
+| ASR và hotline | ASR file, entity, turn accuracy; WebRTC đo TTFA và các mốc phản hồi riêng. | `scripts/eval/run_asr_eval.py`, `scripts/voice/` |
+| Policy RAG | Q&A có nhãn, Recall@k, abstain, version accuracy, latency. | `scripts/eval/run_rag_eval.py`, `rag/` |
 
 Trace ghi lời khách, phát ngôn, tool call và timestamp thực tế. `questions`, `claims`, `facts_used` được chú thích từ lượt chạy; nhãn kịch bản dùng ở bộ chấm sau đó. Simulator giữ logic ground truth ở rule engine, không chuyển `success_if` hoặc `must_not_ask` vào prompt persona như đáp án. Các báo cáo đo riêng chất lượng, độ trễ, chi phí và giới hạn của mỗi cấu hình.
 
-Tham khảo [BTC Judge](LLM_JUDGE_DESIGN.md), [Simulator](../src/ecommerce_callcenter_agent/simulator/README.md), [Trace flow](archive/legacy-specs/evaluation-trace-flow.md) và [Tái lập](archive/legacy-specs/run-eval.md).
+Tham khảo [BTC Judge](evaluation/judge/DESIGN.md), [Simulator](../src/ecommerce_callcenter_agent/simulator/README.md), [Trace flow](archive/legacy-specs/evaluation-trace-flow.md) và [Tái lập](archive/legacy-specs/run-eval.md).
 
 ## 10. Cấu trúc code và triển khai
 
@@ -489,8 +485,8 @@ src/ecommerce_callcenter_agent/
 ├── evaluation/, simulator/      # Trace, reference inputs, judges, simulator
 └── ...
 configs/                         # Model, MCP, voice, catalog, evaluation
-frontend/                         # Web UI
-scripts/                         # Dataset, benchmark, judge, C.5 operations
+ui/                              # Chat, Workspace, giao diện hotline
+scripts/                         # setup, audio, dataset, dev, eval, improvement, judge, voice
 run_eval.py, run_simulator.py     # Entrypoints
 evals/                          # Reference scorer và rubric
 dataset/                        # BTC fixtures + team generated datasets

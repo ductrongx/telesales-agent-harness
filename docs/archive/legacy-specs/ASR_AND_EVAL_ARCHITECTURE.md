@@ -33,7 +33,7 @@ Một full-call audio chứa 10 lượt A/C vẫn chỉ là **một file** khi k
 
 | Nguồn | Phần áp dụng |
 |---|---|
-| [Đề PDF](../../SUDO%20CODE%202026%20-%20Đề%20Bài%20Dự%20Án%20Cuối%20Kì.pdf) | C.1: dữ liệu/ASR/text/extract/PII; C.2: harness/fallback; C.4 và A.5: metric; D: ASR local |
+| Đề thi SUDO CODE 2026 | C.1: dữ liệu/ASR/text/extract/PII; C.2: harness/fallback; C.4 và A.5: metric; D: ASR local |
 | [Điều chỉnh đề](../../../dataset/btc/DIEU-CHINH-DE.md) | §8: audio BTC + ≥20 file nhóm; §11: input ASR lỗi/teencode; §1: latency |
 | [Giải đáp mentor](../../../dataset/btc/GIAI-DAP-MENTOR.md) | Team 10: metric agent chạy trên text, audio dùng đo ASR rồi đi cùng pipeline; Team 5: từng lượt, UI, latency |
 | [README BTC](../../../dataset/btc/README.md) | Bộ public/ẩn, định dạng xuất, evaluator chính thức |
@@ -178,7 +178,7 @@ flowchart TD
     SAFE --> HTTP["api/audio.py trả HTTP 200<br/>finally: đóng UploadFile"]
     HTTP --> DISPLAY["ApiClient.audio() validate response<br/>audio.py hiển thị các tab kết quả"]
     RESULT --> LOCAL["result.hypothesis: ASRHypothesis<br/>text sau bước 1 + entities canonical / phone đã resolve"]
-    LOCAL --> SCORE["scripts/run_asr_eval.py<br/>Verbalize text trước ITN; entity exact-match"]
+    LOCAL --> SCORE["scripts/eval/run_asr_eval.py<br/>Verbalize text trước ITN; entity exact-match"]
 ```
 
 `api/services.py::open_services()` tạo một `LocalRecognizer` và `AudioPipeline`, gắn vào `Services.audio`; route lấy lại service này, không tạo model mỗi request. `LocalRecognizer` nạp weights lazy và serialize inference. `api/app.py::create_app()` đăng ký router/lifespan; `api/settings.py` cung cấp model/device/compute type và giới hạn.
@@ -376,7 +376,7 @@ Working memory cập nhật theo lượt để hỗ trợ bàn giao giữa cuộ
 | [Perception pipeline](../../../src/ecommerce_callcenter_agent/perception/pipeline.py) | `run_pipeline` chọn current + 3 prior state turns; `prepare_recording` batch nhiều turn | Cùng core/guardrail, không double-extract và không coi recording là lượt khách |
 | [Normalizers](../../../src/ecommerce_callcenter_agent/perception/audio_text.py) | Chat: `normalize.py`; audio: `audio_text.py` + `numbers.py` | Rule/parser local, giữ source evidence khác canonical view |
 | [Extractor](../../../src/ecommerce_callcenter_agent/perception/extract.py) | Instruction theo context, cùng client/schema/validation | Chỉ recording được giữ giá/SKU/promo quan sát; không nới guard chat |
-| [Runners](../../../scripts/run_asr_eval.py), [Agent runner](../../../run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
+| [Runners](../../../scripts/eval/run_asr_eval.py), [Agent runner](../../../run_eval.py) | ASR: text sau bước 1 → verbalize và chấm; Agent: trace qua runtime/chat, không chạy audio | Không đưa text ITN nghiệp vụ vào WER/CER; entity dùng extraction thật |
 
 `perceive_only=True` hiện là extraction độc lập: không load lịch sử/checkpoint/memory, không identity/tools. Muốn đánh giá câu “mẫu đó” cần ngữ cảnh, gọi lõi Perceive với prefix context được kiểm soát; không giả định perceive-only hiện tự nhớ lượt trước.
 

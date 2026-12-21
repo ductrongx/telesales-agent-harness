@@ -107,7 +107,7 @@ API từ `main` cũng mở commerce MCP và policy RAG MCP trong cùng lifespan.
 Sau khi `uv sync` (PyTorch CPU và encoder đã là dependency mặc định), activate `.venv` rồi chạy tại thư mục gốc:
 
 ```powershell
-python -X utf8 scripts/run_rag_eval.py
+python -X utf8 scripts/eval/run_rag_eval.py
 ```
 
 Mặc định: Jina v3 Hybrid, `call_date=2026-10-15`, bộ 60 câu `rag/qa_labeled.json` ngang hàng `evals/`, top 5. Không cần LLM/API key. Runner tự ingest toàn bộ `dataset/btc/policy/` vào `outputs/rag/index.json` (kể cả khi index đã tồn tại), nạp model một lần trên CPU từ package offline/cache hoặc Hugging Face, chuẩn bị các passage variant theo context của tất cả câu hỏi, warm-up một query, rồi chạy toàn bộ QA trong cùng tiến trình. Không tự cài dependencies; lượt tải weights đầu tiên cần mạng nếu chưa có model/cache đầy đủ. Các biến `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE` và `SUDO_RAG_OFFLINE_MODELS` vẫn được tôn trọng.
@@ -117,8 +117,8 @@ Không truyền nhãn `type`, `relevant_chunk_ids` hoặc `expected_answer` vào
 Có thể chọn model/mode và thư mục kết quả:
 
 ```powershell
-python -X utf8 scripts/run_rag_eval.py --model bge-m3 --mode hybrid --out outputs/rag/eval/bge-hybrid-01
-python -X utf8 scripts/run_rag_eval.py --model jina-v3 --mode dense --call-date 2026-10-15 --out outputs/rag/eval/jina-dense-01
+python -X utf8 scripts/eval/run_rag_eval.py --model bge-m3 --mode hybrid --out outputs/rag/eval/bge-hybrid-01
+python -X utf8 scripts/eval/run_rag_eval.py --model jina-v3 --mode dense --call-date 2026-10-15 --out outputs/rag/eval/jina-dense-01
 ```
 
 Các đường dẫn có thể đổi bằng `--qa`, `--corpus`, `--index`, `--data-dir`. Khi bỏ `--out`, runner tạo thư mục có timestamp dưới `outputs/rag/eval/`; khi chỉ định `--out`, chọn thư mục mới hoặc rỗng để tránh ghi đè/trộn kết quả của lần chạy cũ.
@@ -147,7 +147,7 @@ Mặc định xuất **public ranking**, giống các chunk có thể đưa cho 
 Ví dụ xuất một run có đường dẫn cố định:
 
 ```powershell
-python -X utf8 scripts/run_rag_eval.py --out outputs/rag/eval/jina-export-01
+python -X utf8 scripts/eval/run_rag_eval.py --out outputs/rag/eval/jina-export-01
 ```
 
 Sau khi `run.json` báo `status=completed`, dùng `evals/reference_eval.py` nguyên trạng; bản trong `dataset/btc/` chỉ giữ làm tham khảo. Đặt bộ labels chuẩn ở `rag/qa_labeled.json` ngang hàng `evals/`, đúng đường dẫn tương đối reference gốc sử dụng. CLI hiện chấm hội thoại và RAG chung, nên cần trace thật và scenario tương ứng. Ví dụ dùng run hội thoại hoàn chỉnh `test-03`:
@@ -184,10 +184,10 @@ Chạy Jina v3 Hybrid trên CPU, top-k 5, `call_date=2026-10-15`, scorer không 
 Lệnh chạy riêng BTC (không phụ thuộc bộ dev):
 
 ```powershell
-.venv-rag-cpu/Scripts/python.exe -X utf8 scripts/run_rag_eval.py --qa dataset/btc/rag/qa_labeled.json --audit-evidence
+.venv-rag-cpu/Scripts/python.exe -X utf8 scripts/eval/run_rag_eval.py --qa dataset/btc/rag/qa_labeled.json --audit-evidence
 ```
 
-Runner tự ingest policy và tạo/dùng embedding cache theo index/model signature; không cần tự embed trước. Nếu chưa có model/cache, lần đầu cần tải model và dependencies theo hướng dẫn cài ở trên. Mỗi lần chạy ghi một thư mục timestamp mới trong `outputs/rag/eval/`. `scripts/audit_rag_btc.py` còn chạy dev và dev-no-expansion; trong checkout này nó đã hoàn tất BTC nhưng dừng ở dev vì file `outputs/rag/generalization/development.json` không tồn tại.
+Runner tự ingest policy và tạo/dùng embedding cache theo index/model signature; không cần tự embed trước. Nếu chưa có model/cache, lần đầu cần tải model và dependencies theo hướng dẫn cài ở trên. Mỗi lần chạy ghi một thư mục timestamp mới trong `outputs/rag/eval/`. `scripts/eval/audit_rag_btc.py` còn chạy dev và dev-no-expansion; trong checkout này nó đã hoàn tất BTC nhưng dừng ở dev vì file `outputs/rag/generalization/development.json` không tồn tại.
 
 | Metric theo bộ BTC | BTC mới chạy | Dev cũ (26/11, không chạy lại) |
 |---|---:|---:|
@@ -246,4 +246,4 @@ Jina Hybrid được chọn vì đồng hạng Recall@5 cao nhất và đạt mu
 - `src/ecommerce_callcenter_agent/mcp_servers/rag_server.py`: tìm policy theo yêu cầu của agent/MCP client.
 - `scripts/setup_offline_rag_models.ps1`, `scripts/install_offline_rag_models.ps1`, `scripts/verify_offline_rag_models.py`: cài và xác minh ZIP offline.
 - `scripts/dev/search_rag.py`, `scripts/dev/search_offline_rag.ps1`, `scripts/ingest_policy.py`: search và rebuild index.
-- `scripts/run_rag_eval.py`: ingest, chạy bộ QA với một model CPU và xuất labels/results/manifest để chấm BTC riêng.
+- `scripts/eval/run_rag_eval.py`: ingest, chạy bộ QA với một model CPU và xuất labels/results/manifest để chấm BTC riêng.

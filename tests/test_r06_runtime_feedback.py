@@ -14,7 +14,7 @@ from ecommerce_callcenter_agent.improvement.runtime_signals import (
     extract_signals_from_trace,
 )
 from ecommerce_callcenter_agent.improvement.store import ImprovementStore
-from scripts.c5_runtime_feedback import main as cli_main
+from scripts.improvement.c5_runtime_feedback import main as cli_main
 
 
 def _trace_row(

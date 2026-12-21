@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
-GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "genaration"
+GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "generation"
 sys.path.insert(0, str(GEN_DIR))
 import generate_dataset as generation
 

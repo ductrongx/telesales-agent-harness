@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _script(name: str):
-    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / "judge" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -168,7 +168,7 @@ class TargetFailureTests(unittest.TestCase):
         self.assertEqual(report["deadline_conclusions"], 0)
 
     def test_the_detector_states_its_own_limits(self):
-        source = (REPO_ROOT / "scripts" / "judge_target_failure.py").read_text(
+        source = (REPO_ROOT / "scripts" / "judge" / "judge_target_failure.py").read_text(
             encoding="utf-8")
         self.assertIn("detector_limits", source)
         for forbidden in ("LLMClient", "default_client", ".completion("):
@@ -182,7 +182,7 @@ class SkillMatchPrecisionTests(unittest.TestCase):
     @staticmethod
     def _v2():
         from ecommerce_callcenter_agent.improvement.models import ApprovedSkill
-        draft = json.loads((REPO_ROOT / "docs/llm-judge/proposals/P02v2-skill-han-doi-tra-gon.json")
+        draft = json.loads((REPO_ROOT / "tests/fixtures/judge/P02v2-skill-han-doi-tra-gon.json")
                            .read_text(encoding="utf-8"))
         return ApprovedSkill(id="v2", lesson_id=draft["lesson_id"], name=draft["name"],
                              description=draft["description"],

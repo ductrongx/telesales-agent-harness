@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dataset.genaration.tts.load_data import Dialogue, Turn, load_data
-from dataset.genaration.tts.synthesizer import Synthesizer
+from dataset.generation.tts.load_data import Dialogue, Turn, load_data
+from dataset.generation.tts.synthesizer import Synthesizer
 
 
 class RegionalTTSTests(unittest.TestCase):

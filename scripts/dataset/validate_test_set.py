@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dataset" / "genaration"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dataset" / "generation"))
 from load_test_set import DEFAULT_OUTPUT, SPLITS, _repo_path, validate_directory
 
 

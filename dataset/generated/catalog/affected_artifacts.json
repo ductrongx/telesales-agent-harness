@@ -7,15 +7,15 @@
       "action": "Preserve"
     },
     {
-      "path": "dataset/genaration/input_data/Products.jsonl",
+      "path": "dataset/generation/input_data/Products.jsonl",
       "role": "BTC seed projection with 40 base products matching the canonical catalog",
       "action": "Preserve. Extended generation loads the merged profile directly."
     },
     {
       "paths": [
-        "dataset/genaration/input_data/dataset_seed.xlsx",
-        "dataset/genaration/input_data/dataset_seed_m2.xlsx",
-        "dataset/genaration/input_data/dataset_seed_m2_validation.json"
+        "dataset/generation/input_data/dataset_seed.xlsx",
+        "dataset/generation/input_data/dataset_seed_m2.xlsx",
+        "dataset/generation/input_data/dataset_seed_m2_validation.json"
       ],
       "role": "Seed workbooks and historical validation for the existing customer and session plan",
       "action": "Preserve. Publish a separate workbook and validation if an expanded workbook is requested.",

@@ -34,7 +34,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "dataset/genaration"))
+sys.path.insert(0, str(ROOT / "dataset/generation"))
 sys.path.insert(0, str(ROOT / "src"))
 
 from llm import JsonLLM, get_llm_config  # noqa: E402
@@ -239,7 +239,7 @@ def main(argv=None) -> int:
         promos = {row.get("promo_code") for row in rows if isinstance(row, dict)} - {None}
 
     oracle = {}
-    oracle_file = ROOT / "dataset/genaration/input_data/session.jsonl"
+    oracle_file = ROOT / "dataset/generation/input_data/session.jsonl"
     for line in oracle_file.read_text(encoding="utf-8").splitlines():
         if line.strip():
             row = json.loads(line)

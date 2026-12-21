@@ -169,7 +169,7 @@ src/ecommerce_callcenter_agent/voice/
 
 Provider STT/TTS cấu hình trong `configs/voice.yaml` (file mới của voice), là implementation của interface,
 không phải đường xử lý thứ hai. Ngoài `src/.../voice/`, voice chỉ thêm: một dòng `include_router` trong
-`api/app.py`, nút gọi và màn cuộc gọi ở `frontend/`, `configs/voice.yaml`, `scripts/voice/`, `tests/voice/`.
+`api/app.py`, nút gọi và màn cuộc gọi ở `ui/`, `configs/voice.yaml`, `scripts/voice/`, `tests/voice/`.
 
 ---
 

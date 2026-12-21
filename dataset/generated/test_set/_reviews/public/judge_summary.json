@@ -1,6 +1,6 @@
 {
   "rubric_version": "btc-label-v5",
-  "references": "D:\\Workspaces\\Personal\\SudoCode\\ecommerce-callcenter-agent\\dataset\\generated\\testset.json",
+  "references": "dataset/generated/testset.json",
   "split": "public",
   "min_score": 4,
   "total_scenarios": 50,

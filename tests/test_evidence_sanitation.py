@@ -11,28 +11,23 @@ file. Needs no MCP dependency, so it also runs in the project environment.
 import hashlib
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CRM_SEED = REPO_ROOT / "dataset" / "btc" / "catalog" / "crm_seed.json"
 
-#: The dataset itself legitimately holds the raw records; everything else must not.
-#:
-#: ``runs`` is evaluation output: replaying a scenario means sending its phone number through
-#: the agent, so the trace contains it by construction. It is excluded for the same reason as
-#: ``outputs`` and ``logs``, and it is in ``.gitignore`` -- which is the part that matters,
-#: since this guard exists to stop an identifier being committed, not to stop one existing on
-#: the machine that produced it. Without this, running the benchmark turns the guard red.
+# Only source archives without a Git index need directory-based discovery.
 EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache", ".ruff_cache",
     "dataset", "outputs", "logs", "runs", "checkpoints", ".mypy_cache", ".uv-cache",
-    ".tmp",  # git-ignored local scratch (clones, throwaway DBs), never committed
+    ".local", ".tmp",  # git-ignored local scratch (clones, throwaway DBs), never committed
     ".worktrees",  # other branches checked out as git worktrees; each is scanned in its own tree
 }
 SCANNED_SUFFIXES = {".md", ".py", ".json", ".txt", ".yaml", ".yml", ".cfg", ".toml", ".ini",
                     ".jsonl", ".csv", ".sh", ".ps1", ".bat", ".env", ".example", ".sample",
-                    ".template", ".j2", ".tpl", ".conf"}
+                    ".template", ".j2", ".tpl", ".conf", ".js", ".cjs", ".html"}
 #: Files scanned by name regardless of suffix. A credential template is the classic place a real
 #: key gets pasted "temporarily", and `.env.example` is tracked by git.
 SCANNED_NAMES = {".env.example", ".env.sample", ".env.template", ".env.dist",
@@ -83,8 +78,7 @@ def _btc_digests() -> dict[str, set[str]]:
     """Digest index of the BTC dataset, keyed by file name.
 
     A file elsewhere in the tree that is byte-identical to a provided BTC file is a verbatim copy
-    of source data, not a new leak: `evals/runs/baseline.jsonl` is exactly
-    `dataset/btc/eval/runs/baseline.jsonl`. Excluding by digest keeps the control precise; excluding
+    of source data. Excluding by digest keeps the control precise. Excluding
     the whole `evals/` directory by name would blind it to a trace someone writes there later.
     """
     index: dict[str, set[str]] = {}
@@ -98,14 +92,31 @@ def _btc_digests() -> dict[str, set[str]]:
     return index
 
 
+def _publication_files():
+    """Include new files and any tracked file even when a later ignore rule matches."""
+    if (REPO_ROOT / ".git").exists():
+        names = subprocess.check_output(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=REPO_ROOT,
+        )
+        for name in names.decode("utf-8").split("\0"):
+            if name:
+                yield REPO_ROOT / name
+    else:
+        for directory, folders, filenames in REPO_ROOT.walk():
+            folders[:] = [name for name in folders if name not in EXCLUDED_DIRS]
+            for filename in filenames:
+                yield directory / filename
+
+
 def _scanned_files() -> list[Path]:
     files = []
-    for path in REPO_ROOT.rglob("*"):
+    for path in _publication_files():
         if not path.is_file():
             continue
         if path.suffix.lower() not in SCANNED_SUFFIXES and path.name not in SCANNED_NAMES:
             continue
-        if any(part in EXCLUDED_DIRS for part in path.relative_to(REPO_ROOT).parts):
+        if path.is_relative_to(REPO_ROOT / "dataset"):
             continue
         digests = _BTC_DIGESTS.get(path.name)
         if digests and hashlib.md5(path.read_bytes()).hexdigest() in digests:
@@ -133,7 +144,8 @@ class EvidenceSanitationTests(unittest.TestCase):
         self.assertGreater(len(self.files), 20, "file discovery looks broken")
         self.assertGreater(len(self.identifiers), 40, "CRM identifier set looks empty")
         scanned = {p.relative_to(REPO_ROOT).as_posix() for p in self.files}
-        for expected in ("README.md", "docs/ARCHITECTURE.md", "docs/specs/mcp-tools.md", "configs/mcp.json"):
+        for expected in ("README.md", "docs/ARCHITECTURE.md", "docs/specs/mcp-tools.md", "configs/mcp.json",
+                         "ui/assets/app.js", "ui/tests/fixtures.cjs", "ui/index.html"):
             self.assertIn(expected, scanned)
         # A credential template is tracked by git and is the classic place a real key is pasted.
         # It has no scanned suffix, so it is included by name; assert it really is in scope.

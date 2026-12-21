@@ -124,7 +124,7 @@ Mẫu số là số cuộc có `success_if.tool_called`. Scorer kiểm tool và 
 | Tập | Baseline | Full | Chênh Full − Baseline | Vi phạm tool cấm (Baseline / Full) |
 |---|---:|---:|---:|---|
 | BTC công khai | [4/6 (66,67%)](evidence/tool-accuracy/baseline.json) | [6/6 (100%)](evidence/tool-accuracy/full.json) | +33,33 điểm % | Không có nhãn cấm ở cả hai cấu hình |
-| Private | [11/21 (52,38%)](evidence/tool-accuracy/private-baseline.json) | [18/21 (85,71%)](evidence/tool-accuracy/private-full.json) | +33,33 điểm % | 0/32 và 0/32 |
+| Private | 11/21 (52,38%) | 18/21 (85,71%) | +33,33 điểm % | 0/32 và 0/32 |
 | Team | [11/23 (47,83%)](evidence/tool-accuracy/team-baseline.json) | [19/23 (82,61%)](evidence/tool-accuracy/team-full.json) | +34,78 điểm % | 0/32 và 0/32 |
 
 | Tool có nhãn | BTC Baseline → Full | Private Baseline → Full | Team Baseline → Full |
@@ -151,7 +151,7 @@ Mục này phân tích các tình huống mà agent xử lý chưa tốt, kể c
 
 Hai dòng đầu thuộc đợt sinh trace tại commit `6aa2f06`, là số liệu sử dụng trong mục 1.2. Dòng cuối thuộc một lượt sinh trace khác; chỉ dùng làm bằng chứng chẩn đoán bổ sung, không thay thế bảng A.6. Baseline của lần kiểm tra sau đạt 4/7, khác baseline 5/7 của đợt A.6.
 
-README còn trích một report JSON đính kèm trên 7 mẫu BTC. Report đó có RQR Full 0/25 và HR giá/KM Full 0/23. Dùng đúng mẫu số của từng nguồn khi trích kết quả. [Report JSON đính kèm](evidence/btc-public/agent-reference-report.json)
+Thư mục bằng chứng còn có một báo cáo JSON trên 7 mẫu BTC. Report đó có RQR Full 0/25 và HR giá/KM Full 0/23. Dùng đúng mẫu số của từng nguồn khi trích kết quả. [Report JSON đính kèm](evidence/btc-public/agent-reference-report.json)
 
 **Giới hạn bằng chứng.** Trace Public 50 gốc chưa được tìm thấy trong checkout và các thư mục kết quả đã kiểm tra. Vì vậy phân tích Public dựa trên quan sát đã lưu trong báo cáo benchmark và đối chiếu kịch bản, không phải kiểm tra lại toàn bộ nguyên văn lời đáp. Phân tích BTC lần sau dựa trên transcript, tool call và kết quả chấm được ghi nhận còn lưu tại `%TEMP%/btc-final-audit-mgx43qb_/` trên máy chạy. Báo cáo này chưa chạy lại hoặc truy xuất trực tiếp các artifact đó. BTC ở đây chỉ gồm bảy mẫu công khai, không đại diện cho bộ chấm kín.
 
@@ -254,7 +254,7 @@ Full tăng 8 lượt PASS, tương đương **13,3 điểm %**. J03 tăng nhiề
 
 **Đồng thuận với người vẫn thiếu.** Gói đã rút ngẫu nhiên 24 mẫu từ 120 cặp đã chấm (seed 42), đủ số lượng phiếu so với mức tối thiểu 20 của BTC. Kiểm tra CSV cho thấy cả 24 ô `human_verdict` đều trống. Khi có ít nhất 20 nhãn người độc lập, ghép theo ID mẫu để lập bảng PASS/FAIL hai phía và tính tỷ lệ trùng nhãn cùng Cohen’s κ.
 
-Nguồn: [manifest](evidence/human-judge/manifest.json), [kết quả từng cặp](evidence/human-judge/judge_results.jsonl), [bảng tổng hợp](evidence/human-judge/judge_summary.json), [phiếu chấm người](evidence/human-judge/human_samples.csv), [trạng thái đối chiếu](evidence/human-judge/human_alignment_status.json).
+Xem [bảng tổng hợp](evidence/human-judge/judge_summary.json), [phiếu chấm người](evidence/human-judge/human_samples.csv), [trạng thái đối chiếu](evidence/human-judge/human_alignment_status.json).
 
 ## 3. ASR offline — Team100 và BTC 4 file
 
@@ -314,7 +314,7 @@ Các chỉ số boundary và role accuracy đo khía cạnh khác nhau: phát hi
 Ví dụ chạy D01–D04 từ root với môi trường đã cài theo [SETUP.md](SETUP.md). Đổi `--ground-truth`, `--audio-dir` và `--ids` theo bộ chấm thực tế, và chọn `--out` mới cho mỗi lần chạy.
 
 ```powershell
-uv run --no-sync python -X utf8 scripts/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/synthetic_audio --out runs/submission-asr-public --mode full-pipeline --ids D01 D02 D03 D04 --workers 1
+uv run --no-sync python -X utf8 scripts/eval/run_asr_eval.py --ground-truth dataset/btc/asr/ground_truth.json --audio-dir dataset/btc/asr/synthetic_audio --out runs/submission-asr-public --mode full-pipeline --ids D01 D02 D03 D04 --workers 1
 uv run --no-sync python -X utf8 evals/reference_eval.py --asr runs/submission-asr-public --out runs/submission-asr-public/reference-report.json
 ```
 
@@ -428,7 +428,7 @@ Profile `btc` giữ 40 SKU gốc và 96 mã biến thể. Profile `extended` th�
 | Hồi quy voice/simulator | 91/92; một lỗi Silero VAD do môi trường ONNX Runtime, chưa tới bước catalog |
 | Profile/fixture tests riêng | 7/7 (có test trùng phạm vi hồi quy trên; không cộng vào tổng) |
 
-Bằng chứng: [M2_SKU_CATALOG_REPORT.md](M2_SKU_CATALOG_REPORT.md). Kết luận giới hạn ở năng lực mở rộng catalog và tích hợp; chưa có benchmark hội thoại/ASR đầy đủ sử dụng 60 SKU mới. Không gộp phép thử stub/dry-run thành kết quả TSR hay WER.
+Bằng chứng: [Báo cáo mở rộng catalog](evaluation/catalog.md). Kết luận giới hạn ở năng lực mở rộng catalog và tích hợp; chưa có benchmark hội thoại/ASR đầy đủ sử dụng 60 SKU mới. Không gộp phép thử stub/dry-run thành kết quả TSR hay WER.
 
 ## 7. C5 — Kết quả cuối Exemplar Bank
 
@@ -451,7 +451,7 @@ RQR và CCR không có mẫu phù hợp để tính trên bộ đo này. `C5OK-0
 
 R0–R1 là bằng chứng hai vòng cho C.5 M1. R0–R1–R2 đáp ứng số vòng đo C.5 M2 cho Exemplar Bank. Knowledge Gap có bước xuất tài liệu và sinh ca hồi quy, còn thiếu tích hợp với index RAG mặc định. Cổng A/B hiện ghi kết luận để người phụ trách cân nhắc và chưa chặn thao tác kích hoạt release.
 
-Xem [số liệu, mã release, quyết định duyệt R2 và mã băm trace](evidence/c5/three-round-report.json). Gói đối chiếu `C5-M1-M2-DOI-CHIEU.zip` nộp kèm chứa kịch bản, trace và hướng dẫn chấm lại từng vòng.
+Xem [số liệu, mã release, quyết định duyệt R2 và mã băm trace](evidence/c5/three-round-report.json). Gói trace chi tiết được lưu riêng cùng hồ sơ dự thi.
 
 Kết quả cuối là thực nghiệm ba vòng M1/M2 trên cùng 9 kịch bản xác nhận đơn đóng băng, 27 lượt mỗi vòng. R0 tắt Exemplar Bank; R1 dùng release `rel_76fca4258d1aa26c`; R2 dùng release `rel_fe632767fdcc22ab`, bổ sung exemplar đã duyệt. Bảng dưới đây là kết quả cuối được chấm lại trên trace đã đối chiếu hash.
 
@@ -487,7 +487,7 @@ Kết quả cuối là thực nghiệm ba vòng M1/M2 trên cùng 9 kịch bản
 
 ### 7.4. Semantic Judge và vòng phản hồi mới (27–28/11/2026)
 
-Luồng chẩn đoán mới dùng trace thật để sinh finding có bằng chứng, tách nguyên nhân knowledge/retrieval, reasoning, memory, process và lỗi harness. Kết quả ghi trong [FINAL_REPORT.md](llm-judge/FINAL_REPORT.md), không thay điểm A.6.
+Luồng chẩn đoán mới dùng trace thật để sinh finding có bằng chứng, tách nguyên nhân knowledge/retrieval, reasoning, memory, process và lỗi harness. Kết quả ghi trong [FINAL_REPORT.md](evaluation/judge/FINAL_REPORT.md), không thay điểm A.6.
 
 | Hạng mục | Kết quả theo báo cáo |
 | --- | --- |
@@ -520,7 +520,7 @@ Nguồn: [simulator_report.json](evidence/simulator-m2/simulator_report.json), [
 
 ### 8.2. Tool-Call Accuracy
 
-Đề gốc BTC liệt kê Tool-Call Accuracy ở mục C.4, trang 7. Script của nhóm chấm offline từ trace đã lưu. Mẫu số là số cuộc có `success_if.tool_called`. Một cuộc đạt khi có tool đúng tên và tham số khớp `args_match` trong cùng cuộc. Script dùng lại quy tắc so tham số, mã đơn từ cuộc trước và dòng hàng `order.create` của bộ chấm tham chiếu. Kết quả chỉ đo các yêu cầu tool có nhãn. [Đề gốc](<SUDO CODE 2026 - Đề Bài Dự Án Cuối Kì.pdf>) · [Script chấm bổ sung](../tool_call_accuracy.py)
+Đề gốc BTC liệt kê Tool-Call Accuracy ở mục C.4, trang 7. Script của nhóm chấm offline từ trace đã lưu. Mẫu số là số cuộc có `success_if.tool_called`. Một cuộc đạt khi có tool đúng tên và tham số khớp `args_match` trong cùng cuộc. Script dùng lại quy tắc so tham số, mã đơn từ cuộc trước và dòng hàng `order.create` của bộ chấm tham chiếu. Kết quả chỉ đo các yêu cầu tool có nhãn. [Script chấm bổ sung](../scripts/eval/tool_call_accuracy.py)
 
 | Tập đánh giá | Baseline | Full | Phạm vi |
 | --- | ---: | ---: | --- |
@@ -537,14 +537,14 @@ Chạy từ thư mục gốc để chấm lại cặp BTC đã lưu.
 
 ```powershell
 $run = 'runs/btc-m1-m2-20261128/01-agent-m1'
-uv run --no-sync python -X utf8 tool_call_accuracy.py --scenarios dataset/btc/test_set/public_sample --trace "$run/full.jsonl" --baseline "$run/baseline.jsonl" --out runs/tool-call-accuracy/btc-public.json
+uv run --no-sync python -X utf8 scripts/eval/tool_call_accuracy.py --scenarios dataset/btc/test_set/public_sample --trace "$run/full.jsonl" --baseline "$run/baseline.jsonl" --out runs/tool-call-accuracy/btc-public.json
 ```
 
 Lệnh chấm lại từ trace Public 50 đã lưu. Script kiểm tra cả hai trace bao phủ đúng các cuộc gọi của bộ kịch bản.
 
 ```powershell
 $run = 'runs/public50-tool-accuracy-20261128'
-uv run --no-sync python -X utf8 tool_call_accuracy.py --scenarios dataset/generated/test_set/public --trace "$run/full.jsonl" --baseline "$run/baseline_no_memory.jsonl" --out runs/tool-call-accuracy/team-public.json
+uv run --no-sync python -X utf8 scripts/eval/tool_call_accuracy.py --scenarios dataset/generated/test_set/public --trace "$run/full.jsonl" --baseline "$run/baseline_no_memory.jsonl" --out runs/tool-call-accuracy/team-public.json
 ```
 
 ## 9. Tái lập và nguồn bằng chứng
@@ -557,7 +557,7 @@ Từ gốc repo sau khi [cài đặt](SETUP.md), dùng thư mục mới cho mỗ
 uv run --no-sync python -X utf8 scripts/eval/bench.py --model fast --with-baseline --runs 1 --set btc --set public --out runs/submission-bench
 ```
 
-Khi chấm chính thức, BTC truyền bộ kịch bản và audio riêng. Bộ D01–D04 trong báo cáo do nhóm tạo theo mẫu công khai. [Lệnh chấm chéo](../README.md#3-chạy-chấm-chéo) · [Cách đo hotline](SETUP.md#đo-độ-trễ-hotline) · [Giải đáp gói v2](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx)
+Khi chấm chính thức, BTC truyền bộ kịch bản và audio riêng. Bộ D01–D04 trong báo cáo do nhóm tạo theo mẫu công khai. [Lệnh chấm chéo](guides/evaluation.md) · [Cách đo hotline](SETUP.md#đo-độ-trễ-hotline) · [Giải đáp gói v2](../dataset/btc/BTC-tra-loi-thac-mac-11-2026.docx)
 
 ### 9.2. Các entrypoint bổ sung
 
@@ -566,19 +566,19 @@ Chạy từ thư mục gốc sau khi cài model/dependency và cấu hình provi
 ```powershell
 # RAG: ingest và đánh giá bộ có nhãn BTC
 uv run python scripts/ingest_policy.py --corpus dataset/btc/policy --index outputs/rag/index.json
-uv run --no-sync python scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/submission-rag
+uv run --no-sync python scripts/eval/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/submission-rag
 
 # ASR: chọn đúng ID, ground truth và manifest của từng đợt Team100, Team 220 hoặc D01–D04
-uv run python scripts/run_asr_eval.py --help
+uv run python scripts/eval/run_asr_eval.py --help
 
 # Simulator: 3 seed trên bộ kịch bản chỉ định
 uv run python run_simulator.py --scenarios <dir> --seeds 1 2 3 --out runs/submission-simulator
 
 # BTC Judge và human alignment (xem thiết kế để biết options chi tiết)
-uv run python scripts/run_judge.py --help
+uv run python scripts/judge/run_judge.py --help
 
 # Semantic Judge: offline, không publish mặc định
-uv run python scripts/run_judge_eval.py --run-dir <dev-run>
+uv run python scripts/judge/run_judge_eval.py --run-dir <dev-run>
 ```
 
 | Phép đo | Nguồn / artifact cần lưu cùng submission |
@@ -587,8 +587,8 @@ uv run python scripts/run_judge_eval.py --run-dir <dev-run>
 | ASR | [Giao thức và lệnh tái chạy](#33-giao-thức-tái-chạy-asr), WAV manifest + SHA-256, ground truth, predictions/checkpoint; `runs/local-asr/btc-team-final-75-25/report.json`, `runs/local-asr/btc-final-public4/report.json` |
 | Policy RAG | Index/config, per-question result, split manifest; [policy-rag.md](specs/policy-rag.md) |
 | WebRTC | Voice config, hardware, số phiên, mốc TTFA/content, trace; [BENCHMARK_VOICE.md](archive/benchmarks/BENCHMARK_VOICE.md) |
-| Catalog | Seed, template, synthetic JSON, manifest/validation; [M2_SKU_CATALOG_REPORT.md](M2_SKU_CATALOG_REPORT.md) |
-| BTC Judge / Simulator | Rubric, trace, human samples/annotations, agreement, simulator log/report; [LLM_JUDGE_DESIGN.md](LLM_JUDGE_DESIGN.md), [simulator README](../src/ecommerce_callcenter_agent/simulator/README.md) |
-| C.5 | [Báo cáo ba vòng](evidence/c5/three-round-report.json), gói `C5-M1-M2-DOI-CHIEU.zip` nộp kèm, [thí nghiệm 65 ca](archive/benchmarks/evidence/issue-23/expanded-20261116-report.md), [báo cáo Semantic Judge](llm-judge/FINAL_REPORT.md) |
+| Catalog | Seed, template, synthetic JSON, manifest/validation; [Báo cáo mở rộng catalog](evaluation/catalog.md) |
+| BTC Judge / Simulator | Rubric, trace, human samples/annotations, agreement, simulator log/report; [Thiết kế LLM Judge](evaluation/judge/DESIGN.md), [simulator README](../src/ecommerce_callcenter_agent/simulator/README.md) |
+| C.5 | [Báo cáo ba vòng](evidence/c5/three-round-report.json), gói trace chi tiết lưu riêng, [thí nghiệm 65 ca](archive/benchmarks/evidence/issue-23/expanded-20261116-report.md), [báo cáo Semantic Judge](evaluation/judge/FINAL_REPORT.md) |
 
 Một số artifact `runs/` chỉ tồn tại ở máy chạy benchmark theo tài liệu repo; cần đóng gói hoặc cung cấp cho BTC theo quy định thay vì tạo đường dẫn giả. Riêng phân tích mục 2, cần khôi phục trace Public 50 gốc và lưu riêng trace của hai lượt BTC ngày 28/11 (lượt kiểm tra cài đặt được ghi nhận tại `%TEMP%/btc-final-audit-mgx43qb_/`), kèm report và phiên bản extractor để kiểm chứng các quan sát. Mã nguồn đối chiếu của bản tổng hợp: [`333d38f`](https://github.com/ductrongx/ecommerce-callcenter-agent/commit/333d38f39c5d241b99a28c1d203ec88598c412d4). Các bảng giữ nguyên số liệu theo tài liệu nguồn; chưa chạy lại benchmark trong quá trình biên soạn báo cáo này.

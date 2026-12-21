@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "dataset/genaration"))
+sys.path.insert(0, str(ROOT / "dataset/generation"))
 from label_test.pipeline import run
 from seed_data import INPUT_DIR
 

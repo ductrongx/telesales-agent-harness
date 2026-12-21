@@ -1,6 +1,6 @@
 """Coverage metrics: event recall and false raise rate.
 
-These tests exercise ``scripts/judge_coverage.py`` against synthetic judge output,
+These tests exercise ``scripts/judge/judge_coverage.py`` against synthetic judge output,
 so they never touch the network or a live provider.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import TestCase
 
-from scripts.judge_coverage import coverage, main
+from scripts.judge.judge_coverage import coverage, main
 
 
 class _Maker:

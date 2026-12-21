@@ -707,7 +707,9 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         self.model = _CallbackConversation()
         self.runtime = AgentRuntime(self.model, crm_client=self.commerce, turn_timeout=90,
                                     policy_search=lambda *a, **k: SearchResult("no_result"))
-        self.chat = ChatService(self.store, self.runtime)
+        from ecommerce_callcenter_agent.callback_rules import parse
+
+        self.chat = ChatService(self.store, self.runtime, callback_clock=lambda: parse(f"{self.DAY}T09:00"))
 
         @asynccontextmanager
         async def services(settings):
@@ -1189,6 +1191,7 @@ class RealToolFlowTests(unittest.IsolatedAsyncioTestCase):
         messages = self.store.list_messages(conversation_id)
         moved = await self.http.post(f"/staff/callbacks/{original['id']}/outcome", json={
             "staff_id": "qa", "outcome": "rescheduled", "callback_at": "2026-12-06T08:30"})
+        self.assertEqual(moved.status_code, 200, moved.text)
         self.assertEqual(moved.json()["callback_at"], "2026-12-06T09:00")
         self.assertEqual(self.store.list_messages(conversation_id), messages)
         question = await self.http.post(f"/conversations/{conversation_id}/messages", json={

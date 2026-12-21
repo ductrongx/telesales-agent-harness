@@ -1,7 +1,8 @@
 # Mô tả Dataset
 
-> Tài liệu nộp BTC theo mục F: **bộ dữ liệu + mô tả ngắn: cách sinh, phân bố, hạn chế, cách xử lý
-> thông tin cá nhân**. Hướng dẫn chạy chi tiết từng lệnh: [dataset_generation.md](archive/legacy-specs/dataset_generation.md).
+Tài liệu này mô tả nguồn dữ liệu, cách sinh hội thoại tiếng Việt và phạm vi phép đo của Memio. [Hướng dẫn sinh dữ liệu](../dataset/generation/README.md) trình bày từng bước.
+
+Bản công khai giữ 50 kịch bản do nhóm sinh để thử nghiệm. Bộ 12 kịch bản đối chứng nội bộ, nhật ký chấm chi tiết và bộ ẩn của ban tổ chức (BTC) không đi kèm. Các thống kê dưới đây mô tả dữ liệu ở thời điểm dự thi.
 
 ## 1. Thành phần
 
@@ -11,7 +12,7 @@
 | Catalog M2 (100 SKU cơ sở) | `dataset/generated/catalog/products.json` | 40 SKU BTC và 60 SKU tổng hợp của Team, chia đều cho ba ngành |
 | Chính sách, FAQ, playbook (14 tài liệu, 99 chunk) | `dataset/btc/policy/` | BTC phát, giữ nguyên |
 | Kịch bản test mẫu BTC (7) | `dataset/btc/test_set/public_sample/` | BTC phát |
-| Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/genaration/input_data/` | Team tự thiết kế |
+| Seed sinh dữ liệu (khách, hành trình, phiên, đơn) | `dataset/generation/input_data/` | Team tự thiết kế |
 | Hội thoại đã sinh | `dataset/generated/conversation/conversations.jsonl` | Team sinh bằng LLM |
 | Ground truth ASR (transcript dạng nói + entity) | `dataset/generated/asr/ground_truth.json` | Team sinh bằng LLM, LLM thứ hai review |
 | Audio ASR (220 sạch + 55 bản nhiễu ghép cặp) | `dataset/generated/asr/audio/{clean,noisy}/` — tải [gói WAV trên Google Drive](https://drive.google.com/file/d/1YP6P9KSG1NSgmJV4iULDqiz7SyOHh6Ez/view?usp=drive_link), giải nén theo hướng dẫn tại [`dataset/generated/README.md`](../dataset/generated/README.md) | WAV tổng hợp từ ground truth; bộ nhiễu được tạo bổ sung |
@@ -38,13 +39,13 @@ flowchart LR
 2. **Sinh hội thoại:** một LLM đóng vai khách, một LLM đóng vai nhân viên, có ranh giới thông tin giữa
    hai vai (vai khách không biết giá nội bộ). Giá/KM/tồn kho bám catalog BTC theo ngày của phiên.
    Pipeline: `scripts/dataset/generate_dataset.py`.
-3. **Kiểm định:** LLM judge chấm từng phiên theo rubric (`dataset/genaration/ground_truth_rubric.py`).
+3. **Kiểm định:** LLM judge chấm từng phiên theo rubric (`dataset/generation/ground_truth_rubric.py`).
    Phiên không đạt được sinh lại riêng.
 4. **Ground truth ASR:** chuyển hội thoại hotline sang dạng nói tự nhiên (số đọc bằng chữ), kèm entity
    chuẩn (tiền, SĐT, SKU). LLM thứ hai review lại. Kết quả: 100/100 phiên đạt, điểm trung bình 5,0/5
    (`dataset/generated/asr/judge_summary.json`).
 5. **Audio:** ZeroTTS chạy local trên CPU, giọng clone theo vùng miền cho từng vai.
-   Pipeline: `scripts/dataset/generate_tts.py`, notebook Kaggle: `dataset/genaration/tts/kaggle_tts.ipynb`.
+   Pipeline: `scripts/dataset/generate_tts.py`, notebook Kaggle: `dataset/generation/tts/kaggle_tts.ipynb`.
 6. **Bộ test:** gán nhãn hội thoại thành kịch bản theo định dạng BTC (`scripts/dataset/generate_label_test.py`),
    đáp án giá/tồn kho tính bằng `dataset/btc/eval/mock_tools.py`, không tính tay. Kiểm định bằng
    `scripts/dataset/validate_test_set.py`.
@@ -155,7 +156,7 @@ uv run python scripts/dataset/generate_ground_truth.py
 # Audio (cần model ZeroTTS trong models/zerotts/)
 uv run python scripts/dataset/generate_tts.py
 # Thống kê phân bố
-uv run python dataset/genaration/dataset_stats.py
+uv run python dataset/generation/dataset_stats.py
 # Kiểm định bộ test
 uv run python scripts/dataset/validate_test_set.py --input-dir dataset/generated/test_set
 ```

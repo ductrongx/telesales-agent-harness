@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 from rich.console import Console
 
-import scripts.chat_memory as chat
+import scripts.dev.chat_memory as chat
 from ecommerce_callcenter_agent.agent.memory import MemoryServices
 from ecommerce_callcenter_agent.memory.models import CloseMode, EpisodeOutcome
 from ecommerce_callcenter_agent.memory.sqlite_store import SqliteMemoryStore

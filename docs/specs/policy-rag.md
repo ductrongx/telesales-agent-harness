@@ -49,7 +49,7 @@ Chính sách cửa hàng thay đổi theo thời gian (ví dụ thời hạn đ�
 
 ## 3. Kết quả Kiểm định trên 60 Câu hỏi Chuẩn BTC (`rag/qa_labeled.json`)
 
-Bộ kiểm thử gồm 60 câu hỏi chia thành 6 nhóm tình huống thực tế, đánh giá tự động bằng `scripts/run_rag_eval.py`:
+Bộ kiểm thử gồm 60 câu hỏi chia thành 6 nhóm tình huống thực tế, đánh giá tự động bằng `scripts/eval/run_rag_eval.py`:
 
 | Nhóm câu hỏi kiểm thử | Số câu | Chỉ số đánh giá chính | Kết quả đạt được |
 | :--- | ---: | :--- | :---: |
@@ -70,5 +70,5 @@ Bộ kiểm thử gồm 60 câu hỏi chia thành 6 nhóm tình huống thực t
 .\.venv\Scripts\python.exe -X utf8 scripts/ingest_policy.py --corpus dataset/btc/policy --index outputs/rag/index.json
 
 # 2. Chạy đánh giá toàn bộ 60 câu hỏi có nhãn (mặc định dùng Jina v3 Hybrid)
-.\.venv\Scripts\python.exe -X utf8 scripts/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/eval_rag
+.\.venv\Scripts\python.exe -X utf8 scripts/eval/run_rag_eval.py --qa rag/qa_labeled.json --audit-evidence --out runs/eval_rag
 ```

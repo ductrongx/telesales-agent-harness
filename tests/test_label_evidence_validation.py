@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "dataset/genaration"))
+sys.path.insert(0, str(ROOT / "dataset/generation"))
 from label_test.context import build_context
 from label_test.contracts import load_contracts
 from label_test.models import LabelProposal

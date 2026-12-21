@@ -202,10 +202,10 @@ def main(argv=None) -> int:
     if args.judge:
         print(f"Judging {out} ...", file=sys.stderr)
         try:
-            from scripts.run_judge_eval import main as judge_main
+            from scripts.judge.run_judge_eval import main as judge_main
         except ImportError:
             sys.path.insert(0, str(REPO_ROOT))
-            from scripts.run_judge_eval import main as judge_main
+            from scripts.judge.run_judge_eval import main as judge_main
         argv_judge = ["--run-dir", str(out), "--variant", args.config]
         if args.judge_model:
             argv_judge += ["--model", args.judge_model]

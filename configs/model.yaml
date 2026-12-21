@@ -7,7 +7,7 @@
 # api_key is the environment variable NAME, never the secret value.
 # OpenAI uses the Responses bridge; explicit allowlist supports newer model IDs.
 model_list:
-  # Main agent model: DeepSeek. OpenAI gpt-4.1-mini is the first fallback, Gemini the second.
+  # Main agent model: DeepSeek. Gemini is the configured fallback when its key is available.
   # Cost reports use LiteLLM's price table, which carries DeepSeek's peak-hour rate
   # (0.30 / 0.006 cached / 1.20 USD per 1M tokens). DeepSeek bills half that off-peak, so a
   # run made off-peak costs about half its reported estimate (2026-11-21: 1.14 USD billed

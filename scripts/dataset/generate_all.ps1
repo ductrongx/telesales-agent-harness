@@ -11,7 +11,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if ($SessionId.Count -gt 0 -and -not ($RetryFailed -or $RetryGroundTruth)) {
     throw "-SessionId requires -RetryFailed or -RetryGroundTruth."
 }

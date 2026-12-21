@@ -10,7 +10,7 @@ import zipfile
 from xml.sax.saxutils import escape
 
 
-GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "genaration"
+GEN_DIR = Path(__file__).resolve().parents[1] / "dataset" / "generation"
 sys.path.insert(0, str(GEN_DIR))
 from load_test_set import DatasetError, export_workbook, load_workbook, validate_directory, validate_scenario
 

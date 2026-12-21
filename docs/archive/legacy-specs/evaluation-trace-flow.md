@@ -77,7 +77,7 @@ LLM-judge/rubric của BTC là một bước đánh giá khác, không được 
 Nó không import/gọi `reference_eval.py`, không tính CCR/RQR/HR/TSR, không tạo report điểm.
 `run.json` chỉ là biên bản chạy, không phải kết quả chấm.
 
-Eval QA policy là lệnh riêng: `python -X utf8 scripts/run_rag_eval.py`. Lệnh này tự ingest corpus, nạp một model CPU, chạy toàn bộ QA, xuất `labels/qa_labeled.json`, `results/rag_results.json`, `run.json`, rồi in điểm từ `evals.reference_eval.rag_eval()` ra terminal. Điểm không được ghi vào manifest hoặc report; muốn lưu report thì chạy CLI reference riêng. Không gọi agent/LLM hay thay thế trace baseline/full. Xem [hướng dẫn eval RAG](RAG.md#xuất-labels-và-results-rag-bằng-một-lệnh).
+Eval QA policy là lệnh riêng: `python -X utf8 scripts/eval/run_rag_eval.py`. Lệnh này tự ingest corpus, nạp một model CPU, chạy toàn bộ QA, xuất `labels/qa_labeled.json`, `results/rag_results.json`, `run.json`, rồi in điểm từ `evals.reference_eval.rag_eval()` ra terminal. Điểm không được ghi vào manifest hoặc report; muốn lưu report thì chạy CLI reference riêng. Không gọi agent/LLM hay thay thế trace baseline/full. Xem [hướng dẫn eval RAG](RAG.md#xuất-labels-và-results-rag-bằng-một-lệnh).
 
 ### `seed_history`: nạp CRM trước call, không ghi tắt vào memory
 
@@ -265,7 +265,7 @@ và điểm giữa các lần chạy có thể khác. Không hứa temperature=0
   cần đo; importer không tách summary thành fact để tăng CCR hoặc giả thành ghi memory.
 - Commerce hiện đã wrap `order.create/status/update`, `schedule.callback` và `handoff.transfer`
   cùng các tool đọc. Host bind định danh và kiểm tra đơn trước khi thực thi; trace vẫn chỉ ghi
-  lời gọi thực tế. Xem [tool contract](tool_contract.md). Report cũ ở
+  lời gọi thực tế. Xem [tool contract](../../../dataset/generation/label_test/tool_contract.md). Report cũ ở
   `runs/public-seed-history-01/` được tạo trước khi bổ sung các tool này; chấm lại cùng trace
   không đo được capability mới, phải chạy agent để xuất trace mới.
 - LLM-judge của BTC (chống đọc vẹt/chất lượng hội thoại) là bước riêng; không lẫn vào bước

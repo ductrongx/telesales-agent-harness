@@ -24,7 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def _load_script():
     spec = importlib.util.spec_from_file_location(
-        "judge_label_pack", REPO_ROOT / "scripts" / "judge_label_pack.py")
+        "judge_label_pack", REPO_ROOT / "scripts" / "judge" / "judge_label_pack.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules["judge_label_pack"] = module
     spec.loader.exec_module(module)
@@ -147,7 +147,7 @@ class BlindingTests(PackFixture):
         self.assertIn("Không mở trước khi chấm xong", readme)
 
     def test_the_pack_contains_no_model_call(self):
-        source = (REPO_ROOT / "scripts" / "judge_label_pack.py").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "scripts" / "judge" / "judge_label_pack.py").read_text(encoding="utf-8")
         for forbidden in ("default_client", "LLMClient", ".completion(", "judge_journey"):
             self.assertNotIn(forbidden, source)
 

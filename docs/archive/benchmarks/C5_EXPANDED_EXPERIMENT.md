@@ -25,7 +25,7 @@ $dev = "dataset/generated/dev_scenarios/c5_expanded_20261116/scenarios"
 $devRun = "c5-dev-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 $out = "runs/c5/$devRun"
 
-& $py -X utf8 scripts/run_c5_eval.py --scenarios $dev --release baseline --run-id $devRun --out $out --db $db --turn-timeout 180
+& $py -X utf8 scripts/improvement/run_c5_eval.py --scenarios $dev --release baseline --run-id $devRun --out $out --db $db --turn-timeout 180
 if ($LASTEXITCODE -ne 0) { throw "Development run failed: $out/run.json" }
 & $py -X utf8 evals/reference_eval.py --scenarios $dev --trace "$out/full.jsonl" --out "$out/report.json"
 if ($LASTEXITCODE -ne 0) { throw "Development evaluation failed" }
@@ -52,13 +52,13 @@ count and turn budget. Keep memory and skill runtime settings identical.
 $experiment = "runs/c5/c5-paired-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 $release = "c5-your-reviewed-release"
 
-& $py -X utf8 scripts/c5_expanded_experiment.py --root $experiment --prepare --shards 6
+& $py -X utf8 scripts/improvement/c5_expanded_experiment.py --root $experiment --prepare --shards 6
 if ($LASTEXITCODE -ne 0) { throw "Suite preparation failed" }
-& $py -X utf8 scripts/c5_expanded_experiment.py --root $experiment --name round0 --release baseline --db $db --workers 2 --turn-timeout 180
+& $py -X utf8 scripts/improvement/c5_expanded_experiment.py --root $experiment --name round0 --release baseline --db $db --workers 2 --turn-timeout 180
 if ($LASTEXITCODE -ne 0) { throw "Baseline incomplete; retain and inspect artifacts" }
-& $py -X utf8 scripts/c5_expanded_experiment.py --root $experiment --name round1 --release $release --db $db --workers 2 --turn-timeout 180
+& $py -X utf8 scripts/improvement/c5_expanded_experiment.py --root $experiment --name round1 --release $release --db $db --workers 2 --turn-timeout 180
 if ($LASTEXITCODE -ne 0) { throw "Release round incomplete; retain and inspect artifacts" }
-& $py -X utf8 scripts/summarize_c5_experiment.py --root $experiment
+& $py -X utf8 scripts/improvement/summarize_c5_experiment.py --root $experiment
 if ($LASTEXITCODE -ne 0) { throw "Comparison integrity checks failed" }
 Get-Content "$experiment/REPORT.md"
 ```

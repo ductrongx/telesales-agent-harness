@@ -68,8 +68,8 @@ Bộ chuẩn hoá SKU hỗ trợ đọc liền hoặc đánh vần theo catalog,
 Bộ Team gồm 100 bản từ đợt trước và 120 bản VieNeu. Đặt `dataset.input_file` trỏ đến ground truth tương ứng và truyền một `--dialogue-id` cho mỗi hội thoại cần sinh. Cấu hình mặc định chọn hội thoại khách miền Trung. Tool sinh WAV mono 48 kHz và file thời gian theo lượt.
 
 ```powershell
-uv sync --project dataset/genaration/tts/vieneu_env
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --dialogues-only
+uv sync --project dataset/generation/tts/vieneu_env
+uv run --project dataset/generation/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --dialogues-only
 ```
 
 Giữ WAV sạch và file thời gian cùng nhau. Tool thêm nhiễu giữ nguyên số mẫu và ghi SHA-256, loại nhiễu, SNR vào manifest. Có thể dùng lại mốc thời gian bản sạch cho bản nhiễu tương ứng.
@@ -81,7 +81,7 @@ python scripts/dataset/noise_batch_augment.py --clean-dir archive/clean --noise-
 D01, D02 và D04 dùng Trúc Ly cho vai khách nữ miền Bắc. D03 dùng Quang Sơn cho vai khách nam miền Trung theo nhãn BTC. Vai nhân viên dùng Đoan Trang cho D01 và D03, Thục Đoan cho D02 và D04. D02 có nhiễu quán cà phê, SNR mục tiêu 15 dB. Bốn WAV và file thời gian nằm trong `dataset/btc/asr/synthetic_audio/`.
 
 ```powershell
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --config dataset/genaration/tts/vieneu_btc_smoke.yml --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 --dialogues-only
+uv run --project dataset/generation/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py --config dataset/generation/tts/vieneu_btc_smoke.yml --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 --dialogues-only
 uv run --with av --with soundfile python scripts/dataset/prepare_btc_audio.py --clean runs/btc-vieneu-regional/clean --noise archive/final_input/noise/cafe.wav --out runs/btc-vieneu-regional/audio
 ```
 
@@ -97,7 +97,7 @@ Dùng bản dataset cục bộ hoặc tải [dataset Kaggle riêng](https://www.
 $selection = Get-Content selection.json -Raw | ConvertFrom-Json
 foreach ($batch in @('team_asr_only_remaining', 'team_full_100')) {
     $ids = $selection.$batch
-    uv run python scripts/run_asr_eval.py --mode asr-only --ground-truth dataset/generated/asr_final/ground_truth.json --audio-dir dataset/generated/asr_final/audio --ids $ids --out "runs/local-asr/$batch"
+    uv run python scripts/eval/run_asr_eval.py --mode asr-only --ground-truth dataset/generated/asr_final/ground_truth.json --audio-dir dataset/generated/asr_final/audio --ids $ids --out "runs/local-asr/$batch"
     if ($LASTEXITCODE -ne 0) { throw "ASR failed for $batch" }
 }
 ```
@@ -105,7 +105,7 @@ foreach ($batch in @('team_asr_only_remaining', 'team_full_100')) {
 Mỗi bản chạy thành công lưu lại checkpoint nhận dạng. Có thể dùng cùng WAV và truyền thư mục `predictions` vào `--replay-asr` với `--mode full-pipeline`. Để chỉ chạy lại extractor trên cả transcript và lượt nói đã lưu, dùng lệnh dưới đây từ worktree benchmark.
 
 ```powershell
-python scripts/reextract_entities_checkpoint.py --source-run runs/zipformer-team100-extractor-diarization --ground-truth runs/zipformer-team100-extractor-diarization/ground_truth.json --audio-dir ../../archive/clean --out runs/zipformer-team100-entity-gemini35lite --env-file ../../.env --model fast-fallback-gemini --sku-reading-mode both
+python scripts/audio/reextract_entities_checkpoint.py --source-run runs/zipformer-team100-extractor-diarization --ground-truth runs/zipformer-team100-extractor-diarization/ground_truth.json --audio-dir ../../archive/clean --out runs/zipformer-team100-entity-gemini35lite --env-file ../../.env --model fast-fallback-gemini --sku-reading-mode both
 ```
 
 Nếu lượt chạy có lỗi nhà cung cấp, runner ghi trạng thái `degraded`. Dùng `--retry-from` trỏ tới lượt đó, một thư mục đầu ra mới và `--delay-seconds` nếu cần giãn cách. Runner chỉ gọi lại extractor cho những bản bị fallback rồi chấm lại toàn bộ tập.

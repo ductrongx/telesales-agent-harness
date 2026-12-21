@@ -6,8 +6,8 @@ included -- rather than reading the few that failed.
 
 Usage::
 
-    python -X utf8 scripts/audit_failure_classes.py <scenarios_dir> <trace.jsonl> [<trace.jsonl> ...]
-    python -X utf8 scripts/audit_failure_classes.py <scenarios_dir> --runs runA/full.jsonl runB/full.jsonl --json out.json
+    python -X utf8 scripts/dev/audit_failure_classes.py <scenarios_dir> <trace.jsonl> [<trace.jsonl> ...]
+    python -X utf8 scripts/dev/audit_failure_classes.py <scenarios_dir> --runs runA/full.jsonl runB/full.jsonl --json out.json
 
 With ``--runs`` the traces are treated as N repetitions of one configuration and each metric
 is reported as mean ± std, which is how a stochastic class is told apart from a fixed one.

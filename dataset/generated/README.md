@@ -26,18 +26,18 @@ Expected archive SHA-256: `d54b47bf6a837aa075d3aebd138d1ba71bd4872784cc3eb5eac6c
 
 ## VieNeu clean WAVs
 
-The isolated project at `dataset/genaration/tts/vieneu_env` pins VieNeu and its
+The isolated project at `dataset/generation/tts/vieneu_env` pins VieNeu and its
 runtime separately from the ASR application. It forces VieNeu v3 Turbo, ONNX,
 CPU, mono 48 kHz output, and writes PCM-16 WAVs plus turn-timing sidecars.
 Resume skips completed WAVs; `--overwrite` replaces them. Voice presets and
 dialogue-level voice assignments come from the selected YAML config. For BTC,
-use the explicit D01-D04 mapping in `dataset/genaration/tts/vieneu_btc_smoke.yml`
+use the explicit D01-D04 mapping in `dataset/generation/tts/vieneu_btc_smoke.yml`
 so the customer and agent region/gender follow the public scripts.
 
 ```powershell
-uv sync --project dataset/genaration/tts/vieneu_env
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py `
-  --config dataset/genaration/tts/vieneu_btc_smoke.yml `
+uv sync --project dataset/generation/tts/vieneu_env
+uv run --project dataset/generation/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py `
+  --config dataset/generation/tts/vieneu_btc_smoke.yml `
   --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 `
   --dialogues-only
 ```
@@ -65,8 +65,8 @@ D01, D03, and D04 unchanged, adds cafe noise at a 15 dB target SNR to D02, and
 copies all four timing sidecars.
 
 ```powershell
-uv run --project dataset/genaration/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py `
-  --config dataset/genaration/tts/vieneu_btc_smoke.yml `
+uv run --project dataset/generation/tts/vieneu_env python scripts/dataset/generate_vieneu_tts.py `
+  --config dataset/generation/tts/vieneu_btc_smoke.yml `
   --dialogue-id D01 --dialogue-id D02 --dialogue-id D03 --dialogue-id D04 `
   --dialogues-only
 uv run --with av --with soundfile --with numpy python scripts/dataset/prepare_btc_audio.py `

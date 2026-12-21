@@ -118,7 +118,7 @@ Kiểm chứng BTC 11/2026:
 ## 3. Eval RAG: xuất kết quả retrieval
 
 ```powershell
-python -X utf8 scripts/run_rag_eval.py `
+python -X utf8 scripts/eval/run_rag_eval.py `
   --qa rag/qa_labeled.json `
   --model jina-v3 --mode hybrid `
   --out "$out/rag"
@@ -167,7 +167,7 @@ Chuẩn bị audio theo tên ID ground truth, ví dụ `D01.wav`, `D02.mp3`, tro
 
 ```powershell
 $asrOut = "outputs/asr/$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-python -X utf8 scripts/run_asr_eval.py `
+python -X utf8 scripts/eval/run_asr_eval.py `
   --ground-truth dataset/btc/asr/ground_truth.json `
   --audio-dir dataset/btc/asr/audio `
   --out $asrOut
@@ -177,7 +177,7 @@ if ($LASTEXITCODE -ne 0) { throw "Eval ASR lỗi; xem $asrOut/run.json nếu đ�
 Chạy một subset được chỉ định rõ trên bộ audio nhóm đã sinh:
 
 ```powershell
-python -X utf8 scripts/run_asr_eval.py `
+python -X utf8 scripts/eval/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
   --audio-dir dataset/generated/audio_zerotts/cloned `
   --ids S032-3 `
@@ -188,7 +188,7 @@ python -X utf8 scripts/run_asr_eval.py `
 Bỏ cả `--ids` và `--sample-size` để chạy toàn bộ ground truth nhóm (hiện 100 ID/audio, vượt yêu cầu ≥20):
 
 ```powershell
-python -X utf8 scripts/run_asr_eval.py `
+python -X utf8 scripts/eval/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
   --audio-dir dataset/generated/audio_zerotts/cloned `
   --call-date 2026-10-15 `
@@ -198,7 +198,7 @@ python -X utf8 scripts/run_asr_eval.py `
 Chọn ngẫu nhiên N audio bằng `--sample-size N`, ví dụ:
 
 ```powershell
-python -X utf8 scripts/run_asr_eval.py `
+python -X utf8 scripts/eval/run_asr_eval.py `
   --ground-truth dataset/generated/asr/ground_truth.json `
   --audio-dir dataset/generated/audio_zerotts/cloned `
   --sample-size 10 `

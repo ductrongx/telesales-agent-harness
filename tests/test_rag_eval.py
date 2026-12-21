@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
 from ecommerce_callcenter_agent.rag import PolicySearch
-from scripts import run_rag_eval
+from scripts.eval import run_rag_eval
 from tests.test_rag import workspace_directory
 
 

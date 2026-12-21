@@ -881,7 +881,7 @@ async def _evaluate_experiment(settings, experiment: dict, jobs: dict) -> None:
         for arm in ("control", "candidate"):
             arm_dir = output / arm
             code, _ = await _run_step(
-                sys.executable, str(REPO_ROOT / "scripts/run_c5_eval.py"),
+                sys.executable, str(REPO_ROOT / "scripts/improvement/run_c5_eval.py"),
                 "--scenarios", str(scenarios), "--release", experiment[f"{arm}_release"],
                 "--run-id", f"{experiment_id}-{arm}", "--out", str(arm_dir), "--db", str(db_path),
                 "--model", experiment["model"], "--model-config", str(settings.model_config_path.resolve()),
@@ -898,7 +898,7 @@ async def _evaluate_experiment(settings, experiment: dict, jobs: dict) -> None:
                 raise ValueError(f"Evaluation arms differ on {key}")
         report_path = output / "report.json"
         code, _ = await _run_step(
-            sys.executable, str(REPO_ROOT / "scripts/c5_ab_report.py"),
+            sys.executable, str(REPO_ROOT / "scripts/improvement/c5_ab_report.py"),
             "--control", str(output / "control"), "--candidate", str(output / "candidate"),
             "--scenarios", str(scenarios), "--out", str(report_path),
             cwd=REPO_ROOT, env=env)
@@ -1068,7 +1068,7 @@ async def _generate_demo(request: Request, settings):
     try:
         output.mkdir(parents=True, exist_ok=False)
         commands = [
-            [python, str(REPO_ROOT / "scripts/run_c5_eval.py"), "--scenarios", str(SCENARIOS),
+            [python, str(REPO_ROOT / "scripts/improvement/run_c5_eval.py"), "--scenarios", str(SCENARIOS),
              "--release", "baseline", "--run-id", run_id, "--out", str(output), "--db", db_path,
              "--model", settings.model, "--model-config", str(settings.model_config_path.resolve()),
              "--mcp-config", str(settings.mcp_config_path.resolve()),

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "dataset/genaration"))
+sys.path.insert(0, str(ROOT / "dataset/generation"))
 from seed_data import SeedData, speaker_profile
 from label_test import pipeline
 from label_test.context import build_context, resolve_oracle_requests

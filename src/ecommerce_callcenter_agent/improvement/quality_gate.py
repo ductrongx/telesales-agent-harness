@@ -31,7 +31,7 @@ DIRECTION: dict[str, int] = {
     "price_promo_hallucination_rate": -1,
     "guardrail_violation_rate": -1,
     #: Kết luận còn/quá hạn đổi trả không có ngày ký nhận từ công cụ
-    #: (scripts/judge_target_failure.py). TSR và HR không thấy lỗi này: thử QA P02 cho TSR
+    #: (scripts/judge/judge_target_failure.py). TSR và HR không thấy lỗi này: thử QA P02 cho TSR
     #: 100% và HR 0% ở cả hai nhánh trong khi nhánh trước có 2/2 kết luận thiếu căn cứ.
     "deadline_unsupported_rate": -1,
     "latency_p95_ms": -1,

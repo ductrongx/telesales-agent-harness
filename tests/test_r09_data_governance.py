@@ -34,7 +34,8 @@ from ecommerce_callcenter_agent.improvement.qa_tickets import (
 )
 from ecommerce_callcenter_agent.improvement.service import ImprovementService
 from ecommerce_callcenter_agent.improvement.store import ImprovementStore
-from scripts import improvement_purge, run_judge_eval
+from scripts.improvement import improvement_purge
+from scripts.judge import run_judge_eval
 
 
 def _write_dev_trace(
@@ -435,7 +436,7 @@ class PurgeRetentionAndTombstoneTests(unittest.TestCase):
         )
         self.store.upsert_qa_ticket(qa_t)
 
-        # 1) Preview via CLI scripts/improvement_purge.py (default apply=False) MUST NOT mutate DB!
+        # 1) Preview via CLI scripts/improvement/improvement_purge.py (default apply=False) MUST NOT mutate DB!
         buf = StringIO()
         with redirect_stdout(buf):
             rc = improvement_purge.main([

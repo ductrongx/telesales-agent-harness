@@ -26,7 +26,7 @@
       "description": "Commerce tools wrapping BTC reference logic: CRM, catalog, stock, pricing, orders, callbacks and handoff tickets.",
       "notes": [
         "${PYTHON} is replaced by the interpreter running the client (sys.executable), so the server runs in the same environment and needs no uv on PATH.",
-        "cwd is relative to the repository root. The project is not installed as a package, so the package is importable only with src as the working directory, matching the README commands.",
+        "The MCP client resolves cwd from the repository root and starts the server in src/.",
         "Equivalent manual command from the repository root: uv run --directory src python -m ecommerce_callcenter_agent.mcp_servers.commerce_server",
         "stdout carries JSON-RPC only; set COMMERCE_MCP_LOG_LEVEL to change stderr log level.",
         "Override the BTC reference module location with BTC_MOCK_TOOLS_PATH if the dataset moves."

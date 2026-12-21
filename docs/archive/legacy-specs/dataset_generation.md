@@ -19,14 +19,14 @@ Nếu chưa có `.env`, sao chép `.env.example` rồi điền cấu hình:
 
 Không commit `.env` hoặc API key. Chọn model thực tế có quyền truy cập; giá trị trong `.env.example` không bảo đảm model khả dụng với tài khoản của bạn.
 
-**Pipeline generation hiện đọc `.env` qua `dataset/genaration/llm.py`, chưa dùng LiteLLM hay `configs/model.yaml` của stack agent mục tiêu.** Sinh/chấm thật sẽ gọi API và có thể phát sinh chi phí.
+**Pipeline generation hiện đọc `.env` qua `dataset/generation/llm.py`, chưa dùng LiteLLM hay `configs/model.yaml` của stack agent mục tiêu.** Sinh/chấm thật sẽ gọi API và có thể phát sinh chi phí.
 
 ## 2. Chuẩn bị seed
 
-Seed nằm trong `dataset/genaration/input_data/`. Generation đọc JSONL, không đọc Excel trực tiếp. Nếu đã có JSONL phù hợp thì bỏ qua bước chuyển đổi; chỉ chạy lại khi Excel thay đổi:
+Seed nằm trong `dataset/generation/input_data/`. Generation đọc JSONL, không đọc Excel trực tiếp. Nếu đã có JSONL phù hợp thì bỏ qua bước chuyển đổi; chỉ chạy lại khi Excel thay đổi:
 
 ```powershell
-uv run python dataset/genaration/convert_excel_to_jsonl.py
+uv run python dataset/generation/convert_excel_to_jsonl.py
 ```
 
 Converter đọc `dataset_seed.xlsx` và xuất các sheet thành JSONL trong thư mục input. Các nguồn gồm CRM, sản phẩm, tồn kho, khuyến mãi, chính sách, persona, đơn hàng và hành trình/phiên của khách. Giữ nguyên dữ liệu gốc trong `dataset/btc/`.
@@ -394,7 +394,7 @@ uv run python scripts/dataset/generate_ground_truth.py --dataset dataset/generat
 uv run python scripts/dataset/validate_dataset.py --ground-truth dataset/generated/asr/ground_truth.json
 ```
 
-Implementation: `dataset/genaration/load_ground_truth.py`. `--dataset` là dataset root;
+Implementation: `dataset/generation/load_ground_truth.py`. `--dataset` là dataset root;
 input `<dataset>/conversation/conversations.jsonl`, chỉ chọn hotline. Output mặc
 định `<dataset>/asr/ground_truth.json`; `--output-dir PATH` đổi thư mục ASR.
 Mặc định resume, bỏ qua call đã đạt review và có source hash khớp conversation.
@@ -454,7 +454,7 @@ gốc và không tự sửa lỗi tư vấn trong nguồn.
 
 ### Rubric riêng cho ASR spoken text
 
-`dataset/genaration/ground_truth_rubric.py` định nghĩa riêng prompt conversion và
+`dataset/generation/ground_truth_rubric.py` định nghĩa riêng prompt conversion và
 review, dùng chung một hợp đồng phiên âm/entity (`asr-spoken-v1`). Dùng cấu hình
 model `JUDGE` không có nghĩa dùng rubric conversation: không chấm tư vấn, persona,
 handoff, tiến triển hay tính đúng của câu trả lời gốc. Chỉ chấm giữ nội dung,
@@ -543,7 +543,7 @@ chọn `S006-1`; PowerShell `-RetryGroundTruth -DryRun` chạy đúng nhánh ch�
 Không gọi LLM/TTS thật hoặc sửa dataset hiện có trong lượt kiểm chứng này.
 
 Nếu các call được chọn có nhiều `call_date`, exporter không bịa một
-`reference_date` chung. `scripts/run_asr_eval.py` mặc định ngày BTC 2026-10-15 nếu
+`reference_date` chung. `scripts/eval/run_asr_eval.py` mặc định ngày BTC 2026-10-15 nếu
 header không có ngày; để chấm entity ngày tương đối đúng, chọn các call cùng ngày
 và truyền `--call-date` tương ứng khi khác ngày mặc định.
 
@@ -586,7 +586,7 @@ Sinh toàn bộ hội thoại hotline đã có trong ground truth:
 uv run --extra tts python scripts/dataset/generate_tts.py
 ```
 
-Config mặc định là `dataset/genaration/tts/config.yml`; đường dẫn tương đối tính
+Config mặc định là `dataset/generation/tts/config.yml`; đường dẫn tương đối tính
 từ repository root. Output mặc định là `dataset/generated/audio_zerotts/cloned/`
 để không trộn với WAV F5/preset cũ và không bị resume bỏ qua sau khi đổi pack.
 
@@ -628,7 +628,7 @@ bằng tài khoản được phép, rồi tải ZIP từ Voice Library. Không c
 thành `voice.npz` bằng cách đổi đuôi hoặc tạo latents giả.
 
 ```powershell
-uv run --extra tts --frozen python scripts/dataset/generate_tts.py --voice-pack "D:/Downloads/giong-cua-ban.zip" --config dataset/genaration/tts/config.yml --max-samples 1
+uv run --extra tts --frozen python scripts/dataset/generate_tts.py --voice-pack "D:/Downloads/giong-cua-ban.zip" --config dataset/generation/tts/config.yml --max-samples 1
 ```
 
 Đây là ví dụ đường dẫn do người dùng cung cấp. Import in tên pack thực tế;
@@ -687,7 +687,7 @@ Agent luôn chọn nữ miền Nam, không đổi theo vùng khách hay metadata
 Chế độ preset không có khóa vùng vẫn chạy như trước; không được tuyên bố nó
 đã đạt accent vùng miền. Route key sai cũng bị báo lỗi thay vì âm thầm bỏ qua.
 
-Các MP3 ở `dataset/genaration/tts/references/vbee/` là mẫu demo Vbee, **không phải
+Các MP3 ở `dataset/generation/tts/references/vbee/` là mẫu demo Vbee, **không phải
 voice pack**. Chỉ upload khi có quyền sử dụng để clone. Các mẫu Trung hiện là
 Huế, không đại diện mọi tỉnh miền Trung. Người dùng đã cung cấp 5 ZIP thật;
 cấu hình hiện dùng các pack này theo mapping bên trên, không dùng MP3 trực tiếp.
@@ -713,18 +713,18 @@ chưa chạy trên hạ tầng Kaggle.
 
 ### Notebook Kaggle
 
-Import [`kaggle_tts.ipynb`](../../../dataset/genaration/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
+Import [`kaggle_tts.ipynb`](../../../dataset/generation/tts/kaggle_tts.ipynb) vào Kaggle. Bật Internet
 (không cần GPU); chạy các cell theo thứ tự. Notebook clone public/private
 (Kaggle Secret `GITHUB_TOKEN`), cài môi trường uv Python 3.12, tạo config riêng,
 dry-run, gen/nghe mẫu, gen full và nén WAV. Mặc định `RUN_FULL = False`; chỉ bật
 sau khi nghe mẫu. Model cache ở `/kaggle/working/models/zerotts` qua
 `model.model_dir`. Output có thể tải ZIP và đưa lại vào Kaggle Input để resume
 ở phiên mới.
-Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn generation hiện có](../../../dataset/genaration/README.md).
+Chi tiết về context, phong cách hội thoại và pipeline: [hướng dẫn generation hiện có](../../../dataset/generation/README.md).
 
 ## 9. Label conversation thành testset BTC
 
-Luồng riêng tại `dataset/genaration/label_test/`, entrypoint
+Luồng riêng tại `dataset/generation/label_test/`, entrypoint
 `scripts/dataset/generate_label_test.py`. Không sửa raw conversation, manifest tham chiếu,
 ground truth ASR, WAV hoặc các file scenario đã import từ Excel.
 

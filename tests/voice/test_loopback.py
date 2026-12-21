@@ -104,7 +104,7 @@ class LoopbackRunTests(RealtimeTestCase):
 
             import importlib.util
             spec = importlib.util.spec_from_file_location(
-                "run_voice_eval", Path(__file__).resolve().parents[2] / "scripts" / "run_voice_eval.py"
+                "run_voice_eval", Path(__file__).resolve().parents[2] / "scripts" / "eval" / "run_voice_eval.py"
             )
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)

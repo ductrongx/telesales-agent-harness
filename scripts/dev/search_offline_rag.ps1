@@ -6,7 +6,7 @@
 )
 
 $ErrorActionPreference = "Stop"
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $python = Join-Path $repoRoot ".venv-rag-cpu\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Run .\scripts\setup_offline_rag_models.ps1 first."

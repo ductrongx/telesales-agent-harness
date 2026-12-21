@@ -1,4 +1,4 @@
-"""Compatibility entry point; implementation lives in dataset/genaration."""
+"""Compatibility entry point; implementation lives in dataset/generation."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def main() -> None:
-    target = Path(__file__).resolve().parents[2] / "dataset" / "genaration" / "generate_dataset.py"
+    target = Path(__file__).resolve().parents[2] / "dataset" / "generation" / "generate_dataset.py"
     sys.path.insert(0, str(target.parent))
     runpy.run_path(str(target), run_name="__main__")
 

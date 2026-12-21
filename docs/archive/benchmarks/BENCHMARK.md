@@ -885,7 +885,7 @@ Nguyên nhân tăng so với mốc cũ (2.462 ms): câu đệm chờ 2.000 ms th
 
 ### B.2. Đưa Zipformer STT lên GPU (`CUDA`), sửa mốc Call Brief & đo kèm WER/CER (2026-11-26)
 
-Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+cuda12.cudnn9`), giảm chờ câu đệm về `500 ms` (`repeat_every_ms: 2500`), hạ `max_lead_ms: 1000`, tuần tự hóa `tts.max_concurrent: 1` và phát sự kiện `brief_ready` ngay sau bước `identity` + `retrieval`, lượt chạy lại bằng `scripts/run_voice_eval.py` trên cùng bộ public (`runs/voice/zipformer-cuda-v2-20261126`, **103 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) đạt kết quả:
+Sau khi chuyển **Zipformer-30M RNN-T sang GPU (`CUDA`)** (`sherpa-onnx 2.0.1+cuda12.cudnn9`), giảm chờ câu đệm về `500 ms` (`repeat_every_ms: 2500`), hạ `max_lead_ms: 1000`, tuần tự hóa `tts.max_concurrent: 1` và phát sự kiện `brief_ready` ngay sau bước `identity` + `retrieval`, lượt chạy lại bằng `scripts/eval/run_voice_eval.py` trên cùng bộ public (`runs/voice/zipformer-cuda-v2-20261126`, **103 lượt dùng / 109**, 2 cuộc song song, 25 % nhiễu) đạt kết quả:
 
 | Chỉ số (Zipformer CUDA, 2026-11-26) | p50 | p95 | max | Mục tiêu BTC |
 |---|---:|---:|---:|---:|

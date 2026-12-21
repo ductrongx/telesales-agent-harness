@@ -1,6 +1,6 @@
 """ASR benchmark entity contract (runtime scope).
 
-Independent of the generation scripts under ``dataset/genaration/``. The field
+Independent of the generation scripts under ``dataset/generation/``. The field
 names and canonical enum values must stay aligned with the ground-truth schema so
 that entity accuracy is comparable, but the extraction prompt and catalog handling
 here are the runtime's own concern (deterministic name->SKU, no full catalog in the

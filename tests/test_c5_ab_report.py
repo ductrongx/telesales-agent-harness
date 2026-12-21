@@ -1,4 +1,4 @@
-"""Offline tests for scripts/c5_ab_report.py (no LLM, no network)."""
+"""Offline tests for scripts/improvement/c5_ab_report.py (no LLM, no network)."""
 from __future__ import annotations
 
 import importlib.util
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("c5_ab_report", REPO_ROOT / "scripts" / "c5_ab_report.py")
+_spec = importlib.util.spec_from_file_location("c5_ab_report", REPO_ROOT / "scripts" / "improvement" / "c5_ab_report.py")
 R = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(R)
 
